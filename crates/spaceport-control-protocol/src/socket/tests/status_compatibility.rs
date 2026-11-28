@@ -1,12 +1,22 @@
-// ABOUTME: Checks version refusal before decoding a newer status payload.
+// ABOUTME: Checks version refusal before decoding an incompatible status payload.
 // ABOUTME: Uses real framed socket responses with unknown future status fields.
 use super::*;
 
 #[test]
 fn a_newer_status_schema_reports_its_protocol_before_decoding_fields() {
+    assert_refuses_version(crate::protocol::PROTOCOL_VERSION + 1);
+}
+
+#[test]
+fn previews_with_retired_commands_or_without_workspaces_report_a_version_mismatch() {
+    for version in [38, 39] {
+        assert_refuses_version(version);
+    }
+}
+
+fn assert_refuses_version(version: u32) {
     let address = address();
     let listener = transport::Listener::bind(&address.path).unwrap();
-    let version = crate::protocol::PROTOCOL_VERSION + 1;
     let peer = thread::spawn(move || {
         let mut stream = listener.accept().unwrap();
         stream.prepare(IO_TIMEOUT).unwrap();

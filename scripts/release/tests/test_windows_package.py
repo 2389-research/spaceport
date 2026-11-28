@@ -149,6 +149,11 @@ class InstallerTests(unittest.TestCase):
                 defined = set(re.findall(r"^(\w+)=", path.read_text(), re.MULTILINE))
                 self.assertEqual(defined, used)
 
+    def test_windows_reinstall_closes_files_without_restarting_the_app(self):
+        directives = INSTALLER.SCRIPT.read_text().splitlines()
+        self.assertIn("CloseApplications=yes", directives)
+        self.assertIn("RestartApplications=no", directives)
+
     def test_the_executable_and_installer_share_one_product_name(self):
         # Explorer and Task Manager show the executable's FileDescription, and
         # Settings shows the installer's AppName; both are Spaceport.
