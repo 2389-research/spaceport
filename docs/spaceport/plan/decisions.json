@@ -138,7 +138,7 @@
     {
       "id": "D20",
       "title": "Desktop first and full windows",
-      "decision": "macOS/Windows/Linux first; retain windows, tabs, splits and pane management. Mobile is a separate exercise.",
+      "decision": "macOS/Windows/Linux first; retain windows, tabs, splits and pane management. Mobile is a separate exercise. D73 later narrowed this: an optional standalone mobile push publisher inside the desktop client is allowed without reopening general mobile design.",
       "status": "active",
       "source": "User Q&A in this conversation; normalized, not a quotation."
     },
@@ -397,7 +397,7 @@
     {
       "id": "D57",
       "title": "Remove mobile server",
-      "decision": "Delete phone remote-control server and its desktop integration; defer all mobile design/implementation.",
+      "decision": "Delete phone remote-control server and its desktop integration; defer all mobile design/implementation. D73 later narrowed this: outbound-only encrypted publication from the running desktop client is allowed; the deleted host-side phone server stays deleted.",
       "status": "active",
       "source": "User Q&A in this conversation; normalized, not a quotation."
     },
@@ -474,9 +474,9 @@
     {
       "id": "D68",
       "title": "Use a nebula flying saucer icon",
-      "decision": "Replace the rocket with a flying saucer inspired by the 🛸 emoji. Keep the nebula background, sculpted style and distinct berry development rim. Use design/spaceport-icon/ufo-nebula.png as the shared master for app, platform, installer and social artwork. Preserve the earlier rocket exploration and legal provenance. This supersedes D62 and D63's rocket subject; it does not change bundle identities, signing, update trust or release authorization.",
+      "decision": "Replace the rocket with a flying saucer inspired by the \ud83d\udef8 emoji. Keep the nebula background, sculpted style and distinct berry development rim. Use design/spaceport-icon/ufo-nebula.png as the shared master for app, platform, installer and social artwork. Preserve the earlier rocket exploration and legal provenance. This supersedes D62 and D63's rocket subject; it does not change bundle identities, signing, update trust or release authorization.",
       "status": "active",
-      "source": "Doctor Biz, 2026-11-13: merge. also we need to tweak the icon becuse it uses the same as apple games. let's use 🛸 instead."
+      "source": "Doctor Biz, 2026-11-13: merge. also we need to tweak the icon becuse it uses the same as apple games. let's use \ud83d\udef8 instead."
     },
     {
       "id": "D69",
@@ -526,6 +526,13 @@
       "decision": "The stable channel D74 added publishes the same calendar naming as previews: one immutable YYYYMMDD.COUNTER version behind a vVERSION tag, one version space and one validator for both channels, previews published as GitHub prereleases and stable releases published. scripts/release/channels.json names what each channel publishes - its release title and prerelease flag, the appcast's channel and item titles, and each artifact's file name, signed-artifact kind, display label, platform, architecture, format and minimum system version - while sparkle.json keeps the feed address the app checks; channels.py validates that table, requires its channels to be exactly the app's feed channels, and derives every release, download and page URL from https://github.com/2389-research/spaceport/releases so no address is written twice. A release page carries the signed disk image and SHA256SUMS beside the generated release notes; the fixed feed releases stay prereleases in both channels, so a feed marker never becomes GitHub's latest release or takes a download link from the release it describes; and sparkle-feed.py takes --channel so a stable appcast names the same artifact from the same table. This names and describes the channels only: creating or publishing macos-stable-feed, a production build, sign and packaging route that writes the signed-macos-production artifact kind, and any tagged production publication still need separate owner authorization under G-RELEASE, the inherited HERDR_RELEASE_VERSION route stays refused, signing stays with C1, and Windows and Linux package identities and download metadata stay with C4.",
       "status": "active",
       "source": "Crew ticket C3 (megk), 2026-11-26: names the stable channel's release, artifact and download metadata on the D74 mechanism; the publication, signing and other-platform authorizations it leaves open stay with their own tickets and the G-RELEASE gate."
+    },
+    {
+      "id": "D76",
+      "title": "Optional private mobile push from running GPUI",
+      "decision": "Spaceport may publish optional, outbound-only, end-to-end-encrypted push notifications, widget snapshots and Live Activity updates from a running GPUI app to a paired phone through a relay that stores only ciphertext. The publisher is the running desktop client; no host-side daemon, background tray service or Herdr-side integration is added, and publishing stops when GPUI is closed or asleep, which the UI must state. v1 targets Herdr 1 sessions under D58; Herdr Core sessions are excluded from v1 publishing and are never reported as zero agents when only Core sessions exist. One publisher per paired phone; multi-window publishing within one desktop app is arbitrated at the app level. Pairing is explicit, QR-based and revocable; the relay never receives decryption keys or plaintext in strict mode. This narrows D20 (mobile remains a separate exercise outside desktop release artifacts) and D57 (the retired inbound Sheprd phone-control server, its pairing/push/nearby services and the remote CLI stay deleted; only outbound publication from the client is restored). Record capability and acceptance evidence through the existing spec/plan conventions; the crypto protocol, APNs transport and encrypted ActivityKit rendering remain open verification gates, not proven features.",
+      "status": "active",
+      "source": "GitHub issue 2389-research/spaceport#337 opened by the owner (harperreed), reviewed by a five-seat council 2026-11-28; owner requested the feature. D-number assigned in the T13 scope task."
     }
   ]
 }
