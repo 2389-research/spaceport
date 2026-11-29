@@ -77,6 +77,14 @@ pub fn section(theme: &Theme, title: &str, tag: Option<Source>) -> Div {
         .children(tag.map(|source| source_tag(theme, source, source.words())))
 }
 
+/// A line of explanation under the controls it describes.
+pub fn note(theme: &Theme, text: impl Into<SharedString>) -> Div {
+    div()
+        .min_w_0()
+        .text_color(rgb(theme.muted))
+        .child(text.into())
+}
+
 pub struct Row {
     theme: Theme,
     id: SharedString,
