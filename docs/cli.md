@@ -7,7 +7,7 @@ need work.
 `spaceport` is also a command line for the running app. Herdr's own
 `herdr` CLI drives the daemon: workspaces, terminal tabs, panes, agents,
 worktrees, and notifications. `spaceport COMMAND` covers what only this
-client knows or draws: its windows, its own tabs (Devices and Core
+app knows or draws: its windows, its own tabs (Devices and Core
 terminals), the activity bar's sections, worktree notes, forwarded
 ports, and its settings.
 
@@ -109,7 +109,7 @@ Changing this preference never stops Core or its terminals.
 | `ui font-size +\|-\|reset\|POINTS` | The terminal font size for this session; POINTS is 8-48, and `larger`/`smaller` are `+`/`-` |
 | `ui workspaces [on\|off\|toggle]` | Expand or collapse the workspace list for this window and session. The Devices layout returns exit 8. |
 | `ui panel workspaces\|overview` | Show an activity bar section: Workspaces with the sidebar expanded, or Overview of what needs you on every host. Exits 8 when the activity bar is off (`[sidebar] activity_bar = false`) |
-| `ui agent-idle [--pane ID]` | Read this client’s idle estimate for a pane in the targeted workspace. Defaults to the caller’s pane, then the focused pane. JSON includes seconds and a lower-bound flag. Exits 4 when the client has no usable age. |
+| `ui agent-idle [--pane ID]` | Read this app’s idle estimate for a pane in the targeted workspace. Defaults to the caller’s pane, then the focused pane. JSON includes seconds and a lower-bound flag. Exits 4 when the app has no usable age. |
 | `run check-for-updates` | Open Sparkle’s native update check in an installed signed macOS build, preview or production; development, worktree and other-platform builds refuse it |
 | `run COMMAND` | Any app command by its `[keybindings]` name, as the palette runs it; an unknown name exits 5 |
 | `commands` | The names `run` accepts (no app needed) |
@@ -117,7 +117,7 @@ Changing this preference never stops Core or its terminals.
 When a Core presentation group is selected, `window list` reports its exact
 hub, document, group and optional machine identity. It marks the group stale
 when it is unavailable in a fresh observation of the matching hub. The host
-rows still describe the legacy endpoint catalog. `window new` joins the
+rows still describe the legacy host catalog. `window new` joins the
 selected Core hub and group when its current observation still confirms that
 exact target. It refuses a stale selection before asking for a new window.
 Legacy windows keep their existing launch target.

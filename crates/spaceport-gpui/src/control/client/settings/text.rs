@@ -27,7 +27,7 @@ pub(super) fn reach_note(reach: &str) -> &'static str {
         "needs_modifier" => "a key without a modifier would swallow typing",
         "no_prefix" => "no prefix key is configured",
         "over_limit" => "past the shortcuts one command may have",
-        "unsupported" => "keys this client cannot type",
+        "unsupported" => "keys this app cannot type",
         _ => "does not run here",
     }
 }

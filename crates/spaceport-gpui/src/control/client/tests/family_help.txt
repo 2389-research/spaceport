@@ -205,7 +205,7 @@ Only status asks Spaceport; without it, status reports what it would show.
 spaceport keybinds [list]
     The window's shortcuts.
 spaceport keybinds check
-    Herdr's custom commands this client cannot reach; exits 1 if any.
+    Herdr's custom commands this app cannot reach; exits 1 if any.
 
 === caffeine ===
 spaceport caffeine [status]

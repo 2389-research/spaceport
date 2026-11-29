@@ -22,6 +22,8 @@ fn only_bindings_that_run_are_reachable_and_each_reason_reads_plainly() {
     ] {
         assert!(!text::reachable(reach), "{reach}");
         assert_ne!(text::reach_note(reach), "runs", "{reach}");
+        // The app is never a "client" in its own words (docs/notes-wx16-rename-qa.md).
+        assert!(!text::reach_note(reach).contains("client"), "{reach}");
     }
     assert!(text::reachable("runs"));
     assert_eq!(
