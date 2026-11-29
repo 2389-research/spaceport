@@ -7,6 +7,7 @@ use spaceport_client::RemoteHost;
 
 /// A line under an unfolded device, in the order it is painted. Only a row can
 /// be selected, so navigation walks the `Row` entries and skips notes.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Entry {
     /// A muted note, carrying the selector diagnostics and tests look for.
     Muted {
@@ -43,6 +44,7 @@ pub enum Row {
 }
 
 /// What one row paints. Both kinds share one shape so they cannot drift apart.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Spec {
     pub label: String,
     pub detail: String,
