@@ -127,6 +127,12 @@ fn every_id_the_page_names_is_a_message() {
         .chain(STYLES.iter().map(|(_, id)| *id))
         .chain([NOTE, SECTION]);
     for id in ids {
-        assert!(spaceport_i18n::takes(id).is_some(), "{id} names no message");
+        // The page's ids are all argument-free messages; a new argument
+        // would need a matching call-site change, so pin the empty slice.
+        assert_eq!(
+            spaceport_i18n::takes(id),
+            Some(&[] as &[&str]),
+            "{id} is not an argument-free message"
+        );
     }
 }
