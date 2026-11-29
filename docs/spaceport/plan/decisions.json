@@ -138,7 +138,7 @@
     {
       "id": "D20",
       "title": "Desktop first and full windows",
-      "decision": "macOS/Windows/Linux first; retain windows, tabs, splits and pane management. Mobile is a separate exercise. D73 later narrowed this: an optional standalone mobile push publisher inside the desktop client is allowed without reopening general mobile design.",
+      "decision": "macOS/Windows/Linux first; retain windows, tabs, splits and pane management. Mobile is a separate exercise. D76 later narrowed this: an optional standalone mobile push publisher inside the desktop client is allowed without reopening general mobile design.",
       "status": "active",
       "source": "User Q&A in this conversation; normalized, not a quotation."
     },
@@ -397,7 +397,7 @@
     {
       "id": "D57",
       "title": "Remove mobile server",
-      "decision": "Delete phone remote-control server and its desktop integration; defer all mobile design/implementation. D73 later narrowed this: outbound-only encrypted publication from the running desktop client is allowed; the deleted host-side phone server stays deleted.",
+      "decision": "Delete phone remote-control server and its desktop integration; defer all mobile design/implementation. D76 later narrowed this: outbound-only encrypted publication from the running desktop client is allowed; the deleted host-side phone server stays deleted.",
       "status": "active",
       "source": "User Q&A in this conversation; normalized, not a quotation."
     },
