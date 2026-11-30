@@ -433,7 +433,7 @@ its stages have their own notes: [`wx48`](notes-wx48.md) (stage 1),
 | 3 | `PageState` and `PageText`: each page draws a prepared page instead of reading `self.config`, `self.shared` or `self.theme` | #227 | stage 2 |
 | 4 | The section list and footer, `scrollbar`'s `scroll_area`, the number and dropdown previews → `crates/spaceport-settings-window`, driven by two closures the window answers | #230 | stages 2-3. `panel_resize` (P6) and `SearchInput` (P2) stayed app-side, so `tests/navigation_resize.rs` and the input tests stayed with them |
 | 5 | The appearance service and theme browser | #304 landed the service. #315 tracks the browser. | The app owns the live search field, intent and I/O. |
-| 6 | The settings pages and their controls | A9 in the [backlog](notes-backlog-2026-11-26.md) | P1 was settled in #250, #253 and #254. The crate can word the controls it draws. |
+| 6 | The settings pages and their controls | A9 in the [backlog](notes-backlog-2026-11-26.md); slice 1 moved the Status bar page ([step 1](notes-settings-stage6-slice1.md)) | P1 was settled in #250, #253 and #254. The crate can word the controls it draws. |
 | 7 | Record it: this row, `AGENTS.md`'s crate table, the stage tables above | part landed here | finishes when stage 6 does |
 
 At `5358a691c`, `spaceport-settings-window/src` held 3,023 Rust lines and

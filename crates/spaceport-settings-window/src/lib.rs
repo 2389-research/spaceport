@@ -2,8 +2,8 @@
 //! the host colour swatches every page of that window is built from, the bounds
 //! its rows report to search, the section list and footer, the scrollbars of
 //! its two panes, the table a dropdown's index or a slider's value is read
-//! through, and the theme browser's libraries, card grid and system-appearance
-//! naming.
+//! through, the theme browser's libraries, card grid and system-appearance
+//! naming, and the pages built from them.
 //!
 //! Pure rendering and pure policy. Each builder takes the theme and the values
 //! it draws, and answers through the closures it is given; the state a row
@@ -21,6 +21,7 @@ pub mod inputs;
 #[cfg(all(feature = "integration-test", target_os = "macos"))]
 pub mod native;
 pub mod navigation;
+pub mod pages;
 pub mod scrollbar;
 pub mod themes;
 pub mod ui;
