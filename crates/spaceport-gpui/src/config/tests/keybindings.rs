@@ -203,7 +203,11 @@ fn daemon_keys_layer_under_gui_keybindings() -> anyhow::Result<()> {
     // keystroke parser as both the digit and its shifted character (`@`),
     // so the layered keymap lists both spellings for the one default.
     let gui_default = crate::controls::platform_default("cmd-2");
-    let mut expected = vec![gui_default.to_owned(), "ctrl-a 2".to_owned(), "alt-2".to_owned()];
+    let mut expected = vec![
+        gui_default.to_owned(),
+        "ctrl-a 2".to_owned(),
+        "alt-2".to_owned(),
+    ];
     if cfg!(target_os = "linux") {
         expected.insert(1, "ctrl-@".to_owned());
     }
