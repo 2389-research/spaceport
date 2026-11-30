@@ -1,5 +1,6 @@
 use super::*;
-use crate::fonts::MAX_FONT_FALLBACKS;
+use crate::config::font_for;
+use spaceport_settings::fonts::{MAX_FONT_FALLBACKS, PLATFORM_FONTS, symbol_fallbacks};
 
 #[test]
 fn font_family_saves_and_reset_preserve_other_overrides() -> anyhow::Result<()> {
@@ -92,13 +93,7 @@ fn font_size_saves_preserve_other_overrides_and_comments() -> anyhow::Result<()>
         Config::save_font_sizes_path(&[(face, size)], &path)?;
         let text = fs::read_to_string(&path)?;
         let known = text.replace("future = true\n", "");
-        assert_eq!(
-            face.size(&Config::parse_layers(
-                [DEFAULT_CONFIG, &known],
-                &Daemon::default()
-            )?),
-            size
-        );
+        assert_eq!(face.size(&Config::parse_under_defaults(&known)?), size);
         assert!(text.contains("future = true"));
         assert!(text.contains("family = 'Custom'"));
         assert!(text.contains("[tabs] # keep table"));
@@ -120,7 +115,7 @@ fn font_size_batches_validate_every_change_before_writing() -> anyhow::Result<()
     fs::write(&path, original)?;
     assert!(matches!(
         Config::save_font_sizes_path(&[(FontFace::Sidebar, 14.), (FontFace::Ui, 49.)], &path),
-        Err(crate::Error::Settings(Error::InvalidFontSize("ui")))
+        Err(Error::InvalidFontSize("ui"))
     ));
     assert_eq!(fs::read_to_string(&path)?, original);
     Config::save_font_sizes_path(&[(FontFace::Sidebar, 14.), (FontFace::Ui, 20.)], &path)?;
@@ -174,7 +169,7 @@ fn detection_fills_only_the_faces_the_config_left_alone() -> anyhow::Result<()> 
     );
     // An explicit empty list opts out; it is not "unset".
     assert_eq!(config.ui.fallbacks.as_deref(), Some([].as_slice()));
-    assert_eq!(config.ui.font().fallbacks, None);
+    assert_eq!(font_for(&config.ui).fallbacks, None);
     let detected = symbol_fallbacks(installed());
     assert_eq!(
         config.sidebar.fallbacks.as_deref(),
@@ -202,8 +197,8 @@ fn fonts_are_not_enumerated_when_nothing_needs_checking() -> anyhow::Result<()> 
         },
         |_| false,
     );
-    let defaults = crate::fonts::PLATFORM_FONTS;
-    assert_eq!(enumerated, defaults.is_replaceable(defaults.monospace));
+    let default_terminal = Config::default().terminal.family;
+    assert_eq!(enumerated, PLATFORM_FONTS.is_replaceable(&default_terminal));
     Ok(())
 }
 
@@ -211,7 +206,7 @@ fn fonts_are_not_enumerated_when_nothing_needs_checking() -> anyhow::Result<()> 
 fn configured_fallbacks_reach_the_shaping_font_in_order() -> anyhow::Result<()> {
     let config =
         Config::parse("[terminal]\nfallback = ['Symbols Nerd Font Mono', 'Hack Nerd Font Mono']")?;
-    let font = config.terminal.font();
+    let font = font_for(&config.terminal);
     assert_eq!(font.family, config.terminal.family);
     let fallbacks = font
         .fallbacks
@@ -221,7 +216,7 @@ fn configured_fallbacks_reach_the_shaping_font_in_order() -> anyhow::Result<()> 
         ["Symbols Nerd Font Mono", "Hack Nerd Font Mono"]
     );
     // The default face shapes without a cascade until one is resolved.
-    assert_eq!(Config::default().terminal.font().fallbacks, None);
+    assert_eq!(font_for(&Config::default().terminal).fallbacks, None);
     Ok(())
 }
 
@@ -229,7 +224,7 @@ fn configured_fallbacks_reach_the_shaping_font_in_order() -> anyhow::Result<()> 
 fn fallback_lists_are_validated_per_face() {
     assert!(matches!(
         Config::parse("[terminal]\nfallback = ['Menlo', '  ']"),
-        Err(crate::Error::Settings(Error::EmptyFontFallback("terminal")))
+        Err(Error::EmptyFontFallback("terminal"))
     ));
     let list = |count: usize| {
         (0..count)
@@ -242,9 +237,7 @@ fn fallback_lists_are_validated_per_face() {
             "[sidebar]\nfallback = [{}]",
             list(MAX_FONT_FALLBACKS + 1)
         )),
-        Err(crate::Error::Settings(Error::TooManyFontFallbacks(
-            "sidebar"
-        )))
+        Err(Error::TooManyFontFallbacks("sidebar"))
     ));
     assert!(
         Config::parse(&format!(
@@ -278,7 +271,7 @@ fn defaults_and_partial_settings() -> anyhow::Result<()> {
     for config in [
         Config::default(),
         Config::parse("")?,
-        Config::parse(DEFAULT_CONFIG)?,
+        Config::parse_under_defaults("")?,
     ] {
         assert_eq!(config.theme(false)?, Theme::default());
         // The example config changes no feature's default.

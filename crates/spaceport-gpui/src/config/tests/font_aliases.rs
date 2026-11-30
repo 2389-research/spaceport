@@ -1,9 +1,10 @@
 use super::*;
+use crate::config::font_for;
 use gpui::{
     Bounds, DevicePixels, Font, FontId, FontMetrics, FontRun, GlyphId, LineLayout, NoopTextSystem,
     Pixels, PlatformTextSystem, RenderGlyphParams, Size, TextRenderingMode, TextSystem,
 };
-use std::{borrow::Cow, sync::Arc};
+use std::{borrow::Cow, env, sync::Arc};
 
 const FAMILY: &str = "Fixture Mono";
 const ALIAS: &str = "Fixture Mono Book";
@@ -17,7 +18,7 @@ fn a_resolvable_legacy_family_does_not_report_a_missing_font() -> anyhow::Result
 
     // The platform enumerates the typographic family but accepts its legacy alias.
     assert_eq!(text_system.all_font_names(), [FAMILY]);
-    let selected = text_system.resolve_font(&config.terminal.font());
+    let selected = text_system.resolve_font(&font_for(&config.terminal));
     assert_eq!(
         text_system
             .get_font_for_id(selected)
@@ -34,7 +35,7 @@ fn a_resolvable_legacy_family_does_not_report_a_missing_font() -> anyhow::Result
 
     assert_eq!(config.terminal.family, ALIAS);
     assert_eq!(
-        config.diagnostic(),
+        diagnostic(&config),
         None,
         "a family alias the rendering backend resolves must not be reported missing"
     );
@@ -46,7 +47,7 @@ fn a_missing_family_still_warns_when_gpui_substitutes_a_default() -> anyhow::Res
     let platform = Arc::new(AliasFontPlatform);
     let text_system = TextSystem::new(platform.clone());
     let mut config = Config::parse("[terminal]\nfamily = 'Missing Fixture'")?;
-    let selected = text_system.resolve_font(&config.terminal.font());
+    let selected = text_system.resolve_font(&font_for(&config.terminal));
     assert_eq!(
         text_system
             .get_font_for_id(selected)
@@ -63,7 +64,7 @@ fn a_missing_family_still_warns_when_gpui_substitutes_a_default() -> anyhow::Res
 
     assert_eq!(config.terminal.family, "Missing Fixture");
     assert_eq!(
-        plain(config.diagnostic()).as_deref(),
+        plain(diagnostic(&config)).as_deref(),
         Some("Configured fonts not installed: \"Missing Fixture\"")
     );
     Ok(())
@@ -108,7 +109,7 @@ fn a_resolvable_patched_alias_does_not_raise_the_icon_font_notice() -> anyhow::R
         |family| platform.font_id(&gpui::font(family.to_owned())).is_ok(),
     );
 
-    assert_eq!(config.diagnostic(), None);
+    assert_eq!(diagnostic(&config), None);
     assert!(!config.icon_font_missing);
     assert_eq!(config.terminal.family, ICON_ALIAS);
     Ok(())
@@ -133,7 +134,7 @@ fn a_native_family_alias_is_accepted_without_accepting_missing_names() -> anyhow
 
     config.resolve_fonts(|| installed.clone());
 
-    assert_eq!(config.diagnostic(), None);
+    assert_eq!(diagnostic(&config), None);
     assert_eq!(config.terminal.family, alias);
 
     let missing = format!("Missing Font {}", uuid::Uuid::new_v4());

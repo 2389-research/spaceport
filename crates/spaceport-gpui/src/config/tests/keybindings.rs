@@ -64,7 +64,7 @@ fn devices_opt_into_server_keybindings_one_by_one() -> anyhow::Result<()> {
         .collect();
     assert!(matches!(
         Config::parse(&many),
-        Err(crate::Error::Settings(Error::TooManyDevices(MAX_DEVICES)))
+        Err(Error::TooManyDevices(MAX_DEVICES))
     ));
     Ok(())
 }
@@ -75,7 +75,7 @@ fn device_keybindings_save_in_place_and_local_removes_them() -> anyhow::Result<(
     let endpoint = format!("ssh:{ID}");
     let temp = TempDirectory::new()?;
     let path = temp.0.join("config.toml");
-    let original = "theme = 'Nord' # keep\n[usage]\nshow = false\n";
+    let original = "theme = 'Nord' # keep\n[usage]\ninline = false\n";
     fs::write(&path, original)?;
     Config::save_device_keybindings_path(ID, KeybindingSource::Server, &path)?;
     let saved = fs::read_to_string(&path)?;
@@ -89,7 +89,7 @@ fn device_keybindings_save_in_place_and_local_removes_them() -> anyhow::Result<(
         config.keybinding_source(&endpoint),
         KeybindingSource::Server
     );
-    assert!(!config.usage.show);
+    assert!(!config.usage.inline);
     // Saving it again is a no-op, and Local restores the original file.
     Config::save_device_keybindings_path(ID, KeybindingSource::Server, &path)?;
     assert_eq!(fs::read_to_string(&path)?, saved);
@@ -109,13 +109,13 @@ fn device_keybindings_save_in_place_and_local_removes_them() -> anyhow::Result<(
     // An ID that is not a catalog profile never reaches the file.
     assert!(matches!(
         Config::save_device_keybindings_path("../x", KeybindingSource::Server, &path),
-        Err(crate::Error::Settings(Error::InvalidDeviceId(_)))
+        Err(Error::InvalidDeviceId(_))
     ));
     assert_eq!(fs::read_to_string(&path)?, kept);
     fs::remove_file(&path)?;
     Config::save_device_keybindings_path(ID, KeybindingSource::Server, &path)?;
     let created = fs::read_to_string(&path)?;
-    assert!(created.starts_with(LOCAL_CONFIG), "{created}");
+    assert!(created.starts_with(Config::seeded_overrides()), "{created}");
     assert_eq!(
         Config::parse(&created)?.keybinding_source(&endpoint),
         KeybindingSource::Server
@@ -126,34 +126,33 @@ fn device_keybindings_save_in_place_and_local_removes_them() -> anyhow::Result<(
 #[test]
 fn keybindings_override_defaults_and_reject_bad_entries() -> anyhow::Result<()> {
     use crate::Command;
-    let config = Config::parse("")?;
     assert_eq!(
-        config.keybindings.primary(Command::Tab),
+        keymap(&Config::parse("")?)?.primary(Command::Tab),
         crate::controls::platform_default("cmd-t")
     );
     let config = Config::parse(
         "[keybindings]\nnew_workspace = \"cmd-n\"\nnew_tab = [\"cmd-t\", \"ctrl-t\"]\nquit = \"\"",
     )?;
-    let shortcuts = |command| config.keybindings.shortcuts(command).collect::<Vec<_>>();
+    let layered = keymap(&config)?;
+    let shortcuts = |command| layered.shortcuts(command).collect::<Vec<_>>();
     assert_eq!(shortcuts(Command::Workspace), ["cmd-n"]);
     assert_eq!(shortcuts(Command::Tab), ["cmd-t", "ctrl-t"]);
     assert!(shortcuts(Command::Quit).is_empty());
     // The managed defaults document the table without setting it.
-    let layered = Config::parse_layers(
-        [DEFAULT_CONFIG, "[keybindings]\nthemes = \"cmd-k\""],
-        &Daemon::default(),
-    )?;
-    assert_eq!(layered.keybindings.primary(Command::Themes), "cmd-k");
+    let layered = keymap(&Config::parse_under_defaults(
+        "[keybindings]\nthemes = \"cmd-k\"",
+    )?)?;
+    assert_eq!(layered.primary(Command::Themes), "cmd-k");
     assert_eq!(
-        layered.keybindings.primary(Command::Tab),
+        layered.primary(Command::Tab),
         crate::controls::platform_default("cmd-t")
     );
     // A command this build does not have is ignored, not fatal.
     let config = Config::parse("[keybindings]\nnew_space = \"cmd-n\"\nthemes = \"cmd-k\"")?;
     assert_eq!(config.unknown_keys, ["keybindings.new_space"]);
-    assert_eq!(config.keybindings.primary(Command::Themes), "cmd-k");
+    assert_eq!(keymap(&config)?.primary(Command::Themes), "cmd-k");
     assert!(matches!(
-        Config::parse("[keybindings]\nnew_tab = \"t\""),
+        check_keymap(&Config::parse("[keybindings]\nnew_tab = \"t\"")?),
         Err(crate::Error::Keymap(
             spaceport_keymap::Error::KeystrokeWithoutModifier { .. }
         ))
@@ -172,19 +171,18 @@ fn daemon_keys_layer_under_gui_keybindings() -> anyhow::Result<()> {
     let gui = temp.0.join("config-gpui.toml");
     let local = gui.with_extension("local.toml");
     let daemon = temp.0.join("config.toml");
-    let load = || Config::load_path(&gui, &daemon);
+    let load = || Config::load_fixture(&gui, &daemon);
     fs::write(&gui, "")?;
-    let shortcuts = |config: &Config, command| {
-        config
-            .keybindings
+    let shortcuts = |config: &Config, command| -> anyhow::Result<Vec<String>> {
+        Ok(keymap(config)?
             .shortcuts(command)
             .map(str::to_owned)
-            .collect::<Vec<_>>()
+            .collect())
     };
 
     // No daemon file: Herdr's defaults.
     assert_eq!(
-        shortcuts(&load()?, Command::Tab),
+        shortcuts(&load()?, Command::Tab)?,
         [crate::controls::platform_default("cmd-t"), "ctrl-b c"]
     );
 
@@ -194,7 +192,7 @@ fn daemon_keys_layer_under_gui_keybindings() -> anyhow::Result<()> {
     )?;
     let config = load()?;
     assert_eq!(
-        shortcuts(&config, Command::SplitRight),
+        shortcuts(&config, Command::SplitRight)?,
         [
             crate::controls::platform_default("cmd-d"),
             "ctrl-a v",
@@ -202,7 +200,7 @@ fn daemon_keys_layer_under_gui_keybindings() -> anyhow::Result<()> {
         ]
     );
     assert_eq!(
-        shortcuts(&config, Command::TabNumber(2)),
+        shortcuts(&config, Command::TabNumber(2))?,
         [
             crate::controls::platform_default("cmd-2"),
             "ctrl-a 2",
@@ -210,20 +208,19 @@ fn daemon_keys_layer_under_gui_keybindings() -> anyhow::Result<()> {
         ]
     );
     assert!(
-        config
-            .keybindings
+        keymap(&config)?
             .bindings()
             .any(|binding| binding == (Command::TabNumber(2), "alt-2"))
     );
 
     // The GUI's own entry replaces the command's list, daemon chords too.
     fs::write(&local, "[keybindings]\nsplit_right = \"cmd-d\"\n")?;
-    assert_eq!(shortcuts(&load()?, Command::SplitRight), ["cmd-d"]);
+    assert_eq!(shortcuts(&load()?, Command::SplitRight)?, ["cmd-d"]);
 
     fs::write(&local, "")?;
     fs::write(&daemon, "[keys\nprefix = ")?;
     assert_eq!(
-        shortcuts(&load()?, Command::Tab),
+        shortcuts(&load()?, Command::Tab)?,
         [crate::controls::platform_default("cmd-t"), "ctrl-b c"]
     );
     Ok(())
@@ -234,7 +231,7 @@ fn pane_keys_reach_the_keymap_as_written() -> anyhow::Result<()> {
     let config = Config::parse(
         "[pane_keys]\n\"cmd-k\" = \"ctrl-l\"\n\"cmd-.\" = \"alt-.\"\n\"cmd-left\" = \"\"\n",
     )?;
-    let keymap = &config.keybindings;
+    let keymap = keymap(&config)?;
     let sent = |typed| {
         keymap
             .pane_key(&spaceport_keymap::parse_keystroke(typed).unwrap_or_default())
@@ -248,7 +245,7 @@ fn pane_keys_reach_the_keymap_as_written() -> anyhow::Result<()> {
     assert_eq!(sent("cmd-left"), None);
     assert_eq!(
         keymap.primary(crate::controls::Command::ClearPane),
-        if crate::controls::CTRL_SHORTCUTS {
+        if spaceport_commands::CTRL_SHORTCUTS {
             "ctrl-shift-k"
         } else {
             ""
@@ -257,13 +254,15 @@ fn pane_keys_reach_the_keymap_as_written() -> anyhow::Result<()> {
     assert_eq!(config.pane_keys.len(), 3);
     assert!(config.unknown_keys.is_empty(), "{:?}", config.unknown_keys);
     assert!(matches!(
-        Config::parse(
+        check_keymap(&Config::parse(
             "[pane_keys]\n\"cmd-k\" = \"ctrl-l\"\n[keybindings]\nclear_pane = \"cmd-k\"\n"
-        ),
-        Err(crate::Error::Keymap(spaceport_keymap::Error::PaneKeyBound {
-            command: "clear_pane",
-            ..
-        }))
+        )?),
+        Err(crate::Error::Keymap(
+            spaceport_keymap::Error::PaneKeyBound {
+                command: "clear_pane",
+                ..
+            }
+        ))
     ));
     Ok(())
 }

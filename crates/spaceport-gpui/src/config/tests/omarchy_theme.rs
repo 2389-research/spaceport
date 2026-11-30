@@ -1,7 +1,7 @@
 use super::*;
-use crate::config::omarchy::{NAME, files, installed, load};
-use theme::theme_files_in;
-use watch::fingerprint_all;
+use crate::config::watch::fingerprint_all;
+use spaceport_settings::omarchy::{NAME, files, installed, load};
+use spaceport_settings::theme::theme_files_in;
 
 const STATE: &str = ".local/state/omarchy/current/theme";
 
@@ -86,7 +86,7 @@ fn tokens_color_the_chrome_and_ghostty_colors_the_terminal() -> anyhow::Result<(
     assert_eq!(load(&home.0)?.primary(), 0xad8ee6);
 
     fs::write(directory.join("ghostty.conf"), "background = nope\n")?;
-    assert!(matches!(load(&home.0), Err(crate::Error::Path { .. })));
+    assert!(matches!(load(&home.0), Err(Error::Path { .. })));
     Ok(())
 }
 

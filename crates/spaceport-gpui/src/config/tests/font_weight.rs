@@ -1,16 +1,18 @@
 use super::*;
-use crate::config::{bold_font_weight, font_weight::MissingWeight, settings_weight, weight};
+use crate::config::{
+    bold_font_weight, font_for, font_weight::MissingWeight, settings_weight, weight,
+};
 
 #[test]
 fn every_face_draws_regular_text_until_a_weight_is_configured() -> anyhow::Result<()> {
     for config in [
         Config::default(),
         Config::parse("")?,
-        Config::parse(DEFAULT_CONFIG)?,
+        Config::parse_under_defaults("")?,
     ] {
         for font in [&config.sidebar, &config.tabs, &config.terminal, &config.ui] {
             assert_eq!(font.weight, Weight::NORMAL);
-            assert_eq!(settings_weight(font.font().weight), Weight::NORMAL);
+            assert_eq!(settings_weight(font_for(font).weight), Weight::NORMAL);
         }
     }
     Ok(())
@@ -32,7 +34,7 @@ fn terminal_weight_takes_css_names_and_numbers() -> anyhow::Result<()> {
         let config = Config::parse(&format!("[terminal]\nweight = {value}"))?;
         assert_eq!(config.terminal.weight, configured, "weight = {value}");
         assert_eq!(
-            settings_weight(config.terminal.font().weight),
+            settings_weight(font_for(&config.terminal).weight),
             configured,
             "weight = {value}"
         );
@@ -43,10 +45,7 @@ fn terminal_weight_takes_css_names_and_numbers() -> anyhow::Result<()> {
 
 #[test]
 fn local_weight_merges_over_managed_defaults() -> anyhow::Result<()> {
-    let config = Config::parse_layers(
-        [DEFAULT_CONFIG, "[terminal]\nweight = 'medium'"],
-        &Daemon::default(),
-    )?;
+    let config = Config::parse_under_defaults("[terminal]\nweight = 'medium'")?;
     assert_eq!(config.terminal.size, 14.0);
     assert_eq!(config.terminal.weight, Weight::MEDIUM);
     Ok(())
@@ -68,7 +67,7 @@ fn rejects_unknown_names_and_out_of_range_weights() {
         assert!(
             matches!(
                 Config::parse(&format!("[terminal]\nweight = {value}")),
-                Err(crate::Error::Settings(Error::InvalidFontWeight("terminal")))
+                Err(Error::InvalidFontWeight("terminal"))
             ),
             "accepted weight = {value}"
         );
@@ -129,7 +128,7 @@ fn a_weight_the_family_lacks_is_reported() -> anyhow::Result<()> {
         })
     );
     assert_eq!(
-        plain(config.diagnostic()).as_deref(),
+        plain(diagnostic(&config)).as_deref(),
         Some("\"Menlo\" has no medium (500) face; using its nearest weight")
     );
 
@@ -137,7 +136,7 @@ fn a_weight_the_family_lacks_is_reported() -> anyhow::Result<()> {
     let mut config = Config::parse("[terminal]\nfamily = 'Menlo'\nweight = 450")?;
     config.check_font_weight(|_, _| false);
     assert_eq!(
-        plain(config.diagnostic()).as_deref(),
+        plain(diagnostic(&config)).as_deref(),
         Some("\"Menlo\" has no 450 face; using its nearest weight")
     );
     Ok(())
@@ -149,7 +148,7 @@ fn installed_weights_regular_text_and_missing_families_are_not_reported() -> any
     config.resolve_fonts_with(installed, |_| false);
     config.check_font_weight(|_, _| true);
     assert_eq!(config.missing_weight, None);
-    assert_eq!(config.diagnostic(), None);
+    assert_eq!(diagnostic(&config), None);
 
     // Regular text needs no check: every family draws something there.
     let mut config = Config::parse("[terminal]\nfamily = 'JetBrains Mono'")?;
@@ -162,7 +161,7 @@ fn installed_weights_regular_text_and_missing_families_are_not_reported() -> any
     config.check_font_weight(|_, _| panic!("a missing family was checked"));
     assert_eq!(config.missing_weight, None);
     assert_eq!(
-        plain(config.diagnostic()).as_deref(),
+        plain(diagnostic(&config)).as_deref(),
         Some("Configured fonts not installed: \"Nope Mono\"")
     );
     Ok(())

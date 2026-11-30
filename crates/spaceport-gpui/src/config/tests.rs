@@ -4,8 +4,14 @@
 
 use super::*;
 use anyhow::Context as _;
-use std::env;
-use std::sync::atomic::{AtomicU64, Ordering};
+use spaceport_settings::devices::MAX_DEVICES;
+use spaceport_settings::{Binding, Features};
+use std::{
+    env, fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 mod diagnostic_text;
 mod features;
@@ -13,7 +19,6 @@ mod font_aliases;
 mod font_weight;
 mod fonts;
 mod keybindings;
-mod keybindings_save;
 mod missing_fonts;
 mod omarchy_theme;
 mod theme_files;
@@ -49,5 +54,3 @@ impl Drop for TempDirectory {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
-
-mod removed_updater;

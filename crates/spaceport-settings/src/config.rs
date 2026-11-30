@@ -408,11 +408,26 @@ impl Config {
         self
     }
 
-    /// The GUI file on its own, with nothing layered under it: the shape the
-    /// tests below read, since loading also consults the daemon's config.
-    #[cfg(test)]
-    pub(crate) fn parse(text: &str) -> Result<Self> {
+    /// The GUI file on its own, with nothing layered under it, since loading
+    /// also consults the daemon's config.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn parse(text: &str) -> Result<Self> {
         Self::parse_over(text, &Daemon::default())
+    }
+
+    /// The shipped defaults with `text` layered over them, and the daemon's own
+    /// settings left at theirs. The app's tests read a setting this way to
+    /// prove it merges over what every install ships.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn parse_under_defaults(text: &str) -> Result<Self> {
+        Self::parse_layers([DEFAULT_CONFIG, text], &Daemon::default())
+    }
+
+    /// The text a new overrides file is seeded with, before any save appends
+    /// the user's own keys.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn seeded_overrides() -> &'static str {
+        LOCAL_CONFIG
     }
 
     /// `base` is what the daemon's own config asked for, which every key this

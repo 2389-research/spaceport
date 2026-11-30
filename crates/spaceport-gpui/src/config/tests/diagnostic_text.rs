@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn unknown_keys_lose_breaks_and_direction_overrides() -> anyhow::Result<()> {
     let config = Config::parse("\"bad\\nkey\\u202e\" = 1")?;
-    let shown = plain(config.diagnostic()).context("a diagnostic")?;
+    let shown = plain(diagnostic(&config)).context("a diagnostic")?;
     assert_eq!(
         shown,
         "spaceport/config.local.toml: ignoring unknown keys badkey"
@@ -17,7 +17,7 @@ fn unknown_keys_lose_breaks_and_direction_overrides() -> anyhow::Result<()> {
 fn a_short_list_names_no_remainder() -> anyhow::Result<()> {
     let config = Config::parse("a = 1\nb = 2")?;
     assert_eq!(
-        plain(config.diagnostic()).as_deref(),
+        plain(diagnostic(&config)).as_deref(),
         Some("spaceport/config.local.toml: ignoring unknown keys a, b")
     );
     Ok(())
