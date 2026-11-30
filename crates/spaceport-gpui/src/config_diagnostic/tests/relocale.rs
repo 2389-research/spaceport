@@ -2,7 +2,7 @@ use super::*;
 use spaceport_i18n::{Locale, Pseudo};
 
 fn warning() -> Option<String> {
-    Some(crate::i18n::fl!("config-diagnostic-sidebar-gap"))
+    Some(crate::i18n::fl!("config-diagnostic-icon-font"))
 }
 
 #[test]

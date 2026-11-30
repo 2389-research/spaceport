@@ -647,7 +647,6 @@ pub(crate) fn fixture_window(
         config: crate::config::Config {
             layout: spaceport_settings::Layout {
                 mode: crate::config::LayoutMode::from(crate::config::Density::Comfortable),
-                ..Default::default()
             },
             // The plain sidebar, at the window's edge; the activity bar's
             // tests turn the bar on.

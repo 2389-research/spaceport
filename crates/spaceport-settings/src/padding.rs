@@ -103,22 +103,13 @@ pub struct Padding {
 }
 
 impl Padding {
-    /// Reads `[terminal] padding_x` and `padding_y`. The deprecated
-    /// `[layout] sidebar_gap` only padded the left side, so it stands in for
-    /// that side while `padding_x` is unset.
-    pub fn resolve(
-        x: Option<&toml::Value>,
-        y: Option<&toml::Value>,
-        legacy_sidebar_gap: Option<f32>,
-    ) -> Result<Self> {
-        // The deprecated key is held to its band even when it is not used.
-        let legacy = legacy_sidebar_gap
-            .map(|gap| Sides::new(gap, 0.).ok_or(Error::InvalidSidebarGap))
-            .transpose()?;
-        let x = match x {
-            Some(x) => Sides::parse(x, Axis::X)?,
-            None => legacy.unwrap_or_default(),
-        };
+    /// Reads `[terminal] padding_x` and `padding_y`, each one number for both
+    /// sides of its axis or a pair for each side.
+    pub fn resolve(x: Option<&toml::Value>, y: Option<&toml::Value>) -> Result<Self> {
+        let x = x
+            .map(|x| Sides::parse(x, Axis::X))
+            .transpose()?
+            .unwrap_or_default();
         let y = y
             .map(|y| Sides::parse(y, Axis::Y))
             .transpose()?

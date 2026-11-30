@@ -6,11 +6,6 @@ use serde::Deserialize;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Layout {
     pub mode: LayoutMode,
-    /// The deprecated `sidebar_gap` key, when the file still sets it. Config
-    /// files written before `[terminal] padding_x` keep loading: the gap
-    /// stands in for the terminal's left padding while that key is unset.
-    // TODO: remove once config files have had a few releases to move over.
-    pub legacy_sidebar_gap: Option<f32>,
 }
 
 /// How much the sidebar fits: spacing, indents, and which details show.
@@ -190,14 +185,14 @@ impl<'de> Deserialize<'de> for LayoutMode {
 
 impl<'de> Deserialize<'de> for Layout {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        // Keep shipped [layout] spacing settings readable alongside named
-        // layouts. A visitor rather than an untagged enum, so a key this build
-        // does not know is reported as ignored instead of buffered away.
+        // A named layout and a [layout] table both select the mode, so the
+        // value is read through a visitor. The table's keys go through a
+        // struct rather than a buffered map, so a key this build does not
+        // know is reported as ignored instead of disappearing.
         #[derive(Default, Deserialize)]
         #[serde(default)]
         struct Options {
             mode: LayoutMode,
-            sidebar_gap: Option<f32>,
         }
 
         struct Visitor;
@@ -214,19 +209,13 @@ impl<'de> Deserialize<'de> for Layout {
             fn visit_str<E: serde::de::Error>(self, name: &str) -> Result<Layout, E> {
                 let mode = LayoutMode::try_from(name)
                     .map_err(|_| E::unknown_variant(name, LayoutMode::NAMES))?;
-                Ok(Layout {
-                    mode,
-                    ..Layout::default()
-                })
+                Ok(Layout { mode })
             }
 
             fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Layout, A::Error> {
-                let Options { mode, sidebar_gap } =
+                let Options { mode } =
                     Options::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
-                Ok(Layout {
-                    mode,
-                    legacy_sidebar_gap: sidebar_gap,
-                })
+                Ok(Layout { mode })
             }
         }
 

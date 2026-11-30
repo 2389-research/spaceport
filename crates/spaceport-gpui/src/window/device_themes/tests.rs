@@ -174,7 +174,7 @@ fn a_failed_save_drops_its_choice_and_says_why(cx: &mut TestAppContext) {
     save(
         &view,
         "Nord",
-        Err(crate::config::Error::InvalidSidebarGap.into()),
+        Err(crate::config::Error::EmptyTheme.into()),
         cx,
     );
     settle(cx);

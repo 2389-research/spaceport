@@ -58,8 +58,6 @@ pub enum Error {
     InvalidLineHeight(&'static str),
     #[error("Project paths must be absolute UTF-8 paths without control characters")]
     InvalidProjectRoots,
-    #[error("layout.sidebar_gap must be finite and between 0 and 64 logical pixels")]
-    InvalidSidebarGap,
     #[error("sidebar.{key} must be finite and between 0 and {max} logical pixels")]
     InvalidSidebarMetric { key: &'static str, max: f32 },
     #[error("sound.volume must be between 0 and 100")]

@@ -153,9 +153,6 @@ pub(crate) fn diagnostic(config: &Config) -> Option<String> {
             more = more
         ));
     }
-    if config.layout.legacy_sidebar_gap.is_some() {
-        lines.push(fl!("config-diagnostic-sidebar-gap"));
-    }
     if !config.missing_fonts.is_empty() {
         let fonts: Vec<String> = config
             .missing_fonts

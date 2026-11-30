@@ -30,7 +30,6 @@ fn every_config_variant_has_a_message() {
             value: "blue".into(),
         },
         Error::InvalidLineHeight("font"),
-        Error::InvalidSidebarGap,
         Error::InvalidSidebarMetric {
             key: "row_gap",
             max: 64.0,
