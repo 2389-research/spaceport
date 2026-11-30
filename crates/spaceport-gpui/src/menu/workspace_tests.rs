@@ -3,6 +3,7 @@
 use super::{WorkspaceAction, WorkspaceMenuAction, WorkspaceTarget};
 use crate::{SpaceportWindow, dialog_input::DialogInput, sidebar};
 
+mod dialog_double_click;
 mod dialog_layout;
 mod en_xa;
 mod excluded_creation;

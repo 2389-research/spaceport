@@ -3,6 +3,7 @@
 use super::DialogInput;
 use gpui::{Keystroke, OperatingSystem};
 
+mod clicks;
 mod graphemes;
 mod key_table;
 mod word_keys;
