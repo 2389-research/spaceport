@@ -24,7 +24,7 @@ pub(super) use language::language_choices;
 #[cfg(test)]
 pub(super) use spaceport_settings::fields::padding_ids;
 pub(super) use spaceport_settings::fields::{
-    CLIPBOARD_POSITIONS, Spacing, TOAST_POSITIONS, position_message,
+    Spacing, TOAST_POSITIONS, position_message,
 };
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
