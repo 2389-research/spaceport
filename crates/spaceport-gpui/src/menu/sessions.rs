@@ -4,17 +4,16 @@
 //! Both lists are probes — a session socket outlives its daemon, and a device's
 //! sessions cost an SSH round trip — so only an unfolded device asks.
 // i18n: migrated
-use super::devices::picker::Line;
 use super::{Page, colors};
 use crate::i18n::fl;
-use crate::{SpaceportWindow, endpoint::Endpoint, sessions::DeviceScan};
+use crate::{SpaceportWindow, endpoint::Endpoint};
 use gpui::{prelude::*, *};
-use spaceport_client::{ConnectTarget, LocalSession};
+use spaceport_client::ConnectTarget;
 use spaceport_sidebar::device_scope::DeviceScope;
 mod management;
 
 pub(super) use management::Edit;
-pub(super) use spaceport_menu::sessions::{Entry, Row, Spec, Target};
+pub(super) use spaceport_menu::sessions::{Entry, Machine, Row, SavedDevice, Spec, Target, Words};
 
 /// The session a saved device attaches to. Asking the host what else it runs
 /// would be an SSH round trip this popup does not take.
@@ -25,16 +24,6 @@ pub(super) fn target_session(target: &ConnectTarget) -> String {
         | ConnectTarget::Session { name: session, .. } => session.clone(),
         ConnectTarget::Socket(path) => path.display().to_string(),
         ConnectTarget::Local => "default".to_owned(),
-    }
-}
-
-/// The state word a session paints, whether it was probed on this machine or
-/// reported by its host.
-fn state_word(running: bool) -> String {
-    if running {
-        fl!("sessions-menu-running")
-    } else {
-        fl!("sessions-menu-stopped")
     }
 }
 
@@ -66,9 +55,7 @@ impl SpaceportWindow {
         self.unfold_device(self.selected_endpoint);
         // The keys start on the session this window is on, among the others
         // they are opened to choose from.
-        let current = self.picker_ordinal(
-            |line| matches!(line, Line::Session(Entry::Row { spec, .. }) if spec.checked),
-        );
+        let current = spaceport_menu::picker::checked(&self.picker_lines());
         if current.is_some() {
             self.menu.selected = current;
         }
@@ -83,94 +70,56 @@ impl SpaceportWindow {
     /// The lines device `index` unfolds: its sessions, the notes that explain
     /// them, and its Add Session row. Index 0 is this machine.
     pub(super) fn device_session_entries(&self, index: usize) -> Vec<Entry> {
-        let mut entries = Vec::new();
-        if let Some(error) = &self.sessions.mutation_error {
-            entries.push(Entry::Error(error.clone()));
-        }
+        let words = self.session_words();
+        let mut entries: Vec<Entry> = self
+            .sessions
+            .mutation_error
+            .iter()
+            .cloned()
+            .map(Entry::Error)
+            .collect();
         if index == 0 {
-            self.local_entries(&mut entries);
+            entries.extend(spaceport_menu::sessions::this_machine(
+                &Machine {
+                    sessions: &self.sessions.entries,
+                    scanning: self.sessions.scanning,
+                    current: self.local_socket().as_deref(),
+                },
+                &words,
+            ));
+            entries.push(self.add_session_entry(Target::Local));
             // This machine's scan error belongs to its own sessions, not to a
             // saved device's.
-            if let Some(error) = &self.sessions.error {
-                entries.push(Entry::Error(error.clone()));
-            }
+            entries.extend(self.sessions.error.iter().cloned().map(Entry::Error));
         } else if let Some(endpoint) = self.endpoints.get(index) {
-            self.device_entries(&mut entries, endpoint, index);
+            self.device_entries(&mut entries, endpoint, index, &words);
         }
         entries
     }
 
-    /// One saved device's sessions, under the device's own row. The session it
-    /// was saved with leads, and stands in for the list while that is still
-    /// arriving or could not be read at all, so a host is never unreachable from
-    /// the picker just because its session list is.
-    fn device_entries(&self, entries: &mut Vec<Entry>, endpoint: &Endpoint, index: usize) {
-        let saved = target_session(&endpoint.connection.target);
-        let attached = self.selected_endpoint == index;
-        let fallback = || {
-            (
-                saved.clone(),
-                endpoint.live().status.to_string(),
-                endpoint.live().status.is_connected(),
-                attached,
-            )
-        };
-        let (rows, note) = match self.sessions.devices.answers.get(&endpoint.id) {
-            Some(DeviceScan::Sessions(sessions)) if !sessions.is_empty() => {
-                let mut rows = Vec::with_capacity(sessions.len() + 1);
-                // The session this device attaches to stays selectable even when
-                // the host no longer lists it: the picker offers it too, because
-                // the daemon starts a named session on demand.
-                if !sessions.iter().any(|session| session.name == saved) {
-                    rows.push(fallback());
-                }
-                rows.extend(
-                    sessions
-                        .iter()
-                        .filter(|session| session.name == saved)
-                        .chain(sessions.iter().filter(|session| session.name != saved))
-                        .map(|session| {
-                            (
-                                session.name.clone(),
-                                state_word(session.running),
-                                session.running,
-                                attached && session.name == saved,
-                            )
-                        }),
-                );
-                (rows, None)
-            }
-            Some(DeviceScan::Sessions(_)) => (
-                vec![fallback()],
-                Some(fl!("sessions-menu-no-device-sessions")),
-            ),
-            Some(DeviceScan::Failed(error)) => (vec![fallback()], Some(error.clone())),
-            // A disabled device is never dialled, so it must not claim to be
-            // waiting for an answer that is not coming.
-            None if !endpoint.enabled() => (vec![fallback()], Some(fl!("sessions-menu-disabled"))),
-            None => (vec![fallback()], Some(fl!("sessions-menu-checking"))),
-        };
-        for (name, detail, online, checked) in rows {
-            entries.push(Entry::Row {
-                row: Row::Device {
-                    id: endpoint.id.clone(),
-                    session: name.clone(),
-                },
-                spec: Spec {
-                    label: name,
-                    detail,
-                    online,
-                    checked,
-                    enabled: endpoint.enabled(),
-                },
-            });
-        }
-        if let Some(note) = note {
-            entries.push(Entry::Muted {
-                selector: format!("sessions-device-note-{}", endpoint.id),
-                text: note,
-            });
-        }
+    /// One saved device's sessions, under the device's own row, and its Add
+    /// Session row when it has a host to create one on.
+    fn device_entries(
+        &self,
+        entries: &mut Vec<Entry>,
+        endpoint: &Endpoint,
+        index: usize,
+        words: &Words,
+    ) {
+        let session = target_session(&endpoint.connection.target);
+        let state = endpoint.live().status.to_string();
+        entries.extend(spaceport_menu::sessions::saved_device(
+            &SavedDevice {
+                id: &endpoint.id,
+                session: &session,
+                enabled: endpoint.enabled(),
+                attached: self.selected_endpoint == index,
+                state: &state,
+                connected: endpoint.live().status.is_connected(),
+                scan: self.sessions.devices.answers.get(&endpoint.id),
+            },
+            words,
+        ));
         if let Some(host) = endpoint.connection.target.remote_host() {
             entries.push(self.add_session_entry(Target::Device {
                 id: endpoint.id.clone(),
@@ -179,48 +128,17 @@ impl SpaceportWindow {
         }
     }
 
-    /// This machine's sessions, with the notes that explain an empty list and what
-    /// selecting a stopped session does.
-    fn local_entries(&self, entries: &mut Vec<Entry>) {
-        if self.sessions.entries.is_empty() {
-            entries.push(Entry::Muted {
-                selector: "sessions-empty".to_owned(),
-                text: if self.sessions.scanning {
-                    fl!("sessions-menu-checking")
-                } else {
-                    fl!("sessions-menu-no-local-sessions")
-                },
-            });
-        }
-        // A stopped session is still worth selecting: it starts its daemon, the
-        // same way `herdr --session <name>` does.
-        if self
-            .sessions
-            .entries
-            .iter()
-            .any(|session| !session.state.running())
-        {
-            entries.push(Entry::Muted {
-                selector: "sessions-stopped".to_owned(),
-                text: fl!("sessions-menu-stopped-note"),
-            });
-        }
-        entries.extend(self.sessions.entries.iter().map(|session| Entry::Row {
-            row: Row::Local(session.name.clone()),
-            spec: self.local_session_spec(session),
-        }));
-        entries.push(self.add_session_entry(Target::Local));
-    }
-
-    fn local_session_spec(&self, session: &LocalSession) -> Spec {
-        Spec {
-            label: session.name.clone(),
-            detail: state_word(session.state.running()),
-            online: session.state.running(),
-            checked: self
-                .local_socket()
-                .is_some_and(|socket| socket == session.socket),
-            enabled: true,
+    /// The words one device's list is built from: what a session's state says
+    /// of itself, and what a list that is empty, arriving or unreadable says.
+    fn session_words(&self) -> Words {
+        Words {
+            running: fl!("sessions-menu-running"),
+            stopped: fl!("sessions-menu-stopped"),
+            scanning: fl!("sessions-menu-checking"),
+            no_sessions: fl!("sessions-menu-no-local-sessions"),
+            stopped_note: fl!("sessions-menu-stopped-note"),
+            no_device_sessions: fl!("sessions-menu-no-device-sessions"),
+            disabled: fl!("sessions-menu-disabled"),
         }
     }
 

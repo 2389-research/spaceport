@@ -146,7 +146,7 @@ fn mutation_refresh_rejects_an_older_remote_answer() {
     tx.send(vec![(
         targets[0].0.clone(),
         targets[0].1.clone(),
-        DeviceScan::Sessions(vec![]),
+        Scan::Listed(vec![]),
     )])
     .unwrap();
     devices.poll_with(&targets, false, None, now(), |_| unreachable!("closed"));
@@ -200,7 +200,7 @@ fn remote_departure_keeps_other_rows_and_refresh_keeps_the_updated_catalog() {
         sessions.devices.asked.insert(id.into(), (ssh(host), now()));
         sessions.devices.answers.insert(
             id.into(),
-            DeviceScan::Sessions(vec![
+            Scan::Listed(vec![
                 RemoteSession {
                     name: "old".into(),
                     running: false,
@@ -222,11 +222,9 @@ fn remote_departure_keeps_other_rows_and_refresh_keeps_the_updated_catalog() {
     sessions.finish_departure();
     sessions.devices.refresh();
     assert!(
-        matches!(&sessions.devices.answers["device"], DeviceScan::Sessions(rows) if rows.len() == 1 && rows[0].name == "keep")
+        matches!(&sessions.devices.answers["device"], Scan::Listed(rows) if rows.len() == 1 && rows[0].name == "keep")
     );
-    assert!(
-        matches!(&sessions.devices.answers["other"], DeviceScan::Sessions(rows) if rows.len() == 2)
-    );
+    assert!(matches!(&sessions.devices.answers["other"], Scan::Listed(rows) if rows.len() == 2));
 }
 
 /// One saved device as the window's endpoint list describes it.
@@ -279,7 +277,7 @@ fn a_closed_popup_never_probes_a_device_but_still_applies_a_finished_pass() {
     tx.send(vec![(
         "ssh:build".to_owned(),
         ssh("build.invalid"),
-        DeviceScan::Sessions(vec![RemoteSession {
+        Scan::Listed(vec![RemoteSession {
             name: "agents".into(),
             running: true,
         }]),
@@ -291,7 +289,7 @@ fn a_closed_popup_never_probes_a_device_but_still_applies_a_finished_pass() {
     assert!(devices.pending.is_none());
     assert!(matches!(
         devices.answers["ssh:build"],
-        DeviceScan::Sessions(ref sessions) if sessions.len() == 1
+        Scan::Listed(ref sessions) if sessions.len() == 1
     ));
 }
 
@@ -301,7 +299,7 @@ fn only_the_unfolded_device_is_asked_and_the_others_keep_their_answers() {
     let mut devices = Devices::default();
     devices.answers.insert(
         "ssh:prod".to_owned(),
-        DeviceScan::Sessions(vec![RemoteSession {
+        Scan::Listed(vec![RemoteSession {
             name: "agents".into(),
             running: true,
         }]),
@@ -364,10 +362,7 @@ fn a_failed_probe_waits_out_the_interval_like_an_answer() {
         ))
     }));
     settle(&mut devices, &targets);
-    assert!(matches!(
-        devices.answers["ssh:build"],
-        DeviceScan::Failed(_)
-    ));
+    assert!(matches!(devices.answers["ssh:build"], Scan::Failed(_)));
     // A host that cannot answer must not be redialled on every refresh.
     assert!(
         !devices.poll_with(&targets, true, None, asked_at + DEVICE_REFRESH / 2, |_| {
@@ -400,26 +395,23 @@ fn a_worker_that_dies_fails_only_the_devices_it_was_asking() {
         .insert("ssh:prod".to_owned(), (ssh("prod.invalid"), asked_at));
     devices.answers.insert(
         "ssh:prod".to_owned(),
-        DeviceScan::Sessions(vec![RemoteSession {
+        Scan::Listed(vec![RemoteSession {
             name: "agents".into(),
             running: true,
         }]),
     );
-    let (tx, rx) = mpsc::sync_channel::<Vec<(String, RemoteHost, DeviceScan)>>(1);
+    let (tx, rx) = mpsc::sync_channel::<Vec<(String, RemoteHost, Scan)>>(1);
     devices.pending = Some(rx);
     drop(tx);
     assert!(devices.poll_with(&targets, false, None, now(), |_| {
         unreachable!("a pass is outstanding")
     }));
     assert!(devices.pending.is_none());
-    assert!(matches!(
-        devices.answers["ssh:build"],
-        DeviceScan::Failed(_)
-    ));
+    assert!(matches!(devices.answers["ssh:build"], Scan::Failed(_)));
     // The device that was not being asked keeps the answer it already had.
     assert!(matches!(
         devices.answers["ssh:prod"],
-        DeviceScan::Sessions(ref sessions) if sessions.len() == 1
+        Scan::Listed(ref sessions) if sessions.len() == 1
     ));
 }
 
@@ -432,7 +424,7 @@ fn a_device_whose_host_changed_is_asked_again_at_once() {
         .insert("ssh:build".to_owned(), (ssh("old.invalid"), asked_at));
     devices.answers.insert(
         "ssh:build".to_owned(),
-        DeviceScan::Sessions(vec![RemoteSession {
+        Scan::Listed(vec![RemoteSession {
             name: "agents".into(),
             running: true,
         }]),
@@ -466,12 +458,12 @@ fn an_answer_from_a_host_the_device_no_longer_points_at_is_dropped() {
     devices
         .asked
         .insert("ssh:build".to_owned(), (ssh("old.invalid"), asked_at));
-    let (tx, rx) = mpsc::sync_channel::<Vec<(String, RemoteHost, DeviceScan)>>(1);
+    let (tx, rx) = mpsc::sync_channel::<Vec<(String, RemoteHost, Scan)>>(1);
     devices.pending = Some(rx);
     tx.send(vec![(
         "ssh:build".to_owned(),
         ssh("old.invalid"),
-        DeviceScan::Sessions(vec![RemoteSession {
+        Scan::Listed(vec![RemoteSession {
             name: "agents".into(),
             running: true,
         }]),

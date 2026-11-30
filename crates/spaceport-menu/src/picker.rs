@@ -1,8 +1,8 @@
 //! The device picker's lines: what each line is in paint order, where the keys
-//! stop, how far a key steps, and what bringing one into view points at, along
-//! with the identity the keys stay on while rows arrive above them and a fold's
-//! own manner. Which devices are listed, which one stands unfolded, and how far
-//! its sessions are open, stay the window's.
+//! stop, how far a key steps, what bringing one into view points at, and what
+//! each line picks, along with the identity the keys stay on while rows arrive
+//! above them and a fold's own manner. Which devices are listed, which one
+//! stands unfolded, and how far its sessions are open, stay the window's.
 
 use crate::sessions::{Entry, Row};
 use spaceport_motion::{ENTER, LEAVE, duration, progress};
@@ -60,6 +60,29 @@ pub fn ordinal(lines: &[Line], accepts: impl Fn(&Line) -> bool) -> Option<usize>
         .iter()
         .filter(|line| line.selectable())
         .position(accepts)
+}
+
+/// The ordinal of the session this window is already on, which the keys start
+/// on when a device's sessions open.
+pub fn checked(lines: &[Line]) -> Option<usize> {
+    ordinal(
+        lines,
+        |line| matches!(line, Line::Session(Entry::Row { spec, .. }) if spec.checked),
+    )
+}
+
+/// The device the selectable line at `ordinal` sits under, or is, for a key
+/// that acts on the device a session belongs to.
+pub fn parent_device(lines: &[Line], ordinal: usize) -> Option<usize> {
+    lines
+        .iter()
+        .filter(|line| line.selectable())
+        .take(ordinal + 1)
+        .filter_map(|line| match line {
+            Line::Device(device) => Some(*device),
+            _ => None,
+        })
+        .last()
 }
 
 /// The ordinal a key that moves the selection by one line leaves it on, over
@@ -192,4 +215,17 @@ pub enum Pick {
     Device(String),
     Session(Row),
     AddDevice,
+}
+
+/// What a line picks, given the id of each device the list names: a device is
+/// its endpoint id rather than the index it is listed at, so it is still the
+/// same line after a catalog change moved it.
+pub fn pick<'a>(line: &Line, device: impl FnOnce(usize) -> Option<&'a str>) -> Option<Pick> {
+    Some(match line {
+        Line::All => Pick::All,
+        Line::Device(index) => Pick::Device(device(*index)?.to_owned()),
+        Line::Session(Entry::Row { row, .. }) => Pick::Session(row.clone()),
+        Line::Session(_) => return None,
+        Line::AddDevice => Pick::AddDevice,
+    })
 }

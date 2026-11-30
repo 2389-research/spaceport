@@ -42,12 +42,10 @@ impl SpaceportWindow {
     }
 
     fn pick(&self, line: &Line) -> Option<Pick> {
-        Some(match line {
-            Line::All => Pick::All,
-            Line::Device(index) => Pick::Device(self.endpoints.get(*index)?.id.clone()),
-            Line::Session(Entry::Row { row, .. }) => Pick::Session(row.clone()),
-            Line::Session(_) => return None,
-            Line::AddDevice => Pick::AddDevice,
+        spaceport_menu::picker::pick(line, |index| {
+            self.endpoints
+                .get(index)
+                .map(|endpoint| endpoint.id.as_str())
         })
     }
 
@@ -668,15 +666,7 @@ impl SpaceportWindow {
             return;
         };
         // The device a session line sits under, for keys that act on it.
-        let parent = lines
-            .iter()
-            .filter(|line| line.selectable())
-            .take(ordinal + 1)
-            .filter_map(|line| match line {
-                Line::Device(device) => Some(*device),
-                _ => None,
-            })
-            .last();
+        let parent = spaceport_menu::picker::parent_device(&lines, ordinal);
         match (key, line) {
             ("enter", Line::Session(Entry::Row { row, .. })) => {
                 self.choose_session(row.clone(), window, cx);

@@ -2,6 +2,7 @@
 use super::*;
 use crate::i18n::fl;
 use crate::search_input::SearchInput;
+use crate::sessions::Scan;
 use spaceport_client::RemoteHost;
 
 pub(in crate::menu) enum Edit {
@@ -115,8 +116,7 @@ impl SpaceportWindow {
                 }) {
                     return Some(fl!("sessions-menu-profile-uses"));
                 }
-                let Some(DeviceScan::Sessions(sessions)) = self.sessions.devices.answers.get(&id)
-                else {
+                let Some(Scan::Listed(sessions)) = self.sessions.devices.answers.get(&id) else {
                     return Some(fl!("sessions-menu-wait-for-list"));
                 };
                 if !sessions.iter().any(|s| s.name == *name) {
@@ -212,7 +212,7 @@ impl SpaceportWindow {
                             .any(|s| s.name.eq_ignore_ascii_case(&name)),
                         Target::Device { id, .. } => {
                             matches!(self.sessions.devices.answers.get(id),
-                        Some(DeviceScan::Sessions(sessions)) if sessions.iter().any(|s| s.name == name))
+                        Some(Scan::Listed(sessions)) if sessions.iter().any(|s| s.name == name))
                         }
                     };
                 if duplicate {

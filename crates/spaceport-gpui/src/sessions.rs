@@ -51,12 +51,7 @@ impl Departure {
 }
 
 /// What the last probe of one saved device found.
-pub(super) enum DeviceScan {
-    /// The sessions that host reported.
-    Sessions(Vec<RemoteSession>),
-    /// Why they could not be listed, in the popup's own words.
-    Failed(String),
-}
+pub(super) use spaceport_menu::sessions::Scan;
 
 /// Named sessions on this machine, the saved devices' own sessions, and the
 /// scans that keep both current.
@@ -87,9 +82,9 @@ pub(super) struct Sessions {
 pub(super) struct Devices {
     /// Last answer per endpoint id, kept across popup opens. Keyed by id rather
     /// than index, so a catalog reorder cannot move an answer to another host.
-    pub(super) answers: HashMap<String, DeviceScan>,
+    pub(super) answers: HashMap<String, Scan>,
     /// Answers on their way back, each naming the host it is about.
-    pending: Option<mpsc::Receiver<Vec<(String, RemoteHost, DeviceScan)>>>,
+    pending: Option<mpsc::Receiver<Vec<(String, RemoteHost, Scan)>>>,
     /// What the outstanding pass is asking, host included, so a worker that dies
     /// fails only the devices whose answers are actually unknown.
     asking: Vec<(String, RemoteHost)>,
@@ -120,7 +115,7 @@ impl Sessions {
                         .asked
                         .get(id)
                         .is_some_and(|(asked, _)| *asked == host)
-                        && let DeviceScan::Sessions(sessions) = answer
+                        && let Scan::Listed(sessions) = answer
                     {
                         sessions.retain(|entry| entry.name != session);
                     }
@@ -207,7 +202,7 @@ impl Devices {
                 for (id, host) in std::mem::take(&mut self.asking) {
                     if !discard && self.asked.get(&id).is_some_and(|(asked, _)| *asked == host) {
                         self.answers
-                            .insert(id, DeviceScan::Failed(fl!("sessions-device-scan-stopped")));
+                            .insert(id, Scan::Failed(fl!("sessions-device-scan-stopped")));
                     }
                 }
                 changed = true;
@@ -269,7 +264,7 @@ impl Devices {
                 self.asking.clear();
                 let message = Error::from(error).localize();
                 for id in ids {
-                    self.answers.insert(id, DeviceScan::Failed(message.clone()));
+                    self.answers.insert(id, Scan::Failed(message.clone()));
                 }
             }
         }
@@ -295,10 +290,7 @@ type Probe =
 
 /// Ask every stale device at once: one unreachable host must not hold up the
 /// rest of the list, and each probe carries its own deadline.
-fn probe_all(
-    stale: &[(String, RemoteHost)],
-    probe: &Probe,
-) -> Vec<(String, RemoteHost, DeviceScan)> {
+fn probe_all(stale: &[(String, RemoteHost)], probe: &Probe) -> Vec<(String, RemoteHost, Scan)> {
     let mut answers = Vec::with_capacity(stale.len());
     std::thread::scope(|scope| {
         let handles: Vec<_> = stale
@@ -309,9 +301,9 @@ fn probe_all(
             // A probe that panicked still reports for its own device, so its row
             // never sits on "Checking…" waiting for a thread that is already gone.
             let answer = match handle.join() {
-                Ok(Ok(sessions)) => DeviceScan::Sessions(sessions),
-                Ok(Err(error)) => DeviceScan::Failed(error.localize()),
-                Err(_) => DeviceScan::Failed(fl!("sessions-device-probe-stopped")),
+                Ok(Ok(sessions)) => Scan::Listed(sessions),
+                Ok(Err(error)) => Scan::Failed(error.localize()),
+                Err(_) => Scan::Failed(fl!("sessions-device-probe-stopped")),
             };
             answers.push((id.clone(), host.clone(), answer));
         }
