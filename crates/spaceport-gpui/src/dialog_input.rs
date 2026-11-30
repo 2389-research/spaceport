@@ -1,6 +1,6 @@
 //! A menu dialog's draft, in `spaceport-textfield`, and the frame this window
-//! draws around it: the accessible name, the click that puts its caret where
-//! the pointer is, and the canvas the field paints its own text into.
+//! draws around it: the accessible name, the press that places its caret or
+//! selects its whole text, and the canvas the field paints its own text into.
 
 use gpui::{prelude::*, *};
 
@@ -46,7 +46,7 @@ impl SpaceportWindow {
                         && input.marked.is_none()
                         && let Some(index) = input.index_at(event.position)
                     {
-                        input.select_to(index, event.modifiers.shift);
+                        input.click(index, event.click_count, event.modifiers.shift);
                         cx.notify();
                     }
                 }),

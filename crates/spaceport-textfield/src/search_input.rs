@@ -514,11 +514,8 @@ impl Render for SearchInput {
                     cx.stop_propagation();
                     if !this.is_composing() {
                         let offset = this.mouse_index(event.position);
-                        this.edit.select_to(offset, event.modifiers.shift);
-                        if event.click_count >= 2 {
-                            this.edit.anchor = 0;
-                            this.edit.cursor = this.edit.text.len();
-                        }
+                        this.edit
+                            .click(offset, event.click_count, event.modifiers.shift);
                         this.selecting = true;
                     }
                     cx.notify();

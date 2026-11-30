@@ -100,6 +100,19 @@ impl Editing {
         }
     }
 
+    /// A press at `offset`: a single click places the caret there, extending
+    /// the selection when shift is held, and a double or later click selects
+    /// the whole text so one keystroke replaces what the field holds.
+    /// Single-line fields; the multi-line composer keeps its own word and
+    /// line clicks.
+    pub fn click(&mut self, offset: usize, click_count: usize, extend: bool) {
+        if click_count >= 2 {
+            self.select(0..self.text.len());
+        } else {
+            self.select_to(offset, extend);
+        }
+    }
+
     // Grapheme boundaries of the whole text, so arrows and deletion never
     // split what reads as one character: an accented letter, an emoji
     // sequence, a Hangul syllable. A slice would start a cluster of its own
