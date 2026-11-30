@@ -25,7 +25,9 @@ mod view;
 mod tests;
 
 pub(crate) use marks::Marks;
-pub(crate) use model::{Key, Open, Row, Sections, State, agent_key};
+#[cfg(any(target_os = "macos", windows, test))]
+pub(crate) use model::agent_key;
+pub(crate) use model::{Key, Open, Row, Sections, State};
 
 use crate::{SpaceportWindow, i18n::fl, sidebar::ActivityPanel};
 use gpui::{prelude::*, *};

@@ -192,6 +192,7 @@ fn checkout(
 /// The key the user's marks remember a host's agent by: the host's endpoint
 /// id, the checkout it works in, and its name. The Dock badge finds an
 /// agent's row by it.
+#[cfg(any(target_os = "macos", windows, test))]
 pub(crate) fn agent_key(
     endpoint: &str,
     snapshot: &ClientShellSnapshot,
