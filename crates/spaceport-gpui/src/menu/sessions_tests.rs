@@ -168,8 +168,8 @@ fn the_configured_shortcut_opens_the_list_where_the_picker_sits(cx: &mut TestApp
 }
 
 /// One device's sessions as its own host reported them.
-fn reported(sessions: &[(&str, bool)]) -> crate::sessions::DeviceScan {
-    crate::sessions::DeviceScan::Sessions(
+fn reported(sessions: &[(&str, bool)]) -> crate::sessions::Scan {
+    crate::sessions::Scan::Listed(
         sessions
             .iter()
             .map(|(name, running)| spaceport_client::RemoteSession {
@@ -184,7 +184,7 @@ fn reported(sessions: &[(&str, bool)]) -> crate::sessions::DeviceScan {
 /// its list open. `answer` is what that first device's probe came back with.
 fn on_the_first_device(
     cx: &mut TestAppContext,
-    answer: Option<crate::sessions::DeviceScan>,
+    answer: Option<crate::sessions::Scan>,
 ) -> (Entity<crate::SpaceportWindow>, &mut VisualTestContext) {
     let (view, cx) = device_window(cx, answer);
     open_sessions(&view, cx);
@@ -195,7 +195,7 @@ fn on_the_first_device(
 /// The window [`on_the_first_device`] opens the list in, drawn once.
 fn device_window(
     cx: &mut TestAppContext,
-    answer: Option<crate::sessions::DeviceScan>,
+    answer: Option<crate::sessions::Scan>,
 ) -> (Entity<crate::SpaceportWindow>, &mut VisualTestContext) {
     let (view, cx) = cx.add_window_view(move |window, cx| {
         let mut view = fixture_window(window, cx);
@@ -271,9 +271,7 @@ fn choosing_another_session_of_the_device_it_is_on_retargets_that_device(cx: &mu
 fn a_device_whose_list_could_not_be_read_still_offers_its_saved_session(cx: &mut TestAppContext) {
     let (view, cx) = on_the_first_device(
         cx,
-        Some(crate::sessions::DeviceScan::Failed(
-            "ssh timed out".to_owned(),
-        )),
+        Some(crate::sessions::Scan::Failed("ssh timed out".to_owned())),
     );
     // The host stays selectable while its own list is unreadable, and the row
     // says what it was saved to attach to.

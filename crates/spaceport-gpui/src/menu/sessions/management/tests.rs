@@ -3,7 +3,7 @@ use crate::sidebar::layout_tests::{fixture_window, full_draw};
 use crate::{
     endpoint::Endpoint,
     menu::{Page, sessions::Row},
-    sessions::DeviceScan,
+    sessions::Scan,
 };
 use gpui::{TestAppContext, point, px, size};
 use spaceport_client::{ConnectTarget, LocalSession, SessionState};
@@ -196,7 +196,7 @@ fn a_replaced_device_cannot_receive_a_captured_deletion(cx: &mut TestAppContext)
             ));
             view.sessions.devices.answers.insert(
                 "ssh:test".into(),
-                DeviceScan::Sessions(vec![spaceport_client::RemoteSession {
+                Scan::Listed(vec![spaceport_client::RemoteSession {
                     name: "old".into(),
                     running: false,
                 }]),
