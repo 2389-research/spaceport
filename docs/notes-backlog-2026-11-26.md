@@ -1,8 +1,8 @@
-# Spaceport Sequenced Backlog — 2026-11-26, refreshed 2026-11-29
+# Spaceport Sequenced Backlog — 2026-11-26, refreshed 2026-11-30
 
 The original sequence came from the crew board and the extraction plan.
 Status was checked against main at `a59d0f14d1` on 2026-11-26 and refreshed
-against `7092af7ec2` on 2026-11-29. PR references below track the work and
+against `83a591cea5` on 2026-11-30. PR references below track the work and
 its evidence. The acceptance criteria live in the fork spec.
 
 ## Track A — Finish the extraction programs (the split plan)
@@ -16,8 +16,8 @@ its evidence. The acceptance criteria live in the fork spec.
 | A5 | **Menu S6d** — Keybinds page. | M | Search field | Done in #308 (after the 2026-11-28 stale-tree incident; the keybinds page landed in the recovery). |
 | A6 | **Menu S6e part 1** — workspace, tab and pane dialog bodies. | M | Draft field | Done in #309. The app owns draft fields and handles the buttons. |
 | A7 | **Menu S6e part 2** — Add Device and WSL pages. | L | Prepared host data | Done in #332. |
-| A8 | **Menu S6e part 3** — device picker, sessions, host forms, theme picker and shortcut editor. | L | A7’s prepared host data and actions | In progress (#318): the device picker’s model landed in #343. Remaining: sessions, host forms, theme picker, shortcut editor. |
-| A9 | **Settings stage 6** — settings pages and controls. | XL | A3 and A4 | In progress (#317): the status bar page landed in #342. Remaining: ten page modules and controls. |
+| A8 | **Menu S6e part 3** — device picker, sessions, host forms, theme picker and shortcut editor. | L | A7’s prepared host data and actions | In progress (#318): the device picker’s model landed in #343, its session list in #356, and the host menu's forms (rename, tags, theme pickers, forward parsing) in #362. Remaining: the theme picker's app half, the shortcut editor. |
+| A9 | **Settings stage 6** — settings pages and controls. | XL | A3 and A4 | In progress (#317): the status bar page landed in #342, Language and Window in #358, General in #363. Remaining app-side pages: configuration, fonts, indicators, notifications, sidebar, tabs, theme. |
 | A10 | **Chat stage 4** (wx65): attach over `spaceport-live` values — the last chat stage. | M | none | **closed** — #234 landed the slice (owner decision); what is left of the stage is app-side paint, not a ticket |
 | A11 | **Endpoint residual**: drain split deferred at wx75 — revisit if the mailbox routing changes. **Revisited: the routing did not change, and the desktop drain is already split — see [`notes-a11-endpoint-drain.md`](notes-a11-endpoint-drain.md); closed as still deferred.** | S | none | closed |
 
@@ -47,6 +47,31 @@ its evidence. The acceptance criteria live in the fork spec.
 | C3 | **megk** — Spaceport release channels and download metadata. | M | C2 | #311 named the stable feed and artifact names; end-to-end channel qualification tracked in #349. |
 | C4 | **d4z8** — Windows and Linux package identities and signing. | L | Signing credentials for signed artifacts | #312 landed package identities; the [package evidence](spaceport/evidence/d4z8-package-identity.md) records signing requirements; tracked in #350. |
 | C5 | **007r** — verify installation and upstream-state isolation. | M | Native install environments | #313 tracks the procedure; a procedure alone does not qualify an install — tracked in #351. |
+
+## Track S — Snatch queue (upstream ports, ungated)
+
+Filed 2026-11-30 as issues #364–#374 from the census + council pass
+(`docs/investigations/upstream-snatch-triage-2026-11-30.md` and its
+mechanisms note). Cluster index #364 carries the shared decisions; the
+house icebox is not this queue — every item here is verified-absent and
+ungated.
+
+| # | Ticket | Size | Depends on | Status |
+|---|--------|------|------------|--------|
+| S1 | **#368** R4 — `HC_TERMINAL_ID` caller identity (upstream #1208). | S | none | queued |
+| S2 | **#370** — core terminals start in the workspace's folder (upstream #1182). | S | none | queued |
+| S3 | **#365** R1 — one enumeration of every core pane (upstream #1369, #1181). | M | none | queued |
+| S4 | **#366** R2 — a closed core tab ends its terminals (upstream #1185, #1195). | M | S3 | queued |
+| S5 | **#373** — hide agents' own ports (upstream #1314); widen `AgentKind` first. | S–M | none | queued |
+| S6 | **#369** R5 — pane/tab edit vocabulary, smallest first (upstream #1209, #1214, #1215, #1243). | M–L | S3 | queued |
+| S7 | **#367** R3 — `TerminalInfo` carries the core's pid (upstream #1207, #1186). | M | none | queued |
+| S8 | **#371** — chats survive very long lines (upstream #1621). | M | none | queued |
+| S9 | **#372** — keep-awake vs offline host (upstream #1471). | S–M | none | queued |
+| S10 | **#374** — verify-or-port held frames across sync close (upstream #1394, likely HAVE). | S | none | queued |
+
+Ported and merged 2026-11-30: upstream #1382 (#361), #1448 (#360), #1568
+(#359). Already in-tree (HAVE, do not re-file): upstream #1376, #1371,
+#1262, #1374. Void: #1178 and its four convert-path siblings.
 
 ## Track D — Big rocks (need owner sequencing)
 
