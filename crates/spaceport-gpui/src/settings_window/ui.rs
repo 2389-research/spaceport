@@ -46,18 +46,23 @@ pub(in crate::settings_window) fn section(
     kit_section(theme, title, tag_source)
 }
 
+/// What a number field shows in its value's place while it is typed into: the
+/// window's own text field, which the kit draws in the frame it keeps.
+pub(in crate::settings_window) fn editing(edit: Option<&NumberEdit>) -> Option<Editing> {
+    edit.map(|edit| Editing {
+        input: edit.input.clone().into_any_element(),
+        invalid: edit.invalid,
+    })
+}
+
 pub(in crate::settings_window) fn number(
     theme: &Theme,
     spec: Number,
-    editing: Option<&NumberEdit>,
+    typed: Option<&NumberEdit>,
     on_change: impl Fn(NumberChange, &mut Window, &mut App) + 'static,
     on_edit: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Div {
-    let editing = editing.map(|edit| Editing {
-        input: edit.input.clone().into_any_element(),
-        invalid: edit.invalid,
-    });
-    kit_number(theme, spec, editing, on_change, on_edit)
+    kit_number(theme, spec, editing(typed), on_change, on_edit)
 }
 
 #[allow(clippy::too_many_arguments)]
