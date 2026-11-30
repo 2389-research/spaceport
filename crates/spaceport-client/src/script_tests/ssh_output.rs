@@ -28,19 +28,38 @@ fn writes_apart() -> Command {
     command
 }
 
+/// How long a runner may take to return once its child has exited: the child
+/// writes and exits inside a second, and the idle deadline that would report a
+/// stall is longer still. This only bounds a failing run.
+const FAILURE_BOUND: Duration = Duration::from_secs(20);
+
 /// A local child that writes, pauses, and writes again after its stdin has
 /// ended is read in full through the runner's stdout, and its exit is seen.
+///
+/// The runner returning at all proves its drainer reached end of file: it joins
+/// that worker only after reaping the child, and a pipe end still open in this
+/// process holds it there. A Windows command keeps the stdio it spawned the
+/// child with, so the runner replaces those after the spawn; left in place they
+/// stall this, and the bound turns the stall into a failure rather than a hung
+/// run.
 #[test]
 fn every_write_after_stdin_ends_is_read() {
-    let mut output = Vec::new();
-    let read = run_script_command(
-        writes_apart(),
-        std::io::empty(),
-        &mut output,
-        LIMITS,
-        &AtomicBool::new(false),
-    )
-    .unwrap();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut output = Vec::new();
+        let read = run_script_command(
+            writes_apart(),
+            std::io::empty(),
+            &mut output,
+            LIMITS,
+            &AtomicBool::new(false),
+        );
+        let _ = sender.send((read, output));
+    });
+    let Ok((read, output)) = receiver.recv_timeout(FAILURE_BOUND) else {
+        panic!("the runner never returned after its child exited");
+    };
+    let read = read.unwrap();
     let text = String::from_utf8(output).unwrap();
     assert_eq!(text.split_whitespace().collect::<Vec<_>>(), ["a", "b"]);
     assert_eq!(read, text.len() as u64);

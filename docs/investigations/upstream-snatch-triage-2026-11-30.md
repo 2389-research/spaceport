@@ -62,7 +62,7 @@ Ranked later; table in PR order for lookup.
 | 1578 | fix: Keep browser tabs opened by agents in the background | S | `spaceport-browser` tab activation (i) |
 | 1575 | feat(chat): Remember each agent's model and thinking across chats | M | composer settings persistence (i) |
 | 1574 | feat(chat): Keep unsent chat drafts across restarts and mark them with a pencil | M | `spaceport-state-file` + composer (v: no draft persistence found) |
-| 1568 | fix: read all of an SSH command's output on Windows instead of only its first write | S | `spaceport-remote` bounded host shell: Windows pipe read truncation (v: single `read_to_end` on `take(limit)`, `src/setup.rs:220`) |
+| 1568 | fix: read all of an SSH command's output on Windows instead of only its first write | S | `spaceport-client`'s SSH probe and host-script runners: a Windows child's stdout and stderr were synchronous pipes (v: `ssh::run_with_stderr` and `script::runner` now pass `overlapped_output`; ported) |
 | 1566 | fix: prevent overlapping Hangul in interface text | S | text shaping in our GPUI fork (i) |
 | 1560 | feat: show CPU, memory, GPU, and listening ports of Windows SSH hosts | M | `listening_ports` covers Unix probes only (i) |
 | 1556 | feat: Show pane names and actions in agent chat headers | S | chat header carries pane name/actions upstream (i) |
@@ -280,8 +280,9 @@ Bug-shaped WANTs: 34 of the 95 (fix/perf), the rest features/refactors.
 
 ### Top 15 WANT, ranked by bug impact × inverse size
 
-1. **#1568** SSH command output truncated on Windows — data loss in `spaceport-remote`; S.
-   (v: `src/setup.rs:220` reads one `take(limit).read_to_end`.)
+1. **#1568** SSH command output truncated on Windows — data loss in `spaceport-client`; S.
+   (v: `ssh::run_with_stderr` and `script::runner` gave the child synchronous pipes for
+   both streams; ported to `overlapped_output`.)
 2. **#1298** terminal copy crashes the window — crash, S.
 3. **#1447** macOS crash closing Settings or the main window — crash, S.
 4. **#1394** streamed images / synchronized graphics frames vanish — core correctness, S.

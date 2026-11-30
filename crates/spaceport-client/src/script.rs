@@ -279,9 +279,7 @@ mod runner {
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
         // OpenSSH for Windows' `ssh.exe` stops delivering output into a
         // synchronous pipe once its stdin has ended, as it does here after the
-        // input, on stderr as on stdout; see `overlapped_output`. The command,
-        // dropped when spawned, takes the child's ends with it, so an exited
-        // child reads as closed.
+        // input, on stderr as on stdout; see `overlapped_output`.
         #[cfg(windows)]
         let (stdout, stderr) = {
             let (stdout, out) = crate::overlapped_output().map_err(Error::ScriptSpawn)?;
@@ -291,6 +289,11 @@ mod runner {
         };
         // Dropping the guard kills and reaps the child on every early return.
         let mut child = ChildGuard(command.spawn().map_err(Error::ScriptSpawn)?);
+        // The command keeps the stdio it spawned the child with, so both pipes'
+        // child ends would stay open in this process and neither reader would
+        // reach end of file; replacing them closes those ends.
+        #[cfg(windows)]
+        command.stdout(Stdio::null()).stderr(Stdio::null());
         #[cfg(unix)]
         let group = rustix::process::Pid::from_child(&child.0);
         #[cfg(unix)]
