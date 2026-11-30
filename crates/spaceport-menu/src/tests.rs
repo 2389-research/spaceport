@@ -15,6 +15,7 @@ mod page_set;
 mod page_title;
 mod pane_payloads;
 mod picker_lines;
+mod picker_selection;
 mod tab_payloads;
 mod workspace_popover;
 mod workspace_targets;

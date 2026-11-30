@@ -18,25 +18,27 @@ use spaceport_sidebar::device_scope::DeviceScope;
 use super::rail::add_device_offer;
 
 pub(in crate::menu) use spaceport_menu::picker::{Folding, Line, Pick};
+use spaceport_menu::picker::{Reveal, session_block, stepped};
 
 impl SpaceportWindow {
     /// Every line of the picker, in paint order.
     pub(in crate::menu) fn picker_lines(&self) -> Vec<Line> {
-        let mut lines = vec![Line::All];
-        for (index, endpoint) in self.endpoints.iter().enumerate() {
-            lines.push(Line::Device(index));
-            if self.menu.unfolded_device.as_deref() == Some(endpoint.id.as_str()) {
-                lines.extend(
-                    self.device_session_entries(index)
-                        .into_iter()
-                        .map(Line::Session),
-                );
-            }
-        }
-        if self.core_enabled() {
-            lines.push(Line::AddDevice);
-        }
-        lines
+        let unfolded = self.unfolded_device_index();
+        let sessions = unfolded.map_or_else(Vec::new, |index| self.device_session_entries(index));
+        spaceport_menu::picker::lines(
+            self.endpoints.len(),
+            unfolded,
+            &sessions,
+            self.core_enabled(),
+        )
+    }
+
+    /// Which of the window's devices is unfolded to its sessions.
+    fn unfolded_device_index(&self) -> Option<usize> {
+        let unfolded = self.menu.unfolded_device.as_deref()?;
+        self.endpoints
+            .iter()
+            .position(|endpoint| endpoint.id == unfolded)
     }
 
     fn pick(&self, line: &Line) -> Option<Pick> {
@@ -70,12 +72,9 @@ impl SpaceportWindow {
         changed
     }
 
-    /// The ordinal of the first selectable line `pick` accepts.
-    pub(in crate::menu) fn picker_ordinal(&self, pick: impl Fn(&Line) -> bool) -> Option<usize> {
-        self.picker_lines()
-            .iter()
-            .filter(|line| line.selectable())
-            .position(pick)
+    /// The ordinal of the first selectable line `accepts`.
+    pub(in crate::menu) fn picker_ordinal(&self, accepts: impl Fn(&Line) -> bool) -> Option<usize> {
+        spaceport_menu::picker::ordinal(&self.picker_lines(), accepts)
     }
 
     /// Unfolds device `index` to its sessions, folding any other, and selects
@@ -107,13 +106,10 @@ impl SpaceportWindow {
         self.sessions.refresh();
         self.select_device_line(index);
         // Bring the unfolded lines into view, which can fall below the list's
-        // bottom. They are one child, where the first of them is; the heading
-        // is the list's first child.
-        let first = self
-            .picker_lines()
-            .iter()
-            .position(|line| matches!(line, Line::Session(_)));
-        self.menu.devices_reveal.set(first.map(|first| first + 1));
+        // bottom.
+        self.menu
+            .devices_reveal
+            .set(session_block(&self.picker_lines()));
         self.menu.unfolded_since = Some(now);
     }
 
@@ -128,20 +124,13 @@ impl SpaceportWindow {
         let Some(device) = self.menu.unfolded_device.take() else {
             return;
         };
-        let opened = self
-            .menu
-            .unfolded_since
-            .and_then(|since| {
-                crate::motion::progress(since, now, crate::motion::duration(crate::motion::ENTER))
-            })
-            .unwrap_or(1.);
-        let from = self.menu.unfold_from + (1. - self.menu.unfold_from) * opened;
-        self.menu.folding = Some(Folding {
+        self.menu.folding = Some(Folding::closing(
             device,
-            since: now,
-            height: (self.menu.unfolded_height.get() * from).into(),
-            from,
-        });
+            self.menu.unfolded_since,
+            now,
+            self.menu.unfold_from,
+            self.menu.unfolded_height.get().into(),
+        ));
     }
 
     fn select_device_line(&mut self, index: usize) {
@@ -165,12 +154,7 @@ impl SpaceportWindow {
     /// The device index a picker line stands for in [`Self::choose_device`]:
     /// All Devices first, then each device, then Add Device.
     fn device_row(&self, line: &Line) -> Option<usize> {
-        match line {
-            Line::All => Some(0),
-            Line::Device(index) => Some(index + 1),
-            Line::AddDevice => Some(self.add_device_row()),
-            Line::Session(_) => None,
-        }
+        spaceport_menu::picker::row(line, self.endpoints.len())
     }
 
     fn device_detail(target: &ConnectTarget) -> String {
@@ -573,15 +557,11 @@ impl SpaceportWindow {
             }))
     }
 
-    /// The picker's rows after the devices: Add Device.
-    pub(super) fn add_device_row(&self) -> usize {
-        self.endpoints.len() + 1
-    }
-
     fn choose_device(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if index > self.add_device_row() {
+        let add_device = spaceport_menu::picker::add_device_row(self.endpoints.len());
+        if index > add_device {
             return;
-        } else if index == self.add_device_row() {
+        } else if index == add_device {
             self.open_device_setup(window, cx);
         } else {
             let id = if index == 0 {
@@ -666,32 +646,13 @@ impl SpaceportWindow {
 
     fn picker_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
         let lines = self.picker_lines();
-        // Each selectable line's child index in the list, past its heading.
-        // The unfolded device's session lines share one child, the block
-        // they open in.
-        let mut child = 0;
-        let mut in_block = false;
-        let children: Vec<usize> = lines
-            .iter()
-            .filter_map(|line| {
-                let session = matches!(line, Line::Session(_));
-                if !(session && in_block) {
-                    child += 1;
-                }
-                in_block = session;
-                line.selectable().then_some(child)
-            })
-            .collect();
-        let count = children.len();
+        let count = lines.iter().filter(|line| line.selectable()).count();
         if matches!(key, "up" | "down") {
-            let up = key == "up";
-            let next = match self.menu.selected {
-                Some(ordinal) => (ordinal.min(count - 1) + if up { count - 1 } else { 1 }) % count,
-                None if up => count - 1,
-                None => 0,
-            };
-            self.menu.selected = Some(next);
-            self.reveal_picker_line(&lines, next, children.get(next).copied());
+            let next = stepped(self.menu.selected, count, key == "up");
+            self.menu.selected = next;
+            if let Some(next) = next {
+                self.reveal_picker_line(&lines, next);
+            }
             cx.notify();
             return;
         }
@@ -761,23 +722,11 @@ impl SpaceportWindow {
     /// Scrolls the selectable line at `ordinal` into view. A session shares
     /// one child of the list with the rest of its device's block, so it is
     /// brought in by where it last painted; anything else by its `child`.
-    fn reveal_picker_line(&self, lines: &[Line], ordinal: usize, child: Option<usize>) {
+    fn reveal_picker_line(&self, lines: &[Line], ordinal: usize) {
         let scroll = &self.menu.devices_scroll;
-        let Some(index) = lines
-            .iter()
-            .enumerate()
-            .filter(|(_, line)| line.selectable())
-            .nth(ordinal)
-            .map(|(index, _)| index)
-        else {
+        let Some(Reveal { child, session }) = spaceport_menu::picker::reveal(lines, ordinal) else {
             return;
         };
-        let session = matches!(lines[index], Line::Session(_)).then(|| {
-            lines[..index]
-                .iter()
-                .filter(|line| matches!(line, Line::Session(_)))
-                .count()
-        });
         let row = session.and_then(|row| self.menu.unfolded_rows.borrow().get(row).copied());
         match row {
             Some(row) => {
@@ -790,11 +739,7 @@ impl SpaceportWindow {
                 }
                 scroll.set_offset(offset);
             }
-            None => {
-                if let Some(child) = child {
-                    scroll.scroll_to_item(child);
-                }
-            }
+            None => scroll.scroll_to_item(child),
         }
     }
 }
