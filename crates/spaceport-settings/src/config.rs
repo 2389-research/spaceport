@@ -400,7 +400,7 @@ impl Config {
     /// the desktop of the machine running them; `follow_omarchy` is tested
     /// against a home of its own.
     pub(crate) fn with_desktop_theme(mut self, overrides: &str) -> Self {
-        if !cfg!(test)
+        if !cfg!(any(test, feature = "test-support"))
             && let Ok(home) = home()
         {
             self.follow_omarchy(overrides, &home);
