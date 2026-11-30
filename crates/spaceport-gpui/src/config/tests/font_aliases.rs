@@ -4,7 +4,9 @@ use gpui::{
     Bounds, DevicePixels, Font, FontId, FontMetrics, FontRun, GlyphId, LineLayout, NoopTextSystem,
     Pixels, PlatformTextSystem, RenderGlyphParams, Size, TextRenderingMode, TextSystem,
 };
-use std::{borrow::Cow, env, sync::Arc};
+use std::{borrow::Cow, sync::Arc};
+#[cfg(target_os = "macos")]
+use std::env;
 
 const FAMILY: &str = "Fixture Mono";
 const ALIAS: &str = "Fixture Mono Book";
