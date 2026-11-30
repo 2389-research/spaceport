@@ -408,8 +408,9 @@ landed stage has its own note: [`wx55`](notes-wx55.md) (stage 1),
 | 5b, workspace popover | The workspace header, title tiles and mute toggle | #303 | The app prepares the values and handles the actions. |
 | 5b, Keybinds | The shortcut list and keycaps | #308 | The app supplies the search field and shortcut editor. |
 | 5b, rename and note forms | The form body shared by workspace, tab and pane dialogs | #309 | The app supplies the draft field and handles submit and cancel. |
-| 5b, device pages | Add Device and WSL | #332 tracks this slice | The app supplies host data and actions. |
-| 5b, remaining pages | Device picker, session management, host forms, theme picker and shortcut editor | A8 in the [backlog](notes-backlog-2026-11-26.md) | Move each page after its window-owned inputs have a defined boundary. |
+| 5b, device pages | Add Device and WSL | #332 | The app supplies host data and actions. |
+| 5b, device picker | The picker's list model: lines, stepping, row mapping, reveal, folding | #343 | The app supplies the device entries, the unfolded device and whether Add Device is offered, and keeps the paint and actions. |
+| 5b, remaining pages | Session management, host forms, theme picker and shortcut editor | A8 in the [backlog](notes-backlog-2026-11-26.md) | Move each page after its window-owned inputs have a defined boundary. |
 
 At `5358a691c`, `spaceport-menu/src` held 4,957 Rust lines and
 `spaceport-palette/src` held 1,276, including tests. The window owns each
