@@ -118,7 +118,7 @@ pub(super) fn theme(args: &mut Args) -> Result<ThemeCommand, CliError> {
     })
 }
 
-pub(super) const KEYBINDS_USAGE: &str = "spaceport keybinds [list]\n    The window's shortcuts.\nspaceport keybinds check\n    Herdr's custom commands this client cannot reach; exits 1 if any.";
+pub(super) const KEYBINDS_USAGE: &str = "spaceport keybinds [list]\n    The window's shortcuts.\nspaceport keybinds check\n    Herdr's custom commands this app cannot reach; exits 1 if any.";
 
 pub(super) fn keybinds(args: &mut Args) -> Result<KeybindsCommand, CliError> {
     let Some(verb) = args.verb() else {
