@@ -1,6 +1,7 @@
 """Run: python3 -m unittest discover -s scripts/release/tests -v"""
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -205,8 +206,27 @@ class RealChangelogTests(unittest.TestCase):
             key = tuple(int(part) for part in tag[1:].split("."))
             if commit not in newest or key > newest[commit][0]:
                 newest[commit] = (key, tag)
-        for _, tag in newest.values():
-            self.assertIn(f"## [{tag}]", changelog)
+        # git-cliff marks a tag boundary only where the tag's own commit
+        # renders: merge commits are filtered out, and housekeeping types
+        # (chore, ci, build, style, test) are hidden unless breaking, so a
+        # tag sitting on one gets no section and its range folds forward
+        # into the next rendered section. The fork inherited upstream
+        # release tags that sit on merge commits, and fork tags on ci and
+        # test commits.
+        RENDERED_TYPES = {"feat", "fix", "perf", "refactor", "revert", "docs"}
+
+        def renders(commit: str) -> bool:
+            subject = subprocess.run(
+                ["git", "-C", str(ROOT), "log", "-1", "--format=%s", commit],
+                capture_output=True, text=True, check=True).stdout.strip()
+            if subject.startswith("Merge "):
+                return False
+            kind = re.match(r"[a-z]+", subject)
+            return bool(kind and kind.group(0) in RENDERED_TYPES)
+
+        for commit, (_, tag) in newest.items():
+            if renders(commit):
+                self.assertIn(f"## [{tag}]", changelog)
 
     def test_stable_notes_list_every_unpromoted_beta_change(self):
         with tempfile.TemporaryDirectory(prefix="herdr-changelog-real-") as temp:

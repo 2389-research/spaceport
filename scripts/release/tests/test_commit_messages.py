@@ -90,6 +90,9 @@ class RuleTests(unittest.TestCase):
         "22111c5fbeceb3ec00443f46c9255fac86057279",
         "484315182790701ccb688f380670e3bac0c1feae",
         "864800f5f7eb45a627c34b6399303e43cdc53e61",
+        # An 81-character subject inherited from the upstream history with the
+        # fork; published before the fork cut its first release.
+        "8d8424beacbf42e8c4114083cc4eafd93baceff6",
     }
 
     def test_this_repository_already_obeys_every_rule(self):
