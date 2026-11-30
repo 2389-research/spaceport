@@ -272,7 +272,7 @@ fn renaming_edits_the_name_in_place_and_keeps_typing_in_the_field(cx: &mut TestA
     cx.update(|_, cx| input.update(cx, |input, cx| input.set_text_selected("bad\u{7}name", cx)));
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| {
-        assert!(!host(view).renaming);
+        assert!(!host(view).rename.writing());
         assert!(
             host(view)
                 .error

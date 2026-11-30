@@ -3,29 +3,25 @@
 //! click saves `[devices.<id>] theme`, and "Same as app" removes it.
 use super::HostMenu;
 use crate::i18n::fl;
-use crate::{
-    SpaceportWindow,
-    config::{Theme, ThemeName},
-    menu::Page,
-    search_input::SearchInput,
-};
+use crate::{SpaceportWindow, config::Theme, menu::Page, search_input::SearchInput};
 use gpui::{prelude::*, *};
+use spaceport_menu::host::theme::{Picker, Row, current, saved};
 
 /// The row that removes the device's own theme.
 const SAME_AS_APP: &str = "host-menu-theme-same-as-app";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Row {
-    /// Follow the app theme: no `theme` key for the device.
-    App,
-    Named(String),
+/// The row that follows the app's theme, worded in the shown language and in
+/// English: the field matches a row against both, as the palette does.
+fn follow_app() -> (String, String) {
+    (
+        crate::i18n::message(SAME_AS_APP, &[]),
+        crate::i18n::english(SAME_AS_APP, &[]),
+    )
 }
 
 pub(crate) struct DeviceThemePicker {
     search: Entity<SearchInput>,
-    names: Vec<String>,
-    pub(super) filtered: Vec<Row>,
-    pub(super) selected: usize,
+    pub(super) picker: Picker,
     scroll: UniformListScrollHandle,
     pub(super) error: Option<String>,
     /// The previewed theme and its colors, once read.
@@ -41,40 +37,9 @@ pub(crate) struct DeviceThemePicker {
 }
 
 impl DeviceThemePicker {
-    fn filter(&mut self, query: &str) {
-        let query = query.trim().to_lowercase();
-        // Its name in the shown language and in English, as the palette
-        // matches both.
-        let app = [
-            crate::i18n::message(SAME_AS_APP, &[]),
-            crate::i18n::english(SAME_AS_APP, &[]),
-        ]
-        .iter()
-        .any(|name| name.to_lowercase().contains(&query));
-        self.filtered = app
-            .then_some(Row::App)
-            .into_iter()
-            .chain(
-                self.names
-                    .iter()
-                    .filter(|name| name.to_lowercase().contains(&query))
-                    .map(|name| Row::Named(name.clone())),
-            )
-            .collect();
-        self.selected = 0;
-        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
-    }
-
+    /// The row the keys are on, for the page to save.
     pub(super) fn selected_row(&self) -> Option<&Row> {
-        self.filtered.get(self.selected)
-    }
-}
-
-/// The row the device's saved value shows for `light`.
-fn current_row(value: Option<&str>, light: bool) -> Row {
-    match value {
-        Some(value) => Row::Named(ThemeName::side(value, light).to_owned()),
-        None => Row::App,
+        self.picker.row()
     }
 }
 
@@ -84,7 +49,7 @@ impl SpaceportWindow {
             return;
         };
         let light = crate::app::light_appearance(cx);
-        let current = current_row(self.device_theme_value(&host.id), light);
+        let current = current(self.device_theme_value(&host.id), light);
         let search = cx.new(SearchInput::new);
         search.update(cx, |input, cx| {
             input.set_placeholder_with(|| fl!("host-menu-theme-search"), cx);
@@ -95,27 +60,22 @@ impl SpaceportWindow {
             &search,
             |this, search, _: &crate::search_input::Changed, cx| {
                 let query = search.read(cx).text().to_owned();
+                let (shown, english) = follow_app();
                 if let Some(picker) = this.device_theme_picker_mut() {
-                    picker.filter(&query);
+                    picker.picker.filter(&query, &shown, &english);
+                    picker.scroll.scroll_to_item(0, ScrollStrategy::Top);
                 }
                 this.preview_device_theme(cx);
             },
         );
-        let mut names: Vec<String> = Theme::BUILTIN_NAMES
+        let names: Vec<String> = Theme::BUILTIN_NAMES
             .iter()
             .map(|name| (*name).to_owned())
             .collect();
-        if let Row::Named(name) = &current
-            && !names.contains(name)
-        {
-            names.push(name.clone());
-        }
-        names.sort_by_cached_key(|name| (name.to_lowercase(), name.clone()));
+        let (shown, english) = follow_app();
         let mut picker = DeviceThemePicker {
             search,
-            names,
-            filtered: Vec::new(),
-            selected: 0,
+            picker: Picker::new(names, &current, &shown, &english),
             scroll: UniformListScrollHandle::new(),
             error: None,
             preview: None,
@@ -124,15 +84,9 @@ impl SpaceportWindow {
             discovery: None,
             _subscription: subscription,
         };
-        picker.filter("");
-        picker.selected = picker
-            .filtered
-            .iter()
-            .position(|row| *row == current)
-            .unwrap_or(0);
         picker
             .scroll
-            .scroll_to_item(picker.selected, ScrollStrategy::Center);
+            .scroll_to_item(picker.picker.selected(), ScrollStrategy::Center);
         picker.discovery = Some(self.discover_device_themes(current, cx));
         if let Some(host) = &mut self.menu.host {
             host.theme = Some(picker);
@@ -160,25 +114,15 @@ impl SpaceportWindow {
                 };
                 picker.discovery = None;
                 match result {
-                    Ok(mut names) => {
-                        if let Row::Named(name) = &current
-                            && !names.contains(name)
-                        {
-                            names.push(name.clone());
-                            names.sort_by_cached_key(|name| (name.to_lowercase(), name.clone()));
-                        }
-                        let selected = picker.selected_row().cloned();
+                    Ok(names) => {
                         let query = picker.search.read(cx).text().to_owned();
-                        picker.names = names;
-                        picker.filter(&query);
-                        if let Some(index) = picker
-                            .filtered
-                            .iter()
-                            .position(|row| Some(row) == selected.as_ref())
-                        {
-                            picker.selected = index;
-                            picker.scroll.scroll_to_item(index, ScrollStrategy::Center);
-                        }
+                        let (shown, english) = follow_app();
+                        picker
+                            .picker
+                            .refilled(names, &current, &query, &shown, &english);
+                        picker
+                            .scroll
+                            .scroll_to_item(picker.picker.selected(), ScrollStrategy::Center);
                     }
                     Err(error) => picker.error = Some(error.to_string()),
                 }
@@ -284,13 +228,7 @@ impl SpaceportWindow {
                 Some(theme)
             }
         };
-        let value = match &row {
-            Row::App => None,
-            Row::Named(name) => Some(match self.device_theme_value(&host.id) {
-                Some(existing) => ThemeName::with_side(existing, light, name),
-                None => name.clone(),
-            }),
-        };
+        let value = saved(&row, self.device_theme_value(&host.id), light);
         let Some(profile) = host.profile() else {
             return;
         };
@@ -353,15 +291,13 @@ impl SpaceportWindow {
                 window.prevent_default();
                 self.dismiss_menu(window, cx);
             }
-            key @ ("up" | "down") if !picker.filtered.is_empty() => {
+            key @ ("up" | "down") if !picker.picker.rows().is_empty() => {
                 cx.stop_propagation();
                 window.prevent_default();
-                let count = picker.filtered.len();
-                picker.selected =
-                    (picker.selected + if key == "up" { count - 1 } else { 1 }) % count;
+                picker.picker.stepped(key == "up");
                 picker
                     .scroll
-                    .scroll_to_item(picker.selected, ScrollStrategy::Center);
+                    .scroll_to_item(picker.picker.selected(), ScrollStrategy::Center);
                 self.preview_device_theme(cx);
             }
             "enter" => {
@@ -421,13 +357,13 @@ impl SpaceportWindow {
                     ),
             )
             .child(div().pt(px(12.)).child(picker.search.clone()));
-        let current = current_row(
+        let current = current(
             self.device_theme_value(&host.id),
             crate::app::light_appearance(cx),
         );
         let list = uniform_list(
             "device-theme-results",
-            picker.filtered.len(),
+            picker.picker.rows().len(),
             cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
                 let Some(picker) = this.menu.host.as_ref().and_then(|host| host.theme.as_ref())
                 else {
@@ -435,7 +371,7 @@ impl SpaceportWindow {
                 };
                 range
                     .map(|index| {
-                        let row = picker.filtered[index].clone();
+                        let row = picker.picker.rows()[index].clone();
                         let label = match &row {
                             Row::App => crate::i18n::message(SAME_AS_APP, &[]),
                             Row::Named(name) => name.clone(),
@@ -450,7 +386,7 @@ impl SpaceportWindow {
                             .items_center()
                             .gap(px(8.))
                             .cursor_pointer()
-                            .when(index == picker.selected, |row| {
+                            .when(index == picker.picker.selected(), |row| {
                                 row.bg(rgb(this.theme.active))
                             })
                             .hover(|s| s.bg(rgb(this.theme.active)))
@@ -464,7 +400,7 @@ impl SpaceportWindow {
                             })
                             .on_hover(cx.listener(move |this, hovered, _, cx| {
                                 if *hovered && let Some(picker) = this.device_theme_picker_mut() {
-                                    picker.selected = index;
+                                    picker.picker.select(index);
                                     this.preview_device_theme(cx);
                                 }
                             }))

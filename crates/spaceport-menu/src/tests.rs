@@ -9,6 +9,8 @@ use spaceport_client::protocol::ClientShellSnapshot;
 mod appear;
 mod chrome;
 mod group_rows;
+mod host_forms;
+mod host_forwards;
 mod keybinds;
 mod left_checkout;
 mod page_set;

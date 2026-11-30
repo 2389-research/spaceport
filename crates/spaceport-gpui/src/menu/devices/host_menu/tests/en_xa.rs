@@ -3,6 +3,7 @@
 //! device's name, target, and session, and theme names.
 use super::*;
 use crate::i18n::leak_tests::{assert_translated, draw, under_en_xa};
+use spaceport_menu::host::theme::Row;
 
 /// Opens the saved host's menu, then the page `action` leads to.
 fn open(
@@ -68,11 +69,12 @@ fn the_host_menu_and_its_pages_show_only_messages_under_en_xa() {
                 .and_then(|host| host.theme.as_ref())
                 .map(|picker| {
                     picker
-                        .filtered
+                        .picker
+                        .rows()
                         .iter()
                         .filter_map(|row| match row {
-                            super::super::theme::Row::Named(name) => Some(name.clone()),
-                            super::super::theme::Row::App => None,
+                            Row::Named(name) => Some(name.clone()),
+                            Row::App => None,
                         })
                         .collect()
                 })

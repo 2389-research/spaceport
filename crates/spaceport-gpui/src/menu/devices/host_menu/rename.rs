@@ -56,7 +56,7 @@ impl SpaceportWindow {
                     .gap(px(6.))
                     .child(fl!("host-menu-rename-name"))
                     .when_some(host.input.clone(), |field, input| {
-                        if host.renaming {
+                        if host.rename.writing() {
                             field.child(div().child(input.read(cx).text().to_owned()))
                         } else {
                             field.child(input)
@@ -66,7 +66,7 @@ impl SpaceportWindow {
             .when_some(host.error.clone(), |body, error| {
                 body.child(div().text_color(crate::menu::danger(theme)).child(error))
             });
-        let ready = !host.renaming;
+        let ready = !host.rename.writing();
         let footer = div()
             .debug_selector(|| "rename-device-footer".into())
             .flex_none()

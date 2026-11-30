@@ -52,7 +52,8 @@ impl Forward {
         let State::Listening { local_port } = self.state else {
             return None;
         };
-        crate::browser::WebUrl::try_from(format!("http://127.0.0.1:{local_port}/").as_str()).ok()
+        let address = spaceport_menu::host::forwards::address(local_port);
+        crate::browser::WebUrl::try_from(address.as_str()).ok()
     }
 
     /// What a click on this forward's remote port can use of it. A listening
@@ -145,15 +146,6 @@ impl Notice {
             } => format!("Port {remote_port} forward ended: {reason}"),
         }
     }
-}
-
-/// What the user typed as a remote port.
-pub(crate) fn parse_port(text: &str) -> Result<NonZeroU16> {
-    let text = text.trim();
-    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(Error::Port.into());
-    }
-    text.parse().map_err(|_| Error::Port.into())
 }
 
 #[derive(Default)]
