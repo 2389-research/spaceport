@@ -16,7 +16,7 @@ fn configured_families_that_are_not_installed_are_reported() -> anyhow::Result<(
     // Sorted and deduplicated; names match without regard to case.
     assert_eq!(config.missing_fonts, ["Gone Icons", "Nope Mono"]);
     assert_eq!(
-        plain(config.diagnostic()).as_deref(),
+        plain(diagnostic(&config)).as_deref(),
         Some("Configured fonts not installed: \"Gone Icons\", \"Nope Mono\"")
     );
     Ok(())
@@ -29,7 +29,7 @@ fn defaults_and_aliases_are_never_reported() -> anyhow::Result<()> {
     let mut config = Config::parse("[ui]\nfamily = '.SystemUIFont'")?;
     config.resolve_fonts_with(Vec::<String>::new, |_| false);
     assert!(config.missing_fonts.is_empty());
-    assert_eq!(config.diagnostic(), None);
+    assert_eq!(diagnostic(&config), None);
     Ok(())
 }
 
@@ -48,9 +48,9 @@ fn a_configured_family_is_checked_even_when_every_cascade_is_set() -> anyhow::Re
 fn unknown_keys_and_missing_fonts_share_the_warning_on_separate_lines() -> anyhow::Result<()> {
     let mut config = Config::parse("future_key = 1\n[terminal]\nfamily = 'Nope Mono'")?;
     config.resolve_fonts_with(installed, |_| false);
-    let diagnostic = config.diagnostic().unwrap_or_default();
-    let lines: Vec<&str> = diagnostic.lines().collect();
-    assert_eq!(lines.len(), 2, "{diagnostic}");
+    let warning = diagnostic(&config).unwrap_or_default();
+    let lines: Vec<&str> = warning.lines().collect();
+    assert_eq!(lines.len(), 2, "{warning}");
     assert!(lines[0].contains("future_key"));
     assert!(lines[1].contains("\"Nope Mono\""));
     Ok(())

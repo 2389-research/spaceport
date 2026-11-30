@@ -46,8 +46,9 @@ windows-sys = { features = [
 fontdb.workspace = true
 
 [features]
-# `bitmap_fonts::has_undrawable_bitmap` and `contrast::hue_degrees`, which only
-# this crate's tests and the app's use.
+# `bitmap_fonts::has_undrawable_bitmap`, `contrast::hue_degrees`, and the
+# config test-support surface (`Config::parse`, `parse_under_defaults`,
+# `seeded_overrides`), which only this crate's tests and the app's use.
 test-support = []
 
 [dev-dependencies]

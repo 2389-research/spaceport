@@ -1,6 +1,6 @@
 use super::*;
-use theme::theme_files_in;
-use watch::{ThemeWatch, fingerprint_all};
+use crate::config::watch::{ThemeWatch, fingerprint_all};
+use spaceport_settings::theme::theme_files_in;
 
 #[test]
 fn theme_files_name_each_file_a_theme_reads_and_no_more() -> anyhow::Result<()> {

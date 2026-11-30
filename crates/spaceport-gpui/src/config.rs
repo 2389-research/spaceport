@@ -13,6 +13,8 @@ use spaceport_keymap::Keymap;
 use spaceport_keymap::daemon::DaemonKeys;
 
 pub(crate) mod ssh_hosts;
+#[cfg(test)]
+mod tests;
 pub(crate) mod watch;
 
 // The settings crate's names, under the path the app has always used. The
