@@ -128,11 +128,9 @@ fn every_layout_has_its_own_name_and_label() -> anyhow::Result<()> {
             Config::parse(&format!("layout = '{name}'"))?.layout.mode,
             mode
         );
-        let table = Config::parse(&format!("[layout]\nmode = '{name}'\nsidebar_gap = 4"))?;
-        assert_eq!(
-            (table.layout.mode, table.layout.legacy_sidebar_gap),
-            (mode, Some(4.))
-        );
+        let table = Config::parse(&format!("[layout]\nmode = '{name}'"))?;
+        assert_eq!(table.layout.mode, mode);
+        assert!(table.unknown_keys.is_empty(), "{name}");
     }
     // Layouts with a design of their own fix their spacing.
     assert_eq!(
@@ -162,15 +160,15 @@ fn saving_a_layout_keeps_every_other_setting() -> anyhow::Result<()> {
     assert!(text.contains("# New installs start"), "{text}");
     let merged = Config::parse_layers([DEFAULT_CONFIG, text.as_str()], &Daemon::default())?;
     assert_eq!(merged.layout.mode, LayoutMode::Orca);
-    // A table gets its mode beside the gap, and keeps its comments.
+    // A table gets its mode beside a key this build no longer reads, and
+    // keeps its comments.
     fs::write(
         &path,
         "# mine\ntheme = 'Nord'\n\n[layout] # sidebar\nmode = 'compact'\nsidebar_gap = 4\n",
     )?;
     for chosen in LayoutMode::ALL {
         Config::save_layout_path(chosen, &path)?;
-        let layout = mode(&path)?;
-        assert_eq!((layout.mode, layout.legacy_sidebar_gap), (chosen, Some(4.)));
+        assert_eq!(mode(&path)?.mode, chosen);
     }
     let text = fs::read_to_string(&path)?;
     assert!(
@@ -203,9 +201,9 @@ fn compact_layout_is_opt_in() -> anyhow::Result<()> {
     assert_eq!(config.layout.mode, LayoutMode::from(Density::Compact));
     assert_eq!(config.terminal_padding, Padding::default());
     assert_eq!(config.sidebar.size, Config::default().sidebar.size);
-    let custom = Config::parse("[layout]\nmode = 'compact'\nsidebar_gap = 4")?;
+    let custom = Config::parse("[layout]\nmode = 'compact'")?;
     assert_eq!(custom.layout.mode, LayoutMode::from(Density::Compact));
-    assert_eq!(custom.terminal_padding.x.start(), 4.);
+    assert_eq!(custom.terminal_padding, Padding::default());
     for density in [Density::Compact, Density::Normal, Density::Comfortable] {
         for style in [Style::Flat, Style::Rounded] {
             let mode = LayoutMode::new(density, style);
@@ -215,9 +213,11 @@ fn compact_layout_is_opt_in() -> anyhow::Result<()> {
                 Config::parse(&format!("layout = '{name}'"))?.layout.mode,
                 mode
             );
-            let config = Config::parse(&format!("[layout]\nmode = '{name}'\nsidebar_gap = 4"))?;
+            let config = Config::parse(&format!("[layout]\nmode = '{name}'"))?;
             assert_eq!(config.layout.mode, mode);
-            assert_eq!(config.terminal_padding.x.start(), 4.);
+            // A layout name moves its rows; the terminal's padding is the
+            // `[terminal]` keys' alone.
+            assert_eq!(config.terminal_padding, Padding::default());
         }
     }
     assert_eq!(
@@ -246,7 +246,7 @@ fn compact_layout_is_opt_in() -> anyhow::Result<()> {
 }
 
 #[test]
-fn the_deprecated_sidebar_gap_defaults_to_flush_and_accepts_its_band() -> anyhow::Result<()> {
+fn a_layout_table_keeps_the_default_padding_and_theme() -> anyhow::Result<()> {
     for config in [
         Config::default(),
         Config::parse("")?,
@@ -255,28 +255,14 @@ fn the_deprecated_sidebar_gap_defaults_to_flush_and_accepts_its_band() -> anyhow
         assert_eq!(config.layout, Layout::default());
         assert_eq!(config.terminal_padding.x.start(), 0.);
     }
-    // An empty table keeps the default; only a written value replaces it.
-    assert_eq!(Config::parse("[layout]")?.terminal_padding.x.start(), 0.);
-    for (text, gap) in [
-        ("[layout]\nsidebar_gap = 0", 0.),
-        ("[layout]\nsidebar_gap = 12", 12.),
-        ("[layout]\nsidebar_gap = 7.5", 7.5),
-        ("[layout]\nsidebar_gap = 64", 64.),
-    ] {
+    // An empty table keeps the default, as a table naming only its mode does.
+    for text in ["[layout]", "[layout]\nmode = 'compact'"] {
         let config = Config::parse(text)?;
-        assert_eq!(config.terminal_padding.x.start(), gap);
+        assert_eq!(config.terminal_padding, Padding::default());
         // Spacing alone leaves every other setting at its default.
         assert_eq!(config.theme, Config::default().theme);
         assert_eq!(config.terminal.size, Config::default().terminal.size);
     }
-    assert!(matches!(
-        Config::parse("[layout]\nsidebar_gap = 64.1"),
-        Err(Error::InvalidSidebarGap)
-    ));
-    assert!(matches!(
-        Config::parse("[layout]\nsidebar_gap = nan"),
-        Err(Error::InvalidSidebarGap)
-    ));
     Ok(())
 }
 

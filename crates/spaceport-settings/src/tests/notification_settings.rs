@@ -347,7 +347,7 @@ fn notification_settings_defaults_bounds_corners_and_strict_types() -> anyhow::R
             ("bottom-right", ToastHerdrPosition::BottomRight),
         ] {
             let config = Config::parse(&format!(
-                "[notifications]\nenabled=true\ndelay_seconds={delay}\nposition=\"{name}\"\n[layout]\nsidebar_gap=16\n[terminal]\nsize=18"
+                "[notifications]\nenabled=true\ndelay_seconds={delay}\nposition=\"{name}\"\n[terminal]\nsize=18\npadding_x=16"
             ))?;
             assert_eq!(config.terminal_padding.x.start(), 16.);
             assert_eq!(config.terminal.size, 18.);

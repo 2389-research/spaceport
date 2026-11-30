@@ -247,9 +247,10 @@ impl Config {
                     (Some("features"), feature.key(), Some(value.into()))
                 }
                 Preference::TerminalPadding(axis, sides) => {
-                    // The deprecated gap only stands in for an unset
-                    // horizontal padding, so the key replacing it removes it
-                    // and the file names the value once.
+                    // A file written before `[terminal] padding_x` may still
+                    // set the `[layout] sidebar_gap` that key replaced. This
+                    // build reads none of it, so saving the horizontal side
+                    // drops the stale key instead of leaving it behind.
                     if axis == Axis::X
                         && let Some(layout) = document
                             .get_mut("layout")

@@ -104,13 +104,10 @@ fn local_overrides_merge_tables_replace_arrays_and_refresh_defaults() -> anyhow:
     assert_eq!(fs::read_to_string(&local)?, overrides);
     assert_eq!(fs::read_to_string(&path)?, DEFAULT_CONFIG);
     // A table can replace the named default without losing layout defaults.
-    fs::write(&local, "[layout]\nmode = 'compact'\nsidebar_gap = 3")?;
+    fs::write(&local, "[layout]\nmode = 'comfortable-rounded'")?;
     assert_eq!(
-        Config::load_path(&path, &daemon)?
-            .terminal_padding
-            .x
-            .start(),
-        3.
+        Config::load_path(&path, &daemon)?.layout.mode,
+        LayoutMode::new(Density::Comfortable, Style::Rounded)
     );
     let merged = Config::parse_layers(
         [
@@ -168,17 +165,14 @@ fn legacy_config_migrates_verbatim_and_conflicts_never_overwrite() -> anyhow::Re
     let local = path.with_extension("local.toml");
     let daemon = temp.0.join("absent.toml");
     // A longer comment is not the exact managed marker. Preserve CRLF too.
-    let legacy = "# DO NOT EDIT -- WILL BE OVERWRITTEN (personal copy)\r\ntheme = 'Nord'\r\n[layout]\r\nsidebar_gap = 4\r\n";
+    let legacy = "# DO NOT EDIT -- WILL BE OVERWRITTEN (personal copy)\r\ntheme = 'Nord'\r\n[layout]\r\nmode = 'compact'\r\n";
     fs::write(&path, legacy)?;
     assert_eq!(Config::load_path(&path, &daemon)?.theme, "Nord");
     assert_eq!(fs::read_to_string(&local)?, legacy);
     assert_eq!(fs::read_to_string(&path)?, DEFAULT_CONFIG);
     assert_eq!(
-        Config::load_path(&path, &daemon)?
-            .terminal_padding
-            .x
-            .start(),
-        4.
+        Config::load_path(&path, &daemon)?.layout.mode,
+        LayoutMode::from(Density::Compact)
     );
     // A crash after the local copy but before refresh is safe to resume.
     fs::write(&path, legacy)?;
@@ -209,7 +203,7 @@ fn unknown_keys_are_ignored_and_reported() -> anyhow::Result<()> {
     assert_eq!(config.theme, "Nord");
     assert_eq!(config.terminal.size, 18.);
     assert!(config.notifications.enabled);
-    assert_eq!(config.terminal_padding.x.start(), 4.);
+    assert_eq!(config.terminal_padding, Padding::default());
     assert_eq!(
         config.unknown_keys,
         [
@@ -218,6 +212,7 @@ fn unknown_keys_are_ignored_and_reported() -> anyhow::Result<()> {
             "future",
             "future_table",
             "layout.shadow",
+            "layout.sidebar_gap",
             "notifications.sound",
             "terminal.ligatures",
             "usage.show_providers",

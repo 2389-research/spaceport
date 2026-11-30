@@ -9,7 +9,6 @@ config-diagnostic-unknown-keys =
         [0] spaceport/config.local.toml: ignoring unknown keys { $keys }
        *[other] spaceport/config.local.toml: ignoring unknown keys { $keys } and { $more } more
     }
-config-diagnostic-sidebar-gap = spaceport/config.local.toml: layout.sidebar_gap is deprecated; use terminal.padding_x
 # $fonts lists configured font families, each in quotes, separated by
 # commas; $more counts those left out of the list.
 config-diagnostic-missing-fonts =

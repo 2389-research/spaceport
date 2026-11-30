@@ -636,7 +636,7 @@ fn a_missing_file_starts_from_the_seeded_overrides() -> anyhow::Result<()> {
 }
 
 #[test]
-fn horizontal_padding_removes_the_deprecated_gap_it_replaces() -> anyhow::Result<()> {
+fn horizontal_padding_removes_the_stale_sidebar_gap_it_replaces() -> anyhow::Result<()> {
     let original = "[layout]\nmode = 'compact'\nsidebar_gap = 3 # old\n";
     let text = written(
         original,
@@ -647,7 +647,8 @@ fn horizontal_padding_removes_the_deprecated_gap_it_replaces() -> anyhow::Result
         "[layout]\nmode = 'compact'\n\n[terminal]\npadding_x = [2, 4]\n"
     );
     assert_eq!(Config::parse(&text)?.terminal_padding.x, sides(2., 4.));
-    // The vertical axis never stood in for the gap, so it leaves it alone.
+    // The vertical axis never replaced the gap, so it leaves the stale key
+    // alone.
     let text = written(
         original,
         Preference::TerminalPadding(Axis::Y, sides(1., 1.)),

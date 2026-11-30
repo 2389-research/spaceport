@@ -1032,7 +1032,7 @@ padding_y = [4, 8]   # top, then bottom
 - The padding shows the theme background.
 - **Settings > Theme > Terminal padding** sets each of the four sides with a slider, a typed value, or one-pixel steps. It writes one number when the two sides of an axis agree, and a pair when they differ.
 
-`[layout] sidebar_gap` is deprecated. It padded only the left side of the terminal beside the sidebar. A file that still sets it keeps loading: while `padding_x` is unset, the gap becomes the left padding of every terminal, and the app reports the key as deprecated. Setting the horizontal padding in Settings writes `padding_x` and removes `sidebar_gap`.
+`[layout] sidebar_gap` is gone: `[terminal] padding_x` replaced it, and a file that still sets it keeps loading with the key ignored and reported as unknown. Setting the horizontal padding in Settings writes `padding_x` and removes the stale key.
 
 Any space smaller than one character cell at the right or bottom edge takes the adjacent terminal cells' background colors, without stretching text or changing input coordinates.
 

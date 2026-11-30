@@ -69,4 +69,4 @@ settings-theme-backdrop-percent = { $percent }%
 
 ## Terminal padding.
 
-settings-theme-padding-left-hint = Beside the sidebar. A deprecated sidebar_gap stands in while unset.
+settings-theme-padding-left-hint = Beside the sidebar.

@@ -100,62 +100,30 @@ fn only_the_terminal_table_takes_padding() -> anyhow::Result<()> {
 }
 
 #[test]
-fn the_deprecated_sidebar_gap_stands_in_for_the_left_side_only() -> anyhow::Result<()> {
-    let config = Config::parse("[layout]\nmode = 'compact'\nsidebar_gap = 8")?;
-    assert_eq!(config.terminal_padding.x, sides(8., 0.));
+fn a_sidebar_gap_left_from_before_terminal_padding_changes_nothing() -> anyhow::Result<()> {
+    // `[terminal] padding_x` replaced the key, so a file that still writes it
+    // loads: the value pads nothing, and one the old band refused is no longer
+    // a failure. It is reported as a key this build ignores.
+    for gap in ["8", "7.5", "-1", "64.1", "nan"] {
+        let text = format!("[layout]\nmode = 'compact'\nsidebar_gap = {gap}");
+        let config = Config::parse(&text)?;
+        assert_eq!(config.terminal_padding, Padding::default(), "{text}");
+        assert_eq!(
+            config.layout.mode,
+            LayoutMode::from(Density::Compact),
+            "{text}"
+        );
+        assert_eq!(config.unknown_keys, ["layout.sidebar_gap"], "{text}");
+    }
+    // The key that replaced it still pads, and the stale one adds nothing.
+    let config = Config::parse("[layout]\nsidebar_gap = 8\n[terminal]\npadding_x = [2, 4]")?;
+    assert_eq!(config.terminal_padding.x, sides(2., 4.));
     assert_eq!(config.terminal_padding.y, sides(0., 0.));
-    // It still loads, so it is not an unknown key, but the user is told.
-    assert!(config.unknown_keys.is_empty());
-    assert_eq!(config.layout.legacy_sidebar_gap, Some(8.));
-
-    // Vertical padding says nothing about the horizontal sides.
-    let config = Config::parse("[layout]\nsidebar_gap = 8\n[terminal]\npadding_y = 3")?;
-    assert_eq!(config.terminal_padding.x, sides(8., 0.));
-    assert_eq!(config.terminal_padding.y, sides(3., 3.));
     Ok(())
 }
 
 #[test]
-fn padding_x_wins_over_the_deprecated_sidebar_gap() -> anyhow::Result<()> {
-    for (text, x) in [
-        ("padding_x = 2", sides(2., 2.)),
-        ("padding_x = 0", sides(0., 0.)),
-        ("padding_x = [1, 3]", sides(1., 3.)),
-    ] {
-        let config = Config::parse(&format!("[layout]\nsidebar_gap = 8\n[terminal]\n{text}"))?;
-        assert_eq!(config.terminal_padding.x, x, "{text}");
-        // The stale key is still reported, so it is worth removing.
-        assert_eq!(config.layout.legacy_sidebar_gap, Some(8.));
-    }
-    // A managed file's padding does not hide a personal file's old gap from
-    // the report, and the personal padding wins over both.
-    let merged = Config::parse_layers(
-        [
-            "[terminal]\npadding_x = 4\npadding_y = 4",
-            "[layout]\nsidebar_gap = 8\n[terminal]\npadding_y = [1, 2]",
-        ],
-        &Daemon::default(),
-    )?;
-    assert_eq!(merged.terminal_padding.x, sides(4., 4.));
-    assert_eq!(merged.terminal_padding.y, sides(1., 2.));
-    Ok(())
-}
-
-#[test]
-fn an_unused_deprecated_gap_is_still_held_to_its_band() {
-    for gap in ["-1", "64.1", "nan"] {
-        for terminal in ["", "[terminal]\npadding_x = 2"] {
-            let text = format!("[layout]\nsidebar_gap = {gap}\n{terminal}");
-            assert!(
-                matches!(padding(&text), Err(Error::InvalidSidebarGap)),
-                "{text}"
-            );
-        }
-    }
-}
-
-#[test]
-fn saving_horizontal_padding_replaces_the_deprecated_gap() -> anyhow::Result<()> {
+fn saving_horizontal_padding_removes_a_stale_sidebar_gap() -> anyhow::Result<()> {
     let temp = TempDirectory::new()?;
     let path = temp.0.join("config-gpui.local.toml");
     for original in [
@@ -163,12 +131,12 @@ fn saving_horizontal_padding_replaces_the_deprecated_gap() -> anyhow::Result<()>
         "layout = { mode = 'compact', sidebar_gap = 4 }\ntheme = 'Nord'\n",
     ] {
         fs::write(&path, original)?;
-        // The other axis leaves the gap, which still pads the left side.
+        // The other axis leaves the stale key, which pads nothing.
         Config::save_preference_path(Preference::TerminalPadding(Axis::Y, sides(6., 6.)), &path)?;
         let config = Config::parse(&fs::read_to_string(&path)?)?;
-        assert_eq!(config.terminal_padding.x, sides(4., 0.));
+        assert_eq!(config.terminal_padding.x, sides(0., 0.));
         assert_eq!(config.terminal_padding.y, sides(6., 6.));
-        assert_eq!(config.layout.legacy_sidebar_gap, Some(4.));
+        assert_eq!(config.unknown_keys, ["layout.sidebar_gap"]);
 
         Config::save_preference_path(Preference::TerminalPadding(Axis::X, sides(12., 12.)), &path)?;
         let text = fs::read_to_string(&path)?;
@@ -176,7 +144,8 @@ fn saving_horizontal_padding_replaces_the_deprecated_gap() -> anyhow::Result<()>
         let config = Config::parse(&text)?;
         assert_eq!(config.terminal_padding.x, sides(12., 12.));
         assert_eq!(config.terminal_padding.y, sides(6., 6.));
-        // Nothing deprecated is left to warn about, and nothing else moved.
+        // Nothing stale is left to report, and nothing else moved.
+        assert!(config.unknown_keys.is_empty(), "{text}");
         assert_eq!(config.layout.mode, LayoutMode::from(Density::Compact));
         assert_eq!(config.theme, "Nord");
     }

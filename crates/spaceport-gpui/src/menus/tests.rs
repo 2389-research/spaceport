@@ -39,10 +39,7 @@ fn qa_menu_sends_a_delayed_system_notification() {
 fn view_menu_lists_every_layout_in_groups_and_checks_the_current_one() {
     for current in LayoutMode::ALL {
         let menus = menus(&Config {
-            layout: Layout {
-                mode: current,
-                ..Layout::default()
-            },
+            layout: Layout { mode: current },
             ..Config::default()
         });
         let view = menus

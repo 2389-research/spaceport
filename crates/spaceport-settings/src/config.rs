@@ -502,11 +502,7 @@ impl Config {
         config.sidebar_layout = base.sidebar_layout.clone();
         config.view_keys = base.keys.clone();
         let (padding_x, padding_y) = settings.terminal.take_padding();
-        config.terminal_padding = Padding::resolve(
-            padding_x.as_ref(),
-            padding_y.as_ref(),
-            settings.layout.legacy_sidebar_gap,
-        )?;
+        config.terminal_padding = Padding::resolve(padding_x.as_ref(), padding_y.as_ref())?;
         config.layout = settings.layout;
         config.language = settings.language.unwrap_or_default();
         config.sidebar_style = settings.sidebar.style()?;
