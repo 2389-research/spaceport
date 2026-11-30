@@ -138,6 +138,14 @@ pub fn run_script_command(
 #[path = "script_tests/wsl.rs"]
 mod wsl_tests;
 
+#[cfg(all(test, any(unix, windows)))]
+#[path = "script_tests/ssh_output.rs"]
+mod ssh_output_tests;
+
+#[cfg(all(test, windows))]
+#[path = "script_tests/overlapped_handles.rs"]
+mod overlapped_handles_tests;
+
 /// Streams a script child's pipes under the output and idle bounds. On Unix
 /// the child leads its own process group, so stopping it reaches its
 /// descendants too. On Windows the child is `wsl.exe` or `ssh`, and killing it
@@ -266,19 +274,34 @@ mod runner {
         // pipes open, and a terminal's signals never reach it.
         #[cfg(unix)]
         command.process_group(0);
-        command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        command.stdin(Stdio::piped());
+        #[cfg(unix)]
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        // OpenSSH for Windows' `ssh.exe` stops delivering output into a
+        // synchronous pipe once its stdin has ended, as it does here after the
+        // input, on stderr as on stdout; see `overlapped_output`. The command,
+        // dropped when spawned, takes the child's ends with it, so an exited
+        // child reads as closed.
+        #[cfg(windows)]
+        let (stdout, stderr) = {
+            let (stdout, out) = crate::overlapped_output().map_err(Error::ScriptSpawn)?;
+            let (stderr, err) = crate::overlapped_output().map_err(Error::ScriptSpawn)?;
+            command.stdout(out).stderr(err);
+            (stdout, stderr)
+        };
         // Dropping the guard kills and reaps the child on every early return.
         let mut child = ChildGuard(command.spawn().map_err(Error::ScriptSpawn)?);
         #[cfg(unix)]
         let group = rustix::process::Pid::from_child(&child.0);
-        let (Some(stdin), Some(stdout), Some(stderr)) = (
+        #[cfg(unix)]
+        let pipes = (
             child.0.stdin.take(),
             child.0.stdout.take(),
             child.0.stderr.take(),
-        ) else {
+        );
+        #[cfg(windows)]
+        let pipes = (child.0.stdin.take(), Some(stdout), Some(stderr));
+        let (Some(stdin), Some(stdout), Some(stderr)) = pipes else {
             return Err(Error::ScriptIo(ErrorKind::BrokenPipe.into()));
         };
         let progress = Progress {
