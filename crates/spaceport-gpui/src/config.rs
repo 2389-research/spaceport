@@ -25,7 +25,7 @@ pub(crate) mod watch;
 pub use spaceport_settings::{
     AgentLayout, AgentsPlacement, Axis, Backdrop, BellConfig, ChatLauncher, ChatLayoutMode,
     ClipboardToast, ClipboardToastPosition, Config, DeviceFooter, Error, FONT_SIZE_RANGE,
-    FONT_SIZE_STEP, Feature, FontConfig, FontFace, KeybindingSource, LayoutMode, Material,
+    FONT_SIZE_STEP, FontConfig, FontFace, KeybindingSource, LayoutMode, Material,
     NotificationConfig, NotificationDelivery, OptionAsAlt, OptionKeys, Padding, SelectMode, Side,
     SkillInstall, SoundConfig, SpaceLayout, StatusIcons, TabLayoutMode, ThemeName, Weight,
     ZenWidth,
@@ -33,6 +33,10 @@ pub use spaceport_settings::{
 // A density or style only the layout tests name.
 #[cfg(any(test, feature = "integration-test"))]
 pub use spaceport_settings::{Density, Style};
+// The `[features]` flag only the settings tests name: the General page draws
+// its rows in `spaceport-settings-window`.
+#[cfg(test)]
+pub use spaceport_settings::Feature;
 // The token kind only the pane-name layout tests name; the rows themselves are
 // read in `spaceport-sidebar`.
 #[cfg(test)]

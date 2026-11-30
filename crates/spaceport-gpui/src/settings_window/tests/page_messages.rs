@@ -5,10 +5,7 @@ use super::*;
 #[test]
 fn position_names_are_messages() {
     let none: &[&str] = &[];
-    let ids = pages::CLIPBOARD_POSITIONS
-        .iter()
-        .map(|(_, id)| *id)
-        .chain(pages::TOAST_POSITIONS.iter().map(|(_, id)| *id));
+    let ids = pages::TOAST_POSITIONS.iter().map(|(_, id)| *id);
     for id in ids {
         assert_eq!(crate::i18n::takes(id), Some(none), "{id}");
     }
