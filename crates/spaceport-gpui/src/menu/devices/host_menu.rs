@@ -13,6 +13,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use spaceport_client::ConnectTarget;
+use spaceport_menu::host::rename::Form;
 use spaceport_menu::host::{Action, LOCAL_ACTIONS, SSH_ACTIONS};
 use spaceport_remote::setup;
 
@@ -36,7 +37,8 @@ pub(crate) struct HostMenu {
     selected: Option<usize>,
     /// The new name while renaming, or the port to forward.
     input: Option<Entity<SearchInput>>,
-    renaming: bool,
+    /// The rename this menu began, and whether its write is still running.
+    rename: Form,
     error: Option<String>,
     /// The terminal theme picker, while it is the page shown.
     theme: Option<theme::DeviceThemePicker>,
@@ -153,7 +155,7 @@ impl SpaceportWindow {
             session: session.to_owned(),
             selected: None,
             input: None,
-            renaming: false,
+            rename: Form::default(),
             error: None,
             theme: None,
             tags: None,
@@ -260,7 +262,7 @@ impl SpaceportWindow {
         let Some(input) = &host.input else {
             return;
         };
-        if host.renaming || input.read(cx).is_composing() {
+        if !host.rename.ready(input.read(cx).is_composing()) {
             return;
         }
         let label = match setup::device_label(input.read(cx).text(), &host.target) {
@@ -272,7 +274,7 @@ impl SpaceportWindow {
             }
         };
         let (id, saved) = (host.id.clone(), host.saved.clone());
-        host.renaming = true;
+        host.rename.began();
         host.error = None;
         let background = cx
             .background_executor()
@@ -285,11 +287,11 @@ impl SpaceportWindow {
                     .menu
                     .host
                     .as_mut()
-                    .filter(|host| host.id == id && host.renaming)
+                    .filter(|host| host.id == id && host.rename.writing())
                 else {
                     return;
                 };
-                host.renaming = false;
+                host.rename.written();
                 match result {
                     Ok(()) => this.dismiss_menu(window, cx),
                     Err(error) => {
@@ -419,7 +421,7 @@ impl SpaceportWindow {
         // The name and port fields own typing and composition; only their
         // submit and cancel keys belong to the menu.
         if matches!(self.menu.page, Some(Page::RenameDevice | Page::ForwardPort))
-            && !host.renaming
+            && !host.rename.writing()
             && (host
                 .input
                 .as_ref()

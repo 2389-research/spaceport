@@ -12,19 +12,11 @@ use crate::{
 use device_tags::normalized;
 use gpui::{prelude::*, *};
 use spaceport_menu::host::Mode;
+use spaceport_menu::host::tags::{Edit, Picker};
 
 pub(crate) struct TagPicker {
-    mode: Mode,
-    /// The tags to offer; Move to adds No group after them.
-    rows: Vec<String>,
-    selected: Option<usize>,
+    picker: Picker,
     input: Entity<SearchInput>,
-}
-
-impl TagPicker {
-    fn count(&self) -> usize {
-        self.rows.len() + usize::from(self.mode == Mode::MoveTo)
-    }
 }
 
 impl SpaceportWindow {
@@ -44,9 +36,7 @@ impl SpaceportWindow {
             return;
         };
         host.tags = Some(TagPicker {
-            mode,
-            rows: device_tags::offered(&self.device_tags),
-            selected: None,
+            picker: Picker::new(mode, device_tags::offered(&self.device_tags)),
             input,
         });
         self.menu.page = Some(Page::DeviceTags);
@@ -56,34 +46,30 @@ impl SpaceportWindow {
     /// Applies row `index`: Move to closes, as the device has moved; Also
     /// tagged stays open for the next tick.
     fn choose_device_tag(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(host) = &self.menu.host else {
+        let Some(edit) = self
+            .menu
+            .host
+            .as_ref()
+            .and_then(|host| host.tags.as_ref())
+            .and_then(|page| page.picker.choosing(index))
+        else {
             return;
         };
-        let Some(picker) = &host.tags else {
-            return;
-        };
-        let row = picker.rows.get(index).cloned();
-        self.apply_device_tag(row, window, cx);
+        self.apply_device_tag(edit, window, cx);
     }
 
-    /// `tag` applied as the page's mode says. `None` is No group.
-    fn apply_device_tag(
-        &mut self,
-        tag: Option<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// `edit` applied to the device's tags.
+    fn apply_device_tag(&mut self, edit: Edit, window: &mut Window, cx: &mut Context<Self>) {
         let Some(host) = &self.menu.host else {
             return;
         };
-        let Some(picker) = &host.tags else {
+        let Some(page) = &host.tags else {
             return;
         };
-        let (id, mode) = (host.id.clone(), picker.mode);
-        let tags = match (mode, &tag) {
-            (Mode::MoveTo, tag) => self.device_tags.moved_to(&id, tag.as_deref()),
-            (Mode::AlsoTagged, Some(tag)) => self.device_tags.toggled(&id, tag),
-            (Mode::AlsoTagged, None) => return,
+        let (id, mode) = (host.id.clone(), page.picker.mode());
+        let tags = match &edit {
+            Edit::Move(tag) => self.device_tags.moved_to(&id, tag.as_deref()),
+            Edit::Toggle(tag) => self.device_tags.toggled(&id, tag),
         };
         DeviceTags::set(cx, &id, tags);
         self.device_tags = DeviceTags::current(cx);
@@ -91,11 +77,10 @@ impl SpaceportWindow {
             self.dismiss_menu(window, cx);
             return;
         }
-        let rows = device_tags::offered(&self.device_tags);
-        if let Some(picker) = self.menu.host.as_mut().and_then(|host| host.tags.as_mut()) {
-            picker.rows = rows;
-            picker
-                .input
+        let tags = device_tags::offered(&self.device_tags);
+        if let Some(page) = self.menu.host.as_mut().and_then(|host| host.tags.as_mut()) {
+            page.picker.replace(tags);
+            page.input
                 .update(cx, |input, cx| input.set_text_at("", 0, cx));
         }
         cx.notify();
@@ -123,40 +108,35 @@ impl SpaceportWindow {
             key @ ("up" | "down") => {
                 cx.stop_propagation();
                 window.prevent_default();
-                let count = picker.count();
-                picker.selected = (count > 0).then(|| match (picker.selected, key) {
-                    (None, "up") => count - 1,
-                    (None, _) => 0,
-                    (Some(index), "up") => (index + count - 1) % count,
-                    (Some(index), _) => (index + 1) % count,
-                });
+                picker.picker.stepped(key == "up");
                 cx.notify();
             }
             "enter" => {
                 cx.stop_propagation();
                 window.prevent_default();
                 let typed = normalized(picker.input.read(cx).text());
-                match (typed, picker.selected) {
-                    (Some(tag), _) => self.apply_device_tag(Some(tag), window, cx),
-                    (None, Some(index)) => self.choose_device_tag(index, window, cx),
-                    (None, None) => {}
-                }
+                let Some(edit) = picker.picker.edited(typed.as_deref()) else {
+                    return;
+                };
+                self.apply_device_tag(edit, window, cx);
             }
             _ => {}
         }
     }
 
     pub(super) fn render_device_tags(&self, host: &HostMenu, cx: &mut Context<Self>) -> Div {
-        let Some(picker) = &host.tags else {
+        let Some(page) = &host.tags else {
             return div();
         };
+        let picker = &page.picker;
         let theme = &self.theme;
         let font = &self.config.ui;
-        let title = match picker.mode {
+        let title = match picker.mode() {
             Mode::MoveTo => fl!("device-tags-move-title", device = host.label.as_str()),
             Mode::AlsoTagged => fl!("device-tags-also-title", device = host.label.as_str()),
         };
         let section = self.device_tags.section(&host.id, None);
+        let selected = picker.selected();
         let row = |index: usize, label: String, ticked: bool, cx: &mut Context<Self>| {
             div()
                 .id(("device-tags-row", index))
@@ -167,9 +147,7 @@ impl SpaceportWindow {
                 .items_center()
                 .gap(px(8.))
                 .cursor_pointer()
-                .when(picker.selected == Some(index), |row| {
-                    row.bg(rgb(theme.active))
-                })
+                .when(selected == Some(index), |row| row.bg(rgb(theme.active)))
                 .hover(|row| row.bg(rgb(theme.active)))
                 .child(crate::toggles::checkbox(theme, font.size + 2., ticked))
                 .child(div().min_w_0().truncate().child(label))
@@ -178,15 +156,15 @@ impl SpaceportWindow {
                 }))
         };
         let mut list = div().flex().flex_col();
-        for (index, tag) in picker.rows.iter().enumerate() {
-            let ticked = match picker.mode {
+        for (index, tag) in picker.tags().iter().enumerate() {
+            let ticked = match picker.mode() {
                 Mode::MoveTo => section.is_some_and(|own| device_tags::same(own, tag)),
                 Mode::AlsoTagged => self.device_tags.has(&host.id, tag),
             };
             list = list.child(row(index, tag.clone(), ticked, cx));
         }
-        if picker.mode == Mode::MoveTo {
-            let index = picker.rows.len();
+        if picker.mode() == Mode::MoveTo {
+            let index = picker.tags().len();
             list = list.child(row(
                 index,
                 fl!("device-tags-remove-section"),
@@ -207,6 +185,6 @@ impl SpaceportWindow {
                     .child(title),
             )
             .child(list)
-            .child(picker.input.clone())
+            .child(page.input.clone())
     }
 }

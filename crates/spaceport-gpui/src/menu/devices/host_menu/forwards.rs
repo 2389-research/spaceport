@@ -5,6 +5,7 @@ use super::HostMenu;
 use crate::i18n::fl;
 use crate::{SpaceportWindow, menu::Page};
 use gpui::{prelude::*, *};
+use spaceport_menu::host::forwards;
 use std::num::NonZeroU16;
 
 impl SpaceportWindow {
@@ -23,8 +24,10 @@ impl SpaceportWindow {
         let Some(target) = host.ssh_target().map(str::to_owned) else {
             return;
         };
-        let started = crate::port_forward::parse_port(input.read(cx).text())
-            .and_then(|port| self.port_forwards.start(&target, port));
+        let started = match forwards::port(input.read(cx).text()) {
+            Some(port) => self.port_forwards.start(&target, port),
+            None => Err(crate::port_forward::Error::Port.into()),
+        };
         match started {
             Ok(()) => {
                 host.input = None;
@@ -110,7 +113,9 @@ impl SpaceportWindow {
             let port = remote_port.get();
             let (status, ended) = match forward.state() {
                 State::Starting => (fl!("host-menu-forward-connecting"), None),
-                State::Listening { local_port } => (format!("→ 127.0.0.1:{local_port}"), None),
+                State::Listening { local_port } => {
+                    (format!("→ {}", forwards::local(*local_port)), None)
+                }
                 State::Ended(reason) => (fl!("host-menu-forward-ended"), Some(reason.clone())),
             };
             let button = |id: &'static str, label: String| {

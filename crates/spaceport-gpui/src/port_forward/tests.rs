@@ -5,30 +5,6 @@ fn port(port: u16) -> NonZeroU16 {
 }
 
 #[test]
-fn ports_are_whole_numbers_from_1_to_65535() {
-    assert_eq!(parse_port(" 3000 ").unwrap().get(), 3000);
-    assert_eq!(parse_port("65535").unwrap().get(), 65535);
-    for text in [
-        "",
-        "0",
-        "65536",
-        "-1",
-        "+80",
-        "3000:4000",
-        "localhost:3000",
-        "8 0",
-    ] {
-        assert!(
-            matches!(
-                parse_port(text),
-                Err(crate::Error::PortForward(Error::Port))
-            ),
-            "{text}"
-        );
-    }
-}
-
-#[test]
 fn reports_move_a_forward_to_listening_then_ended_and_say_so() {
     let mut forward = Forward {
         target: "box".into(),

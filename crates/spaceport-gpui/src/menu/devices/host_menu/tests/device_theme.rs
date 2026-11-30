@@ -1,6 +1,7 @@
 use super::*;
-use crate::{config::Theme, menu::devices::host_menu::theme::Row};
+use crate::config::Theme;
 use gpui::Entity;
+use spaceport_menu::host::theme::Row;
 use spaceport_settings::DeviceSettings;
 
 const PROFILE: &str = "0123456789abcdef0123456789abcdef";
@@ -49,7 +50,7 @@ fn rows(view: &Entity<crate::SpaceportWindow>, cx: &mut VisualTestContext) -> Ve
         host(view)
             .theme
             .as_ref()
-            .map(|picker| picker.filtered.clone())
+            .map(|picker| picker.picker.rows().to_vec())
             .unwrap_or_default()
     })
 }
@@ -58,7 +59,7 @@ fn select(view: &Entity<crate::SpaceportWindow>, row: &Row, cx: &mut VisualTestC
     let index = rows(view, cx).iter().position(|candidate| candidate == row);
     view.update(cx, |view, cx| {
         if let Some(picker) = view.menu.host.as_mut().and_then(|host| host.theme.as_mut()) {
-            picker.selected = index.unwrap_or_default();
+            picker.picker.select(index.unwrap_or_default());
         }
         view.preview_device_theme(cx);
     });
