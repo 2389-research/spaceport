@@ -25,7 +25,7 @@ mod view;
 mod tests;
 
 pub(crate) use marks::Marks;
-pub(crate) use model::{Key, Open, Row, Sections, State};
+pub(crate) use model::{Key, Open, Row, Sections, State, agent_key};
 
 use crate::{SpaceportWindow, i18n::fl, sidebar::ActivityPanel};
 use gpui::{prelude::*, *};
