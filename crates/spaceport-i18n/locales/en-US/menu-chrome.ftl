@@ -9,7 +9,7 @@ menu-chrome-decrease-font-size = decrease font size
 menu-chrome-reset-font-size = reset font size
 menu-chrome-command-palette = command palette
 menu-chrome-workspaces = workspaces
-menu-chrome-reload-gui-config = reload GUI config
+menu-chrome-reload-gui-config = reload settings
 menu-chrome-about = about
 # Asks the connected Herdr daemon to reread its config file.
 menu-chrome-reload-daemon-config = reload daemon config

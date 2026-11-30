@@ -10,8 +10,8 @@ settings-results = Results
 settings-search-empty = No settings match.
 # A search result: the page it is on, then the row's title.
 settings-search-result = { $section } › { $title }
-settings-loading = Loading preferences...
-settings-finishing = Finishing preferences before closing...
+settings-loading = Loading preferences…
+settings-finishing = Finishing preferences before closing…
 settings-saved = All changes saved.
 # $drafts lists the unsaved parts, each one of the settings-draft- messages.
 settings-unsaved = Unsaved: { $drafts } — saved when this window closes
@@ -92,7 +92,7 @@ settings-theme-mode = Appearance
 settings-theme-side = Editing
 settings-theme-side-description = Which side of the pair the themes below change.
 settings-theme-follow = Follow Herdr's theme
-settings-theme-follow-description = Use the theme set in Herdr's own config instead of a GUI choice.
+settings-theme-follow-description = Use the theme set in Herdr's own config instead of a choice made in Spaceport.
 settings-theme-contrast = High contrast
 settings-theme-contrast-description = Raise text and marker contrast on every theme.
 settings-theme-source = Source

@@ -12,7 +12,7 @@ add-device-offer-ssh = Set up a remote host over SSH
 # SSH alias.
 add-device-target-placeholder = user@hostname or SSH alias
 add-device-label-placeholder = The SSH target
-add-device-core-intro = Add a machine that already runs Herdr Core. Core checks the SSH target without installing software or changing host-key trust.
+add-device-core-intro = Add a machine that already runs Herdr 2. Core checks the SSH target without installing software or changing host-key trust.
 add-device-core-target-required = Enter an SSH target or alias.
 add-device-core-connecting = Connecting to the local Core before adding { $target }…
 add-device-core-adding = Core is checking and adding { $target }…

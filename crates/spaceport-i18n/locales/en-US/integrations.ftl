@@ -4,7 +4,7 @@
 integrations-no-host = No selected host
 integrations-host = Daemon host: { $host }
 integrations-explainer = Install updates agent configuration on this daemon's host, not necessarily this computer. No integrations are installed automatically.
-integrations-working = Working on the selected daemon...
+integrations-working = Working on the selected daemon…
 integrations-refresh = Refresh integrations
 integrations-none = No integrations reported by this daemon.
 integrations-no-match = No matching integrations.

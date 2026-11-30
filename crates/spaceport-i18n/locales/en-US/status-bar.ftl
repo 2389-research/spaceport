@@ -2,15 +2,15 @@
 
 status-bar-label = Status bar
 # The connection to the Herdr daemon, shown while it is not simply
-# connected. "Herdr server" is the daemon.
-status-bar-connecting = Connecting...
-status-bar-starting-daemon = Starting Herdr server...
+# connected.
+status-bar-connecting = Connecting…
+status-bar-starting-daemon = Starting the Herdr daemon…
 status-bar-awaiting-snapshot = Connected; waiting for snapshot
 status-bar-connected = Connected
 status-bar-disconnected = Disconnected
 status-bar-detached = Detached (daemon still running)
-status-bar-core-connected = Herdr Core connected (terminal fallback)
-status-bar-core-not-connected = Herdr Core not connected. Check the separate installation.
+status-bar-core-connected = Herdr 2 connected (terminal fallback)
+status-bar-core-not-connected = Herdr 2 not connected. Check the separate installation.
 # $status is one of the above, $error what went wrong.
 status-bar-status-error = { $status }: { $error }
 # Pane resize mode, which has no control on screen; keep the key names.

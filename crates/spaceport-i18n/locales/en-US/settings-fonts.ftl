@@ -44,11 +44,11 @@ settings-fonts-picker-default =
        *[ui] Interface
     }
 settings-fonts-picker-close = Close
-settings-fonts-loading = Loading installed fonts...
+settings-fonts-loading = Loading installed fonts…
 settings-fonts-count =
     { $total ->
         [one] { $shown } of { $total } installed family
        *[other] { $shown } of { $total } installed families
     }
 settings-fonts-no-match = No matching fonts.
-settings-fonts-search-placeholder = Search installed fonts...
+settings-fonts-search-placeholder = Search installed fonts…

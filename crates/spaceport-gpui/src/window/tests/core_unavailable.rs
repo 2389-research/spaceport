@@ -60,6 +60,6 @@ fn connecting_and_unavailable_core_show_the_same_guidance() {
 fn ready_core_status_names_only_the_terminal_fallback() {
     assert_eq!(
         super::super::status_bar::core_fallback_status(true),
-        "Herdr Core connected (terminal fallback)"
+        "Herdr 2 connected (terminal fallback)"
     );
 }

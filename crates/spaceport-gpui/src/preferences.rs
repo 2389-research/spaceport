@@ -68,7 +68,7 @@ impl SpaceportWindow {
                     tracing::warn!(%error, "Could not save GUI preference");
                     this.notices.show(
                         crate::notice::Cause::Configuration,
-                        format!("Save GUI config: {error}"),
+                        format!("Save settings: {error}"),
                     );
                     cx.notify();
                 }
@@ -385,7 +385,7 @@ mod busy_load_tests {
         cx.run_until_parked();
         view.read_with(cx, |view, _| {
             let error = view.notices.text().unwrap();
-            assert!(error.starts_with("Save GUI config:"), "{error}");
+            assert!(error.starts_with("Save settings:"), "{error}");
             // The busy load is left alone; the watcher applies the write.
             assert!(view.config_load.is_some());
         });

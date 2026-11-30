@@ -60,7 +60,7 @@ fn shared_chat_rejection_uses_client_neutral_text() {
     let text = rejection.localize().replace(['\u{2068}', '\u{2069}'], "");
     assert_eq!(
         text,
-        "this chat program is older than this client; start a new chat to use that"
+        "this chat program is older than this app; start a new chat to use that"
     );
     assert_eq!(text, rejection.to_string());
 }

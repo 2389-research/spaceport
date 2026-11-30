@@ -68,7 +68,7 @@ fn rows_share_icon_and_label_columns(cx: &mut gpui::TestAppContext) {
                 })
                 .collect()
         };
-    let measured = measure("w3", &["Note...", "Collapse group"]);
+    let measured = measure("w3", &["Note…", "Collapse group"]);
     let (icon, text) = measured[0];
     for (other_icon, other_text) in &measured[1..] {
         assert!((other_icon.center().x - icon.center().x).abs() <= px(0.5));

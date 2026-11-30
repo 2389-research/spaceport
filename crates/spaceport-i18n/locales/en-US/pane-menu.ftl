@@ -24,7 +24,7 @@ pane-menu-rename-placeholder = Pane name (blank clears)
 pane-menu-rename-title = Rename pane
 pane-menu-rename-hint = Leave blank to clear the custom label.
 pane-menu-cancel = Cancel
-pane-menu-renaming = Renaming...
+pane-menu-renaming = Renaming…
 pane-menu-rename-submit = Rename
 
 # The move picker.

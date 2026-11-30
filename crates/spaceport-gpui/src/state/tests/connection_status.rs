@@ -90,7 +90,7 @@ fn daemon_loader_stops_on_success_or_failure() {
     assert!(!state.status.is_connected());
     assert_eq!(
         status_text(&state, Some("old input error"), Instant::now()),
-        "Starting Herdr server..."
+        "Starting the Herdr daemon…"
     );
     state.apply(ClientEvent::Snapshot(snapshot()), describe, localize);
     assert_eq!(state.status, ConnectionStatus::Connected);
@@ -115,7 +115,7 @@ fn connection_status_and_error_priority_follow_lifecycle() {
     assert!(!state.status.is_connected());
     assert_eq!(
         status_text(&state, Some("old input error"), Instant::now()),
-        "Connecting..."
+        "Connecting…"
     );
     state.apply(ClientEvent::Snapshot(snapshot()), describe, localize);
     assert!(state.status.is_connected());

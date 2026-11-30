@@ -216,7 +216,7 @@ pub enum Error {
     TomlEdit(#[from] toml_edit::TomlError),
     #[error(transparent)]
     Tunnel(#[from] crate::listening_ports::tunnel::Error),
-    #[error("This command action is not supported by this client.")]
+    #[error("This command action is not supported by this app.")]
     UnsupportedCommand,
     #[error(transparent)]
     Updates(#[from] crate::updates::Error),

@@ -1,7 +1,7 @@
 # Settings > Integrations, and the chats' extra environment on the General
 # page: what agents start with.
 
-settings-integrations-search-placeholder = Search integrations by name or ID...
+settings-integrations-search-placeholder = Search integrations by name or ID…
 settings-integrations-no-window = Open a session window to manage agent integrations. { $app } settings remain available.
 
 settings-integrations-chat-env = Chat environment

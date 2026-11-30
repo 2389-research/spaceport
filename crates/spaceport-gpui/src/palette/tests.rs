@@ -103,7 +103,7 @@ fn command_badges_mark_daemon_commands_and_go_to_badges_mark_agent_status(cx: &m
             assert!(!entries.is_empty());
             for entry in &entries {
                 let expected = match entry.action {
-                    Action::Native(_) => "GUI action",
+                    Action::Native(_) => "Spaceport action",
                     Action::Configured(..) => "Herdr command",
                     Action::Go {
                         target: NavigationTarget::Pane(_),

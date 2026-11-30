@@ -74,4 +74,4 @@ error-stale-connection = The selected connection changed or is not ready. Cancel
 error-stale-pane = The original pane changed or no longer exists. Cancel and try again.
 error-stale-tab = The original tab changed or no longer exists. Cancel and try again.
 error-stale-workspace = Workspace is no longer available. Dismiss and reopen the menu.
-error-unsupported-command = This command action is not supported by this client.
+error-unsupported-command = This command action is not supported by this app.

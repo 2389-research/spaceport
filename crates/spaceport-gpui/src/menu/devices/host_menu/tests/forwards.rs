@@ -9,7 +9,7 @@ fn windows_offers_no_port_forward() {
     assert!(
         !SSH_ACTIONS
             .iter()
-            .any(|(_, label)| label.starts_with("Forward port"))
+            .any(|(_, message)| *message == "host-menu-forward-port")
     );
 }
 

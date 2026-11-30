@@ -7,22 +7,22 @@
 version-mismatch-daemon-title = Herdr needs an update
 version-mismatch-client-title = { $app } needs an update
 version-mismatch-daemon-old = { $place ->
-        [local] The Herdr server on this device (version { $version }) is too old for this app. Run this command in a terminal; the app reconnects once the updated server is running.
-       *[host] The Herdr server on { $host } (version { $version }) is too old for this app. Run this command on { $host }; the app reconnects once the updated server is running.
+        [local] The Herdr daemon on this device (version { $version }) is too old for this app. Run this command in a terminal; the app reconnects once the updated daemon is running.
+       *[host] The Herdr daemon on { $host } (version { $version }) is too old for this app. Run this command on { $host }; the app reconnects once the updated daemon is running.
     }
 # Releases before the endpoint protocol report no version; $minimum is the
 # oldest Herdr this app works with.
 version-mismatch-daemon-silent = { $place ->
-        [local] The Herdr server on this device did not answer this app's handshake. This app needs Herdr { $minimum } or newer. Run this command in a terminal; the app reconnects once the updated server is running.
-       *[host] The Herdr server on { $host } did not answer this app's handshake. This app needs Herdr { $minimum } or newer. Run this command on { $host }; the app reconnects once the updated server is running.
+        [local] The Herdr daemon on this device did not answer this app's handshake. This app needs Herdr { $minimum } or newer. Run this command in a terminal; the app reconnects once the updated daemon is running.
+       *[host] The Herdr daemon on { $host } did not answer this app's handshake. This app needs Herdr { $minimum } or newer. Run this command on { $host }; the app reconnects once the updated daemon is running.
     }
 version-mismatch-client-old = { $place ->
-        [local] The Herdr server on this device (version { $version }) is newer than this app supports. Update this app to connect.
-       *[host] The Herdr server on { $host } (version { $version }) is newer than this app supports. Update this app to connect.
+        [local] The Herdr daemon on this device (version { $version }) is newer than this app supports. Update this app to connect.
+       *[host] The Herdr daemon on { $host } (version { $version }) is newer than this app supports. Update this app to connect.
     }
 version-mismatch-client-old-unknown = { $place ->
-        [local] The Herdr server on this device is newer than this app supports. Update this app to connect.
-       *[host] The Herdr server on { $host } is newer than this app supports. Update this app to connect.
+        [local] The Herdr daemon on this device is newer than this app supports. Update this app to connect.
+       *[host] The Herdr daemon on { $host } is newer than this app supports. Update this app to connect.
     }
 # $command is the command copied to the clipboard.
 version-mismatch-copied = Copied `{ $command }`

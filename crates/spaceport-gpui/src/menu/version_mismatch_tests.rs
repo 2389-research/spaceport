@@ -25,7 +25,7 @@ fn notice_names_the_side_to_update_and_where() {
     assert_eq!(local.title(), "Herdr needs an update");
     assert_eq!(
         plain(local.body()),
-        "The Herdr server on this device (version 0.8.2) is too old for this app. Run this command in a terminal; the app reconnects once the updated server is running."
+        "The Herdr daemon on this device (version 0.8.2) is too old for this app. Run this command in a terminal; the app reconnects once the updated daemon is running."
     );
 
     let remote = VersionNotice {
@@ -34,7 +34,7 @@ fn notice_names_the_side_to_update_and_where() {
     };
     assert_eq!(
         plain(remote.body()),
-        "The Herdr server on build box did not answer this app's handshake. This app needs Herdr 0.9.0 or newer. Run this command on build box; the app reconnects once the updated server is running."
+        "The Herdr daemon on build box did not answer this app's handshake. This app needs Herdr 0.9.0 or newer. Run this command on build box; the app reconnects once the updated daemon is running."
     );
 
     let newer = VersionNotice {
@@ -46,7 +46,7 @@ fn notice_names_the_side_to_update_and_where() {
     assert_eq!(plain(newer.title()), "Spaceport needs an update");
     assert_eq!(
         plain(newer.body()),
-        "The Herdr server on build box (version 2.0.0) is newer than this app supports. Update this app to connect."
+        "The Herdr daemon on build box (version 2.0.0) is newer than this app supports. Update this app to connect."
     );
 }
 
