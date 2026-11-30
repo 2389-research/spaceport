@@ -172,6 +172,17 @@ fn every_id_the_page_names_is_a_message() {
     ] {
         assert_eq!(spaceport_i18n::takes(id), Some(args), "{id}");
     }
+    // The catalogued row the page draws names its own title and description.
+    for id in [
+        catalog::GENERAL_LANGUAGE.title,
+        catalog::GENERAL_LANGUAGE.description,
+    ] {
+        assert_eq!(
+            spaceport_i18n::takes(id),
+            Some(&[] as &[&str]),
+            "{id} is not an argument-free message"
+        );
+    }
     let named: &[&str] = MESSAGE_IDS;
     assert_eq!(named, &[SYSTEM, UNAVAILABLE]);
 }
