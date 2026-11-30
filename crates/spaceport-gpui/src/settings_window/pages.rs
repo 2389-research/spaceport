@@ -23,9 +23,7 @@ pub(super) use language::language_choices;
 // draws the rows themselves in `spaceport-settings-window`.
 #[cfg(test)]
 pub(super) use spaceport_settings::fields::padding_ids;
-pub(super) use spaceport_settings::fields::{
-    Spacing, TOAST_POSITIONS, position_message,
-};
+pub(super) use spaceport_settings::fields::{Spacing, TOAST_POSITIONS, position_message};
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(in crate::settings_window) use configuration::open_path;
