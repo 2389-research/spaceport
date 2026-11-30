@@ -1689,7 +1689,8 @@ window at once, and `spaceport ui panel NAME` shows a section.
   ready for review, working agents by host, and idle ones. Hovering a row
   offers **Snooze** (until a preset time), **Settle**, **Pin**, and **Open**;
   snoozed and settled rows fold away at the bottom and come back once their
-  time comes or the agent works or asks again. These marks are this client's
+  time comes or the agent works or asks again, and leave the Dock or taskbar
+  badge until then. These marks are this client's
   own. An agent whose pane closes or that exits, while its host stays up,
   waits under **Closed** at the bottom: **Reopen** starts it again in a new
   tab of its workspace, in the folder it ran in, continuing its last
@@ -2192,8 +2193,12 @@ while the GUI runs: a click cannot reopen a closed window.
 The Dock icon shows the number of agents reporting `Done` (finished) or `Blocked`
 (waiting for input), and clears at zero. It covers all connected hosts and
 main windows, including minimized windows, without counting the same agent twice.
-Sidebar visibility, muted sounds, dismissed toasts, and the notification
-delivery setting (including off) do not affect the badge.
+Agents in a muted workspace or tab are not counted, nor agents whose Overview
+row you settled or snoozed: a snoozed agent counts again when its time comes,
+and a settled or snoozed one as soon as it asks for input or works and finishes
+again, as its row comes back. Sidebar visibility, muted sounds, dismissed
+toasts, and the notification delivery setting (including off) do not affect
+the badge.
 Existing attention is counted from each host's first snapshot at startup; no
 new completion or notification is needed. The first positive focus report waits
 until the terminal surface is ready so loading cannot acknowledge unseen work.

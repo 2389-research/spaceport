@@ -1,10 +1,12 @@
 //! A deduplicated attention count across all windows, with a QA preview: the
 //! Dock badge on macOS and the taskbar overlay on Windows. Agents in a
-//! workspace or tab the user muted are not counted.
+//! workspace or tab the user muted are not counted, nor those whose Overview
+//! row the user settled or snoozed, while that hold lasts.
 
 use crate::{
     endpoint::Endpoint,
     notification_mutes::{Daemon, Mutes, Silenced},
+    overview::{Key, Marks, State},
 };
 use gpui::{App, BorrowAppContext, Global, WindowId};
 use spaceport_client::ConnectTarget;
@@ -12,37 +14,46 @@ use spaceport_client::protocol::{AgentStatus, ClientShellSnapshot};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
+    time::SystemTime,
 };
 
-/// One snapshot a window counts, and its agents the user muted.
+/// One snapshot a window counts, and its agents the user put aside.
 struct Shown {
     host: Option<String>,
     snapshot: Arc<ClientShellSnapshot>,
-    /// Panes whose workspace or tab is muted: they never need attention here.
-    silent: HashSet<String>,
+    /// Panes whose workspace or tab is muted, or whose Overview row is
+    /// settled or snoozed: they need no attention here.
+    aside: HashSet<String>,
 }
 
 #[derive(Default)]
 struct Contribution {
     snapshots: Vec<Shown>,
-    /// The mutes' revision the silent panes were found under.
-    mutes: u64,
+    /// The mutes' and the Overview marks' revisions the aside panes were
+    /// found under. A snooze running out is the Overview tick's to end
+    /// (`Marks::wake`), which bumps the marks' revision too.
+    revisions: (u64, u64),
 }
 
 impl Contribution {
     /// Takes the window's `snapshots`, each with its host and the endpoint
-    /// it came from, under the app's `mutes`, empty or not: lifting the
-    /// last mute is a change too. Returns whether the count may have
-    /// changed.
+    /// it came from, under the app's `mutes` and Overview `marks` at `now`,
+    /// empty or not: lifting the last mute is a change too. Returns whether
+    /// the count may have changed.
     fn update<'a>(
         &mut self,
         snapshots: impl Iterator<Item = (Option<&'a str>, &'a Arc<ClientShellSnapshot>, &'a Endpoint)>
         + Clone,
         mutes: Option<&Mutes>,
+        marks: Option<&Marks>,
+        now: SystemTime,
     ) -> bool {
-        let revision = mutes.map_or(0, Mutes::revision);
+        let revisions = (
+            mutes.map_or(0, Mutes::revision),
+            marks.map_or(0, Marks::revision),
+        );
         // Surface-only updates keep the same Arc. Do not rescan agents every tick.
-        if self.mutes == revision
+        if self.revisions == revisions
             && self
                 .snapshots
                 .iter()
@@ -53,19 +64,61 @@ impl Contribution {
         {
             return false;
         }
-        self.mutes = revision;
+        self.revisions = revisions;
         self.snapshots = snapshots
-            .map(|(host, snapshot, endpoint)| Shown {
-                host: host.map(str::to_owned),
-                snapshot: Arc::clone(snapshot),
-                silent: mutes
+            .map(|(host, snapshot, endpoint)| {
+                let mut aside = mutes
                     .filter(|mutes| !mutes.is_empty())
                     .map(|mutes| silent(&mutes.silenced(&Daemon::of(endpoint), snapshot), snapshot))
-                    .unwrap_or_default(),
+                    .unwrap_or_default();
+                if let Some(marks) = marks {
+                    aside.extend(held(marks, &endpoint.id, snapshot, now));
+                }
+                Shown {
+                    host: host.map(str::to_owned),
+                    snapshot: Arc::clone(snapshot),
+                    aside,
+                }
             })
             .collect();
         true
     }
+}
+
+/// Whether an agent in `status` needs the user: finished, or waiting.
+fn needs_user(status: AgentStatus) -> bool {
+    matches!(status, AgentStatus::Done | AgentStatus::Blocked)
+}
+
+/// The panes of `snapshot`'s agents needing the user whose Overview row,
+/// keyed under `endpoint` as the Overview keys it, `marks` hold at `now` for
+/// the state the agent is in: the Overview lists none of them among the rows
+/// to look at.
+fn held(
+    marks: &Marks,
+    endpoint: &str,
+    snapshot: &ClientShellSnapshot,
+    now: SystemTime,
+) -> Vec<String> {
+    snapshot
+        .agents
+        .iter()
+        .filter(|agent| needs_user(agent.agent_status))
+        .filter(|agent| {
+            let key = crate::overview::agent_key(endpoint, snapshot, agent);
+            held_at(marks, &key, agent.agent_status, now)
+        })
+        .map(|agent| agent.pane_id.clone())
+        .collect()
+}
+
+/// Whether `marks` hold `key`'s row at `now` for an agent in `status`, as the
+/// Overview sorts it.
+fn held_at(marks: &Marks, key: &Key, status: AgentStatus, now: SystemTime) -> bool {
+    marks
+        .get(key)
+        .and_then(|mark| mark.hold(State::of(status), now))
+        .is_some()
 }
 
 /// The panes of `snapshot`'s agents that `silenced` keeps quiet.
@@ -108,13 +161,11 @@ impl Badge {
         for Shown {
             host,
             snapshot,
-            silent,
+            aside,
         } in self.windows.values().flat_map(|window| &window.snapshots)
         {
             for agent in &snapshot.agents {
-                let attention =
-                    matches!(agent.agent_status, AgentStatus::Done | AgentStatus::Blocked)
-                        && !silent.contains(&agent.pane_id);
+                let attention = needs_user(agent.agent_status) && !aside.contains(&agent.pane_id);
                 let current = agents
                     .entry((
                         host.as_deref(),
@@ -186,13 +237,14 @@ pub(super) fn sync(window: WindowId, endpoints: &[Endpoint], cx: &mut App) {
                 .map(|snapshot| (host, snapshot, endpoint))
         });
     cx.default_global::<Badge>();
-    // Leased out of the app, so the mutes can be read beside it.
+    // Leased out of the app, so the mutes and the marks can be read beside it.
     cx.update_global::<Badge, _>(|badge, cx| {
-        let changed = badge
-            .windows
-            .entry(window)
-            .or_default()
-            .update(shown, Mutes::of(cx));
+        let changed = badge.windows.entry(window).or_default().update(
+            shown,
+            Mutes::of(cx),
+            Marks::of(cx),
+            SystemTime::now(),
+        );
         if changed || badge.published_in != crate::i18n::shown_locale() {
             badge.publish();
         }
