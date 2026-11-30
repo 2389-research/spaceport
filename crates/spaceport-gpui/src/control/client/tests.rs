@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
 
+mod caller;
 mod chat_lines;
 mod core_catalog;
 mod documented_commands;

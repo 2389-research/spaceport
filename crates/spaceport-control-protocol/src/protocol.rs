@@ -145,7 +145,8 @@ impl Request {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Caller {
-    /// The caller's `HERDR_PANE_ID`.
+    /// The caller's `HERDR_PANE_ID`, else the `HC_TERMINAL_ID` of the core
+    /// terminal it runs in: a terminal address, `t7` or `box/t7`.
     #[serde(default)]
     pub pane_id: Option<String>,
     /// The Herdr workspace to open the tab in, normally the caller's own

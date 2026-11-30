@@ -84,3 +84,30 @@ fn sampling_waits_for_measured_cpu_or_returns_the_latest() {
         }))
     ));
 }
+
+#[test]
+fn a_named_pane_is_reported_on_whatever_the_environment_says() {
+    let named = named_pane(Some("w_1:p1"), |_| Some("t7".to_owned())).unwrap();
+    assert_eq!(named, "w_1:p1");
+}
+
+#[test]
+fn the_callers_core_terminal_is_reported_on_when_no_pane_is_named() {
+    let named = named_pane(None, |name| match name {
+        "HC_TERMINAL_ID" => Some("box/t7".to_owned()),
+        _ => None,
+    })
+    .unwrap();
+    assert_eq!(named, "box/t7");
+}
+
+#[test]
+fn with_neither_a_pane_nor_a_caller_it_refuses_as_before() {
+    assert!(matches!(
+        named_pane(None, |_| None),
+        Err(crate::Error::Control(crate::control::Error::Rejected {
+            code: ErrorCode::InvalidRequest,
+            ref message,
+        })) if message == "Name a pane with --pane ID, or run this in a Herdr pane"
+    ));
+}

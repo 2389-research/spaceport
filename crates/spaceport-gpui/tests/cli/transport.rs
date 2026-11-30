@@ -71,6 +71,7 @@ fn scripted(answer: Answer) -> Output {
         .env_remove("HERDR_CLIENT_SOCKET_PATH")
         .env_remove("HERDR_WORKSPACE_ID")
         .env_remove("HERDR_PANE_ID")
+        .env_remove("HC_TERMINAL_ID")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

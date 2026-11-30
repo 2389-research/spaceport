@@ -5,7 +5,10 @@
 use super::Output;
 use crate::control::client::hosts::bytes;
 use crate::{
-    control::{ErrorCode, client::env_id},
+    control::{
+        ErrorCode,
+        client::{caller_pane, env_id},
+    },
     processes::{Daemon, Listing, Update, Watch},
 };
 use serde::Serialize;
@@ -139,13 +142,7 @@ fn sample(watch: &Watch, wait: Duration) -> crate::Result<Listing> {
 }
 
 pub(crate) fn processes(pane: Option<&str>) -> crate::Result<Output> {
-    let Some(pane) = pane.map(str::to_owned).or_else(|| env_id("HERDR_PANE_ID")) else {
-        return Err(crate::control::Error::Rejected {
-            code: ErrorCode::InvalidRequest,
-            message: "Name a pane with --pane ID, or run this in a Herdr pane".into(),
-        }
-        .into());
-    };
+    let pane = named_pane(pane, env_id)?;
     // Herdr's CLI, which this asks, finds the caller's own daemon from the
     // environment Herdr gave the pane, as it does when an agent runs it.
     let Some(daemon) = Daemon::for_target(&spaceport_client::ConnectTarget::Local) else {
@@ -158,6 +155,19 @@ pub(crate) fn processes(pane: Option<&str>) -> crate::Result<Output> {
     let watch = Watch::start(daemon, pane.clone())?;
     let tree = Tree::new(&pane, &sample(&watch, WAIT)?);
     Output::data(text(&tree), &tree)
+}
+
+/// The pane to report on: `--pane`, else the caller's own Herdr pane or core
+/// terminal.
+fn named_pane(pane: Option<&str>, var: impl Fn(&str) -> Option<String>) -> crate::Result<String> {
+    let Some(pane) = pane.map(str::to_owned).or_else(|| caller_pane(var)) else {
+        return Err(crate::control::Error::Rejected {
+            code: ErrorCode::InvalidRequest,
+            message: "Name a pane with --pane ID, or run this in a Herdr pane".into(),
+        }
+        .into());
+    };
+    Ok(pane)
 }
 
 #[cfg(test)]
