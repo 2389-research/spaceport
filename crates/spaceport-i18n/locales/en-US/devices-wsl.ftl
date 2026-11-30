@@ -8,7 +8,7 @@ devices-wsl-list-failed = WSL did not list its distributions: { $error }
 devices-wsl-none = No WSL distributions are installed. Install one with `wsl --install`, then open this dialog again.
 # Marks a distribution that is already a device.
 devices-wsl-added = Added
-devices-wsl-intro = Herdr is checked inside the distribution and its server started if it is installed. Install Herdr there first if it is not.
+devices-wsl-intro = Herdr is checked inside the distribution and its daemon started if it is installed. Install Herdr there first if it is not.
 devices-wsl-session = Session (optional)
 devices-wsl-checking = Checking Herdr in { $distro }…
 devices-wsl-add = Add distribution

@@ -10,7 +10,7 @@ settings-general-section-browser-skill = Browser skill
 settings-general-section-startup = Startup
 ## Rows.
 
-settings-general-herdr-core = Enable Herdr Core
+settings-general-herdr-core = Enable Herdr 2
 settings-general-herdr-core-description = Adds Core terminals and groups. Requires restart.
 settings-general-herdr-core-restart = Restart Spaceport to apply this change.
 

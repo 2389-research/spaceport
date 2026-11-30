@@ -1,6 +1,6 @@
 # The popover a workspace row in the sidebar opens: a grid of action tiles,
 # plain rows for rarer actions. Rows ending
-# in "..." open a dialog.
+# in "…" open a dialog.
 
 # The header's toggle for the workspace's notifications: its accessible
 # name, then the short word it shows.
@@ -9,7 +9,7 @@ worktree-popover-unmute = Unmute notifications
 worktree-popover-mute-button = Mute
 worktree-popover-unmute-button = Unmute
 worktree-popover-rename = Rename
-worktree-popover-note = Note...
+worktree-popover-note = Note…
 worktree-popover-expand-group = Expand group
 worktree-popover-collapse-group = Collapse group
 

@@ -15,6 +15,6 @@ fn unsupported_wire_value_is_stable_and_display_names_the_client() {
     );
     assert_eq!(
         rejection.to_string(),
-        "this chat program is older than this client; start a new chat to use that"
+        "this chat program is older than this app; start a new chat to use that"
     );
 }

@@ -19,7 +19,7 @@ settings-theme-library-herdr = Herdr
 settings-theme-library-read-only = Herdr's themes are read-only on this platform.
 settings-theme-read-only = Herdr's themes are read-only on this platform. Choose This app or Follow Herdr instead.
 settings-theme-open-file = Open theme file
-settings-theme-search-placeholder = Search themes...
+settings-theme-search-placeholder = Search themes…
 settings-theme-count =
     { $total ->
         [one] { $shown } of { $total } theme
@@ -27,8 +27,8 @@ settings-theme-count =
     }
 settings-theme-count-discovering =
     { $total ->
-        [one] { $shown } of { $total } theme / discovering installed themes...
-       *[other] { $shown } of { $total } themes / discovering installed themes...
+        [one] { $shown } of { $total } theme / discovering installed themes…
+       *[other] { $shown } of { $total } themes / discovering installed themes…
     }
 settings-theme-empty = No matching themes. Try a shorter search.
 
@@ -42,7 +42,7 @@ settings-theme-kind-ghostty = Ghostty
 settings-theme-card-draft = { $source } / Draft
 settings-theme-card-saved = { $source } / Saved
 settings-theme-thumbnail-unavailable = Unavailable
-settings-theme-thumbnail-loading = Loading...
+settings-theme-thumbnail-loading = Loading…
 settings-theme-catalog-error = Catalog discovery failed: { $error }. Built-ins remain available.
 settings-theme-retry-catalog = Retry discovery
 settings-theme-preview-error = Preview unavailable: { $error }. Keeping the last valid preview.

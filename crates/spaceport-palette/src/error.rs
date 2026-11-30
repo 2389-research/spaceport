@@ -51,7 +51,7 @@ pub enum Error {
     SessionChanged,
     #[error("The original tab no longer exists in its workspace. Reopen the palette.")]
     TabRemoved,
-    #[error("This command action is not supported by this client.")]
+    #[error("This command action is not supported by this app.")]
     UnsupportedCommand,
     #[error("This workspace no longer exists. Reopen the palette.")]
     WorkspaceRemoved,

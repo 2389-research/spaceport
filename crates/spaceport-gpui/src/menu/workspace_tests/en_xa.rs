@@ -61,7 +61,7 @@ fn check_popover(
     workspace: &str,
 ) {
     popover(view, cx, workspace);
-    for retained in ["workspace-menu-Rename", "workspace-menu-Note..."] {
+    for retained in ["workspace-menu-Rename", "workspace-menu-Note…"] {
         assert!(
             cx.debug_bounds(retained).is_some(),
             "{workspace}: {retained}"

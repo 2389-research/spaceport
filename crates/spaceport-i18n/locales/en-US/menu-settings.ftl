@@ -1,10 +1,10 @@
 # The Keyboard Shortcuts page, and the in-app menu's config reloads.
 
-menu-settings-load-failed = Load GUI config: { $error }
+menu-settings-load-failed = Load settings: { $error }
 menu-settings-title = Keyboard Shortcuts
 menu-settings-subtitle = View and edit shortcuts
 menu-settings-close = Close
-menu-settings-search = Search shortcuts...
+menu-settings-search = Search shortcuts…
 menu-settings-count = { $count } of { $total } shortcuts
 menu-settings-footer = Esc to close  /  click outside to dismiss
 # Section headings over the list of shortcuts.
@@ -20,9 +20,9 @@ menu-settings-no-match = No matching shortcuts. Try an action name or key combin
 # "[keys]" is a section of Herdr's config file; keep it as it is.
 menu-settings-note = Includes Herdr's [keys] prefix chords and the connected daemon's custom commands. A binding that cannot run says why. Terminal applications keep their own shortcuts.
 # Why a custom command's binding does not run, under its keys.
-menu-settings-shadowed = Used by a Herdr or GUI shortcut
+menu-settings-shadowed = Used by a Herdr or Spaceport shortcut
 menu-settings-taken = Used by an earlier command
 menu-settings-needs-modifier = Needs a modifier key
 menu-settings-no-prefix = No usable prefix key
 menu-settings-over-limit = Beyond the { $limit }-shortcut limit
-menu-settings-unsupported = Not supported by this client
+menu-settings-unsupported = Not supported by this app

@@ -40,11 +40,11 @@ impl std::fmt::Display for ConnectionStatus {
     // The log's words; the status bar reads its own, translated.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::Connecting => "Connecting...",                // i18n: data
-            Self::StartingDaemon => "Starting Herdr server...", // i18n: data
+            Self::Connecting => "Connecting...", // i18n: data
+            Self::StartingDaemon => "Starting the Herdr daemon…", // i18n: data
             Self::AwaitingSnapshot => "Connected; waiting for snapshot", // i18n: data
-            Self::Connected => "Connected",                     // i18n: data
-            Self::Disconnected => "Disconnected",               // i18n: data
+            Self::Connected => "Connected",      // i18n: data
+            Self::Disconnected => "Disconnected", // i18n: data
             Self::Detached => "Detached (daemon still running)", // i18n: data
         })
     }
