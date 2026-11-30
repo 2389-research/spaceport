@@ -165,6 +165,18 @@ reads a synchronous pipe and has no other bounded way to. An SSH or WSL bridge's
 stream is the same type over two private pipes the crate creates for the child's
 stdin and stdout, overlapped on this end, with the same deadlines; the standard library's
 `Stdio::piped` ends are not documented to be overlapped.
+
+`overlapped_output`, also Windows only, is the other export from that module: it
+returns the reader and the `Stdio` for one child stream, whose child end is an
+overlapped pipe, and both runners (`ssh::run_with_stderr` and
+`script::run_script_command`) take one each for stdout and stderr. An SSH
+child's stderr on Windows has to be one of those pipes as much as its stdout
+does, because `ssh.exe` stalls after its first write into a synchronous pipe
+once its stdin has ended, whether it writes to stdout or stderr. Both runners
+also replace that `Stdio` once the child is spawned: a `Command` keeps the copy
+it spawned with, which would hold the child's own end open and leave a reader
+waiting for an end of file that never comes.
+
 If adapting a typed error to that callback, use
 `io::Error::new(error.kind(), error)`, not `error.to_string()`, to retain sources.
 
