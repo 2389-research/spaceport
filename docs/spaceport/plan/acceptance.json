@@ -15,7 +15,11 @@
       "legs": {
         "herdr1": {
           "status": "passed",
-          "evidence": ["evidence/t00-baseline.md", "evidence/t00-upstream-build.log", "evidence/t00-upstream-native-sidebar.log"]
+          "evidence": [
+            "evidence/t00-baseline.md",
+            "evidence/t00-upstream-build.log",
+            "evidence/t00-upstream-native-sidebar.log"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -53,7 +57,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/tng8/A03-herdr1.md"]
+          "evidence": [
+            "evidence/tng8/A03-herdr1.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -77,7 +83,11 @@
         },
         "core": {
           "status": "blocked",
-          "evidence": ["evidence/t02-machine-ui.md", "evidence/t02-machine-identity-gap.md", "evidence/t02-core-add-ui.md"]
+          "evidence": [
+            "evidence/t02-machine-ui.md",
+            "evidence/t02-machine-identity-gap.md",
+            "evidence/t02-core-add-ui.md"
+          ]
         }
       }
     },
@@ -93,7 +103,10 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t02-refusal-hint.md", "evidence/t02-core-add-ui.md"]
+          "evidence": [
+            "evidence/t02-refusal-hint.md",
+            "evidence/t02-core-add-ui.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -112,7 +125,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/tng8/A06-herdr1.md"]
+          "evidence": [
+            "evidence/tng8/A06-herdr1.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -172,7 +187,15 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t03-remote-terminal-parity.md", "evidence/t03-typed-group-key.md", "evidence/t03-exact-core-hub.md", "evidence/t03-core-join-without-legacy-endpoint.md", "evidence/t03-zero-endpoint-tick.md", "evidence/t03-core-window-constructor.md", "evidence/t03-core-cli-window-target.md"]
+          "evidence": [
+            "evidence/t03-remote-terminal-parity.md",
+            "evidence/t03-typed-group-key.md",
+            "evidence/t03-exact-core-hub.md",
+            "evidence/t03-core-join-without-legacy-endpoint.md",
+            "evidence/t03-zero-endpoint-tick.md",
+            "evidence/t03-core-window-constructor.md",
+            "evidence/t03-core-cli-window-target.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -191,7 +214,9 @@
       "legs": {
         "herdr1": {
           "status": "passed",
-          "evidence": ["evidence/t05-terminal-parser.md"]
+          "evidence": [
+            "evidence/t05-terminal-parser.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -234,7 +259,9 @@
         },
         "core": {
           "status": "not_run",
-          "evidence": ["evidence/tng8/A12-core.md"]
+          "evidence": [
+            "evidence/tng8/A12-core.md"
+          ]
         }
       }
     },
@@ -253,7 +280,10 @@
         },
         "core": {
           "status": "not_run",
-          "evidence": ["evidence/t05-core-observer.md", "evidence/t05-core-lifecycle.md"]
+          "evidence": [
+            "evidence/t05-core-observer.md",
+            "evidence/t05-core-lifecycle.md"
+          ]
         }
       }
     },
@@ -269,7 +299,10 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t06-chat-lifecycle-policy-removal.md", "evidence/t06-adapter-detach-process.md"]
+          "evidence": [
+            "evidence/t06-chat-lifecycle-policy-removal.md",
+            "evidence/t06-adapter-detach-process.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -293,7 +326,9 @@
         },
         "core": {
           "status": "not_run",
-          "evidence": ["evidence/t06-core-duplex-route-audit.md"]
+          "evidence": [
+            "evidence/t06-core-duplex-route-audit.md"
+          ]
         }
       }
     },
@@ -309,7 +344,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t06-adapter-detach-process.md"]
+          "evidence": [
+            "evidence/t06-adapter-detach-process.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -349,7 +386,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/tng8/A18-herdr1.md"]
+          "evidence": [
+            "evidence/tng8/A18-herdr1.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -388,7 +427,10 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t04-usage-tail-dependency.md", "evidence/t04-provider-implementation-removal.md"]
+          "evidence": [
+            "evidence/t04-usage-tail-dependency.md",
+            "evidence/t04-provider-implementation-removal.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -447,7 +489,10 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t05-explicit-termination.md", "evidence/tng8/A23-herdr1.md"]
+          "evidence": [
+            "evidence/t05-explicit-termination.md",
+            "evidence/tng8/A23-herdr1.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -466,7 +511,12 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t03-typed-group-key.md", "evidence/t03-core-window-list-identity.md", "evidence/t03-core-window-constructor.md", "evidence/t03-core-cli-window-target.md"]
+          "evidence": [
+            "evidence/t03-typed-group-key.md",
+            "evidence/t03-core-window-list-identity.md",
+            "evidence/t03-core-window-constructor.md",
+            "evidence/t03-core-cli-window-target.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -536,7 +586,9 @@
         },
         "core": {
           "status": "not_run",
-          "evidence": ["evidence/external-core-dependencies.md"]
+          "evidence": [
+            "evidence/external-core-dependencies.md"
+          ]
         }
       }
     },
@@ -552,7 +604,14 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t04-visual-annotation-removal.md", "evidence/t04-mockup-feedback-removal.md", "evidence/t04-integrated-route-cuts.md", "evidence/t04-browser-control-family-removal.md", "evidence/t04-browser-tab-protocol-removal.md", "evidence/tng8/A28-herdr1.md"]
+          "evidence": [
+            "evidence/t04-visual-annotation-removal.md",
+            "evidence/t04-mockup-feedback-removal.md",
+            "evidence/t04-integrated-route-cuts.md",
+            "evidence/t04-browser-control-family-removal.md",
+            "evidence/t04-browser-tab-protocol-removal.md",
+            "evidence/tng8/A28-herdr1.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -572,7 +631,45 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t04-code-edit-route.md", "evidence/t04-source-view-removal.md", "evidence/t04-cli-source-search-removal.md", "evidence/t04-code-index-removal.md", "evidence/t04-terminal-editor-removal.md", "evidence/t04-review-control-removal.md", "evidence/t04-native-review-removal.md", "evidence/t04-checkpoint-cli-removal.md", "evidence/t04-checkpoint-ui-removal.md", "evidence/t04-security-section-removal.md", "evidence/t04-fan-out-removal.md", "evidence/t04-workspace-dispatch-removal.md", "evidence/t04-pane-carry-removal.md", "evidence/t04-native-dispatch-dependency.md", "evidence/t04-native-activity-removal.md", "evidence/t04-git-command-route-removal.md", "evidence/t04-git-titlebar-route-removal.md", "evidence/t04-native-pr-actions-removal.md", "evidence/t04-native-git-mutations-removal.md", "evidence/t04-open-checkout-link-removal.md", "evidence/t04-github-account-entry-cut.md", "evidence/t04-merged-cleanup-removal.md", "evidence/t04-profile-popup-account-dependency.md", "evidence/t04-pr-read-route-removal.md", "evidence/t04-legacy-close-delete-route-removal.md", "evidence/t04-cli-folder-open-removal.md", "evidence/t04-github-account-state-removal.md", "evidence/t04-integrated-route-cuts.md", "evidence/t04-git-read-route-removal.md", "evidence/t04-palette-clone-removal.md", "evidence/t04-integrated-sidebar-regressions.md", "evidence/t04-script-cli-removal.md", "evidence/t04-worktree-script-ui-removal.md", "evidence/t04-repository-avatar-removal.md", "evidence/t04-gix-dependency-cleanup.md", "evidence/t04-teleport-engine-removal.md", "evidence/t10-removal-scenarios-20261117.md"]
+          "evidence": [
+            "evidence/t04-code-edit-route.md",
+            "evidence/t04-source-view-removal.md",
+            "evidence/t04-cli-source-search-removal.md",
+            "evidence/t04-code-index-removal.md",
+            "evidence/t04-terminal-editor-removal.md",
+            "evidence/t04-review-control-removal.md",
+            "evidence/t04-native-review-removal.md",
+            "evidence/t04-checkpoint-cli-removal.md",
+            "evidence/t04-checkpoint-ui-removal.md",
+            "evidence/t04-security-section-removal.md",
+            "evidence/t04-fan-out-removal.md",
+            "evidence/t04-workspace-dispatch-removal.md",
+            "evidence/t04-pane-carry-removal.md",
+            "evidence/t04-native-dispatch-dependency.md",
+            "evidence/t04-native-activity-removal.md",
+            "evidence/t04-git-command-route-removal.md",
+            "evidence/t04-git-titlebar-route-removal.md",
+            "evidence/t04-native-pr-actions-removal.md",
+            "evidence/t04-native-git-mutations-removal.md",
+            "evidence/t04-open-checkout-link-removal.md",
+            "evidence/t04-github-account-entry-cut.md",
+            "evidence/t04-merged-cleanup-removal.md",
+            "evidence/t04-profile-popup-account-dependency.md",
+            "evidence/t04-pr-read-route-removal.md",
+            "evidence/t04-legacy-close-delete-route-removal.md",
+            "evidence/t04-cli-folder-open-removal.md",
+            "evidence/t04-github-account-state-removal.md",
+            "evidence/t04-integrated-route-cuts.md",
+            "evidence/t04-git-read-route-removal.md",
+            "evidence/t04-palette-clone-removal.md",
+            "evidence/t04-integrated-sidebar-regressions.md",
+            "evidence/t04-script-cli-removal.md",
+            "evidence/t04-worktree-script-ui-removal.md",
+            "evidence/t04-repository-avatar-removal.md",
+            "evidence/t04-gix-dependency-cleanup.md",
+            "evidence/t04-teleport-engine-removal.md",
+            "evidence/t10-removal-scenarios-20261117.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -591,7 +688,37 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t04-legacy-plugin-settings-removal.md", "evidence/t04-legacy-plugin-command-routes.md", "evidence/t04-legacy-plugin-link-dependency.md", "evidence/t04-orchestrator-control-removal.md", "evidence/t04-cloud-teleport-dependency.md", "evidence/t04-daytona-dispatch-removal.md", "evidence/t04-boxd-provider-removal.md", "evidence/t04-boxd-merged-config.md", "evidence/t04-daytona-provider-removal.md", "evidence/t04-coder-provider-removal.md", "evidence/t04-boat-provider-removal.md", "evidence/t04-opensandbox-provider-removal.md", "evidence/t04-railway-provider-removal.md", "evidence/t04-sprites-provider-removal.md", "evidence/t04-azure-provider-removal.md", "evidence/t04-config-contract-regressions.md", "evidence/t04-native-teleport-removal.md", "evidence/t04-fan-out-removal.md", "evidence/t04-workspace-dispatch-removal.md", "evidence/t04-pane-carry-removal.md", "evidence/t04-native-dispatch-dependency.md", "evidence/t04-native-activity-removal.md", "evidence/t04-orchestrator-crate-removal.md", "evidence/t04-script-cli-removal.md", "evidence/t04-worktree-script-ui-removal.md", "evidence/t04-provider-implementation-removal.md", "evidence/t04-teleport-engine-removal.md", "evidence/t04-credential-store-tail-removal.md", "evidence/t10-removal-scenarios-20261117.md"]
+          "evidence": [
+            "evidence/t04-legacy-plugin-settings-removal.md",
+            "evidence/t04-legacy-plugin-command-routes.md",
+            "evidence/t04-legacy-plugin-link-dependency.md",
+            "evidence/t04-orchestrator-control-removal.md",
+            "evidence/t04-cloud-teleport-dependency.md",
+            "evidence/t04-daytona-dispatch-removal.md",
+            "evidence/t04-boxd-provider-removal.md",
+            "evidence/t04-boxd-merged-config.md",
+            "evidence/t04-daytona-provider-removal.md",
+            "evidence/t04-coder-provider-removal.md",
+            "evidence/t04-boat-provider-removal.md",
+            "evidence/t04-opensandbox-provider-removal.md",
+            "evidence/t04-railway-provider-removal.md",
+            "evidence/t04-sprites-provider-removal.md",
+            "evidence/t04-azure-provider-removal.md",
+            "evidence/t04-config-contract-regressions.md",
+            "evidence/t04-native-teleport-removal.md",
+            "evidence/t04-fan-out-removal.md",
+            "evidence/t04-workspace-dispatch-removal.md",
+            "evidence/t04-pane-carry-removal.md",
+            "evidence/t04-native-dispatch-dependency.md",
+            "evidence/t04-native-activity-removal.md",
+            "evidence/t04-orchestrator-crate-removal.md",
+            "evidence/t04-script-cli-removal.md",
+            "evidence/t04-worktree-script-ui-removal.md",
+            "evidence/t04-provider-implementation-removal.md",
+            "evidence/t04-teleport-engine-removal.md",
+            "evidence/t04-credential-store-tail-removal.md",
+            "evidence/t10-removal-scenarios-20261117.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -605,13 +732,19 @@
         "SP-015",
         "SP-017"
       ],
-      "title": "Mobile service versus local IPC",
+      "title": "Inbound mobile service absence versus local IPC",
       "scenario": "Inspect process/package/network inventory and execute retained desktop CLI commands.",
-      "expected": "No phone HTTPS/pairing/push/nearby service; private local desktop IPC remains functional.",
+      "expected": "No inbound phone HTTPS/pairing/nearby service and no retained remote CLI; the retired Sheprd phone server stays absent. The optional outbound push publisher under SP-027, when enabled, is outbound-only HTTPS to its configured relay and does not listen.",
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t10-phone-removal.md", "evidence/t10-phone-fixtures.md", "evidence/t10-phone-wire.md", "evidence/t10-a31-native-inventory.md", "evidence/t10-removal-scenarios-20261117.md"]
+          "evidence": [
+            "evidence/t10-phone-removal.md",
+            "evidence/t10-phone-fixtures.md",
+            "evidence/t10-phone-wire.md",
+            "evidence/t10-a31-native-inventory.md",
+            "evidence/t10-removal-scenarios-20261117.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -631,7 +764,16 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t04-legacy-launch-flags.md", "evidence/t04-legacy-window-session.md", "evidence/t04-default-bridge-dependency.md", "evidence/t04-legacy-install-offer.md", "evidence/t05-core-default-observation.md", "evidence/t04-teleport-engine-removal.md", "evidence/t04-credential-store-tail-removal.md", "evidence/t10-removal-scenarios-20261117.md"]
+          "evidence": [
+            "evidence/t04-legacy-launch-flags.md",
+            "evidence/t04-legacy-window-session.md",
+            "evidence/t04-default-bridge-dependency.md",
+            "evidence/t04-legacy-install-offer.md",
+            "evidence/t05-core-default-observation.md",
+            "evidence/t04-teleport-engine-removal.md",
+            "evidence/t04-credential-store-tail-removal.md",
+            "evidence/t10-removal-scenarios-20261117.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -650,7 +792,21 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t04-legacy-plugin-link-dependency.md", "evidence/t04-native-teleport-removal.md", "evidence/t03-core-tear-off-dependency.md", "evidence/t04-git-titlebar-route-removal.md", "evidence/t04-native-pr-actions-removal.md", "evidence/t04-github-account-entry-cut.md", "evidence/t04-profile-popup-account-dependency.md", "evidence/t04-github-account-state-removal.md", "evidence/t04-integrated-sidebar-regressions.md", "evidence/t04-repository-avatar-removal.md", "evidence/t03-sidebar-terminal-fallback.md", "evidence/t03-core-window-constructor.md", "evidence/t03-core-cli-window-target.md"]
+          "evidence": [
+            "evidence/t04-legacy-plugin-link-dependency.md",
+            "evidence/t04-native-teleport-removal.md",
+            "evidence/t03-core-tear-off-dependency.md",
+            "evidence/t04-git-titlebar-route-removal.md",
+            "evidence/t04-native-pr-actions-removal.md",
+            "evidence/t04-github-account-entry-cut.md",
+            "evidence/t04-profile-popup-account-dependency.md",
+            "evidence/t04-github-account-state-removal.md",
+            "evidence/t04-integrated-sidebar-regressions.md",
+            "evidence/t04-repository-avatar-removal.md",
+            "evidence/t03-sidebar-terminal-fallback.md",
+            "evidence/t03-core-window-constructor.md",
+            "evidence/t03-core-cli-window-target.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -688,7 +844,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/tng8/A35-herdr1.md"]
+          "evidence": [
+            "evidence/tng8/A35-herdr1.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -730,7 +888,9 @@
         },
         "core": {
           "status": "not_run",
-          "evidence": ["evidence/tng8/A37-core.md"]
+          "evidence": [
+            "evidence/tng8/A37-core.md"
+          ]
         }
       }
     },
@@ -745,7 +905,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/tng8/A38-herdr1.md"]
+          "evidence": [
+            "evidence/tng8/A38-herdr1.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -768,7 +930,9 @@
         },
         "core": {
           "status": "not_run",
-          "evidence": ["evidence/t09-core-catalog-status.md"]
+          "evidence": [
+            "evidence/t09-core-catalog-status.md"
+          ]
         }
       }
     },
@@ -806,7 +970,9 @@
         },
         "core": {
           "status": "not_run",
-          "evidence": ["evidence/t09-core-catalog-status.md"]
+          "evidence": [
+            "evidence/t09-core-catalog-status.md"
+          ]
         }
       }
     },
@@ -822,7 +988,14 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/c5-install-isolation.md", "evidence/release-identity-audit.md", "evidence/t01-diagnostics-identity.md", "evidence/t01-control-protocol-copy.md", "evidence/t01-theme-source-isolation.md", "evidence/t12-macos-preview-20261110.1.md"]
+          "evidence": [
+            "evidence/c5-install-isolation.md",
+            "evidence/release-identity-audit.md",
+            "evidence/t01-diagnostics-identity.md",
+            "evidence/t01-control-protocol-copy.md",
+            "evidence/t01-theme-source-isolation.md",
+            "evidence/t12-macos-preview-20261110.1.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -841,7 +1014,10 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t12-custom-updater-removal.md", "evidence/t12-sparkle-preview.md"]
+          "evidence": [
+            "evidence/t12-custom-updater-removal.md",
+            "evidence/t12-sparkle-preview.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -861,7 +1037,10 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t12-custom-updater-removal.md", "evidence/t12-macos-preview-20261110.1.md"]
+          "evidence": [
+            "evidence/t12-custom-updater-removal.md",
+            "evidence/t12-macos-preview-20261110.1.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -880,7 +1059,10 @@
       "legs": {
         "herdr1": {
           "status": "passed",
-          "evidence": ["evidence/t00-baseline.md", "evidence/validation.json"]
+          "evidence": [
+            "evidence/t00-baseline.md",
+            "evidence/validation.json"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -918,7 +1100,9 @@
       "legs": {
         "herdr1": {
           "status": "passed",
-          "evidence": ["evidence/t00-baseline.md"]
+          "evidence": [
+            "evidence/t00-baseline.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -959,7 +1143,12 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/native-platform-results.md", "evidence/t11-native-pages-activation.md", "evidence/t11-native-locked-desktop-attempt.md", "evidence/t12-macos-preview-20261110.1.md"]
+          "evidence": [
+            "evidence/native-platform-results.md",
+            "evidence/t11-native-pages-activation.md",
+            "evidence/t11-native-locked-desktop-attempt.md",
+            "evidence/t12-macos-preview-20261110.1.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -981,7 +1170,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/native-platform-results.md"]
+          "evidence": [
+            "evidence/native-platform-results.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -1003,7 +1194,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/native-platform-results.md"]
+          "evidence": [
+            "evidence/native-platform-results.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -1045,7 +1238,10 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t03-remote-document-route.md", "evidence/t03-remote-document-reader.md"]
+          "evidence": [
+            "evidence/t03-remote-document-route.md",
+            "evidence/t03-remote-document-reader.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -1066,7 +1262,11 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": ["evidence/t04-teleport-engine-removal.md", "evidence/t06-chat-lifecycle-policy-removal.md", "evidence/t06-adapter-detach-process.md"]
+          "evidence": [
+            "evidence/t04-teleport-engine-removal.md",
+            "evidence/t06-chat-lifecycle-policy-removal.md",
+            "evidence/t06-adapter-detach-process.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -1083,6 +1283,84 @@
       "title": "Supported versus unsupported controls",
       "scenario": "Exercise templates/input/permissions on sessions with deliberately different advertised capabilities.",
       "expected": "Controls reflect actual session capability; no duplicated provider/model configuration or runtime CLI.",
+      "legs": {
+        "herdr1": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "core": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "A56",
+      "requirements": [
+        "SP-027",
+        "SP-017"
+      ],
+      "title": "Push delivery and wire privacy",
+      "scenario": "With GPUI running and a paired phone backgrounded or locked, trigger a Herdr 1 agent transition and inspect relay requests, stored state, logs and APNs payloads.",
+      "expected": "A scoped notification arrives on the physical iPhone without any host-side Spaceport process. Strict mode shows no host/agent/terminal/route data or plaintext counts in any observed surface; the relay cannot decrypt snapshots. Muted or excluded scopes produce nothing; reconnects produce no duplicates.",
+      "legs": {
+        "herdr1": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "core": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "A57",
+      "requirements": [
+        "SP-027"
+      ],
+      "title": "Pairing, replay and revocation refusals",
+      "scenario": "Attempt expired and replayed pairing codes, cross-pair snapshot reads and token replacement, and revoke a publisher then attempt delivery.",
+      "expected": "Expired and replayed codes are rejected; cross-pair reads, writes and token replacement fail; a revoked publisher cannot deliver; rollback snapshots are refused by on-device sequence checks.",
+      "legs": {
+        "herdr1": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "core": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "A58",
+      "requirements": [
+        "SP-027",
+        "SP-013"
+      ],
+      "title": "Widget snapshot honesty",
+      "scenario": "Refresh the widget under OS scheduling with the publisher online, offline, and quit; compare shown staleness with actual observation times.",
+      "expected": "The widget obtains and decrypts the latest snapshot only when the OS schedules it; offline or quit states preserve the prior observation with truthful staleness and never present cached state as live.",
+      "legs": {
+        "herdr1": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "core": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "A59",
+      "requirements": [
+        "SP-027"
+      ],
+      "title": "Live Activity privacy and navigation safety",
+      "scenario": "Exercise strict and glanceable modes across Live Activity start/update/end, then tap a push notification whose destination changed boot or pane identity.",
+      "expected": "Strict mode exposes no sensitive plaintext; glanceable mode requires explicit opt-in; navigation validates current daemon boot and agent/pane identity and falls back to the agent list on mismatch; no remote execution occurs from a push.",
       "legs": {
         "herdr1": {
           "status": "not_run",

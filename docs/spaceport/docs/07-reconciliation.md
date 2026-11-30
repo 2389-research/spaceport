@@ -36,7 +36,7 @@ Preserve the pure renderer/protocol and necessary existing host-side adapter, wi
 
 Client-owned themes, window layouts, input composition, terminal emulation, local CLI IPC and notifications are legitimate. “No independent workspace state” means no competing execution authority or offline operational database, not the impossibility of a view model. Persistent selection/preferences are compatible with online-only content access.
 
-Last-window close quits Spaceport, so desktop notifications stop with it. No background notification daemon is added to satisfy earlier generic “full notifications” wording. Mobile push is out of scope.
+Last-window close quits Spaceport, so desktop notifications stop with it. No background notification daemon is added to satisfy earlier generic “full notifications” wording. The retired inbound mobile push system stays out of scope; the optional outbound publisher the running desktop client drives is allowed under D76 and SP-027, and it stops with the client for the same reason.
 
 ## R6 — Agent controls versus agent configuration
 

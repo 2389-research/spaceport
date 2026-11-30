@@ -183,3 +183,17 @@ Acceptance: A42, A43, A44, A48, A49, A50, A51
 Gates to investigate: G-RELEASE, G-PLATFORM
 
 Gates this task must close: G-RELEASE, G-PLATFORM
+
+## T13 — Optional private mobile push publication
+
+Status: **blocked** · Prerequisites: T01
+
+Optional outbound-only encrypted push publication from running GPUI per D76/SP-027: publisher seam crate, QR pairing and encrypted envelopes, minimal relay, generic-fallback alerts; remote widgets and Live Activities only behind their spike gates. Record G-PUSH-ACTIVITY evidence before any non-generic Live Activity claim.
+
+Requirements: SP-027, SP-017
+
+Acceptance: A56, A57, A58, A59
+
+Gates to investigate: G-PUSH-TRANSPORT, G-PUSH-CRYPTO, G-PUSH-ACTIVITY
+
+Gates this task must close: G-PUSH-TRANSPORT, G-PUSH-CRYPTO

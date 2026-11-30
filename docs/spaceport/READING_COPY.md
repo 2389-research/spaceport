@@ -133,7 +133,7 @@ Spaceport is a native desktop workspace for interacting with agents and terminal
 
 ### SP-001 — Product and platform boundary
 
-Deliver macOS, Windows and Linux desktop clients under the **Spaceport** identity. Preserve GPUI and the existing terminal implementation. Defer iOS, Android, UniFFI and Ghostty evaluation. Do not create speculative mobile crates or compatibility layers. [D20, D39, D51–D53]
+Deliver macOS, Windows and Linux desktop clients under the **Spaceport** identity. Preserve GPUI and the existing terminal implementation. Defer iOS, Android, UniFFI and Ghostty evaluation. Do not create speculative mobile crates or compatibility layers. [D20, D39, D51–D53] The standalone `mobile/` direct-SSH clients and the optional outbound push publisher under SP-027 sit outside this boundary; they are not desktop platform deliverables. [D76]
 
 ### SP-002 — Preserve the approved desktop experience
 
@@ -173,11 +173,11 @@ Offer prompt composition, attachments, permission answers, queues and slash-comm
 
 ### SP-011 — Activity, search and monitoring
 
-Preserve the current activity timeline rather than adding a new navigation model or history service. Search only the data available in that retained timeline. Keep supported agent status and the usage/rate-limit indicators the daemon reports. Ship no usage or automation view of Spaceport's own until a supported feed exists. Remove CPU/GPU/memory dashboards, provider polling/sign-in subsystems, automation execution/editing and repository indexing. Unavailable information is not zero, no history, or “no jobs.” [D07, D12, D17–D19, D49, D73]
+Preserve the current activity timeline rather than adding a new navigation model or history service. Search only the data available in that retained timeline. Keep supported agent status and the usage/rate-limit indicators the daemon reports. Ship no usage or automation view of Spaceport's own until a supported feed exists. Remove CPU/GPU/memory dashboards, provider polling/sign-in subsystems, automation execution/editing and repository indexing. Unavailable information is not zero, no history, or “no jobs.” [D07, D12, D17–D19, D49, D76]
 
 ### SP-012 — Notifications and lifecycle
 
-Retain desktop OS notifications, attention markers, badges and sounds, configurable using existing preferences. Last-window close quits Spaceport; no tray daemon or mobile push system remains. Herdr terminals survive disconnect and app quit. Do not promise notifications after the client exits. Persist view intent, not agent execution recipes; restoring a view never restarts an absent agent. [D10, D29, D33, D36, D57]
+Retain desktop OS notifications, attention markers, badges and sounds, configurable using existing preferences. Last-window close quits Spaceport; no tray daemon remains and no host-side mobile push system remains. The optional outbound push publisher under SP-027 is not a tray daemon and stops when the client stops. Herdr terminals survive disconnect and app quit. Do not promise notifications after the client exits. Persist view intent, not agent execution recipes; restoring a view never restarts an absent agent. [D10, D29, D33, D36, D57, D76]
 
 ### SP-013 — Online-only semantics
 
@@ -189,7 +189,7 @@ Retain file/image attachments, drag/drop, existing general transfer behavior and
 
 ### SP-015 — Complete feature deletion
 
-Delete IDE/editor integration, code navigation/indexing, specialized diff/review UI, Git/worktree/branch/checkpoint controls, GitHub account/PR/issue/security surfaces, embedded browser/annotations, cloud providers/provisioning, Teleport/migration, orchestration/dispatch engines, automation editing/execution, client mods/plugins, terminal-to-agent annotations and mobile remote-control/pairing/push components. Herdr 1 itself is retained under D58; this does not restore any excluded feature carried by that backend. Delete excluded settings, assets, CLI commands, workers, dependencies, tests and documentation after extracting shared retained primitives. No disabled excluded implementations shipped behind flags. [D02, D04–D07, D13, D27, D30–D31, D34, D54, D57–D58]
+Delete IDE/editor integration, code navigation/indexing, specialized diff/review UI, Git/worktree/branch/checkpoint controls, GitHub account/PR/issue/security surfaces, embedded browser/annotations, cloud providers/provisioning, Teleport/migration, orchestration/dispatch engines, automation editing/execution, client mods/plugins, terminal-to-agent annotations and mobile remote-control/pairing/push components. The deleted components are the retired inbound Sheprd phone server and its client integration; the outbound push publisher under SP-027 and its own pairing are separate and allowed under D76. Herdr 1 itself is retained under D58; this does not restore any excluded feature carried by that backend. Delete excluded settings, assets, CLI commands, workers, dependencies, tests and documentation after extracting shared retained primitives. No disabled excluded implementations shipped behind flags. [D02, D04–D07, D13, D27, D30–D31, D34, D54, D57–D58, D76]
 
 ### SP-016 — Do not censor terminal or chat content
 
@@ -234,6 +234,10 @@ Operate only in a confirmed fork checkout and isolated test environment. Do not 
 ### SP-026 — Honest completion
 
 Record all retained-feature/backend gaps and distinguish specification checks from application tests. Do not declare full desktop parity while retained remote chat, forwarding, transfer or other required paths remain unproved. Complete independent work when a gate is blocked. A reduced release requires an explicit product-scope change, not a hidden capability flag or a green compile.
+
+### SP-027 — Optional private mobile push publication
+
+Publishing mobile push notifications, widget snapshots and Live Activity updates is optional, outbound-only and default-off. The running GPUI client is the only publisher; no host-side daemon, background tray service or Herdr-side integration is added, and publishing stops when GPUI is closed or asleep, which the UI states. The relay stores only ciphertext and never receives decryption keys; strict mode shows generic fallback content only, and no silent fallback to sensitive plaintext exists. Pairing is an explicit, revocable, QR-based exchange binding desktop and phone identities to the pairing transcript; freshness is enforced on-device with per-stream monotonic sequence and epoch rejection. One publisher serves one paired phone; multiple desktop windows arbitrate through one app-level publisher, not per-window delivery. v1 publishes only validated Herdr 1 connection state and semantic notification facts; Core sessions are excluded from v1 publishing and never reported as zero agents. Navigation from a push re-verifies daemon boot and agent/pane identity on the phone before selecting anything, and unknown or mismatched destinations fall back to the agent list. No remote execution originates from a push. [D33, D57, D58, D76]
 
 ## Definition of done
 
@@ -833,7 +837,7 @@ Preserve the pure renderer/protocol and necessary existing host-side adapter, wi
 
 Client-owned themes, window layouts, input composition, terminal emulation, local CLI IPC and notifications are legitimate. “No independent workspace state” means no competing execution authority or offline operational database, not the impossibility of a view model. Persistent selection/preferences are compatible with online-only content access.
 
-Last-window close quits Spaceport, so desktop notifications stop with it. No background notification daemon is added to satisfy earlier generic “full notifications” wording. Mobile push is out of scope.
+Last-window close quits Spaceport, so desktop notifications stop with it. No background notification daemon is added to satisfy earlier generic “full notifications” wording. The retired inbound mobile push system stays out of scope; the optional outbound publisher the running desktop client drives is allowed under D76 and SP-027, and it stops with the client for the same reason.
 
 ## R6 — Agent controls versus agent configuration
 
@@ -944,7 +948,7 @@ It does not resurrect the phone server, add a custom tunnel manager, expose loop
 | D17 | **Activity history** — Keep an activity timeline; later decision D49 rules out adding a new timeline architecture or history store. | qualified |
 | D18 | **Online only** — No persistent offline content cache or offline action queue. View preferences may persist. | active |
 | D19 | **Timeline-scoped search** — Search only information actually available in the retained activity timeline; no new file or global terminal index. | active |
-| D20 | **Desktop first and full windows** — macOS/Windows/Linux first; retain windows, tabs, splits and pane management. Mobile is a separate exercise. | active |
+| D20 | **Desktop first and full windows** — macOS/Windows/Linux first; retain windows, tabs, splits and pane management. Mobile is a separate exercise. D76 later narrowed this: an optional standalone mobile push publisher inside the desktop client is allowed without reopening general mobile design. | active |
 | D21 | **Full command palette** — Keep the palette and relevant actions; remove commands for deleted features. | active |
 | D22 | **File interactions** — Keep drag/drop, clipboard images, attachments, file transfers and external opening; no IDE navigation. | active |
 | D23 | **Session creation** — Expose supported session/template launch controls through Herdr. Do not create a second agent registry or runtime. | active |
@@ -981,7 +985,7 @@ It does not resurrect the phone server, add a custom tunnel manager, expose loop
 | D54 | **Real deletion** — Delete unwanted code/dependencies/UI/tests/settings/docs; do not merely hide it behind flags. | active |
 | D55 | **Herdr 2 only** — Remove legacy Herdr 1 compatibility; this does NOT mean removing Core protocol generation 1. | superseded |
 | D56 | **Herdr-mediated connectivity** — Use Core for remote runtime connectivity; no new Spaceport transport/federation service. | active |
-| D57 | **Remove mobile server** — Delete phone remote-control server and its desktop integration; defer all mobile design/implementation. | active |
+| D57 | **Remove mobile server** — Delete phone remote-control server and its desktop integration; defer all mobile design/implementation. D76 later narrowed this: outbound-only encrypted publication from the running desktop client is allowed; the deleted host-side phone server stays deleted. | active |
 | D58 | **Allow Herdr 1** — Herdr 1 is an allowed runtime alongside Herdr Core. Preserve working native UX instead of requiring a Core-only startup or deleting the Herdr 1 backend. D55 is superseded. D24, D37, D48 and D56 apply to Core routes; existing Herdr 1 startup and connectors may serve Herdr 1 routes. Retain exact runtime targets and session ownership. This does not restore excluded features, authorize runtime installation/update or imply untested parity. | active |
 | D59 | **Credit both upstream teams** — The Spaceport About view must explicitly reference the Herdr team and the Sheprd team. Label upstream links as credits, retain required copyright/license notices and avoid implying endorsement. | active |
 | D60 | **Remove the inherited custom updater** — Delete the inherited custom Rust updater and its update/install/restart machinery. Spaceport updates remain a required release capability; this is a replacement transition, not removal of SP-023. Support macOS, Windows, Linux and package-manager installation routes. Sparkle and other platform mechanisms were discussed but no replacement library, Homebrew update-ownership policy, signing identity, release endpoint or publication was approved by this deletion instruction. Preserve release-build refusal while independent identity and update routes remain unverified. | active |
@@ -1000,6 +1004,7 @@ It does not resurrect the phone server, add a custom tunnel manager, expose loop
 | D73 | **Remove the unfed usage and automation views** — Delete Spaceport's own plan-usage presentation (status bar segment, panel, Usage activity section, `spaceport usage`, the `[usage] show`/provider settings, the provider registry and its logos) and the Automations activity page. No supported feed reached either, so both only ever showed unavailable. The daemon-reported usage indicators stay: `[usage] topbar` and `[usage] inline` still show or hide Herdr's own tab bar segments and sidebar rows. This narrows D07 and D12 until G-OBS closes; a supported feed then needs new views built on it. The same change deletes the fork's absence and tombstone tests and the code that refused removed settings, keeping only the D72 link-activation guard. | active |
 | D74 | **Sparkle carries the production update channel** — Use the Sparkle route D65 selected for installed macOS previews as Spaceport's production update mechanism too, and add no other in-app updater. Preview and production are signed builds of one app identity, ai.2389.spaceport, so the compiled build channel - never the bundle ID - decides which feed a copy follows: the macos-preview channel follows the fixed macos-preview-feed appcast, the production channel follows the fixed macos-stable-feed appcast, and development or worktree builds follow none and never check. scripts/release/sparkle.json holds one entry per channel, naming that channel's fixed feed release and its https appcast URL; packaging writes the channel's URL as SUFeedURL and the app refuses to start the updater unless the running bundle carries exactly the address its compiled channel names, requires signed feeds that never expire their rejection, disables automatic installation and authorizes no automatic checks. This decision adds the mechanism only: creating or publishing macos-stable-feed, building or signing a production release, and any tagged production publication need separate owner authorization, the inherited HERDR_RELEASE_VERSION release route stays refused, no workflow builds the production channel, and Windows and Linux update routes remain out of scope under C4. | active |
 | D75 | **One release naming and download metadata for both signed channels** — The stable channel D74 added publishes the same calendar naming as previews: one immutable YYYYMMDD.COUNTER version behind a vVERSION tag, one version space and one validator for both channels, previews published as GitHub prereleases and stable releases published. scripts/release/channels.json names what each channel publishes - its release title and prerelease flag, the appcast's channel and item titles, and each artifact's file name, signed-artifact kind, display label, platform, architecture, format and minimum system version - while sparkle.json keeps the feed address the app checks; channels.py validates that table, requires its channels to be exactly the app's feed channels, and derives every release, download and page URL from https://github.com/2389-research/spaceport/releases so no address is written twice. A release page carries the signed disk image and SHA256SUMS beside the generated release notes; the fixed feed releases stay prereleases in both channels, so a feed marker never becomes GitHub's latest release or takes a download link from the release it describes; and sparkle-feed.py takes --channel so a stable appcast names the same artifact from the same table. This names and describes the channels only: creating or publishing macos-stable-feed, a production build, sign and packaging route that writes the signed-macos-production artifact kind, and any tagged production publication still need separate owner authorization under G-RELEASE, the inherited HERDR_RELEASE_VERSION route stays refused, signing stays with C1, and Windows and Linux package identities and download metadata stay with C4. | active |
+| D76 | **Optional private mobile push from running GPUI** — Spaceport may publish optional, outbound-only, end-to-end-encrypted push notifications, widget snapshots and Live Activity updates from a running GPUI app to a paired phone through a relay that stores only ciphertext. The publisher is the running desktop client; no host-side daemon, background tray service or Herdr-side integration is added, and publishing stops when GPUI is closed or asleep, which the UI must state. v1 targets Herdr 1 sessions under D58; Herdr Core sessions are excluded from v1 publishing and are never reported as zero agents when only Core sessions exist. One publisher per paired phone; multi-window publishing within one desktop app is arbitrated at the app level. Pairing is explicit, QR-based and revocable; the relay never receives decryption keys or plaintext in strict mode. This narrows D20 (mobile remains a separate exercise outside desktop release artifacts) and D57 (the retired inbound Sheprd phone-control server, its pairing/push/nearby services and the remote CLI stay deleted; only outbound publication from the client is restored). Record capability and acceptance evidence through the existing spec/plan conventions; the crypto protocol, APNs transport and encrypted ActivityKit rendering remain open verification gates, not proven features. | active |
 
 
 ---
@@ -1191,6 +1196,20 @@ Acceptance: A42, A43, A44, A48, A49, A50, A51
 Gates to investigate: G-RELEASE, G-PLATFORM
 
 Gates this task must close: G-RELEASE, G-PLATFORM
+
+## T13 — Optional private mobile push publication
+
+Status: **blocked** · Prerequisites: T01
+
+Optional outbound-only encrypted push publication from running GPUI per D76/SP-027: publisher seam crate, QR pairing and encrypted envelopes, minimal relay, generic-fallback alerts; remote widgets and Live Activities only behind their spike gates. Record G-PUSH-ACTIVITY evidence before any non-generic Live Activity claim.
+
+Requirements: SP-027, SP-017
+
+Acceptance: A56, A57, A58, A59
+
+Gates to investigate: G-PUSH-TRANSPORT, G-PUSH-CRYPTO, G-PUSH-ACTIVITY
+
+Gates this task must close: G-PUSH-TRANSPORT, G-PUSH-CRYPTO
 
 
 ---

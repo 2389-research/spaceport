@@ -179,7 +179,7 @@
         "S08",
         "S09"
       ],
-      "constraint": "Extract shared pure session/chat primitives first; retain desktop local IPC.",
+      "constraint": "Extract shared pure session/chat primitives first; retain desktop local IPC. D76 narrows this entry: the outbound push publisher (SP-027) and its pairing are not covered by this removal; the deleted paths above stay deleted.",
       "audit_status": "in_progress"
     },
     {

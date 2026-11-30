@@ -16,7 +16,10 @@
       "gaps": [],
       "evidence_level": "scenario_verified_local",
       "runtime_test_status": "passed_local_fixture",
-      "runtime_evidence": ["evidence/t00-core-runtime.json", "evidence/t00-core-test.log"]
+      "runtime_evidence": [
+        "evidence/t00-core-runtime.json",
+        "evidence/t00-core-test.log"
+      ]
     },
     {
       "id": "CAP-REMOTE",
@@ -34,10 +37,22 @@
         "S02",
         "S03"
       ],
-      "gaps": ["G-MACHINE"],
+      "gaps": [
+        "G-MACHINE"
+      ],
       "evidence_level": "scenario_verified_local_subset",
       "runtime_test_status": "private_two_core_aggregation_restart_backend_spawn_refusal_rename_and_rm_passed_macos; headless_gui_catalog_and_private_observer_passed_macos; client_refusal_hint_protocol_fixture_passed_macos; headless_core_add_gate_passed_macos; private_fake_ssh_add_and_refusal_passed_macos; exact_id_targeted_gui_actions_blocked; real_ssh_and_native_add_not_run",
-      "runtime_evidence": ["evidence/t02-core-boundary.md", "evidence/t02-live-core.log", "evidence/t02-remote-fixture.md", "evidence/t02-remote-fixture.log", "evidence/t02-machine-catalog-edits.md", "evidence/t02-machine-ui.md", "evidence/t02-machine-identity-gap.md", "evidence/t02-refusal-hint.md", "evidence/t02-core-add-ui.md"]
+      "runtime_evidence": [
+        "evidence/t02-core-boundary.md",
+        "evidence/t02-live-core.log",
+        "evidence/t02-remote-fixture.md",
+        "evidence/t02-remote-fixture.log",
+        "evidence/t02-machine-catalog-edits.md",
+        "evidence/t02-machine-ui.md",
+        "evidence/t02-machine-identity-gap.md",
+        "evidence/t02-refusal-hint.md",
+        "evidence/t02-core-add-ui.md"
+      ]
     },
     {
       "id": "CAP-TERMINAL",
@@ -59,10 +74,23 @@
         "S03",
         "S11"
       ],
-      "gaps": ["G-LINK"],
+      "gaps": [
+        "G-LINK"
+      ],
       "evidence_level": "scenario_verified_local_subset",
       "runtime_test_status": "partial_local_fixture; unchanged_parser_matches_pinned_reference_71_tests_each_macos; private_core_client_detach_reattach_same_pid_and_missing_id_passed_macos; private_core_observer_input_and_resize_isolation_passed_macos; confirmed_local_observer_resize_before_paint_passed_pinned_core; private_core_exact_address_kill_same_display_label_other_pid_and_observer_survive_passed_macos; remote_id_run_attach_after_rename_passed_private_two_core; core_only_native_tab_container_missing; older_core_remote_relay_and_native_gui_gates_open",
-      "runtime_evidence": ["evidence/t00-core-runtime.json", "evidence/t00-core-test.log", "evidence/t02-core-boundary.md", "evidence/t02-live-core.log", "evidence/t05-terminal-parser.md", "evidence/t05-core-lifecycle.md", "evidence/t05-core-observer.md", "evidence/t05-core-default-observation.md", "evidence/t05-explicit-termination.md", "evidence/t03-remote-terminal-parity.md"]
+      "runtime_evidence": [
+        "evidence/t00-core-runtime.json",
+        "evidence/t00-core-test.log",
+        "evidence/t02-core-boundary.md",
+        "evidence/t02-live-core.log",
+        "evidence/t05-terminal-parser.md",
+        "evidence/t05-core-lifecycle.md",
+        "evidence/t05-core-observer.md",
+        "evidence/t05-core-default-observation.md",
+        "evidence/t05-explicit-termination.md",
+        "evidence/t03-remote-terminal-parity.md"
+      ]
     },
     {
       "id": "CAP-WORKSPACE",
@@ -78,7 +106,24 @@
       "gaps": [],
       "evidence_level": "scenario_verified_local_subset",
       "runtime_test_status": "document_cas_and_notice_passed_private_core_macos; core_group_crud_and_selection_headless_passed; local_membership_ui_disjoint_rebase_and_same_group_refusal_passed_private_core; terminal_run_then_failed_manual_add_keeps_ungrouped_picker_and_pid; remote_doc_id_route_reconnect_and_missed_passed_private_core_client; app_remote_document_reader_notice_and_reconnect_passed_private_core; local_core_group_saved_tab_and_cli_focus_headless_passed; selected_core_group_reconnect_overlay_and_exact_hub_binding_headless_passed; core_only_additional_window_constructor_and_cli_new_window_exact_group_headless_passed; core_group_tab_tear_off_and_stale_rollback_headless_passed; native_remote_reader_grouped_launch_partial_result_and_native_tear_off_not_run; core_only_native_window_not_run; unknown_outcome_ui_guard_seeded_only",
-      "runtime_evidence": ["evidence/t00-core-test.log", "evidence/t02-document-route.md", "evidence/t02-document-events.md", "evidence/t03-workspace-document.md", "evidence/t03-observation.md", "evidence/t03-document-edits.md", "evidence/t03-workspace-ui.md", "evidence/t03-remote-document-route.md", "evidence/t03-remote-document-reader.md", "evidence/t03-remote-terminal-parity.md", "evidence/t03-typed-group-key.md", "evidence/t03-core-reconnect-overlay.md", "evidence/t03-exact-core-hub.md", "evidence/t03-core-window-constructor.md", "evidence/t03-core-cli-window-target.md", "evidence/t03-core-tab-tearoff.md"]
+      "runtime_evidence": [
+        "evidence/t00-core-test.log",
+        "evidence/t02-document-route.md",
+        "evidence/t02-document-events.md",
+        "evidence/t03-workspace-document.md",
+        "evidence/t03-observation.md",
+        "evidence/t03-document-edits.md",
+        "evidence/t03-workspace-ui.md",
+        "evidence/t03-remote-document-route.md",
+        "evidence/t03-remote-document-reader.md",
+        "evidence/t03-remote-terminal-parity.md",
+        "evidence/t03-typed-group-key.md",
+        "evidence/t03-core-reconnect-overlay.md",
+        "evidence/t03-exact-core-hub.md",
+        "evidence/t03-core-window-constructor.md",
+        "evidence/t03-core-cli-window-target.md",
+        "evidence/t03-core-tab-tearoff.md"
+      ]
     },
     {
       "id": "CAP-CHAT",
@@ -93,7 +138,13 @@
       ],
       "evidence_level": "scenario_verified_local_subset",
       "runtime_test_status": "historical_local_route_checks_recorded_in_evidence; desktop_conversion_and_reboot_recovery_removed; headless_view_detach_and_deterministic_zero_client_session_contracts_passed; real_core_0.1.19_owned_signed_adapter_permission_and_same_process_conversation_after_client_drops_passed_private_macos; batch_exec_not_duplex; native_gui_real_agent_remote_not_run",
-      "runtime_evidence": ["evidence/t06-local-adapter-route.md", "evidence/t06-chat-lifecycle-policy-removal.md", "evidence/t06-adapter-detach-process.md", "evidence/t06-core-duplex-route-audit.md", "evidence/t12-macos-preview-20261110.1.md"]
+      "runtime_evidence": [
+        "evidence/t06-local-adapter-route.md",
+        "evidence/t06-chat-lifecycle-policy-removal.md",
+        "evidence/t06-adapter-detach-process.md",
+        "evidence/t06-core-duplex-route-audit.md",
+        "evidence/t12-macos-preview-20261110.1.md"
+      ]
     },
     {
       "id": "CAP-FILES",
@@ -132,12 +183,18 @@
       ],
       "evidence_level": "integration_unproved",
       "runtime_test_status": "no_forwarding_route_in_pinned_live_discover; loopback_service_scenario_not_run",
-      "runtime_evidence": ["evidence/external-core-dependencies.md"]
+      "runtime_evidence": [
+        "evidence/external-core-dependencies.md"
+      ]
     },
     {
       "id": "CAP-OBS",
       "title": "Read-only activity/usage/automation",
-      "methods": ["terminal.list", "terminal.get", "events.subscribe"],
+      "methods": [
+        "terminal.list",
+        "terminal.get",
+        "events.subscribe"
+      ],
       "sources": [
         "S03",
         "S09"
@@ -147,7 +204,10 @@
       ],
       "evidence_level": "scenario_verified_local_status_only",
       "runtime_test_status": "private_macos_status_and_unreported_terminal_passed; usage_jobs_history_unavailable; native_notifications_not_run",
-      "runtime_evidence": ["evidence/t08-observability.md", "evidence/t04-provider-implementation-removal.md"]
+      "runtime_evidence": [
+        "evidence/t08-observability.md",
+        "evidence/t04-provider-implementation-removal.md"
+      ]
     },
     {
       "id": "CAP-CLIENT",
@@ -160,7 +220,13 @@
       "gaps": [],
       "evidence_level": "scenario_verified_local_subset",
       "runtime_test_status": "headless_core_catalog_status_and_explicit_window_refusal_passed; core_group_cli_new_window_exact_target_headless_passed; real_binary_cli_suite_20_passed_macos; native_window_control_not_run",
-      "runtime_evidence": ["evidence/t09-core-catalog-status.md", "evidence/t04-legacy-launch-flags.md", "evidence/t04-code-open-route.md", "evidence/t04-browser-control-open.md", "evidence/t03-core-cli-window-target.md"]
+      "runtime_evidence": [
+        "evidence/t09-core-catalog-status.md",
+        "evidence/t04-legacy-launch-flags.md",
+        "evidence/t04-code-open-route.md",
+        "evidence/t04-browser-control-open.md",
+        "evidence/t03-core-cli-window-target.md"
+      ]
     },
     {
       "id": "CAP-UPDATE",
@@ -171,6 +237,22 @@
       ],
       "gaps": [
         "G-RELEASE"
+      ],
+      "evidence_level": "integration_unproved",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "id": "CAP-PUSH",
+      "title": "Private mobile push publication",
+      "methods": [],
+      "sources": [
+        "S08",
+        "S09"
+      ],
+      "gaps": [
+        "G-PUSH-TRANSPORT",
+        "G-PUSH-CRYPTO",
+        "G-PUSH-ACTIVITY"
       ],
       "evidence_level": "integration_unproved",
       "runtime_test_status": "not_run"
