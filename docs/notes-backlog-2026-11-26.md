@@ -1,8 +1,9 @@
-# Spaceport Sequenced Backlog — 2026-11-26
+# Spaceport Sequenced Backlog — 2026-11-26, refreshed 2026-11-29
 
 The original sequence came from the crew board and the extraction plan.
-Status was checked against main at `f1b4665e7`. PR references below track
-the work and its evidence. The acceptance criteria live in the fork spec.
+Status was checked against main at `a59d0f14d1` on 2026-11-26 and refreshed
+against `7092af7ec2` on 2026-11-29. PR references below track the work and
+its evidence. The acceptance criteria live in the fork spec.
 
 ## Track A — Finish the extraction programs (the split plan)
 
@@ -10,13 +11,13 @@ the work and its evidence. The acceptance criteria live in the fork spec.
 |---|--------|------|------------|--------|
 | A1 | **i18n stage 4** — move each cross-crate error mapping to its owner. | S | None | Done in #254. |
 | A2 | **Menu S6c** — workspace popover. | S | None | Done in #303. The app prepares actions and values. |
-| A3 | **Settings stage 5** — appearance service and theme browser. | M | A4 supplies the search field | #304 landed the service. #315 tracks the theme browser. |
+| A3 | **Settings stage 5** — appearance service and theme browser. | M | A4 supplies the search field | Done: the service in #304, the theme browser in #315. |
 | A4 | **Text-field stage 2** — dialog and multiline inputs. | M | Stage 1 (#252) | Done in #305. |
-| A5 | **Menu S6d** — Keybinds page. | M | Search field | Done in #308. The app supplies the shortcut editor. |
+| A5 | **Menu S6d** — Keybinds page. | M | Search field | Done in #308 (after the 2026-11-28 stale-tree incident; the keybinds page landed in the recovery). |
 | A6 | **Menu S6e part 1** — workspace, tab and pane dialog bodies. | M | Draft field | Done in #309. The app owns draft fields and handles the buttons. |
-| A7 | **Menu S6e part 2** — Add Device and WSL pages. | L | Prepared host data | #332 tracks the page extraction. |
-| A8 | **Menu S6e part 3** — device picker, sessions, host forms, theme picker and shortcut editor. | L | A7’s prepared host data and actions | Follow-up after the device pages. |
-| A9 | **Settings stage 6** — settings pages and controls. | XL | A3 and A4 | Follow-up after the theme browser. #250, #253 and #254 settled where controls can get their words. |
+| A7 | **Menu S6e part 2** — Add Device and WSL pages. | L | Prepared host data | Done in #332. |
+| A8 | **Menu S6e part 3** — device picker, sessions, host forms, theme picker and shortcut editor. | L | A7’s prepared host data and actions | In progress (#318): the device picker’s model landed in #343. Remaining: sessions, host forms, theme picker, shortcut editor. |
+| A9 | **Settings stage 6** — settings pages and controls. | XL | A3 and A4 | In progress (#317): the status bar page landed in #342. Remaining: ten page modules and controls. |
 | A10 | **Chat stage 4** (wx65): attach over `spaceport-live` values — the last chat stage. | M | none | **closed** — #234 landed the slice (owner decision); what is left of the stage is app-side paint, not a ticket |
 | A11 | **Endpoint residual**: drain split deferred at wx75 — revisit if the mailbox routing changes. **Revisited: the routing did not change, and the desktop drain is already split — see [`notes-a11-endpoint-drain.md`](notes-a11-endpoint-drain.md); closed as still deferred.** | S | none | closed |
 
@@ -24,10 +25,10 @@ the work and its evidence. The acceptance criteria live in the fork spec.
 
 | # | Ticket | Size | Depends on | Status |
 |---|--------|------|------------|--------|
-| B1 | **wx44** — measure each native sidebar frame at its painted width. | S | Active desktop for the native probe | #306 fixed the resize probe. Native activation still requires an attended desktop. |
-| B2 | **wx52** — align the crate table and split plan with landed work. | S | A1, A2 | #310 records this census. |
-| B3 | **wx53**: release-mode performance budget re-verify after the extraction waves (menu + i18n + textfield + about). | S | next release cycle | soon |
-| B4 | **wx16**: post-rename QA pass on user-visible strings (was gated on the rename; the rename has shipped — un-icebox it). | M | none | ready |
+| B1 | **wx44** — measure each native sidebar frame at its painted width. | S | Active desktop for the native probe | Done: #306 fixed the resize probe; the release-mode performance budget re-verified 2026-11-29 (warm-scroll p95 17 ms, terminal-full-window p95 14 ms, under the 30 ms budget). |
+| B2 | **wx52** — align the crate table and split plan with landed work. | S | A1, A2 | Done in #310. |
+| B3 | **wx53**: release-mode performance budget re-verify after the extraction waves (menu + i18n + textfield + about). | S | next release cycle | **Done 2026-11-29** — budget passes on a quiet machine (`just test-perf 30`). |
+| B4 | **wx16**: post-rename QA pass on user-visible strings (was gated on the rename; the rename has shipped — un-icebox it). | M | none | **Done in #344** — the audit note landed; its catalog-wording follow-ups are tracked in #346. |
 | B5 | **wx17**: Core 0.1.20 schema re-audit when it ships. | S | external (Core release) | gated |
 | B6 | **wx18**: machine-gated run-sheet session scheduling (M/W/L/P2). | M | wx17 | gated |
 | B7 | Native macOS application acceptance (6q5m): the T12 evidence route exists; finish the qualification matrix. | L | r69x signing | soon |
@@ -67,8 +68,8 @@ the work and its evidence. The acceptance criteria live in the fork spec.
 
 ## Dependencies for remaining work
 
-- Follow #315 for the settings theme browser. Stage 6 uses its theme browser boundary.
-- Follow #332 for device pages. A8 uses the same boundary for host state and actions.
+- Follow #342 for the settings status-bar boundary. Stage 6's remaining pages use it.
+- Follow #343 for the device picker. A8's remaining slices use the same values-driven boundary for host state and actions.
 - Qualify release and install behavior on each target named in the spec. Record the observed results in its evidence note.
 
 When a slice lands, update the board row, the split-plan stage table and the crate table in `AGENTS.md`.
