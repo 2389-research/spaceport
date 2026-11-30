@@ -33,9 +33,6 @@ const SKILL: &str = "settings-general-section-browser-skill";
 const RESTART: &str = "settings-general-herdr-core-restart";
 /// The skill row's description until the skill is installed.
 const SKILL_MISSING: &str = "settings-general-browser-skill-missing";
-/// Why the rows that save Herdr's shared file cannot be used.
-const SHARED_READ_ONLY: &str = "settings-shared-read-only";
-const SHARED_UNAVAILABLE: &str = "settings-shared-unavailable";
 /// The browser-skill button, by the state it offers: the control it is clicked
 /// by and the message naming what it does.
 const SKILL_INSTALL: (&str, &str) = (
@@ -55,8 +52,6 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     FEATURES,
     INTERFACE,
     RESTART,
-    SHARED_READ_ONLY,
-    SHARED_UNAVAILABLE,
     SKILL,
     SKILL_INSTALL.1,
     SKILL_MISSING,
@@ -91,7 +86,7 @@ pub struct Values<'a> {
     pub chat: Chat,
     /// Herdr's clipboard settings, Spaceport's overrides and whether they can
     /// be written.
-    pub clipboard: Clipboard,
+    pub clipboard: Clipboard<'a>,
     /// Whether the controls that save anything respond: the window is not
     /// quitting and the page is not closing.
     pub enabled: bool,
@@ -123,12 +118,18 @@ pub struct Chat {
 
 /// Herdr's clipboard settings, and Spaceport's overrides of them.
 #[derive(Clone, Copy)]
-pub struct Clipboard {
+pub struct Clipboard<'a> {
     /// Whether releasing a selection copies it: Herdr's `copy_on_select`.
     pub copy_on_select: bool,
-    /// Whether Herdr's file was read and can be written here; until it can,
-    /// the rows that save it say why they are disabled.
+    /// Whether the copy-on-select switch responds: Herdr's file was read and
+    /// this build can write it. A save that failed, or a full save queue,
+    /// clears it without changing the file's own state.
     pub editable: bool,
+    /// Why the copy-on-select row is disabled, if it is: this build cannot
+    /// write Herdr's file, or it has not been read. The window words it, so
+    /// only that window's rule shows a reason; a failed save dims the switch
+    /// and leaves the row without one.
+    pub gate: Option<&'a str>,
     /// Herdr's clipboard toast, or the shipped default while its file has not
     /// been read.
     pub herdr: ClipboardToast,
@@ -440,26 +441,14 @@ fn skill_section(theme: &Theme, drawn: &Drawn<'_>) -> Div {
         )
 }
 
-/// Why the rows that save Herdr's shared file cannot be used, if they cannot.
-fn gate(clipboard: &Clipboard) -> Option<String> {
-    if !cfg!(unix) {
-        Some(message(SHARED_READ_ONLY, &[]))
-    } else if !clipboard.editable {
-        Some(message(SHARED_UNAVAILABLE, &[]))
-    } else {
-        None
-    }
-}
-
-/// Herdr's copy-on-select row, disabled with its reason while the window
-/// cannot save Herdr's file.
-fn copy_on_select(theme: &Theme, clipboard: &Clipboard, on_report: &Rc<OnReport>) -> ui::Row {
-    let gate = gate(clipboard);
-    let ready = gate.is_none();
+/// Herdr's copy-on-select row, disabled with the reason the window gives
+/// while it cannot save Herdr's file.
+fn copy_on_select(theme: &Theme, clipboard: &Clipboard<'_>, on_report: &Rc<OnReport>) -> ui::Row {
+    let ready = clipboard.editable;
     let copy = clipboard.copy_on_select;
     let on_report = on_report.clone();
     let row = ui::row(theme, &catalog::GENERAL_COPY_ON_SELECT).tag(ui::Source::Herdr);
-    let row = match gate {
+    let row = match clipboard.gate {
         Some(reason) => row.disabled(reason),
         None => row,
     };

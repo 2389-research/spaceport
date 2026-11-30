@@ -23,6 +23,7 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let enabled = !self.persistence.quitting() && !self.persistence.closing();
+        let shared_gate = page.shared_gate();
         let shared = page
             .shared
             .map_or_else(ClipboardToast::default, |shared| ClipboardToast {
@@ -40,6 +41,7 @@ impl SettingsWindow {
             clipboard: general::Clipboard {
                 copy_on_select: page.shared.is_none_or(|shared| shared.copy_on_select),
                 editable: self.controls_shared_ready(),
+                gate: shared_gate.as_deref(),
                 herdr: shared,
                 overrides: page.config.clipboard_overrides,
             },

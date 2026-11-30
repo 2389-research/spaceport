@@ -126,6 +126,7 @@ fn values() -> Values<'static> {
         clipboard: Clipboard {
             copy_on_select: false,
             editable: true,
+            gate: None,
             herdr: ClipboardToast::default(),
             overrides: ClipboardToastSettings::default(),
         },
@@ -231,18 +232,38 @@ fn an_installed_skill_offers_its_removal(cx: &mut TestAppContext) {
 }
 
 /// A control the window cannot use reports nothing: the page dims it rather
-/// than saving through it.
+/// than saving through it, and shows a reason only when the window gives one.
 #[gpui::test]
 fn a_control_the_window_cannot_use_reports_nothing(cx: &mut TestAppContext) {
-    let readonly = Values {
+    let gated = Values {
         clipboard: Clipboard {
             editable: false,
+            gate: Some("Herdr's settings are unavailable."),
             ..values().clipboard
         },
         ..values()
     };
-    let (reports, cx) = harness(cx, readonly);
+    let (reports, cx) = harness(cx, gated);
     assert!(cx.debug_bounds("general-copy-on-select-reason").is_some());
+    click(cx, "general-copy-on-select-toggle");
+    assert!(reported(&reports).is_none());
+
+    // A save that failed disables the switch without a reason to show: the
+    // file was read, so the row keeps its own description.
+    let failing = Values {
+        clipboard: Clipboard {
+            editable: false,
+            gate: None,
+            ..values().clipboard
+        },
+        ..values()
+    };
+    let (reports, cx) = harness(cx, failing);
+    assert!(cx.debug_bounds("general-copy-on-select-reason").is_none());
+    assert!(
+        cx.debug_bounds("general-copy-on-select-description")
+            .is_some()
+    );
     click(cx, "general-copy-on-select-toggle");
     assert!(reported(&reports).is_none());
 

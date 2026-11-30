@@ -245,6 +245,30 @@ fn shared_rows_say_why_they_are_disabled(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_failed_save_dims_the_shared_rows_without_a_reason(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(skill_fixture);
+    cx.simulate_resize(size(px(960.), px(3000.)));
+    view.update(cx, |view, cx| {
+        view.shared = Some(herdr_settings::Settings::parse_text("").unwrap());
+        view.error = Some(crate::i18n::fl!("settings-save-queue-full"));
+        view.section = Section::General;
+        cx.notify();
+    });
+    draw(cx);
+    // Herdr's file was read, so its rows keep their own descriptions; the
+    // switch is still dimmed, because the window is holding a failed save.
+    assert!(
+        cx.debug_bounds("general-copy-on-select-description")
+            .is_some()
+    );
+    assert!(cx.debug_bounds("general-copy-on-select-reason").is_none());
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.shared_gate(), None);
+        assert!(!view.controls_shared_ready());
+    });
+}
+
+#[gpui::test]
 fn configuration_lists_files_and_reload(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(skill_fixture);
     cx.simulate_resize(size(px(960.), px(1400.)));
