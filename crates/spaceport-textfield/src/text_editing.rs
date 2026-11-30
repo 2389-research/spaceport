@@ -103,6 +103,8 @@ impl Editing {
     /// A press at `offset`: a single click places the caret there, extending
     /// the selection when shift is held, and a double or later click selects
     /// the whole text so one keystroke replaces what the field holds.
+    /// Single-line fields; the multi-line composer keeps its own word and
+    /// line clicks.
     pub fn click(&mut self, offset: usize, click_count: usize, extend: bool) {
         if click_count >= 2 {
             self.select(0..self.text.len());
