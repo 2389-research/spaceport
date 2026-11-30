@@ -16,6 +16,7 @@
 mod commands;
 mod error;
 mod fallback;
+mod folder;
 mod hub;
 mod infos;
 mod observation;
@@ -516,7 +517,7 @@ impl SpaceportWindow {
     pub(crate) fn start_core_program(
         &mut self,
         purpose: Purpose,
-        spawn: Spawn,
+        mut spawn: Spawn,
         cx: &App,
     ) -> crate::Result<Receipt> {
         if !self.core_enabled() {
@@ -571,6 +572,7 @@ impl SpaceportWindow {
                 }
             }
         }
+        self.give_core_folder(&purpose, &mut spawn, cx);
         let (report, receipt) = std::sync::mpsc::sync_channel(1);
         let queued = self
             .core_terminals

@@ -30,7 +30,7 @@ pub(crate) use last_seen::LastSeen;
 mod preview;
 mod project_create;
 mod project_open;
-mod projects;
+pub(crate) mod projects;
 mod render;
 mod resume;
 pub(crate) use resume::Resume;
