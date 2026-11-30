@@ -34,7 +34,7 @@ its evidence. The acceptance criteria live in the fork spec.
 | B7 | Native macOS application acceptance (6q5m): the T12 evidence route exists; finish the qualification matrix. | L | r69x signing | soon |
 | B8 | Native Windows application acceptance (h8g5). | L | none | backlog |
 | B9 | Native Linux application acceptance (r844). | L | none | backlog |
-| B10 | **05m4** — binary upload and download qualification. | M | A supported download route | #314 records [upload safety coverage and the missing download route](spaceport/evidence/b10-binary-transfer-matrix.md). |
+| B10 | **05m4** — binary upload and download qualification. | M | A supported download route | #314 recorded [upload safety coverage and the missing download route](spaceport/evidence/b10-binary-transfer-matrix.md); tracked in #348. |
 | B11 | **yt4a** — authoritative usage and automation-status feeds. | M | An authoritative feed | #298 removed the views that lacked a feed. |
 | B12 | Accessibility, resource and adversarial qualification complete (a5ks). | XL | staged internally | backlog |
 
@@ -43,10 +43,10 @@ its evidence. The acceptance criteria live in the fork spec.
 | # | Ticket | Size | Depends on | Status |
 |---|--------|------|------------|--------|
 | C1 | **r69x**: finish signing + native verification of the nebula Mac preview. | M | owner credentials | soon |
-| C2 | **zafp** — replacement updates after D60. | L | Release authorization | The macOS preview uses Sparkle. #307 tracks stable-channel support. |
-| C3 | **megk** — Spaceport release channels and download metadata. | M | C2 | #311 tracks stable feed and artifact names. |
-| C4 | **d4z8** — Windows and Linux package identities and signing. | L | Signing credentials for signed artifacts | #312 landed package identities. The [package evidence](spaceport/evidence/d4z8-package-identity.md) records signing requirements. |
-| C5 | **007r** — verify installation and upstream-state isolation. | M | Native install environments | #313 tracks the procedure. A procedure alone does not qualify an install. |
+| C2 | **zafp** — replacement updates after D60. | L | Release authorization | Landed: Sparkle serves both channels (#307, #311). Production publishing still waits on its own D60/D65 authorization gate, which is an owner decision, not code. |
+| C3 | **megk** — Spaceport release channels and download metadata. | M | C2 | #311 named the stable feed and artifact names; end-to-end channel qualification tracked in #349. |
+| C4 | **d4z8** — Windows and Linux package identities and signing. | L | Signing credentials for signed artifacts | #312 landed package identities; the [package evidence](spaceport/evidence/d4z8-package-identity.md) records signing requirements; tracked in #350. |
+| C5 | **007r** — verify installation and upstream-state isolation. | M | Native install environments | #313 tracks the procedure; a procedure alone does not qualify an install — tracked in #351. |
 
 ## Track D — Big rocks (need owner sequencing)
 
@@ -56,15 +56,19 @@ its evidence. The acceptance criteria live in the fork spec.
 | D2 | **rnbn**: graduate Herdr Core from experiment to default. | XL | Core stability, wx17 | gated |
 | D3 | **6nht**: implement the Spaceport fork against the spec task graph — the meta-item; most of it is now done via the extraction programs; re-scope what remains. | XL | a re-audit pass | soon |
 | D4 | **t6vb**: figure out sheprd-acp's fate (the fork's ACP client story). | L | owner decision | gated |
-| D5 | **eg9b**: Core machine actions target the selected permanent identity. | M | D2 | gated |
-| D6 | **dgw9 / f48r**: Core-mediated loopback forwarding; a supported Core route for remote native chat. | L | D2 | gated |
+| D5 | **eg9b**: Core machine actions target the selected permanent identity. | M | D2 | gated; tracked in #352 |
+| D6 | **dgw9 / f48r**: Core-mediated loopback forwarding; a supported Core route for remote native chat. | L | D2 | gated; tracked in #353 |
 
 ## True icebox (external-gated, do not plan)
 
-- **wx45** publish generic crates to crates.io (owner decision)
-- **wx46** obsolete by progress — close it
-- **wx5d** chat stage 4 residual (superseded by A10)
-- **wx17/wx18** carry their gates inline (also in B5/B6)
+Re-triaged 2026-11-29: every row here is frozen on a gate that has not opened, and none carries unmerged work.
+
+- **wx45** publish generic crates to crates.io (owner decision). All 41 production crates carry `publish = false`; nothing has drifted toward publishing.
+- **wx46** obsolete by progress — close it. No issue exists to close; it stays here as a record.
+- **wx5d** chat stage 4 residual (superseded by A10, which is closed).
+- **wx17/wx18** carry their gates inline (also in B5/B6); wx17's issue is #322.
+
+The one icebox item ever extracted was **wx16** (un-iceboxed when the rename shipped, done in #344, follow-ups in #346). Nothing else in the icebox is currently extractable.
 
 ## Dependencies for remaining work
 
