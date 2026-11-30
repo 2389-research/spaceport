@@ -7,6 +7,7 @@ mod attribution;
 mod en_xa;
 mod scene;
 mod selection;
+mod wordmark;
 
 /// Opens the box with `demo` pinned: [`SpaceportWindow::open_about`] picks one
 /// at random, and a test reads one arrangement.
@@ -25,10 +26,10 @@ fn text_size(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> f32 
 }
 
 /// The height the wordmark's rows stack to at a window text size of `text`:
-/// its cell size, a whole number of pixels, times the rows [`nfo::MARK`]
-/// spells.
+/// its cell size, a whole number of pixels, times the rows
+/// [`crate::about::mark::MARK`] spells.
 fn wordmark_height(text: f32) -> f32 {
-    nfo::MARK.len() as f32 * nfo::mark_size(text)
+    mark::MARK.len() as f32 * nfo::mark_size(text)
 }
 
 /// The visible copyright must not drift from the repository's NOTICE.
@@ -91,10 +92,14 @@ fn about_box_shows_build_identity_and_opens_links(cx: &mut TestAppContext) {
         let disclaimer = cx.debug_bounds("about-unaffiliated").unwrap();
         let credits = cx.debug_bounds("about-upstream-credits").unwrap();
         let copyright = cx.debug_bounds("about-copyright").unwrap();
+        // The greetz row says the most, so it is the one that has to fit.
+        let greets = cx.debug_bounds("about-greets").unwrap();
         let close = cx.debug_bounds("about-close").unwrap();
         // The mark is the block wordmark itself, as tall as its rows.
         assert_eq!(mark.size.height, px(wordmark_height(text)));
-        for row in [mark, name, version, credits, disclaimer, copyright, close] {
+        for row in [
+            mark, name, version, credits, disclaimer, copyright, greets, close,
+        ] {
             assert!(row.top() >= about.top() && row.bottom() <= about.bottom());
             assert!(row.left() >= about.left() && row.right() <= about.right());
         }
@@ -103,7 +108,8 @@ fn about_box_shows_build_identity_and_opens_links(cx: &mut TestAppContext) {
         assert!(name.bottom() <= version.top());
         assert!(version.bottom() <= disclaimer.top());
         assert!(disclaimer.bottom() <= copyright.top());
-        assert!(copyright.bottom() <= close.top());
+        assert!(copyright.bottom() <= greets.top());
+        assert!(greets.bottom() <= close.top());
         assert!(about.right() <= px(width));
         assert!(about.bottom() <= px(600.), "{width}: {about:?}");
         assert_eq!(

@@ -9,36 +9,19 @@
 //! The rows keep the debug selectors they have always had: they are what the
 //! layout tests, QA and screen readers key on.
 
-use super::demos::{Demo, Ink};
-use super::effects::ramp::ramp;
+use super::demos::Demo;
+use super::mark;
 use super::scene;
 use super::{
-    AUTHOR, COPYRIGHT_YEAR, LICENSE, LICENSE_URL, NOTICE, PUBLISHER, REPOSITORY, SHEPRD_NAME,
-    UPSTREAM_REPOSITORY, WEBSITE,
+    ALACRITTY_NAME, AUTHOR, COPYRIGHT_YEAR, GPUI_NAME, LICENSE, LICENSE_URL, NOTICE, PUBLISHER,
+    REPOSITORY, RUST_NAME, SHEPRD_NAME, UPSTREAM_REPOSITORY, WEBSITE,
 };
 use crate::SpaceportWindow;
-use crate::config::Theme;
 use crate::constants::HERDR_NAME;
 use crate::fonts::StyledFont;
 use crate::i18n::fl;
 use crate::sidebar::label_text;
 use gpui::{prelude::*, *};
-
-/// The wordmark, a row at a time: SPACE over PORT, in block letters a mono
-/// cell wide.
-pub(super) const MARK: [&str; 11] = [
-    "█████ ████   ███   ████ █████",
-    "█     █   █ █   █ █     █    ",
-    "█████ ████  █████ █     ████ ",
-    "    █ █     █   █ █     █    ",
-    "█████ █     █   █  ████ █████",
-    "",
-    "████   ███  ████  █████",
-    "█   █ █   █ █   █   █  ",
-    "████  █   █ ████    █  ",
-    "█     █   █ █  ██   █  ",
-    "█      ███  █   █   █  ",
-];
 
 /// The share of the window's text size the wordmark's cells are drawn at.
 const MARK_SHARE: f32 = 0.72;
@@ -50,8 +33,8 @@ const ROW_SHARE: f32 = 0.85;
 const ROW_SIZE: std::ops::RangeInclusive<f32> = 9.0..=13.0;
 
 /// The size one cell of the wordmark is drawn at, at a window text size of
-/// `text`: whole pixels, so the eleven rows it stacks to land on the pixel
-/// grid and a test can name the art's own height exactly.
+/// `text`: whole pixels, so the rows it stacks to land on the pixel grid and a
+/// test can name the art's own height exactly.
 pub(super) fn mark_size(text: f32) -> f32 {
     (text * MARK_SHARE).round().max(7.)
 }
@@ -59,12 +42,6 @@ pub(super) fn mark_size(text: f32) -> f32 {
 /// The size the document's rows are set at, at a window text size of `text`.
 pub(super) fn row_size(text: f32) -> f32 {
     (text * ROW_SHARE).clamp(*ROW_SIZE.start(), *ROW_SIZE.end())
-}
-
-/// The colours the wordmark's rows are ramped through: the stage's own field,
-/// inked so the letters read over whatever the demo paints behind them.
-fn mark_ink(theme: &Theme) -> [u32; 3] {
-    Ink::of(theme).field.map(|color| theme.ink(color))
 }
 
 impl SpaceportWindow {
@@ -93,14 +70,14 @@ impl SpaceportWindow {
             .children(self.render_about_build())
             .child(self.render_about_sites(text))
             .child(self.render_about_fine_print(text))
+            .child(self.render_about_greets(text))
             .child(self.render_about_close(text, cx))
     }
 
-    /// The mark: the wordmark in block letters, its rows ramped across the
-    /// stage's palette, so the box opens on real ANSI art rather than a
-    /// picture.
+    /// The mark: the wordmark in block letters, each cell bevelled as the art
+    /// records it, so the box opens on real ANSI art rather than a picture.
     fn render_about_mark(&self) -> Div {
-        let ink = mark_ink(&self.theme);
+        let palette = mark::Palette::of(&self.theme);
         let size = mark_size(self.config.ui.size);
         div()
             .debug_selector(|| "about-icon".into())
@@ -109,12 +86,12 @@ impl SpaceportWindow {
             .items_start()
             .text_size(px(size))
             .line_height(px(size))
-            .children(MARK.iter().enumerate().map(|(row, line)| {
-                let lit = row as f32 / (MARK.len() - 1) as f32;
-                div()
-                    .text_color(rgb(ramp(&ink, lit)))
-                    .child(line.to_string())
-            }))
+            .children(
+                mark::MARK
+                    .into_iter()
+                    .zip(mark::MARK_SHADE)
+                    .map(|(row, shade)| mark_row(row, shade, palette)),
+            )
     }
 
     /// The fields: which version this is, who made it, where the code lives,
@@ -249,6 +226,22 @@ impl SpaceportWindow {
             ))
     }
 
+    /// The greetz row an NFO file signs off with: the tools this one stands
+    /// on, and the catch-all every release file closes on. The three names are
+    /// placeables, so the words between them are the translator's.
+    fn render_about_greets(&self, text: f32) -> Div {
+        div()
+            .pt(px(text * 0.4))
+            .child(
+                row("about-greets", rgb(self.theme.muted)).child(label_text(&fl!(
+                    "about-greets",
+                    gpui = GPUI_NAME,
+                    rust = RUST_NAME,
+                    alacritty = ALACRITTY_NAME
+                ))),
+            )
+    }
+
     /// OK, framed as a release file's own sign-off.
     fn render_about_close(&self, text: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = &self.theme;
@@ -302,4 +295,22 @@ fn row(id: &'static str, ink: Rgba) -> Div {
         .debug_selector(move || id.into())
         .w_full()
         .text_color(ink)
+}
+
+/// One row of the mark: the whole line shaped once, with a highlight over each
+/// stretch of it that one bevel colour covers.
+fn mark_row(row: &'static str, shade: &'static str, palette: mark::Palette) -> Div {
+    let highlights = mark::runs(row, shade).into_iter().map(|(range, bevel)| {
+        let color = rgb(palette.color(bevel));
+        (
+            range,
+            HighlightStyle {
+                color: Some(color.into()),
+                ..Default::default()
+            },
+        )
+    });
+    div()
+        .whitespace_nowrap()
+        .child(StyledText::new(row).with_highlights(highlights))
 }

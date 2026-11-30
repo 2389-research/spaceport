@@ -158,17 +158,3 @@ fn the_marquee_gives_bidi_controls_no_glyph_slot() {
     assert_eq!(scene::letters(wrapped), scene::letters(plain));
     assert_eq!(scene::letters(wrapped).len(), plain.chars().count());
 }
-
-/// The wordmark is block letters and gaps alone, drawn on the pixel grid:
-/// nothing in it is a word, so it needs no translation and a screen reader
-/// reads the credits instead.
-#[test]
-fn the_wordmark_is_block_letters_and_gaps() {
-    assert_eq!(nfo::mark_size(13.), nfo::mark_size(13.).round());
-    for line in nfo::MARK {
-        assert!(
-            line.chars().all(|cell| cell == '\u{2588}' || cell == ' '),
-            "{line}"
-        );
-    }
-}
