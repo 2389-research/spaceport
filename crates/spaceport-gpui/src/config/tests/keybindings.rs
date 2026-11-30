@@ -199,7 +199,7 @@ fn daemon_keys_layer_under_gui_keybindings() -> anyhow::Result<()> {
             "ctrl-a \\"
         ]
     );
-    // On Linux the GUI default `ctrl-shift-2` round-trips through the
+    // Off macOS the GUI default `ctrl-shift-2` round-trips through the
     // keystroke parser as both the digit and its shifted character (`@`),
     // so the layered keymap lists both spellings for the one default.
     let gui_default = crate::controls::platform_default("cmd-2");
@@ -208,7 +208,7 @@ fn daemon_keys_layer_under_gui_keybindings() -> anyhow::Result<()> {
         "ctrl-a 2".to_owned(),
         "alt-2".to_owned(),
     ];
-    if cfg!(target_os = "linux") {
+    if !cfg!(target_os = "macos") {
         expected.insert(1, "ctrl-@".to_owned());
     }
     assert_eq!(shortcuts(&config, Command::TabNumber(2))?, expected);
