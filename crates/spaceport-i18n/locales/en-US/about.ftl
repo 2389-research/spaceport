@@ -27,3 +27,7 @@ about-pull-request = pr........: #{ $number }
 # stage, as a demo scene announces itself. $publisher and $name stay verbatim.
 about-marquee = { $publisher } presents { $name }
 about-ok = [ OK ]
+# The greeting an NFO file signs off with: the tools this release file stands
+# on, then the catch-all every one of them closes on. The three names stay
+# verbatim, and a language keeps its own way of listing them.
+about-greets = greetz....: { $gpui }, { $rust }, { $alacritty }, and all the rest.

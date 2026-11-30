@@ -13,6 +13,7 @@ use gpui::{prelude::*, *};
 
 mod demos;
 mod effects;
+mod mark;
 mod nfo;
 mod scene;
 
@@ -23,6 +24,12 @@ pub(super) const REPOSITORY: &str = "https://github.com/2389-research/spaceport"
 const UPSTREAM_REPOSITORY: &str = "https://github.com/sheprd-labs/sheprd";
 pub(super) const SHEPRD_NAME: &str = "Sheprd"; // i18n: data
 pub(super) const COPYRIGHT_YEAR: &str = "© 2026";
+/// The framework the window draws with, the language it is written in, and the
+/// GPU terminal the emulator follows: the names a greetz row flies out to, kept
+/// verbatim in every language.
+pub(super) const GPUI_NAME: &str = "GPUI"; // i18n: data
+pub(super) const RUST_NAME: &str = "Rust"; // i18n: data
+pub(super) const ALACRITTY_NAME: &str = "Alacritty"; // i18n: data
 // i18n: data
 pub(super) const AUTHOR: &str = "Fabien Penso";
 // i18n: data
