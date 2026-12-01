@@ -1,8 +1,7 @@
-//! The Theme, Sidebar, Indicators, and Fonts pages name messages as data in
-//! tables, which `fl!` cannot check: each must be an English message
-//! without arguments.
+//! The Theme, Sidebar, and Fonts pages name messages as data in tables, which
+//! `fl!` cannot check: each must be an English message without arguments.
 use super::*;
-use crate::config::{Axis, Side, StatusIcons};
+use crate::config::{Axis, Side};
 
 fn assert_message(id: &str) {
     let none: &[&str] = &[];
@@ -24,15 +23,6 @@ fn spacing_rows_name_messages() {
         let entry = spacing.entry();
         assert_message(entry.title);
         assert_message(entry.description);
-    }
-}
-
-#[test]
-fn status_icon_sets_name_messages() {
-    for &set in StatusIcons::ALL {
-        let (name, description) = controls::indicators::set_messages(set);
-        assert_message(name);
-        assert_message(description);
     }
 }
 
