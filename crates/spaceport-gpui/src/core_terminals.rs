@@ -426,8 +426,9 @@ impl CoreTerminals {
     }
 
     /// The pane in use in `tab`, for a test that checks which pane a click
-    /// showed.
-    #[cfg(test)]
+    /// showed. Unix-only with its one caller: the headless core-agent test
+    /// joins the hub, whose pattern is unix-gated.
+    #[cfg(all(test, unix))]
     pub(crate) fn active_pane(&self, tab: TabId) -> Option<&TerminalId> {
         self.tabs.get(&tab).map(|shown| &shown.active)
     }
