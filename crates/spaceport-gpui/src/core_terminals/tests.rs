@@ -15,4 +15,6 @@ pub(crate) mod scripted_core;
 mod selection;
 mod spawn_identity;
 mod spawn_queue;
+#[cfg(unix)]
+mod tab_close;
 mod worker;

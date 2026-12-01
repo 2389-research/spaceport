@@ -3,16 +3,12 @@
 
 #![cfg(unix)]
 use super::super::{Purpose, spawning::Spawning};
+use super::scripted_core::{answer, refuse, request};
 use crate::{SpaceportWindow, browser::Scope, sidebar};
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use serde_json::{Value, json};
+use serde_json::json;
 use spaceport_backend::Spawn;
-use spaceport_core_client::frame::{self, Kind};
-use std::{
-    io::{Read, Write},
-    os::unix::net::UnixStream,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 mod receipts;
 
@@ -21,32 +17,6 @@ fn purpose(name: &str) -> Purpose {
         scope: Scope::endpoint("test"),
         workspace: name.into(),
     }
-}
-
-fn request(peer: &mut UnixStream) -> Value {
-    loop {
-        let mut header = [0; frame::HEADER];
-        peer.read_exact(&mut header).unwrap();
-        let len = u32::from_le_bytes(header[5..9].try_into().unwrap()) as usize;
-        assert!(len <= frame::MAX_PAYLOAD);
-        let mut payload = vec![0; len];
-        peer.read_exact(&mut payload).unwrap();
-        if header[..5] == [0; 5] {
-            return serde_json::from_slice(&payload).unwrap();
-        }
-    }
-}
-
-fn answer(peer: &mut UnixStream, request: &Value, result: Value) {
-    let reply = json!({"jsonrpc":"2.0", "id":request["id"], "result":result});
-    peer.write_all(&frame::encode(0, Kind::Data, &serde_json::to_vec(&reply).unwrap()).unwrap())
-        .unwrap();
-}
-
-fn refuse(peer: &mut UnixStream, request: &Value) {
-    let reply = json!({"jsonrpc":"2.0", "id":request["id"], "error":{"code":-1,"message":"fixture refusal"}});
-    peer.write_all(&frame::encode(0, Kind::Data, &serde_json::to_vec(&reply).unwrap()).unwrap())
-        .unwrap();
 }
 
 fn place_until(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext, name: Option<&str>) {

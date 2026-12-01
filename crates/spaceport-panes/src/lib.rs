@@ -11,9 +11,9 @@ mod error;
 
 pub use cells::{CellMap, CellRect};
 pub use error::{Error, Result};
+pub use spaceport_backend::TerminalId;
 
 use serde::{Deserialize, Serialize};
-use spaceport_backend::TerminalId;
 
 /// The most panes one tab splits into.
 pub const MAX_PANES: usize = 16;

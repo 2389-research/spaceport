@@ -6,6 +6,7 @@ use super::Location;
 use crate::Error;
 use gpui::{App, Global};
 use serde::{Deserialize, Serialize};
+use spaceport_panes::{Panes, TerminalId};
 use spaceport_reorder::Beside;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
@@ -225,6 +226,9 @@ pub struct Store {
     tabs: Vec<Tab>,
     next: u64,
     pub(super) closed: super::closed::ClosedTabs,
+    /// The terminals of closed herdr-core tabs, for a window connected to the
+    /// core to end.
+    ending: Vec<TerminalId>,
     writer: Option<spaceport_state_file::Writer<Saved>>,
     quitting: bool,
     restoration_blocked: bool,
@@ -445,10 +449,43 @@ impl Store {
         true
     }
 
+    /// Closes a tab. A herdr-core tab's terminals end with it, as a Herdr
+    /// tab's panes do, so it cannot be reopened; a mirror only stops watching.
     pub fn close(&mut self, id: TabId) -> Option<Tab> {
         let tab = self.detach(id)?;
-        self.closed.push_page(tab.clone());
+        match &tab.location {
+            Some(Location::CoreTerminal { panes, observe }) => {
+                if !observe {
+                    self.ending.extend(panes.terminals().into_iter().cloned());
+                }
+            }
+            _ => self.closed.push_page(tab.clone()),
+        }
         Some(tab)
+    }
+
+    /// Takes the terminals closed tabs left to end, each only once, but those
+    /// another tab still types into, as one a pane moved to.
+    pub fn take_ending(&mut self) -> Vec<TerminalId> {
+        let mut ending = std::mem::take(&mut self.ending);
+        ending.retain(|terminal| {
+            !self.tabs.iter().any(|tab| {
+                matches!(
+                    &tab.location,
+                    Some(Location::CoreTerminal { panes, observe: false })
+                        if panes.contains(terminal)
+                )
+            })
+        });
+        // Two closed tabs can hold the one terminal, which ends once.
+        ending.sort_unstable();
+        ending.dedup();
+        ending
+    }
+
+    /// Whether closed tabs left terminals to end.
+    pub fn has_ending(&self) -> bool {
+        !self.ending.is_empty()
     }
 
     /// Removes a tab without recording it as closed, as when its view moves
@@ -487,11 +524,7 @@ impl Store {
     /// Changes a Core terminal tab's pane tree in place, and saves when the
     /// tree changed. Every window draws this one tree. `None` when `id` is
     /// not a Core terminal tab.
-    pub fn edit_panes<R>(
-        &mut self,
-        id: TabId,
-        edit: impl FnOnce(&mut spaceport_panes::Panes) -> R,
-    ) -> Option<R> {
+    pub fn edit_panes<R>(&mut self, id: TabId, edit: impl FnOnce(&mut Panes) -> R) -> Option<R> {
         let tab = self.tabs.iter_mut().find(|tab| tab.id == id)?;
         let Some(Location::CoreTerminal { panes, .. }) = &mut tab.location else {
             return None;

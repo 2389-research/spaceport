@@ -653,6 +653,9 @@ impl SpaceportWindow {
             cx.notify();
         }
         self.place_started_core_terminal(window, cx);
+        // A tab closed in any window ends its own terminals; a mirror's, or
+        // one another tab still types into, runs on.
+        self.end_closed_core_terminals(cx);
         // A pane another window closed takes its view with it; the tab's
         // pane in use gets the keyboard it held.
         let orphaned = self
