@@ -116,7 +116,7 @@ Ranked later; table in PR order for lookup.
 | 1304 | fix: adjust scrolling behavior in chat | S | transcript scroll tuning (i) |
 | 1302 | feat(notifications): clear all notifications with one command | S | notifications + control-socket command (i) |
 | 1301 | feat(chat): visual improvements to code blocks in chat | S | chat-core rich code blocks (i) |
-| 1298 | fix: prevent terminal copy from crashing the window | S | copy path crash, retained (i) |
+| 1298 | fix: prevent terminal copy from crashing the window | S | copy path crash, retained (i) — **VOID for this fork, verified 2026-12-01: the crash is upstream's `WindowCall`/`core_view_asks` re-entrancy (a view calls `Entity::update` on the window inside its own tick); that channel never existed in this fork's lineage (no `asks.rs` at the first `core_terminals.rs`), our copy path is synchronous and cannot re-enter. Porting the fix would import the whole ask-channel feature (#1279/#1288 lineage) — new product scope. Feature gap worth filing separately: Herdr 2 pane copy is silent (no copied/refused feedback).** |
 | 1296 | fix(chat): move Claude into a chat without Herdr's integration | M | terminal→chat move without Herdr plugin (i) |
 | 1288 | feat: paste images and deliver files to Herdr 2 panes | M | drop/paste into core terminals (i) |
 | 1285 | feat(chat): discover process-bound agent sessions for Herdr 2 chats | M | agent session discovery, retained (`spaceport-remote` readers) (i) |
