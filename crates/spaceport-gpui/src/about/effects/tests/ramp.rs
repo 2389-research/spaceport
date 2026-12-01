@@ -1,6 +1,6 @@
 //! The stops a layer's palette is mixed from.
 
-use super::super::ramp::{darkens, horizon, mix, ramp, saturate};
+use super::super::ramp::{darkens, mix, ramp, saturate, span};
 use super::STOPS;
 use crate::contrast::luminance;
 
@@ -64,31 +64,30 @@ fn a_saturation_lift_moves_chroma_and_holds_light() {
     assert_eq!(saturate(0xff, 3.), 0xff);
 }
 
-/// A horizon is the layer colour the credits are worst off against: the one
-/// furthest from the ground once a veil of it is laid over, across every layer
-/// the pool paints.
+/// A span is everything the stage can put under the credits: the darkest and
+/// the lightest colour its layers reach once a veil of them is laid over the
+/// ground, across every layer the pool paints.
 #[test]
-fn a_horizon_is_the_layer_colour_furthest_from_the_ground() {
+fn a_span_holds_every_colour_the_layers_can_show() {
     let ground = 0x101419;
     let dark = [0x000080, 0x004040, 0x400040];
     let light = [0x00ffff, 0xffff00, 0xff00ff];
-    // Nothing shows under no veil, and a stage's own ground is no colour of
-    // its own to stand off.
-    assert_eq!(horizon(ground, 0., &[&light]), ground);
-    // A bright layer over a dark ground is the horizon, and a dark one over a
-    // bright ground is.
-    let bright = horizon(ground, 0.3, &[&dark, &light]);
-    assert!(luminance(bright) > luminance(ground), "{bright:06x}");
-    let pale = horizon(0xf0f0f0, 0.3, &[&dark, &light]);
-    assert!(luminance(pale) < luminance(0xf0f0f0), "{pale:06x}");
+    // Nothing shows under no veil, so the stage shows little more than its own
+    // ground: the span is that ground, a step of rounding either way.
+    let [still, more] = span(ground, 0., &[&light]);
+    assert!((luminance(still)..=luminance(more)).contains(&luminance(ground)));
+    // A bright layer over a dark ground and a dark one over a bright ground
+    // both reach past the ground they are painted on.
+    let [low, high] = span(ground, 0.3, &[&dark, &light]);
+    assert!(luminance(high) > luminance(ground), "{high:06x}");
+    assert!(luminance(low) < luminance(ground), "{low:06x}");
     for layer in [dark, light] {
         for step in 0..=32 {
             let hue = ramp(&layer, step as f32 / 32.);
             let composite = mix(ground, hue, 0.3);
-            let apart = (luminance(composite) - luminance(ground)).abs();
             assert!(
-                apart <= (luminance(bright) - luminance(ground)).abs() + 1e-6,
-                "{composite:06x} stands further off than {bright:06x}"
+                (luminance(low)..=luminance(high)).contains(&luminance(composite)),
+                "{composite:06x} is outside {low:06x}..{high:06x}"
             );
         }
     }

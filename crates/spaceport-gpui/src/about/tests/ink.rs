@@ -4,7 +4,7 @@
 //! a theme the user brought as for one the app ships.
 
 use super::*;
-use crate::about::demos::{DARK_VEIL, LIGHT_VEIL};
+use crate::about::demos::VEIL;
 use crate::about::effects::ramp::{self, darkens};
 use crate::about::effects::{LOOP, plasma};
 use crate::config::Theme;
@@ -14,12 +14,20 @@ use crate::contrast::ratio;
 /// quarter of the way through it, for the scene to read as a scene rather than
 /// a wash: 1.5 is a colour plainly there, against near-black or against white.
 ///
-/// At the veil the scene showed before it asked the ground — a sixth of the
-/// same three slots, on both kinds of stage — three of the built-in themes
-/// reached it, and no light one did: their field stood 1.16 to 1.35 off the
-/// ground, which is the wash the report named. Read off the ground, the veil
-/// clears it on every theme, from 1.57 on the palest to 2.51 on the brightest.
+/// At the veil the scene showed for years — a sixth of the same three slots —
+/// three of the built-in themes reached it and no light one did: their field
+/// stood 1.16 to 1.35 off the ground. At half, every theme clears it, from
+/// 1.62 on One Half Light to 4.37 on the default dark theme.
 const FIELD: f32 = 1.5;
+
+/// How far the field must move a channel of the ground it paints on, over the
+/// loop, for the layer to read as colour on either kind of stage: a quarter of
+/// the channel range is plainly a tint rather than a shade of the ground.
+///
+/// The report measured what the scene did instead: a channel or five over a
+/// dark ground, 33 over a light one. At half of a saturated stop the worst
+/// built-in theme moves 76 and the widest 127.
+const CHANNEL: u32 = 64;
 
 /// How the loop is read: the frames it is read at, and the cells of each
 /// frame. The field is analytic, so these read it; they sample nothing the
@@ -60,60 +68,82 @@ fn chroma(colour: u32) -> u32 {
     channels.iter().max().unwrap_or(&0) - channels.iter().min().unwrap_or(&0)
 }
 
-/// A dark stage lifts its layers' saturation and shows them at a heavier veil;
-/// a bright one keeps the theme's own slots. The branch is read off the ground
-/// the way the wordmark's bevel reads it, so the scene follows a theme to
-/// either end.
+/// One recipe paints either kind of stage: the theme's bright slots with their
+/// saturation lifted, at the one veil. The ground decides only what the
+/// credits' ink has to be, never how much of a layer shows, because a light
+/// stage washes out exactly as a dark one does.
 #[test]
-fn a_dark_stage_lifts_its_layers_where_a_bright_one_leaves_them() {
-    let (mut lifted, mut kept) = (Vec::new(), Vec::new());
+fn both_kinds_of_stage_take_the_same_recipe() {
+    let (mut bright, mut dark) = (Vec::new(), Vec::new());
     for (name, theme) in themes() {
         let ink = Ink::of(&theme);
-        let bright = slots(&theme);
-        if darkens(theme.background) {
-            kept.push(name);
-            assert_eq!(
-                ink.field, bright,
-                "{name}: a bright stage recoloured its field"
-            );
-            assert_eq!(ink.veil, LIGHT_VEIL, "{name}");
-            continue;
-        }
-        assert_eq!(ink.veil, DARK_VEIL, "{name}");
-        for (stop, slot) in ink.field.iter().zip(bright) {
+        assert_eq!(ink.veil, VEIL, "{name}");
+        for (stop, slot) in ink.field.iter().zip(slots(&theme)) {
             assert!(
                 chroma(*stop) >= chroma(slot),
                 "{name}: {stop:06x} is a weaker colour than {slot:06x}"
             );
         }
-        // A stop already at the gamut's edge has nowhere further to go, so the
-        // stage is only counted as lifting one it actually moved.
-        if ink.field != bright {
-            lifted.push(name);
+        if darkens(theme.background) {
+            bright.push(name);
+        } else {
+            dark.push(name);
         }
     }
     assert!(
-        !lifted.is_empty() && !kept.is_empty(),
-        "the themes read only one kind of stage: {lifted:?} {kept:?}"
+        !bright.is_empty() && !dark.is_empty(),
+        "the themes read only one kind of stage: {bright:?} {dark:?}"
     );
+}
+
+/// The layer reads on whichever ground it is drawn on, as colour rather than a
+/// shade of the ground: somewhere in the loop the field moves a channel of the
+/// ground by a quarter of the range, on a theme nearer white as much as on one
+/// nearer black.
+#[test]
+fn the_field_moves_the_ground_it_paints_on() {
+    for (name, theme) in themes() {
+        let ink = Ink::of(&theme);
+        let mut moved = 0;
+        for frame in 0..FRAMES {
+            for column in 0..CELLS {
+                for row in 0..CELLS {
+                    let hue = plasma::colour(at(column, row, time(frame)), &ink.field);
+                    let composite = ramp::mix(ink.ground, hue, ink.veil);
+                    let channels = [16, 8, 0].map(|shift| (composite >> shift) & 0xff);
+                    let ground = [16, 8, 0].map(|shift| (ink.ground >> shift) & 0xff);
+                    let delta = channels
+                        .iter()
+                        .zip(ground)
+                        .map(|(composite, ground)| composite.abs_diff(ground))
+                        .max()
+                        .unwrap_or(0);
+                    moved = moved.max(delta);
+                }
+            }
+        }
+        assert!(moved >= CHANNEL, "{name}: the field moves {moved} of 255");
+    }
 }
 
 /// The credits are drawn over the stage, not over the bare ground, so their
 /// dim ink is the one that clears the app's own contrast ratio against what the
-/// layers leave behind — at the worst cell of the worst frame of the loop, not
-/// at a sample of it. The stage inks it against the furthest colour any of its
-/// layers reaches, so this holds wherever the field is at its brightest.
+/// layers leave behind — at every cell of every frame of the loop, not at a
+/// sample of it. The stage inks it against the darkest and the lightest colour
+/// any of its layers reaches, so this holds wherever the field takes it.
 #[test]
 fn the_credits_clear_their_ratio_over_the_worst_cell_of_the_loop() {
     for (name, theme) in themes() {
         let ink = Ink::of(&theme);
         let asked = theme.contrast.mark_ratio();
-        let horizon = ramp::horizon(ink.ground, ink.veil, &[&ink.field, &ink.copper, &ink.tile]);
-        assert!(
-            ratio(ink.credits, horizon) >= asked,
-            "{name}: {:.2} against the horizon {horizon:06x}",
-            ratio(ink.credits, horizon)
-        );
+        let span = ramp::span(ink.ground, ink.veil, &[&ink.field, &ink.copper, &ink.tile]);
+        for end in span {
+            assert!(
+                ratio(ink.credits, end) >= asked,
+                "{name}: {:.6} against {end:06x}",
+                ratio(ink.credits, end)
+            );
+        }
         for frame in 0..FRAMES {
             for column in 0..CELLS {
                 for row in 0..CELLS {
@@ -121,7 +151,7 @@ fn the_credits_clear_their_ratio_over_the_worst_cell_of_the_loop() {
                     let composite = ramp::mix(ink.ground, hue, ink.veil);
                     assert!(
                         ratio(ink.credits, composite) >= asked,
-                        "{name}: {:.2} at frame {frame} cell ({column}, {row}) over {composite:06x}",
+                        "{name}: {:.6} at frame {frame} cell ({column}, {row}) over {composite:06x} against span {span:06x?}",
                         ratio(ink.credits, composite)
                     );
                 }

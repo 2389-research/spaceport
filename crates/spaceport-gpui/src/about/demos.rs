@@ -14,7 +14,7 @@ use super::effects::ramp::{self, mix, saturate};
 use super::effects::scroller::{COUNTER, RIDE, Wave};
 use super::effects::{copper, plasma, rotozoom, starfield};
 use crate::config::Theme;
-use crate::contrast::ink_on_chrome;
+use crate::contrast::ink;
 use gpui::{Bounds, Pixels, Window};
 use std::{
     collections::hash_map::RandomState,
@@ -143,9 +143,9 @@ fn entropy() -> u64 {
 ///
 /// A layer shows through a veil, and the veil is what keeps the credits
 /// readable over it: too little and the scene is a wash, too much and the dim
-/// rows sink into it. So the stage decides both together, from the ground it
-/// paints on, and says what the credits' dim ink has to become to clear the
-/// app's own contrast ratio against what the layers leave behind.
+/// rows sink into it. So the stage decides both together — how much of a layer
+/// shows, and what the credits' dim ink has to become to clear the app's own
+/// contrast ratio against what the layers leave behind.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Ink {
     pub(super) ground: u32,
@@ -157,38 +157,34 @@ pub(super) struct Ink {
     pub(super) veil: f32,
     /// The ink the credits' dim rows and the marquee are drawn in: the theme's
     /// muted, moved until it clears [`Contrast::mark_ratio`] against the
-    /// stage's [`horizon`](ramp::horizon).
+    /// darkest and the lightest colour the layers can show.
     ///
     /// [`Contrast::mark_ratio`]: crate::contrast::Contrast::mark_ratio
     pub(super) credits: u32,
 }
 
-/// The share of a layer that shows over a dark ground. Three tenths of a
-/// bright colour over near black reads; a sixth of it, which is what the scene
-/// showed before it asked the ground, does not.
-pub(in crate::about) const DARK_VEIL: f32 = 0.3;
-/// The share of a layer that shows over a bright ground: more of a dark stop is
-/// needed to stand off white than of a bright one to stand off black.
-pub(in crate::about) const LIGHT_VEIL: f32 = 0.46;
-/// How much further from its own grey a layer's colour is on a dark ground.
-/// Its luminance is nearly what it was, so the saturation is the contrast the
-/// dark stage could not spend on brightness.
-const SATURATION: f32 = 1.6;
+/// The share of a layer that shows over the ground, whichever ground it is.
+///
+/// A sixth of the palette's bright slots — what the scene showed before it
+/// asked what it read as — barely moved either kind of stage: over the default
+/// dark ground the field's brightest cell stood 1.47:1 off it and moved 38
+/// channels of 255, and over Catppuccin Latte's light one 1.24:1 and 35. Half
+/// of a saturated stop moves both by about 120, and the credits keep their
+/// ratio because their ink is measured against what the layers leave rather
+/// than against the ground.
+pub(in crate::about) const VEIL: f32 = 0.5;
+/// How much further from its own grey a layer's colour is driven. A veil costs
+/// a colour its chroma as much as its light, so the stops arrive saturated;
+/// the lift holds their luminance, which is what the credits' ratio is spent
+/// on, and spends nothing the veil has to give back.
+pub(in crate::about) const SATURATION: f32 = 1.6;
 
 impl Ink {
     pub(super) fn of(theme: &Theme) -> Self {
         let ground = theme.background;
-        // A dark stage has no room to darken a layer into reading, so its
-        // layers are the palette's bright slots with their saturation lifted;
-        // a bright one keeps the slots as the theme drew them.
-        let dark = !ramp::darkens(ground);
-        let layer = |colour: u32| {
-            if dark {
-                saturate(colour, SATURATION)
-            } else {
-                colour
-            }
-        };
+        // One recipe for both kinds of ground: the theme's bright slots,
+        // saturated, at one veil.
+        let layer = |colour: u32| saturate(colour, SATURATION);
         let field = [
             layer(theme.palette[12]),
             layer(theme.palette[14]),
@@ -206,16 +202,15 @@ impl Ink {
             layer(theme.palette[12]),
             layer(theme.palette[14]),
         ];
-        let veil = if dark { DARK_VEIL } else { LIGHT_VEIL };
-        let horizon = ramp::horizon(ground, veil, &[&field, &copper, &tile]);
-        let credits = ink_on_chrome(theme.muted, [horizon; 3], theme.contrast.mark_ratio());
+        let span = ramp::span(ground, VEIL, &[&field, &copper, &tile]);
+        let credits = ink(theme.muted, &span, theme.contrast.mark_ratio());
         Self {
             ground,
             field,
             copper,
             tile,
             spark: theme.foreground,
-            veil,
+            veil: VEIL,
             credits,
         }
     }

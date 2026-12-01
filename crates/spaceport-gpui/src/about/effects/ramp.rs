@@ -50,28 +50,49 @@ pub(in crate::about) fn darkens(ground: u32) -> bool {
     ratio(ground, 0x000000) >= ratio(ground, 0xffffff)
 }
 
-/// The positions [`horizon`] reads each layer's ramp at. A mix is brightest at
-/// one of its own stops, but the darkest colour between two of them need not
-/// be, so the search walks the ramp; a thousandth of it finds that turn to
-/// well inside the rounding of the ratio it is read as.
-const HORIZON_STOPS: usize = 1024;
+/// The positions [`span`] reads each layer's ramp at. A mix is brightest at one
+/// of its own stops, but the darkest colour between two of them need not be, so
+/// the search walks the ramp; a thousandth of it finds that turn well inside
+/// the rounding of any ratio it is read as.
+const SPAN_STOPS: usize = 1024;
 
-/// The colour `layers` reach that stands furthest from `ground` once `veil` of
-/// it is laid over: of everything the stage can show, the one an ink moved off
-/// the ground to read reaches last, so the one text drawn over the stage is
-/// worst off against.
-pub(in crate::about) fn horizon(ground: u32, veil: f32, layers: &[&[u32; 3]]) -> u32 {
-    let from = luminance(ground);
-    let mut worst = (0., ground);
+/// `colour` with a step added to (`up`) or taken from every channel: the room
+/// one rounding of [`mix`] can put a colour outside a walk over its ramp, since
+/// a step of the walk moves no channel by more than one.
+fn step(colour: u32, up: bool) -> u32 {
+    let channel = |shift: u32| {
+        let value = (colour >> shift) & 0xff;
+        if up {
+            (value + 1).min(0xff)
+        } else {
+            value.saturating_sub(1)
+        }
+    };
+    (channel(16) << 16) | (channel(8) << 8) | channel(0)
+}
+
+/// The darkest and the lightest colour `layers` reach once `veil` of them is
+/// laid over `ground`, a step of rounding wider either way: everything the
+/// stage can put under the credits, so the ink they are drawn in has to clear
+/// its ratio against both ends rather than against one colour the layers
+/// happen to reach.
+pub(in crate::about) fn span(ground: u32, veil: f32, layers: &[&[u32; 3]]) -> [u32; 2] {
+    let mut span = (ground, ground);
+    let mut ends = (luminance(ground), luminance(ground));
     for stops in layers {
-        for step in 0..=HORIZON_STOPS {
-            let hue = ramp(stops, step as f32 / HORIZON_STOPS as f32);
+        for step in 0..=SPAN_STOPS {
+            let hue = ramp(stops, step as f32 / SPAN_STOPS as f32);
             let composite = mix(ground, hue, veil);
-            let apart = (luminance(composite) - from).abs();
-            if apart > worst.0 {
-                worst = (apart, composite);
+            let light = luminance(composite);
+            if light < ends.0 {
+                span.0 = composite;
+                ends.0 = light;
+            }
+            if light > ends.1 {
+                span.1 = composite;
+                ends.1 = light;
             }
         }
     }
-    worst.1
+    [step(span.0, false), step(span.1, true)]
 }
