@@ -19,8 +19,6 @@ const SWING: f32 = 0.05;
 const SWINGS: f32 = 2.;
 /// The slices a bar is painted in across its width, so its ramp shows.
 const SLICES: usize = 8;
-/// How much of a bar shows over the layers beneath it.
-const VEIL: f32 = 0.16;
 
 /// Where bar `index` starts at `t`, 0..1 across the stage, at its leading
 /// edge.
@@ -41,9 +39,10 @@ pub(in crate::about) fn colour(across: f32, stops: &[u32; 3]) -> u32 {
     ramp(stops, light(across))
 }
 
-/// Paints the bars over `bounds`.
+/// Paints the bars over `bounds`, `veil` of them showing over the ground.
 pub(in crate::about) fn paint(
     stops: &[u32; 3],
+    veil: f32,
     bounds: Bounds<Pixels>,
     t: f32,
     window: &mut Window,
@@ -58,7 +57,7 @@ pub(in crate::about) fn paint(
             let hue = colour(across, stops);
             let at = bounds.origin + point(px(left + step as f32 * slice), px(0.));
             let quad = Bounds::new(at, size(px(slice), bounds.size.height));
-            window.paint_quad(fill(quad, rgb(hue).opacity(VEIL)));
+            window.paint_quad(fill(quad, rgb(hue).opacity(veil)));
         }
     }
 }

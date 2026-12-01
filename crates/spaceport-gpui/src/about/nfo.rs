@@ -9,7 +9,7 @@
 //! The rows keep the debug selectors they have always had: they are what the
 //! layout tests, QA and screen readers key on.
 
-use super::demos::Demo;
+use super::demos::{Demo, Ink};
 use super::mark;
 use super::scene;
 use super::{
@@ -45,8 +45,8 @@ pub(super) fn row_size(text: f32) -> f32 {
 }
 
 impl SpaceportWindow {
-    /// The document the box says, over the stage `demo` paints.
-    pub(super) fn render_about_nfo(&self, demo: Demo, cx: &mut Context<Self>) -> Div {
+    /// The document the box says, over the stage `demo` paints in `ink`.
+    pub(super) fn render_about_nfo(&self, demo: Demo, ink: &Ink, cx: &mut Context<Self>) -> Div {
         let text = row_size(self.config.ui.size);
         div()
             .debug_selector(|| "about".into())
@@ -60,24 +60,24 @@ impl SpaceportWindow {
             .text_font(&self.config.terminal)
             .text_size(px(text))
             .line_height(px(text * 1.2))
-            .child(self.render_about_mark())
+            .child(self.render_about_mark(ink))
             .child(
                 div()
                     .debug_selector(|| "about-name".into())
                     .child(crate::constants::WINDOW_TITLE), // i18n: data
             )
-            .child(self.render_about_fields(text))
-            .children(self.render_about_build())
+            .child(self.render_about_fields(text, ink))
+            .children(self.render_about_build(ink))
             .child(self.render_about_sites(text))
-            .child(self.render_about_fine_print(text))
-            .child(self.render_about_greets(text))
+            .child(self.render_about_fine_print(text, ink))
+            .child(self.render_about_greets(text, ink))
             .child(self.render_about_close(text, cx))
     }
 
     /// The mark: the wordmark in block letters, each cell bevelled as the art
     /// records it, so the box opens on real ANSI art rather than a picture.
-    fn render_about_mark(&self) -> Div {
-        let palette = mark::Palette::of(&self.theme);
+    fn render_about_mark(&self, ink: &Ink) -> Div {
+        let palette = mark::Palette::of(&self.theme, &ink.stage);
         let size = mark_size(self.config.ui.size);
         div()
             .debug_selector(|| "about-icon".into())
@@ -96,9 +96,8 @@ impl SpaceportWindow {
 
     /// The fields: which version this is, who made it, where the code lives,
     /// and what it is.
-    fn render_about_fields(&self, text: f32) -> Div {
-        let theme = &self.theme;
-        let muted = rgb(theme.muted);
+    fn render_about_fields(&self, text: f32, ink: &Ink) -> Div {
+        let muted = rgb(ink.credits);
         div()
             .flex()
             .flex_col()
@@ -108,13 +107,11 @@ impl SpaceportWindow {
                 "about-version",
                 version = crate::APP_VERSION
             ))))
-            .child(
-                row("about-publisher", rgb(theme.foreground)).child(label_text(&fl!(
-                    "about-publisher",
-                    name = crate::constants::WINDOW_TITLE,
-                    publisher = PUBLISHER
-                ))),
-            )
+            .child(row("about-publisher", rgb(ink.body)).child(label_text(&fl!(
+                "about-publisher",
+                name = crate::constants::WINDOW_TITLE,
+                publisher = PUBLISHER
+            ))))
             .child(self.about_link(
                 "about-repository",
                 label_text(&fl!("about-repository", url = REPOSITORY)),
@@ -138,7 +135,7 @@ impl SpaceportWindow {
     }
 
     /// Worktree builds are throwaway; name the branch that produced this one.
-    fn render_about_build(&self) -> Option<Div> {
+    fn render_about_build(&self, ink: &Ink) -> Option<Div> {
         (env!("HERDR_BUILD_WORKTREE") == "1").then(|| {
             let pr = env!("HERDR_BUILD_PR");
             div()
@@ -147,12 +144,10 @@ impl SpaceportWindow {
                 .flex_col()
                 .items_start()
                 .w_full()
-                .child(
-                    row("about-branch", rgb(self.theme.muted)).child(label_text(&fl!(
-                        "about-branch",
-                        branch = env!("HERDR_BUILD_BRANCH")
-                    ))),
-                )
+                .child(row("about-branch", rgb(ink.credits)).child(label_text(&fl!(
+                    "about-branch",
+                    branch = env!("HERDR_BUILD_BRANCH")
+                ))))
                 .when(!pr.is_empty(), |build| {
                     build.child(self.about_link(
                         "about-pr",
@@ -192,8 +187,8 @@ impl SpaceportWindow {
     }
 
     /// The fine print: this fork's copyright, and the work it stands on.
-    fn render_about_fine_print(&self, text: f32) -> Div {
-        let ink = rgb(self.theme.muted);
+    fn render_about_fine_print(&self, text: f32, ink: &Ink) -> Div {
+        let muted = rgb(ink.credits);
         div()
             .debug_selector(|| "about-copyright".into())
             .flex()
@@ -201,19 +196,21 @@ impl SpaceportWindow {
             .items_start()
             .w_full()
             .pt(px(text * 0.4))
-            .text_color(ink)
-            .child(row("about-modifications", ink).child(label_text(&fl!(
+            .text_color(muted)
+            .child(row("about-modifications", muted).child(label_text(&fl!(
                 "about-modifications",
                 name = crate::constants::WINDOW_TITLE,
                 copyright = COPYRIGHT_YEAR,
                 publisher = PUBLISHER
             ))))
-            .child(row("about-original-copyright", ink).child(label_text(&fl!(
-                "about-original-copyright",
-                name = SHEPRD_NAME,
-                copyright = COPYRIGHT_YEAR,
-                author = AUTHOR
-            ))))
+            .child(
+                row("about-original-copyright", muted).child(label_text(&fl!(
+                    "about-original-copyright",
+                    name = SHEPRD_NAME,
+                    copyright = COPYRIGHT_YEAR,
+                    author = AUTHOR
+                ))),
+            )
             .child(self.about_link(
                 "about-license",
                 label_text(&fl!("about-license", license = LICENSE)),
@@ -229,17 +226,15 @@ impl SpaceportWindow {
     /// The greetz row an NFO file signs off with: the tools this one stands
     /// on, and the catch-all every release file closes on. The three names are
     /// placeables, so the words between them are the translator's.
-    fn render_about_greets(&self, text: f32) -> Div {
+    fn render_about_greets(&self, text: f32, ink: &Ink) -> Div {
         div()
             .pt(px(text * 0.4))
-            .child(
-                row("about-greets", rgb(self.theme.muted)).child(label_text(&fl!(
-                    "about-greets",
-                    gpui = GPUI_NAME,
-                    rust = RUST_NAME,
-                    alacritty = ALACRITTY_NAME
-                ))),
-            )
+            .child(row("about-greets", rgb(ink.credits)).child(label_text(&fl!(
+                "about-greets",
+                gpui = GPUI_NAME,
+                rust = RUST_NAME,
+                alacritty = ALACRITTY_NAME
+            ))))
     }
 
     /// OK, framed as a release file's own sign-off.

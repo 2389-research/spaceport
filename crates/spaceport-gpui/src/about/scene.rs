@@ -13,7 +13,6 @@
 
 use super::demos::{self, Demo, Ink, Ride};
 use super::effects::{LOOP, scroller};
-use crate::config::Theme;
 use crate::i18n::fl;
 use gpui::{prelude::*, *};
 use spaceport_motion::duration;
@@ -70,15 +69,15 @@ fn animation() -> Animation {
 
 /// The box's panel: the credits alone when the plain panel was asked for,
 /// and the credits over the scene otherwise.
-pub(super) fn panel(credits: Div, theme: &Theme, text: f32, classic: bool, demo: Demo) -> Div {
+pub(super) fn panel(credits: Div, ink: Ink, text: f32, classic: bool, demo: Demo) -> Div {
     if classic {
         return credits;
     }
-    stage(credits, theme, text, demo)
+    stage(credits, ink, text, demo)
 }
 
 /// The credits laid over the scene, which paints behind them as decoration.
-pub(super) fn stage(credits: Div, theme: &Theme, text: f32, demo: Demo) -> Div {
+pub(super) fn stage(credits: Div, ink: Ink, text: f32, demo: Demo) -> Div {
     let greeting = fl!(
         "about-marquee",
         publisher = super::PUBLISHER,
@@ -91,10 +90,10 @@ pub(super) fn stage(credits: Div, theme: &Theme, text: f32, demo: Demo) -> Div {
         .flex_col()
         .w_full()
         .overflow_hidden()
-        .child(scene(Ink::of(theme), demo, "about-scene-paint"))
+        .child(scene(ink, demo, "about-scene-paint"))
         .child(marquee(
             greeting,
-            theme.muted,
+            ink.credits,
             text,
             demo,
             "about-marquee-ride",

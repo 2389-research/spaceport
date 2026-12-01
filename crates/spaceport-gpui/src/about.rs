@@ -18,6 +18,7 @@ mod nfo;
 mod scene;
 
 pub(crate) use demos::Demo;
+use demos::Ink;
 
 pub(super) const WEBSITE: &str = "https://herdr.dev/";
 pub(super) const REPOSITORY: &str = "https://github.com/2389-research/spaceport";
@@ -53,14 +54,11 @@ impl SpaceportWindow {
 
     pub(super) fn render_about(&self, cx: &mut Context<Self>) -> Div {
         let demo = self.about_demo;
-        let credits = self.render_about_nfo(demo, cx);
-        scene::panel(
-            credits,
-            &self.theme,
-            self.config.ui.size,
-            scene::classic(),
-            demo,
-        )
+        // One ink for the stage and the words over it: what the credits are
+        // drawn in depends on what the demo paints under them.
+        let ink = Ink::of(&self.theme);
+        let credits = self.render_about_nfo(demo, &ink, cx);
+        scene::panel(credits, ink, self.config.ui.size, scene::classic(), demo)
     }
 }
 

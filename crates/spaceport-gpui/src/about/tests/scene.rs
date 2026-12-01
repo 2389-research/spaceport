@@ -104,7 +104,7 @@ impl Render for CreditsPanel {
             .h(px(480.));
         scene::panel(
             credits,
-            &Theme::default(),
+            Ink::of(&Theme::default()),
             13.,
             self.classic,
             Demo::Starfield,
