@@ -17,8 +17,6 @@ const ZOOM: f32 = 0.6;
 const TILES: f32 = 5.;
 /// How far out the texture's bright ring reaches, in tiles.
 const RING: f32 = 0.22;
-/// How much of the field shows over the layers beneath it.
-const VEIL: f32 = 0.16;
 
 /// The angle the field has turned at `t`, in radians.
 pub(in crate::about) fn turn(t: f32) -> f32 {
@@ -67,8 +65,15 @@ pub(in crate::about) fn colour(uv: (f32, f32), stops: &[u32; 3]) -> u32 {
     ramp(stops, texel(uv))
 }
 
-/// Paints the field over `area`, the whole stage the demo owns.
-pub(in crate::about) fn paint(stops: &[u32; 3], area: Bounds<Pixels>, t: f32, window: &mut Window) {
+/// Paints the field over `area`, the whole stage the demo owns, `veil` of it
+/// showing over the ground.
+pub(in crate::about) fn paint(
+    stops: &[u32; 3],
+    veil: f32,
+    area: Bounds<Pixels>,
+    t: f32,
+    window: &mut Window,
+) {
     let (columns, rows) = grid(area, STEP);
     let side = f32::from(area.size.width).max(1.);
     for row in 0..rows {
@@ -81,7 +86,7 @@ pub(in crate::about) fn paint(stops: &[u32; 3], area: Bounds<Pixels>, t: f32, wi
             );
             let hue = colour(sample(at, t), stops);
             if let Some(quad) = cell(area, column, row, STEP) {
-                window.paint_quad(fill(quad, rgb(hue).opacity(VEIL)));
+                window.paint_quad(fill(quad, rgb(hue).opacity(veil)));
             }
         }
     }

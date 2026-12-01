@@ -3,6 +3,7 @@
 //! the step has to climb instead.
 
 use super::*;
+use crate::about::effects::ramp;
 use crate::about::mark::{self, Bevel};
 use crate::config::Theme;
 use crate::contrast::{luminance, ratio};
@@ -58,7 +59,7 @@ fn every_theme_separates_the_wordmarks_four_faces() {
             ratio(shadow, ground)
         );
 
-        if mark::darkens(ground) {
+        if ramp::darkens(ground) {
             assert!(
                 luminance(shadow) < luminance(ground),
                 "{name}: a shadow lifted off a bright stage"

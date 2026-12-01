@@ -10,9 +10,11 @@
 //! it the pick comes from [`RandomState`]'s own seed, which is std's source
 //! of process randomness and adds no dependency.
 
+use super::effects::ramp::{self, mix, saturate};
 use super::effects::scroller::{COUNTER, RIDE, Wave};
 use super::effects::{copper, plasma, rotozoom, starfield};
 use crate::config::Theme;
+use crate::contrast::ink_on_chrome;
 use gpui::{Bounds, Pixels, Window};
 use std::{
     collections::hash_map::RandomState,
@@ -138,6 +140,12 @@ fn entropy() -> u64 {
 /// credits keep the contrast they have anywhere else: the ground is the
 /// theme's background, the layers its ANSI brights, and a star the theme's
 /// own ink.
+///
+/// A layer shows through a veil, and the veil is what keeps the credits
+/// readable over it: too little and the scene is a wash, too much and the dim
+/// rows sink into it. So the stage decides both together, from the ground it
+/// paints on, and says what the credits' dim ink has to become to clear the
+/// app's own contrast ratio against what the layers leave behind.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Ink {
     pub(super) ground: u32,
@@ -145,27 +153,70 @@ pub(super) struct Ink {
     pub(super) copper: [u32; 3],
     pub(super) tile: [u32; 3],
     pub(super) spark: u32,
+    /// How much of a layer shows over the ground.
+    pub(super) veil: f32,
+    /// The ink the credits' dim rows and the marquee are drawn in: the theme's
+    /// muted, moved until it clears [`Contrast::mark_ratio`] against the
+    /// stage's [`horizon`](ramp::horizon).
+    ///
+    /// [`Contrast::mark_ratio`]: crate::contrast::Contrast::mark_ratio
+    pub(super) credits: u32,
 }
+
+/// The share of a layer that shows over a dark ground. Three tenths of a
+/// bright colour over near black reads; a sixth of it, which is what the scene
+/// showed before it asked the ground, does not.
+pub(in crate::about) const DARK_VEIL: f32 = 0.3;
+/// The share of a layer that shows over a bright ground: more of a dark stop is
+/// needed to stand off white than of a bright one to stand off black.
+pub(in crate::about) const LIGHT_VEIL: f32 = 0.46;
+/// How much further from its own grey a layer's colour is on a dark ground.
+/// Its luminance is nearly what it was, so the saturation is the contrast the
+/// dark stage could not spend on brightness.
+const SATURATION: f32 = 1.6;
 
 impl Ink {
     pub(super) fn of(theme: &Theme) -> Self {
         let ground = theme.background;
+        // A dark stage has no room to darken a layer into reading, so its
+        // layers are the palette's bright slots with their saturation lifted;
+        // a bright one keeps the slots as the theme drew them.
+        let dark = !ramp::darkens(ground);
+        let layer = |colour: u32| {
+            if dark {
+                saturate(colour, SATURATION)
+            } else {
+                colour
+            }
+        };
+        let field = [
+            layer(theme.palette[12]),
+            layer(theme.palette[14]),
+            layer(theme.palette[13]),
+        ];
+        // A bar's dark end is the stage's own ground tinted copper, so it
+        // grows out of the field instead of sitting on it.
+        let copper = [
+            mix(ground, theme.palette[9], 0.35),
+            layer(theme.palette[9]),
+            layer(theme.palette[11]),
+        ];
+        let tile = [
+            mix(ground, theme.palette[12], 0.3),
+            layer(theme.palette[12]),
+            layer(theme.palette[14]),
+        ];
+        let veil = if dark { DARK_VEIL } else { LIGHT_VEIL };
+        let horizon = ramp::horizon(ground, veil, &[&field, &copper, &tile]);
+        let credits = ink_on_chrome(theme.muted, [horizon; 3], theme.contrast.mark_ratio());
         Self {
             ground,
-            field: [theme.palette[12], theme.palette[14], theme.palette[13]],
-            // A bar's dark end is the stage's own ground tinted copper, so it
-            // grows out of the field instead of sitting on it.
-            copper: [
-                super::effects::ramp::mix(ground, theme.palette[9], 0.35),
-                theme.palette[9],
-                theme.palette[11],
-            ],
-            tile: [
-                super::effects::ramp::mix(ground, theme.palette[12], 0.3),
-                theme.palette[12],
-                theme.palette[14],
-            ],
+            field,
+            copper,
+            tile,
             spark: theme.foreground,
+            veil,
+            credits,
         }
     }
 }
@@ -176,13 +227,13 @@ impl Ink {
 pub(super) fn paint(demo: Demo, ink: &Ink, bounds: Bounds<Pixels>, t: f32, window: &mut Window) {
     window.paint_quad(gpui::fill(bounds, gpui::rgb(ink.ground)));
     match demo {
-        Demo::CopperBars => copper::paint(&ink.copper, bounds, t, window),
-        Demo::Plasma => plasma::paint(&ink.field, bounds, t, window),
-        Demo::Rotozoom => rotozoom::paint(&ink.tile, bounds, t, window),
+        Demo::CopperBars => copper::paint(&ink.copper, ink.veil, bounds, t, window),
+        Demo::Plasma => plasma::paint(&ink.field, ink.veil, bounds, t, window),
+        Demo::Rotozoom => rotozoom::paint(&ink.tile, ink.veil, bounds, t, window),
         Demo::SineScroller => {
             // The quietest composition of the pool: the two-line marquee is
             // the demo, and the stage behind it only has to keep moving.
-            plasma::paint(&ink.field, bounds, t, window);
+            plasma::paint(&ink.field, ink.veil, bounds, t, window);
             starfield::paint(ink.spark, bounds, t, window);
         }
         Demo::Starfield => starfield::paint(ink.spark, bounds, t, window),

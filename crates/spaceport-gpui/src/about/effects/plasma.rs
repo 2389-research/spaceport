@@ -9,9 +9,6 @@ use std::f32::consts::TAU;
 /// they read as the low-colour plasma a demo scene paints in, and the stage
 /// stays a bounded number of quads a frame.
 const STEP: f32 = 14.;
-/// How much of the field shows over the stage's own ground: enough to move,
-/// little enough to keep the credits' contrast.
-const VEIL: f32 = 0.16;
 
 /// The field at `at`, 0..1 across the stage, `t` seconds into the loop: 0 at
 /// its darkest and 1 at its brightest.
@@ -30,9 +27,10 @@ pub(in crate::about) fn colour(v: f32, stops: &[u32; 3]) -> u32 {
     ramp(stops, v)
 }
 
-/// Paints the field over `bounds`.
+/// Paints the field over `bounds`, `veil` of it showing over the ground.
 pub(in crate::about) fn paint(
     stops: &[u32; 3],
+    veil: f32,
     bounds: Bounds<Pixels>,
     t: f32,
     window: &mut Window,
@@ -54,7 +52,7 @@ pub(in crate::about) fn paint(
                 (row as f32 + 0.5) * STEP / height,
             );
             let hue = colour(field(at, t), stops);
-            window.paint_quad(fill(quad, rgb(hue).opacity(VEIL)));
+            window.paint_quad(fill(quad, rgb(hue).opacity(veil)));
         }
     }
 }

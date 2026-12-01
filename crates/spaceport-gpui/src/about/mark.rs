@@ -13,7 +13,7 @@
 
 use super::effects::ramp;
 use crate::config::Theme;
-use crate::contrast::{luminance, ratio};
+use crate::contrast::luminance;
 use std::ops::Range;
 
 /// How far the shade face steps from the body toward black on a bright stage,
@@ -139,7 +139,7 @@ impl Palette {
         let body = theme.ink(theme.palette[12]);
         let hi = theme.ink(theme.palette[14]);
         let ground = theme.background;
-        if darkens(ground) {
+        if ramp::darkens(ground) {
             return Self {
                 body,
                 hi,
@@ -172,14 +172,6 @@ impl Palette {
             Bevel::Shadow => self.shadow,
         }
     }
-}
-
-/// Whether a face on `ground` separates from it by darkening: a ground nearer
-/// white than black has room below it, and one nearer black has the room above
-/// instead. Decided the way [`crate::contrast::ink`] decides which way to move
-/// a colour off the chrome it is drawn on.
-pub(super) fn darkens(ground: u32) -> bool {
-    ratio(ground, 0x000000) >= ratio(ground, 0xffffff)
 }
 
 /// The runs of one row of the wordmark: the byte range of `row` one colour
