@@ -9,11 +9,15 @@ its evidence. The acceptance criteria live in the fork spec.
 > **2026-12-01 refresh.** Releases 2+3 of the snatch plan shipped in one
 > batch: #387 (S8 long lines), #388 (S6 step 1 swap/equalize), #389 (S7 core
 > pid + ports + overview), #390 (A9 slice 4, the configuration page), tagged
-> `v20261202.1`. S1–S5, S7, S8, S10 are done; #374 verified-or-ported and
-> #368/#370/#372/#373/#365/#366 landed the day before. Remaining snatch work:
-> #369 steps 2–4, plus the census's unfiled candidates (#1298, #1447, #1613,
-> the Windows robustness cluster, the chat lifecycle cluster). Icebox
-> re-verified 2026-12-01: still nothing extractable (see the icebox table).
+> `v20261202.1`. R1 of the 2026-12-01 plan followed the same day: #392 (S11,
+> upstream #1613 link stalls), #393 (S12, upstream #1447 macOS close crash
+> via the accesskit_macos patch with an exit-condition leash), #394 (A9
+> slice 5, the fonts page), tagged `v20261203.1`. #1298 was verified VOID
+> for this fork (its ask-channel never existed here) and marked in the
+> triage doc. Remaining snatch work: #369 steps 2–4, the Windows
+> robustness cluster (#1324, #1266, #1533), #300, and the unfiled chat
+> lifecycle cluster (design pass first). Icebox re-verified 2026-12-01:
+> still nothing extractable (see the icebox table).
 
 ## Track A — Finish the extraction programs (the split plan)
 
@@ -27,7 +31,7 @@ its evidence. The acceptance criteria live in the fork spec.
 | A6 | **Menu S6e part 1** — workspace, tab and pane dialog bodies. | M | Draft field | Done in #309. The app owns draft fields and handles the buttons. |
 | A7 | **Menu S6e part 2** — Add Device and WSL pages. | L | Prepared host data | Done in #332. |
 | A8 | **Menu S6e part 3** — device picker, sessions, host forms, theme picker and shortcut editor. | L | A7’s prepared host data and actions | In progress (#318): the device picker’s model landed in #343, its session list in #356, and the host menu's forms (rename, tags, theme pickers, forward parsing) in #362. Remaining: the theme picker's app half, the shortcut editor. |
-| A9 | **Settings stage 6** — settings pages and controls. | XL | A3 and A4 | In progress (#317): the status bar page landed in #342, Language and Window in #358, General in #363, Configuration in #390. Remaining app-side pages: fonts, indicators, notifications, sidebar, tabs, theme, plus `controls/`. |
+| A9 | **Settings stage 6** — settings pages and controls. | XL | A3 and A4 | In progress (#317): the status bar page landed in #342, Language and Window in #358, General in #363, Configuration in #390, Fonts in #394. Remaining app-side pages: indicators, notifications, sidebar, tabs, theme, plus `controls/`. |
 | A10 | **Chat stage 4** (wx65): attach over `spaceport-live` values — the last chat stage. | M | none | **closed** — #234 landed the slice (owner decision); what is left of the stage is app-side paint, not a ticket |
 | A11 | **Endpoint residual**: drain split deferred at wx75 — revisit if the mailbox routing changes. **Revisited: the routing did not change, and the desktop drain is already split — see [`notes-a11-endpoint-drain.md`](notes-a11-endpoint-drain.md); closed as still deferred.** | S | none | closed |
 
