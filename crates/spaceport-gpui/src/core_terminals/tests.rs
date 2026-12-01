@@ -6,6 +6,7 @@ mod focus;
 mod folder;
 mod keys;
 mod pane_owner;
+mod pane_swap;
 mod panes;
 mod paste;
 mod saved_state;
