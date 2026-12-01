@@ -39,7 +39,7 @@ use source::SourceWindow;
 mod themes;
 mod ui;
 #[cfg(all(feature = "integration-test", target_os = "macos"))]
-pub(crate) use native::verify_native;
+pub(crate) use native::{verify_native, verify_native_close};
 
 use crate::direction::Logical;
 use crate::{

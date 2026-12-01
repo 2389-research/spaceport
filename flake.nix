@@ -69,6 +69,10 @@
             ];
           };
           cargoLock.lockFile = ./Cargo.lock;
+          # sheprd-labs/accesskit, pinned in Cargo.toml's [patch.crates-io] for
+          # GPUI's accesskit_macos 0.26 adapter (docs/macos-window-close.md).
+          cargoLock.outputHashes."accesskit_macos-0.26.3" =
+            "sha256-aBhgu63Zq/jiEEW/Tu0iiQr3srZfTjLMnAgohTMqUUk=";
           # The app starts chats with sheprd-acp beside its executable.
           cargoBuildFlags = [
             "-p"
