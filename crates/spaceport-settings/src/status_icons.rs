@@ -76,3 +76,30 @@ impl SavedIcons {
         }
     }
 }
+
+/// The statuses the settings window's indicator cards preview, most urgent
+/// first, each with the message id naming it. One table, so a card's mark
+/// and its name cannot drift apart: the app draws the marks in this order
+/// and the settings window words them from it.
+pub const PREVIEW: [(spaceport_client::protocol::AgentStatus, &str); 5] = [
+    (
+        spaceport_client::protocol::AgentStatus::Working,
+        "settings-indicators-status-working",
+    ),
+    (
+        spaceport_client::protocol::AgentStatus::Blocked,
+        "settings-indicators-status-blocked",
+    ),
+    (
+        spaceport_client::protocol::AgentStatus::Done,
+        "settings-indicators-status-done",
+    ),
+    (
+        spaceport_client::protocol::AgentStatus::Idle,
+        "settings-indicators-status-idle",
+    ),
+    (
+        spaceport_client::protocol::AgentStatus::Unknown,
+        "settings-indicators-status-unknown",
+    ),
+];

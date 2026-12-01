@@ -7,6 +7,7 @@
 pub mod configuration;
 pub mod fonts;
 pub mod general;
+pub mod indicators;
 pub mod language;
 pub mod status_bar;
 pub mod window;
