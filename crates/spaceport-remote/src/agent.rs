@@ -106,5 +106,7 @@ impl AgentKind {
     }
 }
 
+mod identify;
+
 #[cfg(test)]
 mod tests;

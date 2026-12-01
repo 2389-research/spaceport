@@ -4,7 +4,7 @@
 
 use super::{
     Daemon, ListeningPorts, Reading,
-    scan::{Bind, Link, MAX_PORTS, Origin, Port, Ports, parse},
+    scan::{Bind, COMMAND, Link, MAX_ARGS, MAX_PORTS, Origin, Port, Ports, parse},
     tunnel::{self, Key},
 };
 use crate::Error;
@@ -13,6 +13,7 @@ use spaceport_remote::Host;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 mod en_xa;
+mod excluded_processes;
 mod forward_reuse;
 #[cfg(unix)]
 mod repeated_scans;
@@ -254,9 +255,7 @@ fn this_machine_lists_a_socket_this_process_holds() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let number = listener.local_addr().unwrap().port();
     let mut shell = super::local_shell().unwrap();
-    let output = shell
-        .run(super::scan::COMMAND, super::STEP_TIMEOUT)
-        .unwrap();
+    let output = shell.run(COMMAND, super::STEP_TIMEOUT).unwrap();
     if output.stdout.lines().any(|line| line == "N") {
         // Neither ss nor lsof here; parse must say so rather than show nothing.
         assert!(matches!(
