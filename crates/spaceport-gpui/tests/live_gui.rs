@@ -181,6 +181,15 @@ fn native_input_shutdown_search() {
     native_input_shutdown("search");
 }
 
+/// Closing Settings and main windows on macOS once crashed inside AppKit's
+/// accessibility teardown; this runs the real close paths under an observer.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "requires active macOS desktop; GUI-only window close fixture, no daemon"]
+fn native_window_close() {
+    native_fixture(Fixture::WindowClose);
+}
+
 #[cfg(target_os = "linux")]
 fn native_input_shutdown(field: &'static str) {
     assert!(
@@ -209,6 +218,8 @@ enum Fixture {
     InvalidChildWidth,
     #[cfg(target_os = "macos")]
     InvalidSettings,
+    #[cfg(target_os = "macos")]
+    WindowClose,
     #[cfg(target_os = "linux")]
     InputShutdown(&'static str),
 }
@@ -266,6 +277,8 @@ fn native_fixture(fixture: Fixture) {
         Fixture::Preview { .. } => "RICH CHAT native fixture PASS",
         #[cfg(target_os = "macos")]
         Fixture::SidebarRouting => "SIDEBAR routing PASS:",
+        #[cfg(target_os = "macos")]
+        Fixture::WindowClose => "WINDOW CLOSE native PASS:",
         Fixture::LocalControls { .. } => "LOCAL CONTROLS native PASS:",
         #[cfg(target_os = "linux")]
         Fixture::ApplicationMenus => "APPLICATION MENUS native PASS",
@@ -321,6 +334,10 @@ fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
         #[cfg(target_os = "macos")]
         Fixture::SidebarRouting => {
             command.env("HERDR_TEST_SIDEBAR_ROUTING", "1");
+        }
+        #[cfg(target_os = "macos")]
+        Fixture::WindowClose => {
+            command.env("HERDR_TEST_WINDOW_CLOSE", "1");
         }
         Fixture::ChatStart => {
             command.env("HERDR_TEST_CHAT_START_ERRORS", "1");

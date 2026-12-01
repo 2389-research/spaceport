@@ -77,6 +77,8 @@ fixtures! {
     notifications: "smoke_notifications.rs", Some("HERDR_TEST_NOTIFICATIONS_ONLY");
     shared_settings: "smoke_shared_settings.rs", Some("HERDR_TEST_SHARED_SETTINGS_ONLY");
     sidebar: "smoke_sidebar.rs", None;
+    #[cfg(target_os = "macos")]
+    window_close: "smoke_window_close.rs", Some("HERDR_TEST_WINDOW_CLOSE");
     // keep-sorted end
 }
 
