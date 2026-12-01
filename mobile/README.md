@@ -4,6 +4,17 @@ Open a saved SSH host and named Herdr TUI session from Android, iPhone, or iPad.
 The host needs an ordinary SSH account with a POSIX shell and a compatible installed Herdr 1.
 Tailscale is optional. The desktop app can be closed.
 
+## Find an agent
+
+On Home, **All sessions** lists the agents last observed across your saved sessions.
+Search by host, session, agent, terminal title, pane, workspace, or tab.
+From a terminal, open **Go To** to search **This session**. Matching shell panes are available there too.
+
+Both lists keep matching agents under their status headings as you type.
+Idle agents fall into three time groups. The cutoffs are one hour and five hours.
+An agent stays under **Idle** while its age is unknown. **Quiet** collects long-idle agents.
+The last confirmed observation sets the idle age, so cached rows keep their age until the next update.
+
 ## Build and run on Android
 
 Use macOS or Linux with Bash, JDK 17, and Rustup. Use the Rust toolchain pinned in this repository.
@@ -142,7 +153,7 @@ For an existing upload, use **Manage** on the build in TestFlight.
 The iOS agent list shows the hostname. A shell title such as `pilot@box: ~/src` appears as `box`.
 Saved connections show a custom SSH port when one is set. Edit the host to change its SSH username.
 
-Home puts pinned agents first, followed by **Waiting for you** and **Working**. Idle agents follow in three approximate age bands: under an hour, one to five hours, and five hours or longer.
+Home puts pinned agents first, followed by **Waiting for you** and **Working**.
 Agents first found idle appear under **Idle**, newest Herdr sequence first within each session. Once Spaceport confirms the same idle streak for an hour, its row shows a lower bound such as `2h+`.
 While Spaceport is active, Home connects directly to the hosts and named sessions saved on this iPhone or iPad.
 A trusted host configured for Phone Key can report agents from a running session before you open its terminal.
@@ -153,7 +164,6 @@ The phone can observe four Phone Key sessions at once and rotates through additi
 Tap an agent to open its terminal on the host shown in its row.
 Backgrounding the app pauses observation. Choosing **Disconnect** on a session pauses it until you open it again.
 
-Home measures idle time through the last confirmed observation. A cached session keeps that age until it reconnects.
 Home and Go To show each agent’s terminal title above its name and location. Home keeps the last title observed for that session.
 Spaceport checks the daemon boot, workspace, tab, pane, and reported agent name before enabling input.
 Choose **Workspaces** underneath the agent list to browse a saved session’s live workspaces.
@@ -274,7 +284,6 @@ On the open iPhone Duo, a wide session shows an agent sidebar beside the termina
 When the Duo displays vertical toolbars, Home and New Terminal appear below the system status indicators.
 Find in Terminal and Compose appear farther down the same side. Tap the agent title to open Agents.
 The terminal header shows the focused agent’s reported title when available. The sidebar footer counts agents by status across the session.
-**Waiting for you** comes first, then working and idle agents. Workspaces follow the agents.
 Agent rows show the same agent artwork as the desktop app. The gold pane title leads each row, followed by the terminal title. An unnamed pane uses its tab number or title.
 The workspace appears in teal and the agent name in purple.
 When Home needs to distinguish sessions or hosts, it shows the session in blue and the host in rose.
@@ -291,8 +300,7 @@ A narrow window gives the terminal the full width. Folding or resizing keeps the
 On the narrowest layouts, Escape stays visible and **More terminal keys** holds the other controls.
 
 In the compact layout, tap the pane name in the header to open Go To. Tap the waiting agent’s name to jump directly.
-In **Agents**, waiting agents appear first, followed by working and idle agents.
-Search by agent, terminal title, pane, workspace, or tab. Recent visits break ties between equally strong matches.
+In **Agents**, recent visits break ties between equally strong search matches within a section.
 In **Workspaces**, search for a workspace by name. Open it to see its panes grouped by tab.
 Search within that workspace by tab, pane, terminal title, or agent. Back returns to the workspace list.
 Choose a pane to switch terminals. Browsing, searching, and going back keep Herdr’s focus on the current terminal.

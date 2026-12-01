@@ -115,6 +115,31 @@ extension MobilePane {
     }
 }
 
+struct AgentQuery {
+    let words: [Substring]
+
+    init(_ text: String) {
+        words = Self.folded(text).split(whereSeparator: \.isWhitespace)
+    }
+
+    private static func folded(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+    }
+
+    func score(names: [String?], location: String) -> Int? {
+        let names = names.compactMap { $0 }.map(Self.folded)
+        let path = Self.folded(location)
+        var score = 0
+        for word in words {
+            if names.contains(String(word)) { score += 3 }
+            else if names.contains(where: { $0.hasPrefix(word) }) { score += 2 }
+            else if names.contains(where: { $0.contains(word) }) { score += 1 }
+            else if !path.contains(word) { return nil }
+        }
+        return score
+    }
+}
+
 struct GoToPane: Identifiable, Equatable {
     let workspace: MobileWorkspace
     let tab: MobileTab
@@ -122,17 +147,19 @@ struct GoToPane: Identifiable, Equatable {
     var id: String { pane.id }
     var location: String { [workspace.label, tab.label].joined(separator: " › ") }
 
-    var sidebarAge: String? {
-        switch PaneActivity(pane.status) {
-        case .blocked: return "now"
+    func section(confirmedAtMs: UInt64?) -> HomeAgentSection {
+        HomeAgentSection(status: pane.status, firstIdleMs: pane.idleFirstObservedMs,
+                         onsetObserved: pane.idleOnsetObserved, confirmedAtMs: confirmedAtMs)
+    }
+
+    func sidebarAge(confirmedAtMs: UInt64?) -> String? {
+        switch section(confirmedAtMs: confirmedAtMs) {
+        case .waiting: return "now"
         case .working: return "live"
-        case .idle:
-            let now = HomeAgent.milliseconds(.now)
-            guard let first = pane.idleFirstObservedMs,
-                  idleAgeGroup(firstObservedMs: first, onsetObserved: pane.idleOnsetObserved, confirmedAtMs: now) != .unplaced
-            else { return nil }
-            return HomeAgent.idleLabel(elapsedMs: now >= first ? now - first : 0, observedOnset: pane.idleOnsetObserved)
-        case nil: return nil
+        case .recentIdle, .idleHours, .oldIdle, .quiet:
+            guard let confirmedAtMs, let first = pane.idleFirstObservedMs else { return nil }
+            return HomeAgent.idleLabel(elapsedMs: confirmedAtMs - first, observedOnset: pane.idleOnsetObserved)
+        default: return nil
         }
     }
 
@@ -147,21 +174,11 @@ struct GoToPane: Identifiable, Equatable {
 
     static func search(_ query: String, workspaces: [MobileWorkspace], tabs: [MobileTab], panes: [MobilePane],
                        recent: [String]) -> [Self] {
-        func folded(_ text: String) -> String {
-            text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        }
-        let words = folded(query).split(whereSeparator: \.isWhitespace)
-        guard !words.isEmpty else { return [] }
+        let search = AgentQuery(query)
+        guard !search.words.isEmpty else { return [] }
         return destinations(workspaces: workspaces, tabs: tabs, panes: panes).compactMap { row -> (Self, Int)? in
-            let names = [row.pane.terminalTitle, row.pane.agentName, row.pane.label].compactMap { $0 }.map(folded)
-            let path = folded(row.location)
-            var score = 0
-            for word in words {
-                if names.contains(String(word)) { score += 3 }
-                else if names.contains(where: { $0.hasPrefix(word) }) { score += 2 }
-                else if names.contains(where: { $0.contains(word) }) { score += 1 }
-                else if !path.contains(word) { return nil }
-            }
+            guard let score = search.score(names: [row.pane.terminalTitle, row.pane.agentName, row.pane.label],
+                                           location: row.location) else { return nil }
             return (row, score)
         }.sorted { left, right in
             if left.1 != right.1 { return left.1 > right.1 }

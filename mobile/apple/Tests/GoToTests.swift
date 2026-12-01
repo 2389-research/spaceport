@@ -28,9 +28,37 @@ final class GoToTests: XCTestCase {
         XCTAssertEqual(rows.first?.tab.id, "build")
         XCTAssertEqual(rows.first?.pane.agentName, "Codex")
         let groups = AgentRail.groups(rows)
-        XCTAssertEqual(groups.flatMap(\.rows).map(\.id), ["waiting", "working", "recent-idle", "done", "unknown"])
+        XCTAssertEqual(groups.flatMap(\.rows).map(\.id), ["waiting", "working", "done", "recent-idle", "unknown"])
         XCTAssertEqual(TerminalHeader.nextWaiting(rows, focused: "working")?.id, "waiting")
         XCTAssertNil(TerminalHeader.nextWaiting(rows, focused: "waiting"))
+    }
+
+    @MainActor
+    func testSessionGroupsUseTheLastConfirmedObservationForIdleBands() {
+        let hour: UInt64 = 3_600_000
+        let confirmed = 30 * hour
+        func idle(_ id: String, elapsed: UInt64, witnessed: Bool) -> MobilePane {
+            var pane = MobilePane(stateChangeSeq: nil, agentName: id, id: id, tabId: "t", label: id, status: "idle")
+            pane.idleFirstObservedMs = confirmed - elapsed
+            pane.idleOnsetObserved = witnessed
+            return pane
+        }
+        var view = MobileView(version: 1, bootId: "b", workspaces: [.init(id: "w", label: "Flight", status: "")],
+                              tabs: [.init(id: "t", workspaceId: "w", label: "Launch", status: "")],
+                              panes: [idle("Quiet", elapsed: 24 * hour, witnessed: false),
+                                      idle("New", elapsed: hour - 1, witnessed: true),
+                                      idle("Unknown", elapsed: hour - 1, witnessed: false),
+                                      idle("Hour", elapsed: hour, witnessed: false),
+                                      idle("Five", elapsed: 5 * hour, witnessed: true)],
+                              paneMap: nil, focusedWorkspace: nil, focusedTab: nil, focusedPane: nil,
+                              terminal: nil, inputTarget: nil, error: nil, disconnected: false,
+                              hostChallenge: nil, goToPending: false, goToArrival: nil)
+        view.rosterObservedAtMs = confirmed
+        let sections = AgentRail.groups(in: view)
+        XCTAssertEqual(sections.map(\.kind), [.recentIdle, .idleHours, .oldIdle, .idle, .quiet])
+        XCTAssertEqual(sections.flatMap(\.rows).map(\.id), ["New", "Hour", "Five", "Unknown", "Quiet"])
+        view.rosterObservedAtMs = nil
+        XCTAssertEqual(AgentRail.groups(in: view).map(\.kind), [.idle])
     }
 
     func testNextWaitingCyclesThroughEveryWaitingAgentInDisplayOrder() {

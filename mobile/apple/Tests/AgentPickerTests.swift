@@ -9,11 +9,11 @@ final class AgentPickerTests: XCTestCase {
     func testSidebarSummaryUsesTheNonemptyRosterGroups() {
         let workspace = MobileWorkspace(id: "w", label: "Mission", status: "idle")
         let tab = MobileTab(id: "t", workspaceId: "w", label: "1", status: "idle")
-        let agents = ["idle", "working", "idle"].enumerated().map { index, status in
+        let agents = ["idle", "working", "done", "idle"].enumerated().map { index, status in
             GoToPane(workspace: workspace, tab: tab, pane: MobilePane(stateChangeSeq: nil, agentName: "Scout",
                      id: "p\(index)", tabId: tab.id, label: "1", status: status))
         }
-        XCTAssertEqual(AgentRail.summary(AgentRail.groups(agents)), "1 working · 2 idle")
+        XCTAssertEqual(AgentRail.summary(AgentRail.groups(agents)), "1 working · 1 finished · 2 idle")
         XCTAssertEqual(AgentRail.summary([]), "No agents")
     }
 

@@ -31,6 +31,8 @@ struct HostList: View {
     @State private var path: [HomeRoute] = []
     @AppStorage("home.hostTag") private var hostTag = ""
     private var visibleCatalog: HostCatalog { catalog.filtered(by: hostTag) }
+    @State private var query = ""
+    private var isSearching: Bool { query.contains { !$0.isWhitespace } }
     @State private var reviewOnly = false
     @State private var markClock = Date()
     @State private var notice: String?
@@ -41,21 +43,21 @@ struct HostList: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
+            let homeList = List {
                 if !catalog.hosts.isEmpty {
-                    HomeAgentsSection(agents: visibleAgents, reviewOnly: reviewOnly, now: markClock, mark: { row, action in
+                    HomeAgentsSection(agents: visibleAgents, reviewOnly: reviewOnly, searching: isSearching, now: markClock, mark: { row, action in
                         do { try store.mark(action, row: row); reload() }
                         catch { notice = error.localizedDescription }
                     }) { row in
                         open(row.profile, agent: row.agent)
                     }
                 }
-                if !catalog.sessions.isEmpty {
+                if !catalog.sessions.isEmpty && !isSearching {
                     Section {
                         workspaceBrowser(visibleCatalog.profiles)
                     }
                 }
-                ForEach(visibleCatalog.hosts) { host in
+                ForEach(isSearching ? [] : visibleCatalog.hosts) { host in
                     Section {
                         ForEach(catalog.sessions.filter { $0.hostID == host.id }) { session in
                             let profile = host.profile(session: session)
@@ -98,7 +100,15 @@ struct HostList: View {
                     WelcomeCover { sheet = .addHost }
                 }
             }
-            .navigationTitle(catalog.hosts.isEmpty ? "" : "Agents")
+            Group {
+                if catalog.hosts.isEmpty {
+                    homeList
+                } else {
+                    homeList.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                                        prompt: "Search agents, hosts, sessions")
+                }
+            }
+            .navigationTitle(catalog.hosts.isEmpty ? "" : "All sessions")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
@@ -268,7 +278,7 @@ struct HostList: View {
     }
 
     private var visibleAgents: [HomeAgent] {
-        let rows = visibleCatalog.observedAgents
+        let rows = HomeAgent.search(query, in: visibleCatalog.observedAgents)
         guard reviewOnly else { return rows }
         return rows.filter { $0.section == .finished && $0.agent.marks?.settled != true && $0.displaySection(at: markClock) != .snoozed }
     }

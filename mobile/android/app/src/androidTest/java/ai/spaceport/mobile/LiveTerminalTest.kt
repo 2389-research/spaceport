@@ -43,6 +43,9 @@ class LiveTerminalTest : LiveMobileUi() {
                 val initialPane = selectedPane()
                 fun scout() = node { it.text == "Scout" || it.text?.startsWith("Scout ›") == true }
                 after("Go To agent rows", { click("Go To") }, { scout() != null })
+                after("search finds only working agents", { input("Scout") }, {
+                    label("This session") != null && label("Working") != null && label("Waiting for you") == null
+                })
                 after("Scout terminal", { click(requireNotNull(scout()?.text).toString()) }, {
                     label("Terminal") != null && selectedPane()?.let { it != initialPane } == true
                 })

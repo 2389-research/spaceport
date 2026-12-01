@@ -22,11 +22,17 @@ private extension SessionStatusSnapshot {
 struct HomeAgentsSection: View {
     let agents: [HomeAgent]
     let reviewOnly: Bool
+    let searching: Bool
     let now: Date
     let mark: (HomeAgent, AgentMarkAction) -> Void
     let open: (HomeAgent) -> Void
 
     @State private var showQuiet = false
+
+    private var emptyMessage: String {
+        if searching { return "No matching agents." }
+        return reviewOnly ? "No agents have finished work to review." : "Open a session to see its agents here."
+    }
 
     private struct LabelPath: Hashable {
         let hostname: String
@@ -50,13 +56,13 @@ struct HomeAgentsSection: View {
         let sections = HomeAgentSection.allCases.filter { bySection[$0] != nil }
         if agents.isEmpty {
             Section {
-                Text(reviewOnly ? "No agents have finished work to review." : "Open a session to see its agents here.")
+                Text(emptyMessage)
                     .font(.subheadline).foregroundStyle(.secondary)
-            } header: { Text("Across sessions") }
+            }
         }
         ForEach(sections, id: \.self) { section in
             Section {
-                ForEach(section == .quiet && !showQuiet ? [] : bySection[section] ?? []) { row in
+                ForEach(section == .quiet && !showQuiet && !searching ? [] : bySection[section] ?? []) { row in
                     let duplicates = groups[LabelPath(row)] ?? []
                     let hasSamePane = duplicates.contains { $0.agent.paneId == row.agent.paneId && $0.id != row.id }
                     let detail = [
@@ -75,8 +81,8 @@ struct HomeAgentsSection: View {
                     let path = row.agent.locationLabels
                     let label = AgentSelectorLabel(name: row.agent.name, terminalTitle: row.agent.terminalTitle,
                                                    workspace: path.workspace, tab: path.tab,
-                                                   host: accountCount > 1 ? row.profile.hostname : "",
-                                                   session: multipleSessions ? row.profile.session : "",
+                                                   host: searching || accountCount > 1 ? row.profile.hostname : "",
+                                                   session: searching || multipleSessions ? row.profile.session : "",
                                                    detail: detail, font: .headline, paneTitle: row.agent.paneTitle, address: row.profile.address)
                     let spokenLabel = [row.agent.name, row.profile.hostname, row.profile.session, row.agent.location, detail]
                         .filter { !$0.isEmpty }.joined(separator: ", ")
@@ -103,7 +109,7 @@ struct HomeAgentsSection: View {
                     .modifier(AgentMarkActions(row: row, snoozed: section == .snoozed) { mark(row, $0) })
                 }
             } header: {
-                if section == .quiet {
+                if section == .quiet && !searching {
                     Button { showQuiet.toggle() } label: {
                         Label("Quiet (\(bySection[section]?.count ?? 0))", systemImage: showQuiet ? "chevron.down" : "chevron.right")
                     }.accessibilityValue(showQuiet ? "Expanded" : "Collapsed")

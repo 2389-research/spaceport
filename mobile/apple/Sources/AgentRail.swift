@@ -47,32 +47,32 @@ struct AgentRail: View {
 
     static func groups(in view: MobileView?) -> [Section] {
         guard let view else { return [] }
-        return groups(GoToPane.agents(workspaces: view.workspaces, tabs: view.tabs, panes: view.panes))
+        return groups(GoToPane.agents(workspaces: view.workspaces, tabs: view.tabs, panes: view.panes),
+                      confirmedAtMs: view.rosterObservedAtMs)
     }
 
-    nonisolated static func groups(_ agents: [GoToPane]) -> [Section] {
-        let grouped = Dictionary(grouping: agents) { row -> HomeAgentSection in
-            switch PaneActivity(row.pane.status) {
-            case .blocked: .waiting
-            case .working: .working
-            case .idle: .idle
-            case nil: .other
-            }
-        }
-        return [HomeAgentSection.waiting, .working, .idle, .other].compactMap { kind in
+    nonisolated static func groups(_ agents: [GoToPane], confirmedAtMs: UInt64? = nil) -> [Section] {
+        let grouped = Dictionary(grouping: agents) { $0.section(confirmedAtMs: confirmedAtMs) }
+        return HomeAgentSection.allCases.compactMap { kind in
             grouped[kind].map { Section(kind: kind, rows: $0) }
         }
     }
 
     static func summary(_ sections: [Section]) -> String {
         guard !sections.isEmpty else { return "No agents" }
-        return sections.map { section in
+        var counts: [String: Int] = [:]
+        for section in sections {
             let label = switch section.kind {
             case .waiting: "waiting"
+            case .working: "working"
+            case .finished: "finished"
             case .other: "other"
-            default: section.kind.title.lowercased()
+            default: "idle"
             }
-            return "\(section.rows.count.formatted()) \(label)"
+            counts[label, default: 0] += section.rows.count
+        }
+        return ["waiting", "working", "finished", "idle", "other"].compactMap { label in
+            counts[label].map { "\($0.formatted()) \(label)" }
         }.joined(separator: " · ")
     }
 

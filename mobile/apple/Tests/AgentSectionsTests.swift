@@ -49,6 +49,21 @@ final class AgentSectionsTests: XCTestCase {
         return catalog
     }
 
+    func testHomeSearchMatchesHostSessionAndWordsAcrossAgentFields() throws {
+        var scout = row("Scout", "working", seq: 1)
+        scout.terminalTitle = "Launch checklist"
+        scout.paneTitle = "Décisions"
+        var hosts = try catalog([scout, row("Pilot", "blocked", seq: 2)], seenAt: 2_000)
+        hosts.hosts[0].name = "Orbiter"
+        func matches(_ query: String) -> [String] {
+            HomeAgent.search(query, in: hosts.observedAgents).map(\.agent.name)
+        }
+        XCTAssertEqual(matches(" main HOST orbiter "), ["Pilot", "Scout"])
+        XCTAssertEqual(matches("check DECISIONS build scout"), ["Scout"])
+        XCTAssertEqual(matches("absent"), [])
+        XCTAssertEqual(matches("   "), ["Pilot", "Scout"])
+    }
+
     func testHomePlacesWaitingFirstAndUsesDaemonOrderForUntimedIdle() throws {
         let rows = [row("Work", "working", seq: 3), row("Old", "idle", seq: 1),
                     row("Wait", "blocked", seq: 4), row("New", "done", seq: 6)]

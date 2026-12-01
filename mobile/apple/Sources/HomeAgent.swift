@@ -1,9 +1,33 @@
-// ABOUTME: Groups saved agents using Spaceport’s shared idle age bands.
+// ABOUTME: Groups live and saved agents using Spaceport’s shared idle age bands.
 // ABOUTME: Orders undated agents by Herdr sequence within each saved session.
 import Foundation
 
 enum HomeAgentSection: Int, CaseIterable {
     case pinned, waiting, working, finished, recentIdle, idleHours, oldIdle, idle, quiet, other, snoozed
+
+    init(status: String, firstIdleMs: UInt64?, onsetObserved: Bool, confirmedAtMs: UInt64?) {
+        switch status {
+        case "blocked": self = .waiting
+        case "working": self = .working
+        case "done": self = .finished
+        case "idle":
+            guard let confirmedAtMs, let firstIdleMs, confirmedAtMs >= firstIdleMs else {
+                self = .idle
+                return
+            }
+            if confirmedAtMs - firstIdleMs >= 86_400_000 {
+                self = .quiet
+                return
+            }
+            switch idleAgeGroup(firstObservedMs: firstIdleMs, onsetObserved: onsetObserved, confirmedAtMs: confirmedAtMs) {
+            case .recent: self = .recentIdle
+            case .oneToFiveHours: self = .idleHours
+            case .fiveHoursOrMore: self = .oldIdle
+            case .unplaced: self = .idle
+            }
+        default: self = .other
+        }
+    }
 
     var title: String {
         switch self {
@@ -43,33 +67,14 @@ struct HomeAgent: Identifiable {
         self.agent = agent
         self.seenAt = seenAt
         sortValue = seenAt.timeIntervalSince1970
-        switch PaneActivity(agent.status) {
-        case .blocked: section = .waiting
-        case .working: section = .working
-        case nil: section = .other
-        case .idle:
-            if agent.status == "done" {
-                section = .finished
-                ageLabel = nil
-                return
-            }
-            let confirmed = Self.milliseconds(seenAt)
-            let first = agent.changeObservedAt.map(Self.milliseconds)
-            // Old catalogs have a local sort date but no reliable onset provenance.
-            let knownFirst = agent.idleOnsetObserved == nil ? nil : first
-            if let knownFirst, confirmed >= knownFirst, confirmed - knownFirst >= 86_400_000 {
-                section = .quiet
-            } else {
-                switch idleAgeGroup(firstObservedMs: knownFirst, onsetObserved: agent.idleOnsetObserved == true,
-                                   confirmedAtMs: confirmed) {
-                case .recent: section = .recentIdle
-                case .oneToFiveHours: section = .idleHours
-                case .fiveHoursOrMore: section = .oldIdle
-                case .unplaced: section = .idle
-                }
-            }
+        let confirmed = Self.milliseconds(seenAt)
+        // Old catalogs have a local sort date but no reliable onset provenance.
+        let first = agent.idleOnsetObserved == nil ? nil : agent.changeObservedAt.map(Self.milliseconds)
+        section = HomeAgentSection(status: agent.status, firstIdleMs: first, onsetObserved: agent.idleOnsetObserved == true,
+                                   confirmedAtMs: confirmed)
+        if agent.status == "idle" {
             if section != .idle, let first {
-                let elapsed = confirmed >= first ? confirmed - first : 0
+                let elapsed = confirmed - first
                 ageLabel = Self.idleLabel(elapsedMs: elapsed, observedOnset: agent.idleOnsetObserved == true)
                 sortValue = -Double(elapsed)
                 return
@@ -77,6 +82,16 @@ struct HomeAgent: Identifiable {
             sortValue = agent.changeObservedAt?.timeIntervalSince1970 ?? sortValue
         }
         ageLabel = nil
+    }
+
+    static func search(_ query: String, in rows: [Self]) -> [Self] {
+        let search = AgentQuery(query)
+        guard !search.words.isEmpty else { return rows }
+        return rows.filter { row in
+            search.score(names: [row.agent.name, row.agent.terminalTitle, row.agent.paneTitle],
+                         location: [row.agent.location, row.host.title, row.profile.address.destination, row.profile.session]
+                            .joined(separator: " ")) != nil
+        }
     }
 
     static func idleLabel(elapsedMs: UInt64, observedOnset: Bool) -> String {
