@@ -1,7 +1,7 @@
 //! Drawing a herdr-core tab: one pane bare, as a Herdr tab draws, or a split
 //! in the tab layout's [`PaneChrome`], with a line between two panes to drag.
 
-use super::{State, view::PaneLook};
+use super::{State, panes::PaneOwner, view::PaneLook};
 use crate::{
     SpaceportWindow,
     browser::{Location, Slot, Store, Tab, TabId},
@@ -268,7 +268,7 @@ impl SpaceportWindow {
         });
         let info = self.core_terminals.infos.get(terminal);
         let shown = view.read(cx);
-        let (title, status) = self.core_pane_label(tab, terminal, cx);
+        let (title, status) = self.core_pane_label(PaneOwner::Tab(tab), terminal, cx);
         let face = PaneFace {
             title: title.into(),
             folder: info
@@ -287,18 +287,19 @@ impl SpaceportWindow {
 
     /// What a pane is called and how its program is doing, as its chrome
     /// and the sidebar show it: the program's title, else herdr-core's, its
-    /// name, or its folder for a shell that sets no title.
+    /// name, or its folder for a shell that sets no title. `owner` says where
+    /// the pane is drawn, so the stand-in shell — which is no tab — reports
+    /// the agent herdr-core lists for it like any tab's pane.
     pub(super) fn core_pane_label(
         &self,
-        tab: TabId,
+        owner: PaneOwner,
         terminal: &TerminalId,
         cx: &App,
     ) -> (String, AgentStatus) {
         let info = self.core_terminals.infos.get(terminal);
         let view = self
             .core_terminals
-            .views
-            .get(&(tab, terminal.clone()))
+            .pane_view(owner, terminal)
             .map(|view| view.read(cx));
         let title = view
             .and_then(|view| view.title())

@@ -98,7 +98,8 @@ pub(super) fn spawn(
 }
 
 impl SpaceportWindow {
-    /// The chats in the panes of the focused workspace's herdr-core tabs.
+    /// The chats in the panes this window drives, including the stand-in
+    /// shell's, which is no tab and so lies outside every tab's panes.
     pub(super) fn core_chat_targets(&self, cx: &gpui::App) -> Vec<Target> {
         targets(self.core_terminals.chat_terminals(cx))
     }

@@ -9,19 +9,66 @@
 use super::{CoreTerminalView, Start, worker};
 use crate::SpaceportWindow;
 use gpui::{prelude::*, *};
-use spaceport_backend::{Role, Size, Spawn, TerminalId};
+use spaceport_backend::{Role, Size, Spawn, TerminalId, TerminalInfo};
+use spaceport_core_client::CoreBackend;
 use std::sync::mpsc;
 
 /// The name of the shell the window shows in place of Herdr 1.
 const SHELL: &str = "herdr-ui";
 
+/// The stand-in shell this window shows: the terminal the window holds it by
+/// and the view drawing it.
+#[derive(Debug)]
+pub(super) struct Shell {
+    /// What the window addresses the shell by. It is the address herdr-core
+    /// lists the shell under, else — for a shell that ended between a refusal
+    /// and the list — the name it was spawned with.
+    pub(super) terminal: TerminalId,
+    pub(super) view: Entity<CoreTerminalView>,
+}
+
 #[derive(Default)]
 pub(crate) enum Fallback {
     #[default]
     Off,
-    /// The shell starting, or found by name.
+    /// The shell starting, or the one an earlier launch left, as the core
+    /// lists it.
     Starting(mpsc::Receiver<Result<TerminalId, spaceport_core_client::Error>>),
-    Shown(Entity<CoreTerminalView>),
+    Shown(Shell),
+}
+
+impl Fallback {
+    /// The shell this window shows, while it shows one.
+    pub(super) fn shown(&self) -> Option<&Shell> {
+        match self {
+            Fallback::Shown(shell) => Some(shell),
+            _ => None,
+        }
+    }
+}
+
+/// The id of a shell herdr-core refused as already running, so the window
+/// shows the one an earlier launch left: its address, as the core lists it.
+fn reused(backend: &CoreBackend) -> spaceport_core_client::Result<TerminalId> {
+    // A list that fails leaves the name, which the core resolves as it did
+    // before; only the address is an improvement.
+    let listed = backend.terminals().unwrap_or_default();
+    reused_id(&listed).map_err(spaceport_core_client::Error::from)
+}
+
+/// Which id the window holds a reused shell by: the address herdr-core lists
+/// it under, else the name it asked for. Everything reading the shell's
+/// terminal — its status dot, the chat a label in it makes findable — finds
+/// what the core reports by that id, and the core answers to the address; the
+/// name stays only for a shell that ended between the refusal and the list.
+pub(super) fn reused_id(listed: &[TerminalInfo]) -> spaceport_backend::Result<TerminalId> {
+    match listed
+        .iter()
+        .find(|info| info.name.as_deref() == Some(SHELL))
+    {
+        Some(info) => Ok(info.id.clone()),
+        None => TerminalId::new(SHELL),
+    }
 }
 
 impl SpaceportWindow {
@@ -73,9 +120,7 @@ impl SpaceportWindow {
                     // An earlier launch's shell still runs: show it again.
                     Err(spaceport_core_client::Error::Refused {
                         kind: Some(kind), ..
-                    }) if kind == "name_taken" => {
-                        TerminalId::new(SHELL).map_err(spaceport_core_client::Error::from)
-                    }
+                    }) if kind == "name_taken" => reused(&backend),
                     Err(error) => Err(error),
                 };
                 let _ = send.send(found);
@@ -102,16 +147,38 @@ impl SpaceportWindow {
             }
         };
         let (look, painter) = (self.core_look(), self.painter.clone());
-        let view = cx.new(|cx| CoreTerminalView::new(terminal, link, look, painter, false, cx));
-        self.core_terminals.fallback = Fallback::Shown(view);
+        let view =
+            cx.new(|cx| CoreTerminalView::new(terminal.clone(), link, look, painter, false, cx));
+        self.core_terminals.fallback = Fallback::Shown(Shell { terminal, view });
         cx.notify();
     }
 
     /// The shell shown in place of Herdr 1's terminal, while it is.
     pub(crate) fn core_fallback_view(&self) -> Option<Entity<CoreTerminalView>> {
-        match &self.core_terminals.fallback {
-            Fallback::Shown(view) => Some(view.clone()),
-            _ => None,
-        }
+        self.core_terminals
+            .fallback
+            .shown()
+            .map(|shell| shell.view.clone())
+    }
+
+    /// Shows the stand-in shell in place of Herdr 1, holding what herdr-core
+    /// reports of `info`'s terminal, as a launch that found the shell it left
+    /// running would.
+    #[cfg(test)]
+    pub(crate) fn show_core_shell_for_test(&mut self, info: TerminalInfo, cx: &mut Context<Self>) {
+        let terminal = info.id.clone();
+        self.core_terminals.infos.insert(info);
+        let (look, painter) = (self.core_look(), self.painter.clone());
+        let view = cx.new(|cx| {
+            CoreTerminalView::new(
+                terminal.clone(),
+                worker::Link::for_test(),
+                look,
+                painter,
+                false,
+                cx,
+            )
+        });
+        self.core_terminals.fallback = Fallback::Shown(Shell { terminal, view });
     }
 }
