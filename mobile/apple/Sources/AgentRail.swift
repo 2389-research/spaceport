@@ -65,12 +65,13 @@ struct AgentRail: View {
             let label = switch section.kind {
             case .waiting: "waiting"
             case .working: "working"
+            case .finished: "finished"
             case .other: "other"
             default: "idle"
             }
             counts[label, default: 0] += section.rows.count
         }
-        return ["waiting", "working", "idle", "other"].compactMap { label in
+        return ["waiting", "working", "finished", "idle", "other"].compactMap { label in
             counts[label].map { "\($0.formatted()) \(label)" }
         }.joined(separator: " · ")
     }
