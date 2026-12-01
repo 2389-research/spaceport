@@ -7,9 +7,11 @@ pub(super) mod chat_env;
 mod fonts;
 mod forms;
 pub(super) mod indicators;
-#[cfg(all(feature = "integration-test", target_os = "macos"))]
-pub(super) use fonts::native_probe;
-pub(super) use fonts::{face_font, face_message, family_label};
+pub(super) use fonts::{face_font, family_label};
+// Only the tests name the faces' table and their messages here: the Fonts
+// page draws the rows themselves in `spaceport-settings-window`.
+#[cfg(test)]
+pub(super) use fonts::{FACES, face_message};
 pub(super) mod preferences;
 
 use super::{PageState, Section, SettingsWindow};
@@ -20,14 +22,6 @@ use crate::{
     search_input::{Changed, SearchInput},
 };
 use gpui::{prelude::*, *};
-
-/// Each face, with the message naming it.
-pub(in crate::settings_window) const FACES: [(FontFace, &str); 4] = [
-    (FontFace::Terminal, face_message(FontFace::Terminal)),
-    (FontFace::Sidebar, face_message(FontFace::Sidebar)),
-    (FontFace::Tabs, face_message(FontFace::Tabs)),
-    (FontFace::Ui, face_message(FontFace::Ui)),
-];
 
 pub(super) struct Controls {
     #[cfg(test)]
