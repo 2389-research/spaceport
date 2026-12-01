@@ -122,7 +122,7 @@ Ranked later; table in PR order for lookup.
 | 1285 | feat(chat): discover process-bound agent sessions for Herdr 2 chats | M | agent session discovery, retained (`spaceport-remote` readers) (i) |
 | 1279 | feat: run explicit link-handler adapters for Herdr 2 clicks | S | `link.rs` click adapters (i) |
 | 1275 | fix(chat): refuse to move an agent whose folder is gone into a chat | S | validation on move, cheap (i) |
-| 1266 | fix: localize kept checkout errors and repair Windows cleanup fixtures | S | i18n + Windows fixture correctness (i) |
+| 1266 | fix: localize kept checkout errors and repair Windows cleanup fixtures | S | i18n + Windows fixture correctness (i) — **VOID for this fork, verified 2026-12-01: upstream's diff targets `merged_cleanup`, `worktree_scripts` and `sheprd-vcs`, all deleted in this fork (removal-reachability-50b9063be.md); nothing to localize or repair.** |
 | 1265 | fix(chat): show OpenCode background subagents in the activity rail | S | rail activity (i) |
 | 1262 | fix(status-bar): stop reporting a Herdr 1 that herdr-core stands in for | S | status bar lies about the backend (i) |
 | 1250 | Added scroll to bottom on re-click of a shown agents row | S | sidebar/overview affordance (i) |
