@@ -229,6 +229,74 @@ fn kill_signals_only_the_exact_process_chosen() {
 }
 
 #[test]
+fn a_foreground_job_beside_the_programs_pid_is_what_runs() {
+    let cancelled = AtomicBool::new(false);
+    let source = |foreground| Source::Core {
+        root: 4100,
+        foreground,
+        terminal: "t7".into(),
+    };
+    // At an idle prompt the shell is its own foreground job: no row is
+    // marked in it, as a Herdr pane leaves its own shell unmarked.
+    assert_eq!(
+        source(Some(4100)).root(&cancelled).unwrap(),
+        (4100, Vec::new())
+    );
+    assert_eq!(source(None).root(&cancelled).unwrap(), (4100, Vec::new()));
+    assert_eq!(
+        source(Some(4200)).root(&cancelled).unwrap(),
+        (4100, vec![4200])
+    );
+    assert_eq!(source(Some(4200)).name(), "t7");
+}
+
+/// A herdr-core terminal's reported pid roots the list, and nothing outside
+/// that tree is signalled: the program itself and its neighbours are refused.
+#[cfg(unix)]
+#[test]
+fn a_core_pid_lists_its_own_tree_and_kills_nothing_outside_it() {
+    let spawn = || {
+        std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap()
+    };
+    let mut program = spawn();
+    let mut neighbour = spawn();
+    let source = Source::Core {
+        root: program.id(),
+        foreground: None,
+        terminal: "t7".into(),
+    };
+    let mut system = System::new();
+    let mut sightings = HashMap::new();
+    let cancelled = AtomicBool::new(false);
+    let listing = sample(&source, &mut system, &mut sightings, &cancelled).unwrap();
+    assert_eq!(pids(&listing), [(program.id(), 0)]);
+
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    let of =
+        |child: &std::process::Child| identity(system.process(Pid::from_u32(child.id())).unwrap());
+    let (program_id, neighbour_id) = (of(&program), of(&neighbour));
+    let root = listing.root();
+    assert_eq!(root.map(|root| root.pid), Some(program.id()));
+    // Neither the terminal's own program nor a process beside it is ended.
+    assert_eq!(
+        kill(&mut system, root, &[program_id, neighbour_id]),
+        [
+            (program_id, Outcome::Refused(Refusal::Root)),
+            (neighbour_id, Outcome::Refused(Refusal::Elsewhere)),
+        ]
+    );
+    assert!(program.try_wait().unwrap().is_none());
+    assert!(neighbour.try_wait().unwrap().is_none());
+    for child in [&mut program, &mut neighbour] {
+        child.kill().unwrap();
+        child.wait().unwrap();
+    }
+}
+
+#[test]
 fn a_watch_reports_a_stopped_worker_and_a_busy_one() {
     let (watch, updates, commands) = Watch::fake();
     assert!(watch.try_update().unwrap().is_none());

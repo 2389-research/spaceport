@@ -30,7 +30,8 @@ impl SpaceportWindow {
             return false;
         };
         let live = self.live_of(index);
-        crate::devices_overview::Device::new(index, endpoint, live).matches(query)
+        crate::devices_overview::Device::new(index, endpoint, live, &self.devices_overview.core)
+            .matches(query)
     }
 
     /// Appends endpoint `index`'s agents, nested under its header, and

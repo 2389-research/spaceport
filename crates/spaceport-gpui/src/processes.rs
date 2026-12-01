@@ -113,6 +113,60 @@ impl Daemon {
     }
 }
 
+/// Where a pane's processes are named.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Source {
+    /// A Herdr pane: its daemon's CLI names the pane's process.
+    Herdr { daemon: Daemon, pane: String },
+    /// A herdr-core terminal, whose program's pid the core reported with
+    /// its foreground job: nothing is asked of a CLI, and the tree starts
+    /// at that pid. The pane menu that lists a core terminal's processes
+    /// does not exist yet, so only tests construct this today
+    /// (dated 2026-12-02; the primitive is what such a menu reuses).
+    #[cfg_attr(not(test), allow(dead_code))]
+    Core {
+        /// The pid of the program the terminal runs.
+        root: u32,
+        /// The foreground job's leader, while one runs: it is the program
+        /// itself at an idle prompt.
+        foreground: Option<u32>,
+        /// The terminal, as `processes` names it.
+        terminal: String,
+    },
+}
+
+impl Source {
+    /// The pane or terminal, as the user names it.
+    pub(crate) fn name(&self) -> &str {
+        match self {
+            Self::Herdr { pane, .. } => pane,
+            Self::Core { terminal, .. } => terminal,
+        }
+    }
+
+    /// Blocking: the pid the tree is rooted at, and the foreground job's
+    /// pids under it, which an idle prompt has none of.
+    fn root(&self, cancelled: &AtomicBool) -> Result<(u32, Vec<u32>)> {
+        match self {
+            Self::Herdr { daemon, pane } => {
+                let info = daemon.process_info(pane, cancelled)?;
+                let root = info.shell_pid.ok_or(Error::NoRoot)?;
+                Ok((root, info.foreground_pids()))
+            }
+            Self::Core {
+                root, foreground, ..
+            } => Ok((
+                *root,
+                foreground
+                    .iter()
+                    .copied()
+                    .filter(|pid| pid != root)
+                    .collect(),
+            )),
+        }
+    }
+}
+
 /// What became of one process the user asked to end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
@@ -148,14 +202,14 @@ impl Drop for Watch {
 }
 
 impl Watch {
-    pub(crate) fn start(daemon: Daemon, pane: String) -> Result<Self> {
+    pub(crate) fn start(source: Source) -> Result<Self> {
         let (commands, received) = mpsc::sync_channel(1);
         let (sender, updates) = mpsc::sync_channel(4);
         let cancelled = Arc::new(AtomicBool::new(false));
         let shared = cancelled.clone();
         thread::Builder::new()
             .name("herdr-pane-processes".into())
-            .spawn(move || run(&daemon, &pane, &received, &sender, &shared))
+            .spawn(move || run(&source, &received, &sender, &shared))
             .map_err(Error::Worker)?;
         Ok(Self {
             commands,
@@ -214,8 +268,7 @@ impl Watch {
 }
 
 fn run(
-    daemon: &Daemon,
-    pane: &str,
+    source: &Source,
     commands: &mpsc::Receiver<Command>,
     updates: &mpsc::SyncSender<Update>,
     cancelled: &AtomicBool,
@@ -242,7 +295,7 @@ fn run(
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
         }
-        let result = sample(daemon, pane, &mut system, &mut sightings, cancelled);
+        let result = sample(source, &mut system, &mut sightings, cancelled);
         // Without a current listing nothing is known to be below the pane,
         // so kills are refused until the next one.
         root = result.as_ref().ok().and_then(Listing::root);
@@ -264,14 +317,12 @@ fn run(
 }
 
 fn sample(
-    daemon: &Daemon,
-    pane: &str,
+    source: &Source,
     system: &mut System,
     sightings: &mut HashMap<Identity, u8>,
     cancelled: &AtomicBool,
 ) -> Result<Listing> {
-    let info = daemon.process_info(pane, cancelled)?;
-    let root = info.shell_pid.ok_or(Error::NoRoot)?;
+    let (root, foreground) = source.root(cancelled)?;
     refresh(system);
     let previous = std::mem::take(sightings);
     let entries = system
@@ -298,7 +349,7 @@ fn sample(
             cpu: measured.then(|| process.cpu_usage().max(0.)),
             memory: process.memory(),
         });
-    tree::listing(entries, root, &info.foreground_pids(), ROW_LIMIT).ok_or(Error::RootExited.into())
+    tree::listing(entries, root, &foreground, ROW_LIMIT).ok_or(Error::RootExited.into())
 }
 
 /// Records that `identity` is listed now, given how often the last listing

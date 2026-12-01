@@ -252,13 +252,13 @@ fn the_devices_overview_does_not_show_a_dropped_host_online() {
     endpoint.live_mut().status = ConnectionStatus::Connected;
     endpoint.live_mut().snapshot = Some(Arc::new(crate::sidebar::layout_tests::snapshot(1)));
     endpoint.sync_live();
-    let device = Device::new(1, &endpoint, endpoint.live());
+    let device = Device::new(1, &endpoint, endpoint.live(), &[]);
     assert_eq!(device.link, Link::Online);
     assert!(device.tally.total() > 0);
 
     endpoint.lose_connection_for_test("connection lost");
     assert_eq!(endpoint.status(), "reconnecting");
-    let device = Device::new(1, &endpoint, endpoint.live());
+    let device = Device::new(1, &endpoint, endpoint.live(), &[]);
     assert_eq!(device.link, Link::Offline);
     assert_eq!(device.tally.total(), 0, "no stale agents");
 }

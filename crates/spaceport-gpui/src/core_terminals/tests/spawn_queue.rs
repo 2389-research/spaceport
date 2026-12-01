@@ -306,9 +306,11 @@ fn an_unscoped_split_with_a_fresh_matching_owner_reaches_that_core(cx: &mut Test
     let info = TerminalInfo {
         agent: spaceport_client::protocol::AgentStatus::Unknown,
         cwd: None,
+        foreground: None,
         id: at.clone(),
         labels: Default::default(),
         name: None,
+        pid: None,
         state: RunState::Running,
         title: None,
     };

@@ -85,14 +85,18 @@ fn only_a_reachable_device_is_counted() {
         ))),
         ..Default::default()
     };
-    assert_eq!(online_tally(&endpoint(true), &live), None, "not connected");
+    assert_eq!(
+        online_tally(&endpoint(true), &live, &[]),
+        None,
+        "not connected"
+    );
     live.status = ConnectionStatus::Connected;
-    let tally = online_tally(&endpoint(true), &live).unwrap();
+    let tally = online_tally(&endpoint(true), &live, &[]).unwrap();
     assert_eq!(tally.total(), live.snapshot.as_ref().unwrap().agents.len());
-    assert_eq!(online_tally(&endpoint(false), &live), None, "disabled");
+    assert_eq!(online_tally(&endpoint(false), &live, &[]), None, "disabled");
     live.snapshot = None;
     assert_eq!(
-        online_tally(&endpoint(true), &live),
+        online_tally(&endpoint(true), &live, &[]),
         None,
         "no snapshot yet"
     );

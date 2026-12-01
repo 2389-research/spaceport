@@ -1,7 +1,7 @@
 //! The device table: each host and its reported agents.
 //! Opening a row lists agents; choosing an agent shows its exact pane.
 
-use super::{Device, Link, view::Look};
+use super::{Device, Link, model::AgentTarget, view::Look};
 use crate::i18n::fl;
 use crate::{
     SpaceportWindow,
@@ -140,15 +140,16 @@ fn agent_list(look: &Look, device: &Device, slot: Slot, cx: &mut Context<Spacepo
         );
     }
     list.children(device.agents.iter().map(|agent| {
-        let (endpoint, pane) = (device.id.clone(), agent.pane_id.clone());
-        let (tab, workspace) = (agent.tab_id.clone(), agent.workspace_id.clone());
+        let address = agent.target.address().to_owned();
+        let endpoint = device.id.clone();
+        let target = agent.target.clone();
         div()
             .id(SharedString::from(slot.selector(&format!(
-                "devices-agent-{}-{}",
-                device.id, agent.pane_id
+                "devices-agent-{}-{address}",
+                device.id
             ))))
             .debug_selector({
-                let id = format!("devices-agent-{}-{}", device.id, agent.pane_id);
+                let id = format!("devices-agent-{}-{address}", device.id);
                 move || slot.selector(&id)
             })
             .flex()
@@ -185,17 +186,35 @@ fn agent_list(look: &Look, device: &Device, slot: Slot, cx: &mut Context<Spacepo
                     .child(crate::sidebar::status_text(agent.status)),
             )
             .on_click(cx.listener(move |this, _, window, cx| {
-                // Read before navigating, which may switch devices.
-                let on_screen = this.endpoints[this.selected_endpoint].id == endpoint
-                    && this
-                        .browser_key()
-                        .is_some_and(|(_, shown)| shown == workspace);
-                this.navigate_endpoint(&endpoint, crate::NavigationTarget::Pane(&pane), cx);
-                // The window leaves a page for its terminal when the daemon's
-                // focus moves to another tab or workspace. An agent in the
-                // tab already focused moves nothing, so show it here.
-                if on_screen {
-                    this.terminal_focus_moved(&tab, false, cx);
+                match &target {
+                    // A herdr-core terminal is no daemon's pane: its tab is
+                    // this window's, and showing it needs no navigation.
+                    AgentTarget::Core { tab, terminal, .. } => {
+                        this.show_core_pane(*tab, terminal, window, cx);
+                    }
+                    AgentTarget::Herdr {
+                        pane_id,
+                        tab_id,
+                        workspace_id,
+                    } => {
+                        // Read before navigating, which may switch devices.
+                        let on_screen = this.endpoints[this.selected_endpoint].id == endpoint
+                            && this
+                                .browser_key()
+                                .is_some_and(|(_, shown)| shown == workspace_id.as_str());
+                        this.navigate_endpoint(
+                            &endpoint,
+                            crate::NavigationTarget::Pane(pane_id),
+                            cx,
+                        );
+                        // The window leaves a page for its terminal when the
+                        // daemon's focus moves to another tab or workspace. An
+                        // agent in the tab already focused moves nothing, so
+                        // show it here.
+                        if on_screen {
+                            this.terminal_focus_moved(tab_id, false, cx);
+                        }
+                    }
                 }
                 window.focus(&this.focus, cx);
             }))
