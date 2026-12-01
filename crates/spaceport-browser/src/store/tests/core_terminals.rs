@@ -1,5 +1,6 @@
 // ABOUTME: Checks which terminals a closed herdr-core tab leaves to end.
-// ABOUTME: Covers a driven tab, a mirror, and a terminal another tab types into.
+// ABOUTME: Covers a driven tab, a mirror, a terminal another tab types into, and
+// ABOUTME: one two closing tabs share.
 use super::*;
 use spaceport_panes::{Axis, Panes};
 
@@ -53,6 +54,17 @@ fn a_terminal_another_tab_types_into_is_not_ended() {
     store.close(first).unwrap();
     assert!(store.has_ending());
     assert!(store.take_ending().is_empty());
+}
+
+#[test]
+fn a_terminal_two_closing_tabs_share_ends_once() {
+    let mut store = Store::default();
+    let first = open(&mut store, Panes::single(id("t1")), false);
+    let second = open(&mut store, Panes::single(id("t1")), false);
+    // Both tabs named the one terminal as they closed within a tick.
+    store.close(first).unwrap();
+    store.close(second).unwrap();
+    assert_eq!(store.take_ending(), [id("t1")]);
 }
 
 #[test]

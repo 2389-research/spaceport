@@ -464,8 +464,8 @@ impl Store {
         Some(tab)
     }
 
-    /// Takes the terminals closed tabs left to end, but those another tab
-    /// still types into, as one a pane moved to.
+    /// Takes the terminals closed tabs left to end, each only once, but those
+    /// another tab still types into, as one a pane moved to.
     pub fn take_ending(&mut self) -> Vec<TerminalId> {
         let mut ending = std::mem::take(&mut self.ending);
         ending.retain(|terminal| {
@@ -477,6 +477,9 @@ impl Store {
                 )
             })
         });
+        // Two closed tabs can hold the one terminal, which ends once.
+        ending.sort_unstable();
+        ending.dedup();
         ending
     }
 
