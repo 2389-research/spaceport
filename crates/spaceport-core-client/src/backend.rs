@@ -254,7 +254,11 @@ pub(crate) fn info(terminal: &Terminal) -> Result<TerminalInfo> {
     Ok(TerminalInfo {
         agent: terminal.status.as_ref().map_or(AgentStatus::Unknown, agent),
         cwd,
-        foreground: terminal.foreground.as_ref().and_then(foreground_of),
+        foreground: terminal
+            .foreground
+            .as_ref()
+            .and_then(foreground_of)
+            .map(Box::new),
         id: TerminalId::new(terminal.address.clone())?,
         labels: terminal.labels.clone(),
         name: terminal.name.clone(),

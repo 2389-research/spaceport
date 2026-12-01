@@ -95,8 +95,9 @@ pub struct TerminalInfo {
     pub cwd: Option<PathBuf>,
     /// What runs in it now, as herdr-core reports the foreground process
     /// group. The Herdr 1 client reports none, so a process list rooted at
-    /// [`pid`](Self::pid) marks no row as the foreground job.
-    pub foreground: Option<Foreground>,
+    /// [`pid`](Self::pid) marks no row as the foreground job. Boxed so the
+    /// terminal record, and the change enum that carries it, stay small.
+    pub foreground: Option<Box<Foreground>>,
     pub id: TerminalId,
     /// Names and values the client that started it attached, which every
     /// client sees, such as the chat endpoint a `herdr-acp` listens on.
