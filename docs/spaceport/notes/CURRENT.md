@@ -5,8 +5,8 @@
 > the extraction programs (tracks A/C) are complete or in their final stages,
 > the snatch queue (#364 cluster) is landing release by release, and signed
 > macOS previews publish from tags (v20261201.2, v20261202.1). For current
-> state read [`notes-backlog-2026-11-26.md`](../../notes-backlog-2026-11-26.md)
-> and the GitHub issue tracker. Kept as a record of the T12 evidence route.
+> state read the repository's `docs/notes-backlog-2026-11-26.md` and the
+> GitHub issue tracker. Kept as a record of the T12 evidence route.
 
 - About shipping: `68c5e6c6d8d409be03ab1491bd655cdf84b74012` is committed,
   fast-forwarded to main and pushed with `feat/about-attribution`.
