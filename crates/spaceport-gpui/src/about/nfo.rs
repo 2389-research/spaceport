@@ -60,7 +60,7 @@ impl SpaceportWindow {
             .text_font(&self.config.terminal)
             .text_size(px(text))
             .line_height(px(text * 1.2))
-            .child(self.render_about_mark())
+            .child(self.render_about_mark(ink))
             .child(
                 div()
                     .debug_selector(|| "about-name".into())
@@ -76,8 +76,8 @@ impl SpaceportWindow {
 
     /// The mark: the wordmark in block letters, each cell bevelled as the art
     /// records it, so the box opens on real ANSI art rather than a picture.
-    fn render_about_mark(&self) -> Div {
-        let palette = mark::Palette::of(&self.theme);
+    fn render_about_mark(&self, ink: &Ink) -> Div {
+        let palette = mark::Palette::of(&self.theme, &ink.stage);
         let size = mark_size(self.config.ui.size);
         div()
             .debug_selector(|| "about-icon".into())
@@ -97,7 +97,6 @@ impl SpaceportWindow {
     /// The fields: which version this is, who made it, where the code lives,
     /// and what it is.
     fn render_about_fields(&self, text: f32, ink: &Ink) -> Div {
-        let theme = &self.theme;
         let muted = rgb(ink.credits);
         div()
             .flex()
@@ -108,13 +107,11 @@ impl SpaceportWindow {
                 "about-version",
                 version = crate::APP_VERSION
             ))))
-            .child(
-                row("about-publisher", rgb(theme.foreground)).child(label_text(&fl!(
-                    "about-publisher",
-                    name = crate::constants::WINDOW_TITLE,
-                    publisher = PUBLISHER
-                ))),
-            )
+            .child(row("about-publisher", rgb(ink.body)).child(label_text(&fl!(
+                "about-publisher",
+                name = crate::constants::WINDOW_TITLE,
+                publisher = PUBLISHER
+            ))))
             .child(self.about_link(
                 "about-repository",
                 label_text(&fl!("about-repository", url = REPOSITORY)),

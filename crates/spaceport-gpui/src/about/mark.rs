@@ -13,24 +13,34 @@
 
 use super::effects::ramp;
 use crate::config::Theme;
-use crate::contrast::luminance;
+use crate::contrast::ink;
 use std::ops::Range;
 
-/// How far the shade face steps from the body toward black on a bright stage,
-/// which has room below it.
+/// How far a face stands off the stage behind it: the composite the demo paints
+/// under it, not the ground under that, since the wordmark is drawn over the
+/// scene. The scene's tests bar a face at 1.5 and a bevel step at 1.4; these
+/// keep a little clear of both.
+const STAGE: f32 = 1.55;
+/// How far the bevel's faces stand off each other.
+const FACE: f32 = 1.45;
+/// How far the body stands past the lit face on a dark stage, where a theme's
+/// bright slot carries too little light of its own to separate them — and on a
+/// bright one, where a stage presses dark hues onto the same gamut edge. The
+/// whole bevel has to fit between the stage's brightest colour and white, which
+/// is three times that colour on the darkest themes.
+const HI_STEP: f32 = 1.2;
+/// How far the shade's own hue steps from the body toward black on a bright
+/// stage: the hue its face is drawn in, which the stage then places.
 const SHADE_DROP: f32 = 0.45;
-/// How far the shadow steps from the stage's ground toward black on a bright
+/// How far the shadow's own hue steps from the ground toward black on a bright
 /// stage.
 const SHADOW_DROP: f32 = 0.55;
-/// How far the lit face takes an extra step toward white on a dark stage, where
-/// the palette's bright slot sits too close to its own body to read as a face.
-const HI_LIFT: f32 = 0.3;
-/// How far the shade face steps from the body toward the stage's own ground on
-/// a dark stage, which has no black left below it to step into.
+/// How far the shade's hue steps from the body toward the ground on a dark
+/// stage, which has no black below it to step into.
 const SHADE_TO_GROUND: f32 = 0.3;
-/// How far the shadow steps off the stage's ground toward the theme's
-/// foreground on a dark stage: a ground that cannot darken is cleared by a
-/// lift, and the shadow's own dither halves what is left of it.
+/// How far the shadow's hue steps off the ground toward the theme's foreground
+/// on a dark stage: a shadow that cannot darken is read by being the one thing
+/// on the stage that is lighter than it.
 const SHADOW_LIFT: f32 = 0.2;
 
 /// The wordmark, a row at a time: SPACE, the gap its shadow falls through, and
@@ -117,49 +127,60 @@ pub(super) struct Palette {
 }
 
 impl Palette {
-    /// The colours `theme` paints the wordmark in: the field the stage behind
-    /// it already paints with, inked to read over whatever the demo draws.
+    /// The colours `theme` paints the wordmark in, standing off `stage`: the
+    /// darkest and the lightest colour the demo behind them paints.
     ///
-    /// The shade is that field stepped toward black rather than the palette's
-    /// own dim slot, because the contrast rule lifts a dim blue onto the field
-    /// itself on the default theme, which would leave the bevel flat.
+    /// The faces are measured against that composite rather than against the
+    /// theme's ground, because the ground is only ever one of the colours the
+    /// stage shows: a face clear of the chrome lands inside a half-veiled
+    /// layer's range and the letters go with it. So every face keeps [`STAGE`]
+    /// off the end of the stage it stands nearest, and the bevel's own steps
+    /// are kept as ratios on top of that.
     ///
-    /// Which way a face steps is the stage's own question, and a dark stage
-    /// answers it the other way. A bright ground has room below it, so each
-    /// face darkens off the lit end and the shadow is that ground dropped
-    /// toward black. A dark ground has none — black is very nearly what it
-    /// already is — so a face mixed toward black lands on the letters' body or
-    /// on the stage behind them and the bevel goes flat. There the faces step
-    /// off the ground instead: the lit face takes a step toward white, the
-    /// shade stops at the stage's own ground rather than going past it, and
-    /// the shadow lifts toward the theme's foreground, since a shadow that
-    /// cannot darken is read by being the one thing on the stage that is
-    /// lighter than it.
-    pub(super) fn of(theme: &Theme) -> Self {
-        let body = theme.ink(theme.palette[12]);
-        let hi = theme.ink(theme.palette[14]);
+    /// Which end that is, is the ground's question, and a dark stage answers it
+    /// the other way. A bright stage has room below it, so the body darkens
+    /// under the stage's darkest colour and the foot a step below the body.
+    /// A dark stage has none — black is very nearly what its own blue already
+    /// is — so the faces climb off the stage's brightest colour instead, the
+    /// foot and the neutral shadow beside each other and the body a step above
+    /// them. A shadow that cannot darken is read by being the one thing on the
+    /// stage that stands off it in the other direction.
+    ///
+    /// The shade is the body's own hue stepped toward the ground rather than
+    /// the palette's dim slot, because the contrast rule lifts a dim blue onto
+    /// the field itself on the default theme, which would leave the bevel flat.
+    pub(super) fn of(theme: &Theme, stage: &[u32; 2]) -> Self {
         let ground = theme.background;
+        let body = theme.ink(theme.palette[12]);
+        // The face turned to the light. Where it sits is the stage's question
+        // and is placed below like the rest, so it keeps the bright slot's own
+        // hue rather than the body's: a theme whose slot is no lighter than its
+        // body would otherwise paint the same colour twice.
+        let lit = theme.ink(theme.palette[14]);
+        // The stage's end the faces clear, and the pole they move away from.
+        // That pole is named as a second background so the move has a direction
+        // the ink cannot get wrong: a half-veiled stage sits near neither black
+        // nor white, so on its own it gives the ink no reason to prefer one.
         if ramp::darkens(ground) {
+            let (end, away) = (stage[0], 0xffffff);
+            let placed = |colour: u32, ratio: f32| ink(colour, &[end, away], ratio);
             return Self {
-                body,
-                hi,
-                shade: ramp::mix(body, 0x000000, SHADE_DROP),
-                shadow: ramp::mix(ground, 0x000000, SHADOW_DROP),
+                body: placed(body, STAGE * HI_STEP),
+                hi: placed(lit, STAGE),
+                shade: placed(
+                    ramp::mix(body, 0x000000, SHADE_DROP),
+                    STAGE * HI_STEP * FACE,
+                ),
+                shadow: placed(ramp::mix(ground, 0x000000, SHADOW_DROP), STAGE),
             };
         }
-        // The face turned to the light: the palette's bright slot, or the body's
-        // own hue where a theme draws that slot no lighter than its body, so the
-        // lit face never sits below the face the light leaves between.
-        let lit = if luminance(hi) >= luminance(body) {
-            hi
-        } else {
-            body
-        };
+        let (end, away) = (stage[1], 0x000000);
+        let placed = |colour: u32, ratio: f32| ink(colour, &[end, away], ratio);
         Self {
-            body,
-            hi: ramp::mix(lit, 0xffffff, HI_LIFT),
-            shade: ramp::mix(body, ground, SHADE_TO_GROUND),
-            shadow: ramp::mix(ground, theme.foreground, SHADOW_LIFT),
+            body: placed(body, STAGE * FACE),
+            hi: placed(lit, STAGE * FACE * HI_STEP),
+            shade: placed(ramp::mix(body, ground, SHADE_TO_GROUND), STAGE),
+            shadow: placed(ramp::mix(ground, theme.foreground, SHADOW_LIFT), STAGE),
         }
     }
 

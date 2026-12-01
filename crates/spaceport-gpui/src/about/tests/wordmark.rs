@@ -82,7 +82,8 @@ fn the_bevel_lights_the_top_of_a_stroke_and_shades_its_foot() {
     assert_eq!(bevel_at(4, stem), Some(Bevel::Shade));
     // The three faces and the shadow are four colours, so an inverted bevel
     // cannot pass for the right one.
-    let ink = mark::Palette::of(&crate::config::Theme::default());
+    let theme = crate::config::Theme::default();
+    let ink = mark::Palette::of(&theme, &Ink::of(&theme).stage);
     let colors: BTreeSet<u32> = [Bevel::Body, Bevel::Hi, Bevel::Shade, Bevel::Shadow]
         .into_iter()
         .map(|bevel| ink.color(bevel))

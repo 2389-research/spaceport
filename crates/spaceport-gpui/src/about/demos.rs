@@ -155,12 +155,21 @@ pub(super) struct Ink {
     pub(super) spark: u32,
     /// How much of a layer shows over the ground.
     pub(super) veil: f32,
+    /// The darkest and the lightest colour the layers can show: everything the
+    /// stage puts under anything written or drawn on it.
+    pub(super) stage: [u32; 2],
     /// The ink the credits' dim rows and the marquee are drawn in: the theme's
-    /// muted, moved until it clears [`Contrast::mark_ratio`] against the
-    /// darkest and the lightest colour the layers can show.
+    /// muted, moved until it clears [`Contrast::mark_ratio`] against [`stage`],
+    /// which is what the wordmark's faces clear too.
     ///
     /// [`Contrast::mark_ratio`]: crate::contrast::Contrast::mark_ratio
+    /// [`stage`]: Ink::stage
     pub(super) credits: u32,
+    /// The ink the body of the credits is drawn in — the publisher row — moved
+    /// off [`stage`](Ink::stage) the same way: the theme's foreground is inked
+    /// against the chrome, and the chrome is one colour of the stage, not all
+    /// of it.
+    pub(super) body: u32,
 }
 
 /// The share of a layer that shows over the ground, whichever ground it is.
@@ -202,8 +211,10 @@ impl Ink {
             layer(theme.palette[12]),
             layer(theme.palette[14]),
         ];
-        let span = ramp::span(ground, VEIL, &[&field, &copper, &tile]);
-        let credits = ink(theme.muted, &span, theme.contrast.mark_ratio());
+        let stage = ramp::span(ground, VEIL, &[&field, &copper, &tile]);
+        let asked = theme.contrast.mark_ratio();
+        let credits = ink(theme.muted, &stage, asked);
+        let body = ink(theme.foreground, &stage, asked);
         Self {
             ground,
             field,
@@ -211,7 +222,9 @@ impl Ink {
             tile,
             spark: theme.foreground,
             veil: VEIL,
+            stage,
             credits,
+            body,
         }
     }
 }

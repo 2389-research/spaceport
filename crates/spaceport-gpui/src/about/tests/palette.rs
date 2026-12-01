@@ -1,6 +1,8 @@
 //! The four faces the wordmark is painted in, on both kinds of stage a theme
 //! makes: one bright enough for a face to step down from, and one so dark that
-//! the step has to climb instead.
+//! the step has to climb instead. The stage they are measured on is the
+//! composite the demo paints, not the bare ground under it, because the mark is
+//! drawn over the scene.
 
 use super::*;
 use crate::about::effects::ramp;
@@ -17,16 +19,18 @@ const FACE: f32 = 1.4;
 const STAGE: f32 = 1.5;
 
 /// Every built-in theme paints a bevel and a shadow rather than a slab: four
-/// distinct faces, a shade below the body it darkens, and a shadow clear of the
-/// stage. The shadow leaves the ground in whichever direction has room — down a
-/// bright stage, up a near-black one — so both directions are read here and a
-/// rule that stops branching fails.
+/// distinct faces, a shade below the body it darkens, and no face sunk into the
+/// stage. The stage is the composite the scene paints — the darkest and the
+/// lightest colour the layers reach under the veil — so a face clear of the
+/// theme's ground but inside that range fails here, which is the case a face
+/// inked against the chrome alone cannot see.
 #[test]
 fn every_theme_separates_the_wordmarks_four_faces() {
     let (mut bright, mut dark) = (Vec::new(), Vec::new());
     for name in Theme::BUILTIN_NAMES {
         let theme = Theme::builtin(name).unwrap_or_else(|| panic!("missing theme {name}"));
-        let ink = mark::Palette::of(&theme);
+        let stage = Ink::of(&theme).stage;
+        let ink = mark::Palette::of(&theme, &stage);
         let (body, hi, shade, shadow) = (
             ink.color(Bevel::Body),
             ink.color(Bevel::Hi),
@@ -58,6 +62,23 @@ fn every_theme_separates_the_wordmarks_four_faces() {
             "{name}: the shadow sinks into the stage at {:.2}",
             ratio(shadow, ground)
         );
+
+        // The mark is drawn over the scene, so every face stands off what the
+        // demo behind it leaves, whichever end of that range it is nearest.
+        for (bevel, face) in [
+            (Bevel::Body, body),
+            (Bevel::Hi, hi),
+            (Bevel::Shade, shade),
+            (Bevel::Shadow, shadow),
+        ] {
+            for end in stage {
+                assert!(
+                    ratio(face, end) >= STAGE,
+                    "{name}: {bevel:?} sinks into the scene at {:.2} over {end:06x}",
+                    ratio(face, end)
+                );
+            }
+        }
 
         if ramp::darkens(ground) {
             assert!(

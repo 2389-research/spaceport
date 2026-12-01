@@ -137,23 +137,30 @@ fn the_credits_clear_their_ratio_over_the_worst_cell_of_the_loop() {
         let ink = Ink::of(&theme);
         let asked = theme.contrast.mark_ratio();
         let span = ramp::span(ink.ground, ink.veil, &[&ink.field, &ink.copper, &ink.tile]);
-        for end in span {
-            assert!(
-                ratio(ink.credits, end) >= asked,
-                "{name}: {:.6} against {end:06x}",
-                ratio(ink.credits, end)
-            );
+        // The dim rows and the marquee draw in the stage's own ink; the
+        // publisher row draws in the theme's foreground, moved off the stage
+        // the same way, so both are read here.
+        for drawn in [ink.credits, ink.body] {
+            for end in span {
+                assert!(
+                    ratio(drawn, end) >= asked,
+                    "{name}: {:.6} against {end:06x}",
+                    ratio(drawn, end)
+                );
+            }
         }
         for frame in 0..FRAMES {
             for column in 0..CELLS {
                 for row in 0..CELLS {
                     let hue = plasma::colour(at(column, row, time(frame)), &ink.field);
                     let composite = ramp::mix(ink.ground, hue, ink.veil);
-                    assert!(
-                        ratio(ink.credits, composite) >= asked,
-                        "{name}: {:.6} at frame {frame} cell ({column}, {row}) over {composite:06x} against span {span:06x?}",
-                        ratio(ink.credits, composite)
-                    );
+                    for drawn in [ink.credits, ink.body] {
+                        assert!(
+                            ratio(drawn, composite) >= asked,
+                            "{name}: {:.6} at frame {frame} cell ({column}, {row}) over {composite:06x} against span {span:06x?}",
+                            ratio(drawn, composite)
+                        );
+                    }
                 }
             }
         }
@@ -162,8 +169,8 @@ fn the_credits_clear_their_ratio_over_the_worst_cell_of_the_loop() {
 
 /// The field stands off its ground, so the scene reads as a scene: in three
 /// frames of four its brightest cell is a colour plainly there rather than a
-/// tint. The veil is what makes that true, and it is decided from the ground,
-/// so a stage that cannot lift its layers shows more of them instead.
+/// tint. One veil does that for both kinds of ground — the ground decides only
+/// what ink is drawn in over it, never how much of a layer shows.
 #[test]
 fn the_field_stands_off_the_ground_at_the_quarter_of_frames() {
     for (name, theme) in themes() {
