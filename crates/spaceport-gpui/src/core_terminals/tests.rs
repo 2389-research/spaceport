@@ -2,6 +2,7 @@
 // ABOUTME: Shares the isolated scripted Core fixture across lifecycle tests.
 mod chats;
 mod focus;
+mod folder;
 mod keys;
 mod pane_owner;
 mod paste;
