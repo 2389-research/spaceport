@@ -3,7 +3,7 @@
 use super::{Caller, Reply, Response, SpaceportWindow};
 use crate::control::{
     protocol::app::AgentIdleAge,
-    server::{not_found, work},
+    server::{herdr_pane, not_found, work},
 };
 use spaceport_client::agent_idle::{IdleAgeGroup, now_ms};
 
@@ -12,10 +12,10 @@ pub(super) fn read(view: &SpaceportWindow, caller: &Caller, pane: Option<&str>) 
         Ok(found) => found,
         Err(response) => return response,
     };
-    let Some(pane) = pane
-        .or(caller.pane_id.as_deref())
-        .or(found.snapshot.focused_pane_id.as_deref())
-    else {
+    // A caller in a herdr-core terminal names that terminal's address, which
+    // is nobody's Herdr pane, so the workspace's focused pane answers instead.
+    let named = pane.or_else(|| herdr_pane(found.snapshot, caller.pane_id.as_deref()));
+    let Some(pane) = named.or(found.snapshot.focused_pane_id.as_deref()) else {
         return not_found("This workspace has no focused pane");
     };
     if !found

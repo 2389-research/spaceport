@@ -9,6 +9,7 @@ use crate::{
     sidebar::layout_tests::fixture_window,
 };
 
+mod core_caller;
 mod creation;
 mod uncertain_creation;
 

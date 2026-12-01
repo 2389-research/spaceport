@@ -24,7 +24,7 @@ mod chats;
 mod code;
 mod composer;
 mod controls;
-mod core_panes;
+pub(crate) mod core_panes;
 #[cfg(unix)]
 mod core_spawn_identity;
 mod delivery_ui;
@@ -157,7 +157,7 @@ fn address(name: &str) -> (Option<tempfile::TempDir>, PathBuf) {
 
 /// A stand-in for `herdr-acp`: a private endpoint whose connections a thread
 /// accepts, since a pipe listener cannot be polled.
-struct Program {
+pub(crate) struct Program {
     _dir: Option<tempfile::TempDir>,
     accepted: mpsc::Receiver<Connection>,
     /// The accepting thread, until [`Program::stop`].
@@ -230,7 +230,7 @@ fn greeted(connection: Connection) -> (Peer, ClientMessage) {
 }
 
 /// The program's end of one connection.
-struct Peer {
+pub(crate) struct Peer {
     _closer: Closer,
     reader: Reader,
     writer: Writer,

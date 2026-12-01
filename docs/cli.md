@@ -63,8 +63,9 @@ unknown option, not `status` asked for JSON.
 Every command also names its caller: the pane it runs in, from
 `HERDR_PANE_ID` in a Herdr pane, else `HC_TERMINAL_ID` in a Herdr 2 (Core)
 terminal, whose value is a terminal address (`t7`, or `box/t7` on a machine
-the core added). `chat`, `ui agent-idle`, and `processes` act on that pane
-when no `--pane` is given.
+the core added). A core terminal's address names no Herdr pane, so with no
+`--pane` given, `chat` and `ui agent-idle` fall through to the Core chat
+holding the keyboard, or Herdr's focused pane.
 
 | Exit | Meaning |
 | --- | --- |

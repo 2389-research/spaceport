@@ -17,7 +17,7 @@ use spaceport_client::{ConnectTarget, protocol::AgentStatus};
 use spaceport_panes::Panes;
 use std::collections::BTreeMap;
 
-pub(super) fn id(name: &str) -> TerminalId {
+pub(crate) fn id(name: &str) -> TerminalId {
     TerminalId::new(name).unwrap()
 }
 
@@ -41,20 +41,20 @@ fn info(name: &str, endpoint: Option<&str>) -> TerminalInfo {
 }
 
 /// The fixture's tab that drives its terminals, or its mirror.
-pub(super) fn tab(mirror: bool, cx: &App) -> TabId {
+pub(crate) fn tab(mirror: bool, cx: &App) -> TabId {
     let tab = cx.global::<Store>().tabs().find(|tab| {
         matches!(&tab.location, Some(Location::CoreTerminal { observe, .. }) if *observe == mirror)
     });
     tab.unwrap().id
 }
 
-pub(super) const DRIVEN: bool = false;
+pub(crate) const DRIVEN: bool = false;
 const MIRROR: bool = true;
 
 /// A window whose only chat runs in herdr-core terminal t1, split beside a
 /// shell in t2 that is in use, with a mirror tab of t1; the chat attached to
 /// `program`.
-pub(super) fn attached(
+pub(crate) fn attached(
     cx: &mut TestAppContext,
 ) -> (
     Entity<SpaceportWindow>,

@@ -18,6 +18,7 @@ use super::{
 };
 use crate::SpaceportWindow;
 use gpui::{App, Context, Window, WindowHandle};
+use spaceport_client::protocol::ClientShellSnapshot;
 use std::{
     path::Path,
     time::{Duration, Instant},
@@ -194,6 +195,21 @@ pub(super) fn target(caller: &Caller) -> Target<'_> {
         daemon: caller.daemon_socket.as_deref().map(Path::new),
         workspace: caller.workspace_id.as_deref(),
     }
+}
+
+/// The caller's pane, when the daemon reported that pane: herdr-core sets
+/// `HC_TERMINAL_ID` in a core terminal, whose address is nobody's Herdr pane,
+/// so a caller running there names none.
+pub(super) fn herdr_pane<'a>(
+    snapshot: &ClientShellSnapshot,
+    pane: Option<&'a str>,
+) -> Option<&'a str> {
+    let pane = pane?;
+    snapshot
+        .panes
+        .iter()
+        .any(|reported| reported.pane_id == pane)
+        .then_some(pane)
 }
 
 /// Runs `act` in the request's window. A window holding a dialog takes no
