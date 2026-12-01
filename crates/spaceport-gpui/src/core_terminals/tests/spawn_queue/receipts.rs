@@ -3,7 +3,7 @@
 use super::*;
 use crate::browser::{Location, Store};
 use spaceport_panes::Panes;
-use std::sync::mpsc::TryRecvError;
+use std::{io::Read, sync::mpsc::TryRecvError};
 
 #[gpui::test]
 fn a_core_chat_receipt_names_the_existing_tab_and_new_split(cx: &mut TestAppContext) {

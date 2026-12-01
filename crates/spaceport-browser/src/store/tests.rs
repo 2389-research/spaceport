@@ -4,15 +4,14 @@
 use super::*;
 
 mod core_groups;
+mod core_terminals;
 mod identity_ambiguity;
 mod recovery;
 mod saved_schema;
 
 fn terminal(id: &str) -> Option<Location> {
     Some(Location::CoreTerminal {
-        panes: spaceport_panes::Panes::single(
-            spaceport_backend::TerminalId::try_from(id.to_owned()).unwrap(),
-        ),
+        panes: Panes::single(TerminalId::try_from(id.to_owned()).unwrap()),
         observe: false,
     })
 }

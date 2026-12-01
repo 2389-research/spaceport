@@ -64,7 +64,7 @@ fn closed_pages_and_terminals_reopen_last_closed_first() {
     let mut store = Store::default();
     let scope = Scope::endpoint("local");
     let page = store
-        .open(scope.clone(), "w", terminal("t-a"), None)
+        .open(scope.clone(), "w", Some(Location::Devices), None)
         .unwrap();
     store.visited(page, None, Some("Example A"));
     store.close(page);
@@ -82,7 +82,7 @@ fn closed_pages_and_terminals_reopen_last_closed_first() {
     assert_ne!(reopened, page);
     let tab = store.get(reopened).unwrap();
     assert_eq!(tab.title, "Example A");
-    assert_eq!(tab.location, terminal("t-a"));
+    assert_eq!(tab.location, Some(Location::Devices));
     assert!(store.pop_closed(&scope, "w").is_none());
 }
 
@@ -200,24 +200,17 @@ fn reopened_terminal_is_not_re_recorded_by_another_window_observation() {
 }
 
 #[test]
-fn reopened_page_restores_latest_visited_location() {
+fn a_closed_terminal_tab_is_not_offered_for_reopening() {
     let mut store = Store::default();
     let scope = Scope::endpoint("local");
     let page = store
-        .open(scope.clone(), "w", terminal("t-first"), None)
+        .open(scope.clone(), "w", terminal("t-a"), None)
         .unwrap();
-    store.visited(page, None, Some("First Page"));
-    // Navigate to a second page before closing.
-    store.visited(page, terminal("t-second"), Some("Second Page"));
+    store.visited(page, None, Some("Example"));
+    // Its terminals end with it, so there is nothing to come back to.
     store.close(page);
-
-    let Some(ClosedTab::Page(closed)) = store.pop_closed(&scope, "w") else {
-        panic!("expected closed page");
-    };
-    let reopened = store.reopen_page(closed).unwrap();
-    let tab = store.get(reopened).unwrap();
-    assert_eq!(tab.title, "Second Page");
-    assert_eq!(tab.location, terminal("t-second"));
+    assert!(store.peek_closed(&scope, "w").is_none());
+    assert!(store.pop_closed(&scope, "w").is_none());
 }
 
 #[test]

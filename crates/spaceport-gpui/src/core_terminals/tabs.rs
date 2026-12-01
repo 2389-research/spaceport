@@ -4,7 +4,7 @@
 //! the pane in use, and panes whose program ended. The layout itself is the
 //! tab's, in the app's store, and every edit here goes through it.
 
-use super::{CoreTerminalView, Mismatch, Start, TabPanes, layout, worker};
+use super::{CoreTerminalView, Mismatch, Start, State, TabPanes, layout, worker};
 use crate::{
     SpaceportWindow,
     browser::{Location, Store, TabId},
@@ -257,6 +257,33 @@ impl SpaceportWindow {
         }
         cx.notify();
         true
+    }
+
+    /// Ends the terminals of closed tabs, joining the core to do it when the
+    /// window is not connected yet. A window closing or detaching ends none:
+    /// the daemons and their terminals outlive it.
+    pub(super) fn end_closed_core_terminals(&mut self, cx: &mut Context<Self>) {
+        if !cx
+            .try_global::<Store>()
+            .is_some_and(|store| store.has_ending())
+        {
+            return;
+        }
+        match self.core_terminals.hub.state() {
+            State::Ready(_) => {}
+            // No core answers, so nothing of it runs to end.
+            State::Unavailable { .. } => {
+                Store::update(cx, Store::take_ending);
+                return;
+            }
+            State::Idle | State::Connecting { .. } => {
+                self.core_terminals.hub.connect(Start::Join);
+                return;
+            }
+        }
+        for terminal in Store::update(cx, Store::take_ending) {
+            self.end_core_terminal(terminal);
+        }
     }
 
     /// Ends a terminal on a worker thread, so herdr-core's answer is never

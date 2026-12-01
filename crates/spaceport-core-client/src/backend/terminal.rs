@@ -43,6 +43,10 @@ impl CoreTerminal {
     ) -> Result<Self> {
         let attachment = core.attach(&Attach {
             cols: size.cols(),
+            // The core keeps each terminal's recent output and paints what it
+            // has of it first, so a view attached anew — the app restarted,
+            // the connection rejoined — starts with the output it missed.
+            history: u32::try_from(scrollback).unwrap_or(u32::MAX),
             observe: role == Role::Observer,
             resize_notifications: role == Role::Observer
                 && core
