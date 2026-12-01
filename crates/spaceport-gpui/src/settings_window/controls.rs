@@ -22,6 +22,7 @@ use crate::{
     search_input::{Changed, SearchInput},
 };
 use gpui::{prelude::*, *};
+use std::collections::HashMap;
 
 pub(super) struct Controls {
     #[cfg(test)]
@@ -34,6 +35,9 @@ pub(super) struct Controls {
     selected: usize,
     #[cfg(test)]
     family_io: Option<fonts::FamilyIo>,
+    /// Each lowercased family name mapped to the other names of the same
+    /// family, so a search finds a family under a name it is not listed by.
+    aliases: HashMap<String, Vec<String>>,
     names: Vec<String>,
     filtered: Vec<usize>,
     scroll: UniformListScrollHandle,
@@ -54,7 +58,11 @@ impl Controls {
             input.set_placeholder_with(|| crate::i18n::fl!("settings-fonts-search-placeholder"), cx)
         });
         let subscription = cx.subscribe(&search, |this, search, _: &Changed, cx| {
-            this.controls.filtered = filter_fonts(&this.controls.names, search.read(cx).text());
+            this.controls.filtered = filter_fonts(
+                &this.controls.names,
+                &this.controls.aliases,
+                search.read(cx).text(),
+            );
             this.controls.selected = 0;
             this.controls.scroll.scroll_to_item(0, ScrollStrategy::Top);
             cx.notify();
@@ -81,6 +89,7 @@ impl Controls {
             selected: 0,
             #[cfg(test)]
             family_io: None,
+            aliases: HashMap::new(),
             names: Vec::new(),
             filtered: Vec::new(),
             scroll: UniformListScrollHandle::new(),
@@ -115,12 +124,23 @@ impl Controls {
     }
 }
 
-fn filter_fonts(names: &[String], query: &str) -> Vec<usize> {
+fn filter_fonts(
+    names: &[String],
+    aliases: &HashMap<String, Vec<String>>,
+    query: &str,
+) -> Vec<usize> {
     let query = query.trim().to_lowercase();
     names
         .iter()
         .enumerate()
-        .filter_map(|(index, name)| name.to_lowercase().contains(&query).then_some(index))
+        .filter_map(|(index, name)| {
+            let name = name.to_lowercase();
+            (name.contains(&query)
+                || aliases
+                    .get(&name)
+                    .is_some_and(|aliases| aliases.iter().any(|alias| alias.contains(&query))))
+            .then_some(index)
+        })
         .collect()
 }
 
@@ -150,13 +170,19 @@ impl SettingsWindow {
                 .collect();
             names.sort_by_cached_key(|name| (name.to_lowercase(), name.clone()));
             names.dedup();
-            names
+            #[cfg(windows)]
+            let aliases = spaceport_settings::localized_fonts::aliases();
+            #[cfg(not(windows))]
+            let aliases = HashMap::new();
+            (names, aliases)
         });
         cx.spawn(async move |this, cx| {
-            let names = discovery.await;
+            let (names, aliases) = discovery.await;
             let _ = this.update(cx, |this, cx| {
-                this.controls.filtered = filter_fonts(&names, this.controls.search.read(cx).text());
+                this.controls.filtered =
+                    filter_fonts(&names, &aliases, this.controls.search.read(cx).text());
                 this.controls.names = names;
+                this.controls.aliases = aliases;
                 this.controls.discovering = false;
                 cx.notify();
             });

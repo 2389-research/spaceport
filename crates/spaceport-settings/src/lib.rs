@@ -39,6 +39,8 @@ pub mod keybindings;
 pub mod keys;
 pub mod layout;
 mod localize;
+#[cfg(windows)]
+pub mod localized_fonts;
 pub mod notifications;
 pub mod omarchy;
 pub mod option_as_alt;
