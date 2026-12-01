@@ -20,6 +20,7 @@ mod folder;
 mod hub;
 mod infos;
 mod observation;
+mod panes;
 
 mod screen;
 mod selection;
@@ -346,10 +347,7 @@ impl CoreTerminals {
 
     /// Every view on screen: the tabs' panes and the stand-in shell.
     fn shown(&self) -> impl Iterator<Item = &Entity<CoreTerminalView>> {
-        let fallback = match &self.fallback {
-            fallback::Fallback::Shown(view) => Some(view),
-            _ => None,
-        };
+        let fallback = self.fallback.shown().map(|shell| &shell.view);
         self.views.values().chain(fallback)
     }
 
@@ -383,17 +381,16 @@ impl CoreTerminals {
         (!observe).then_some((active, panes))
     }
 
-    /// What herdr-core reports of the terminals in the panes of tabs that
-    /// drive them, which a chat may be drawn over. A mirror only watches.
+    /// What herdr-core reports of every pane this window drives, which a chat
+    /// may be drawn over: a chat running in the stand-in shell — no tab, so
+    /// not in any tab's panes — is found through them. A mirror only watches.
     pub(crate) fn chat_terminals<'a>(
         &'a self,
         cx: &'a App,
-    ) -> impl Iterator<Item = &'a TerminalInfo> {
-        self.tabs
-            .keys()
-            .filter_map(|tab| self.driven(*tab, cx))
-            .flat_map(|(_, panes)| panes.terminals())
-            .filter_map(|terminal| self.infos.get(terminal))
+    ) -> impl Iterator<Item = &'a TerminalInfo> + 'a {
+        self.panes(cx)
+            .filter(|pane| pane.drives)
+            .filter_map(|pane| pane.info)
     }
 
     /// The pane a new chat in `tab` opens beside: the one in use, in a tab

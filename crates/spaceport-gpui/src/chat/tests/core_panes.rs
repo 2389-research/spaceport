@@ -51,6 +51,10 @@ pub(crate) fn tab(mirror: bool, cx: &App) -> TabId {
 pub(crate) const DRIVEN: bool = false;
 const MIRROR: bool = true;
 
+/// The name the stand-in shell is spawned with, as `core_terminals`'
+/// fallback has it.
+const SHELL: &str = "herdr-ui";
+
 /// A window whose only chat runs in herdr-core terminal t1, split beside a
 /// shell in t2 that is in use, with a mirror tab of t1; the chat attached to
 /// `program`.
@@ -154,6 +158,26 @@ fn a_click_on_a_core_chat_moves_the_pane_in_use_without_herdr(cx: &mut TestAppCo
             assert_eq!(
                 view.core_terminals.chat_split_at(tab(DRIVEN, cx), cx),
                 Some(id("t1"))
+            );
+        });
+    });
+}
+
+#[gpui::test]
+fn a_chat_in_the_stand_in_shell_is_a_target(cx: &mut TestAppContext) {
+    let (view, _stream, _program, cx) = attached(cx);
+    let endpoint = "fedcba9876543210fedcba9876543210";
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            // No Herdr 1 is installed and an earlier launch's shell still
+            // runs: herdr-core lists it under an address and the stand-in
+            // holds it, with the chat the shell reports a label for.
+            view.show_core_shell_for_test(info(SHELL, Some(endpoint)), cx);
+            assert!(
+                view.core_chat_targets(cx)
+                    .iter()
+                    .any(|target| target.surface == Surface::Core(id(SHELL))),
+                "the shell is no tab, so its chat is found through the panes"
             );
         });
     });
