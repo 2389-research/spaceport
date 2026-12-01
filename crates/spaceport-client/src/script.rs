@@ -134,6 +134,9 @@ pub fn run_script_command(
     }
 }
 
+#[cfg(windows)]
+mod job;
+
 #[cfg(test)]
 #[path = "script_tests/wsl.rs"]
 mod wsl_tests;
@@ -148,12 +151,14 @@ mod overlapped_handles_tests;
 
 /// Streams a script child's pipes under the output and idle bounds. On Unix
 /// the child leads its own process group, so stopping it reaches its
-/// descendants too. On Windows the child is `wsl.exe` or `ssh`, and killing it
-/// ends the shell it started in the distribution or the remote session; a
-/// background process that shell left behind loses only its pipes.
+/// descendants too. On Windows the child is `wsl.exe` or `ssh`, and the job
+/// it leads owns the shells it starts, so ending the job reaches them as a
+/// process group does.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 mod runner {
     use super::*;
+    #[cfg(windows)]
+    use super::job::Job;
     use crate::ssh::ChildGuard;
     #[cfg(unix)]
     use std::os::unix::process::CommandExt;
@@ -289,6 +294,18 @@ mod runner {
         };
         // Dropping the guard kills and reaps the child on every early return.
         let mut child = ChildGuard(command.spawn().map_err(Error::ScriptSpawn)?);
+        // The job owns the child's descendants, which no process kill reaches
+        // on Windows. A host that already confines this process to a job that
+        // cannot nest still runs the script; only the descendants lose their
+        // containment, exactly as they were before there was a job.
+        #[cfg(windows)]
+        let job = match Job::assign(&child.0) {
+            Ok(job) => Some(job),
+            Err(error) => {
+                tracing::warn!(%error, "script child is not in a job");
+                None
+            }
+        };
         // The command keeps the stdio it spawned the child with, so both pipes'
         // child ends would stay open in this process and neither reader would
         // reach end of file; replacing them closes those ends.
@@ -348,6 +365,14 @@ mod runner {
                 #[cfg(unix)]
                 let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
                 let _ = child.0.kill();
+            }
+            // Ending the job terminates every descendant, a process the child
+            // already exited from included, so one still holding an output
+            // pipe cannot strand the joins below. A child that has exited
+            // keeps its own status, which the wait reads.
+            #[cfg(windows)]
+            if let Some(job) = &job {
+                job.terminate();
             }
             // Pipes close once the child is gone, so every worker terminates.
             let status = child.0.wait().map_err(Error::ScriptIo)?;
