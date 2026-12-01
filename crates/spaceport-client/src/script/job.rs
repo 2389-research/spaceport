@@ -40,9 +40,11 @@ impl Job {
     /// The child is already running, so a process it started before the
     /// assignment is not a member. A script's child is a launcher (`ssh.exe`,
     /// `wsl.exe`) that has to connect before it runs anything else, so nothing
-    /// it starts is missed in practice; Windows only offers a job list before
-    /// the child runs to a nightly standard library, or to an unsafe
-    /// `STARTUPINFOEX` this crate does not otherwise need.
+    /// it starts is missed in practice. The two routes that would close the
+    /// window entirely — spawning suspended through stable `creation_flags`,
+    /// which never exposes the thread handle needed to resume without unsafe,
+    /// and a `PROC_THREAD_ATTRIBUTE_JOB_LIST` in an unsafe `STARTUPINFOEX` —
+    /// cost more unsafe than this whole module holds, so they stay unused.
     ///
     /// Fails when the host already confines this process to a job that cannot
     /// nest. A caller must then still run the script: only the descendants
@@ -105,8 +107,17 @@ impl Job {
     /// still reaps and reads the status it would have read without a job.
     pub(crate) fn terminate(&self) {
         // SAFETY: the job handle is open for this call, and the exit code is
-        // the one Windows gives the members it ends.
-        unsafe { TerminateJobObject(self.handle.as_raw_handle(), 1) };
+        // the one Windows gives the members it ends. A failure leaves a member
+        // alive to hold the pipes — the hang this module exists to end — so it
+        // is not silent.
+        let ended = unsafe { TerminateJobObject(self.handle.as_raw_handle(), 1) };
+        if ended == 0 {
+            let error = io::Error::last_os_error();
+            tracing::warn!(
+                ?error,
+                "terminating a script's job object failed; a descendant may hold the pipe"
+            );
+        }
     }
 }
 
