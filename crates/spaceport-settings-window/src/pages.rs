@@ -5,6 +5,7 @@
 //! window to do; the window that owns those values and their saves answers it.
 
 pub mod configuration;
+pub mod fonts;
 pub mod general;
 pub mod language;
 pub mod status_bar;

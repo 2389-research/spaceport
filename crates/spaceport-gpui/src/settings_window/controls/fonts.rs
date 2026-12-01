@@ -84,16 +84,15 @@ pub(in crate::settings_window) fn face_font(config: &Config, face: FontFace) -> 
 
 /// How a family is shown: its name, which is data, except the platform's
 /// interface font.
-pub(in crate::settings_window) fn family_label(family: &str) -> String {
-    // i18n: data
-    if family == ".SystemUIFont" {
-        fl!("settings-fonts-system-font")
-    } else {
-        family.to_owned()
-    }
-}
+pub(in crate::settings_window) use spaceport_settings_window::pages::fonts::family_label;
+
+/// The faces the Fonts page lists and the message naming each, which only the
+/// tests here and in the window read.
+#[cfg(test)]
+pub(in crate::settings_window) use spaceport_settings_window::pages::fonts::FACES;
 
 /// The message titling a face, its Settings row's.
+#[cfg(test)]
 pub(in crate::settings_window) use spaceport_settings::fields::face_message;
 
 /// The messages of the specimen's lines for a face. The terminal's is code,
@@ -233,32 +232,14 @@ impl SettingsWindow {
         }
     }
 
+    /// The compact button the font controls are drawn with, which the Fonts
+    /// page `spaceport-settings-window` draws too.
     pub(in crate::settings_window) fn font_button(
         &self,
         id: String,
         label: impl Into<SharedString>,
     ) -> Stateful<Div> {
-        let selector = id.clone();
-        #[cfg(all(feature = "integration-test", target_os = "macos"))]
-        let probe = native_probe(id.clone());
-        div()
-            .id(id)
-            .debug_selector(move || selector.clone())
-            .row()
-            .items_center()
-            .justify_center()
-            .h(px(28.))
-            .px(px(8.))
-            .min_w_0()
-            .rounded(px(corners::CONTROL))
-            .cursor_pointer()
-            .hover(|style| style.bg(rgb(self.theme.active)))
-            .child(label.into())
-            .map(|button| {
-                #[cfg(all(feature = "integration-test", target_os = "macos"))]
-                let button = button.child(probe);
-                button
-            })
+        spaceport_settings_window::pages::fonts::font_button(&self.theme, id, label)
     }
 
     pub(in crate::settings_window) fn control_specimen_font(&self) -> FontConfig {
