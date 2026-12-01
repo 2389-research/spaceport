@@ -34,14 +34,20 @@ impl SpaceportWindow {
     /// The folder a tab in `workspace` starts in: where that Herdr workspace
     /// started, as Herdr's own new tabs do, or the folder of the core pane the
     /// window shows for a workspace Herdr does not keep, else the home folder.
+    /// A workspace id only names a folder in the daemon it belongs to, so the
+    /// snapshot's launch root answers for a Herdr workspace alone; a core
+    /// group's id is its own and this computer's daemon knows no folder for it.
     fn core_tab_folder(&self, scope: &Scope, workspace: &str, cx: &App) -> Option<PathBuf> {
-        let launch_root = self
-            .live
-            .snapshot
-            .as_deref()
-            .and_then(|snapshot| crate::palette::projects::launch_root(snapshot, workspace))
-            .map(PathBuf::from)
-            .filter(|root| root.is_absolute());
+        let launch_root = match scope {
+            Scope::Core(_) => None,
+            Scope::Legacy(_) => self
+                .live
+                .snapshot
+                .as_deref()
+                .and_then(|snapshot| crate::palette::launch_root(snapshot, workspace))
+                .map(PathBuf::from)
+                .filter(|root| root.is_absolute()),
+        };
         launch_root
             .or_else(|| self.shown_core_folder(scope, workspace, cx))
             .or_else(spaceport_client::local_path::home_dir)
