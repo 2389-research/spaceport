@@ -3,7 +3,7 @@
 //! The translation between the session's ACP and pi's RPC mode, free of
 //! threads and pipes.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, io::Read};
 
 use acp::v1 as wire;
 use serde_json::{Value, json};
@@ -120,6 +120,10 @@ impl Translator for Bridge {
             Some(kind) => self.event(kind, message),
             None => Vec::new(),
         }
+    }
+
+    fn read_long(line: &mut dyn Read) -> Option<Value> {
+        super::long::read(line)
     }
 }
 

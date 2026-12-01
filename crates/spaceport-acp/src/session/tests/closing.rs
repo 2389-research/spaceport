@@ -1,9 +1,9 @@
 use super::*;
 
 fn agent_closed(harness: &mut Harness) {
-    harness.input(Input::Agent(Inbound::Closed(Some(
-        crate::Error::LineTooLong { limit: 16 },
-    ))));
+    harness.input(Input::Agent(Inbound::Closed(Some(crate::Error::Io(
+        std::io::Error::other("the agent's output could not be read"),
+    )))));
 }
 
 #[test]
