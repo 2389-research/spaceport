@@ -5,8 +5,7 @@ package ai.spaceport.mobile
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Typeface
-import android.text.Editable
-import android.text.TextWatcher
+import androidx.core.widget.doAfterTextChanged
 import android.view.WindowManager
 import android.widget.*
 import uniffi.spaceport_mobile.MobileView
@@ -20,14 +19,7 @@ internal class AgentPicker(
 ) {
     private val ui = PhoneUi(activity)
     private val body = ui.column()
-    private val query =
-        EditText(activity).apply {
-            hint = "Search agents, titles, workspaces, tabs"
-            isSingleLine = true
-            inputType =
-                android.text.InputType.TYPE_CLASS_TEXT or
-                    android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        }
+    private val query = ui.agentSearch("Search agents, titles, workspaces, tabs")
     private var dialog: AlertDialog? = null
     private var source: MobileView? = null
     private var rows: List<AgentRow> = emptyList()
@@ -68,7 +60,7 @@ internal class AgentPicker(
         )
         dialog =
             AlertDialog.Builder(activity)
-                .setTitle("Go To")
+                .setTitle("This session")
                 .setView(col)
                 .setNegativeButton("Done", null)
                 .create()
@@ -82,22 +74,7 @@ internal class AgentPicker(
         dialog
             ?.window
             ?.setLayout(-1, (activity.resources.displayMetrics.heightPixels * .83).toInt())
-        query.addTextChangedListener(
-            object : TextWatcher {
-                override fun beforeTextChanged(
-                    s: CharSequence?,
-                    start: Int,
-                    count: Int,
-                    after: Int,
-                ) {}
-
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    draw()
-                }
-
-                override fun afterTextChanged(s: Editable?) {}
-            }
-        )
+        query.doAfterTextChanged { draw() }
         connection.view?.let(::update)
     }
 
@@ -215,11 +192,27 @@ internal class AgentPicker(
                 },
             )
         }
-        if (query.text.isNotBlank()) {
-            val matches = AgentBoard.search(rows, query.text.toString(), previews.recent)
+        val term = query.text.toString()
+        if (!browse) {
+            val groups = AgentBoard.groups(rows, System.currentTimeMillis(), term, recent = previews.recent)
+            for ((section, agents) in groups) {
+                ui.heading(body, section.label)
+                agents.forEach(::pane)
+            }
+            val shells = if (term.isBlank()) emptyList()
+                else AgentBoard.search(rows.filter { it.name == null }, term, previews.recent)
+            if (shells.isNotEmpty()) {
+                ui.heading(body, "Other panes")
+                shells.forEach(::pane)
+            }
+            if (groups.isEmpty() && shells.isEmpty()) {
+                body.addView(ui.text(if (term.isBlank()) "No agents in this session" else "No matching panes", 15, ui.muted))
+            }
+        } else if (term.isNotBlank()) {
+            val matches = AgentBoard.search(rows, term, previews.recent)
             matches.forEach(::pane)
             if (matches.isEmpty()) body.addView(ui.text("No matching panes", 15, ui.muted))
-        } else if (browse) {
+        } else {
             val selected = workspace
             if (selected == null)
                 view.workspaces.forEach { space ->
@@ -241,24 +234,6 @@ internal class AgentPicker(
                         rows.filter { it.tab == tab.id }.forEach(::pane)
                     }
             }
-        } else {
-            val agents =
-                rows
-                    .filter { it.name != null }
-                    .sortedWith(
-                        compareBy<AgentRow> {
-                                when (it.status) {
-                                    "working" -> 0
-                                    "blocked" -> 1
-                                    "idle",
-                                    "done" -> 2
-                                    else -> 3
-                                }
-                            }
-                            .thenByDescending { it.seq ?: 0uL }
-                    )
-            agents.forEach(::pane)
-            if (agents.isEmpty()) body.addView(ui.text("No agents in this session", 15, ui.muted))
         }
     }
 }

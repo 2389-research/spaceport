@@ -210,8 +210,10 @@ extension GoToSheet {
         HStack(spacing: 4) {
             Button(action: { home?() }) {
                 HStack(spacing: 5) {
-                    Text(verbatim: connection.profile.session).font(.subheadline.weight(.semibold))
-                        .layoutPriority(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("This session").font(.caption2).foregroundStyle(SessionChrome.secondary)
+                        Text(verbatim: connection.profile.session).font(.subheadline.weight(.semibold))
+                    }.layoutPriority(1)
                     Image(systemName: "chevron.down").font(.caption2)
                     Text(verbatim: connection.profile.hostname).font(.caption).foregroundStyle(SessionChrome.secondary)
                     Spacer(minLength: 0)
@@ -370,7 +372,7 @@ extension GoToSheet {
             .navigationDestination(item: $historyTarget) { target in
                 TerminalHistoryView(connection: connection, presentation: presentation, target: target, done: { dismiss() })
             }
-            .navigationTitle(browsed.map(workspaceTitle) ?? "Go To")
+            .navigationTitle(browsed.map(workspaceTitle) ?? "This session")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
@@ -432,8 +434,13 @@ extension GoToSheet {
                     if rows.isEmpty {
                         ContentUnavailableView.search(text: query)
                     } else {
-                        Section("Matching panes") {
-                            ForEach(rows) { row in destinationRow(row, in: view, token: token) }
+                        let agents = rows.filter { $0.pane.agentName != nil }
+                        agentGroups(view, token: token, sections: AgentRail.groups(agents, confirmedAtMs: view.rosterObservedAtMs))
+                        let panes = rows.filter { $0.pane.agentName == nil }
+                        if !panes.isEmpty {
+                            Section("Other panes") {
+                                ForEach(panes) { row in destinationRow(row, in: view, token: token) }
+                            }
                         }
                     }
                 } else {
@@ -478,7 +485,7 @@ extension GoToSheet {
                     .accessibilityElement(children: .combine)
             }
         }
-        if sections.isEmpty { Text("No agents in this session.").foregroundStyle(.secondary).listRowBackground(Color.clear) }
+        if sections.isEmpty && !isSearching { Text("No agents in this session.").foregroundStyle(.secondary).listRowBackground(Color.clear) }
     }
 
     private func destinationRow(_ row: GoToPane, in view: MobileView, token: UUID) -> some View {
@@ -486,7 +493,7 @@ extension GoToSheet {
             jump(to: row, view: view, token: token, expectedAgent: row.pane.agentName)
         } label: {
             GoToPaneRow(row: row, address: connection.profile.address, here: row.isFocused(in: view),
-                        sidebar: sidebar != nil, searching: isSearching, age: row.sidebarAge)
+                        sidebar: sidebar != nil, searching: isSearching, age: row.sidebarAge(confirmedAtMs: view.rosterObservedAtMs))
                 .equatable()
         }
         .buttonStyle(.plain)

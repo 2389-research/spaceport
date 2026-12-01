@@ -73,6 +73,11 @@ class LiveHomeTest : LiveMobileUi() {
                 assertTrue("Missing Home labels: ${expectedOrder.filterIndexed { index, _ -> positions[index] < 0 }}", positions.none { it < 0 })
                 assertEquals("Incorrect agent order", positions.sorted(), positions)
                 assertTrue(home.any { it.startsWith("Idle") })
+                after("find Reviewer in its saved session", { input("${profile.session} reviewer") }, {
+                    label("All sessions") != null && label("Waiting for you") != null &&
+                        actionable(reviewer, long = true) != null && label("Working") == null
+                })
+                after("clear Home search", { input("") }, { label("Working") != null })
                 after("agent actions", { click(reviewer, long = true) }, { label("Pin") != null })
                 after("Pinned section", { click("Pin") }, { label("Pinned") != null })
                 after("launcher opens a waiting agent", {

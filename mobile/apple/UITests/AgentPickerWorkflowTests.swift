@@ -18,11 +18,13 @@ extension SessionWorkflowTests {
         XCTAssertTrue(reviewer.waitForExistence(timeout: 5))
         XCTAssertTrue(reviewer.label.contains("Reviewer"))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "goTo.agent.")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Waiting for you")).firstMatch.exists)
+        attachScreen("This session filtered by title and workspace", in: app)
         reviewer.press(forDuration: 0.8)
         app.buttons["Peek"].tap()
         XCTAssertTrue(app.staticTexts["No screen preview yet."].waitForExistence(timeout: 5))
         app.navigationBars["Pane preview"].buttons["Done"].tap()
-        let dismissSearch = app.navigationBars["Go To"].buttons.matching(
+        let dismissSearch = app.navigationBars["This session"].buttons.matching(
             NSPredicate(format: "label IN %@", ["Close", "Cancel"])
         ).firstMatch
         XCTAssertTrue(dismissSearch.waitForExistence(timeout: 5))
@@ -47,5 +49,17 @@ extension SessionWorkflowTests {
         app.navigationBars["Pane preview"].buttons["Done"].tap()
         app.buttons["goTo.done"].tap()
         XCTAssertTrue((navigation.value as? String ?? "").contains("Scout"))
+        openSessionHome(in: app)
+        XCTAssertTrue(app.navigationBars["All sessions"].exists)
+        let homeSearch = app.searchFields.firstMatch
+        homeSearch.tap()
+        let session = try XCTUnwrap(ProcessInfo.processInfo.environment["SPACEPORT_TEST_PICKER_SESSION"])
+        homeSearch.typeText(session + " reviewer")
+        let match = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "home.agent."))
+        XCTAssertTrue(match.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(match.firstMatch.label.contains("Reviewer"))
+        XCTAssertTrue(app.staticTexts["Waiting for you"].exists)
+        XCTAssertFalse(app.staticTexts["Working"].exists)
+        attachScreen("All sessions filtered by session and agent", in: app)
     }
 }

@@ -76,6 +76,12 @@ class AgentBoardTest {
     }
 
     @Test
+    fun idleStartAfterTheLastObservationHasUnknownAge() {
+        val agent = agent("Scout", "idle").copy(firstIdle = 600_001u, witnessed = true)
+        assertEquals(AgentSection.IDLE, AgentBoard.section(agent, null, 800_000))
+    }
+
+    @Test
     fun confirmedQuietAndFinishedReviewAreSeparate() {
         val quiet = agent("overnight", "idle").copy(firstIdle = 100uL, seenAt = 86_400_100L)
         assertEquals(AgentSection.QUIET, AgentBoard.section(quiet, null, Long.MAX_VALUE))
@@ -99,7 +105,7 @@ class AgentBoardTest {
             )
         assertEquals(
             listOf("Review", "Runner", "New", "Old"),
-            AgentBoard.sorted(rows, emptyMap(), 700000).map { it.id },
+            AgentBoard.groups(rows, 700000, "").values.flatten().map { it.id },
         )
         assertEquals(listOf("Review"), AgentBoard.search(rows, "flight review").map { it.id })
     }
@@ -110,7 +116,7 @@ class AgentBoardTest {
         val newer = agent("Newer", "idle", 5u).copy(firstIdle = 580000u)
         assertEquals(
             listOf(newer, older),
-            AgentBoard.sorted(listOf(older, newer), emptyMap(), 700000),
+            AgentBoard.groups(listOf(older, newer), 700000, "").values.flatten(),
         )
     }
 

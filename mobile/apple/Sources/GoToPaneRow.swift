@@ -49,6 +49,7 @@ struct GoToPaneRow: View, Equatable {
         .padding(.horizontal, 8).padding(.vertical, 6).frame(minHeight: 44)
         .background(here ? SessionChrome.selected : .clear, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: name))
         .accessibilityAddTraits(here ? .isSelected : [])
     }
@@ -64,7 +65,7 @@ struct GoToPaneRow: View, Equatable {
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 3) {
                 HStack(spacing: 4) {
-                    if searching, let activity {
+                    if searching, row.pane.agentName == nil, let activity {
                         Text(activity.title).foregroundStyle(activity.textColor)
                     } else if let age, activity == .idle {
                         Text(verbatim: age).monospacedDigit()

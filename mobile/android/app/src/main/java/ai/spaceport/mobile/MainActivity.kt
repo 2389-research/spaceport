@@ -30,6 +30,7 @@ internal class RetainedPhone(app: Application) : AndroidViewModel(app) {
     val catalog = AgentCatalog(app)
     val sessions = linkedMapOf<HostProfile, SessionController>()
     val previews = mutableMapOf<HostProfile, PanePreviews>()
+    var homeQuery = ""
     var selected: HostProfile? = null
     var pending: AgentRow? = null
     var routed = false
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity(), Pages {
     private var terminal: TerminalScreen? = null
     private var terminalBar: TextView? = null
     private var homeButton: Button? = null
+    private var homeLayout: HomeLayout? = null
     private var createButton: Button? = null
     private var picker: AgentPicker? = null
     private var page = ""
@@ -273,6 +275,7 @@ class MainActivity : ComponentActivity(), Pages {
         homeButton = null
         createButton = null
         password = null
+        homeLayout = null
         page = next
         root.removeAllViews()
     }
@@ -308,8 +311,15 @@ class MainActivity : ComponentActivity(), Pages {
     private fun showHome() {
         phone.pages.lastOrNull()?.let { return showPage(it) }
         val entering = page != "home"
-        val previousScroll = if (entering) 0 else (root.getChildAt(1) as? ScrollView)?.scrollY ?: 0
-        clear("home")
+        val layout = homeLayout ?: run {
+            clear("home")
+            HomeLayout(root, ui, phone.homeQuery, { go(Page.Settings) }, ::editHost) { term ->
+                phone.homeQuery = term
+                showHome()
+            }.also { homeLayout = it }
+        }
+        val body = layout.body
+        body.removeAllViews()
         val allProfiles = phone.hosts.profiles()
         val tags = phone.hosts.availableTags(allProfiles)
         val selected = phone.hosts.selectedTag
@@ -317,19 +327,7 @@ class MainActivity : ComponentActivity(), Pages {
         val profiles = phone.hosts.filtered(phone.hosts.selectedTag, allProfiles)
         val tiles = profiles.flatMap(phone.catalog::rows)
         val now = System.currentTimeMillis()
-        val header = ui.line().apply { setPadding(ui.dp(18), ui.dp(8), ui.dp(8), ui.dp(4)) }
-        header.addView(ui.text("Agents", 30, ui.ink, true), LinearLayout.LayoutParams(0, -2, 1f))
-        val spinner = ProgressBar(this)
-        header.addView(spinner, LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)))
         val sessionLabels = mutableMapOf<HostProfile, TextView>()
-        header.addView(ui.button("Settings") { go(Page.Settings) })
-        header.addView(ui.button("Add host") { editHost() })
-        root.addView(header)
-        val body = ui.column().apply { setPadding(ui.dp(14), 0, ui.dp(14), ui.dp(24)) }
-        root.addView(ScrollView(this).apply {
-            addView(body)
-            if (previousScroll != 0) post { scrollTo(0, previousScroll) }
-        })
         if (tags.isNotEmpty()) {
             val choices = listOf("All hosts") + tags
             body.addView(ui.button(phone.hosts.selectedTag.ifEmpty { "All hosts" }) {
@@ -346,13 +344,19 @@ class MainActivity : ComponentActivity(), Pages {
                 showHome()
             })
         }
-        val visible = AgentBoard.sorted(tiles, phone.catalog.marks, now)
-            .filter { !reviewOnly || (it.status == "done" && phone.catalog.marks[it.key]?.settled != true &&
-                AgentBoard.section(it, phone.catalog.marks[it.key], now) != AgentSection.SNOOZED) }
-        if (visible.isEmpty()) {
+        val marks = phone.catalog.marks
+        val agents = if (!reviewOnly) tiles else tiles.filter {
+            it.status == "done" && marks[it.key]?.settled != true &&
+                AgentBoard.section(it, marks[it.key], now) != AgentSection.SNOOZED
+        }
+        val hostNames = profiles.map { it.account }.distinct().associateWith(phone.hosts::name)
+        val groups = AgentBoard.groups(agents, now, phone.homeQuery, marks, hostNames = hostNames)
+        val searching = phone.homeQuery.isNotBlank()
+        if (groups.isEmpty()) {
             body.addView(
                 ui.text(
-                        if (reviewOnly) "No agents have finished work to review."
+                        if (searching) "No matching agents"
+                        else if (reviewOnly) "No agents have finished work to review."
                         else if (profiles.isEmpty()) "Connect an SSH host to see its Herdr agents."
                         else "Open a session to see its agents here.",
                         16,
@@ -361,46 +365,44 @@ class MainActivity : ComponentActivity(), Pages {
                     .apply { setPadding(ui.dp(4), ui.dp(24), ui.dp(4), ui.dp(16)) }
             )
         }
-        visible
-            .groupBy { AgentBoard.section(it, phone.catalog.marks[it.key], now) }
-            .forEach { (section, rows) ->
-                if (section == AgentSection.QUIET) {
-                    body.addView(ui.button("Quiet (${rows.size}) · " + if (showQuiet) "Hide" else "Show") {
-                        showQuiet = !showQuiet
-                        showHome()
-                    })
-                    if (!showQuiet) return@forEach
-                } else ui.heading(body, section.label)
-                rows.forEach { row ->
-                    val details = buildList {
-                        add(row.path)
-                        add(observationLabel(row.seenAt, now))
-                        if (profiles.size > 1) add("${row.host.destination} · ${row.host.session}")
-                        if (section == AgentSection.SNOOZED)
-                            phone.catalog.marks[row.key]?.let {
-                                add(
-                                    "Until " +
-                                        android.text.format.DateFormat.getTimeFormat(
-                                                this@MainActivity
-                                            )
-                                            .format(java.util.Date(it.until))
-                                )
-                            }
-                    }
-                    ui.row(
-                        body,
-                        row.headline,
-                        details.joinToString(" · "),
-                        row.status,
-                        { open(row.host, row) },
-                        { marks(row) },
-                        brand = row,
-                        swiped = { towardEnd -> swiped(row, towardEnd) },
-                        actions = markChoices(row).map { (label, next) -> label to { mark(row, next) } },
-                    )
+        groups.forEach { (section, rows) ->
+            if (section == AgentSection.QUIET && !searching) {
+                body.addView(ui.button("Quiet (${rows.size}) · " + if (showQuiet) "Hide" else "Show") {
+                    showQuiet = !showQuiet
+                    showHome()
+                })
+                if (!showQuiet) return@forEach
+            } else ui.heading(body, section.label)
+            rows.forEach { row ->
+                val details = buildList {
+                    add(row.path)
+                    add(observationLabel(row.seenAt, now))
+                    if (searching || profiles.size > 1) add("${row.host.destination} · ${row.host.session}")
+                    if (section == AgentSection.SNOOZED)
+                        phone.catalog.marks[row.key]?.let {
+                            add(
+                                "Until " +
+                                    android.text.format.DateFormat.getTimeFormat(
+                                            this@MainActivity
+                                        )
+                                        .format(java.util.Date(it.until))
+                            )
+                        }
                 }
+                ui.row(
+                    body,
+                    row.headline,
+                    details.joinToString(" · "),
+                    row.status,
+                    { open(row.host, row) },
+                    { marks(row) },
+                    brand = row,
+                    swiped = { towardEnd -> swiped(row, towardEnd) },
+                    actions = markChoices(row).map { (label, next) -> label to { mark(row, next) } },
+                )
             }
-        if (profiles.isNotEmpty()) {
+        }
+        if (!searching && profiles.isNotEmpty()) {
             ui.heading(body, "Workspaces")
             ui.row(
                 body,
@@ -456,8 +458,8 @@ class MainActivity : ComponentActivity(), Pages {
         val drawn = displayed(tiles, now)
         updateHomeRefresh = {
             val checking = rosterRefresh.checking
-            spinner.visibility = if (checking == null) android.view.View.GONE else android.view.View.VISIBLE
-            spinner.contentDescription = checking?.let { "Checking agents on ${it.hostname}" }
+            layout.spinner.visibility = if (checking == null) android.view.View.GONE else android.view.View.VISIBLE
+            layout.spinner.contentDescription = checking?.let { "Checking agents on ${it.hostname}" }
             for ((host, label) in sessionLabels) {
                 label.text = when {
                     host in rosterRefresh.failed -> "Last check unavailable"

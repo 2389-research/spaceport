@@ -41,6 +41,12 @@ internal class PhoneUi(private val ctx: Context) {
             if (bold) setTypeface(typeface, Typeface.BOLD)
         }
 
+    fun agentSearch(placeholder: String) = EditText(ctx).apply {
+        hint = placeholder
+        isSingleLine = true
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+    }
+
     fun button(value: String, action: () -> Unit) =
         Button(ctx).apply {
             text = value

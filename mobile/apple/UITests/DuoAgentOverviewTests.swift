@@ -24,7 +24,9 @@ extension SessionWorkflowTests {
         app.buttons["terminal.keyboard.toggle"].tap()
         app.typeText("approved\n")
         try await waitForText("accepted-approved", in: terminal)
-        app.buttons["terminal.keyboard.toggle"].tap()
+        let expand = app.buttons["session.rail.expand"]
+        XCTAssertTrue(expand.waitForExistence(timeout: 5))
+        expand.tap()
         let updated = expectation(for: NSPredicate(format: "label == %@", "1 working · 3 idle"), evaluatedWith: counts)
         await fulfillment(of: [updated], timeout: 5)
     }

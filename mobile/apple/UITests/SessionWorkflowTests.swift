@@ -48,7 +48,7 @@ final class SessionWorkflowTests: XCTestCase {
         app.buttons["terminal.keyboard.toggle"].tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         location.tap()
-        let bar = app.navigationBars["Go To"]
+        let bar = app.navigationBars["This session"]
         let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
         start.press(forDuration: 0.1, thenDragTo: end)

@@ -135,8 +135,9 @@ internal object AgentBoard {
             "working" -> AgentSection.WORKING
             "done" -> if (current?.settled == true) AgentSection.QUIET else AgentSection.FINISHED
             "idle" ->
-                if (row.firstIdle == null || row.seenAt == null) AgentSection.IDLE
-                else if (row.seenAt.toULong() >= row.firstIdle && row.seenAt.toULong() - row.firstIdle >= 86_400_000uL)
+                if (row.firstIdle == null || row.seenAt == null || row.seenAt < 0 || row.firstIdle > row.seenAt.toULong())
+                    AgentSection.IDLE
+                else if (row.seenAt.toULong() - row.firstIdle >= 86_400_000uL)
                     AgentSection.QUIET
                 else
                     when (idleAgeGroup(row.firstIdle, row.witnessed, row.seenAt.toULong())) {
@@ -149,20 +150,30 @@ internal object AgentBoard {
         }
     }
 
-    fun sorted(rows: List<AgentRow>, marks: Map<AgentId, AgentMark>, now: Long): List<AgentRow> =
-        rows.sortedWith(
-            compareBy<AgentRow> { section(it, marks[it.key], now) }
-                .thenByDescending {
-                    if (section(it, marks[it.key], now) == AgentSection.IDLE) it.seenAt
-                    else it.firstIdle?.toLong() ?: it.seenAt
-                }
-                .thenBy { it.host.hostname }
-                .thenBy { it.host.port }
-                .thenBy { it.host.username }
-                .thenBy { it.host.session }
-                .thenByDescending { it.seq ?: 0uL }
-                .thenBy { it.id }
-        )
+    fun groups(
+        rows: List<AgentRow>,
+        now: Long,
+        query: String,
+        marks: Map<AgentId, AgentMark> = emptyMap(),
+        recent: List<String> = emptyList(),
+        hostNames: Map<String, String?>? = null,
+    ): Map<AgentSection, List<AgentRow>> =
+        rows.filter { it.name != null }.groupBy { section(it, marks[it.key], now) }
+            .toSortedMap()
+            .mapValues { (section, agents) ->
+                val sorted = agents.sortedWith(
+                    compareByDescending<AgentRow> {
+                        if (section == AgentSection.IDLE) it.seenAt else it.firstIdle?.toLong() ?: it.seenAt
+                    }.thenBy { it.host.hostname }
+                        .thenBy { it.host.port }
+                        .thenBy { it.host.username }
+                        .thenBy { it.host.session }
+                        .thenByDescending { it.seq ?: 0uL }
+                        .thenBy { it.id }
+                )
+                search(sorted, query, recent, hostNames)
+            }
+            .filterValues { it.isNotEmpty() }
 
     private val accents = Regex("\\p{M}+")
 
@@ -173,13 +184,18 @@ internal object AgentBoard {
         rows: List<AgentRow>,
         query: String,
         recent: List<String> = emptyList(),
+        hostNames: Map<String, String?>? = null,
     ): List<AgentRow> {
         val words = folded(query).split(Regex("\\s+")).filter(String::isNotEmpty)
         if (words.isEmpty()) return rows
         return rows
             .mapNotNull { row ->
                 val names = listOfNotNull(row.name, row.title, row.paneLabel).map(::folded)
-                val path = folded(row.path)
+                val path = folded(
+                    if (hostNames == null) row.path else listOfNotNull(
+                        row.path, row.host.destination, row.host.session, hostNames[row.host.account]
+                    ).joinToString(" ")
+                )
                 var score = 0
                 for (word in words) {
                     score +=
