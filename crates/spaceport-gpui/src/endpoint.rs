@@ -296,9 +296,9 @@ impl Endpoint {
     fn perform(&mut self, action: Action) {
         match action {
             Action::None => {}
-            Action::CheckLiveness => {
+            Action::CheckLiveness(suspicion) => {
                 if let Some(handle) = &self.connection.handle {
-                    handle.check_liveness();
+                    handle.check_liveness(suspicion);
                 }
             }
             Action::Detach => self.retire_transport(),

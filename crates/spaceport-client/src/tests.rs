@@ -8,6 +8,7 @@ use crate::{
     limits::{
         COMMAND_CAPACITY, COMMAND_TIMEOUT, EVENT_CAPACITY, MAX_RESPONSE_BYTES, POLL, TIMEOUT,
     },
+    liveness::Request,
     method::Method,
     protocol::{endpoint::*, *},
     session::{Health, Pace, Pending, Session, Signals, SurfaceEncodings, run_connection},
@@ -194,7 +195,7 @@ fn test_client_paced(
     let (tx, events) = bounded(EVENT_CAPACITY);
     let stop = Arc::new(AtomicBool::new(false));
     let worker_stop = stop.clone();
-    let liveness = Arc::new(AtomicBool::new(false));
+    let liveness = Arc::new(Request::default());
     let worker_liveness = liveness.clone();
     let worker = thread::spawn(move || {
         run_connection(

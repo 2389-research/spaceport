@@ -37,7 +37,7 @@ pub(super) fn paced(idle_wait: Duration, partial_frame: Duration) -> Pace {
     }
 }
 
-fn join_within(worker: thread::JoinHandle<Result<()>>, bound: Duration) -> Result<()> {
+pub(super) fn join_within(worker: thread::JoinHandle<Result<()>>, bound: Duration) -> Result<()> {
     let (done, finished) = bounded(1);
     thread::spawn(move || done.send(worker.join().unwrap()));
     finished
@@ -211,7 +211,7 @@ fn bytes_of_a_slow_frame_answer_a_liveness_probe() {
         MAX_GRAPHICS_FRAME_SIZE,
     )
     .unwrap();
-    client.handle.check_liveness();
+    client.handle.check_liveness(Suspicion::Slept);
     assert!(
         matches!(receive(&mut server), ClientMessage::EndpointControl { kind, .. } if kind == "endpoint.health.ping.v1")
     );

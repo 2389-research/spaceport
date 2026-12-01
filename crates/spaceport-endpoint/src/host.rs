@@ -7,7 +7,7 @@
 //! bridge it keeps, so no line here is a socket, a toast or a word.
 
 use crate::Trigger;
-use spaceport_client::ConnectTarget;
+use spaceport_client::{ConnectTarget, Suspicion};
 use spaceport_live::LiveState;
 use std::time::{Duration, Instant};
 
@@ -42,8 +42,8 @@ pub enum Action {
     /// Throw the transport away and start one for `target`.
     Retire { target: ConnectTarget },
     /// Ask the live transport to prove itself, which a healthy one does in a
-    /// round trip.
-    CheckLiveness,
+    /// round trip; `Suspicion` sets how long it may stay silent.
+    CheckLiveness(Suspicion),
 }
 
 /// What a poll can see of a host's socket without blocking: the facts the
@@ -180,7 +180,7 @@ impl Host {
         Some(if retired {
             Action::Detach
         } else if handled {
-            Action::CheckLiveness
+            Action::CheckLiveness(trigger.suspicion())
         } else {
             Action::None
         })

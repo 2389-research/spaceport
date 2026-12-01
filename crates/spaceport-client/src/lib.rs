@@ -22,6 +22,7 @@ mod frame;
 mod handle;
 mod host_theme;
 mod limits;
+mod liveness;
 mod local_network;
 pub mod local_path;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -90,6 +91,7 @@ pub use forward::{ForwardEvent, PortForward, preferred_local_port};
 pub use handle::{Client, ClientHandle};
 pub use host_theme::HostTheme;
 pub use limits::wait;
+pub use liveness::Suspicion;
 pub use local_network::{LocalNetworkAccess, local_network_access};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use local_peer::{LocalPeerWarning, UntrustedEndpoint};
