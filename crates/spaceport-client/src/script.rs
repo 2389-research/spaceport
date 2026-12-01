@@ -156,9 +156,9 @@ mod overlapped_handles_tests;
 /// process group does.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 mod runner {
-    use super::*;
     #[cfg(windows)]
     use super::job::Job;
+    use super::*;
     use crate::ssh::ChildGuard;
     #[cfg(unix)]
     use std::os::unix::process::CommandExt;

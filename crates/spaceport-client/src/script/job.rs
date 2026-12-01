@@ -14,8 +14,7 @@
 #![allow(unsafe_code)]
 
 use std::{
-    io,
-    mem,
+    io, mem,
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     process::Child,
     ptr,
