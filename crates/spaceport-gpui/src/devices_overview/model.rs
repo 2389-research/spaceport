@@ -156,7 +156,8 @@ impl AgentTarget {
 /// one of its panes reports, and where that pane is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CoreAgent {
-    /// The core running the terminal, which the row's click names.
+    /// The core running the terminal. A row's click shows the pane through the
+    /// tab holding it, so this names whose pane it is and routes no click.
     pub core_id: String,
     /// The tab of this window holding the pane.
     pub tab: TabId,

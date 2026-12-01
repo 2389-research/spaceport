@@ -1,5 +1,6 @@
 //! TCP ports each workspace's processes listen on, for the sidebar and the
-//! status bar, where clicking one opens it in a browser tab.
+//! status bar, where clicking one opens it in a browser tab; and the ports a
+//! herdr-core terminal's own programs listen on, which keep a tunnel alive.
 //!
 //! Every host has its own worker thread scanning it every few seconds through
 //! one long-lived `sh`: a local one for this machine, the host's own over SSH
@@ -22,7 +23,7 @@ use crate::{Result, worker_stop::Stop};
 pub(crate) use render::{chips, close_button};
 #[cfg(test)]
 pub(crate) use scan::{Bind, Owner};
-pub(crate) use scan::{Link, Origin, Port, Ports, parse};
+pub(crate) use scan::{Link, Origin, Port, Scan, parse};
 use spaceport_client::ConnectTarget;
 use spaceport_remote::{Host, Shell};
 use std::{
@@ -138,7 +139,7 @@ fn local_shell() -> Result<Shell> {
     Err(Error::Unsupported.into())
 }
 
-fn scan(shell: &mut Shell) -> Result<Ports> {
+fn scan(shell: &mut Shell) -> Result<Scan> {
     let output = shell.run(scan::COMMAND, STEP_TIMEOUT).map_err(failed)?;
     parse(&output.stdout)
 }
@@ -149,7 +150,7 @@ fn failed(error: impl Into<crate::Error>) -> crate::Error {
 
 struct Worker {
     stop: Arc<Stop>,
-    results: mpsc::Receiver<Result<Ports>>,
+    results: mpsc::Receiver<Result<Scan>>,
 }
 
 impl Drop for Worker {
@@ -175,7 +176,7 @@ fn spawn(host: Host) -> Option<Worker> {
     }
 }
 
-fn run(host: &Host, stop: &Stop, results: &mpsc::SyncSender<Result<Ports>>) {
+fn run(host: &Host, stop: &Stop, results: &mpsc::SyncSender<Result<Scan>>) {
     let mut shell: Option<Shell> = None;
     loop {
         let opened = match shell.take() {
@@ -205,24 +206,25 @@ fn run(host: &Host, stop: &Stop, results: &mpsc::SyncSender<Result<Ports>>) {
 /// One host's latest scan.
 #[derive(Default)]
 struct Reading {
-    ports: Ports,
-    /// Where the host's ports open, which follows from the host alone.
-    origin: Origin,
     /// Why the latest scan failed, as last logged; the last good ports stay
     /// shown.
     error: Option<String>,
+    /// What that scan found, as it last succeeded.
+    found: Scan,
+    /// Where the host's ports open, which follows from the host alone.
+    origin: Origin,
 }
 
 impl Reading {
     /// Whether anything shown changed.
-    fn apply(&mut self, result: Result<Ports>) -> bool {
+    fn apply(&mut self, result: Result<Scan>) -> bool {
         match result {
-            Ok(ports) => {
+            Ok(found) => {
                 self.error = None;
-                if ports == self.ports {
+                if found == self.found {
                     return false;
                 }
-                self.ports = ports;
+                self.found = found;
                 true
             }
             Err(error) => {
@@ -264,7 +266,7 @@ impl ListeningPorts {
     /// they open; None while it listens on none.
     pub fn get(&self, daemon: &Daemon, workspace: &str) -> Option<Listed<'_>> {
         let reading = &self.monitors.get(&daemon.host)?.reading;
-        reading.ports.iter().find_map(|(owner, ports)| {
+        reading.found.workspaces.iter().find_map(|(owner, ports)| {
             (owner.workspace == workspace && daemon.owns(&owner.socket) && !ports.is_empty())
                 .then_some(Listed {
                     ports,
@@ -276,26 +278,29 @@ impl ListeningPorts {
     /// Whether a port listed on `key`'s host still tunnels to exactly `key`.
     /// A server that moved to another address on the same number no longer
     /// does, so its old tunnel goes rather than lingering without a close
-    /// button beside the new one.
+    /// button beside the new one. A port a workspace's panes listen on and one
+    /// a core terminal's own programs listen on both keep theirs.
     pub fn tunnels_to(&self, key: &Key) -> bool {
         let Some(monitor) = self.monitors.get(&Host::Ssh(key.target.clone())) else {
             return false;
         };
         let reading = &monitor.reading;
         reading
-            .ports
+            .found
+            .workspaces
             .values()
+            .chain(reading.found.terminals.values())
             .flatten()
             .any(|port| matches!(port.link(&reading.origin), Some(Link::Tunnel(listed)) if listed == *key))
     }
 
-    /// Shows `ports` for `host` as if a scan had found them, with no worker.
+    /// Shows `found` for `host` as if a scan had found it, with no worker.
     #[cfg(test)]
-    pub(crate) fn seed(&mut self, host: Host, ports: Ports) {
+    pub(crate) fn seed(&mut self, host: Host, found: Scan) {
         let reading = Reading {
-            origin: Origin::new(&host),
-            ports,
             error: None,
+            found,
+            origin: Origin::new(&host),
         };
         self.monitors.insert(
             host,
@@ -323,7 +328,7 @@ impl ListeningPorts {
         let mut changed = false;
         self.monitors.retain(|host, monitor| {
             let keep = wanted.contains(host);
-            changed |= !keep && !monitor.reading.ports.is_empty();
+            changed |= !keep && !monitor.reading.found.workspaces.is_empty();
             keep
         });
         for host in wanted {

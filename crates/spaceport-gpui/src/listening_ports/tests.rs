@@ -4,7 +4,7 @@
 
 use super::{
     Daemon, ListeningPorts, Reading,
-    scan::{Bind, COMMAND, Link, MAX_ARGS, MAX_PORTS, Origin, Port, Ports, parse},
+    scan::{Bind, COMMAND, Link, MAX_ARGS, MAX_PORTS, Origin, Port, Scan, parse},
     tunnel::{self, Key},
 };
 use crate::Error;
@@ -12,6 +12,7 @@ use spaceport_client::ConnectTarget;
 use spaceport_remote::Host;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+mod core_terminals;
 mod en_xa;
 mod excluded_processes;
 mod forward_reuse;
@@ -25,8 +26,8 @@ mod tunnel_attempts;
 mod wsl_hosts;
 
 /// The ports one workspace was found with, whichever daemon it named.
-fn of<'a>(ports: &'a Ports, workspace: &str) -> &'a [Port] {
-    ports
+fn of<'a>(scan: &'a Scan, workspace: &str) -> &'a [Port] {
+    scan.workspaces
         .iter()
         .find(|(owner, _)| owner.workspace == workspace)
         .map(|(_, ports)| ports.as_slice())
@@ -80,7 +81,7 @@ fn listeners_belong_to_the_workspace_their_process_names() {
         )]
     );
     // A process started outside Herdr belongs to no workspace.
-    assert_eq!(ports.len(), 2);
+    assert_eq!(ports.workspaces.len(), 2);
 }
 
 #[test]
@@ -131,7 +132,7 @@ fn malformed_and_untrusted_lines_are_dropped() {
          E y w1\n"
     );
     let ports = parse(&text).unwrap();
-    assert_eq!(ports.len(), 1);
+    assert_eq!(ports.workspaces.len(), 1);
     // Control characters are stripped from the name; the rest is display text.
     assert_eq!(of(&ports, "w1"), [port(81, Bind::Any, "[31mred")]);
 }
@@ -143,7 +144,7 @@ fn a_host_without_tools_says_so() {
         Err(Error::ListeningPorts(super::Error::Tool))
     ));
     // An idle host answers with nothing at all, which is no ports, not an error.
-    assert_eq!(parse("\n").unwrap(), Ports::new());
+    assert_eq!(parse("\n").unwrap(), Scan::default());
 }
 
 #[test]
@@ -202,14 +203,14 @@ fn only_a_different_scan_changes_what_is_shown() {
         ))
         .into()))
     );
-    assert_eq!(reading.ports, found);
+    assert_eq!(reading.found, found);
     let error = reading.error.clone().unwrap();
     assert!(
         error.starts_with("Could not read listening ports"),
         "{error}"
     );
     assert!(error.contains("shell"), "the cause is kept: {error}");
-    assert!(reading.apply(Ok(Ports::new())));
+    assert!(reading.apply(Ok(Scan::default())));
     assert_eq!(reading.error, None);
 }
 
@@ -289,6 +290,7 @@ fn listeners_name_the_daemon_whose_pane_started_them() {
     .unwrap();
     let socket = |workspace: &str| {
         ports
+            .workspaces
             .keys()
             .find(|owner| owner.workspace == workspace)
             .map(|owner| owner.socket.as_str())
