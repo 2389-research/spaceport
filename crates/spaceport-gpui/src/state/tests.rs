@@ -24,6 +24,7 @@ mod requests;
 mod shutdown;
 mod sounds;
 mod surfaces;
+mod sync_frames;
 mod version_mismatch;
 mod workspace_move;
 
