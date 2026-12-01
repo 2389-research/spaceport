@@ -2,9 +2,12 @@
 //! once, and `chat new`, which waits for its runtime to acknowledge the new
 //! tab and pane. When that outcome is uncertain the caller is told so and the
 //! request is never sent again: the chat may exist.
-use crate::control::protocol::{
-    Call, Caller, ErrorCode, Response,
-    chat::{CREATION_WAIT_SECONDS, ChatOp, Reply, Tab},
+use crate::{
+    SpaceportWindow,
+    control::protocol::{
+        Call, Caller, ErrorCode, Response,
+        chat::{CREATION_WAIT_SECONDS, ChatOp, Reply, Tab},
+    },
 };
 use gpui::App;
 use std::{sync::mpsc::TryRecvError, time::Duration};
@@ -140,12 +143,19 @@ pub(super) fn serve(
     );
 }
 
+/// The caller's pane, when this window's daemon reports that pane: herdr-core
+/// sets `HC_TERMINAL_ID` in a core terminal, whose address is nobody's Herdr
+/// pane, so an agent running there names no pane.
+fn reported_pane<'a>(view: &SpaceportWindow, caller: &'a Caller) -> Option<&'a str> {
+    super::herdr_pane(view.live.snapshot.as_deref()?, caller.pane_id.as_deref())
+}
+
 /// Submits the chat's start in `handle`'s window.
 fn start(
     caller: &Caller,
     agent: &str,
     pane: Option<String>,
-    handle: gpui::WindowHandle<crate::SpaceportWindow>,
+    handle: gpui::WindowHandle<SpaceportWindow>,
     cx: &mut App,
 ) -> Result<Pending, Response> {
     let agent = agent
@@ -159,11 +169,16 @@ fn start(
                 ),
             )
         })?;
-    let beside = pane.or_else(|| caller.pane_id.clone());
     handle
         .update(cx, |view, _, cx| {
-            // With no Herdr pane named, as from an agent in a herdr-core
-            // pane, a herdr-core tab in the active group splits instead.
+            // An explicit `--pane` is taken as given; the caller's own pane
+            // only when the daemon reports it. With no Herdr pane named, as
+            // from an agent in a herdr-core pane, a herdr-core tab in the
+            // active group splits instead.
+            let beside = pane
+                .as_deref()
+                .or_else(|| reported_pane(view, caller))
+                .map(str::to_owned);
             let core = beside
                 .is_none()
                 .then(|| view.core_chat_group_tab(None, cx))
@@ -200,9 +215,10 @@ pub(super) fn immediate(call: Call<ChatOp>, cx: &mut App) -> Response {
         ),
         ChatOp::View { switch, pane } => in_window(&caller, cx, |view, window, cx| {
             // A herdr-core pane is nobody's Herdr pane: the one holding the
-            // keyboard comes before Herdr's focused pane.
+            // keyboard comes before Herdr's focused pane, and a core
+            // terminal's address names no pane at all.
             let pane = pane
-                .or_else(|| caller.pane_id.clone())
+                .or_else(|| reported_pane(view, &caller).map(str::to_owned))
                 .or_else(|| view.focused_core_chat_key(window, cx))
                 .or_else(|| {
                     view.live

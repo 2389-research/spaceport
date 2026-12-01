@@ -148,9 +148,16 @@ pub(super) fn env_id(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|id| !id.is_empty())
 }
 
+/// The pane a command runs in: `HERDR_PANE_ID` in a Herdr pane, else the
+/// `HC_TERMINAL_ID` of the core terminal it runs in, which is a terminal
+/// address (`t7`, or `box/t7` on a machine the core added).
+fn caller_pane(var: impl Fn(&str) -> Option<String>) -> Option<String> {
+    var("HERDR_PANE_ID").or_else(|| var("HC_TERMINAL_ID"))
+}
+
 fn caller(workspace: Option<String>) -> crate::Result<Caller> {
     Ok(Caller {
-        pane_id: env_id("HERDR_PANE_ID"),
+        pane_id: caller_pane(env_id),
         workspace_id: workspace.or_else(|| env_id("HERDR_WORKSPACE_ID")),
         daemon_socket: caller_daemon()?,
         window: None,

@@ -16,7 +16,7 @@ pub(super) fn skill(_: &mut Args) -> Result<ControlCommand, CliError> {
     Ok(ControlCommand::Skill)
 }
 
-pub(super) const PROCESSES_USAGE: &str = "spaceport processes [--pane ID]\n    The processes under a pane (default HERDR_PANE_ID), with CPU and\n    memory. Runs here; Spaceport need not run.";
+pub(super) const PROCESSES_USAGE: &str = "spaceport processes [--pane ID]\n    The processes under a pane (default the caller's: HERDR_PANE_ID, else\n    HC_TERMINAL_ID), with CPU and memory. Runs here; Spaceport need not run.";
 
 pub(super) fn processes(args: &mut Args) -> Result<ControlCommand, CliError> {
     Ok(ControlCommand::Processes {

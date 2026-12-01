@@ -38,7 +38,8 @@ fn cli_in(args: &[&str], state: Option<&std::path::Path>) -> Output {
             .env_remove("HERDR_SOCKET_PATH")
             .env_remove("HERDR_CLIENT_SOCKET_PATH")
             .env_remove("HERDR_WORKSPACE_ID")
-            .env_remove("HERDR_PANE_ID");
+            .env_remove("HERDR_PANE_ID")
+            .env_remove("HC_TERMINAL_ID");
     }
     let child = command
         .args(args)

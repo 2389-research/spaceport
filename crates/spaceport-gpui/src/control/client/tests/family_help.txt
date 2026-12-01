@@ -152,8 +152,8 @@ spaceport ports open PORT
 
 === processes ===
 spaceport processes [--pane ID]
-    The processes under a pane (default HERDR_PANE_ID), with CPU and
-    memory. Runs here; Spaceport need not run.
+    The processes under a pane (default the caller's: HERDR_PANE_ID, else
+    HC_TERMINAL_ID), with CPU and memory. Runs here; Spaceport need not run.
 
 === config ===
 spaceport config [path]

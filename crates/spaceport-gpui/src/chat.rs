@@ -191,4 +191,4 @@ pub(crate) fn remote_program_script(args: &str) -> String {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
-mod tests;
+pub(crate) mod tests;
