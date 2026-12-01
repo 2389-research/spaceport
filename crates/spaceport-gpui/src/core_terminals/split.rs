@@ -301,11 +301,18 @@ impl SpaceportWindow {
             .core_terminals
             .pane_view(owner, terminal)
             .map(|view| view.read(cx));
-        let title = view
-            .and_then(|view| view.title())
-            .map(str::to_owned)
-            .or_else(|| info.and_then(|info| info.title.clone()))
-            .or_else(|| info.and_then(|info| info.name.clone()))
+        // The name the user gave the pane wins over what its program titles.
+        let named = info
+            .and_then(|info| info.labels.get(super::menu::NAME_LABEL))
+            .filter(|name| !name.is_empty())
+            .cloned();
+        let title = named
+            .or_else(|| {
+                view.and_then(|view| view.title())
+                    .map(str::to_owned)
+                    .or_else(|| info.and_then(|info| info.title.clone()))
+                    .or_else(|| info.and_then(|info| info.name.clone()))
+            })
             .or_else(|| {
                 info.and_then(|info| info.cwd.as_ref())
                     .and_then(|cwd| cwd.file_name())

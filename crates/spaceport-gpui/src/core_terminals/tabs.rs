@@ -50,7 +50,7 @@ impl SpaceportWindow {
         };
         let mut missing: Vec<(TabId, TerminalId, Role)> = Vec::new();
         for tab in store.in_workspace(&scope, &workspace) {
-            let Some(Location::CoreTerminal { panes, observe }) = &tab.location else {
+            let Some(Location::CoreTerminal { panes, observe, .. }) = &tab.location else {
                 continue;
             };
             self.core_terminals
@@ -148,16 +148,30 @@ impl SpaceportWindow {
         for (tab, terminal) in ended {
             self.remove_core_pane(tab, &terminal, window, cx);
         }
+        // A pane the user named titles its tab with that name, as the
+        // program's title does when it sets one.
         let titles: Vec<(TabId, String)> = self
             .core_terminals
             .tabs
             .iter()
             .filter_map(|(tab, shown)| {
-                let view = self
+                let named = self
                     .core_terminals
-                    .views
-                    .get(&(*tab, shown.active.clone()))?;
-                Some((*tab, view.read(cx).title()?.to_owned()))
+                    .infos
+                    .get(&shown.active)
+                    .and_then(|info| info.labels.get(super::menu::NAME_LABEL))
+                    .filter(|name| !name.is_empty());
+                let title = match named {
+                    Some(name) => name.clone(),
+                    None => self
+                        .core_terminals
+                        .views
+                        .get(&(*tab, shown.active.clone()))?
+                        .read(cx)
+                        .title()?
+                        .to_owned(),
+                };
+                Some((*tab, title))
             })
             .collect();
         for (tab, title) in titles {

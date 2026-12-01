@@ -172,7 +172,7 @@ impl SpaceportWindow {
             .flatten()
             .filter(|chat| chat.available());
         let Some(chat) = chat else {
-            return view.clone().into_any_element();
+            return self.core_pane_element(tab, terminal, view, cx);
         };
         // The cells' last size shapes the chat's rail; it covers the pane.
         let size = view
@@ -194,6 +194,42 @@ impl SpaceportWindow {
             .size_full()
             .child(view.clone())
             .child(overlay)
+            .into_any_element()
+    }
+
+    /// `view` as its pane draws it, with the menu a right-click opens when
+    /// the program in it does not read the mouse itself, as in Herdr.
+    fn core_pane_element(
+        &self,
+        tab: TabId,
+        terminal: &TerminalId,
+        view: &gpui::Entity<CoreTerminalView>,
+        cx: &mut gpui::Context<Self>,
+    ) -> gpui::AnyElement {
+        use gpui::{MouseButton, div, prelude::*};
+        let target = crate::core_terminals::menu::Target::Pane {
+            tab,
+            terminal: terminal.clone(),
+        };
+        let reads_mouse = view.read(cx).reads_mouse();
+        div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .size_full()
+            .child(view.clone())
+            .when(!reads_mouse, |pane| {
+                pane.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        this.open_core_menu(target.clone(), event.position, window, cx);
+                        this.menu.opening_right_click =
+                            this.menu.page == Some(crate::menu::Page::CoreMenu);
+                    }),
+                )
+            })
             .into_any_element()
     }
 

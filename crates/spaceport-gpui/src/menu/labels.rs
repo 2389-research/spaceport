@@ -3,6 +3,7 @@
 //! asks of everything a crate below the app returns.
 
 // i18n: migrated
+use crate::core_terminals::menu::{Action as CoreAction, Target as CoreTarget};
 use crate::i18n::fl;
 use spaceport_menu::{pane, tab};
 
@@ -39,5 +40,26 @@ pub(crate) fn tab_action(action: tab::Action) -> String {
         Action::UnmuteWorkspace => fl!("tab-menu-unmute-workspace"),
         Action::UnmuteDevice => fl!("tab-menu-unmute-device"),
         Action::Close => fl!("tab-menu-close"),
+    }
+}
+
+/// The row's text for a herdr-core tab or pane, which reads as Herdr's own
+/// row for the same action does.
+pub(crate) fn core_action(action: CoreAction, target: &CoreTarget) -> String {
+    match action {
+        CoreAction::NewTab => fl!("tab-menu-new-tab"),
+        CoreAction::Rename => match target {
+            CoreTarget::Tab(_) => fl!("tab-menu-rename"),
+            CoreTarget::Pane { .. } => fl!("pane-menu-rename"),
+        },
+        CoreAction::SplitRight => fl!("pane-menu-split-right"),
+        CoreAction::SplitDown => fl!("pane-menu-split-down"),
+        CoreAction::Zoom => fl!("pane-menu-zoom"),
+        CoreAction::Unzoom => fl!("pane-menu-unzoom"),
+        CoreAction::Mirror => fl!("core-terminals-menu-mirror"),
+        CoreAction::Close => match target {
+            CoreTarget::Tab(_) => fl!("tab-menu-close"),
+            CoreTarget::Pane { .. } => fl!("pane-menu-close"),
+        },
     }
 }

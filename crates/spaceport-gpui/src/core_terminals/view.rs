@@ -119,6 +119,12 @@ impl CoreTerminalView {
         &self.focus
     }
 
+    /// Whether the program reads the mouse itself, so its presses, including
+    /// a right-click, are its own rather than a menu's.
+    pub(crate) fn reads_mouse(&self) -> bool {
+        self.screen.mouse_reporting
+    }
+
     /// Whether the terminal's program ended.
     pub(crate) fn ended(&self) -> bool {
         self.screen.ended.is_some()

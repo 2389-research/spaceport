@@ -99,6 +99,8 @@ pub(crate) struct MenuState {
     pub(crate) palette_resume: Option<crate::palette::Resume>,
     pub(crate) close: Option<crate::close_modal::CloseConfirmation>,
     pub(crate) tab: Option<crate::tab_menu::TabMenu>,
+    /// A herdr-core tab's or pane's right-click menu.
+    pub(crate) core: Option<crate::core_terminals::menu::CoreMenu>,
     pub(crate) group: Option<crate::group_menu::GroupMenu>,
     pub(crate) host: Option<super::devices::HostMenu>,
     pub(crate) pane: Option<crate::pane_menu::PaneMenu>,
@@ -154,6 +156,7 @@ impl MenuState {
             removing_devices: Default::default(),
             version_notice: None,
             tab: None,
+            core: None,
             group: None,
             host: None,
             pane: None,
@@ -182,6 +185,7 @@ impl MenuState {
         self.usage_scroll.set_offset(Point::default());
         self.opening_right_click = false;
         self.tab = None;
+        self.core = None;
         self.group = None;
         self.host = None;
         self.pane = None;

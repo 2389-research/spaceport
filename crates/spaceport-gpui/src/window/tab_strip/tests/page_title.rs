@@ -45,6 +45,7 @@ fn a_chosen_core_tab_stays_in_view_when_its_title_comes_in(cx: &mut TestAppConte
                         TerminalId::try_from("fixture-terminal".to_owned()).unwrap(),
                     ),
                     observe: false,
+                    name: None,
                 }),
                 None,
             )

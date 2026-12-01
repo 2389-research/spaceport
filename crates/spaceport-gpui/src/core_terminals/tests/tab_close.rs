@@ -64,7 +64,14 @@ fn window_on(cx: &mut TestAppContext) -> (WindowHandle<SpaceportWindow>, CoreGro
 fn open(key: &CoreGroupKey, panes: Panes, observe: bool, cx: &mut TestAppContext) -> TabId {
     cx.update(|cx| {
         Store::update(cx, |store| {
-            store.open_core(key, Some(Location::CoreTerminal { panes, observe }))
+            store.open_core(
+                key,
+                Some(Location::CoreTerminal {
+                    panes,
+                    observe,
+                    name: None,
+                }),
+            )
         })
         .unwrap()
     })

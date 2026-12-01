@@ -13,7 +13,11 @@ fn open(store: &mut Store, panes: Panes, observe: bool) -> TabId {
         .open(
             Scope::endpoint("local"),
             "w",
-            Some(Location::CoreTerminal { panes, observe }),
+            Some(Location::CoreTerminal {
+                panes,
+                observe,
+                name: None,
+            }),
             None,
         )
         .unwrap()
@@ -74,4 +78,41 @@ fn detaching_a_terminal_tab_ends_nothing() {
     // A tab moving into a window of its own keeps its terminal running.
     assert!(store.detach(tab).is_some());
     assert!(!store.has_ending());
+}
+
+#[test]
+fn naming_a_tab_keeps_one_bounded_line_and_clearing_removes_it() {
+    let mut store = Store::default();
+    let tab = open(&mut store, Panes::single(id("t1")), false);
+    assert_eq!(store.named(tab, Some(" Build ")), Some(true));
+    assert_eq!(
+        store
+            .get(tab)
+            .unwrap()
+            .location
+            .as_ref()
+            .and_then(Location::name),
+        Some("Build")
+    );
+    assert_eq!(store.named(tab, Some("Build")), Some(false), "unchanged");
+    // Blank names no tab: what its program titles reads again.
+    assert_eq!(store.named(tab, Some("   ")), Some(true));
+    assert_eq!(
+        store
+            .get(tab)
+            .unwrap()
+            .location
+            .as_ref()
+            .and_then(Location::name),
+        None
+    );
+}
+
+#[test]
+fn a_devices_tab_has_no_name_to_give() {
+    let mut store = Store::default();
+    let tab = store
+        .open(Scope::endpoint("local"), "w", Some(Location::Devices), None)
+        .unwrap();
+    assert_eq!(store.named(tab, Some("Build")), None);
 }

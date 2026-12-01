@@ -83,6 +83,8 @@ fn panel_sized<K>(
             matches!(
                 page,
                 Page::Tab
+                    | Page::CoreMenu
+                    | Page::RenameCore
                     | Page::CoreWorkspaceActions
                     | Page::RenameTab
                     | Page::MoveTab
@@ -101,7 +103,11 @@ fn panel_sized<K>(
                 // A list of actions takes its longest label's width, which
                 // the UI font and size decide, so no fixed width fits all.
                 let forwards = page == Page::Host && hosts.host_forwards;
-                if matches!(page, Page::Tab | Page::Pane | Page::Group | Page::Host) && !forwards {
+                if matches!(
+                    page,
+                    Page::Tab | Page::CoreMenu | Page::Pane | Page::Group | Page::Host
+                ) && !forwards
+                {
                     let least = if page == Page::Group { 240. } else { 180. };
                     return panel
                         .min_w(px(least).min(room))

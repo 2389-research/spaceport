@@ -42,6 +42,7 @@ methods! {
     TerminalAttach => "terminal.attach", true;
     TerminalGet => "terminal.get", false;
     TerminalKill => "terminal.kill", true;
+    TerminalLabel => "terminal.label", false;
     TerminalList => "terminal.list", true;
     TerminalPut => "terminal.put", false;
     TerminalRun => "terminal.run", true;

@@ -430,6 +430,7 @@ impl SpaceportWindow {
                     Some(Location::CoreTerminal {
                         panes,
                         observe: false,
+                        ..
                     }) if panes.contains(&terminal) => Some(tab.id),
                     _ => None,
                 })
@@ -441,6 +442,7 @@ impl SpaceportWindow {
                     Some(Location::CoreTerminal {
                         panes: Panes::single(terminal.clone()),
                         observe: false,
+                        name: None,
                     }),
                 )
             })

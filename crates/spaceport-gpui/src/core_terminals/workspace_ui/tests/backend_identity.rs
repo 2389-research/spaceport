@@ -107,6 +107,7 @@ fn core_tab(key: &CoreGroupKey, cx: &mut gpui::App) -> TabId {
     let location = Location::CoreTerminal {
         panes: Panes::single(TerminalId::new(MEMBER).unwrap()),
         observe: false,
+        name: None,
     };
     Store::update(cx, |store| store.open_core(key, Some(location))).unwrap()
 }
@@ -301,6 +302,7 @@ fn a_plain_workspace_tab_attaches_to_whatever_backend_the_hub_holds(cx: &mut gpu
         let location = Location::CoreTerminal {
             panes: Panes::single(TerminalId::new(MEMBER).unwrap()),
             observe: false,
+            name: None,
         };
         Store::update(cx, |store| {
             store.open(scope, &workspace, Some(location), None)

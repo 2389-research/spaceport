@@ -69,6 +69,7 @@ fn saved_core_tabs_stay_hidden_without_being_discarded(cx: &mut gpui::TestAppCon
                         spaceport_backend::TerminalId::new("private-saved-terminal").unwrap(),
                     ),
                     observe: false,
+                    name: None,
                 }),
                 None,
             )

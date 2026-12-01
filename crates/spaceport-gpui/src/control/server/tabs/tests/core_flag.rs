@@ -19,6 +19,7 @@ fn disabled_core_tabs_are_hidden_and_direct_actions_preserve_them(cx: &mut gpui:
                         spaceport_backend::TerminalId::new("fixture-shell").unwrap(),
                     ),
                     observe: true,
+                    name: None,
                 }),
                 None,
             )

@@ -15,6 +15,8 @@ pub enum Page {
     /// The Linux window's application menu, from the native menu definitions.
     Application,
     ConfirmClose,
+    /// A herdr-core tab's or pane's right-click menu.
+    CoreMenu,
     CoreWorkspaceActions,
     CoreWorkspaceCreate,
     CoreWorkspaceDelete,
@@ -49,6 +51,8 @@ pub enum Page {
     RemoveDevice,
     /// Confirming a saved WSL distribution should be forgotten.
     RemoveWsl,
+    /// Naming a herdr-core tab or pane from that menu.
+    RenameCore,
     RenameDevice,
     RenamePane,
     RenameTab,
@@ -95,6 +99,8 @@ impl Page {
             self,
             Self::Workspace
                 | Self::CoreWorkspaceActions
+                | Self::CoreMenu
+                | Self::RenameCore
                 | Self::Tab
                 | Self::RenameTab
                 | Self::MoveTab

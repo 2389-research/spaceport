@@ -65,6 +65,7 @@ fn shown_core_group(cx: &mut TestAppContext) -> (Entity<SpaceportWindow>, CoreGr
                 Some(Location::CoreTerminal {
                     panes: Panes::single(at.clone()),
                     observe: false,
+                    name: None,
                 }),
             )
         })

@@ -11,6 +11,7 @@ use spaceport_i18n::fl;
 pub fn role(page: Page) -> Role {
     match page {
         Page::Application
+        | Page::CoreMenu
         | Page::Group
         | Page::Host
         | Page::Menu
@@ -31,6 +32,7 @@ pub fn name(page: Page) -> SharedString {
         Page::AgentSkill => fl!("menu-page-install-the-agent-skill"),
         Page::Application => fl!("menu-page-menu"),
         Page::Update => fl!("menu-page-update"),
+        Page::CoreMenu => fl!("menu-page-tab-or-pane"),
         Page::CoreWorkspaceActions => fl!("core-workspace-actions"),
         Page::CoreWorkspaceCreate => fl!("menu-page-new-workspace"),
         Page::CoreWorkspaceDelete => fl!("core-workspace-delete-title"),
@@ -60,6 +62,7 @@ pub fn name(page: Page) -> SharedString {
         Page::RemoveDevice => fl!("menu-page-remove-device"),
         Page::RemoveWsl => fl!("menu-page-remove-wsl-distribution"),
         Page::RenameDevice => fl!("menu-page-rename-device"),
+        Page::RenameCore => fl!("menu-page-rename-tab-or-pane"),
         Page::RenamePane => fl!("menu-page-rename-pane"),
         Page::RenameTab => fl!("menu-page-rename-tab"),
         Page::Tab => fl!("menu-page-tab"),
