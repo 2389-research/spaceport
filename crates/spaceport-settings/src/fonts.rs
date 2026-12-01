@@ -328,6 +328,10 @@ fn missing_families<'a>(
         .collect()
 }
 
+/// Whether the platform's font backend resolves a family that enumeration did
+/// not list: Core Text's legacy aliases on macOS, and on Windows any name
+/// DirectWrite matches, including the language's own name for a family GPUI
+/// lists under another one.
 fn resolves_platform_alias(family: &str) -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -336,7 +340,11 @@ fn resolves_platform_alias(family: &str) -> bool {
             .select_family_by_name(family)
             .is_ok()
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        crate::localized_fonts::resolves(family)
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         // Preserve enumeration-based validation on the other platforms.
         let _ = family;
