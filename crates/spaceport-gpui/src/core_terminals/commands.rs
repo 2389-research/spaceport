@@ -1,11 +1,11 @@
 // ABOUTME: Routes focused Core pane commands to native terminal operations.
 // ABOUTME: Keeps split requests bounded and preserves pane navigation.
 //! The window's pane commands, run on a herdr-core tab's panes while one
-//! holds the keyboard: split, move focus, resize, zoom, and close. The same
-//! shortcuts work on Herdr panes, so a herdr-core tab handles them here
-//! rather than letting them reach Herdr.
+//! holds the keyboard: split, move focus, swap, resize, equalize, zoom, and
+//! close. The same shortcuts work on Herdr panes, so a herdr-core tab
+//! handles them here rather than letting them reach Herdr.
 
-use super::{Purpose, layout};
+use super::{Purpose, TabPanes, layout};
 use crate::{
     SpaceportWindow,
     browser::{Location, Store, TabId},
@@ -41,10 +41,12 @@ impl SpaceportWindow {
             return true;
         }
         let direction = |command: Command| match command {
-            Command::FocusLeft | Command::ResizeLeft => Some(Direction::Left),
-            Command::FocusRight | Command::ResizeRight => Some(Direction::Right),
-            Command::FocusUp | Command::ResizeUp => Some(Direction::Up),
-            Command::FocusDown | Command::ResizeDown => Some(Direction::Down),
+            Command::FocusLeft | Command::ResizeLeft | Command::SwapLeft => Some(Direction::Left),
+            Command::FocusRight | Command::ResizeRight | Command::SwapRight => {
+                Some(Direction::Right)
+            }
+            Command::FocusUp | Command::ResizeUp | Command::SwapUp => Some(Direction::Up),
+            Command::FocusDown | Command::ResizeDown | Command::SwapDown => Some(Direction::Down),
             _ => None,
         };
         match command {
@@ -78,6 +80,18 @@ impl SpaceportWindow {
                 shown.active = next;
                 self.focus_core_terminal(tab, window, cx);
                 cx.notify();
+            }
+            // The pane in use trades places with its neighbor and keeps the
+            // keyboard, as Herdr's directional swaps do.
+            Command::SwapLeft | Command::SwapRight | Command::SwapUp | Command::SwapDown => {
+                let other =
+                    direction(command).and_then(|direction| panes.neighbor(&terminal, direction));
+                if let Some(other) = other {
+                    swap_core_pane(shown, tab, terminal, other, cx);
+                }
+            }
+            Command::EqualizeSplits => {
+                Store::update(cx, |store| store.edit_panes(tab, |panes| panes.equalize()));
             }
             Command::ResizeLeft
             | Command::ResizeRight
@@ -142,4 +156,25 @@ impl SpaceportWindow {
         self.sync_core_views(cx);
         self.show_browser_tab(id, window, cx);
     }
+}
+
+/// Trades the pane in use with its neighbour `other` on a herdr-core tab,
+/// keeping the keyboard on the moved pane, as Herdr's directional swaps do.
+fn swap_core_pane(
+    shown: &mut TabPanes,
+    tab: TabId,
+    terminal: TerminalId,
+    other: TerminalId,
+    cx: &mut Context<SpaceportWindow>,
+) {
+    // A zoomed tab shows one pane, so it lifts first: a swap behind it
+    // would move panes the user cannot see.
+    if shown.zoom.is_open() {
+        shown.set_zoom(None);
+        cx.notify();
+    }
+    // The store's change redraws every window that shows it.
+    Store::update(cx, |store| {
+        store.edit_panes(tab, |panes| panes.swap(&terminal, &other))
+    });
 }

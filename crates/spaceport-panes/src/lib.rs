@@ -1,7 +1,7 @@
 //! The panes one herdr-core tab splits into. herdr-core keeps no layout, so
 //! the app does: a binary tree of terminals, saved with the tab. Pure data
-//! and geometry with no GPUI, so splitting, closing, resizing, and moving
-//! focus are tested without a window.
+//! and geometry with no GPUI, so splitting, closing, swapping, resizing,
+//! evening out, and moving focus are tested without a window.
 //!
 //! It also checks the rectangles a daemon reports for a frame, which is where
 //! every client learns which pane shows where.
@@ -213,6 +213,74 @@ impl Node {
             return side.nearest(id, axis);
         }
         (*own == axis).then_some(share)
+    }
+
+    /// Puts `b` where `a` was and `a` where `b` was.
+    fn swap(&mut self, a: &TerminalId, b: &TerminalId) {
+        match self {
+            Self::Leaf(leaf) if leaf == a => *leaf = b.clone(),
+            Self::Leaf(leaf) if leaf == b => *leaf = a.clone(),
+            Self::Leaf(_) => {}
+            Self::Split { first, second, .. } => {
+                first.swap(a, b);
+                second.swap(a, b);
+            }
+        }
+    }
+
+    /// Gives every pane along each split an equal part; true when anything
+    /// changed. A run of splits along one axis is rebuilt as a balanced
+    /// tree, keeping its panes in order, so that each split's share stays
+    /// within the bounds even with every pane in one row.
+    fn equalize(&mut self) -> bool {
+        let Self::Split { axis, .. } = *self else {
+            return false;
+        };
+        let mut run = Vec::new();
+        self.run(axis, &mut run);
+        let Some(balanced) = Self::balanced(axis, run) else {
+            return false;
+        };
+        let changed = *self != balanced;
+        *self = balanced;
+        changed
+    }
+
+    /// The parts side by side along `axis`, in order: splits along it are
+    /// opened up, anything else is one part.
+    fn run(&self, axis: Axis, out: &mut Vec<Self>) {
+        match self {
+            Self::Split {
+                axis: own,
+                first,
+                second,
+                ..
+            } if *own == axis => {
+                first.run(axis, out);
+                second.run(axis, out);
+            }
+            _ => out.push(self.clone()),
+        }
+    }
+
+    /// `parts` side by side along `axis`, cut in half so that every share
+    /// stays within the bounds however many panes the run holds. A part is
+    /// never itself a split along `axis`, so each takes an equal part.
+    fn balanced(axis: Axis, mut parts: Vec<Self>) -> Option<Self> {
+        if parts.len() < 2 {
+            let mut part = parts.pop()?;
+            part.equalize();
+            return Some(part);
+        }
+        let cut = parts.len() / 2;
+        let share = u16::try_from(cut * 1000 / parts.len()).unwrap_or(HALF);
+        let second = parts.split_off(cut);
+        Some(Self::Split {
+            axis,
+            share: Share::from(share),
+            first: Box::new(Self::balanced(axis, parts)?),
+            second: Box::new(Self::balanced(axis, second)?),
+        })
     }
 
     /// Whether a split along `axis` inside this node holds `id`.
@@ -438,6 +506,22 @@ impl Panes {
         let changed = moved != *share;
         *share = moved;
         changed
+    }
+
+    /// Trades the places of panes `a` and `b`; false unless both are here
+    /// and differ.
+    pub fn swap(&mut self, a: &TerminalId, b: &TerminalId) -> bool {
+        if a == b || !self.contains(a) || !self.contains(b) {
+            return false;
+        }
+        self.root.swap(a, b);
+        true
+    }
+
+    /// Sizes the panes so those side by side along a split share it
+    /// equally; true when anything moved.
+    pub fn equalize(&mut self) -> bool {
+        self.root.equalize()
     }
 
     /// Each pane's part of the unit square.

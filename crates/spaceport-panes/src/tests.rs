@@ -3,6 +3,8 @@ use super::*;
 use spaceport_backend::TerminalId;
 
 mod cells;
+mod equalize;
+mod swap;
 
 fn id(name: &str) -> TerminalId {
     TerminalId::try_from(name.to_owned()).unwrap()
