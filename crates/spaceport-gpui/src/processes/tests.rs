@@ -255,6 +255,7 @@ fn a_foreground_job_beside_the_programs_pid_is_what_runs() {
 #[cfg(unix)]
 #[test]
 fn a_core_pid_lists_its_own_tree_and_kills_nothing_outside_it() {
+    use std::os::unix::process::ExitStatusExt;
     let spawn = || {
         std::process::Command::new("sleep")
             .arg("30")
@@ -290,10 +291,34 @@ fn a_core_pid_lists_its_own_tree_and_kills_nothing_outside_it() {
     );
     assert!(program.try_wait().unwrap().is_none());
     assert!(neighbour.try_wait().unwrap().is_none());
-    for child in [&mut program, &mut neighbour] {
-        child.kill().unwrap();
-        child.wait().unwrap();
-    }
+
+    // Rooted at this test's own process, the same source lists the child it
+    // started, and a kill ends exactly that one.
+    let above = Source::Core {
+        root: std::process::id(),
+        foreground: None,
+        terminal: "t7".into(),
+    };
+    let listing = sample(&above, &mut system, &mut sightings, &cancelled).unwrap();
+    let root = listing.root();
+    assert_eq!(root.map(|root| root.pid), Some(std::process::id()));
+    assert!(
+        listing
+            .rows
+            .iter()
+            .any(|row| row.entry.identity == neighbour_id)
+    );
+    assert_eq!(
+        kill(&mut system, root, &[neighbour_id]),
+        [(neighbour_id, Outcome::Signalled)]
+    );
+    assert_eq!(neighbour.wait().unwrap().signal(), Some(15));
+    assert!(
+        program.try_wait().unwrap().is_none(),
+        "the other still runs"
+    );
+    program.kill().unwrap();
+    program.wait().unwrap();
 }
 
 #[test]
