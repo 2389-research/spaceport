@@ -54,3 +54,12 @@ fn a_terminal_another_tab_types_into_is_not_ended() {
     assert!(store.has_ending());
     assert!(store.take_ending().is_empty());
 }
+
+#[test]
+fn detaching_a_terminal_tab_ends_nothing() {
+    let mut store = Store::default();
+    let tab = open(&mut store, Panes::single(id("t1")), false);
+    // A tab moving into a window of its own keeps its terminal running.
+    assert!(store.detach(tab).is_some());
+    assert!(!store.has_ending());
+}
