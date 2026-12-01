@@ -93,13 +93,34 @@ impl fmt::Display for TerminalId {
 pub struct TerminalInfo {
     pub agent: AgentStatus,
     pub cwd: Option<PathBuf>,
+    /// What runs in it now, as herdr-core reports the foreground process
+    /// group. The Herdr 1 client reports none, so a process list rooted at
+    /// [`pid`](Self::pid) marks no row as the foreground job. Boxed so the
+    /// terminal record, and the change enum that carries it, stay small.
+    pub foreground: Option<Box<Foreground>>,
     pub id: TerminalId,
     /// Names and values the client that started it attached, which every
     /// client sees, such as the chat endpoint a `herdr-acp` listens on.
     pub labels: BTreeMap<String, String>,
     pub name: Option<String>,
+    /// The program's process on this computer, while it runs. herdr-core
+    /// reports it; the Herdr 1 client reports none, and a pane's process
+    /// list asks its daemon instead. None where the program is gone.
+    pub pid: Option<u32>,
     pub state: RunState,
     pub title: Option<String>,
+}
+
+/// The foreground process group's leader in a herdr-core terminal: the
+/// process a job started there last put in front.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Foreground {
+    pub argv: Vec<String>,
+    pub cwd: Option<PathBuf>,
+    pub name: Option<String>,
+    /// The group's leader. At an idle prompt it is the terminal's own
+    /// program, so it is no job of its own.
+    pub pid: u32,
 }
 
 /// Whether a terminal's program still runs.

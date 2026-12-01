@@ -29,6 +29,7 @@ fn info(name: &str, agent: AgentStatus, endpoint: Option<&str>) -> TerminalInfo 
     TerminalInfo {
         agent,
         cwd: None,
+        foreground: None,
         id: id(name),
         labels: endpoint
             .map(|endpoint| {
@@ -39,6 +40,7 @@ fn info(name: &str, agent: AgentStatus, endpoint: Option<&str>) -> TerminalInfo 
             })
             .unwrap_or_default(),
         name: Some(name.to_owned()),
+        pid: None,
         state: RunState::Running,
         title: None,
     }

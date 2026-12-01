@@ -9,7 +9,7 @@ use crate::{
         ErrorCode,
         client::{caller_pane, env_id},
     },
-    processes::{Daemon, Listing, Update, Watch},
+    processes::{Daemon, Listing, Source, Update, Watch},
 };
 use serde::Serialize;
 use std::{
@@ -152,8 +152,12 @@ pub(crate) fn processes(pane: Option<&str>) -> crate::Result<Output> {
         }
         .into());
     };
-    let watch = Watch::start(daemon, pane.clone())?;
-    let tree = Tree::new(&pane, &sample(&watch, WAIT)?);
+    let source = Source::Herdr {
+        daemon,
+        pane: pane.clone(),
+    };
+    let watch = Watch::start(source.clone())?;
+    let tree = Tree::new(source.name(), &sample(&watch, WAIT)?);
     Output::data(text(&tree), &tree)
 }
 

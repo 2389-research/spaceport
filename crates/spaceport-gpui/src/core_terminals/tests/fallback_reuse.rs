@@ -14,9 +14,11 @@ fn listed(address: &str, name: Option<&str>) -> TerminalInfo {
     TerminalInfo {
         agent: AgentStatus::Idle,
         cwd: None,
+        foreground: None,
         id: TerminalId::new(address).unwrap(),
         labels: Default::default(),
         name: name.map(str::to_owned),
+        pid: None,
         state: RunState::Running,
         title: None,
     }

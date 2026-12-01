@@ -3,12 +3,15 @@
 //! Herdr exports `HERDR_WORKSPACE_ID` into every pane it starts, and a server
 //! launched from a pane inherits it, so a listener's own environment names
 //! its workspace exactly; no process tree or working directory is guessed.
-//! Listeners whose process lacks the variable (system services, containers,
-//! anything started outside Herdr) belong to no workspace and are dropped.
+//! herdr-core names a terminal the same way, setting `HC_TERMINAL_ID` in every
+//! program it starts in one, so a listener started in a core terminal names
+//! that terminal. Listeners with neither (system services, containers,
+//! anything started outside either runtime) belong to nothing and are dropped.
 
 use super::Error;
 use super::tunnel::Key;
 use crate::{Result, browser::WebUrl};
+use spaceport_backend::TerminalId;
 use spaceport_remote::{Host, agent::AgentKind};
 use std::{collections::HashMap, net::IpAddr};
 
@@ -27,11 +30,12 @@ const MAX_SOCKET: usize = 1024;
 
 /// Prints `L <pid> <address:port> <process>` per listening socket, then
 /// `E <pid> <workspace> <api socket>` for each listener started inside a
-/// Herdr pane, the socket naming which daemon's pane that was, each followed
-/// by `A <pid> <command line>`, which tells a coding agent's own listener
-/// from a server it starts; or `N` when the host has neither `ss` nor
-/// `lsof`. Linux prefers `ss`, which is quicker; macOS has only `lsof`. Both
-/// list only this user's processes with their owners, so another user's
+/// Herdr pane, the socket naming which daemon's pane that was, or
+/// `C <pid> <terminal>` for one started inside a herdr-core terminal, each
+/// followed by `A <pid> <command line>`, which tells a coding agent's own
+/// listener from a server it starts; or `N` when the host has neither `ss`
+/// nor `lsof`. Linux prefers `ss`, which is quicker; macOS has only `lsof`.
+/// Both list only this user's processes with their owners, so another user's
 /// servers never show. The step runs in a long-lived shell, so it must not
 /// `exit`, and it adds each `PATH` entry only when missing: appending on
 /// every scan grows `PATH` without bound and slows every command lookup
@@ -70,8 +74,11 @@ for herdr_pid in $(printf '%s\n' "$herdr_ports" | awk '$1 == "L" { print $2 }' |
     fi
     herdr_workspace=$(printf '%s\n' "$herdr_env" | sed -n 's/^HERDR_WORKSPACE_ID=//p' | head -n 1)
     herdr_socket=$(printf '%s\n' "$herdr_env" | sed -n 's/^HERDR_SOCKET_PATH=//p' | head -n 1)
+    herdr_terminal=$(printf '%s\n' "$herdr_env" | sed -n 's/^HC_TERMINAL_ID=//p' | head -n 1)
     if [ -n "$herdr_workspace" ]; then
         printf 'E %s %s %s\n' "$herdr_pid" "$herdr_workspace" "$herdr_socket"
+    elif [ -n "$herdr_terminal" ]; then
+        printf 'C %s %s\n' "$herdr_pid" "$herdr_terminal"
     else
         continue
     fi
@@ -226,10 +233,22 @@ pub(crate) struct Owner {
 /// Each workspace's ports, by owner, lowest port first.
 pub(crate) type Ports = HashMap<Owner, Vec<Port>>;
 
+/// What one scan found: the ports each Herdr workspace listens on, and the
+/// ports each herdr-core terminal's own programs listen on.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Scan {
+    /// Each workspace's ports, by the pane's owner, lowest port first.
+    pub workspaces: Ports,
+    /// Each core terminal's ports, by the terminal address the core sets in
+    /// the programs it starts there, lowest port first.
+    pub terminals: HashMap<TerminalId, Vec<Port>>,
+}
+
 /// Parses what [`COMMAND`] printed.
-pub(crate) fn parse(text: &str) -> Result<Ports> {
+pub(crate) fn parse(text: &str) -> Result<Scan> {
     let mut listeners: Vec<(u32, Port)> = Vec::new();
     let mut owners: HashMap<u32, Owner> = HashMap::new();
+    let mut terminals: HashMap<u32, TerminalId> = HashMap::new();
     let mut commands: HashMap<u32, Vec<String>> = HashMap::new();
     for line in text.lines() {
         let mut words = line.splitn(4, ' ');
@@ -270,6 +289,18 @@ pub(crate) fn parse(text: &str) -> Result<Ports> {
                     );
                 }
             }
+            Some("C") => {
+                let (Some(pid), Some(terminal)) = (words.next(), words.next()) else {
+                    continue;
+                };
+                // The address is compared, never opened: an unusable one is
+                // unknown.
+                if let (Ok(pid), Ok(terminal)) =
+                    (pid.parse(), TerminalId::new(terminal.trim_end().to_owned()))
+                {
+                    terminals.insert(pid, terminal);
+                }
+            }
             Some("A") => {
                 let mut words = line.splitn(3, ' ').skip(1);
                 let (Some(Ok(pid)), Some(args)) = (words.next().map(str::parse), words.next())
@@ -282,32 +313,40 @@ pub(crate) fn parse(text: &str) -> Result<Ports> {
             _ => {}
         }
     }
-    let mut ports = Ports::new();
+    let mut scan = Scan::default();
     for (pid, port) in listeners {
-        let Some(owner) = owners.get(&pid) else {
-            continue;
-        };
         let args = commands.get(&pid).map_or(&[][..], Vec::as_slice);
         // A coding agent's own sockets are its transport, not a page to open.
         if AgentKind::identify(None, &port.process, args).is_some() {
             continue;
         }
-        let list = ports.entry(owner.clone()).or_default();
-        match list.iter_mut().find(|known| known.number == port.number) {
-            // IPv4 and IPv6 sockets of one server share its number.
-            Some(known) => {
-                if port.bind.reach() > known.bind.reach() {
-                    *known = port;
-                }
-            }
-            None => list.push(port),
+        // A Herdr pane wins: one running inside a core terminal tells both.
+        if let Some(owner) = owners.get(&pid) {
+            add(&mut scan.workspaces, owner.clone(), port);
+        } else if let Some(terminal) = terminals.get(&pid) {
+            add(&mut scan.terminals, terminal.clone(), port);
         }
     }
-    for list in ports.values_mut() {
+    for list in scan
+        .workspaces
+        .values_mut()
+        .chain(scan.terminals.values_mut())
+    {
         list.sort_by_key(|port| port.number);
         list.truncate(MAX_PORTS);
     }
-    Ok(ports)
+    Ok(scan)
+}
+
+/// Adds `port` under `key`, keeping the socket reachable from more places
+/// when IPv4 and IPv6 sockets of one server share its number.
+fn add<K: Eq + std::hash::Hash>(ports: &mut HashMap<K, Vec<Port>>, key: K, port: Port) {
+    let list = ports.entry(key).or_default();
+    match list.iter_mut().find(|known| known.number == port.number) {
+        Some(known) if port.bind.reach() > known.bind.reach() => *known = port,
+        Some(_) => {}
+        None => list.push(port),
+    }
 }
 
 /// `127.0.0.1:3000`, `[::1]:3000`, `*:3000`, `0.0.0.0:3000`.

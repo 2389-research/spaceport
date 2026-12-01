@@ -14,9 +14,11 @@ fn terminal(id: &str) -> TerminalInfo {
     TerminalInfo {
         agent: AgentStatus::Unknown,
         cwd: None,
+        foreground: None,
         id: TerminalId::new(id).unwrap(),
         labels: Default::default(),
         name: None,
+        pid: None,
         state: RunState::Running,
         title: None,
     }

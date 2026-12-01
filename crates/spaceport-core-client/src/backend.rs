@@ -254,11 +254,34 @@ pub(crate) fn info(terminal: &Terminal) -> Result<TerminalInfo> {
     Ok(TerminalInfo {
         agent: terminal.status.as_ref().map_or(AgentStatus::Unknown, agent),
         cwd,
+        foreground: terminal
+            .foreground
+            .as_ref()
+            .and_then(foreground_of)
+            .map(Box::new),
         id: TerminalId::new(terminal.address.clone())?,
         labels: terminal.labels.clone(),
         name: terminal.name.clone(),
+        pid: terminal.pid.and_then(pid),
         state: run_state(terminal),
         title: terminal.title.clone().filter(|title| !title.is_empty()),
+    })
+}
+
+/// A process ID the core reported, which it sends as a signed number: a
+/// signal name or `0` there names no process here.
+fn pid(pid: i32) -> Option<u32> {
+    u32::try_from(pid).ok().filter(|pid| *pid > 0)
+}
+
+/// What the core reports of the foreground process group, or nothing when
+/// it names no process.
+fn foreground_of(foreground: &crate::wire::Foreground) -> Option<spaceport_backend::Foreground> {
+    Some(spaceport_backend::Foreground {
+        argv: foreground.argv.clone(),
+        cwd: Some(PathBuf::from(&foreground.cwd)).filter(|cwd| !cwd.as_os_str().is_empty()),
+        name: Some(foreground.name.clone()).filter(|name| !name.is_empty()),
+        pid: pid(foreground.pid)?,
     })
 }
 

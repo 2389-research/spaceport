@@ -31,9 +31,11 @@ fn info(name: &str, cwd: &str) -> TerminalInfo {
     TerminalInfo {
         agent: AgentStatus::Unknown,
         cwd: Some(Path::new(cwd).to_path_buf()),
+        foreground: None,
         id: id(name),
         labels: Default::default(),
         name: None,
+        pid: None,
         state: RunState::Running,
         title: None,
     }

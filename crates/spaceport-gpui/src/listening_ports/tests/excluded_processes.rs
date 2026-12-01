@@ -16,7 +16,7 @@ fn agent_listeners_do_not_create_a_workspace_port_row() {
          E 13 w1\nA 13 opencode\n",
     )
     .unwrap();
-    assert!(ports.is_empty());
+    assert!(ports.workspaces.is_empty());
 }
 
 #[test]
@@ -24,7 +24,7 @@ fn an_agent_is_known_by_its_name_without_a_command_line() {
     let ports =
         parse("L 10 127.0.0.1:63644 codex\nL 11 127.0.0.1:62257 claude\nE 10 w1\nE 11 w1\n")
             .unwrap();
-    assert!(ports.is_empty());
+    assert!(ports.workspaces.is_empty());
 }
 
 #[test]
@@ -81,7 +81,7 @@ fn a_command_line_is_read_only_to_its_bound() {
         .unwrap()
     };
     // `node`, seven option pairs and the script fill the bound exactly.
-    assert!(line(MAX_ARGS / 2 - 1).is_empty());
+    assert!(line(MAX_ARGS / 2 - 1).workspaces.is_empty());
     // One pair more pushes the script past it, so the agent is never seen.
     assert_eq!(
         of(&line(MAX_ARGS / 2), "w1"),

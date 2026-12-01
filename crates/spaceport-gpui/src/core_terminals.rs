@@ -13,6 +13,7 @@
 //! The window reads their mailboxes on its tick and renders the prepared
 //! screens.
 
+mod agents;
 mod commands;
 mod error;
 mod fallback;
@@ -422,6 +423,14 @@ impl CoreTerminals {
             self.infos.insert(info);
         }
         tab
+    }
+
+    /// The pane in use in `tab`, for a test that checks which pane a click
+    /// showed. Unix-only with its one caller: the headless core-agent test
+    /// joins the hub, whose pattern is unix-gated.
+    #[cfg(all(test, unix))]
+    pub(crate) fn active_pane(&self, tab: TabId) -> Option<&TerminalId> {
+        self.tabs.get(&tab).map(|shown| &shown.active)
     }
 
     /// Whether `tab` is a herdr-core tab that drives its terminals, not a

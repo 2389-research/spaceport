@@ -4,6 +4,8 @@
 
 mod add_device;
 mod clock;
+#[cfg(all(test, unix))]
+mod core_agents;
 mod core_flag;
 mod en_xa;
 mod history;

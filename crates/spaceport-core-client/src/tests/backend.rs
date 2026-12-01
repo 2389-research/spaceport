@@ -163,6 +163,38 @@ fn a_document_event_fences_older_terminal_changes() {
 }
 
 #[test]
+fn a_reported_pid_and_its_foreground_group_reach_the_app() {
+    let mut t1 = terminal("t1");
+    t1["pid"] = json!(4200);
+    t1["foreground"] = json!({
+        "pid": 4300, "name": "cargo", "argv": ["cargo", "test"], "cwd": "/src"
+    });
+    let record: crate::wire::Terminal = serde_json::from_value(t1).unwrap();
+    let info = crate::backend::info(&record).unwrap();
+    assert_eq!(info.pid, Some(4200));
+    let group = info.foreground.expect("the foreground group");
+    assert_eq!(
+        (group.pid, group.name.as_deref(), group.argv.len()),
+        (4300, Some("cargo"), 2)
+    );
+    assert_eq!(group.cwd.as_deref(), Some(std::path::Path::new("/src")));
+
+    // An idle terminal still names its shell, and a group without one is none.
+    let mut idle = terminal("t2");
+    idle["pid"] = json!(4100);
+    let record: crate::wire::Terminal = serde_json::from_value(idle).unwrap();
+    let info = crate::backend::info(&record).unwrap();
+    assert_eq!((info.pid, info.foreground), (Some(4100), None));
+
+    // A pid the core never reported names no process here.
+    let mut gone = terminal("t3");
+    gone["foreground"] = json!({"pid": 0, "name": "", "argv": [], "cwd": ""});
+    let record: crate::wire::Terminal = serde_json::from_value(gone).unwrap();
+    let info = crate::backend::info(&record).unwrap();
+    assert_eq!((info.pid, info.foreground), (None, None));
+}
+
+#[test]
 fn a_lost_kept_terminal_reads_as_lost() {
     let (backend, mut mock) = backend();
     let mut changes = watching(&backend, &mut mock);

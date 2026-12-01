@@ -21,7 +21,7 @@ mod view;
 mod tests;
 
 pub(crate) use chart::sparkline;
-pub(crate) use model::{Device, Link, Tally, online_tally};
+pub(crate) use model::{CoreAgent, Device, Link, Tally, online_tally, order};
 pub(crate) use view::Look;
 
 use crate::i18n::fl;
@@ -57,6 +57,9 @@ pub(crate) struct TreeSearch {
 /// the Devices layout's search while that layout is in use.
 #[derive(Default)]
 pub(crate) struct Overview {
+    /// The herdr-core agents this computer runs, gathered each tick: the
+    /// overview lists them beside each Herdr daemon's own.
+    pub(crate) core: Vec<CoreAgent>,
     pub(crate) history: history::History,
     pub(crate) pages: HashMap<TabId, Page>,
     pub(crate) tree_search: Option<TreeSearch>,
@@ -143,6 +146,7 @@ impl SpaceportWindow {
     pub(crate) fn poll_devices_overview(&mut self, cx: &mut Context<Self>) {
         let now = std::time::Instant::now();
         let wall = std::time::SystemTime::now();
+        self.devices_overview.core = self.core_agents(cx);
         // Counted straight from each snapshot: this runs every tick, open
         // overview or not, and needs none of a row's display data.
         let selected = self.selected_endpoint;
@@ -156,7 +160,7 @@ impl SpaceportWindow {
                 } else {
                     endpoint.live()
                 };
-                let tally = online_tally(endpoint, live)?;
+                let tally = online_tally(endpoint, live, &self.devices_overview.core)?;
                 Some((endpoint.id.as_str(), tally.counts()))
             });
         self.devices_overview.history.observe(now, wall, counts);
@@ -230,7 +234,9 @@ impl SpaceportWindow {
     /// state each draws from.
     pub(crate) fn overview_devices(&self) -> Vec<Device> {
         self.hosts()
-            .map(|(index, endpoint, live)| Device::new(index, endpoint, live))
+            .map(|(index, endpoint, live)| {
+                Device::new(index, endpoint, live, &self.devices_overview.core)
+            })
             .collect()
     }
 }

@@ -4,11 +4,13 @@
 //! live state before drawing, and the search that narrows the list.
 
 use super::history::Counts;
+use crate::browser::TabId;
 use crate::i18n::fl;
 use crate::{
     endpoint::{Endpoint, Phase},
     state::LiveState,
 };
+use spaceport_backend::TerminalId;
 use spaceport_client::{ConnectTarget, protocol::AgentStatus};
 
 /// A device's agents by state.
@@ -66,17 +68,33 @@ impl Tally {
     }
 }
 
-/// A reachable device's agents, counted straight from its snapshot, or None
-/// while it cannot be reached. The tick and the sidebar's headers need only
-/// this, not a whole [`Device`].
-pub(crate) fn online_tally(endpoint: &Endpoint, live: &LiveState) -> Option<Tally> {
+/// A reachable device's agents, counted straight from its snapshot and the
+/// herdr-core agents this window shows on it, or None while it cannot be
+/// reached. The tick and the sidebar's headers need only this, not a whole
+/// [`Device`].
+pub(crate) fn online_tally(
+    endpoint: &Endpoint,
+    live: &LiveState,
+    core: &[CoreAgent],
+) -> Option<Tally> {
     if !endpoint.enabled() || !live.status.is_connected() {
         return None;
     }
     let snapshot = live.snapshot.as_deref()?;
+    let here = runs_core(endpoint);
     Some(Tally::of(
-        snapshot.agents.iter().map(|agent| agent.agent_status),
+        snapshot
+            .agents
+            .iter()
+            .map(|agent| agent.agent_status)
+            .chain(core.iter().filter(|_| here).map(|agent| agent.status)),
     ))
+}
+
+/// Whether `endpoint` is this computer's: the core the window's hub joins
+/// runs here, so a saved host's device lists none of its terminals.
+fn runs_core(endpoint: &Endpoint) -> bool {
+    endpoint.id == crate::endpoint::LOCAL
 }
 
 /// Whether a device can be reached.
@@ -105,16 +123,58 @@ impl From<Phase> for Link {
     }
 }
 
+/// Where an agent's pane is, so a click on its row shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum AgentTarget {
+    /// A Herdr 1 pane, with the tab and workspace holding it, so a click can
+    /// show that tab even when the daemon's focus does not move.
+    Herdr {
+        pane_id: String,
+        tab_id: String,
+        workspace_id: String,
+    },
+    /// A herdr-core terminal this window shows: the core that runs it, and
+    /// the tab of this window holding it.
+    Core {
+        core_id: String,
+        tab: TabId,
+        terminal: TerminalId,
+    },
+}
+
+impl AgentTarget {
+    /// The pane or terminal, as a row's own ID names it.
+    pub(crate) fn address(&self) -> &str {
+        match self {
+            Self::Herdr { pane_id, .. } => pane_id,
+            Self::Core { terminal, .. } => terminal.as_str(),
+        }
+    }
+}
+
+/// A herdr-core agent this computer runs, gathered for the overview: what
+/// one of its panes reports, and where that pane is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CoreAgent {
+    /// The core running the terminal. A row's click shows the pane through the
+    /// tab holding it, so this names whose pane it is and routes no click.
+    pub core_id: String,
+    /// The tab of this window holding the pane.
+    pub tab: TabId,
+    pub terminal: TerminalId,
+    pub name: String,
+    pub status: AgentStatus,
+    /// The workspace the tab is in, as the window names it.
+    pub workspace: String,
+}
+
 /// One agent as an expanded device row lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct AgentLine {
-    pub pane_id: String,
-    /// The Herdr tab and workspace holding the pane, so a click can show
-    /// that tab even when the daemon's focus does not move.
-    pub tab_id: String,
-    pub workspace_id: String,
+    pub target: AgentTarget,
     pub name: String,
-    /// The agent's identity, for its icon.
+    /// The agent's identity, for its icon. A herdr-core terminal reports
+    /// none: it says what its program is doing, not which agent runs it.
     pub identity: Option<String>,
     pub workspace: String,
     pub status: AgentStatus,
@@ -141,17 +201,27 @@ pub(crate) struct Device {
 }
 
 impl Device {
-    pub(crate) fn new(index: usize, endpoint: &Endpoint, live: &LiveState) -> Self {
+    /// `core` is the herdr-core agents this window shows on this computer,
+    /// which the device that runs the core lists beside its Herdr agents.
+    pub(crate) fn new(
+        index: usize,
+        endpoint: &Endpoint,
+        live: &LiveState,
+        core: &[CoreAgent],
+    ) -> Self {
         let link = Link::from(endpoint.phase());
         // A device out of reach shows no agents rather than stale ones.
-        let snapshot = live.snapshot.as_deref().filter(|_| link == Link::Online);
+        let online = link == Link::Online;
+        let snapshot = live.snapshot.as_deref().filter(|_| online);
         let agents = snapshot.map_or(&[][..], |snapshot| &snapshot.agents[..]);
         let mut lines: Vec<AgentLine> = agents
             .iter()
             .map(|agent| AgentLine {
-                pane_id: agent.pane_id.clone(),
-                tab_id: agent.tab_id.clone(),
-                workspace_id: agent.workspace_id.clone(),
+                target: AgentTarget::Herdr {
+                    pane_id: agent.pane_id.clone(),
+                    tab_id: agent.tab_id.clone(),
+                    workspace_id: agent.workspace_id.clone(),
+                },
                 name: crate::sidebar::agent_name(agent).to_owned(),
                 identity: agent.agent.clone(),
                 workspace: snapshot
@@ -166,6 +236,23 @@ impl Device {
                 status: agent.agent_status,
             })
             .collect();
+        // A core this window is joined to answers, so its agents are as
+        // current as the daemon's; one out of reach shows none either.
+        lines.extend(
+            core.iter()
+                .filter(|_| online && runs_core(endpoint))
+                .map(|agent| AgentLine {
+                    target: AgentTarget::Core {
+                        core_id: agent.core_id.clone(),
+                        tab: agent.tab,
+                        terminal: agent.terminal.clone(),
+                    },
+                    name: agent.name.clone(),
+                    identity: None,
+                    workspace: agent.workspace.clone(),
+                    status: agent.status,
+                }),
+        );
         // Stable, so agents in one state keep the daemon's order.
         lines.sort_by_key(|line| order(line.status));
         let dots = lines.iter().take(DOTS).map(|line| line.status).collect();
@@ -173,6 +260,7 @@ impl Device {
             .iter()
             .map(|agent| crate::sidebar::agent_name(agent).to_lowercase())
             .collect();
+        names.extend(lines.iter().map(|line| line.name.to_lowercase()));
         if let Some(snapshot) = snapshot {
             names.extend(
                 snapshot
@@ -187,7 +275,7 @@ impl Device {
             label: endpoint.label.clone(),
             address: address(&endpoint.connection.target),
             link,
-            tally: Tally::of(agents.iter().map(|agent| agent.agent_status)),
+            tally: Tally::of(lines.iter().map(|line| line.status)),
             dots,
             agents: lines,
             names,
@@ -227,7 +315,7 @@ impl Device {
 }
 
 /// Working agents first, then those waiting, then finished and idle ones.
-fn order(status: AgentStatus) -> u8 {
+pub(crate) fn order(status: AgentStatus) -> u8 {
     match status {
         AgentStatus::Working => 0,
         AgentStatus::Blocked => 1,

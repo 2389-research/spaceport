@@ -9,7 +9,7 @@ use crate::i18n::fl;
 use crate::{
     SpaceportWindow,
     menu::Page,
-    processes::{Identity, Listing, Outcome, Refusal, Update, Watch},
+    processes::{Identity, Listing, Outcome, Refusal, Source, Update, Watch},
 };
 use gpui::{prelude::*, *};
 use std::collections::BTreeSet;
@@ -168,7 +168,11 @@ impl SpaceportWindow {
         let Some(daemon) = pane.daemon.clone() else {
             return;
         };
-        match Watch::start(daemon, pane.target.pane.clone()) {
+        let source = Source::Herdr {
+            daemon,
+            pane: pane.target.pane.clone(),
+        };
+        match Watch::start(source) {
             Ok(watch) => self.show_pane_processes(watch, cx),
             Err(error) => {
                 pane.error = Some(describe(&error));
