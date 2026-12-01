@@ -5,6 +5,7 @@ use gpui::VisualTestContext;
 
 mod attribution;
 mod en_xa;
+mod palette;
 mod scene;
 mod selection;
 mod wordmark;
