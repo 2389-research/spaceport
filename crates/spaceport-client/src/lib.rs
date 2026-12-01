@@ -81,6 +81,7 @@ pub use connect::{connect, connect_with_connector, connect_with_surface_active};
 pub use connect::{
     connect_embedded_bridge, connect_embedded_bridge_with_path, observe_embedded_bridge,
 };
+pub use discovery::isolate_config_home_for_tests;
 pub use discovery::{ConnectTarget, local_var, session_socket, set_login_config_home};
 pub use environment::set_command_environment;
 /// Error returned when queueing commands; also available as the crate's `Error`.

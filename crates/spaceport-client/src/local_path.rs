@@ -30,7 +30,19 @@ pub enum PathError {
 /// sets it, see [`crate::local_var`]), else `%APPDATA%` on Windows, else
 /// `~/.config`. Herdr's own files are under its `herdr` directory.
 pub fn config_root() -> Result<PathBuf, PathError> {
-    match crate::local_var("XDG_CONFIG_HOME").filter(|value| !value.is_empty()) {
+    config_root_of(crate::local_var)
+}
+
+/// The root this process's environment names, before a test build resolves a
+/// directory of its own. Settings loads maintain the file they read, so a test
+/// asserts nothing it reaches lies here instead.
+#[cfg(any(test, feature = "test-support"))]
+pub fn named_config_root() -> Result<PathBuf, PathError> {
+    config_root_of(|name| std::env::var_os(name))
+}
+
+fn config_root_of(get: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf, PathError> {
+    match get("XDG_CONFIG_HOME").filter(|value| !value.is_empty()) {
         Some(value) => {
             let path = PathBuf::from(value);
             if !path.is_absolute() {
@@ -40,7 +52,7 @@ pub fn config_root() -> Result<PathBuf, PathError> {
         }
         None => {
             #[cfg(windows)]
-            if let Some(roaming) = std::env::var_os("APPDATA").filter(|value| !value.is_empty()) {
+            if let Some(roaming) = get("APPDATA").filter(|value| !value.is_empty()) {
                 return Ok(PathBuf::from(roaming));
             }
             let home = home_dir().ok_or(PathError::MissingHome)?;

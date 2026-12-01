@@ -60,6 +60,11 @@ pub struct Sandbox {
 
 impl Sandbox {
     pub fn new() -> Self {
+        // The sandbox owns this process's configuration root: without this,
+        // a test-support binary's own settings loads could rewrite the
+        // user's config (#300). The children the sandbox launches are plain
+        // binaries, which resolve the paths prepared below.
+        spaceport_client::isolate_config_home_for_tests();
         let parent = std::env::var_os("HERDR_TEST_TMPDIR")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);

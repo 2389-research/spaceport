@@ -10,6 +10,7 @@ use std::{
 };
 
 static LOGIN_CONFIG_HOME: OnceLock<PathBuf> = OnceLock::new();
+static TEST_CONFIG_HOME: OnceLock<PathBuf> = OnceLock::new();
 
 /// Sets, once per process, the `XDG_CONFIG_HOME` of the user's login shell,
 /// for a process whose own environment has none. An application opened from
@@ -26,8 +27,51 @@ pub fn set_login_config_home(path: PathBuf) -> bool {
 /// unset `XDG_CONFIG_HOME` falls back to [`set_login_config_home`]'s, so the
 /// sockets, and an application's settings beside them, are where the daemon
 /// keeps them.
+///
+/// A test that asks for isolation resolves `XDG_CONFIG_HOME` to a private
+/// directory of its own instead: it has no user, and loading settings
+/// maintains the managed `config.toml` it reads, so resolving `~/.config`
+/// there would rewrite the settings of whoever ran the tests. The isolation
+/// is explicit — [`isolate_config_home_for_tests`] — because the
+/// `test-support` feature unifies into every target of a crate built beside
+/// its tests, bins included, and a GUI launched by a live test must resolve
+/// the paths its harness prepared for it.
+/// The configuration root a test asked for, created once so the tests in
+/// one binary share it rather than racing to replace it.
+fn test_config_home() -> &'static Path {
+    TEST_CONFIG_HOME.get_or_init(|| {
+        tempfile::Builder::new()
+            .prefix("spaceport-test-config-")
+            .tempdir()
+            .map(tempfile::TempDir::keep)
+            .unwrap_or_else(|_| {
+                env::temp_dir().join(format!("spaceport-test-config-{}", std::process::id()))
+            })
+    })
+}
+
 pub fn local_var(name: &str) -> Option<OsString> {
+    // A process that asked for test isolation resolves the private root;
+    // everyone else falls through, so production behavior is unchanged.
+    if name == "XDG_CONFIG_HOME"
+        && let Some(isolated) = TEST_CONFIG_HOME.get()
+    {
+        return Some(isolated.into());
+    }
     with_login_config_home(name, |name| env::var_os(name), LOGIN_CONFIG_HOME.get())
+}
+
+/// Points this process's `XDG_CONFIG_HOME` resolution at a private directory
+/// of its own, created once so the tests in one binary share it rather than
+/// racing to replace it. It is left behind when the binary exits, which a
+/// test process has no point to remove it at; naming it afresh each run
+/// keeps one run's settings out of the next. A test calls this from its
+/// fixture setup; a binary never does, so a GUI a test launches resolves
+/// the paths the harness prepared.
+///
+/// Idempotent: the first call wins, later ones observe it.
+pub fn isolate_config_home_for_tests() -> &'static Path {
+    test_config_home()
 }
 
 fn with_login_config_home(
