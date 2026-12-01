@@ -4,6 +4,7 @@
 //! A page draws the values it is handed and reports what a control asks the
 //! window to do; the window that owns those values and their saves answers it.
 
+pub mod configuration;
 pub mod general;
 pub mod language;
 pub mod status_bar;

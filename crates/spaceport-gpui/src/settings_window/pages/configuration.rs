@@ -1,12 +1,13 @@
-//! Configuration: the files behind these settings, and reload.
+//! Configuration: the page's rows are drawn by `spaceport-settings-window`;
+//! this hands it the files behind these settings and answers what its buttons
+//! report, handing a path to the platform or reading both files again.
 // i18n: migrated
-use super::{
-    PageState, SettingsWindow,
-    catalog::{self, Entry},
-    ui,
-};
-use crate::i18n::fl;
-use gpui::{prelude::*, *};
+use super::{PageState, SettingsWindow};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use gpui::App;
+use gpui::{Context, Div};
+use spaceport_settings_window::pages::configuration::{self, Report};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::path::PathBuf;
 
 /// Reveals `path` in the file manager, or opens it in the default editor.
@@ -47,105 +48,31 @@ impl SettingsWindow {
         page: &PageState<'_>,
         cx: &mut Context<Self>,
     ) -> Div {
-        let theme = page.theme;
-        let shared_path = page.shared.map(|shared| shared.path.clone());
-        div()
-            .flex()
-            .flex_col()
-            .child(ui::section(
-                theme,
-                &fl!("settings-configuration-section-files"),
-                None,
-            ))
-            .child(self.file_row(
-                page,
-                &catalog::CONFIG_LOCAL,
-                ui::Source::Spaceport,
-                self.controls.local_path.clone(),
-                self.controls.local_file.clone(),
-            ))
-            .child(page.gate_shared(self.file_row(
-                page,
-                &catalog::CONFIG_SHARED,
-                ui::Source::Herdr,
-                shared_path.as_ref().map_or_else(
-                    || fl!("settings-configuration-unavailable"),
-                    |path| path.display().to_string(),
-                ),
-                shared_path.clone(),
-            )))
-            .child(
-                ui::row(theme, &catalog::CONFIG_RELOAD).control(
-                    ui::button(theme, "config-reload-button", fl!("settings-reload"), true)
-                        .on_click(cx.listener(|this, _, _, cx| this.reload(cx))),
-                ),
-            )
+        let gate = page.shared_gate();
+        let values = configuration::Values {
+            gate: gate.as_deref(),
+            local_file: self.controls.local_file.as_deref(),
+            local_path: &self.controls.local_path,
+            shared: page.shared.map(|shared| shared.path.as_path()),
+        };
+        let view = cx.entity().downgrade();
+        configuration::configuration(page.theme, values, move |report, _, cx| {
+            let _ = view.update(cx, |this, cx| this.answer_configuration(report, cx));
+        })
     }
 
-    /// A file's row, which shows the file's path where search matches the
-    /// entry's description of the file.
-    fn file_row_base(
-        &self,
-        page: &PageState<'_>,
-        entry: &Entry,
-        source: ui::Source,
-        path: String,
-    ) -> ui::Row {
-        ui::row(page.theme, entry).tag(source).description(path)
-    }
-
-    /// A file's row with Reveal and Open buttons, which only exist where the
-    /// platform has something to hand the path to.
-    fn file_row(
-        &self,
-        page: &PageState<'_>,
-        entry: &'static Entry,
-        source: ui::Source,
-        text: String,
-        file: Option<PathBuf>,
-    ) -> ui::Row {
-        let row = self.file_row_base(page, entry, source, text);
-        self.file_buttons(page, row, entry.id, file)
-    }
-
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    pub(in crate::settings_window) fn file_buttons(
-        &self,
-        page: &PageState<'_>,
-        mut row: ui::Row,
-        id: &'static str,
-        file: Option<PathBuf>,
-    ) -> ui::Row {
-        for (suffix, label, reveal) in [
-            ("reveal", fl!("settings-configuration-reveal"), true),
-            ("open", fl!("settings-configuration-open"), false),
-        ] {
-            let enabled = file.is_some();
-            let file = file.clone();
-            row = row.control(
-                ui::button(page.theme, format!("{id}-{suffix}"), label, enabled).when(
-                    enabled,
-                    |button| {
-                        button.on_click(move |_, _, cx| {
-                            if let Some(file) = file.clone() {
-                                open_path(reveal, file, cx);
-                            }
-                        })
-                    },
-                ),
-            );
+    /// Answers what one of the page's buttons reported.
+    fn answer_configuration(&mut self, report: Report, cx: &mut Context<Self>) {
+        match report {
+            Report::Reload => self.reload(cx),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            Report::Open(file) => open_path(false, file, cx),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            Report::Reveal(file) => open_path(true, file, cx),
+            // The page draws neither button where this build has nothing to
+            // hand a file's path to.
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+            Report::Open(_) | Report::Reveal(_) => {}
         }
-        row
-    }
-
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    pub(in crate::settings_window) fn file_buttons(
-        &self,
-        _page: &PageState<'_>,
-        row: ui::Row,
-        _id: &'static str,
-        _file: Option<PathBuf>,
-    ) -> ui::Row {
-        row
     }
 }
