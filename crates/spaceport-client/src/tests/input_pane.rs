@@ -11,7 +11,7 @@ fn only_pane_input_captures_its_explicit_destination_before_queueing() {
             image_busy: Arc::new(AtomicBool::new(false)),
             last_queued_theme: Default::default(),
             transport_lost: Default::default(),
-            liveness: Arc::new(AtomicBool::new(false)),
+            liveness: Default::default(),
         }),
     };
     handle

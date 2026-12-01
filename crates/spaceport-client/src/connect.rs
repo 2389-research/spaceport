@@ -7,6 +7,7 @@ use crate::{
     event::{ClientEvent, deliver},
     handle::{Client, ClientHandle, HandleInner},
     limits::{COMMAND_CAPACITY, EVENT_CAPACITY},
+    liveness::Request,
     options::ConnectOptions,
     queue,
     session::{Pace, Signals, run_connection},
@@ -222,7 +223,7 @@ fn spawn_connection<G>(
     let (tx, events) = bounded(EVENT_CAPACITY);
     let stop = Arc::new(AtomicBool::new(false));
     let worker_stop = stop.clone();
-    let liveness = Arc::new(AtomicBool::new(false));
+    let liveness = Arc::new(Request::default());
     let worker_liveness = liveness.clone();
     let transport_lost = Arc::new(AtomicBool::new(false));
     let worker_transport_lost = transport_lost.clone();

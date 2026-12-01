@@ -16,6 +16,7 @@
 //! connection, so they must not abandon dials or start backoffs over.
 //! Elsewhere only the clocks are watched.
 
+use spaceport_client::Suspicion;
 use std::time::{Duration, Instant, SystemTime};
 
 #[cfg(target_os = "macos")]
@@ -38,6 +39,18 @@ pub enum Trigger {
     /// A usable path came back after there was none.
     NetworkRestored,
     Sleep,
+}
+
+impl Trigger {
+    /// How suspect a live link is. A link that lived through a network change
+    /// may still be retransmitting after the stall, so only a sleep asks for
+    /// an answer within seconds.
+    pub(crate) fn suspicion(self) -> Suspicion {
+        match self {
+            Self::PathChanged | Self::NetworkRestored => Suspicion::NetworkChanged,
+            Self::Sleep => Suspicion::Slept,
+        }
+    }
 }
 
 /// How many network changes the monitor has reported, by kind.
@@ -104,6 +117,10 @@ impl WakeClock {
         };
         self.pending = self.pending.max(seen);
         self.network = network;
+        // A change seen during the sleep is folded into the wake reading and
+        // cleared with it: the sleep recovery that follows is a superset of
+        // what the change's own would ask (a thorough reset and the stronger
+        // probe), so it never needs its own settling gap.
         let trigger = if slept {
             Trigger::Sleep
         } else if let Some(pending) = self.pending

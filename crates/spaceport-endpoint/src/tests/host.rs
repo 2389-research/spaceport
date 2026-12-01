@@ -205,7 +205,11 @@ fn a_target_that_cannot_be_restarted_does_not_blame_herdr() {
 
 #[test]
 fn recovering_a_live_link_asks_it_to_prove_itself() {
+    use spaceport_client::Suspicion;
     let mut host = Host::new(true);
+    // A changed path is reported for changes no link minds, and one that
+    // lived through the stall may still be retransmitting: it gets a routine
+    // ping's time to answer.
     assert_eq!(
         host.recover(
             Trigger::PathChanged,
@@ -214,12 +218,20 @@ fn recovering_a_live_link_asks_it_to_prove_itself() {
             DIALING,
             || { Some(true) }
         ),
-        Some(Action::CheckLiveness)
+        Some(Action::CheckLiveness(Suspicion::NetworkChanged))
+    );
+    // A link across a sleep has usually died, so it must answer in seconds.
+    assert_eq!(
+        host.recover(Trigger::Sleep, Instant::now(), &ssh(), DIALING, || {
+            Some(true)
+        }),
+        Some(Action::CheckLiveness(Suspicion::Slept))
     );
 }
 
 #[test]
 fn a_report_the_inbox_cannot_give_waits_for_the_next_poll() {
+    use spaceport_client::Suspicion;
     let mut host = Host::new(true);
     assert_eq!(
         host.recover(
@@ -244,7 +256,7 @@ fn a_report_the_inbox_cannot_give_waits_for_the_next_poll() {
                 Some(true)
             }
         ),
-        Some(Action::CheckLiveness)
+        Some(Action::CheckLiveness(Suspicion::NetworkChanged))
     );
     assert!(!asked);
 }
