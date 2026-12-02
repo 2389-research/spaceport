@@ -1,7 +1,7 @@
 //! Runs only in the existing isolated, daemon-free native menu fixture.
 use super::*;
 use anyhow::{Result, ensure};
-use gpui::{AsyncApp, WindowHandle, size};
+use gpui::{AsyncApp, WindowHandle, px, size};
 use std::time::{Duration, Instant};
 
 pub(crate) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {

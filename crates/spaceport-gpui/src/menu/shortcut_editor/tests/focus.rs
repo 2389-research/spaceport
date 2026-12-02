@@ -1,5 +1,5 @@
 use super::*;
-use gpui::{EntityInputHandler, PlatformInput, VisualTestContext, point};
+use gpui::{EntityInputHandler, PlatformInput, VisualTestContext, point, px};
 
 /// Keep a deliberately invalid draft so a regression cannot write real config.
 /// It must not even be validated while the search field owns the keyboard.

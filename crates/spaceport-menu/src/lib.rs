@@ -4,9 +4,10 @@
 //! picker's keys stop and how far one steps, the rows a host's menu offers and
 //! the forms it opens — renaming the device, grouping it, forwarding one of its
 //! ports and picking its terminal theme, and the page that picking draws — the
-//! rows a page paints, the Keyboard Shortcuts sections, the Add Device forms,
-//! and the chrome it all draws in, from the panel a page sits in to the
-//! in-window menu bar a Linux or Windows window draws for itself.
+//! rows a page paints, the Keyboard Shortcuts sections and the editor they
+//! open, the Add Device forms, and the chrome it all draws in, from the panel a
+//! page sits in to the in-window menu bar a Linux or Windows window draws for
+//! itself.
 //!
 //! The app keeps the window's aggregate menu state, every word a page says and
 //! every folded form among its pages, and words an action by matching its

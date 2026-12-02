@@ -1,12 +1,14 @@
 //! Editing GUI overrides from the shortcut reference. The field uses GPUI's
 //! key notation, so aliases are editable without capturing desktop shortcuts.
+//! The editor itself is `spaceport_menu::keybinds::editor::render`'s to draw.
 // i18n: migrated
 use super::Page;
 use crate::i18n::fl;
 use crate::{SpaceportWindow, config::Config, controls::CommandInfo, search_input::SearchInput};
-use gpui::{Context, Div, Entity, FontWeight, KeyDownEvent, Window, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Entity, KeyDownEvent, Window, prelude::*};
 use spaceport_keymap::Keymap;
 use spaceport_keymap::daemon::DaemonKeys;
+use spaceport_menu::keybinds::editor::{Action, Hosts, Words, render};
 use spaceport_settings::keys::Binding;
 
 pub(super) struct Editor {
@@ -201,86 +203,48 @@ impl SpaceportWindow {
 
     pub(super) fn render_shortcut_editor(&self, cx: &mut Context<Self>) -> Option<Div> {
         let editor = self.menu.shortcut_editor.as_ref()?;
-        let theme = &self.theme;
-        let buttons = [
-            ("shortcut-save", fl!("shortcut-editor-save"), Edit::Save),
-            (
-                "shortcut-unbind",
-                fl!("shortcut-editor-unbind"),
-                Edit::Unbind,
-            ),
-            ("shortcut-reset", fl!("shortcut-editor-reset"), Edit::Reset),
-        ]
-        .into_iter()
-        .map(|(id, label, edit)| {
-            div()
-                .id(id)
-                .debug_selector(move || id.into())
-                .px(px(8.))
-                .py(px(4.))
-                .rounded(px(crate::config::corners::CONTROL))
-                .bg(rgb(theme.active))
-                .when(!editor.saving, |button| {
-                    button
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.save_shortcut_edit(edit, window, cx);
-                        }))
-                })
-                .child(label)
-        });
-        let panel = div()
-            .debug_selector(|| "shortcut-editor".into())
-            .flex_none()
-            .py(px(8.))
-            .border_b_1()
-            .border_color(rgb(theme.active))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(fl!(
-                "shortcut-editor-title",
-                command = crate::i18n::command(editor.info)
-            )))
-            .child(editor.input.clone())
-            .child(
-                div()
-                    .text_color(rgb(theme.muted))
-                    .child(fl!("shortcut-editor-hint")),
-            )
-            .child(
-                div()
-                    .text_color(rgb(theme.muted))
-                    .child(fl!("shortcut-editor-note")),
-            )
-            .when_some(editor.error.clone(), |panel, error| {
-                panel.child(
-                    div()
-                        .debug_selector(|| "shortcut-error".into())
-                        .text_color(super::danger(theme))
-                        .child(error),
-                )
-            })
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(px(8.))
-                    .mt(px(6.))
-                    .children(buttons)
-                    .child(
-                        div()
-                            .id("shortcut-cancel")
-                            .px(px(8.))
-                            .py(px(4.))
-                            .cursor_pointer()
-                            .child(fl!("shortcut-editor-cancel"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.cancel_shortcut_edit(window, cx)
-                            })),
-                    )
-                    .when(editor.saving, |row| {
-                        row.child(fl!("shortcut-editor-saving"))
-                    }),
-            );
-        Some(panel)
+        let words = editor_words(editor);
+        Some(render::panel(
+            &self.theme,
+            super::danger(&self.theme),
+            Hosts {
+                error: editor.error.as_deref(),
+                saving: editor.saving,
+                words: &words,
+            },
+            editor.input.clone().into_any_element(),
+            |action, button| match action {
+                Action::Cancel => button.on_click(
+                    cx.listener(|this, _, window, cx| this.cancel_shortcut_edit(window, cx)),
+                ),
+                Action::Reset => button.on_click(cx.listener(|this, _, window, cx| {
+                    this.save_shortcut_edit(Edit::Reset, window, cx)
+                })),
+                Action::Save => button.on_click(cx.listener(|this, _, window, cx| {
+                    this.save_shortcut_edit(Edit::Save, window, cx)
+                })),
+                Action::Unbind => button.on_click(cx.listener(|this, _, window, cx| {
+                    this.save_shortcut_edit(Edit::Unbind, window, cx)
+                })),
+            },
+        ))
+    }
+}
+
+/// The editor's words, naming the command whose shortcut it edits.
+fn editor_words(editor: &Editor) -> Words {
+    Words {
+        cancel: fl!("shortcut-editor-cancel"),
+        hint: fl!("shortcut-editor-hint"),
+        note: fl!("shortcut-editor-note"),
+        reset: fl!("shortcut-editor-reset"),
+        save: fl!("shortcut-editor-save"),
+        saving: fl!("shortcut-editor-saving"),
+        title: fl!(
+            "shortcut-editor-title",
+            command = crate::i18n::command(editor.info)
+        ),
+        unbind: fl!("shortcut-editor-unbind"),
     }
 }
 

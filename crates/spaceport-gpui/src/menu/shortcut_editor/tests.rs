@@ -1,6 +1,6 @@
 use super::*;
 use crate::controls::{COMMANDS, Command};
-use gpui::{Modifiers, TestAppContext, size};
+use gpui::{Modifiers, TestAppContext, px, size};
 
 mod config_dir;
 mod en_xa;
