@@ -33,6 +33,19 @@ That means every `crates/spaceport-*` crate and the `spaceport` control CLI.
 
 `Blocked` means no available method can run the test, such as a native window while the screen is locked.
 
+## How strong a pass is
+
+`Tested-Pass` does not always mean the same thing. Read the `evidence` tag to see which kind of pass a row has:
+
+| Evidence tag | What it proves |
+| --- | --- |
+| `[<run>] suite: N/N matched tests passed` | The tests the cataloging agent named all passed. Nobody has checked that they assert the row's behavior. Treat it as probably fine, not proven. |
+| `[audit-…] COVERED` | A reviewer read the named tests and confirmed they assert the row's core behavior. |
+| `[test-…]` | A test written or found for this row in the test step passed. |
+| `[e2e-…]` | The behavior was driven through the running app. |
+
+A row reaches `Verified` only with one of the last three tags.
+
 ## Running the suite
 
 The all-features build links Sparkle, so it needs the pinned SDK.
