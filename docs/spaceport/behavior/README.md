@@ -50,6 +50,8 @@ A row whose claims are not all asserted stays `Spec'd`, with its untested claims
 | `[e2e-…]` | The behavior was driven through the running app. |
 
 A row reaches `Verified` only with one of the last three tags.
+A row whose re-map lists untested claims stays `Spec'd`, even when a later pass is green.
+A row with a fixed defect is `Verified` when the defect's regression test passed on the merged branch and no re-map lists other untested claims.
 
 ## Running the suite
 
