@@ -5,6 +5,11 @@
 
   gh run view RUN_ID --log > run.log
   ci_log_junit.py run.log OUT.xml [JOB_PREFIX...]
+  ci_log_junit.py --nextest nextest.log OUT.xml
+
+`--nextest` reads a local `cargo nextest run` console log instead. Use it when
+the run's junit.xml was overwritten, for example by another run sharing the
+same CARGO_TARGET_DIR and profile.
 
 Only lines from jobs whose name starts with a JOB_PREFIX are read; by default,
 the Linux and Windows jobs. A test that passed in one job and failed in another
@@ -56,17 +61,38 @@ def parse(log_path, jobs):
     return results
 
 
+NEXTEST = re.compile(r"^\s*(PASS|FAIL|SIGSEGV|SIGABRT|TIMEOUT) \[[^\]]*\] (?:\(\s*\d+/\d+\) )?(\S+) (\S+)\s*$")
+
+
+def parse_nextest(log_path):
+    """Return {(binary id, test path): passed} from a nextest console log."""
+    results = {}
+    with open(log_path, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            match = NEXTEST.match(line)
+            if match:
+                key = (match.group(2), match.group(3))
+                results[key] = results.get(key, True) and match.group(1) == "PASS"
+    return results
+
+
 def main(argv):
     if len(argv) < 3:
         sys.exit(__doc__)
+    if argv[1] == "--nextest":
+        write(parse_nextest(argv[2]), argv[3])
+        return
     jobs = tuple(argv[3:]) or DEFAULT_JOBS
-    results = parse(argv[1], jobs)
+    write(parse(argv[1], jobs), argv[2])
+
+
+def write(results, out_path):
     suite = ElementTree.Element("testsuites")
     for (classname, name), passed in sorted(results.items()):
         case = ElementTree.SubElement(suite, "testcase", classname=classname, name=name)
         if not passed:
             ElementTree.SubElement(case, "failure")
-    ElementTree.ElementTree(suite).write(argv[2])
+    ElementTree.ElementTree(suite).write(out_path)
     print(f"{len(results)} tests, {sum(not passed for passed in results.values())} failed")
 
 
