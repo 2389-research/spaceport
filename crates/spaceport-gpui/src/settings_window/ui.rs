@@ -19,9 +19,12 @@ use spaceport_settings_window::ui::{
 #[cfg(all(feature = "integration-test", target_os = "macos"))]
 pub(in crate::settings_window) use spaceport_settings_window::ui::ROW_HEIGHT;
 pub(in crate::settings_window) use spaceport_settings_window::ui::{
-    Dropdown, HostColorChange, Look, Number, NumberChange, Row, Source, Unit, button,
-    parse_hex_input, parse_number, segmented, toggle,
+    Dropdown, HostColorChange, Look, Number, NumberChange, Row, Source, Unit, parse_hex_input,
+    parse_number, segmented, toggle,
 };
+// Only the theme page (macOS and Linux) opens a saved theme with a button.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(in crate::settings_window) use spaceport_settings_window::ui::button;
 
 /// A catalogued row, its title and description read from the catalog.
 pub(in crate::settings_window) fn row(theme: &Theme, entry: &Entry) -> Row {
