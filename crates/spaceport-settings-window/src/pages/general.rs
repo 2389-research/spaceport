@@ -8,14 +8,13 @@
 //! launch at login, which is platform code.
 
 use crate::inputs::{NumberPreview, number_value};
-use crate::ui::{self, Dropdown, Editing, Look, Number, NumberChange, Unit};
-use gpui::{prelude::*, *};
-use spaceport_i18n::{fl, message};
-use spaceport_settings::catalog::{self, Availability, Entry};
-use spaceport_settings::fields::{
-    CLIPBOARD_POSITIONS, DropdownField, NumberField, on_off_message, on_off_messages,
-    position_message,
+use crate::ui::{
+    self, Dropdown, DropdownReport, Editing, Look, Number, NumberChange, Override, Unit,
 };
+use gpui::{prelude::*, *};
+use spaceport_i18n::message;
+use spaceport_settings::catalog::{self, Availability, Entry};
+use spaceport_settings::fields::{CLIPBOARD_POSITIONS, DropdownField, NumberField};
 use spaceport_settings::herdr_settings::Edit as SharedEdit;
 use spaceport_settings::notifications::{ClipboardToast, ClipboardToastSettings};
 use spaceport_settings::preferences::Preference;
@@ -61,12 +60,8 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
 /// What a control on the General page asks the window to do.
 #[derive(Clone, Debug)]
 pub enum Report {
-    /// Close the dropdown the window has open.
-    Dismiss,
-    /// Open `field`'s list at `selected`, showing `options`.
-    Open(DropdownField, Vec<SharedString>, usize),
-    /// Entry `index` of `field`'s list was picked: 0 follows Herdr.
-    Pick(DropdownField, usize),
+    /// The dropdown the window has open asks for this.
+    Dropdown(DropdownReport),
     /// Save a preference in Spaceport's own settings file.
     Preference(Preference),
     /// Save a setting in Herdr's shared file.
@@ -385,34 +380,30 @@ fn clipboard_section(theme: &Theme, drawn: &Drawn<'_>) -> Div {
         .child(
             ui::row(theme, &catalog::GENERAL_COPIED_TOAST)
                 .tag(ui::Source::Spaceport)
-                .control(override_dropdown(
+                .control(ui::override_dropdown(
                     theme,
-                    &Override {
-                        field: DropdownField::ClipboardEnabled,
-                        shared: message(on_off_message(base.enabled), &[]),
-                        choices: on_off_messages().map(|id| message(id, &[])).to_vec(),
-                        local: clipboard.overrides.enabled().map(|on| usize::from(!on)),
-                    },
+                    &Override::on_off(
+                        DropdownField::ClipboardEnabled,
+                        base.enabled,
+                        clipboard.overrides.enabled(),
+                    ),
                     drawn.values.open,
-                    drawn.on_report,
+                    dropdown_report(drawn.on_report),
                 )),
         )
         .child(
             ui::row(theme, &catalog::GENERAL_CLIPBOARD_POSITION)
                 .tag(ui::Source::Spaceport)
-                .control(override_dropdown(
+                .control(ui::override_dropdown(
                     theme,
-                    &Override {
-                        field: DropdownField::ClipboardPosition,
-                        shared: position_name(&CLIPBOARD_POSITIONS, &base.position),
-                        choices: position_names(&CLIPBOARD_POSITIONS),
-                        local: clipboard
-                            .overrides
-                            .position()
-                            .and_then(|position| position_index(&CLIPBOARD_POSITIONS, position)),
-                    },
+                    &Override::position(
+                        DropdownField::ClipboardPosition,
+                        &CLIPBOARD_POSITIONS,
+                        base.position,
+                        clipboard.overrides.position(),
+                    ),
                     drawn.values.open,
-                    drawn.on_report,
+                    dropdown_report(drawn.on_report),
                 )),
         )
 }
@@ -510,82 +501,12 @@ fn number_edit(on_report: &Rc<OnReport>, value: f32) -> impl Fn(&mut Window, &mu
     move |window, cx| on_report(Report::TypeWidth(value), window, cx)
 }
 
-/// An override dropdown: the value Herdr has first, then Spaceport's own
-/// choices, with the one in force selected. Only the window can write the file
-/// the first entry follows, so the page reports the entry it picks.
-struct Override {
-    field: DropdownField,
-    /// Herdr's own value, as the first entry shows it.
-    shared: String,
-    /// Spaceport's choices, after Herdr's value.
-    choices: Vec<String>,
-    /// The index into `choices` of the one in force, if one is.
-    local: Option<usize>,
-}
-
-impl Override {
-    /// The label the button shows: the local choice, or what Herdr has.
-    fn label(&self) -> String {
-        match self.local.and_then(|index| self.choices.get(index)) {
-            Some(choice) => choice.clone(),
-            None => fl!("settings-use-herdr", value = self.shared.as_str()),
-        }
-    }
-
-    /// The entries the list shows, Herdr's value first.
-    fn options(&self) -> Vec<SharedString> {
-        std::iter::once(fl!("settings-use-herdr", value = self.shared.as_str()))
-            .chain(self.choices.iter().cloned())
-            .map(SharedString::from)
-            .collect()
-    }
-
-    /// The entry in force: Herdr's value, or the local choice after it.
-    fn selected(&self) -> usize {
-        self.local.map_or(0, |index| index + 1)
-    }
-}
-
-/// The dropdown that opens `over`'s list. Spaceport's own overrides stay
-/// editable whenever the window is open; the save path is what refuses while
-/// the window is quitting or closing.
-fn override_dropdown(
-    theme: &Theme,
-    over: &Override,
-    open: Option<&Dropdown>,
+/// An override dropdown's entries, reported as the page's own.
+fn dropdown_report(
     on_report: &Rc<OnReport>,
-) -> Stateful<Div> {
-    let field = over.field;
-    let options = over.options();
-    let selected = over.selected();
-    let closed = open.filter(|open| open.field == field);
-    let (opener, picker, dismisser) = (on_report.clone(), on_report.clone(), on_report.clone());
-    ui::dropdown(
-        theme,
-        field.selector(),
-        over.label(),
-        true,
-        true,
-        closed,
-        move |window, cx| opener(Report::Open(field, options.clone(), selected), window, cx),
-        move |index, window, cx| picker(Report::Pick(field, index), window, cx),
-        move |window, cx| dismisser(Report::Dismiss, window, cx),
-    )
-}
-
-/// The names of `positions`, in order, for an override dropdown.
-fn position_names<T>(positions: &[(T, &'static str)]) -> Vec<String> {
-    positions.iter().map(|(_, id)| message(id, &[])).collect()
-}
-
-/// The name of `position` among `positions`, or nothing when it is missing.
-fn position_name<T: PartialEq>(positions: &[(T, &'static str)], position: &T) -> String {
-    position_message(positions, position).map_or_else(String::new, |id| message(id, &[]))
-}
-
-/// Where `position` sits among `positions`.
-fn position_index<T: PartialEq>(positions: &[(T, &'static str)], position: T) -> Option<usize> {
-    positions.iter().position(|(choice, _)| *choice == position)
+) -> impl Fn(DropdownReport, &mut Window, &mut App) + 'static {
+    let on_report = on_report.clone();
+    move |report, window, cx| on_report(Report::Dropdown(report), window, cx)
 }
 
 #[cfg(test)]

@@ -9,5 +9,6 @@ pub mod fonts;
 pub mod general;
 pub mod indicators;
 pub mod language;
+pub mod notifications;
 pub mod status_bar;
 pub mod window;
