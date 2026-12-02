@@ -1,23 +1,24 @@
-# Spaceport Sequenced Backlog — 2026-11-26, refreshed 2026-12-01
+# Spaceport Sequenced Backlog — 2026-11-26, refreshed 2026-12-02
 
 The original sequence came from the crew board and the extraction plan.
 Status was checked against main at `a59d0f14d1` on 2026-11-26, refreshed
-against `83a591cea5` on 2026-11-30, and again against `7a76b5e420`
-(v20261202.1) on 2026-12-01. PR references below track the work and
+against `83a591cea5` on 2026-11-30, against `7a76b5e420`
+(v20261202.1) on 2026-12-01, and again against `7467e338f6`
+(v20261204.1) on 2026-12-02. PR references below track the work and
 its evidence. The acceptance criteria live in the fork spec.
 
-> **2026-12-01 refresh.** Releases 2+3 of the snatch plan shipped in one
-> batch: #387 (S8 long lines), #388 (S6 step 1 swap/equalize), #389 (S7 core
-> pid + ports + overview), #390 (A9 slice 4, the configuration page), tagged
-> `v20261202.1`. R1 of the 2026-12-01 plan followed the same day: #392 (S11,
-> upstream #1613 link stalls), #393 (S12, upstream #1447 macOS close crash
-> via the accesskit_macos patch with an exit-condition leash), #394 (A9
-> slice 5, the fonts page), tagged `v20261203.1`. #1298 was verified VOID
-> for this fork (its ask-channel never existed here) and marked in the
-> triage doc. Remaining snatch work: #369 steps 2–4, the Windows
-> robustness cluster (#1324, #1266, #1533), #300, and the unfiled chat
-> lifecycle cluster (design pass first). Icebox re-verified 2026-12-01:
-> still nothing extractable (see the icebox table).
+> **2026-12-02 refresh.** R2 of the 2026-12-01 plan shipped as
+> `v20261204.1`: #395 (S-cluster, localized Windows font names, upstream
+> #1533), #396 (A9 slice 6, the indicators page + the shared PREVIEW table
+> in `spaceport-settings`), #397 (#300, headless tests no longer rewrite the
+> user's real config — isolation is explicit after its first design tripped
+> feature unification and was caught by the native smoke in CI), #398 (S,
+> Windows job objects, upstream #1324; #1266 verified VOID — its target
+> crates were deleted upstream), and #399 (R5 step 2, core tab/pane menus
+> with rename via `Method::TerminalLabel`). Remaining snatch work: #369
+> steps 3–4 and the unfiled chat lifecycle cluster (design pass first).
+> Icebox re-verified 2026-12-02: still nothing extractable (see the
+> icebox table).
 
 ## Track A — Finish the extraction programs (the split plan)
 
@@ -31,7 +32,7 @@ its evidence. The acceptance criteria live in the fork spec.
 | A6 | **Menu S6e part 1** — workspace, tab and pane dialog bodies. | M | Draft field | Done in #309. The app owns draft fields and handles the buttons. |
 | A7 | **Menu S6e part 2** — Add Device and WSL pages. | L | Prepared host data | Done in #332. |
 | A8 | **Menu S6e part 3** — device picker, sessions, host forms, theme picker and shortcut editor. | L | A7’s prepared host data and actions | In progress (#318): the device picker’s model landed in #343, its session list in #356, and the host menu's forms (rename, tags, theme pickers, forward parsing) in #362. Remaining: the theme picker's app half, the shortcut editor. |
-| A9 | **Settings stage 6** — settings pages and controls. | XL | A3 and A4 | In progress (#317): the status bar page landed in #342, Language and Window in #358, General in #363, Configuration in #390, Fonts in #394. Remaining app-side pages: indicators, notifications, sidebar, tabs, theme, plus `controls/`. |
+| A9 | **Settings stage 6** — settings pages and controls. | XL | A3 and A4 | In progress (#317): the status bar page landed in #342, Language and Window in #358, General in #363, Configuration in #390, Fonts in #394, Indicators in #396 (which also added the shared PREVIEW table in `spaceport-settings`). Remaining app-side pages: notifications, sidebar, tabs, theme, plus `controls/`. |
 | A10 | **Chat stage 4** (wx65): attach over `spaceport-live` values — the last chat stage. | M | none | **closed** — #234 landed the slice (owner decision); what is left of the stage is app-side paint, not a ticket |
 | A11 | **Endpoint residual**: drain split deferred at wx75 — revisit if the mailbox routing changes. **Revisited: the routing did not change, and the desktop drain is already split — see [`notes-a11-endpoint-drain.md`](notes-a11-endpoint-drain.md); closed as still deferred.** | S | none | closed |
 
@@ -77,7 +78,7 @@ ungated.
 | S3 | **#365** R1 — one enumeration of every core pane (upstream #1369, #1181). | M | none | Done in #385 (with S4). |
 | S4 | **#366** R2 — a closed core tab ends its terminals (upstream #1185, #1195). | M | S3 | Done in #385. |
 | S5 | **#373** — hide agents' own ports (upstream #1314); widen `AgentKind` first. | S–M | none | Done in #381. |
-| S6 | **#369** R5 — pane/tab edit vocabulary, smallest first (upstream #1209, #1214, #1215, #1243). | M–L | S3 | Step 1 (swap/equalize) done in #388; steps 2–4 open. |
+| S6 | **#369** R5 — pane/tab edit vocabulary, smallest first (upstream #1209, #1214, #1215, #1243). | M–L | S3 | Step 1 (swap/equalize) done in #388; step 2 (core tab/pane menus with rename, `Method::TerminalLabel`) done in #399; steps 3–4 open. |
 | S7 | **#367** R3 — `TerminalInfo` carries the core's pid (upstream #1207, #1186). | M | none | Done in #389. |
 | S8 | **#371** — chats survive very long lines (upstream #1621). | M | none | Done in #387. |
 | S9 | **#372** — keep-awake vs offline host (upstream #1471). | S–M | none | Done in #380. |
