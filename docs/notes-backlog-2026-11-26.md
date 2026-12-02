@@ -7,18 +7,24 @@ against `83a591cea5` on 2026-11-30, against `7a76b5e420`
 (v20261204.1) on 2026-12-02. PR references below track the work and
 its evidence. The acceptance criteria live in the fork spec.
 
-> **2026-12-02 refresh.** R2 of the 2026-12-01 plan shipped as
-> `v20261204.1`: #395 (S-cluster, localized Windows font names, upstream
-> #1533), #396 (A9 slice 6, the indicators page + the shared PREVIEW table
-> in `spaceport-settings`), #397 (#300, headless tests no longer rewrite the
-> user's real config — isolation is explicit after its first design tripped
-> feature unification and was caught by the native smoke in CI), #398 (S,
-> Windows job objects, upstream #1324; #1266 verified VOID — its target
-> crates were deleted upstream), and #399 (R5 step 2, core tab/pane menus
-> with rename via `Method::TerminalLabel`). Remaining snatch work: #369
-> steps 3–4 and the unfiled chat lifecycle cluster (design pass first).
-> Icebox re-verified 2026-12-02: still nothing extractable (see the
-> icebox table).
+> **2026-12-02 refresh (evening).** R3 of the 2026-12-01 plan shipped as
+> `v20261205.1`: #400 (A8, the device theme page paints from
+> `spaceport-menu`), #401 (A9 slice 7, the notifications page paints from
+> `spaceport-settings-window`, sharing the override dropdown through the
+> crate's control kit), #402 (R5 step 3, Go To lists Herdr 2 tabs and panes
+> and a pane moves between tabs — pure-model `Action::Core` with an
+> app-side store fence; the reviewer caught the move page missing from the
+> popup chrome's anchored-page sets), and #403 (the lifecycle cluster's
+> design pass: of 18 upstream items 9 landed, 5 HAVE, 1 void, 3 open —
+> core pane process list and listening ports (#1207), cross-group move
+> (#1243, own design note first); see
+> [`docs/notes-chat-lifecycle-design.md`](notes-chat-lifecycle-design.md)).
+> One follow-up fix rode to main directly: the theme `button` re-export is
+> now cfg-gated to the platforms whose pages use it (Windows-only
+> unused-import). Remaining snatch work: the three open lifecycle slices
+> above. A8 remaining: the shortcut editor. A9 remaining app-side pages:
+> sidebar, tabs, theme, plus `controls/`. Icebox re-verified 2026-12-02:
+> still nothing extractable (see the icebox table).
 
 ## Track A — Finish the extraction programs (the split plan)
 
@@ -31,8 +37,8 @@ its evidence. The acceptance criteria live in the fork spec.
 | A5 | **Menu S6d** — Keybinds page. | M | Search field | Done in #308 (after the 2026-11-28 stale-tree incident; the keybinds page landed in the recovery). |
 | A6 | **Menu S6e part 1** — workspace, tab and pane dialog bodies. | M | Draft field | Done in #309. The app owns draft fields and handles the buttons. |
 | A7 | **Menu S6e part 2** — Add Device and WSL pages. | L | Prepared host data | Done in #332. |
-| A8 | **Menu S6e part 3** — device picker, sessions, host forms, theme picker and shortcut editor. | L | A7’s prepared host data and actions | In progress (#318): the device picker’s model landed in #343, its session list in #356, and the host menu's forms (rename, tags, theme pickers, forward parsing) in #362. Remaining: the theme picker's app half, the shortcut editor. |
-| A9 | **Settings stage 6** — settings pages and controls. | XL | A3 and A4 | In progress (#317): the status bar page landed in #342, Language and Window in #358, General in #363, Configuration in #390, Fonts in #394, Indicators in #396 (which also added the shared PREVIEW table in `spaceport-settings`). Remaining app-side pages: notifications, sidebar, tabs, theme, plus `controls/`. |
+| A8 | **Menu S6e part 3** — device picker, sessions, host forms, theme picker and shortcut editor. | L | A7’s prepared host data and actions | In progress (#318): the device picker’s model landed in #343, its session list in #356, the host menu's forms (rename, tags, theme pickers, forward parsing) in #362, and the theme picker's page paint in #400. Remaining: the shortcut editor. |
+| A9 | **Settings stage 6** — settings pages and controls. | XL | A3 and A4 | In progress (#317): the status bar page landed in #342, Language and Window in #358, General in #363, Configuration in #390, Fonts in #394, Indicators in #396 (which also added the shared PREVIEW table in `spaceport-settings`), Notifications in #401. Remaining app-side pages: sidebar, tabs, theme, plus `controls/`. |
 | A10 | **Chat stage 4** (wx65): attach over `spaceport-live` values — the last chat stage. | M | none | **closed** — #234 landed the slice (owner decision); what is left of the stage is app-side paint, not a ticket |
 | A11 | **Endpoint residual**: drain split deferred at wx75 — revisit if the mailbox routing changes. **Revisited: the routing did not change, and the desktop drain is already split — see [`notes-a11-endpoint-drain.md`](notes-a11-endpoint-drain.md); closed as still deferred.** | S | none | closed |
 
@@ -78,11 +84,22 @@ ungated.
 | S3 | **#365** R1 — one enumeration of every core pane (upstream #1369, #1181). | M | none | Done in #385 (with S4). |
 | S4 | **#366** R2 — a closed core tab ends its terminals (upstream #1185, #1195). | M | S3 | Done in #385. |
 | S5 | **#373** — hide agents' own ports (upstream #1314); widen `AgentKind` first. | S–M | none | Done in #381. |
-| S6 | **#369** R5 — pane/tab edit vocabulary, smallest first (upstream #1209, #1214, #1215, #1243). | M–L | S3 | Step 1 (swap/equalize) done in #388; step 2 (core tab/pane menus with rename, `Method::TerminalLabel`) done in #399; steps 3–4 open. |
+| S6 | **#369** R5 — pane/tab edit vocabulary, smallest first (upstream #1209, #1214, #1215, #1243). | M–L | S3 | Step 1 (swap/equalize) done in #388; step 2 (core tab/pane menus with rename, `Method::TerminalLabel`) done in #399; step 3 (Go To rows + move-pane-to-tab) done in #402; step 4 (cross-group move) held for its own design note per the lifecycle design pass. |
 | S7 | **#367** R3 — `TerminalInfo` carries the core's pid (upstream #1207, #1186). | M | none | Done in #389. |
 | S8 | **#371** — chats survive very long lines (upstream #1621). | M | none | Done in #387. |
 | S9 | **#372** — keep-awake vs offline host (upstream #1471). | S–M | none | Done in #380. |
 | S10 | **#374** — verify-or-port held frames across sync close (upstream #1394, likely HAVE). | S | none | Done in #383. |
+
+Filed 2026-12-02 from the lifecycle design pass
+([`docs/notes-chat-lifecycle-design.md`](notes-chat-lifecycle-design.md)):
+the cluster's nine landed and five HAVE items are recorded there; what
+remains is three slices.
+
+| # | Ticket | Size | Depends on | Status |
+|---|--------|------|------------|--------|
+| S12 | **Lifecycle L1** — core pane process list: wire `Source::Core` to a menu page (upstream #1207). | S–M | owner Q4 (where the page draws) | open |
+| S13 | **Lifecycle L2** — core terminal listening ports, terminal-keyed surface (upstream #1207). | M | owner Q5 | open |
+| S14 | **Lifecycle L5** — move a pane across core groups: widen `Edit::id`/`disjoint` to positions, then `Edit::MoveMember` (upstream #1243). | L | S14's own design note first | open |
 
 Ported and merged 2026-11-30: upstream #1382 (#361), #1448 (#360), #1568
 (#359). Already in-tree (HAVE, do not re-file): upstream #1376, #1371,
