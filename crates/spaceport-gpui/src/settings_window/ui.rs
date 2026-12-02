@@ -5,12 +5,10 @@
 // i18n: migrated
 use super::catalog::Entry;
 use super::inputs::NumberEdit;
-use crate::search_input::SearchInput;
 use gpui::{prelude::*, *};
-use spaceport_settings::{FontConfig, Theme};
+use spaceport_settings::Theme;
 use spaceport_settings_window::ui::{
-    Editing, data_row as kit_data_row, dropdown as kit_dropdown, number as kit_number,
-    row as kit_row, section as kit_section, swatch_row as kit_swatch_row,
+    Editing, data_row as kit_data_row, row as kit_row, section as kit_section,
 };
 
 /// The row height only the native check and the font tests name. The
@@ -19,8 +17,7 @@ use spaceport_settings_window::ui::{
 #[cfg(all(feature = "integration-test", target_os = "macos"))]
 pub(in crate::settings_window) use spaceport_settings_window::ui::ROW_HEIGHT;
 pub(in crate::settings_window) use spaceport_settings_window::ui::{
-    Dropdown, HostColorChange, Look, Number, NumberChange, Row, Source, Unit, parse_hex_input,
-    parse_number, segmented, toggle,
+    Dropdown, NumberChange, Row, Source, parse_hex_input, parse_number, segmented, toggle,
 };
 // Only the theme page (macOS and Linux) opens a saved theme with a button.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -56,65 +53,4 @@ pub(in crate::settings_window) fn editing(edit: Option<&NumberEdit>) -> Option<E
         input: edit.input.clone().into_any_element(),
         invalid: edit.invalid,
     })
-}
-
-pub(in crate::settings_window) fn number(
-    theme: &Theme,
-    spec: Number,
-    typed: Option<&NumberEdit>,
-    on_change: impl Fn(NumberChange, &mut Window, &mut App) + 'static,
-    on_edit: impl Fn(&mut Window, &mut App) + 'static,
-) -> Div {
-    kit_number(theme, spec, editing(typed), on_change, on_edit)
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(in crate::settings_window) fn dropdown(
-    theme: &Theme,
-    id: &'static str,
-    label: impl Into<SharedString>,
-    shared_prefix: bool,
-    enabled: bool,
-    open: Option<&Dropdown>,
-    on_open: impl Fn(&mut Window, &mut App) + 'static,
-    on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
-    on_dismiss: impl Fn(&mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    kit_dropdown(
-        theme,
-        id,
-        label,
-        shared_prefix,
-        enabled,
-        open,
-        on_open,
-        on_pick,
-        on_dismiss,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(in crate::settings_window) fn swatch_row(
-    theme: &Theme,
-    host: &str,
-    index: usize,
-    current: Option<u32>,
-    mono: &FontConfig,
-    hint: SharedString,
-    hex_input: Option<(Entity<SearchInput>, bool)>,
-    on_change: impl Fn(HostColorChange, &mut Window, &mut App) + 'static,
-    on_edit_hex: impl Fn(&mut Window, &mut App) + 'static,
-) -> Div {
-    let hex_input = hex_input.map(|(input, invalid)| (input.into_any_element(), invalid));
-    kit_swatch_row(
-        theme,
-        host,
-        index,
-        current,
-        mono,
-        hint,
-        hex_input,
-        on_change,
-        on_edit_hex,
-    )
 }
