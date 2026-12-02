@@ -84,6 +84,9 @@ fn the_picker_previews_on_the_terminal_and_escape_restores_it(cx: &mut TestAppCo
     cx.run_until_parked();
     draw(cx);
     assert!(cx.debug_bounds("device-theme").is_some());
+    // The crate paints the current word on the row the device saves; the app
+    // hands it that row first (Row::App here), so the selector must be live.
+    assert!(cx.debug_bounds("device-theme-current-0").is_some());
     assert_eq!(rows(&view, cx).first(), Some(&Row::App));
     view.read_with(cx, |view, _| {
         assert_eq!(
@@ -183,4 +186,22 @@ fn the_theme_list_belongs_to_the_picker_that_asked(cx: &mut TestAppContext) {
     view.read_with(cx, |view, _| {
         assert!(host(view).theme.as_ref().unwrap().discovery.is_none());
     });
+}
+#[gpui::test]
+fn the_page_s_close_button_closes_the_menu(cx: &mut TestAppContext) {
+    let (view, cx) = open_menu(None, cx);
+    let theme = SSH_ACTIONS
+        .iter()
+        .position(|(action, _)| *action == Action::Theme)
+        .unwrap();
+    cx.simulate_keystrokes(&format!("{}enter", "down ".repeat(theme + 1)));
+    assert!(view.read_with(cx, |view, _| view.menu.page == Some(Page::DeviceTheme)));
+    cx.run_until_parked();
+    draw(cx);
+    let close = cx
+        .debug_bounds("device-theme-close")
+        .unwrap_or_else(|| panic!("close button drawn"));
+    cx.simulate_click(close.center(), Default::default());
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |view, _| view.menu.page.is_none()));
 }
