@@ -2,6 +2,7 @@ use super::*;
 use crate::controls::{COMMANDS, Command};
 use gpui::{Modifiers, TestAppContext, size};
 
+mod config_dir;
 mod en_xa;
 mod focus;
 mod locked_save;
