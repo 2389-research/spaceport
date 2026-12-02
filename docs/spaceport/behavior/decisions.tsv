@@ -83,7 +83,7 @@ SYS-018	Behavior choice	Change code	Change code: workspace and tab mutes also si
 SYS-019	Behavior choice	Change code	Change code: the mute refusal names the field that was too long (decided by Doctor Biz 2026-12-02)
 SYS-022	Behavior choice	Keep as is	Intended: sounds suppress only Finished for the focused target, matching Herdr's TUI (decided by Doctor Biz 2026-12-02)
 SYS-023	Docs vs code	Change docs	Change docs: the sound crate reads spaceport/view.toml (decided by Doctor Biz 2026-12-02)
-SYS-032	Security & privacy	Change code	Change code: refuse Production-channel builds; only the macOS preview route exists until T12 (decided by Doctor Biz 2026-12-02)
+SYS-032	Security & privacy	Change docs	Re-decided by Doctor Biz 2026-12-02: keep the Production (stable) channel, which main's aba299bb8 uses for Sparkle stable updates; document that preview and stable share the app ID and the channel picks the feed.
 SYS-038	Security & privacy	Change code	Change code: write exported logs 0600 (decided by Doctor Biz 2026-12-02)
 SYS-048	Resolved	Resolved	Answered: crate deleted (D73) and AGENTS.md no longer lists it.
 SYS-049	Language gaps	Change code	Change code: word integration errors through Fluent (decided by Doctor Biz 2026-12-02)

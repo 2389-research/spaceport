@@ -65,7 +65,7 @@
 {"id": "SYS-018", "package": "app-lifecycle", "target": "Workspace and tab mutes also silence terminal bells from that workspace or tab, not only host mutes."}
 {"id": "SYS-019", "package": "cli-contract", "target": "When `spaceport mute` is refused because the daemon key or boot id exceeds 1024 bytes, the message names that value, not the workspace id."}
 {"id": "SYS-023", "package": "docs-and-spec", "target": "Docs only: spaceport-sound's config docs say [ui.sound] is read from spaceport/view.toml."}
-{"id": "SYS-032", "package": "on-hold", "target": "On hold: the decision to refuse Production-channel builds conflicts with main's aba299bb8 'Check the stable channel through Sparkle', which uses that channel. Doctor Biz to re-decide before any change."}
+{"id": "SYS-032", "package": "docs-and-spec", "target": "Docs only: scripts/release/README.md and constants.rs say the Production channel is the stable Sparkle channel, that preview and stable share the app ID ai.2389.spaceport, and that the compiled channel picks the feed."}
 {"id": "SYS-038", "package": "security", "target": "An exported log copy is written with mode 0600 on Unix, like the original log file."}
 {"id": "SYS-049", "package": "i18n", "target": "Integration errors are worded through Fluent (the crate's Localize), not error.to_string()."}
 {"id": "SYS-053", "package": "app-lifecycle", "target": "On startup each restored additional window opens on its own saved target, falling back to the launch target when that target is gone."}

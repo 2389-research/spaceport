@@ -18,8 +18,8 @@ This plan groups the resulting work into branches, each with its own PR.
 
 | Decision | Rows |
 | --- | --- |
-| Change code | 68 |
-| Change docs or spec text | 7 |
+| Change code | 67 |
+| Change docs or spec text | 8 |
 | Keep as is | 12 |
 | Verify or add a test | 2 |
 | Defer to a native check | 1 |
@@ -108,7 +108,7 @@ Rows: CHAT-051, SET-060, SYS-018, SYS-053, SYS-054, SYS-056, TERM-003.
 
 ### docs-and-spec (`docs/decided-doc-fixes`)
 
-Rows: CHAT-040, CHAT-050, CHAT-078, CONN-037, CONN-046, GAP-029, SET-020, SET-034, SYS-023.
+Rows: CHAT-040, CHAT-050, CHAT-078, CONN-037, CONN-046, GAP-029, SET-020, SET-034, SYS-023, SYS-032.
 
 - Fix the comments, crate docs and spec text the targets name.
 - GAP-029 also changes a test's expectation; run that test.
@@ -120,11 +120,11 @@ Row: NAV-091.
 - Run tab tear-off by hand on macOS, X11 and Wayland once a desktop is free.
 - Fix only the platforms where a release outside the window does not end the drag.
 
-## On hold
+## Re-decided
 
-SYS-032 was decided as "refuse Production-channel builds".
+SYS-032 was first decided as "refuse Production-channel builds".
 Main's aba299bb8, "Check the stable channel through Sparkle", now uses that channel.
-The decision conflicts with shipped work, so Doctor Biz must decide it again before anyone changes code.
+Doctor Biz re-decided it on 2026-12-02: keep the channel, and document that preview and stable share the app ID.
 
 ## Order
 
