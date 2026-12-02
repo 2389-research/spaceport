@@ -7,7 +7,7 @@ CHAT-032	Security & privacy	Do the recommendation	Verify the private endpoint di
 CHAT-040	Behavior choice	Keep as is	Accept the rename race; document it (decided by Doctor Biz 2026-12-02)
 CHAT-048	Docs vs code	Change code	Change code: one 30 s bound for window and CLI (decided by Doctor Biz 2026-12-02)
 CHAT-050	Behavior choice	Change docs	Spec fix: HERDR_PANE_ID is set empty in a core pane (decided by Doctor Biz 2026-12-02)
-CHAT-051	Behavior choice	Keep as is	Before the first answer, show all agents marked as checking; a failed re-ask keeps the cached list (decided by Doctor Biz 2026-12-02)
+CHAT-051	Behavior choice	Change code	Before the first answer, show all agents marked as checking; a failed re-ask keeps the cached list (decided by Doctor Biz 2026-12-02)
 CHAT-054	Behavior choice	Keep as is	Answered from code: endpoint is shape-checked only; host must equal the window's route (chat/discovery.rs:76-80). Not a bug (answered from code 2026-12-02; not asked)
 CHAT-067	Security & privacy	Change code	Change code: refuse non-regular files before opening (clarified: chat Open-in-browser card, not the removed browser) (decided by Doctor Biz 2026-12-02)
 CHAT-078	Docs vs code	Change docs	Change docs: example matches defaults (timeline, no glide) (decided by Doctor Biz 2026-12-02)
@@ -48,7 +48,7 @@ CONN-106	Behavior choice	Change code	Change code: ports open through a tunnel wa
 GAP-018	Behavior choice	Keep as is	Answered: unreachable; the in-flight guard is defensive (theme_picker.rs:299, menu/chrome.rs:22-24) (answered from code 2026-12-02; not asked)
 GAP-020	Behavior choice	Change code	Change code: duplicate session names refused case-insensitively on every host, including 'default' (decided by Doctor Biz 2026-12-02)
 GAP-028	Behavior choice	Change code	Change code: report signed previews as a preview release (decided by Doctor Biz 2026-12-02)
-GAP-029	Behavior choice	Keep as is	Window foot is intended; fix the module comment and test (decided by Doctor Biz 2026-12-02)
+GAP-029	Behavior choice	Change docs	Window foot is intended; fix the module comment and test (decided by Doctor Biz 2026-12-02)
 GAP-030	Resolved	Resolved	Answered: live_gui::preview_branding builds Fixture::Preview.
 NAV-009	Behavior choice	Change code	Change code: persist repository folds with the sidebar chrome preferences (decided by Doctor Biz 2026-12-02)
 NAV-012	Resolved	Resolved	Spec text corrected: the click defers navigation.
