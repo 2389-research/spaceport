@@ -32,3 +32,26 @@ That means every `crates/spaceport-*` crate and the `spaceport` control CLI.
 | `acceptance_refs` | Related `acceptance.json` scenario IDs |
 
 `Blocked` means no available method can run the test, such as a native window while the screen is locked.
+
+## Running the suite
+
+The all-features build links Sparkle, so it needs the pinned SDK.
+Fetch it once with CI's script, then point the build at it:
+
+```sh
+bash scripts/release/prepare-sparkle-sdk.sh "$SDK_DIR"
+SPARKLE_FRAMEWORK_PATH="$SDK_DIR" DYLD_FRAMEWORK_PATH="$SDK_DIR" \
+  cargo nextest run --locked --workspace --all-features --profile ci --no-fail-fast
+python3 docs/spaceport/behavior/suite_results.py target/nextest/ci/junit.xml <label>
+```
+
+`suite_results.py` only promotes `Spec'd` rows.
+A row with a suspected defect, or a test the run did not contain, stays `Spec'd`.
+Ignored live tests and other platforms' tests never appear in a macOS run.
+
+Run the live suites against installed runtimes in isolated sandboxes:
+
+```sh
+HERDR_TEST_TMPDIR=/tmp just test-live ~/.local/bin/herdr
+HERDR_TEST_TMPDIR=/tmp just test-core ~/.local/bin/herdr-core
+```
