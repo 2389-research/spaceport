@@ -5,7 +5,7 @@
 //! It reads them here instead of through the window, so a renderer draws from
 //! values it was handed and a page can move below the app with them.
 
-use super::{SettingsWindow, catalog, ui};
+use super::{SettingsWindow, catalog};
 use crate::{
     config::{Config, Theme, ThemeName},
     herdr_settings,
@@ -65,14 +65,6 @@ impl<'a> PageState<'a> {
     /// Why rows that edit Herdr's shared file are disabled, if they are.
     pub(in crate::settings_window) fn shared_gate(&self) -> Option<String> {
         shared_gate(self.shared)
-    }
-
-    /// The row, disabled with that reason where it cannot be edited.
-    pub(in crate::settings_window) fn gate_shared(&self, row: ui::Row) -> ui::Row {
-        match self.shared_gate() {
-            Some(reason) => row.disabled(reason),
-            None => row,
-        }
     }
 }
 

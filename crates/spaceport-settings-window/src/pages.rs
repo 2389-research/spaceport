@@ -12,4 +12,5 @@ pub mod language;
 pub mod notifications;
 pub mod sidebar;
 pub mod status_bar;
+pub mod tabs;
 pub mod window;
