@@ -5,7 +5,10 @@
 
 Run the suite first (see README.md, "Running the suite"), then:
 
-  suite_results.py JUNIT_XML LABEL [--dry-run]
+  suite_results.py LABEL JUNIT_XML... [--dry-run]
+
+Pass every report of one run together (for example the suite and the live
+tests), so a row naming tests from both is matched in full.
 
 Each row's `evidence` names tests as function names or test file paths.
 A function name matches a test whose path ends with it.
@@ -31,10 +34,10 @@ FUNCTION_PATTERN = re.compile(r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+){2,}\b")
 
 
 def load_junit(path):
-    """Return {(crate, test path): passed} from a nextest JUnit report."""
+    """Return {(binary, test path): passed}; binary is nextest's `crate::bin/x` id."""
     results = {}
     for case in ElementTree.parse(path).getroot().iter("testcase"):
-        crate = case.get("classname", "").split("::")[0]
+        crate = case.get("classname", "")
         failed = case.find("failure") is not None or case.find("error") is not None
         if case.find("skipped") is not None:
             continue
@@ -43,14 +46,33 @@ def load_junit(path):
 
 
 def module_of(file_path):
-    """Turn `crates/x/src/a/b/tests/c.rs` into ('x', 'a::b::tests::c')."""
-    parts = Path(file_path).parts
+    """Return (crate, binary, module) for a test file path.
+
+    `crates/x/src/a/tests/c.rs` is ('x', None, 'a::tests::c').
+    `crates/x/tests/live/observer.rs` is the integration binary `x::live`,
+    so it is ('x', 'x::live', 'observer').
+    """
+    parts = Path(file_path).with_suffix("").parts
     crate = parts[parts.index("crates") + 1] if "crates" in parts else None
-    inner = parts[parts.index("src") + 1:] if "src" in parts else parts
-    module = "::".join(inner).removesuffix(".rs")
-    for suffix in ("::mod", "::main", "::lib"):
-        module = module.removesuffix(suffix)
-    return crate, module
+    if "src" in parts:
+        inner, binary = parts[parts.index("src") + 1:], None
+    elif "tests" in parts and crate:
+        rest = parts[parts.index("tests") + 1:]
+        binary, inner = f"{crate}::{rest[0]}", rest[1:]
+    else:
+        inner, binary = parts, None
+    inner = [part for part in inner if part not in ("mod", "main", "lib")]
+    return crate, binary, "::".join(inner)
+
+
+def in_module(binary_id, name, crate, binary, module):
+    if crate and binary_id.split("::")[0] != crate:
+        return False
+    if binary and binary_id != binary:
+        return False
+    if not module:
+        return True
+    return name == module or name.startswith(module + "::") or f"::{module}::" in f"::{name}"
 
 
 def matches_for(evidence, results):
@@ -58,11 +80,10 @@ def matches_for(evidence, results):
     matched, unmatched = {}, []
     text = evidence.removeprefix("existing tests:")
     for reference in re.findall(r"[\w/.-]+\.rs", text):
-        crate, module = module_of(reference)
+        crate, binary, module = module_of(reference)
         hits = {
-            name: passed for (test_crate, name), passed in results.items()
-            if (crate is None or test_crate == crate)
-            and (name == module or name.startswith(module + "::") or f"::{module}::" in f"::{name}")
+            name: passed for (binary_id, name), passed in results.items()
+            if in_module(binary_id, name, crate, binary, module)
         }
         matched.update(hits) if hits else unmatched.append(reference)
     for function in set(FUNCTION_PATTERN.findall(text)):
@@ -77,8 +98,10 @@ def matches_for(evidence, results):
 def main(argv):
     if len(argv) < 3:
         sys.exit(__doc__)
-    junit, label, dry_run = argv[1], argv[2], "--dry-run" in argv
-    results = load_junit(junit)
+    label, dry_run = argv[1], "--dry-run" in argv
+    results = {}
+    for junit in (arg for arg in argv[2:] if arg != "--dry-run"):
+        results.update(load_junit(junit))
     rows = spec_csv.load()
     tally = {"Tested-Pass": 0, "Tested-Fail": 0, "unmatched": 0, "held": 0}
     held_reasons = []

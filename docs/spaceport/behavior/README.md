@@ -42,7 +42,8 @@ Fetch it once with CI's script, then point the build at it:
 bash scripts/release/prepare-sparkle-sdk.sh "$SDK_DIR"
 SPARKLE_FRAMEWORK_PATH="$SDK_DIR" DYLD_FRAMEWORK_PATH="$SDK_DIR" \
   cargo nextest run --locked --workspace --all-features --profile ci --no-fail-fast
-python3 docs/spaceport/behavior/suite_results.py target/nextest/ci/junit.xml <label>
+cp target/nextest/ci/junit.xml "$RUN_DIR/suite.xml"
+python3 docs/spaceport/behavior/suite_results.py <label> "$RUN_DIR"/*.xml
 ```
 
 `suite_results.py` only promotes `Spec'd` rows.
@@ -52,6 +53,12 @@ Ignored live tests and other platforms' tests never appear in a macOS run.
 Run the live suites against installed runtimes in isolated sandboxes:
 
 ```sh
-HERDR_TEST_TMPDIR=/tmp just test-live ~/.local/bin/herdr
-HERDR_TEST_TMPDIR=/tmp just test-core ~/.local/bin/herdr-core
+HERDR_TEST_TMPDIR=/tmp HERDR_TEST_BINARY=~/.local/bin/herdr \
+HERDR_CORE_TEST_BINARY=~/.local/bin/herdr-core \
+HERDR_TEST_SSH=<host> HERDR_MUX_TEST_SSH=<host> \
+  cargo nextest run --locked -p spaceport-client -p spaceport-core-client \
+  --run-ignored only --profile ci -j1 --no-fail-fast
+cp target/nextest/ci/junit.xml "$RUN_DIR/live.xml"
 ```
+
+The SSH tests need a host that accepts noninteractive SSH; they only run `echo`.
