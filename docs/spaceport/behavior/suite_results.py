@@ -66,9 +66,13 @@ def module_of(file_path):
 
 
 def in_module(binary_id, name, crate, binary, module):
-    if crate and binary_id.split("::")[0] != crate:
+    if binary_id.startswith("?::"):
+        # A CI log names an integration binary but not its crate.
+        if not binary or binary_id[3:] != binary.split("::")[-1]:
+            return False
+    elif crate and binary_id.split("::")[0] != crate:
         return False
-    if binary and binary_id != binary:
+    elif binary and binary_id != binary:
         return False
     if not module:
         return True

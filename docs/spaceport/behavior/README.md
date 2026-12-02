@@ -62,3 +62,10 @@ cp target/nextest/ci/junit.xml "$RUN_DIR/live.xml"
 ```
 
 The SSH tests need a host that accepts noninteractive SSH; they only run `echo`.
+
+Credit Linux and Windows tests from a green CI run at the same commit:
+
+```sh
+gh run view <run-id> --log > "$RUN_DIR/run.log"
+python3 docs/spaceport/behavior/ci_log_junit.py "$RUN_DIR/run.log" "$RUN_DIR/ci.xml"
+```
