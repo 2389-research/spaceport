@@ -13,6 +13,11 @@ Approved by Doctor Biz on 2026-12-01: the desktop app only.
 That means every `crates/spaceport-*` crate and the `spaceport` control CLI.
 `mobile/`, `website/`, `landing/`, and release tooling are out of scope.
 
+Test depth, decided by Doctor Biz on 2026-12-01 after the coverage audit: re-map only.
+Map each row's claims to tests that already exist, and record each claim no test asserts.
+Write new tests only for the rows that had no test at all.
+A row whose claims are not all asserted stays `Spec'd`, with its untested claims listed in `evidence`.
+
 ## Columns
 
 | Column | Meaning |
