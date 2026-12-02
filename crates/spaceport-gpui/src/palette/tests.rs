@@ -7,6 +7,7 @@ use spaceport_client::protocol::ClientShellCommandAction;
 
 mod agent_filter;
 mod background_ranking;
+mod core_rows;
 mod en_xa;
 mod frecency_ranking;
 mod go_to_search;
@@ -110,6 +111,10 @@ fn command_badges_mark_daemon_commands_and_go_to_badges_mark_agent_status(cx: &m
                         ..
                     } => "waiting",
                     Action::Go { .. } => "Workspace",
+                    Action::Core {
+                        terminal: Some(_), ..
+                    } => "Terminal",
+                    Action::Core { terminal: None, .. } => "Tab",
                     Action::Project(_) => "Project",
                     Action::NewProject(_) => "Project",
                     Action::Note { .. } => "Note",

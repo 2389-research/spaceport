@@ -290,7 +290,7 @@ impl SpaceportWindow {
     /// name, or its folder for a shell that sets no title. `owner` says where
     /// the pane is drawn, so the stand-in shell — which is no tab — reports
     /// the agent herdr-core lists for it like any tab's pane.
-    pub(super) fn core_pane_label(
+    pub(crate) fn core_pane_label(
         &self,
         owner: PaneOwner,
         terminal: &TerminalId,

@@ -12,10 +12,11 @@
 use super::{Purpose, layout};
 use crate::{
     SpaceportWindow,
-    browser::{Store, TabId},
+    browser::{Location, Store, TabId},
     i18n::{Localize, fl},
     menu::{Page, labels},
     search_input::SearchInput,
+    window::Flash,
 };
 use gpui::{prelude::*, *};
 use spaceport_backend::{Spawn, TerminalId};
@@ -28,7 +29,7 @@ pub(super) const MAX_NAME_CHARS: usize = 128;
 
 /// The label a renamed pane's name is kept under on its herdr-core terminal.
 /// Absent, or empty, the pane shows what its program titles it.
-pub(super) const NAME_LABEL: &str = "spaceport.name";
+pub(crate) const NAME_LABEL: &str = "spaceport.name";
 
 /// What a herdr-core menu acts on: a tab of this app's store, or one pane of
 /// its tree.
@@ -57,6 +58,8 @@ pub(crate) enum Action {
     Unzoom,
     /// Opens a watch-only view of the pane in a tab of its own.
     Mirror,
+    /// Moves the pane to another herdr-core tab of its group.
+    MoveToTab,
     Close,
 }
 
@@ -108,6 +111,12 @@ impl SpaceportWindow {
                         true => Action::Unzoom,
                         false => Action::Zoom,
                     });
+                }
+                // A move needs a tab left behind it — the last pane stays
+                // until its tab closes — and another tab of this group to
+                // take it.
+                if panes.len() > 1 && !self.core_move_targets(tab, cx).is_empty() {
+                    actions.push(Action::MoveToTab);
                 }
                 actions.extend([Action::Mirror, Action::Close]);
                 actions
@@ -217,7 +226,7 @@ impl SpaceportWindow {
                     axis,
                 };
                 if let Err(error) = self.start_core_program(purpose, Spawn::default(), cx) {
-                    self.show_flash(crate::window::Flash::warning(error.localize()), cx);
+                    self.show_flash(Flash::warning(error.localize()), cx);
                 }
             }
             (Action::Zoom | Action::Unzoom, Target::Pane { terminal, .. }) => {
@@ -231,6 +240,7 @@ impl SpaceportWindow {
             (Action::Mirror, Target::Pane { terminal, .. }) => {
                 self.mirror_core_pane(tab, terminal.clone(), window, cx);
             }
+            (Action::MoveToTab, Target::Pane { .. }) => self.open_core_move(cx),
             _ => {}
         }
     }
@@ -254,6 +264,78 @@ impl SpaceportWindow {
         }
         if self.remove_core_pane(tab, terminal, window, cx) && !mirror {
             self.end_core_terminal(terminal.clone());
+        }
+    }
+
+    /// The group's other herdr-core tabs, in the order their strip holds
+    /// them: where the menu's pane can move. A mirror only watches, so a pane
+    /// moved into one would never be typed into: only a tab that drives its
+    /// panes takes one.
+    pub(super) fn core_move_targets(&self, tab: TabId, cx: &App) -> Vec<TabId> {
+        let Some(store) = cx.try_global::<Store>() else {
+            return Vec::new();
+        };
+        let Some(held) = store.get(tab) else {
+            return Vec::new();
+        };
+        store
+            .in_workspace(&held.scope, &held.workspace_id)
+            .filter(|other| other.id != tab)
+            .filter(|other| {
+                matches!(
+                    &other.location,
+                    Some(Location::CoreTerminal { observe: false, .. })
+                )
+            })
+            .map(|other| other.id)
+            .collect()
+    }
+
+    /// Shows the group's other core tabs in place of the menu's rows, so the
+    /// menu's pane can move into one.
+    pub(super) fn open_core_move(&mut self, cx: &mut Context<Self>) {
+        if let Some(menu) = &mut self.menu.core {
+            menu.selected = None;
+        }
+        self.menu.page = Some(Page::MoveCorePane);
+        cx.notify();
+    }
+
+    /// Moves the menu's pane into the tab whose row the keyboard selected.
+    fn submit_core_move(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(menu) = &self.menu.core else {
+            return;
+        };
+        let Some(index) = menu.selected else {
+            return;
+        };
+        let Some(to) = self
+            .core_move_targets(menu.target.tab(), cx)
+            .get(index)
+            .copied()
+        else {
+            return;
+        };
+        self.pick_core_move(to, window, cx);
+    }
+
+    /// Moves the menu's pane into `to`, as clicking that tab's row in the move
+    /// page does, and closes the menu.
+    pub(super) fn pick_core_move(
+        &mut self,
+        to: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(menu) = &self.menu.core else {
+            return;
+        };
+        let Target::Pane { tab, terminal } = menu.target.clone() else {
+            return;
+        };
+        self.dismiss_menu(window, cx);
+        if !self.move_core_pane(tab, &terminal, to, window, cx) {
+            self.show_flash(Flash::warning(fl!("core-terminals-move-failed")), cx);
         }
     }
 
@@ -322,10 +404,7 @@ impl SpaceportWindow {
             }
             Target::Pane { terminal, .. } => {
                 let Some(backend) = self.core_terminals.hub.backend().cloned() else {
-                    self.show_flash(
-                        crate::window::Flash::warning(fl!("error-connection-not-ready")),
-                        cx,
-                    );
+                    self.show_flash(Flash::warning(fl!("error-connection-not-ready")), cx);
                     return;
                 };
                 // The core answers over a socket: never on this thread.
@@ -337,7 +416,7 @@ impl SpaceportWindow {
                     let _ = this.update_in(cx, |this, _, cx| {
                         if let Some(error) = failure {
                             this.show_flash(
-                                crate::window::Flash::warning(fl!(
+                                Flash::warning(fl!(
                                     "core-terminals-rename-failed",
                                     reason = error.to_string()
                                 )),
@@ -377,31 +456,100 @@ impl SpaceportWindow {
         }
         cx.stop_propagation();
         window.prevent_default();
-        let rows = self.core_menu_actions(&menu.target.clone(), cx);
+        let moving = self.menu.page == Some(Page::MoveCorePane);
+        // The move page lists the group's other tabs; the menu lists its rows.
+        let actions = if moving {
+            Vec::new()
+        } else {
+            self.core_menu_actions(&menu.target.clone(), cx)
+        };
+        let rows = if moving {
+            self.core_move_targets(menu.target.tab(), cx).len()
+        } else {
+            actions.len()
+        };
         let selected = menu.selected;
         match key {
             "escape" => self.dismiss_menu(window, cx),
             "enter" if renaming => self.submit_core_rename(window, cx),
-            "up" | "down" if !rows.is_empty() => {
-                let count = rows.len();
+            "up" | "down" if rows > 0 => {
                 let next = match (selected, key) {
-                    (None, "up") => count - 1,
+                    (None, "up") => rows - 1,
                     (None, _) => 0,
-                    (Some(index), "up") => (index + count - 1) % count,
-                    (Some(index), _) => (index + 1) % count,
+                    (Some(index), "up") => (index + rows - 1) % rows,
+                    (Some(index), _) => (index + 1) % rows,
                 };
                 if let Some(menu) = &mut self.menu.core {
                     menu.selected = Some(next);
                 }
                 cx.notify();
             }
+            "enter" if moving => self.submit_core_move(window, cx),
             "enter" => {
-                if let Some(action) = selected.and_then(|index| rows.get(index).copied()) {
+                if let Some(action) = selected.and_then(|index| actions.get(index).copied()) {
                     self.activate_core_menu(action, window, cx);
                 }
             }
             _ => {}
         }
+    }
+
+    /// The move page: the group's other core tabs, titled by the heading and
+    /// each showing the name its strip draws. A tab closed while the page is
+    /// open leaves its row out, so the keyboard never lands on nothing.
+    fn render_core_move(&self, body: Div, cx: &mut Context<Self>) -> Div {
+        let Some(menu) = &self.menu.core else {
+            return body;
+        };
+        let Some(store) = cx.try_global::<Store>() else {
+            return body;
+        };
+        let targets: Vec<(TabId, String)> = self
+            .core_move_targets(menu.target.tab(), cx)
+            .into_iter()
+            .filter_map(|tab| {
+                store
+                    .get(tab)
+                    .map(|held| (tab, crate::browser::drawn_label(held)))
+            })
+            .collect();
+        let rows: Vec<Row> = targets
+            .iter()
+            .enumerate()
+            .map(|(index, (_, label))| Row {
+                label: label.clone(),
+                selector: format!("core-move-{index}"),
+                label_selector: Some(format!("core-move-label-{index}")),
+                ..Row::default()
+            })
+            .collect();
+        let tabs: Vec<TabId> = targets.into_iter().map(|(tab, _)| tab).collect();
+        body.child(
+            div()
+                .flex_none()
+                .px(px(8.))
+                .py(px(4.))
+                .text_color(rgb(self.theme.muted))
+                .child(fl!("pane-menu-move-heading")),
+        )
+        .children(spaceport_menu::rows::list(
+            &crate::menu::chrome::text(&self.config.ui),
+            &self.theme,
+            &rows,
+            menu.selected,
+            |index, row| {
+                let to = tabs[index];
+                row.on_hover(cx.listener(move |this, hovered, _, cx| {
+                    if *hovered && let Some(menu) = &mut this.menu.core {
+                        menu.selected = Some(index);
+                        cx.notify();
+                    }
+                }))
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.pick_core_move(to, window, cx)),
+                )
+            },
+        ))
     }
 
     /// The menu's page: its rows, or the form naming its tab or pane.
@@ -439,6 +587,9 @@ impl SpaceportWindow {
                     ),
                 },
             );
+        }
+        if self.menu.page == Some(Page::MoveCorePane) {
+            return self.render_core_move(body, cx);
         }
         let actions = self.core_menu_actions(&menu.target, cx);
         let rows: Vec<Row> = actions

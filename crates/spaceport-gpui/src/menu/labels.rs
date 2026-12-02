@@ -56,6 +56,7 @@ pub(crate) fn core_action(action: CoreAction, target: &CoreTarget) -> String {
         CoreAction::SplitDown => fl!("pane-menu-split-down"),
         CoreAction::Zoom => fl!("pane-menu-zoom"),
         CoreAction::Unzoom => fl!("pane-menu-unzoom"),
+        CoreAction::MoveToTab => fl!("pane-menu-move-to"),
         CoreAction::Mirror => fl!("core-terminals-menu-mirror"),
         CoreAction::Close => match target {
             CoreTarget::Tab(_) => fl!("tab-menu-close"),

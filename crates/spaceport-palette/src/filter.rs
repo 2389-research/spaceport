@@ -38,7 +38,7 @@ impl Filter {
             || self
                 == match action {
                     Action::Native(_) | Action::Configured(..) => Self::Commands,
-                    Action::Go { .. } => Self::Navigation,
+                    Action::Go { .. } | Action::Core { .. } => Self::Navigation,
                     Action::Project(_) | Action::NewProject(_) => Self::Projects,
                     Action::Note { .. } => Self::Notes,
                 }

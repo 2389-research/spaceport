@@ -12,6 +12,7 @@ pub fn role(page: Page) -> Role {
     match page {
         Page::Application
         | Page::CoreMenu
+        | Page::MoveCorePane
         | Page::Group
         | Page::Host
         | Page::Menu
@@ -53,6 +54,7 @@ pub fn name(page: Page) -> SharedString {
         Page::Keybinds => fl!("menu-page-keyboard-shortcuts"),
         Page::KillProcesses => fl!("menu-page-end-processes"),
         Page::Menu => fl!("menu-page-menu"),
+        Page::MoveCorePane => fl!("menu-page-move-pane"),
         Page::MovePane => fl!("menu-page-move-pane"),
         Page::MoveTab => fl!("menu-page-move-tab"),
         Page::OpenLink => fl!("menu-page-open-link"),

@@ -1,8 +1,10 @@
 //! Running a chosen row: commands, Go To destinations, projects, and the
 //! daemon custom commands a shortcut also reaches.
 
-use super::{Action, Error, Frecency, Palette, Target, destination_exists, frecency};
-use crate::{NavigationTarget, Result, SpaceportWindow};
+use super::{
+    Action, Error, Frecency, Palette, Target, core_row_ready, destination_exists, frecency,
+};
+use crate::{NavigationTarget, Result, SpaceportWindow, browser::TabId};
 use gpui::*;
 use spaceport_client::{Method, protocol::ClientShellCommandAction};
 
@@ -101,6 +103,31 @@ impl SpaceportWindow {
             }
             return;
         }
+        if let Action::Core {
+            endpoint,
+            tab,
+            terminal,
+        } = &action
+        {
+            match core_row_ready(endpoint, *tab, terminal.as_deref(), self, cx) {
+                Ok(destination) => {
+                    self.dismiss_menu(window, cx);
+                    match destination {
+                        Some(terminal) => {
+                            self.show_core_pane(TabId::from(*tab), &terminal, window, cx);
+                        }
+                        None => self.show_browser_tab(TabId::from(*tab), window, cx),
+                    }
+                }
+                Err(error) => {
+                    if let Some(palette) = &mut self.menu.palette {
+                        palette.error = Some(error.to_string());
+                    }
+                    cx.notify();
+                }
+            }
+            return;
+        }
         let result: Result<_> = (|| {
             if !self.input_ready() {
                 return Err(Error::ConnectionNotReady.into());
@@ -120,6 +147,7 @@ impl SpaceportWindow {
                 Action::Configured(id, action) => Ok(target.invocation(snapshot, id, *action)?),
                 Action::Native(_)
                 | Action::Go { .. }
+                | Action::Core { .. }
                 | Action::Project(_)
                 | Action::NewProject(_)
                 | Action::Note { .. } => unreachable!(),

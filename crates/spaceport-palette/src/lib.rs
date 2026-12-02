@@ -13,7 +13,8 @@
 //! every label and badge (`docs/i18n.md`), keeps the palette entity, the
 //! frecency history, the project scan and the paint. The navigation target a
 //! Go To row aims at is `spaceport-client`'s, re-exported here for the rows
-//! that carry one.
+//! that carry one; a herdr-core tab or pane is this app's own, so its row
+//! names the tab's store ID instead.
 
 mod action;
 mod agent_filter;
