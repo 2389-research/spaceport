@@ -1,10 +1,16 @@
 //! The page that picks a saved device's terminal theme: the rows it lists, the
-//! filter its field applies, the row the keys are on, and the value a chosen
-//! row saves. The app keeps the field, the read that previews a theme file, the
-//! scroll, and every word the page says.
+//! filter its field applies, the row the keys are on, the value a chosen row
+//! saves, and — in [`render`] — how the page draws them. The app keeps the
+//! field, the read that previews a theme file, the scroll, and every word the
+//! page says.
 
 use crate::picker::stepped;
 use spaceport_settings::ThemeName;
+
+pub mod render;
+
+#[cfg(test)]
+mod tests;
 
 /// One row of a device's theme page.
 #[derive(Clone, Debug, PartialEq, Eq)]
