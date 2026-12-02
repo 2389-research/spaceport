@@ -87,3 +87,10 @@ Credit Linux and Windows tests from a green CI run at the same commit:
 gh run view <run-id> --log > "$RUN_DIR/run.log"
 python3 docs/spaceport/behavior/ci_log_junit.py "$RUN_DIR/run.log" "$RUN_DIR/ci.xml"
 ```
+
+## Re-mapping claims to tests
+
+`remap_results.py` takes per-row claim maps and the JUnit reports of the runs.
+A claim counts as asserted when one of its tests passed in a run.
+Tests are matched by function name, so two same-named tests in different modules can match each other.
+A row becomes `Verified` only when every claim counts; the rest list their untested claims in `evidence`.
