@@ -101,4 +101,6 @@ A row becomes `Verified` only when every claim counts; the rest list their untes
 
 Product decisions on `open_questions` are collected at https://artifacts.folk-fujita.ts.net/p/spaceport-behavior-decisions/.
 That page holds a recommendation per question and a Decision field for Doctor Biz.
+Doctor Biz decided all 90 open questions on 2026-12-02; `decisions.tsv` is the Git copy of that page.
+Notes marked "answered from code" were settled by reading the code, not asked.
 Reconcile accepted decisions back into this CSV and the code; the CSV stays canonical.
