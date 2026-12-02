@@ -94,3 +94,9 @@ python3 docs/spaceport/behavior/ci_log_junit.py "$RUN_DIR/run.log" "$RUN_DIR/ci.
 A claim counts as asserted when one of its tests passed in a run.
 Tests are matched by function name, so two same-named tests in different modules can match each other.
 A row becomes `Verified` only when every claim counts; the rest list their untested claims in `evidence`.
+
+## Open questions
+
+Product decisions on `open_questions` are collected at https://artifacts.folk-fujita.ts.net/p/spaceport-behavior-decisions/.
+That page holds a recommendation per question and a Decision field for Doctor Biz.
+Reconcile accepted decisions back into this CSV and the code; the CSV stays canonical.
