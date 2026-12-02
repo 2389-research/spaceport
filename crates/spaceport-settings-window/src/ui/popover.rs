@@ -2,8 +2,10 @@
 //! list renders inside the button's subtree via `deferred(anchored(..))`, so
 //! no bounds are passed around and it paints above the page.
 use gpui::{prelude::*, *};
-use spaceport_i18n::fl;
-use spaceport_settings::fields::DropdownField;
+use spaceport_i18n::{fl, message};
+use spaceport_settings::fields::{
+    DropdownField, on_off_message, on_off_messages, position_message,
+};
 use spaceport_settings::{Theme, corners};
 use spaceport_widgets::direction::Logical;
 use spaceport_widgets::motion::pop_in;
@@ -150,6 +152,130 @@ pub fn dropdown(
             )))
             .with_priority(1)
         }))
+}
+
+/// An override dropdown's entries: the value Herdr has first, then Spaceport's
+/// own choices, with the one in force selected. Only the window can write the
+/// file the first entry follows, so a page reports the entries it asks for.
+pub struct Override {
+    field: DropdownField,
+    /// Herdr's own value, as the first entry shows it.
+    shared: String,
+    /// Spaceport's choices, after Herdr's value.
+    choices: Vec<String>,
+    /// The index into `choices` of the one in force, if one is.
+    local: Option<usize>,
+}
+
+impl Override {
+    /// An override of a setting that is only on or off, its choices on first.
+    pub fn on_off(field: DropdownField, shared: bool, local: Option<bool>) -> Self {
+        Self {
+            field,
+            shared: message(on_off_message(shared), &[]),
+            choices: on_off_messages().map(|id| message(id, &[])).to_vec(),
+            local: local.map(|on| usize::from(!on)),
+        }
+    }
+
+    /// An override of a choice among `positions`, each named by its message.
+    pub fn position<T: Copy + PartialEq>(
+        field: DropdownField,
+        positions: &[(T, &'static str)],
+        shared: T,
+        local: Option<T>,
+    ) -> Self {
+        Self {
+            field,
+            shared: position_name(positions, &shared),
+            choices: position_names(positions),
+            local: local.and_then(|choice| position_index(positions, choice)),
+        }
+    }
+
+    /// The label the button shows: the local choice, or what Herdr has.
+    pub fn label(&self) -> String {
+        match self.local.and_then(|index| self.choices.get(index)) {
+            Some(choice) => choice.clone(),
+            None => fl!("settings-use-herdr", value = self.shared.as_str()),
+        }
+    }
+
+    /// The entries the list shows, Herdr's value first.
+    pub fn options(&self) -> Vec<SharedString> {
+        std::iter::once(fl!("settings-use-herdr", value = self.shared.as_str()))
+            .chain(self.choices.iter().cloned())
+            .map(SharedString::from)
+            .collect()
+    }
+
+    /// The entry in force: Herdr's value, or the local choice after it.
+    pub fn selected(&self) -> usize {
+        self.local.map_or(0, |index| index + 1)
+    }
+}
+
+/// What an override dropdown asks the window to do with its list.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DropdownReport {
+    /// Close the list the window has open.
+    Dismiss,
+    /// Open `field`'s list at `selected`, showing `options`.
+    Open(DropdownField, Vec<SharedString>, usize),
+    /// Entry `index` of `field`'s list was picked: 0 follows Herdr.
+    Pick(DropdownField, usize),
+}
+
+/// What an override dropdown reports, as the page's controls share it.
+type OnReport = dyn Fn(DropdownReport, &mut Window, &mut App);
+
+/// The dropdown that opens `over`'s list. Spaceport's own overrides stay
+/// editable whenever the window is open; the save path is what refuses while
+/// the window is quitting or closing.
+pub fn override_dropdown(
+    theme: &Theme,
+    over: &Override,
+    open: Option<&Dropdown>,
+    on_report: impl Fn(DropdownReport, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let field = over.field;
+    let options = over.options();
+    let selected = over.selected();
+    let closed = open.filter(|open| open.field == field);
+    let on_report: Rc<OnReport> = Rc::new(on_report);
+    let (opener, picker, dismisser) = (on_report.clone(), on_report.clone(), on_report);
+    dropdown(
+        theme,
+        field.selector(),
+        over.label(),
+        true,
+        true,
+        closed,
+        move |window, cx| {
+            opener(
+                DropdownReport::Open(field, options.clone(), selected),
+                window,
+                cx,
+            )
+        },
+        move |index, window, cx| picker(DropdownReport::Pick(field, index), window, cx),
+        move |window, cx| dismisser(DropdownReport::Dismiss, window, cx),
+    )
+}
+
+/// The names of `positions`, in order, for an override dropdown.
+fn position_names<T>(positions: &[(T, &'static str)]) -> Vec<String> {
+    positions.iter().map(|(_, id)| message(id, &[])).collect()
+}
+
+/// The name of `position` among `positions`, or nothing when it is missing.
+fn position_name<T: PartialEq>(positions: &[(T, &'static str)], position: &T) -> String {
+    position_message(positions, position).map_or_else(String::new, |id| message(id, &[]))
+}
+
+/// Where `position` sits among `positions`.
+fn position_index<T: PartialEq>(positions: &[(T, &'static str)], position: T) -> Option<usize> {
+    positions.iter().position(|(choice, _)| *choice == position)
 }
 
 /// The floating list; also usable on its own where the view wants it elsewhere.

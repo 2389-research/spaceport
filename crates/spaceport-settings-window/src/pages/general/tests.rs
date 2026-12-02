@@ -44,14 +44,10 @@ impl Render for Harness {
                 reports.borrow_mut().push(report.clone());
                 // The window's own answer to the three the dropdown asks for.
                 let next = match &report {
-                    Report::Open(field, options, selected) => Some(Some(Dropdown::open(
-                        *field,
-                        options.clone(),
-                        *selected,
-                        window,
-                        cx,
-                    ))),
-                    Report::Pick(..) | Report::Dismiss => Some(None),
+                    Report::Dropdown(DropdownReport::Open(field, options, selected)) => Some(Some(
+                        Dropdown::open(*field, options.clone(), *selected, window, cx),
+                    )),
+                    Report::Dropdown(..) => Some(None),
                     _ => None,
                 };
                 let Some(next) = next else {
@@ -376,12 +372,16 @@ fn every_catalogued_row_is_drawn(cx: &mut TestAppContext) {
 fn an_override_dropdown_leads_with_herdrs_value(cx: &mut TestAppContext) {
     let (reports, cx) = harness(cx, values());
     click(cx, "general-copied-toast-control");
-    let Some(Report::Open(field, options, selected)) = reported(&reports) else {
+    let Some(Report::Dropdown(DropdownReport::Open(field, options, selected))) = reported(&reports)
+    else {
         panic!("the dropdown did not open");
     };
     assert_eq!(field, DropdownField::ClipboardEnabled);
     assert_eq!(selected, 0, "Herdr's value is in force");
-    assert_eq!(options.len(), 1 + on_off_messages().len());
+    assert_eq!(
+        options.len(),
+        1 + spaceport_settings::fields::on_off_messages().len()
+    );
     assert!(
         options[0].starts_with("Use Herdr setting"),
         "{}",
@@ -391,24 +391,11 @@ fn an_override_dropdown_leads_with_herdrs_value(cx: &mut TestAppContext) {
     click(cx, "general-copied-toast-control-option-2");
     assert!(matches!(
         reported(&reports),
-        Some(Report::Pick(DropdownField::ClipboardEnabled, 2))
+        Some(Report::Dropdown(DropdownReport::Pick(
+            DropdownField::ClipboardEnabled,
+            2
+        )))
     ));
-}
-
-/// A local override is the entry in force: the button shows its name and the
-/// list starts on it, with Herdr's value still first.
-#[test]
-fn a_local_override_is_the_entry_in_force() {
-    let over = Override {
-        field: DropdownField::ClipboardEnabled,
-        shared: message("settings-on", &[]),
-        choices: on_off_messages().map(|id| message(id, &[])).to_vec(),
-        local: Some(1),
-    };
-    assert_eq!(over.selected(), 2);
-    assert_eq!(over.label(), message("settings-off", &[]));
-    assert_eq!(over.options()[2], over.label());
-    assert!(over.options()[0].starts_with("Use Herdr setting"));
 }
 
 /// The chat width draws the value a drag previews, and stepping from it asks
@@ -451,7 +438,7 @@ fn every_id_the_page_names_is_a_message() {
         .iter()
         .copied()
         .chain(CLIPBOARD_POSITIONS.iter().map(|(_, id)| *id))
-        .chain(on_off_messages());
+        .chain(spaceport_settings::fields::on_off_messages());
     for id in ids {
         // The page's ids are all argument-free messages; a new argument would
         // need a matching call-site change, so pin the empty slice.

@@ -214,3 +214,25 @@ fn follow_herdr_value_finds_the_value_in_the_message() {
     assert_eq!(&label[value], "Top left");
     assert_eq!(follow_herdr_value("Top left"), None);
 }
+
+/// An override leads with Herdr's value, then Spaceport's choices, and the one
+/// in force is what the button shows.
+#[test]
+fn an_override_leads_with_herdrs_value_and_shows_the_one_in_force() {
+    let over = Override::on_off(DropdownField::ClipboardEnabled, true, Some(false));
+    assert_eq!(over.selected(), 2);
+    assert_eq!(over.label(), message("settings-off", &[]));
+    assert_eq!(over.options()[2], over.label());
+    assert!(over.options()[0].starts_with("Use Herdr setting"));
+
+    let positions = spaceport_settings::fields::TOAST_POSITIONS;
+    let over = Override::position(
+        DropdownField::ToastPosition,
+        &positions,
+        positions[2].0,
+        Some(positions[0].0),
+    );
+    assert_eq!(over.selected(), 1, "the local choice after Herdr's value");
+    assert_eq!(over.label(), message(positions[0].1, &[]));
+    assert_eq!(over.options().len(), 1 + positions.len());
+}

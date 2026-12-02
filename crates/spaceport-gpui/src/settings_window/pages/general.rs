@@ -83,14 +83,7 @@ impl SettingsWindow {
     /// Answers what one of the page's controls reported.
     fn answer_general(&mut self, report: Report, window: &mut Window, cx: &mut Context<Self>) {
         match report {
-            Report::Dismiss => self.close_dropdown(window, cx),
-            Report::Open(field, options, selected) => {
-                self.open_dropdown(field, options, selected, window, cx);
-            }
-            Report::Pick(field, index) => {
-                self.pick_dropdown(field, index, cx);
-                window.focus(&self.focus, cx);
-            }
+            Report::Dropdown(open) => self.answer_dropdown(open, window, cx),
             Report::Preference(preference) => self.save_preference(preference, cx),
             Report::Shared(edit) => self.save_shared(edit, cx),
             Report::Skill(installed) => {

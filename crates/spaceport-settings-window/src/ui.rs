@@ -18,7 +18,7 @@ pub mod popover;
 pub mod swatches;
 
 pub use number::{Editing, Look, Number, NumberChange, Unit, number, parse_number};
-pub use popover::{Dropdown, VALUE_MARK, dropdown};
+pub use popover::{Dropdown, DropdownReport, Override, VALUE_MARK, dropdown, override_dropdown};
 pub use swatches::{HostColorChange, parse_hex_input, swatch_row};
 
 pub const ROW_HEIGHT: f32 = 38.;

@@ -22,7 +22,6 @@ mod load_save;
 mod mixed_follow;
 mod navigation_resize;
 mod navigation_words;
-mod page_messages;
 mod pages_behaviour;
 mod quit_saves;
 mod remote_history_reload;
