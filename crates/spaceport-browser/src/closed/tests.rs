@@ -8,6 +8,7 @@ fn terminal(id: &str) -> Option<Location> {
             spaceport_backend::TerminalId::try_from(id.to_owned()).unwrap(),
         ),
         observe: false,
+        name: None,
     })
 }
 

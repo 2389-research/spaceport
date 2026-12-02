@@ -5,6 +5,7 @@ mod fallback_reuse;
 mod focus;
 mod folder;
 mod keys;
+mod menus;
 mod pane_owner;
 mod pane_swap;
 mod panes;

@@ -30,6 +30,7 @@ fn install_saved_terminal(
     let location = Location::CoreTerminal {
         panes: Panes::single(at.clone()),
         observe: false,
+        name: None,
     };
     let tab = Tab {
         id: 7_u64.into(),

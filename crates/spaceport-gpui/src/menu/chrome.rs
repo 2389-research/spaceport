@@ -49,11 +49,14 @@ impl SpaceportWindow {
         {
             crate::agent_skill::AgentSkill::choose(crate::agent_skill::Choice::Declined, cx);
         }
+        // A herdr-core menu gives the keyboard back to what held it, as a
+        // menu bar's does, rather than to the window, whose keys no pane takes.
         let return_focus = self
             .menu
             .application
             .as_ref()
-            .and_then(|menu| menu.return_focus.clone());
+            .and_then(|menu| menu.return_focus.clone())
+            .or_else(|| self.core_menu_return_focus(cx));
         // A page that animates out keeps what it reads from the reset.
         if let Some(page) = self.menu.page.filter(|page| super::appear::leaves(*page)) {
             let kept = super::appear::Kept::take(&mut self.menu);

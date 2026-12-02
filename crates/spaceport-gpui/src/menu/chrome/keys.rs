@@ -65,6 +65,10 @@ impl SpaceportWindow {
             self.host_menu_key(event, window, cx);
             return;
         }
+        if matches!(self.menu.page, Some(Page::CoreMenu | Page::RenameCore)) {
+            self.core_menu_key(event, window, cx);
+            return;
+        }
         if matches!(
             self.menu.page,
             Some(Page::Tab | Page::RenameTab | Page::MoveTab)

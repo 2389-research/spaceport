@@ -211,3 +211,21 @@ fn a_tab_that_breaks_a_bound_refuses_the_whole_file() {
     ));
     assert!(Store::restored_for_test(&file(&crowd[1..], "")).is_ok());
 }
+
+#[test]
+fn a_named_core_tab_keeps_its_name_across_a_save_and_a_restore() {
+    // A file this build wrote: the tab's user-given name rides with it.
+    let named = r#"{"id":5,"scope":"local","workspace_id":"w","location":{"kind":"core_terminal","panes":"t1","name":"Builds"},"title":"Builds","origin":null}"#;
+    let store = Store::restored_for_test(&file(&[named.to_owned()], r#","next":6"#)).unwrap();
+    assert_eq!(
+        serde_json::to_string(&store.saved()).unwrap(),
+        format!(r#"{{"tabs":[{named}],"next":6}}"#)
+    );
+    // A file written before names were kept restores the same tab unnamed.
+    let unnamed = r#"{"id":5,"scope":"local","workspace_id":"w","location":{"kind":"core_terminal","panes":"t1"},"title":"T5","origin":null}"#;
+    let old = Store::restored_for_test(&file(&[unnamed.to_owned()], r#","next":6"#)).unwrap();
+    assert_eq!(
+        serde_json::to_string(&old.saved()).unwrap(),
+        format!(r#"{{"tabs":[{unnamed}],"next":6}}"#)
+    );
+}

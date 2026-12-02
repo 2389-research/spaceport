@@ -454,7 +454,7 @@ impl Store {
     pub fn close(&mut self, id: TabId) -> Option<Tab> {
         let tab = self.detach(id)?;
         match &tab.location {
-            Some(Location::CoreTerminal { panes, observe }) => {
+            Some(Location::CoreTerminal { panes, observe, .. }) => {
                 if !observe {
                     self.ending.extend(panes.terminals().into_iter().cloned());
                 }
@@ -472,8 +472,11 @@ impl Store {
             !self.tabs.iter().any(|tab| {
                 matches!(
                     &tab.location,
-                    Some(Location::CoreTerminal { panes, observe: false })
-                        if panes.contains(terminal)
+                    Some(Location::CoreTerminal {
+                        panes,
+                        observe: false,
+                        ..
+                    }) if panes.contains(terminal)
                 )
             })
         });
@@ -535,6 +538,23 @@ impl Store {
             self.save();
         }
         Some(result)
+    }
+
+    /// Names a Core terminal tab what `name` says, or clears its name with
+    /// `None` so its program's title reads again, and saves. `None` when `id`
+    /// is not a Core terminal tab.
+    pub fn named(&mut self, id: TabId, name: Option<&str>) -> Option<bool> {
+        let tab = self.tabs.iter_mut().find(|tab| tab.id == id)?;
+        let Some(Location::CoreTerminal { name: kept, .. }) = &mut tab.location else {
+            return None;
+        };
+        let name = name.map(clean_title).filter(|name| !name.is_empty());
+        if *kept == name {
+            return Some(false);
+        }
+        *kept = name;
+        self.save();
+        Some(true)
     }
 
     /// Drops the tabs of workspaces the daemon closed.

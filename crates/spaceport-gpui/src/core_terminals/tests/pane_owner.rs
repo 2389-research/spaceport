@@ -54,6 +54,7 @@ fn group_with_tab(cx: &mut TestAppContext) -> (CoreGroupKey, TabId) {
                 Some(Location::CoreTerminal {
                     panes: Panes::single(id("t1")),
                     observe: false,
+                    name: None,
                 }),
             )
         })

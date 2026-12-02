@@ -126,7 +126,7 @@ impl SpaceportWindow {
 
     /// Opens a watch-only view of `terminal` in a new tab of `tab`'s
     /// workspace, which a second group can show beside the first.
-    fn mirror_core_pane(
+    pub(super) fn mirror_core_pane(
         &mut self,
         tab: TabId,
         terminal: TerminalId,
@@ -143,6 +143,7 @@ impl SpaceportWindow {
         let location = Location::CoreTerminal {
             panes: Panes::single(terminal),
             observe: true,
+            name: None,
         };
         let Some(id) = Store::update(cx, |store| {
             store.open(scope, &workspace, Some(location), None)

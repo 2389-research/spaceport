@@ -150,6 +150,7 @@ fn a_split_queued_without_a_backend_keeps_the_restored_tabs_core(cx: &mut TestAp
                 Some(Location::CoreTerminal {
                     panes: Panes::single(at.clone()),
                     observe: false,
+                    name: None,
                 }),
             )
         })

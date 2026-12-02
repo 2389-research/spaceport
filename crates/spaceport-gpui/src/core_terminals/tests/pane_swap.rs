@@ -63,6 +63,7 @@ fn tabbed(cx: &mut TestAppContext, panes: Panes) -> (WindowHandle<SpaceportWindo
                 Some(Location::CoreTerminal {
                     panes,
                     observe: false,
+                    name: None,
                 }),
             )
         })

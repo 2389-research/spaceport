@@ -569,6 +569,7 @@ fn a_pending_core_pane_cannot_take_focus_after_its_group_is_hidden(cx: &mut gpui
                 Some(Location::CoreTerminal {
                     panes,
                     observe: false,
+                    name: None,
                 }),
             )
         })

@@ -43,6 +43,10 @@ pub(crate) use view::{PageOpened, new_browser, scope, tab_open_failure};
 /// the words this window's language gives a tab that has not. A terminal tab
 /// shows its program's title once the program sets one.
 pub(crate) fn drawn_label(tab: &Tab) -> String {
+    // The name the user gave the tab wins over what its program titles it.
+    if let Some(name) = tab.location.as_ref().and_then(Location::name) {
+        return name.to_owned();
+    }
     match &tab.location {
         None => crate::i18n::fl!("browser-tab-new"),
         Some(location @ Location::CoreTerminal { .. })

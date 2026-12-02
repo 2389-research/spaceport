@@ -62,6 +62,8 @@ enum SavedLocation {
         panes: Panes,
         #[serde(default)]
         observe: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
     },
 }
 
@@ -108,9 +110,18 @@ impl SavedTab {
         }
         let location = match (self.location, &self.scope) {
             (Some(SavedLocation::Devices), _) => Some(Location::Devices),
-            (Some(SavedLocation::CoreTerminal { panes, observe }), _) => {
-                Some(Location::CoreTerminal { panes, observe })
-            }
+            (
+                Some(SavedLocation::CoreTerminal {
+                    panes,
+                    observe,
+                    name,
+                }),
+                _,
+            ) => Some(Location::CoreTerminal {
+                panes,
+                observe,
+                name,
+            }),
             // A Core tab still waiting for its terminal reference.
             (None, Scope::Core(_)) => None,
             (None, Scope::Legacy(_))

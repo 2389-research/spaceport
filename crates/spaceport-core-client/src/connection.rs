@@ -19,7 +19,7 @@ use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, TryRecvError};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{BTreeMap, HashMap, VecDeque},
     io::{self, Read, Write},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError, Weak,
@@ -496,6 +496,19 @@ impl Core {
 
     pub fn kill(&self, terminal: &str) -> Result<Terminal> {
         self.typed(Method::TerminalKill, &json!({"terminal": terminal}))
+    }
+
+    /// Sets or removes `labels` on a live terminal; `key=` removes one, and a
+    /// key the core never had is added. Nothing the program prints is read.
+    pub fn terminal_label(
+        &self,
+        terminal: &str,
+        labels: &BTreeMap<String, String>,
+    ) -> Result<Terminal> {
+        self.typed(
+            Method::TerminalLabel,
+            &json!({"terminal": terminal, "labels": labels}),
+        )
     }
 
     /// Stage bytes for a live terminal on its exact Core-owned machine.

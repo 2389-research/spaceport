@@ -20,6 +20,7 @@ mod fallback;
 mod folder;
 mod hub;
 mod infos;
+pub(crate) mod menu;
 mod observation;
 mod panes;
 
@@ -312,7 +313,7 @@ impl TabPanes {
 /// them.
 fn layout(tab: TabId, cx: &App) -> Option<(&Panes, bool)> {
     match &cx.try_global::<Store>()?.get(tab)?.location {
-        Some(Location::CoreTerminal { panes, observe }) => Some((panes, *observe)),
+        Some(Location::CoreTerminal { panes, observe, .. }) => Some((panes, *observe)),
         _ => None,
     }
 }
@@ -413,7 +414,11 @@ impl CoreTerminals {
         cx: &mut App,
     ) -> TabId {
         let active = panes.first().clone();
-        let location = Location::CoreTerminal { panes, observe };
+        let location = Location::CoreTerminal {
+            panes,
+            observe,
+            name: None,
+        };
         let tab = Store::update(cx, |store| {
             store.open(Scope::endpoint("test"), "w", Some(location), None)
         })
@@ -783,6 +788,7 @@ impl SpaceportWindow {
                 let location = Location::CoreTerminal {
                     panes: Panes::single(info.id),
                     observe: false,
+                    name: None,
                 };
                 let opened = Store::update(cx, |store| {
                     store.open(scope, &workspace, Some(location), None)

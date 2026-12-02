@@ -58,6 +58,8 @@ impl SpaceportWindow {
                         this.close_strip_tab(Pick::Page(id), window, cx);
                     })),
                 };
+                // A herdr-core tab has the menu a Herdr tab has.
+                let core = matches!(tab.location, Some(Location::CoreTerminal { .. }));
                 let tab = layout
                     .tab(
                         base,
@@ -66,6 +68,22 @@ impl SpaceportWindow {
                         faces,
                     )
                     .map(|tab| self.grow_tab(tab, slot.id, &Pick::Page(id)))
+                    .when(core, |tab| {
+                        tab.on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                cx.stop_propagation();
+                                this.open_core_menu(
+                                    crate::core_terminals::menu::Target::Tab(id),
+                                    event.position,
+                                    window,
+                                    cx,
+                                );
+                                this.menu.opening_right_click =
+                                    this.menu.page == Some(crate::menu::Page::CoreMenu);
+                            }),
+                        )
+                    })
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.show_browser_tab_in(Some(slot.id), id, window, cx);
                     }));

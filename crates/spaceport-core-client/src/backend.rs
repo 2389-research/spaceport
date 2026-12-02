@@ -87,6 +87,16 @@ impl CoreBackend {
     pub fn kill(&self, id: &TerminalId) -> Result<()> {
         self.core.kill(id.as_str()).map(drop)
     }
+
+    /// Sets `labels` on `id`, as the app names a pane it renamed, and returns
+    /// the terminal as the core reports it after.
+    pub fn label(
+        &self,
+        id: &TerminalId,
+        labels: &BTreeMap<String, String>,
+    ) -> Result<TerminalInfo> {
+        info(&self.core.terminal_label(id.as_str(), labels)?)
+    }
 }
 
 impl spaceport_backend::Backend for CoreBackend {

@@ -13,6 +13,7 @@ fn terminal(id: &str) -> Option<Location> {
     Some(Location::CoreTerminal {
         panes: Panes::single(TerminalId::try_from(id.to_owned()).unwrap()),
         observe: false,
+        name: None,
     })
 }
 
