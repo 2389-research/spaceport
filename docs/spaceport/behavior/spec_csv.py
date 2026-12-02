@@ -9,6 +9,7 @@ status values stay valid.
   spec_csv.py merge ROWS.jsonl...   Add rows from JSON Lines; existing IDs keep
                                     their status, defects and evidence.
   spec_csv.py set ID FIELD=VALUE... Update fields of one row in place.
+  spec_csv.py note ID STATUS TEXT   Set a row's status and append TEXT to evidence.
   spec_csv.py summary               Count rows by area and status.
   spec_csv.py check                 Validate columns, IDs and status values.
 """
@@ -105,6 +106,18 @@ def set_fields(row_id, assignments):
     save(rows)
 
 
+def note(row_id, status, text):
+    rows = load()
+    matches = [row for row in rows if row["id"] == row_id]
+    if not matches:
+        sys.exit(f"no row with id {row_id}")
+    if status not in STATUSES:
+        sys.exit(f"bad status {status!r}; use one of {sorted(STATUSES)}")
+    matches[0]["status"] = status
+    matches[0]["evidence"] = "\n".join(filter(None, [matches[0]["evidence"], text]))
+    save(rows)
+
+
 def summary():
     rows = load()
     print(f"{len(rows)} rows")
@@ -141,6 +154,8 @@ def main(argv):
         merge(args)
     elif command == "set" and len(args) >= 2:
         set_fields(args[0], args[1:])
+    elif command == "note" and len(args) == 3:
+        note(*args)
     elif command == "summary":
         summary()
     elif command == "check":
