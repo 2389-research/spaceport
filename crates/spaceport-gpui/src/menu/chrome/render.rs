@@ -150,7 +150,7 @@ impl SpaceportWindow {
             panel = panel.child(self.render_workspace_popover(cx));
         } else if let Page::Dialog(action) = page {
             panel = panel.child(self.render_workspace_dialog(action, cx));
-        } else if matches!(page, Page::CoreMenu | Page::RenameCore) {
+        } else if matches!(page, Page::CoreMenu | Page::MoveCorePane | Page::RenameCore) {
             panel = panel.child(self.render_core_menu(cx));
         } else if page == Page::CoreWorkspaceActions {
             panel = panel.child(self.render_core_workspace_actions(cx));
@@ -226,6 +226,7 @@ impl SpaceportWindow {
                 | Page::Keybinds
                 | Page::KillProcesses
                 | Page::Menu
+                | Page::MoveCorePane
                 | Page::MovePane
                 | Page::MoveTab
                 | Page::OpenLink

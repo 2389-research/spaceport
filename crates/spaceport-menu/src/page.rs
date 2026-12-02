@@ -38,6 +38,8 @@ pub enum Page {
     /// Confirming the processes chosen there should end.
     KillProcesses,
     Menu,
+    /// Where a herdr-core pane can move: the group's other core tabs.
+    MoveCorePane,
     /// Where the pane menu's pane can move: new places, then other tabs.
     MovePane,
     /// Where the tab menu's tab can move: a new workspace, then other workspaces.
@@ -108,6 +110,7 @@ impl Page {
                 | Self::Pane
                 | Self::RenamePane
                 | Self::MovePane
+                | Self::MoveCorePane
                 | Self::PaneProcesses
                 | Self::KillProcesses
                 | Self::Host
@@ -123,6 +126,7 @@ impl Page {
             Self::Pane
                 | Self::RenamePane
                 | Self::MovePane
+                | Self::MoveCorePane
                 | Self::PaneProcesses
                 | Self::KillProcesses
         )

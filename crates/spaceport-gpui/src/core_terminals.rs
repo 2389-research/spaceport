@@ -22,11 +22,11 @@ mod hub;
 mod infos;
 pub(crate) mod menu;
 mod observation;
-mod panes;
+pub(crate) mod panes;
 
 mod screen;
 mod selection;
-mod sidebar;
+pub(crate) mod sidebar;
 mod spawning;
 mod split;
 mod tabs;
@@ -428,6 +428,19 @@ impl CoreTerminals {
             self.infos.insert(info);
         }
         tab
+    }
+
+    /// Adopts `tab` the way a tick that found it in the strip does, and takes
+    /// what herdr-core reports of its panes, for a test that opened the tab in
+    /// the workspace key the window shows.
+    #[cfg(test)]
+    pub(crate) fn adopt_for_test(&mut self, tab: TabId, panes: &Panes, infos: Vec<TerminalInfo>) {
+        self.tabs
+            .entry(tab)
+            .or_insert_with(|| TabPanes::new(panes.first().clone()));
+        for info in infos {
+            self.infos.insert(info);
+        }
     }
 
     /// The pane in use in `tab`, for a test that checks which pane a click

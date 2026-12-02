@@ -6,6 +6,7 @@ mod focus;
 mod folder;
 mod keys;
 mod menus;
+mod move_to_tab;
 mod pane_owner;
 mod pane_swap;
 mod panes;

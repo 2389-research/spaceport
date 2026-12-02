@@ -9,6 +9,7 @@ core-terminals-unavailable = herdr-core is unavailable: { $reason }
 core-terminals-start-failed = Could not start a terminal: { $reason }
 # $reason is the error, in English or from herdr-core.
 core-terminals-rename-failed = Could not name this pane: { $reason }
+core-terminals-move-failed = Could not move this pane to that tab
 core-terminals-exited = Exited with code { $code }
 core-terminals-ended = Ended
 # What an agent in a split pane reports, beside its title.

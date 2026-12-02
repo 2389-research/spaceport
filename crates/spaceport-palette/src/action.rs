@@ -16,6 +16,14 @@ pub enum Action {
         boot: String,
         target: OwnedNavigationTarget,
     },
+    /// A herdr-core tab or pane this app shows, named by its host, the tab's
+    /// ID in the app's store, and the pane's terminal when the row names one.
+    /// There is no daemon snapshot to fence it: the store is the authority.
+    Core {
+        endpoint: String,
+        tab: u64,
+        terminal: Option<String>,
+    },
     Configured(String, ClientShellCommandAction),
     Project(Project),
     /// A new project directory to create or clone, named by the query.
@@ -34,6 +42,7 @@ pub enum Action {
 pub enum Identity {
     Native(Command),
     Go(String, OwnedNavigationTarget),
+    Core(String, u64, Option<String>),
     Configured(String),
     Project(std::path::PathBuf),
     NewProject(std::path::PathBuf),
@@ -47,6 +56,11 @@ impl Action {
             Self::Go {
                 endpoint, target, ..
             } => Identity::Go(endpoint.clone(), target.clone()),
+            Self::Core {
+                endpoint,
+                tab,
+                terminal,
+            } => Identity::Core(endpoint.clone(), *tab, terminal.clone()),
             Self::Configured(id, _) => Identity::Configured(id.clone()),
             Self::Project(project) => Identity::Project(project.path.clone()),
             Self::NewProject(project) => Identity::NewProject(project.path.clone()),

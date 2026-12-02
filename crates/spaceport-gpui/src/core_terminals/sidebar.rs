@@ -142,7 +142,7 @@ impl SpaceportWindow {
 /// The rows among `panes` for `scope`'s `workspace`: the panes this window
 /// drives, and the shell that belongs to no workspace. A mirror only watches
 /// the terminal listed where it types.
-pub(super) fn workspace_rows<'a>(
+pub(crate) fn workspace_rows<'a>(
     panes: impl Iterator<Item = CorePane<'a>> + 'a,
     scope: &Scope,
     workspace: &str,

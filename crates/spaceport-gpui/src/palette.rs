@@ -41,7 +41,7 @@ pub(crate) use spaceport_palette::search;
 pub(crate) use spaceport_palette::{Action, Entry, Filter, Identity, Target, rank_rows};
 
 use agent_filter::AgentFilter;
-use go_to::{destination_exists, go_to_entries, note_entries};
+use go_to::{core_entries, core_row_ready, destination_exists, go_to_entries, note_entries};
 use spaceport_settings::palette::PaletteConfig;
 
 /// Whether ranking may keep the previously shown selection.
@@ -325,7 +325,7 @@ impl SpaceportWindow {
                 .map_or_else(Default::default, |history| history.boosts(frecency::now())),
             _subscription: subscription,
         };
-        self.prepare_palette_entries(&mut palette, crate::worktree_notes::Notes::of(cx));
+        self.prepare_palette_entries(&mut palette, crate::worktree_notes::Notes::of(cx), cx);
         self.menu.palette = Some(palette);
         self.rank_palette(Selection::Keep, cx);
         self.load_palette_projects(window, cx);
@@ -355,6 +355,7 @@ impl SpaceportWindow {
         &self,
         palette: &mut Palette,
         notes: Option<&crate::worktree_notes::Notes>,
+        cx: &App,
     ) {
         let mut entries = Vec::new();
         let sources = self.palette_sources();
@@ -372,6 +373,7 @@ impl SpaceportWindow {
                 .map(|endpoint| endpoint.label.as_str());
             go_to_entries(&source.endpoint, host, snapshot, &mut entries);
         }
+        core_entries(self, cx, &mut entries);
         entries.extend(
             COMMANDS
                 .iter()
@@ -501,7 +503,11 @@ impl SpaceportWindow {
                 palette.configuration = self.config.palette.clone();
                 palette.projects = projects::Collection::default();
                 palette.loading_projects = !self.config.palette.project_roots.is_empty();
-                self.prepare_palette_entries(&mut palette, crate::worktree_notes::Notes::of(cx));
+                self.prepare_palette_entries(
+                    &mut palette,
+                    crate::worktree_notes::Notes::of(cx),
+                    cx,
+                );
                 self.menu.palette = Some(palette);
                 self.rank_palette(Selection::Keep, cx);
                 self.load_palette_projects(window, cx);
@@ -527,7 +533,7 @@ impl SpaceportWindow {
                     }
             });
         if changed && let Some(mut palette) = self.menu.palette.take() {
-            self.prepare_palette_entries(&mut palette, notes);
+            self.prepare_palette_entries(&mut palette, notes, cx);
             self.menu.palette = Some(palette);
             self.rank_palette(Selection::Keep, cx);
         }

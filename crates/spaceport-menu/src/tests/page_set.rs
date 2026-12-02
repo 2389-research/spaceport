@@ -7,6 +7,7 @@ fn context_menus_open_at_the_pointer_and_dialogs_do_not() {
         Page::Tab,
         Page::Pane,
         Page::MoveTab,
+        Page::MoveCorePane,
         Page::PaneProcesses,
         Page::Host,
     ] {

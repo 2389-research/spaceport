@@ -1,9 +1,11 @@
 #![allow(clippy::unwrap_used)]
 //! The ranking, the status filter's heading order, the fences a captured
-//! destination answers to, and the scoring a row is found by.
+//! destination answers to, the identity a herdr-core row keeps, and the
+//! scoring a row is found by.
 
 use spaceport_client::protocol::ClientShellSnapshot;
 
+mod action;
 mod agent_filter;
 mod rank;
 mod search;

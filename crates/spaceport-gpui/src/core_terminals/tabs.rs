@@ -273,6 +273,93 @@ impl SpaceportWindow {
         true
     }
 
+    /// Moves `terminal` out of `from` and into `to`, beside its first pane, as
+    /// one edit of the store so no tick sees the pane in both tabs or in
+    /// neither. The terminal keeps running: only the tab holding it changes.
+    /// False, with both tabs as they were, when either cannot take it.
+    pub(super) fn move_core_pane(
+        &mut self,
+        from: TabId,
+        terminal: &TerminalId,
+        to: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if from == to {
+            return false;
+        }
+        let Some((panes, mirror)) = layout(from, cx) else {
+            return false;
+        };
+        // The last pane of a tab stays: only a tab holding another can give
+        // one up. A mirror only watches what it shows.
+        if mirror || panes.len() <= 1 || !panes.contains(terminal) {
+            return false;
+        }
+        let Some((target_panes, target_mirror)) = layout(to, cx) else {
+            return false;
+        };
+        if target_mirror {
+            return false;
+        }
+        // The pane beside it in the tab it leaves, read before it leaves.
+        let next = [
+            Direction::Left,
+            Direction::Up,
+            Direction::Right,
+            Direction::Down,
+        ]
+        .into_iter()
+        .find_map(|direction| panes.neighbor(terminal, direction))
+        .unwrap_or_else(|| panes.first().clone());
+        let at = target_panes.first().clone();
+        let moved = Store::update(cx, |store| {
+            let placed = store
+                .edit_panes(to, |panes| panes.split(&at, Axis::Row, terminal.clone()))
+                .is_none_or(|placed| placed.is_err());
+            if placed {
+                return false;
+            }
+            let left = store
+                .edit_panes(from, |panes| panes.remove(terminal))
+                .is_some_and(|removed| removed);
+            if !left {
+                // Put it back: a pane in neither tab would run on, unseen.
+                store.edit_panes(to, |panes| panes.remove(terminal));
+            }
+            left
+        });
+        if !moved {
+            return false;
+        }
+        if let Some(shown) = self.core_terminals.tabs.get_mut(&from) {
+            if shown.zoomed.as_ref() == Some(terminal) {
+                shown.zoomed = None;
+                shown.zoom = crate::motion::Toggle::default();
+            }
+            if &shown.active == terminal {
+                shown.active = next;
+            }
+        }
+        // The pane keeps its view, and its worker with it: the terminal it
+        // attached to is the same one, drawn by another tab.
+        let view = self.core_terminals.views.remove(&(from, terminal.clone()));
+        let shown = self
+            .core_terminals
+            .tabs
+            .entry(to)
+            .or_insert_with(|| TabPanes::new(terminal.clone()));
+        shown.active = terminal.clone();
+        shown.set_zoom(None);
+        if let Some(view) = view {
+            self.core_terminals
+                .views
+                .insert((to, terminal.clone()), view);
+        }
+        self.show_core_pane(to, terminal, window, cx);
+        true
+    }
+
     /// Ends the terminals of closed tabs, joining the core to do it when the
     /// window is not connected yet. A window closing or detaching ends none:
     /// the daemons and their terminals outlive it.

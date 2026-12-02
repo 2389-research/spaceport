@@ -1,9 +1,19 @@
 //! Go To rows: every workspace, tab, pane, and agent on each connected host,
-//! the checkouts the user keeps notes on, and the check that a chosen
-//! destination still exists.
+//! the herdr-core tabs and panes this window shows, the checkouts the user
+//! keeps notes on, and the check that a chosen destination still exists.
 
 use super::{Action, Entry, Error, Source, frecency, projects};
-use crate::{NavigationTarget, Result, i18n::fl};
+use crate::{
+    NavigationTarget, Result, SpaceportWindow,
+    browser::{Location, Store, TabId},
+    core_terminals::{
+        panes::{CorePane, PaneOwner},
+        sidebar::workspace_rows,
+    },
+    i18n::fl,
+};
+use gpui::App;
+use spaceport_backend::{TerminalId, TerminalInfo};
 use spaceport_client::{
     navigation::Missing,
     protocol::{AgentStatus, ClientShellSnapshot},
@@ -22,6 +32,43 @@ pub(super) fn destination_exists(
         Err(Missing::Tab) => Err(Error::TabRemoved.into()),
         Err(Missing::Pane) => Err(Error::DestinationRemoved.into()),
     }
+}
+
+/// Whether the herdr-core row listed for tab `tab` of `endpoint` still
+/// exists, answering the pane's terminal when the row names one. The app's
+/// store is the authority — a herdr-core tab has no daemon snapshot, so no
+/// boot is compared — and a tab another window closed, or a pane it moved, is
+/// refused rather than shown.
+pub(super) fn core_row_ready(
+    endpoint_wanted: &str,
+    tab: u64,
+    terminal: Option<&str>,
+    window: &SpaceportWindow,
+    cx: &App,
+) -> Result<Option<TerminalId>> {
+    let host = window
+        .endpoints
+        .get(window.selected_endpoint)
+        .ok_or(Error::HostUnavailable)?;
+    if !host.enabled() || host.id != endpoint_wanted {
+        return Err(Error::HostUnavailable.into());
+    }
+    let location = cx
+        .try_global::<Store>()
+        .and_then(|store| store.get(TabId::from(tab)))
+        .and_then(|held| held.location.as_ref())
+        .ok_or(Error::TabRemoved)?;
+    let Location::CoreTerminal { panes, .. } = location else {
+        return Err(Error::TabRemoved.into());
+    };
+    let Some(terminal) = terminal else {
+        return Ok(None);
+    };
+    let terminal = TerminalId::new(terminal).map_err(|_| Error::DestinationRemoved)?;
+    if !panes.contains(&terminal) {
+        return Err(Error::DestinationRemoved.into());
+    }
+    Ok(Some(terminal))
 }
 
 /// An agent's status word, searched for in English whatever the language.
@@ -200,6 +247,125 @@ pub(super) fn go_to_entries(
                 entries.push(entry);
             }
         }
+    }
+}
+
+/// The herdr-core rows Go To lists: each tab of the group this window shows,
+/// in the order its strip holds them, then every pane that tab drives. The
+/// panes come from the one directory of core panes, so a pane a chat can reach
+/// is a pane Go To can, and a tab's own row is named as its strip draws it. A
+/// mirror only watches the terminal its row lists, and the stand-in shell
+/// holds no tab to show, so neither is listed here.
+pub(super) fn core_entries(window: &SpaceportWindow, cx: &App, entries: &mut Vec<Entry>) {
+    if !window.core_enabled() {
+        return;
+    }
+    // A herdr-core terminal runs on this computer, driven by the host the
+    // window shows; its row is qualified by that host when there is a choice
+    // of them, as a note's is.
+    let Some(endpoint) = window.endpoints.get(window.selected_endpoint) else {
+        return;
+    };
+    let endpoint_id = endpoint.id.as_str();
+    let host = (window.endpoints.len() > 1).then_some(endpoint.label.as_str());
+    let Some((scope, workspace)) = window.active_browser_key(cx) else {
+        return;
+    };
+    let Some(store) = cx.try_global::<Store>() else {
+        return;
+    };
+    let group = window.selected_core_workspace_label(cx);
+    let panes: Vec<CorePane> =
+        workspace_rows(window.core_terminals.panes(cx), &scope, &workspace, store).collect();
+    for tab in store.in_workspace(&scope, &workspace) {
+        let held: Vec<&CorePane> = panes
+            .iter()
+            .filter(|pane| pane.owner == PaneOwner::Tab(tab.id))
+            .collect();
+        if held.is_empty() {
+            continue;
+        }
+        let go = |terminal: Option<&TerminalId>| Action::Core {
+            endpoint: endpoint_id.to_owned(),
+            tab: u64::from(tab.id),
+            terminal: terminal.map(ToString::to_string),
+        };
+        // Unlike a Herdr 1 tab, a core tab row has no workspace row above it
+        // to nest under, so it heads its panes whatever the group holds.
+        entries.push(Entry::new(
+            crate::browser::drawn_label(tab),
+            core_detail(host, group, None),
+            fl!("palette-go-to-tab"),
+            go(None),
+            None,
+        ));
+        let tab_row = entries.len() - 1;
+        for pane in held {
+            let (title, status) = window.core_pane_label(pane.owner, pane.terminal, cx);
+            let path = pane.info.and_then(core_pane_path);
+            // An agent is found by the names and state words its sidebar row
+            // carries, as a Herdr 1 pane's row is, and a plain terminal by
+            // its id and title.
+            let mut keywords: Vec<&str> = vec![pane.terminal.as_str()];
+            if let Some(info) = pane.info {
+                keywords.extend(
+                    [
+                        info.name.as_deref(),
+                        info.title.as_deref(),
+                        info.labels
+                            .get(crate::core_terminals::menu::NAME_LABEL)
+                            .map(String::as_str),
+                    ]
+                    .into_iter()
+                    .flatten(),
+                );
+                if status != AgentStatus::Unknown {
+                    keywords.push(status_keyword(status));
+                    keywords.push("agent");
+                }
+            }
+            let keywords = keywords.join(" ");
+            let mut entry = Entry::with_keywords(
+                title,
+                core_detail(host, group, path.as_deref()),
+                core_badge(status),
+                go(Some(pane.terminal)),
+                Some(tab_row),
+                &keywords,
+            );
+            entry.status = (status != AgentStatus::Unknown).then_some(status);
+            entries.push(entry);
+        }
+    }
+}
+
+/// A herdr-core row's detail: the host it was listed from, the group it
+/// belongs to, and where its program runs, as a Herdr 1 pane's row joins its
+/// own.
+fn core_detail(host: Option<&str>, group: Option<&str>, path: Option<&str>) -> String {
+    [host, group, path]
+        .into_iter()
+        .flatten()
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("  ")
+}
+
+/// The directory a pane's row points at: its foreground job's while one runs,
+/// else the terminal's own.
+fn core_pane_path(info: &TerminalInfo) -> Option<String> {
+    let foreground = info.foreground.as_ref().and_then(|job| job.cwd.as_deref());
+    foreground
+        .or(info.cwd.as_deref())
+        .map(|path| path.display().to_string())
+}
+
+/// The word a pane's row shows: its agent's status while one reports, else the
+/// plain terminal's.
+fn core_badge(status: AgentStatus) -> String {
+    match status {
+        AgentStatus::Unknown => fl!("palette-go-to-terminal"),
+        status => status_badge(status),
     }
 }
 

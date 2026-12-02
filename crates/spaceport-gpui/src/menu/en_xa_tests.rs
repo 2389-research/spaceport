@@ -159,6 +159,7 @@ fn every_page_title_is_a_message_under_en_xa() {
             Page::Keybinds,
             Page::KillProcesses,
             Page::Menu,
+            Page::MoveCorePane,
             Page::MovePane,
             Page::MoveTab,
             Page::OpenLink,
