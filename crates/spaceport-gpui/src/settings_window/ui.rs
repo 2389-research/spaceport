@@ -7,9 +7,13 @@ use super::catalog::Entry;
 use super::inputs::NumberEdit;
 use gpui::{prelude::*, *};
 use spaceport_settings::Theme;
-use spaceport_settings_window::ui::{
-    Editing, data_row as kit_data_row, row as kit_row, section as kit_section,
-};
+use spaceport_settings_window::ui::{Editing, data_row as kit_data_row, row as kit_row};
+// Windows' launch-at-login row draws its own section heading and switch; no
+// other platform's page does.
+#[cfg(windows)]
+use spaceport_settings_window::ui::section as kit_section;
+#[cfg(windows)]
+pub(in crate::settings_window) use spaceport_settings_window::ui::toggle;
 
 /// The row height only the native check and the font tests name. The
 /// native module is macOS-gated, so this re-export follows it; the font
@@ -17,8 +21,19 @@ use spaceport_settings_window::ui::{
 #[cfg(all(feature = "integration-test", target_os = "macos"))]
 pub(in crate::settings_window) use spaceport_settings_window::ui::ROW_HEIGHT;
 pub(in crate::settings_window) use spaceport_settings_window::ui::{
-    Dropdown, NumberChange, Row, Source, parse_hex_input, parse_number, segmented, toggle,
+    Dropdown, NumberChange, Row, parse_hex_input, parse_number,
 };
+
+/// A section heading, tagged with the app that holds its settings. Only
+/// Windows' launch-at-login row opens one; the crate pages word their own.
+#[cfg(windows)]
+pub(in crate::settings_window) fn section(
+    theme: &Theme,
+    title: &str,
+    tag_source: Option<spaceport_settings_window::ui::Source>,
+) -> Div {
+    kit_section(theme, title, tag_source)
+}
 
 /// A catalogued row, its title and description read from the catalog.
 pub(in crate::settings_window) fn row(theme: &Theme, entry: &Entry) -> Row {
@@ -32,15 +47,6 @@ pub(in crate::settings_window) fn data_row(
     title: impl Into<SharedString>,
 ) -> Row {
     kit_data_row(theme, id, title)
-}
-
-/// A section heading, tagged with the app that holds its settings.
-pub(in crate::settings_window) fn section(
-    theme: &Theme,
-    title: &str,
-    tag_source: Option<Source>,
-) -> Div {
-    kit_section(theme, title, tag_source)
 }
 
 /// What a number field shows in its value's place while it is typed into: the

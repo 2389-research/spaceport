@@ -56,14 +56,3 @@ impl SettingsWindow {
         super::page_state::shared_gate(self.shared.as_ref())
     }
 }
-
-/// A callback for a control that reports a value rather than a click.
-fn on_value<T: 'static>(
-    cx: &Context<SettingsWindow>,
-    act: impl Fn(&mut SettingsWindow, T, &mut Window, &mut Context<SettingsWindow>) + 'static,
-) -> impl Fn(T, &mut Window, &mut App) + 'static {
-    let view = cx.entity().downgrade();
-    move |value, window, cx| {
-        let _ = view.update(cx, |this, cx| act(this, value, window, cx));
-    }
-}
