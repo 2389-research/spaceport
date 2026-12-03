@@ -218,6 +218,12 @@ impl SpaceportWindow {
             }
             return;
         }
+        // So does the move page: it lists the tabs the pane can move to in
+        // place of the menu's rows, and reads the pane it moves from the menu.
+        if action == Action::MoveToTab && matches!(target, Target::Pane { .. }) {
+            self.open_core_move(cx);
+            return;
+        }
         self.dismiss_menu(window, cx);
         // A pane whose program ended while the menu was open is no longer the
         // tab's: splitting, zooming, or closing would act on what is left.
@@ -257,7 +263,6 @@ impl SpaceportWindow {
             (Action::Mirror, Target::Pane { terminal, .. }) => {
                 self.mirror_core_pane(tab, terminal.clone(), window, cx);
             }
-            (Action::MoveToTab, Target::Pane { .. }) => self.open_core_move(cx),
             _ => {}
         }
     }
