@@ -19,7 +19,7 @@ use crate::{
     window::Flash,
 };
 use gpui::{prelude::*, *};
-use spaceport_backend::{Spawn, TerminalId};
+use spaceport_backend::{Spawn, TerminalId, TerminalInfo};
 use spaceport_menu::{form, rows::Row};
 use spaceport_panes::Axis;
 use std::collections::BTreeMap;
@@ -60,6 +60,8 @@ pub(crate) enum Action {
     Mirror,
     /// Moves the pane to another herdr-core tab of its group.
     MoveToTab,
+    /// Opens the pane menu's process page over this pane's terminal.
+    Processes,
     Close,
 }
 
@@ -117,6 +119,14 @@ impl SpaceportWindow {
                 // take it.
                 if panes.len() > 1 && !self.core_move_targets(tab, cx).is_empty() {
                     actions.push(Action::MoveToTab);
+                }
+                // A pane whose program the core reported a pid for can be
+                // listed; one it did not has ended, and has no tree to show.
+                if self
+                    .core_terminal_info(terminal)
+                    .is_some_and(|info| info.pid.is_some())
+                {
+                    actions.push(Action::Processes);
                 }
                 actions.extend([Action::Mirror, Action::Close]);
                 actions
@@ -201,6 +211,13 @@ impl SpaceportWindow {
             self.open_core_rename(target, window, cx);
             return;
         }
+        // The process page takes the popup's body, so the menu stays open.
+        if action == Action::Processes {
+            if let Target::Pane { tab, terminal } = target {
+                self.open_core_pane_processes(tab, terminal, cx);
+            }
+            return;
+        }
         self.dismiss_menu(window, cx);
         // A pane whose program ended while the menu was open is no longer the
         // tab's: splitting, zooming, or closing would act on what is left.
@@ -243,6 +260,19 @@ impl SpaceportWindow {
             (Action::MoveToTab, Target::Pane { .. }) => self.open_core_move(cx),
             _ => {}
         }
+    }
+
+    /// What the core last reported about `terminal`, while this window knows
+    /// it.
+    pub(crate) fn core_terminal_info(&self, terminal: &TerminalId) -> Option<&TerminalInfo> {
+        self.core_terminals.infos.get(terminal)
+    }
+
+    /// Whether `terminal` is still one of `tab`'s panes, so a page opened over
+    /// it still names the pane it did.
+    pub(crate) fn core_pane_shown(&self, tab: TabId, terminal: &TerminalId, cx: &App) -> bool {
+        self.menu_target_current()
+            && layout(tab, cx).is_some_and(|(panes, _)| panes.contains(terminal))
     }
 
     /// Closes a pane: its terminal ends, unless the tab only mirrors it. The

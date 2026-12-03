@@ -8,6 +8,7 @@ mod keys;
 mod menus;
 mod move_to_tab;
 mod pane_owner;
+mod pane_processes;
 mod pane_swap;
 mod panes;
 mod paste;

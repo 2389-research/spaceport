@@ -14,6 +14,10 @@ use spaceport_menu::rows::Row;
 mod moves;
 mod processes;
 
+/// The process page this menu opens, which a herdr-core pane's menu opens
+/// over its own terminal too.
+pub(crate) use processes::PaneProcesses;
+
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -39,7 +43,6 @@ pub(super) struct PaneMenu {
     error: Option<String>,
     /// The daemon to ask for the pane's processes, when they run here.
     daemon: Option<crate::processes::Daemon>,
-    processes: Option<processes::PaneProcesses>,
     /// Whether this endpoint's host can run `herdr pane move`.
     movable: bool,
     /// The move in flight, which keeps the menu from starting another.
@@ -101,7 +104,6 @@ impl SpaceportWindow {
             pending: None,
             error: None,
             daemon,
-            processes: None,
             movable,
             moving: None,
             scroll: ScrollHandle::new(),
@@ -426,19 +428,6 @@ impl SpaceportWindow {
             return;
         };
         let key = event.keystroke.key.as_str();
-        if matches!(
-            self.menu.page,
-            Some(Page::PaneProcesses | Page::KillProcesses)
-        ) {
-            if key == "escape" && self.menu.page == Some(Page::PaneProcesses) {
-                self.dismiss_menu(window, cx);
-            } else if !self.pane_processes_key(key, cx) {
-                return;
-            }
-            cx.stop_propagation();
-            window.prevent_default();
-            return;
-        }
         if self.menu.page == Some(Page::RenamePane)
             && pane.pending.is_none()
             && (pane
@@ -494,11 +483,6 @@ impl SpaceportWindow {
         let Some(pane) = &self.menu.pane else {
             return div();
         };
-        match self.menu.page {
-            Some(Page::PaneProcesses) => return self.render_pane_processes(pane, cx),
-            Some(Page::KillProcesses) => return self.render_kill_processes(pane, cx),
-            _ => {}
-        }
         let mut body = div().flex().flex_col();
         if pane.moving.is_some() {
             body = self.render_pane_move_pending();

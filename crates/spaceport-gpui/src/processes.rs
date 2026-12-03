@@ -120,10 +120,8 @@ pub(crate) enum Source {
     Herdr { daemon: Daemon, pane: String },
     /// A herdr-core terminal, whose program's pid the core reported with
     /// its foreground job: nothing is asked of a CLI, and the tree starts
-    /// at that pid. The pane menu that lists a core terminal's processes
-    /// does not exist yet, so only tests construct this today
-    /// (dated 2026-12-02; the primitive is what such a menu reuses).
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// at that pid. The core pane menu roots the tree here when it opens
+    /// its process page.
     Core {
         /// The pid of the program the terminal runs.
         root: u32,

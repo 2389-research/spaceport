@@ -106,7 +106,7 @@ fn choosing_confirming_and_ending_exact_processes(cx: &mut TestAppContext) {
     }
     let chosen = |cx: &mut VisualTestContext| {
         view.read_with(cx, |v, _| {
-            let processes = v.menu.pane.as_ref().unwrap().processes.as_ref().unwrap();
+            let processes = v.menu.processes.as_ref().unwrap();
             processes.chosen.iter().map(|i| i.pid).collect::<Vec<_>>()
         })
     };
@@ -159,7 +159,7 @@ fn choosing_confirming_and_ending_exact_processes(cx: &mut TestAppContext) {
     tick(cx);
     assert!(chosen(cx).is_empty());
     view.read_with(cx, |v, _| {
-        let processes = v.menu.pane.as_ref().unwrap().processes.as_ref().unwrap();
+        let processes = v.menu.processes.as_ref().unwrap();
         assert_eq!(
             processes.report.as_deref(),
             Some("Asked \u{2068}1\u{2069} process to quit.")
@@ -171,7 +171,7 @@ fn choosing_confirming_and_ending_exact_processes(cx: &mut TestAppContext) {
     cx.update(|_, cx| view.update(cx, |v, _| v.selection_epoch += 1));
     tick(cx);
     view.read_with(cx, |v, _| {
-        let processes = v.menu.pane.as_ref().unwrap().processes.as_ref().unwrap();
+        let processes = v.menu.processes.as_ref().unwrap();
         assert!(processes.watch.is_none());
         assert!(processes.error.is_some());
     });
