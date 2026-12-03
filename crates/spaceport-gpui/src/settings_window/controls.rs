@@ -5,7 +5,6 @@
 pub(super) mod backdrop;
 pub(super) mod chat_env;
 mod fonts;
-mod forms;
 pub(super) mod indicators;
 pub(super) use fonts::{face_font, family_label};
 // Only the tests name the faces' table and their messages here: the Fonts
@@ -16,7 +15,7 @@ pub(super) mod preferences;
 
 use super::{PageState, Section, SettingsWindow};
 use crate::{
-    config::{Config, FONT_SIZE_RANGE, FontFace, corners},
+    config::{Config, FONT_SIZE_RANGE, FontFace},
     font_picker::FontTarget,
     i18n::Localize,
     search_input::{Changed, SearchInput},
@@ -254,13 +253,6 @@ impl SettingsWindow {
         queue_size(&mut self.controls.pending_sizes, face, size);
         self.flush_control_sizes(cx);
         cx.notify();
-    }
-
-    pub(in crate::settings_window) fn control_note(&self, text: impl Into<SharedString>) -> Div {
-        div()
-            .min_w_0()
-            .text_color(rgb(self.theme.muted))
-            .child(text.into())
     }
 
     /// Whether Herdr's shared settings can be edited at all. Busy is not part

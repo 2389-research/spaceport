@@ -5,33 +5,35 @@
 use super::*;
 use core::prelude::v1::test;
 use spaceport_settings::Sides;
+use spaceport_settings::backdrop::Backdrop;
 use std::{cell::RefCell, rc::Rc};
 
-/// A change the page reported, and the field it came from.
-type Change = (NumberField, NumberChange);
-/// A value the page asked the window to open, and the field it belongs to.
-type Edit = (NumberField, f32);
-
 /// What the page reported, as the window would hear it.
-#[derive(Clone, Default)]
-struct Reports {
-    changes: Rc<RefCell<Vec<Change>>>,
-    edits: Rc<RefCell<Vec<Edit>>>,
+type Reports = Rc<RefCell<Vec<Report>>>;
+
+/// The last change reported, taken off the list.
+fn change(reports: &Reports) -> Option<(NumberField, NumberChange)> {
+    match reports.borrow_mut().pop() {
+        Some(Report::Change(field, change)) => Some((field, change)),
+        _ => None,
+    }
 }
 
-impl Reports {
-    /// The last change reported, taken off the list.
-    fn change(&self) -> Option<Change> {
-        self.changes.borrow_mut().pop()
-    }
-
-    /// Every value an edit asked the window to open.
-    fn edits(&self) -> Vec<Edit> {
-        self.edits.borrow().clone()
-    }
+/// Every value an edit asked the window to open, in the order they were asked.
+fn edits(reports: &Reports) -> Vec<(NumberField, f32)> {
+    reports
+        .borrow()
+        .iter()
+        .filter_map(|report| match report {
+            Report::Edit(field, value) => Some((*field, *value)),
+            _ => None,
+        })
+        .collect()
 }
 
 struct Harness {
+    /// What shows behind the window, which the page places between its sections.
+    backdrop: Backdrop,
     reports: Reports,
     padding: Padding,
     preview: Option<NumberPreview>,
@@ -44,12 +46,17 @@ impl Render for Harness {
         let theme = Theme::default();
         let reports = self.reports.clone();
         let editing = self.editing;
+        let values = backdrop::Values {
+            accent: rgb(theme.primary()),
+            backdrop: &self.backdrop,
+            held: None,
+            offers_materials: false,
+            picture: String::new(),
+            showing: None,
+        };
         div().size_full().p(px(20.)).child(window(
             &theme,
-            div()
-                .debug_selector(|| "backdrop".into())
-                .h(px(40.))
-                .into_any_element(),
+            values,
             self.padding,
             self.preview,
             move |field| {
@@ -58,16 +65,13 @@ impl Render for Harness {
                     invalid: false,
                 })
             },
-            {
-                let reports = reports.clone();
-                move |field, change, _, _| reports.changes.borrow_mut().push((field, change))
-            },
-            move |field, value, _, _| reports.edits.borrow_mut().push((field, value)),
+            move |report, _, _| reports.borrow_mut().push(report),
         ))
     }
 }
 
-/// The page with `padding` saved, `preview` dragged, and `editing` typed into.
+/// The page with a solid `backdrop` saved, `padding` saved, `preview` dragged,
+/// and `editing` typed into.
 fn harness(
     cx: &mut TestAppContext,
     padding: Padding,
@@ -77,6 +81,7 @@ fn harness(
     let reports = Reports::default();
     let recorded = reports.clone();
     let (_, cx) = cx.add_window_view(move |_, _| Harness {
+        backdrop: Backdrop::default(),
         reports: recorded,
         padding,
         preview,
@@ -119,7 +124,7 @@ fn each_side_steps_from_the_value_it_shows(cx: &mut TestAppContext) {
     let (reports, cx) = harness(cx, padding(), Some(preview), None);
     for selector in [
         "settings-window-section",
-        "backdrop",
+        "settings-backdrop",
         "settings-terminal-padding",
         "terminal-padding-left",
         "terminal-padding-right",
@@ -152,7 +157,7 @@ fn each_side_steps_from_the_value_it_shows(cx: &mut TestAppContext) {
     ] {
         click(cx, selector);
         assert_eq!(
-            reports.change(),
+            change(&reports),
             Some((field, NumberChange::Commit(value))),
             "{selector}"
         );
@@ -176,7 +181,7 @@ fn the_value_a_field_draws_is_the_one_its_edit_opens(cx: &mut TestAppContext) {
     );
     cx.run_until_parked();
     assert_eq!(
-        reports.edits(),
+        edits(&reports),
         vec![(NumberField::TerminalPadding(Axis::Y, Side::End), 12.)]
     );
 }
@@ -193,10 +198,10 @@ fn a_typed_field_draws_the_text_it_is_typed_into(cx: &mut TestAppContext) {
         Default::default(),
     );
     cx.run_until_parked();
-    assert!(reports.edits().is_empty(), "the typed text owns the click");
+    assert!(edits(&reports).is_empty(), "the typed text owns the click");
     // The side still steps from the value it showed.
     click(cx, "terminal-padding-left-plus");
-    assert_eq!(reports.change(), Some((typed, NumberChange::Commit(9.))));
+    assert_eq!(change(&reports), Some((typed, NumberChange::Commit(9.))));
 }
 
 /// Each side is drawn once, so search finds one row per side.

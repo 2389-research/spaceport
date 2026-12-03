@@ -3,11 +3,14 @@
 //! draws. Pure rendering: they take the theme and return elements; state and
 //! saves stay on the view.
 // i18n: migrated
+#[cfg(windows)]
 use super::catalog::Entry;
 use super::inputs::NumberEdit;
 use gpui::{prelude::*, *};
 use spaceport_settings::Theme;
-use spaceport_settings_window::ui::{Editing, data_row as kit_data_row, row as kit_row};
+#[cfg(windows)]
+use spaceport_settings_window::ui::row as kit_row;
+use spaceport_settings_window::ui::{Editing, data_row as kit_data_row};
 // Windows' launch-at-login row draws its own section heading and switch; no
 // other platform's page does.
 #[cfg(windows)]
@@ -36,6 +39,7 @@ pub(in crate::settings_window) fn section(
 }
 
 /// A catalogued row, its title and description read from the catalog.
+#[cfg(windows)]
 pub(in crate::settings_window) fn row(theme: &Theme, entry: &Entry) -> Row {
     kit_row(theme, entry)
 }

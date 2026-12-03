@@ -1,13 +1,13 @@
 //! Theme > Window and Terminal padding: what shows behind the main window,
 //! and the space between each terminal and the edges of its tab group.
 //!
-//! The backdrop tiles own a file chooser and the app's native saves, so the
-//! window paints them and hands them to the page that places them between its
-//! two sections. Each padded side draws the value it shows and reports its
-//! change and the edit that opens it; the window owns the preview, the field
-//! being typed into and the save.
+//! The page places the backdrop between its two sections and draws it from the
+//! values it is handed. Each padded side draws the value it shows and reports
+//! its change and the edit that opens it; the window owns the preview, the
+//! field being typed into and every save, the backdrop's included.
 
 use crate::inputs::{NumberPreview, number_value};
+use crate::pages::backdrop;
 use crate::ui::{self, Editing, Look, Number, NumberChange, Unit};
 use gpui::{prelude::*, *};
 use spaceport_i18n::message;
@@ -32,10 +32,20 @@ pub const PADDING_SIDES: [(Axis, Side); 4] = [
     (Axis::Y, Side::End),
 ];
 
-/// What a field's change asks the window to do.
-type OnChange = Rc<dyn Fn(NumberField, NumberChange, &mut Window, &mut App)>;
-/// What opening a field's value asks the window to do.
-type OnEdit = Rc<dyn Fn(NumberField, f32, &mut Window, &mut App)>;
+/// What a control on the Window page asks the window to do.
+#[derive(Clone, Debug)]
+pub enum Report {
+    /// The window's own backdrop reported this.
+    Backdrop(backdrop::Report),
+    /// A padded side's field was stepped or committed to this value.
+    Change(NumberField, NumberChange),
+    /// A padded side's field was clicked at the value it shows: the window
+    /// opens its text field there.
+    Edit(NumberField, f32),
+}
+
+/// What a control reports, as the page's controls share it.
+type OnReport = dyn Fn(Report, &mut Window, &mut App);
 
 /// The values one render of the page draws, so a row needs one argument.
 struct Drawn<'a> {
@@ -43,30 +53,26 @@ struct Drawn<'a> {
     padding: Padding,
     preview: Option<NumberPreview>,
     editing: &'a dyn Fn(NumberField) -> Option<Editing>,
-    on_change: &'a OnChange,
-    on_edit: &'a OnEdit,
+    on_report: &'a Rc<OnReport>,
 }
 
-/// The Window page: its two sections, the window's own backdrop controls
-/// between them, and a number for each padded side.
+/// The Window page: its two sections, the window's own backdrop between them,
+/// and a number for each padded side.
 pub fn window(
     theme: &Theme,
-    backdrop: AnyElement,
+    backdrop: backdrop::Values<'_>,
     padding: Padding,
     preview: Option<NumberPreview>,
     editing: impl Fn(NumberField) -> Option<Editing>,
-    on_change: impl Fn(NumberField, NumberChange, &mut Window, &mut App) + 'static,
-    on_edit: impl Fn(NumberField, f32, &mut Window, &mut App) + 'static,
+    on_report: impl Fn(Report, &mut Window, &mut App) + 'static,
 ) -> Div {
-    let on_change: OnChange = Rc::new(on_change);
-    let on_edit: OnEdit = Rc::new(on_edit);
+    let on_report: Rc<OnReport> = Rc::new(on_report);
     let drawn = Drawn {
         theme,
         padding,
         preview,
         editing: &editing,
-        on_change: &on_change,
-        on_edit: &on_edit,
+        on_report: &on_report,
     };
     div()
         .flex()
@@ -79,7 +85,11 @@ pub fn window(
             )
             .debug_selector(|| "settings-window-section".into()),
         )
-        .child(backdrop)
+        .child(backdrop::backdrop(
+            theme,
+            backdrop,
+            backdrop_report(&on_report),
+        ))
         .child(
             ui::section(
                 theme,
@@ -91,14 +101,22 @@ pub fn window(
         .children(PADDING_SIDES.map(|(axis, side)| drawn.row(axis, side)))
 }
 
+/// The backdrop's reports, as the page's own.
+fn backdrop_report(
+    on_report: &Rc<OnReport>,
+) -> impl Fn(backdrop::Report, &mut Window, &mut App) + 'static {
+    let on_report = on_report.clone();
+    move |report, window, cx| on_report(Report::Backdrop(report), window, cx)
+}
+
 impl Drawn<'_> {
     /// One padded side: its catalogued row and the number for that side.
     fn row(&self, axis: Axis, side: Side) -> ui::Row {
         let field = NumberField::TerminalPadding(axis, side);
         let (entry, _) = padding_ids(axis, side);
         let value = number_value(self.preview, field, self.padding.axis(axis).side(side));
-        let on_change = self.on_change.clone();
-        let on_edit = self.on_edit.clone();
+        let changed = self.on_report.clone();
+        let opened = self.on_report.clone();
         ui::row(self.theme, entry).control(ui::number(
             self.theme,
             Number {
@@ -110,8 +128,8 @@ impl Drawn<'_> {
                 enabled: true,
             },
             (self.editing)(field),
-            move |change, window, cx| on_change(field, change, window, cx),
-            move |window, cx| on_edit(field, value, window, cx),
+            move |change, window, cx| changed(Report::Change(field, change), window, cx),
+            move |window, cx| opened(Report::Edit(field, value), window, cx),
         ))
     }
 }
