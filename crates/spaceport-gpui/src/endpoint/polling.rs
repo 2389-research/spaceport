@@ -182,9 +182,18 @@ impl SpaceportWindow {
                 Mutes::update(cx, |mutes| mutes.reconcile(daemon, snapshot, now));
             }
         }
-        polled
-            .clipboard_writes
-            .append(&mut endpoint.live_mut().clipboard_writes);
+        // OSC 52 copies, like bells, are taken from every endpoint but applied
+        // only from the selected one: a background host's program cannot
+        // replace what the user is about to paste.
+        let mut clipboard_writes = std::mem::take(&mut endpoint.live_mut().clipboard_writes);
+        if index == self.selected_endpoint {
+            polled.clipboard_writes.append(&mut clipboard_writes);
+        } else if !clipboard_writes.is_empty() {
+            tracing::debug!(
+                count = clipboard_writes.len(),
+                "dropped clipboard writes from a background host"
+            );
+        }
         // Bells are a presentation effect: only the selected endpoint's
         // ring, as the TUI drops them from inactive endpoints.
         let bells = std::mem::take(&mut endpoint.live_mut().bells);

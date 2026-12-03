@@ -344,7 +344,13 @@ impl EntityInputHandler for SearchInput {
     ) -> Option<String> {
         let range = byte_range(self.text(), range);
         *actual = Some(to_utf16(self.text(), range.start)..to_utf16(self.text(), range.end));
-        Some(self.edit.text[range].into())
+        let text = &self.edit.text[range];
+        if self.masked {
+            // The input system sees only the mask, one `*` per UTF-16 unit so
+            // the offsets it counts in still match the real text it edits.
+            return Some("*".repeat(text.encode_utf16().count()));
+        }
+        Some(text.into())
     }
 
     fn selected_text_range(

@@ -4,6 +4,9 @@
 
 use super::*;
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod mise_shims;
+
 #[test]
 fn hosts_follow_their_endpoint_target() {
     assert_eq!(

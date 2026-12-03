@@ -77,7 +77,8 @@ impl Host {
     }
 
     /// The prelude every script starts with: strict mode, a `PATH` that finds
-    /// user-installed tools in a non-interactive SSH shell, and `herdr_cli`
+    /// user-installed tools in a non-interactive SSH shell, never mise shims
+    /// (resolving project config can run its hooks), and `herdr_cli`
     /// bound to this host's session, or refusing when it cannot be reached.
     fn prelude(&self) -> String {
         let session = self
@@ -103,7 +104,7 @@ impl Host {
             r#"set -eu
 {home}herdr_linuxbrew=
 case "$(uname -s)" in Linux) herdr_linuxbrew=/home/linuxbrew/.linuxbrew/bin:;; esac
-PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$HOME/.bun/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$herdr_linuxbrew$HOME/.nix-profile/bin:$PATH"
+PATH="$HOME/.local/bin:$HOME/.bun/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$herdr_linuxbrew$HOME/.nix-profile/bin:$PATH"
 export PATH
 {herdr_cli}
 "#

@@ -7,6 +7,8 @@ use spaceport_client::private_endpoint::{Reader, Writer};
 use super::*;
 
 mod endpoint_id;
+#[cfg(unix)]
+mod private_dir;
 mod revisions;
 
 const WAIT: Duration = Duration::from_secs(10);

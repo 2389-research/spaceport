@@ -2,6 +2,8 @@ use super::*;
 use core::prelude::v1::test;
 
 mod en_xa;
+#[cfg(unix)]
+mod export_mode;
 mod line_height;
 mod window_commands;
 

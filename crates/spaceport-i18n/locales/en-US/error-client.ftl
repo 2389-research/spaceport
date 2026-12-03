@@ -94,6 +94,7 @@ error-client-selection-not-file = The saved host selection is not a regular file
 error-client-selection-schema = The saved host selection cannot be read; remove it so Spaceport can write a new one.
 error-client-selection-unavailable = The selected host is not there, or it is turned off; pick another host.
 error-client-selection-version = The saved host selection is in a format this app does not know; update Spaceport.
+error-client-session-not-utf8 = HERDR_SESSION is not valid UTF-8; set it to a session name.
 error-client-snapshot-identity = The daemon's session changed, or its screen data went backwards; reconnect.
 error-client-socket-closed = The daemon closed the connection.
 error-client-storage-destination-not-file = Spaceport's saved data is not a regular file.

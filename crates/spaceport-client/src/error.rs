@@ -67,6 +67,8 @@ pub enum Error {
     GeometryLimit,
     #[error("That is not a valid session name.")]
     InvalidSession,
+    #[error("HERDR_SESSION is not valid UTF-8; set it to a session name.")]
+    SessionNotUtf8,
     #[error("A host reached over SSH has no local socket to connect to.")]
     NoLocalSocket,
     #[error("The connection was stopped.")]
@@ -361,7 +363,9 @@ impl Error {
             } else {
                 io::ErrorKind::InvalidData
             }),
-            Self::InvalidSession | Self::NoLocalSocket => io::ErrorKind::InvalidInput,
+            Self::InvalidSession | Self::NoLocalSocket | Self::SessionNotUtf8 => {
+                io::ErrorKind::InvalidInput
+            }
             Self::Clipboard(error) => error.kind(),
             Self::Cancelled => io::ErrorKind::Interrupted,
             Self::EventReceiverDropped | Self::Disconnected => io::ErrorKind::BrokenPipe,

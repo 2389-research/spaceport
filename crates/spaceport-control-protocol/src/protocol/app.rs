@@ -86,6 +86,19 @@ pub struct Size {
     pub height: u32,
 }
 
+impl Size {
+    /// Widths in points a window may be resized to.
+    pub const WIDTHS: std::ops::RangeInclusive<u32> = 200..=16_384;
+    /// Heights in points a window may be resized to.
+    pub const HEIGHTS: std::ops::RangeInclusive<u32> = 150..=16_384;
+
+    /// Whether a screen can hold this size; the CLI and the app's control
+    /// server both refuse one that does not.
+    pub fn fits(self) -> bool {
+        Self::WIDTHS.contains(&self.width) && Self::HEIGHTS.contains(&self.height)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
 pub enum FontSize {

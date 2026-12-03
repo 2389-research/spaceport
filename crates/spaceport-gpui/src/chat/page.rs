@@ -96,17 +96,39 @@ impl SpaceportWindow {
 /// Bytes of an HTML file shown; a larger one is refused.
 const MAX_FILE: u64 = 4 * 1024 * 1024;
 
-/// The HTML file at `path`, when it is a bounded regular file.
+/// The HTML file at `path`, when it is a bounded regular file. A symlink is
+/// judged by its target, and a FIFO, device, socket or directory is refused
+/// before a byte is read.
 fn read_page(path: &Path) -> Result<Vec<u8>, Error> {
     use std::io::Read as _;
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(Error::NotRegularFile);
+    }
+    // The path may change between the check and the open, so the opened file
+    // is checked again; opening without blocking keeps a FIFO swapped in
+    // from waiting for a writer.
+    let file = open_without_blocking(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(Error::NotRegularFile);
+    }
     let mut html = Vec::new();
-    std::fs::File::open(path)?
-        .take(MAX_FILE + 1)
-        .read_to_end(&mut html)?;
+    file.take(MAX_FILE + 1).read_to_end(&mut html)?;
     if html.len() as u64 > MAX_FILE {
         return Err(Error::TooLarge);
     }
     Ok(html)
+}
+
+#[cfg(unix)]
+fn open_without_blocking(path: &Path) -> std::io::Result<std::fs::File> {
+    use rustix::fs::{Mode, OFlags};
+    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC | OFlags::NOCTTY;
+    Ok(rustix::fs::open(path, flags, Mode::empty())?.into())
+}
+
+#[cfg(not(unix))]
+fn open_without_blocking(path: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::File::open(path)
 }
 
 /// Writes a page to `index.html` in a folder of its own, named by what it

@@ -49,6 +49,7 @@ error-chat-pasted-write = could not save the pasted image
 # A web page an agent wrote, copied to a private file to show in its chat.
 error-chat-page-folder = no folder for pages
 error-chat-page-not-file = not a file path
+error-chat-page-not-regular-file = not a regular file
 error-chat-page-too-large = the page is too large
 
 # A picture, diagram, or formula in a chat message that could not be drawn.

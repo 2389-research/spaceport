@@ -97,7 +97,8 @@ fn locate_exact(program: &str, exe: Option<&Path>, path: Option<&OsStr>) -> Opti
 #[cfg(test)]
 mod tests;
 
-fn runnable(path: &Path) -> bool {
+/// A regular file with an execute bit on Unix; Windows has no execute bit.
+pub(crate) fn runnable(path: &Path) -> bool {
     let Ok(metadata) = std::fs::metadata(path) else {
         return false;
     };

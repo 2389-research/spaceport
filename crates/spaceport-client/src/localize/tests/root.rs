@@ -139,6 +139,7 @@ fn every_client_error() -> Vec<Error> {
         Error::SelectionSchema(json()),
         Error::SelectionUnavailable,
         Error::SelectionVersion,
+        Error::SessionNotUtf8,
         Error::Sessions(sessions::Error::Limit),
         Error::SnapshotIdentity,
         Error::SocketClosed,

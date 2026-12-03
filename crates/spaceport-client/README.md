@@ -686,6 +686,7 @@ replacement races by that account.
 
 `Local` checks `HERDR_SOCKET_PATH` (derive `-client.sock` from its file stem),
 then `HERDR_CLIENT_SOCKET_PATH`, then `HERDR_SESSION` (default: `default`).
+A `HERDR_SESSION` that is not valid UTF-8 is refused with `Error::SessionNotUtf8`.
 Release config lives at `$XDG_CONFIG_HOME/herdr` or `$HOME/.config/herdr`.
 An application launched without `XDG_CONFIG_HOME` can supply its login shell's
 value with `set_login_config_home`; `local_var` reads the environment with that

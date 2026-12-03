@@ -40,3 +40,43 @@ fn an_html_file_is_copied_alone_so_its_folder_stays_out_of_reach() {
     std::fs::write(&big, vec![b'x'; MAX_FILE as usize + 1]).unwrap();
     assert!(read_page(&big).is_err());
 }
+
+#[test]
+fn a_directory_is_refused_as_not_a_regular_file() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(matches!(read_page(dir.path()), Err(Error::NotRegularFile)));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_fifo_is_refused_without_blocking_on_a_writer() {
+    let dir = tempfile::tempdir().unwrap();
+    let fifo = dir.path().join("page.html");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    // No writer ever opens the FIFO: a blocking open would hang this test.
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sent.send(read_page(&fifo)).unwrap());
+    // The bound only ends a failing run; a fixed read answers at once.
+    let result = received
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .unwrap();
+    assert!(matches!(result, Err(Error::NotRegularFile)));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_is_judged_by_its_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let page = dir.path().join("report.html");
+    std::fs::write(&page, "<p>report</p>").unwrap();
+    let to_page = dir.path().join("to-page.html");
+    std::os::unix::fs::symlink(&page, &to_page).unwrap();
+    assert_eq!(read_page(&to_page).unwrap(), b"<p>report</p>");
+    let to_dir = dir.path().join("to-dir.html");
+    std::os::unix::fs::symlink(dir.path(), &to_dir).unwrap();
+    assert!(matches!(read_page(&to_dir), Err(Error::NotRegularFile)));
+}

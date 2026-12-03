@@ -8,6 +8,8 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("not a file path")]
     NotFile,
+    #[error("not a regular file")]
+    NotRegularFile,
     #[error("the page is too large")]
     TooLarge,
     // keep-sorted end
