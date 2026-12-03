@@ -3,6 +3,7 @@
 //! for the keycaps of the shortcuts, which name keys as the keymap does.
 use super::*;
 use crate::i18n::leak_tests::{assert_translated, draw, under_en_xa};
+use gpui::px;
 
 /// Every keycap the page can draw: each command's shortcuts, the paste row's,
 /// and the palette's double Shift.

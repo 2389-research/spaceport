@@ -1,11 +1,13 @@
 //! The Keyboard Shortcuts page: the sections a catalog's commands list under,
-//! every way to reach one, and the button that edits it.
+//! every way to reach one, the button that edits it, and the editor that edit
+//! opens ([`editor`]).
 //!
 //! The window lists the rows — a description, the keystrokes the keymap gave
 //! it, and why a daemon command's binding cannot run — and this narrows them
 //! to a query and paints them. A row carries no message: the app words every
 //! label, every heading and the note a binding's reach earns.
 
+pub mod editor;
 pub mod render;
 
 /// One way to reach a row's command.
