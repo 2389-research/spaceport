@@ -66,14 +66,3 @@ fn a_saved_environment_becomes_the_baseline(cx: &mut TestAppContext) {
         );
     });
 }
-
-#[gpui::test]
-fn the_card_shows_only_while_chats_are_on(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(skill_fixture);
-    view.update(cx, |view, cx| {
-        view.config.features.acp_chats = false;
-        assert!(view.render_chat_env_controls(cx).is_none());
-        view.config.features.acp_chats = true;
-        assert!(view.render_chat_env_controls(cx).is_some());
-    });
-}

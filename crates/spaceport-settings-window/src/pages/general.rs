@@ -4,9 +4,10 @@
 //! The page draws the values it is handed and reports what a control asks for
 //! through `on_report`; only the window that owns the settings saves it. Three
 //! rows are the window's and arrive as elements: General > Language, which the
-//! language page draws, the `[chat.env]` field with its text field entity, and
-//! launch at login, which is platform code.
+//! language page draws, the `[chat.env]` field, which the window keeps and the
+//! page draws its card around, and launch at login, which is platform code.
 
+use crate::forms;
 use crate::inputs::{NumberPreview, number_value};
 use crate::ui::{
     self, Dropdown, DropdownReport, Editing, Look, Number, NumberChange, Override, Unit,
@@ -21,6 +22,12 @@ use spaceport_settings::preferences::Preference;
 use spaceport_settings::{ChatLauncher, ChatLayoutMode, Feature, Features, Theme, chat};
 use std::rc::Rc;
 
+/// The `[chat.env]` card: its heading, the note under the field, the note a
+/// refused text shows, and the button that applies it.
+const CHAT_ENV: &str = "settings-integrations-chat-env";
+const CHAT_ENV_APPLY: &str = "settings-integrations-chat-env-apply";
+const CHAT_ENV_INVALID: &str = "settings-integrations-chat-env-invalid";
+const CHAT_ENV_NOTE: &str = "settings-integrations-chat-env-note";
 /// The messages naming the page's sections.
 const CLIPBOARD: &str = "settings-general-section-clipboard";
 const EXPERIMENTAL: &str = "settings-general-section-experimental";
@@ -46,6 +53,10 @@ const SKILL_REMOVE: (&str, &str) = (
 /// Every id this module names, so a test can check each is a message.
 #[cfg(test)]
 pub(crate) const MESSAGE_IDS: &[&str] = &[
+    CHAT_ENV,
+    CHAT_ENV_APPLY,
+    CHAT_ENV_INVALID,
+    CHAT_ENV_NOTE,
     CLIPBOARD,
     EXPERIMENTAL,
     FEATURES,
@@ -60,6 +71,8 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
 /// What a control on the General page asks the window to do.
 #[derive(Clone, Debug)]
 pub enum Report {
+    /// Apply the `[chat.env]` field's text: parse it and save it.
+    ChatEnv,
     /// The dropdown the window has open asks for this.
     Dropdown(DropdownReport),
     /// Save a preference in Spaceport's own settings file.
@@ -132,10 +145,21 @@ pub struct Clipboard<'a> {
     pub overrides: ClipboardToastSettings,
 }
 
+/// The `[chat.env]` card's field, which the window keeps and focuses; the
+/// page draws the card around it.
+pub struct ChatEnv {
+    /// Whether the Apply button responds: the window is not saving.
+    pub enabled: bool,
+    /// The text field, while the window has one open.
+    pub field: Option<AnyElement>,
+    /// Whether the last Apply was refused, so the card says what it wants.
+    pub invalid: bool,
+}
+
 /// The rows the window draws itself, which the page places among its own.
 pub struct Supplied {
-    /// The `[chat.env]` controls, with the text field they hold open.
-    pub chat_env: Option<AnyElement>,
+    /// The `[chat.env]` card's field and the state around it.
+    pub chat_env: ChatEnv,
     /// General > Language, which the language page draws.
     pub language: AnyElement,
     /// Launch at login, on the platforms that have it.
@@ -172,7 +196,11 @@ pub fn general(
                 .available(Availability::AcpChats)
                 .then(|| chat_section(theme, editing, &drawn)),
         )
-        .children(supplied.chat_env)
+        .children(
+            drawn
+                .available(Availability::AcpChats)
+                .then(|| chat_env_card(theme, supplied.chat_env, &drawn)),
+        )
         .child(clipboard_section(theme, &drawn))
         .child(skill_section(theme, &drawn))
         .children(supplied.startup)
@@ -367,6 +395,41 @@ fn chat_section(theme: &Theme, editing: Option<Editing>, drawn: &Drawn<'_>) -> D
             chat.glide,
             Preference::ChatGlide(!chat.glide),
         ))
+}
+
+/// The `[chat.env]` card drawn around the field the window hands in: the note
+/// explaining it, why a refused text was refused, and the button that asks the
+/// window to apply the field's text.
+fn chat_env_card(theme: &Theme, chat_env: ChatEnv, drawn: &Drawn<'_>) -> Div {
+    let on_report = drawn.on_report.clone();
+    forms::control_card(theme, &message(CHAT_ENV, &[]))
+        .child(ui::note(theme, message(CHAT_ENV_NOTE, &[])))
+        .children(chat_env.field.map(|field| {
+            div()
+                .debug_selector(|| "settings-chat-env".into())
+                .child(field)
+        }))
+        .when(chat_env.invalid, |card| {
+            card.child(
+                ui::note(theme, message(CHAT_ENV_INVALID, &[]))
+                    .debug_selector(|| "settings-chat-env-invalid".into()),
+            )
+        })
+        .child(
+            // The page names its own controls `general-*`; two exceptions keep
+            // the window's established selectors: the field keeps
+            // `settings-chat-env`, and the refused note keeps
+            // `settings-chat-env-invalid` beside it.
+            ui::button(
+                theme,
+                "general-chat-env-apply",
+                message(CHAT_ENV_APPLY, &[]),
+                chat_env.enabled,
+            )
+            .when(chat_env.enabled, |button| {
+                button.on_click(move |_, window, cx| on_report(Report::ChatEnv, window, cx))
+            }),
+        )
 }
 
 /// The Clipboard section: Herdr's copy-on-select, then Spaceport's overrides

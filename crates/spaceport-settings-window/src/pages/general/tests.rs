@@ -16,6 +16,10 @@ struct Harness {
     editing: bool,
     /// The dropdown the page's own reports would leave open.
     open: Option<Dropdown>,
+    /// Whether the `[chat.env]` field the window hands in was refused.
+    chat_env_invalid: bool,
+    /// Whether that field's Apply responds: the window is not saving.
+    chat_env_enabled: bool,
 }
 
 impl Render for Harness {
@@ -36,7 +40,11 @@ impl Render for Harness {
             values,
             editing,
             Supplied {
-                chat_env: Some(supplied_row("chat-env-row")),
+                chat_env: ChatEnv {
+                    enabled: self.chat_env_enabled,
+                    field: Some(supplied_row("chat-env-row")),
+                    invalid: self.chat_env_invalid,
+                },
                 language: supplied_row("language-row"),
                 startup: vec![supplied_row("startup-row")],
             },
@@ -76,6 +84,17 @@ fn harness<'a>(
     cx: &'a mut TestAppContext,
     values: Values<'static>,
 ) -> (Reports, &'a mut VisualTestContext) {
+    harness_with_chat_env(cx, values, false, true)
+}
+
+/// The same, with the `[chat.env]` field the window hands in refused or held
+/// back by a save.
+fn harness_with_chat_env<'a>(
+    cx: &'a mut TestAppContext,
+    values: Values<'static>,
+    chat_env_invalid: bool,
+    chat_env_enabled: bool,
+) -> (Reports, &'a mut VisualTestContext) {
     let reports = Reports::default();
     let recorded = reports.clone();
     let (_, cx) = cx.add_window_view(move |_, _| Harness {
@@ -83,6 +102,8 @@ fn harness<'a>(
         values,
         editing: false,
         open: None,
+        chat_env_invalid,
+        chat_env_enabled,
     });
     cx.simulate_resize(size(px(960.), px(2400.)));
     cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -335,6 +356,44 @@ fn the_window_supplies_three_of_the_pages_rows(cx: &mut TestAppContext) {
         "the chat field follows the chat rows"
     );
     assert!(startup.top() > skill.top(), "startup closes the page");
+}
+
+/// The `[chat.env]` card is the page's paint around the field the window hands
+/// in: it says why a refused text was refused, and its button asks the window
+/// to apply what the field holds.
+#[gpui::test]
+fn the_chat_env_card_reports_its_apply(cx: &mut TestAppContext) {
+    let (reports, cx) = harness(cx, values());
+    assert!(cx.debug_bounds("settings-chat-env").is_some());
+    assert!(cx.debug_bounds("settings-chat-env-invalid").is_none());
+    click(cx, "general-chat-env-apply");
+    assert!(matches!(reported(&reports), Some(Report::ChatEnv)));
+
+    let (_reports, cx) = harness_with_chat_env(cx, values(), true, true);
+    assert!(
+        cx.debug_bounds("settings-chat-env-invalid").is_some(),
+        "a refused text shows why"
+    );
+
+    // A save in flight holds the button back rather than queueing another.
+    let (reports, cx) = harness_with_chat_env(cx, values(), false, false);
+    click(cx, "general-chat-env-apply");
+    assert!(reported(&reports).is_none());
+}
+
+/// The card is left out without the chat feature its field is for.
+#[gpui::test]
+fn the_chat_env_card_shows_only_while_chats_are_on(cx: &mut TestAppContext) {
+    let no_chats = Values {
+        features: Features {
+            acp_chats: false,
+            ..Features::default()
+        },
+        ..values()
+    };
+    let (_reports, cx) = harness(cx, no_chats);
+    assert!(cx.debug_bounds("settings-chat-env").is_none());
+    assert!(cx.debug_bounds("general-chat-env-apply").is_none());
 }
 
 /// Every row search scrolls to is the catalog's, drawn by the page.
