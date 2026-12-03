@@ -104,6 +104,9 @@ pub(crate) struct MenuState {
     pub(crate) group: Option<crate::group_menu::GroupMenu>,
     pub(crate) host: Option<super::devices::HostMenu>,
     pub(crate) pane: Option<crate::pane_menu::PaneMenu>,
+    /// The process page, drained and drawn for whichever menu opened it: the
+    /// pane menu's Herdr pane, or a herdr-core pane's menu.
+    pub(crate) processes: Option<crate::pane_menu::PaneProcesses>,
     /// Saved devices whose removal is running, by endpoint ID. Kept after
     /// success until the catalog drops the device, so its header pulses
     /// until it disappears; the confirmation closes as soon as it starts.
@@ -160,6 +163,7 @@ impl MenuState {
             group: None,
             host: None,
             pane: None,
+            processes: None,
         }
     }
 
@@ -189,6 +193,7 @@ impl MenuState {
         self.group = None;
         self.host = None;
         self.pane = None;
+        self.processes = None;
         self.page = None;
         if let Some(palette) = self.palette.take() {
             self.palette_resume = Some(palette.resume());

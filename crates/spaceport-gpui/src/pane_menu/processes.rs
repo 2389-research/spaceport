@@ -2,19 +2,48 @@
 //! and memory, refreshed while open, and ending the chosen ones after a
 //! confirmation. The worker does the listing and signalling; this side only
 //! keeps what it last reported and what the user chose.
+//!
+//! The page belongs to the pane menu, but two menus open it: the pane menu
+//! over a Herdr pane, whose daemon's CLI names the pane's process, and a
+//! herdr-core pane's menu over that pane's terminal, whose pid the core
+//! reports. [`Owner`] says which pane the list is about, and so how it is
+//! fenced once the pane or the connection it belongs to is gone.
 
-use super::PaneMenu;
-use crate::direction::Logical;
+mod view;
+
+#[cfg(test)]
+mod tests;
+
+use crate::core_terminals::menu::NAME_LABEL;
 use crate::i18n::fl;
 use crate::{
     SpaceportWindow,
+    browser::TabId,
     menu::Page,
     processes::{Identity, Listing, Outcome, Refusal, Source, Update, Watch},
+    window::Flash,
 };
 use gpui::{prelude::*, *};
+use spaceport_backend::TerminalId;
 use std::collections::BTreeSet;
 
+/// The pane a process list belongs to, and what says it is still the one the
+/// page was opened on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Owner {
+    /// The pane menu's Herdr pane, fenced by the connection's snapshot.
+    Herdr,
+    /// A herdr-core pane's menu, fenced by the tab that still shows its
+    /// terminal.
+    Core { tab: TabId, terminal: TerminalId },
+}
+
+/// The process page's state: what the worker last listed, and what the user
+/// chose, over the pane [`Owner`] names.
 pub(crate) struct PaneProcesses {
+    owner: Owner,
+    /// The pane or terminal, as the page's header names it.
+    name: String,
     /// None once the list stopped updating.
     watch: Option<Watch>,
     listing: Option<Listing>,
@@ -31,8 +60,10 @@ pub(crate) struct PaneProcesses {
 }
 
 impl PaneProcesses {
-    pub(super) fn new(watch: Watch) -> Self {
+    fn new(watch: Watch, owner: Owner, name: String) -> Self {
         Self {
+            owner,
+            name,
             watch: Some(watch),
             listing: None,
             chosen: BTreeSet::new(),
@@ -42,6 +73,17 @@ impl PaneProcesses {
             report: None,
             ending: false,
         }
+    }
+
+    /// The list under the pane menu's Herdr pane.
+    fn herdr(watch: Watch, name: String) -> Self {
+        Self::new(watch, Owner::Herdr, name)
+    }
+
+    /// The list under a herdr-core pane's menu: the same page, rooted at the
+    /// pid its core reported, and fenced by the tab that shows it.
+    pub(crate) fn core(watch: Watch, tab: TabId, terminal: TerminalId, name: String) -> Self {
+        Self::new(watch, Owner::Core { tab, terminal }, name)
     }
 
     fn stop(&mut self, error: &crate::Error) {
@@ -185,31 +227,74 @@ impl SpaceportWindow {
         let Some(pane) = &mut self.menu.pane else {
             return;
         };
-        pane.processes = Some(PaneProcesses::new(watch));
+        let name = pane.target.label.clone();
         pane.error = None;
+        self.show_processes(PaneProcesses::herdr(watch, name), cx);
+    }
+
+    /// Opens the same page over a herdr-core pane of `tab`: its tree is rooted
+    /// at the pid the core reported for the terminal, so nothing is asked of a
+    /// CLI, and the foreground job the core named is the marked row.
+    pub(crate) fn open_core_pane_processes(
+        &mut self,
+        tab: TabId,
+        terminal: TerminalId,
+        cx: &mut Context<Self>,
+    ) {
+        // Another window may have closed the pane since the menu was asked for.
+        if !self.core_pane_shown(tab, &terminal, cx) {
+            return;
+        }
+        let Some(info) = self.core_terminal_info(&terminal) else {
+            return;
+        };
+        let Some(root) = info.pid else {
+            return;
+        };
+        let source = Source::Core {
+            root,
+            foreground: info.foreground.as_ref().map(|foreground| foreground.pid),
+            terminal: terminal.to_string(),
+        };
+        let name = info.labels.get(NAME_LABEL).cloned().unwrap_or_default();
+        match Watch::start(source) {
+            Ok(watch) => self.show_processes(PaneProcesses::core(watch, tab, terminal, name), cx),
+            Err(error) => self.show_flash(Flash::warning(describe(&error)), cx),
+        }
+    }
+
+    /// Shows the process page over `processes`, whose worker sends its answers.
+    pub(crate) fn show_processes(&mut self, processes: PaneProcesses, cx: &mut Context<Self>) {
+        self.menu.processes = Some(processes);
         self.menu.page = Some(Page::PaneProcesses);
         cx.notify();
+    }
+
+    /// The process page, drawn for whichever menu opened it.
+    pub(crate) fn render_processes(&self, cx: &mut Context<Self>) -> Div {
+        let Some(processes) = self.menu.processes.as_ref() else {
+            return div();
+        };
+        match self.menu.page {
+            Some(Page::KillProcesses) => self.render_kill_processes(processes, cx),
+            _ => self.render_pane_processes(processes, cx),
+        }
     }
 
     /// Takes the worker's answers, and stops it once the pane or the
     /// connection it belongs to is gone.
     pub(crate) fn poll_pane_processes(&mut self, cx: &mut Context<Self>) {
-        if self
+        let Some(owner) = self
             .menu
-            .pane
+            .processes
             .as_ref()
-            .and_then(|pane| pane.processes.as_ref())
-            .is_none_or(|processes| processes.watch.is_none())
-        {
-            return;
-        }
-        let current = self.validate_pane_target().map(drop);
-        let Some(processes) = self
-            .menu
-            .pane
-            .as_mut()
-            .and_then(|pane| pane.processes.as_mut())
+            .filter(|processes| processes.watch.is_some())
+            .map(|processes| processes.owner.clone())
         else {
+            return;
+        };
+        let current = self.processes_fenced(&owner, cx);
+        let Some(processes) = self.menu.processes.as_mut() else {
             return;
         };
         if let Err(error) = current {
@@ -242,18 +327,26 @@ impl SpaceportWindow {
         }
     }
 
+    /// Whether the pane the page was opened on is still the one it names: the
+    /// connection it was opened under, and the pane itself.
+    fn processes_fenced(&self, owner: &Owner, cx: &App) -> crate::Result<()> {
+        match owner {
+            Owner::Herdr => self.validate_pane_target().map(drop),
+            Owner::Core { tab, terminal } => match self.core_pane_shown(*tab, terminal, cx) {
+                true => Ok(()),
+                false => Err(crate::Error::StalePane),
+            },
+        }
+    }
+
     fn leave_kill_confirmation(&mut self) {
         if self.menu.page == Some(Page::KillProcesses) {
             self.menu.page = Some(Page::PaneProcesses);
         }
     }
 
-    fn pane_processes(&mut self) -> Option<&mut PaneProcesses> {
-        self.menu.pane.as_mut()?.processes.as_mut()
-    }
-
     fn toggle_pane_process(&mut self, identity: Identity, cx: &mut Context<Self>) {
-        if let Some(processes) = self.pane_processes() {
+        if let Some(processes) = &mut self.menu.processes {
             processes.toggle(identity);
             cx.notify();
         }
@@ -261,7 +354,9 @@ impl SpaceportWindow {
 
     fn confirm_pane_processes(&mut self, cx: &mut Context<Self>) {
         if self
-            .pane_processes()
+            .menu
+            .processes
+            .as_ref()
             .is_some_and(|processes| !processes.chosen.is_empty() && !processes.ending)
         {
             self.menu.page = Some(Page::KillProcesses);
@@ -270,8 +365,16 @@ impl SpaceportWindow {
     }
 
     fn end_pane_processes(&mut self, cx: &mut Context<Self>) {
-        let current = self.validate_pane_target().map(drop);
-        let Some(processes) = self.pane_processes() else {
+        let Some(owner) = self
+            .menu
+            .processes
+            .as_ref()
+            .map(|processes| processes.owner.clone())
+        else {
+            return;
+        };
+        let current = self.processes_fenced(&owner, cx);
+        let Some(processes) = self.menu.processes.as_mut() else {
             return;
         };
         if processes.ending || processes.chosen.is_empty() {
@@ -295,10 +398,28 @@ impl SpaceportWindow {
         cx.notify();
     }
 
+    /// Keys on the process pages: Escape closes the list or leaves the
+    /// confirmation, Enter confirms the chosen rows and then ends them.
+    pub(crate) fn processes_page_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = event.keystroke.key.as_str();
+        if key == "escape" && self.menu.page == Some(Page::PaneProcesses) {
+            self.dismiss_menu(window, cx);
+        } else if !self.pane_processes_key(key, cx) {
+            return;
+        }
+        cx.stop_propagation();
+        window.prevent_default();
+    }
+
     /// Keys on the process pages; false for keys they leave alone.
-    pub(super) fn pane_processes_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+    fn pane_processes_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
         let confirming = self.menu.page == Some(Page::KillProcesses);
-        let Some(processes) = self.pane_processes() else {
+        let Some(processes) = &mut self.menu.processes else {
             return false;
         };
         match key {
@@ -337,274 +458,4 @@ impl SpaceportWindow {
         cx.notify();
         true
     }
-
-    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 187 lines")]
-    pub(super) fn render_pane_processes(&self, pane: &PaneMenu, cx: &mut Context<Self>) -> Div {
-        let Some(processes) = &pane.processes else {
-            return div();
-        };
-        let theme = &self.theme;
-        let muted = rgb(theme.muted);
-        let title = if pane.target.label.is_empty() {
-            fl!("pane-menu-processes-title")
-        } else {
-            fl!("pane-menu-processes-in", pane = pane.target.label.as_str())
-        };
-        let mut body = div().p(px(8.)).flex().flex_col().gap(px(8.)).child(
-            div()
-                .row()
-                .items_baseline()
-                .gap(px(8.))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(title),
-                )
-                .when_some(processes.listing.as_ref(), |header, listing| {
-                    header.child(
-                        div()
-                            .debug_selector(|| "pane-processes-total".into())
-                            .flex_none()
-                            .text_color(muted)
-                            .child(fl!(
-                                "pane-menu-processes-total",
-                                cpu = cpu_text(Some(listing.cpu)),
-                                memory = memory_text(listing.memory),
-                            )),
-                    )
-                }),
-        );
-        let mut list = div()
-            .id("pane-processes-list")
-            .flex()
-            .flex_col()
-            .max_h(px(360.))
-            .overflow_y_scroll()
-            .track_scroll(&processes.scroll);
-        match &processes.listing {
-            None if processes.error.is_none() => {
-                list = list.child(
-                    div()
-                        .text_color(muted)
-                        .child(fl!("pane-menu-processes-listing")),
-                );
-            }
-            None => {}
-            Some(listing) => {
-                let root = listing.root();
-                for (index, row) in listing.rows.iter().enumerate() {
-                    let identity = row.entry.identity;
-                    let chosen = processes.chosen.contains(&identity);
-                    let choosable = Some(identity) != root;
-                    list = list.child(
-                        div()
-                            .id(("pane-process", index))
-                            .debug_selector(move || format!("pane-process-{index}"))
-                            .min_h(px(self.config.ui.line_height() + 8.))
-                            .px(px(6.))
-                            .row()
-                            .items_center()
-                            .gap(px(8.))
-                            .rounded(px(crate::config::corners::CONTROL))
-                            .when(processes.cursor == Some(index), |row| {
-                                row.bg(rgb(theme.active))
-                            })
-                            .when(choosable, |row| {
-                                row.cursor_pointer()
-                                    .hover(|row| row.bg(rgb(theme.active)))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.toggle_pane_process(identity, cx)
-                                    }))
-                            })
-                            .child(
-                                // The pane's own process ends with the pane.
-                                div()
-                                    .size(px(12.))
-                                    .flex_none()
-                                    .rounded(px(3.))
-                                    .when(choosable, |mark| {
-                                        mark.border_1().border_color(if chosen {
-                                            crate::menu::danger(theme)
-                                        } else {
-                                            muted
-                                        })
-                                    })
-                                    .when(chosen, |mark| mark.bg(crate::menu::danger(theme))),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .ps(px(12. * row.depth.min(8) as f32))
-                                    .row()
-                                    .gap(px(6.))
-                                    .overflow_hidden()
-                                    .child(div().flex_none().child(row.entry.name.clone()))
-                                    .when(row.foreground, |line| {
-                                        line.child(
-                                            div()
-                                                .flex_none()
-                                                .text_color(crate::menu::accent(theme))
-                                                .child(fl!("pane-menu-processes-foreground")),
-                                        )
-                                    })
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .truncate()
-                                            .text_color(muted)
-                                            .child(row.entry.command.clone()),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .w(px(44.))
-                                    .flex_none()
-                                    .text_end()
-                                    .text_color(muted)
-                                    .child(identity.pid.to_string()),
-                            )
-                            .child(
-                                div()
-                                    .w(px(48.))
-                                    .flex_none()
-                                    .text_end()
-                                    .child(cpu_text(row.entry.cpu)),
-                            )
-                            .child(
-                                div()
-                                    .w(px(64.))
-                                    .flex_none()
-                                    .text_end()
-                                    .child(memory_text(row.entry.memory)),
-                            ),
-                    );
-                }
-                if listing.hidden > 0 {
-                    list = list.child(
-                        div()
-                            .px(px(6.))
-                            .text_color(muted)
-                            .child(fl!("pane-menu-processes-hidden", count = listing.hidden)),
-                    );
-                }
-            }
-        }
-        body = body.child(list);
-        let status = processes
-            .error
-            .clone()
-            .or_else(|| processes.ending.then(|| fl!("pane-menu-processes-ending")))
-            .or_else(|| processes.report.clone());
-        let count = processes.chosen.len();
-        body.when_some(status, |body, status| {
-            body.child(
-                div()
-                    .debug_selector(|| "pane-processes-status".into())
-                    .text_color(muted)
-                    .child(status),
-            )
-        })
-        .child(
-            div().row().justify_end().child(
-                div()
-                    .id("pane-processes-end")
-                    .debug_selector(|| "pane-processes-end".into())
-                    .px(px(12.))
-                    .py(px(6.))
-                    .rounded(px(crate::config::corners::CONTROL))
-                    .when(count > 0 && !processes.ending, |button| {
-                        button
-                            .bg(rgb(theme.active))
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| this.confirm_pane_processes(cx)))
-                    })
-                    .when(count == 0 || processes.ending, |button| {
-                        button.text_color(muted)
-                    })
-                    .child(fl!("pane-menu-processes-end", count = count)),
-            ),
-        )
-    }
-
-    pub(super) fn render_kill_processes(&self, pane: &PaneMenu, cx: &mut Context<Self>) -> Div {
-        let Some(processes) = &pane.processes else {
-            return div();
-        };
-        let theme = &self.theme;
-        let count = processes.chosen.len();
-        div()
-            .p(px(12.))
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .child(
-                div()
-                    .text_size(px(self.config.ui.size * 1.35))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(fl!("pane-menu-processes-confirm-title", count = count)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .children(processes.chosen_rows().map(|row| {
-                        div()
-                            .row()
-                            .gap(px(8.))
-                            .child(div().flex_none().child(row.entry.name.clone()))
-                            .child(div().flex_none().text_color(rgb(theme.muted)).child(fl!(
-                                "pane-menu-processes-pid",
-                                pid = row.entry.identity.pid
-                            )))
-                    })),
-            )
-            .child(
-                div()
-                    .text_color(rgb(theme.subtext()))
-                    .child(fl!("pane-menu-processes-confirm-note")),
-            )
-            .child(
-                div()
-                    .row()
-                    .justify_end()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .id("pane-processes-cancel")
-                            .debug_selector(|| "pane-processes-cancel".into())
-                            .px(px(12.))
-                            .py(px(6.))
-                            .rounded(px(crate::config::corners::CONTROL))
-                            .border_1()
-                            .border_color(rgb(theme.active))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(rgb(theme.active)))
-                            .child(fl!("pane-menu-processes-cancel"))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.leave_kill_confirmation();
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        div()
-                            .id("pane-processes-confirm")
-                            .debug_selector(|| "pane-processes-confirm".into())
-                            .px(px(12.))
-                            .py(px(6.))
-                            .rounded(px(crate::config::corners::CONTROL))
-                            .bg(rgb(theme.active))
-                            .text_color(crate::menu::danger(theme))
-                            .cursor_pointer()
-                            .child(fl!("pane-menu-processes-confirm", count = count))
-                            .on_click(cx.listener(|this, _, _, cx| this.end_pane_processes(cx))),
-                    ),
-            )
-    }
 }
-
-#[cfg(test)]
-mod tests;

@@ -310,12 +310,27 @@ render takes `&PaneMenu` only to reach them (`pane_menu/processes.rs:342`), so i
 shared render goes to `pane_menu/processes/view.rs` rather than growing that file toward
 the ceiling.
 
-**Refusals to keep**: no row when `pid` is `None`; the kill guard stays rooted at the core
-terminal's own tree (`processes/tests.rs:257`), never a pid from another backend.
+**Owner ruling (2026-12-03) — this settles Q4**: extend the Herdr pane menu. The page is
+the pane menu's, not a separate core page: one `PaneProcesses` state in `MenuState`, one
+`PaneProcesses`/`KillProcesses` page, one render, and an `Owner` naming the pane the list
+belongs to and how it is fenced — the Herdr pane by the connection's snapshot, a core pane
+by the tab that still shows its terminal. So the render takes `&PaneProcesses` and reads
+the name the page was opened with, and the shared paint lives in
+`pane_menu/processes/view.rs` instead of growing the state file toward the ceiling.
 
-**Tests**: a core pane's menu offers Processes and a lone/mirror pane's does not; the page
-lists the tree from the recorded root with the foreground job marked; killing reaps only
-that tree.
+**Refusals to keep**: no row when `pid` is `None`; a tab's menu never offers it, and a
+mirror's menu stays Close alone, because a mirror only watches (`core_terminals/menu.rs`);
+the kill guard stays rooted at the core terminal's own tree
+(`processes/tests.rs:257`), never a pid from another backend.
+
+**Deliberate asymmetry**: a failed `Watch::start` keeps a Herdr menu open with its own
+error line, while a core menu flashes the window and stays on its rows — the core menu has
+no error line of its own. Both paths refuse to open a dead page.
+
+**Tests**: a core pane's menu offers Processes while a tab's or a mirror's does not; the
+page lists the tree from the recorded root with the foreground job marked; killing reaps
+only that tree; a tab that no longer shows the terminal stops the list rather than
+signalling for it (`core_terminals/tests/pane_processes.rs`).
 
 ### 5.2 A core terminal's listening ports (R3 residual, upstream #1207) — M
 
