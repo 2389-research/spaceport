@@ -207,3 +207,60 @@ fn every_id_the_page_names_is_a_message() {
         assert_eq!(face_message(face), id);
     }
 }
+
+/// The specimen names a message per line, which `fl!` cannot check, and it
+/// names the size it is set in.
+#[test]
+fn specimen_lines_name_messages() {
+    let none: &[&str] = &[];
+    for (face, _) in FACES {
+        for line in sample_messages(face) {
+            assert_eq!(spaceport_i18n::takes(line), Some(none), "{line}");
+        }
+    }
+    let size: &[&str] = &["size"];
+    assert_eq!(spaceport_i18n::takes("settings-fonts-size"), Some(size));
+}
+
+/// The specimen draws the face it is handed, in the size it is handed: a
+/// larger size draws a taller sample, whichever face it is.
+#[gpui::test]
+fn the_specimen_draws_the_face_it_is_handed(cx: &mut TestAppContext) {
+    fn drawn(cx: &mut TestAppContext, face: FontFace, face_size: f32) -> Pixels {
+        let (_, cx) = cx.add_window_view(move |_, _| SpecimenHarness { face, face_size });
+        cx.simulate_resize(size(px(960.), px(900.)));
+        draw(cx);
+        cx.debug_bounds("settings-font-specimen")
+            .unwrap_or_else(|| panic!("no specimen for {}", face.name()))
+            .size
+            .height
+    }
+    let small = drawn(cx, FontFace::Terminal, 13.);
+    assert!(drawn(cx, FontFace::Terminal, 26.) > small);
+    drawn(cx, FontFace::Sidebar, 13.);
+}
+
+/// One specimen, in the face and size a test hands it.
+struct SpecimenHarness {
+    face: FontFace,
+    face_size: f32,
+}
+
+impl Render for SpecimenHarness {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let font = FontConfig {
+            family: "Berkeley Mono".to_owned(),
+            size: self.face_size,
+            fallbacks: None,
+            line_height_multiple: None,
+            weight: spaceport_settings::Weight::NORMAL,
+        };
+        div().size_full().child(specimen(
+            &Theme::default(),
+            Specimen {
+                face: self.face,
+                font,
+            },
+        ))
+    }
+}

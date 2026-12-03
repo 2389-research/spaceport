@@ -2,19 +2,24 @@
 //! use.
 //!
 //! The page draws the family and the size it is handed for each face, and the
-//! specimen the window resolves into an element. What a control asks for — the
-//! family picker, a size field's change, or that field's text — it reports
-//! through `on_report`; the window owns the picker, the field being typed into
-//! and every save.
+//! specimen of the face in use in the font and size it is handed; the family
+//! picker over the window is drawn here too, from the families the window
+//! filtered. What a control asks for — the family picker, a size field's
+//! change, that field's text, or the family picked — it reports through
+//! `on_report`; the window owns the families its search left, the field being
+//! typed into, the row its keys step to and every save.
 
 use crate::ui::{self, Editing, Look, Number, NumberChange, Unit};
 use gpui::{prelude::*, *};
-use spaceport_i18n::message;
+use spaceport_i18n::{fl, message};
 use spaceport_settings::catalog::{self, Entry};
 use spaceport_settings::fields::{NumberField, face_message};
-use spaceport_settings::{FONT_SIZE_RANGE, FontFace, Theme, corners};
+use spaceport_settings::{FONT_SIZE_RANGE, FontConfig, FontFace, Theme, corners};
 use spaceport_widgets::direction::Logical;
+use spaceport_widgets::fonts::StyledFont;
 use std::rc::Rc;
+
+pub mod picker;
 
 /// The message naming the section of the faces' rows.
 const FACES_SECTION: &str = "settings-fonts-section-faces";
@@ -49,6 +54,9 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     SYSTEM_FONT,
     USE_ONE,
 ];
+
+/// The terminal face's specimen: code, the same in every language.
+const TERMINAL_SAMPLE: &str = "let answer = 42;\nif answer != 0 {\n    println!(\"ready\");\n}"; // i18n: data
 
 /// What a control on the Fonts page asks the window to do.
 #[derive(Clone, Debug)]
@@ -265,6 +273,76 @@ fn specimen_title(face: FontFace) -> String {
         FontFace::Tabs => message(SPECIMEN_TABS, &[]),
         FontFace::Ui => message(SPECIMEN_UI, &[]),
     }
+}
+
+/// The messages of the specimen's lines for a face. The terminal's is code,
+/// which [`TERMINAL_SAMPLE`] holds instead.
+fn sample_messages(face: FontFace) -> &'static [&'static str] {
+    match face {
+        FontFace::Terminal => &[],
+        FontFace::Sidebar => &[
+            "settings-fonts-sample-sidebar-1",
+            "settings-fonts-sample-sidebar-2",
+            "settings-fonts-sample-sidebar-3",
+        ],
+        FontFace::Tabs => &[
+            "settings-fonts-sample-tabs-1",
+            "settings-fonts-sample-tabs-2",
+        ],
+        FontFace::Ui => &["settings-fonts-sample-ui-1", "settings-fonts-sample-ui-2"],
+    }
+}
+
+/// The face one render of the specimen draws, in the font it shows it in.
+pub struct Specimen {
+    /// The face whose sample lines it draws.
+    pub face: FontFace,
+    /// The configured face and size it draws them in.
+    pub font: FontConfig,
+}
+
+/// The live sample of the face it is handed: its lines, and the characters
+/// that tell two fonts apart, set in that face's own family and size.
+pub fn specimen(theme: &Theme, specimen: Specimen) -> Div {
+    let Specimen { face, font } = specimen;
+    let sample = match face {
+        FontFace::Terminal => TERMINAL_SAMPLE.to_owned(),
+        face => sample_messages(face)
+            .iter()
+            .map(|line| message(line, &[]))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    };
+    let set = |text: &str| {
+        div()
+            .text_font(&font)
+            .text_size(px(font.size))
+            .line_height(px(font.line_height()))
+            .child(text.to_owned())
+    };
+    div()
+        .debug_selector(|| "settings-font-specimen".into())
+        .map(|specimen_frame| {
+            #[cfg(all(feature = "integration-test", target_os = "macos"))]
+            let specimen_frame =
+                specimen_frame.child(crate::native::native_probe("settings-font-specimen"));
+            specimen_frame
+        })
+        .mt(px(12.))
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .overflow_hidden()
+        .gap(px(20.))
+        .p(px(20.))
+        .rounded(px(corners::CONTROL))
+        .bg(rgb(theme.surface))
+        .child(ui::note(
+            theme,
+            fl!("settings-fonts-size", size = font.size),
+        ))
+        .child(set(&sample))
+        .child(set("0O 1lI {} [] != <="))
 }
 
 #[cfg(test)]
