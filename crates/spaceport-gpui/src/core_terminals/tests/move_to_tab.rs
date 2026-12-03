@@ -7,7 +7,7 @@ use crate::{
     core_terminals::menu::{Action, Target},
     sidebar::layout_tests::fixture_core_window,
 };
-use gpui::{App, TestAppContext, WindowHandle};
+use gpui::{App, Modifiers, TestAppContext, WindowHandle, point, px, size};
 use spaceport_backend::{RunState, TerminalId, TerminalInfo};
 use spaceport_panes::{Axis, Panes};
 use std::collections::BTreeMap;
@@ -30,26 +30,25 @@ fn info(name: &str) -> TerminalInfo {
     }
 }
 
-/// A window showing a two-pane tab and a one-pane tab in one workspace, as a
-/// restored strip is: the store keeps each tree, the window its pane in use.
+/// The two tabs these tests move panes between, in the view that shows them: a
+/// two-pane tab and a one-pane tab of one workspace, as a restored strip is.
+fn two_tabs(view: &mut SpaceportWindow, cx: &mut App) -> (TabId, TabId) {
+    let mut panes = Panes::single(id("t1"));
+    panes.split(&id("t1"), Axis::Row, id("t2")).unwrap();
+    let from = view
+        .core_terminals
+        .show_for_test(panes, false, vec![info("t1"), info("t2")], cx);
+    let to =
+        view.core_terminals
+            .show_for_test(Panes::single(id("t3")), false, vec![info("t3")], cx);
+    (from, to)
+}
+
+/// A window showing those two tabs, as a restored strip is: the store keeps
+/// each tree, the window its pane in use.
 fn fixture(cx: &mut TestAppContext) -> (WindowHandle<SpaceportWindow>, TabId, TabId) {
     let window = cx.add_window(fixture_core_window);
-    let (from, to) = window
-        .update(cx, |view, _, cx| {
-            let mut panes = Panes::single(id("t1"));
-            panes.split(&id("t1"), Axis::Row, id("t2")).unwrap();
-            let from =
-                view.core_terminals
-                    .show_for_test(panes, false, vec![info("t1"), info("t2")], cx);
-            let to = view.core_terminals.show_for_test(
-                Panes::single(id("t3")),
-                false,
-                vec![info("t3")],
-                cx,
-            );
-            (from, to)
-        })
-        .unwrap();
+    let (from, to) = window.update(cx, |view, _, cx| two_tabs(view, cx)).unwrap();
     (window, from, to)
 }
 
@@ -205,6 +204,57 @@ fn the_move_page_lists_the_groups_other_tabs(cx: &mut TestAppContext) {
         .unwrap();
 }
 
+/// The Move to Tab row alone opens the page with the pane it moves still
+/// behind it, and the page's keys act on that pane.
+#[gpui::test]
+fn the_move_row_opens_the_page_over_the_pane_it_moves(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(fixture_core_window);
+    let (from, to) = cx.update(|_, cx| view.update(cx, |view, cx| two_tabs(view, cx)));
+    cx.simulate_resize(size(px(900.), px(700.)));
+    let target = Target::Pane {
+        tab: from,
+        terminal: id("t1"),
+    };
+    let row = cx.update(|window, cx| {
+        let row = view.update(cx, |view, cx| {
+            let row = view
+                .core_menu_actions(&target, cx)
+                .iter()
+                .position(|action| *action == Action::MoveToTab)
+                .expect("a split tab with another tab offers the move");
+            view.open_core_menu(target.clone(), point(px(10.), px(10.)), window, cx);
+            row
+        });
+        window.draw(cx).clear(cx);
+        row
+    });
+    let row = cx
+        .debug_bounds(format!("core-menu-{row}").leak())
+        .expect("the menu lists the move row")
+        .center();
+    cx.simulate_click(row, Modifiers::default());
+    cx.update(|window, cx| {
+        view.update(cx, |view, _| {
+            assert_eq!(view.menu.page, Some(crate::menu::Page::MoveCorePane));
+            assert!(
+                view.menu.core.is_some(),
+                "the page keeps the pane it moves behind it"
+            );
+        });
+        window.draw(cx).clear(cx);
+    });
+    assert!(
+        cx.debug_bounds("core-move-0").is_some(),
+        "the page lists the tabs the pane can move to"
+    );
+    // The page's keys are alive: the first row moves the pane into its tab.
+    cx.simulate_keystrokes("down enter");
+    cx.update(|_, cx| {
+        assert_eq!(panes(from, cx), ["t2"], "the tab it left keeps its pane");
+        assert_eq!(panes(to, cx), ["t3", "t1"], "it lands in the tab it chose");
+    });
+}
+
 #[gpui::test]
 fn the_move_page_moves_the_menu_pane_into_the_row_it_picks(cx: &mut TestAppContext) {
     let (window, from, to) = fixture(cx);
@@ -215,7 +265,7 @@ fn the_move_page_moves_the_menu_pane_into_the_row_it_picks(cx: &mut TestAppConte
                     tab: from,
                     terminal: id("t1"),
                 },
-                gpui::point(gpui::px(10.), gpui::px(10.)),
+                point(px(10.), px(10.)),
                 window,
                 cx,
             );
