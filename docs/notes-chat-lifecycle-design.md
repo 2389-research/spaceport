@@ -338,8 +338,31 @@ UUID (`browser/src/store.rs:77-103`). Two candidate shapes, and this is Q5:
 Deliberately **not** recording a pid→terminal map yet: #389's message argued nothing would
 read it, and (a) needs the terminal→*group* map instead.
 
-**Tests**: a listener under a terminal that is a group member appears under that group; a
-listener under a terminal in no group is still counted for tunnels and appears in no list.
+**Owner ruling (2026-12-03) — this settles Q5: (b), keyed per terminal.** Ports for a
+Herdr 2 terminal are shown, and the map stays terminal-keyed; no terminal→group map is
+built. Landed as the slice below.
+
+**Landed**: the chips line a Herdr workspace's row carries is drawn under a core pane's
+sidebar row, from `ListeningPorts::local_terminal` (`listening_ports.rs`), and `chips`
+takes a `Place` naming where a click opens it — that workspace of an endpoint, or a core
+terminal, whose pages open with the system handler because it belongs to no endpoint's
+workspace. A window showing only the core holds no endpoint, so `watched_hosts`
+(`window/monitors.rs`) watches this computer while the core is enabled; a herdr-core
+terminal runs here. Transparent: a terminal whose programs listen on nothing draws no
+line, and `show_listening_ports` still hides all of them.
+
+**Refusals kept**: no line for a terminal on another machine the core added — this
+computer's scan cannot see its programs, and the core never reports it either; the shell
+standing in for Herdr 1 is a terminal here, so its row lists its ports like any other,
+while its row still opens no tab. Two surfaces stay workspace-keyed on purpose — the
+`spaceport ports` command and the group menu's port rows — because the terminal→group map
+was deliberately not built; a terminal keyed only by `HC_TERMINAL_ID` also merges across
+two cores on one machine that reuse a token, which the per-terminal ruling accepts.
+
+**Tests**: `core_terminals/tests/sidebar_ports.rs` (the line rides under its row and holds
+its own terminal's ports; a click opens the page; a silent terminal and a hidden setting
+draw none), `window/tests/scan_hosts.rs` (a core-only window scans this computer), and
+`listening_ports/tests/core_terminals.rs` (the terminal-keyed accessor and its bounds).
 
 ### 5.3 Go To lists core tabs and panes (R5 step 3a, upstream #1215) — M
 
@@ -506,7 +529,7 @@ Order: the two independent residuals first (both small, both unblock nothing), t
 | # | Slice | Upstream | Size | Depends on | First task | Done when |
 | --- | --- | --- | --- | --- | --- | --- |
 | L1 | A core pane's process list (§5.1) | #1207 | S–M | Q4 | Read `pane_menu/processes.rs:164-200` and decide the render's owner | A core pane's menu lists its tree; killing reaps only that tree |
-| L2 | A core terminal's listening ports (§5.2) | #1207 | M | Q5 | Read `listening_ports/scan.rs`'s two maps and pick the key | A server in a core terminal appears under the surface the owner chose; tunnels still see it either way |
+| L2 | A core terminal's listening ports (§5.2) | #1207 | M | Q5 | ~~Read `listening_ports/scan.rs`'s two maps and pick the key~~ **LANDED 2026-12-03**: terminal-keyed, on the pane's sidebar row | Landed |
 | L3 | ~~Go To lists core tabs and panes~~ **LANDED in #402 (2026-12-02)** | #1215 | — | — | Landed as `Action::Core`/`Identity::Core` with an app-side store fence; follow-ups: stale-row refresh, `DestinationRemoved` wording | Landed |
 | L4 | ~~Move a pane to another tab~~ **LANDED in #402 (2026-12-02)** | #1215 | — | — | Landed in the same PR: one `Store::update`, view re-key keeps the worker, 2+ panes required | Landed |
 | L5 | Move a pane across core groups (§5.5) | #1243 | L | L4, Q6 | Widen `Edit::id`/`disjoint` to positions, then add `MoveMember` | One CAS write moves a member between two groups; a concurrent rename of either rebases or refuses; nothing restarts |

@@ -10,8 +10,10 @@ use super::panes::{CorePane, PaneOwner};
 use crate::{
     SpaceportWindow,
     browser::{Scope, Store, TabId},
+    direction::Logical,
     fonts::StyledFont,
     i18n::fl,
+    listening_ports::{Listed, Place},
     sidebar::{label_text, status_indicator},
 };
 use gpui::{prelude::*, *};
@@ -26,6 +28,10 @@ impl SpaceportWindow {
         let font = &self.config.sidebar;
         let indicators = self.core_indicators(cx);
         let hover = theme.active;
+        // A ports line starts under its row's label: past the row's margin,
+        // its padding, the status mark and the gap after it.
+        let label_inset = 4. + 12. + indicators.width(font) + 8.;
+        let small = (font.size * 0.85).round();
         let rows = panes.into_iter().map(|(owner, terminal)| {
             let (title, status) = self.core_pane_label(owner, &terminal, cx);
             let id = match owner {
@@ -37,6 +43,28 @@ impl SpaceportWindow {
             let clicked = terminal.clone();
             // The ID beside a title, unless the title already is the ID.
             let address = (title != terminal.as_str()).then(|| terminal.to_string());
+            // The ports its own programs listen on, on a line under the row as
+            // a Herdr workspace lists its panes'.
+            let ports = self.core_terminal_ports(&terminal).map(|listed| {
+                let selector = format!("core-ports-{terminal}");
+                div()
+                    .debug_selector(move || selector.clone())
+                    .flex_none()
+                    .w_full()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .ps(px(label_inset))
+                    .pe(px(16.))
+                    .text_size(px(small))
+                    .child(crate::listening_ports::chips(
+                        listed,
+                        Place::terminal(&terminal),
+                        &self.tunnels,
+                        theme,
+                        small,
+                        cx,
+                    ))
+            });
             let row = div()
                 .id(id.clone())
                 .debug_selector(move || id.to_string())
@@ -73,7 +101,7 @@ impl SpaceportWindow {
                 }));
             // The shell is no tab: its row names the agent it runs, and a
             // click would have no tab to show.
-            match owner {
+            let line = match owner {
                 PaneOwner::Tab(tab) => row
                     .cursor_pointer()
                     .hover(move |row| row.bg(rgb(hover)))
@@ -81,7 +109,8 @@ impl SpaceportWindow {
                         this.show_core_pane(tab, &clicked, window, cx);
                     })),
                 PaneOwner::Shell => row,
-            }
+            };
+            div().flex().flex_col().child(line).children(ports)
         });
         Some(
             div()
@@ -117,6 +146,15 @@ impl SpaceportWindow {
                 .map(|pane| (pane.owner, pane.terminal.clone()))
                 .collect();
         (!panes.is_empty()).then_some(panes)
+    }
+
+    /// The ports `terminal`'s own programs listen on, when the setting shows
+    /// ports at all; None while it listens on none.
+    fn core_terminal_ports(&self, terminal: &TerminalId) -> Option<Listed<'_>> {
+        self.config
+            .show_listening_ports
+            .then(|| self.listening_ports.local_terminal(terminal))
+            .flatten()
     }
 
     /// Shows `tab` with `terminal` as its pane in use, unzoomed if another

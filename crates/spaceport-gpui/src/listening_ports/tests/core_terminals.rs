@@ -117,6 +117,74 @@ fn a_tunnel_lives_while_a_core_terminal_listens_on_its_port() {
 }
 
 #[test]
+fn a_core_terminals_ports_come_from_the_scan_of_this_computer() {
+    let mut ports = ListeningPorts::default();
+    ports.seed(
+        Host::Local,
+        parse("L 20 *:3000 node\nL 21 127.0.0.1:5173 vite\nC 20 t7\nC 21 t7\n").unwrap(),
+    );
+    // Another machine's scan names a terminal of its own, which this window
+    // cannot reach: a herdr-core terminal runs on this computer.
+    ports.seed(
+        Host::Ssh("me@devbox".into()),
+        parse("L 30 127.0.0.1:8000 python3\nC 30 remote\n").unwrap(),
+    );
+    let listed = ports
+        .local_terminal(&TerminalId::new("t7").unwrap())
+        .unwrap();
+    assert_eq!(
+        listed.ports,
+        [
+            port(3000, Bind::Any, "node"),
+            port(5173, Bind::Loopback, "vite")
+        ]
+    );
+    assert!(matches!(listed.origin, Origin::Local));
+    for (terminal, found) in [
+        // A terminal this computer's scan found.
+        ("t7", true),
+        // A terminal the core added on another machine, whose programs run
+        // there, a terminal whose programs listen on nothing, and a terminal
+        // another host's scan names.
+        ("box/t9", false),
+        ("t8", false),
+        ("remote", false),
+    ] {
+        assert_eq!(
+            ports
+                .local_terminal(&TerminalId::new(terminal).unwrap())
+                .is_some(),
+            found,
+            "{terminal}"
+        );
+    }
+}
+
+#[test]
+fn a_core_terminals_ports_follow_the_latest_scan() {
+    let mut ports = ListeningPorts::default();
+    ports.seed(
+        Host::Local,
+        parse("L 20 127.0.0.1:3000 node\nC 20 t7\n").unwrap(),
+    );
+    assert!(
+        ports
+            .local_terminal(&TerminalId::new("t7").unwrap())
+            .is_some()
+    );
+    ports.seed(
+        Host::Local,
+        parse("L 20 127.0.0.1:3000 node\nC 20 t8\n").unwrap(),
+    );
+    assert!(
+        ports
+            .local_terminal(&TerminalId::new("t7").unwrap())
+            .is_none(),
+        "a terminal that stopped listening keeps no line"
+    );
+}
+
+#[test]
 fn the_step_names_the_core_terminal_each_listener_runs_in() {
     assert!(
         COMMAND.contains("s/^HC_TERMINAL_ID=//p"),

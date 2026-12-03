@@ -24,9 +24,15 @@ impl SpaceportWindow {
 
     /// The machines background monitors watch: this one always, a remote
     /// host while it is connected, so a dropped host is not dialled every
-    /// few seconds.
+    /// few seconds. A window showing only Herdr 2 has no endpoint to scan this
+    /// computer for, and a herdr-core terminal runs here, so its ports come
+    /// from this machine's own scan.
     pub(super) fn watched_hosts(&self) -> Vec<spaceport_remote::Host> {
-        self.connected_hosts(spaceport_remote::Host::of)
+        let mut hosts = self.connected_hosts(spaceport_remote::Host::of);
+        if self.core_enabled() && !hosts.contains(&spaceport_remote::Host::Local) {
+            hosts.push(spaceport_remote::Host::Local);
+        }
+        hosts
     }
 
     /// The hosts `host` finds for the enabled endpoints `watched_hosts` would

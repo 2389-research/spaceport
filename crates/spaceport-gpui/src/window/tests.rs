@@ -27,6 +27,7 @@ mod legacy_terminal_fallback;
 mod padding;
 mod report_issue;
 mod rtl;
+mod scan_hosts;
 mod sound_volume;
 
 fn main_windows(cx: &mut gpui::App) -> Vec<gpui::WindowHandle<SpaceportWindow>> {
