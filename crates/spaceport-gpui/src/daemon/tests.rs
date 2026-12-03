@@ -7,6 +7,7 @@ use std::sync::atomic::AtomicUsize;
 mod config_home;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod endpoint_classification;
+mod executable_bit;
 mod path_lookup;
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);

@@ -81,6 +81,7 @@ impl Localize for page::Error {
             // The system's own words.
             Self::Io(error) => error.to_string(),
             Self::NotFile => fl!("error-chat-page-not-file"),
+            Self::NotRegularFile => fl!("error-chat-page-not-regular-file"),
             Self::TooLarge => fl!("error-chat-page-too-large"),
             // keep-sorted end
         }

@@ -12,7 +12,7 @@ use crate::{
         Call, Caller, ErrorCode, PROTOCOL_VERSION, Response,
         app::{
             AppOp, CommandOp, CoreCatalog, CoreCatalogState, CoreWorkspaceInfo, FontSize, HostInfo,
-            Reply, Status, UiOp, WindowInfo, WindowOp,
+            Reply, Size, Status, UiOp, WindowInfo, WindowOp,
         },
     },
     controls::{COMMANDS, Command},
@@ -273,6 +273,16 @@ pub(super) fn window(call: Call<WindowOp>, cx: &mut App) -> Response {
                 },
             }
         }),
+        WindowOp::Size { size: Some(asked) } if !asked.fits() => Response::error(
+            ErrorCode::InvalidRequest,
+            format!(
+                "A window size must be {}-{} wide and {}-{} high",
+                Size::WIDTHS.start(),
+                Size::WIDTHS.end(),
+                Size::HEIGHTS.start(),
+                Size::HEIGHTS.end()
+            ),
+        ),
         WindowOp::Size { size: Some(asked) } => in_window(caller, cx, |_, window, _| {
             window.resize(size(px(asked.width as f32), px(asked.height as f32)));
             Response::done(format!("Resized to {}x{}", asked.width, asked.height))

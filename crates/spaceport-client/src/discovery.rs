@@ -227,9 +227,12 @@ impl ConnectTarget {
         let base = config_root(&var).join(app_dir(development));
         let name = match self {
             Self::Session { name, .. } => name.clone(),
-            _ => var("HERDR_SESSION")
-                .and_then(|name| name.into_string().ok())
-                .unwrap_or_else(|| "default".into()),
+            // A name that is not UTF-8 is refused: falling back to `default`
+            // would attach to a session the user did not name.
+            _ => match var("HERDR_SESSION") {
+                Some(name) => name.into_string().map_err(|_| Error::SessionNotUtf8)?,
+                None => "default".into(),
+            },
         };
         session_socket(&base, &name)
     }

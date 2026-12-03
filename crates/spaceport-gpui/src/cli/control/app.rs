@@ -51,9 +51,13 @@ pub(super) fn window(args: &mut Args) -> Result<WindowOp, CliError> {
 fn size(text: std::ffi::OsString) -> Result<Size, CliError> {
     text.to_str()
         .and_then(|text| text.split_once(['x', 'X']))
-        .and_then(|(width, height)| Some((width.parse().ok()?, height.parse().ok()?)))
-        .filter(|(width, height)| (200..=16_384).contains(width) && (150..=16_384).contains(height))
-        .map(|(width, height)| Size { width, height })
+        .and_then(|(width, height)| {
+            Some(Size {
+                width: width.parse().ok()?,
+                height: height.parse().ok()?,
+            })
+        })
+        .filter(|size| size.fits())
         .ok_or(CliError::InvalidValue("WIDTHxHEIGHT"))
 }
 

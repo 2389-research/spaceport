@@ -3,6 +3,7 @@ use super::*;
 mod composition;
 mod control_keys;
 mod key_table;
+mod masked_input_method;
 mod rtl_caret;
 mod word_keys;
 

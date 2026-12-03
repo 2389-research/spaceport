@@ -1406,7 +1406,9 @@ client, which writes them to the same system clipboard and shows the
 `copied from the terminal` flash. Only bounded UTF-8 text is written; malformed,
 non-text, or oversized writes are dropped without replacing what was already on
 the clipboard. An empty write, which a program sends to clear the clipboard, is
-dropped too: a pane never wipes what you copied yourself.
+dropped too: a pane never wipes what you copied yourself. Only the selected
+host's copies are written, as only its bells ring; a program on a host in the
+background cannot replace what you are about to paste.
 
 A selection stays inside the pane it started in, and a drag that leaves the pane
 or the window selects up to its edge rather than into its neighbor. A selection

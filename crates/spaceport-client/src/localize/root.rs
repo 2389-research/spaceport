@@ -157,6 +157,7 @@ impl Localize for Error {
             Self::SelectionVersion => fl!("error-client-selection-version"),
             // The daemon's own words for why it is shutting down.
             Self::ServerShutdown(message) => message.clone(),
+            Self::SessionNotUtf8 => fl!("error-client-session-not-utf8"),
             Self::Sessions(error) => error.localize(),
             Self::SnapshotIdentity => fl!("error-client-snapshot-identity"),
             Self::SocketClosed => fl!("error-client-socket-closed"),

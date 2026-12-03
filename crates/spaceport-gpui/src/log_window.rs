@@ -168,6 +168,21 @@ fn export_text(rows: &[Arc<Record>], dropped: u64) -> serde_json::Result<String>
     Ok(text)
 }
 
+/// Writes an exported log copy to `path`, readable by this user alone like
+/// the log it copies. A file being replaced is narrowed before it is emptied.
+fn write_export(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    file.set_len(0)?;
+    file.write_all(text.as_bytes())
+}
+
 impl LogWindow {
     fn open_levels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.level_menu = LEVELS.iter().position(|level| *level == self.minimum);
@@ -394,7 +409,7 @@ impl LogWindow {
                     let text = export_text(&filtered(records, &query, minimum), dropped)
                         .map_err(std::io::Error::other)?;
                     if let Some(path) = path {
-                        std::fs::write(path, text).map(|()| None)
+                        write_export(&path, &text).map(|()| None)
                     } else {
                         Ok(Some(text))
                     }

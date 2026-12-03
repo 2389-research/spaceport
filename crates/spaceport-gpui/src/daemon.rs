@@ -129,13 +129,14 @@ pub(crate) fn executable() -> io::Result<PathBuf> {
     installed_executable(candidates)
 }
 
-/// The first absolute candidate that is a file. A relative `PATH` entry would
-/// resolve against the current directory, so it never names Herdr.
+/// The first absolute candidate that can run, so a plain file named `herdr`
+/// earlier on `PATH` does not hide a working one. A relative `PATH` entry
+/// would resolve against the current directory, so it never names Herdr.
 fn installed_executable(candidates: impl IntoIterator<Item = PathBuf>) -> io::Result<PathBuf> {
     candidates
         .into_iter()
         .filter(|path| path.is_absolute())
-        .find(|path| path.is_file())
+        .find(|path| crate::bundled::runnable(path))
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
