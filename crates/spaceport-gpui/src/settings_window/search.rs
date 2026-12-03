@@ -9,7 +9,7 @@ use gpui::{prelude::*, *};
 
 /// The rows' painted bounds are `spaceport-settings-window`'s, so the kit
 /// records where a row went and search scrolls to it.
-pub(super) use spaceport_settings_window::bounds::{RowBounds, SCROLL_MARGIN, track_bounds};
+pub(super) use spaceport_settings_window::bounds::{RowBounds, SCROLL_MARGIN};
 
 impl SettingsWindow {
     /// Shows the results for `query`, or the page again when it is empty.

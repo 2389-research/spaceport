@@ -24,15 +24,21 @@ pub(crate) mod watch;
 // unused in a plain build.
 pub use spaceport_settings::{
     AgentLayout, AgentsPlacement, Axis, Backdrop, BellConfig, ChatLauncher, ChatLayoutMode,
-    ClipboardToast, ClipboardToastPosition, Config, DeviceFooter, Error, FONT_SIZE_RANGE,
-    FONT_SIZE_STEP, FontConfig, FontFace, KeybindingSource, LayoutMode, Material,
-    NotificationConfig, NotificationDelivery, OptionAsAlt, OptionKeys, Padding, SelectMode, Side,
-    SkillInstall, SoundConfig, SpaceLayout, StatusIcons, TabLayoutMode, ThemeName, Weight,
-    ZenWidth,
+    ClipboardToast, ClipboardToastPosition, Config, Error, FONT_SIZE_RANGE, FONT_SIZE_STEP,
+    FontConfig, FontFace, KeybindingSource, LayoutMode, Material, NotificationConfig,
+    NotificationDelivery, OptionAsAlt, OptionKeys, Padding, Side, SkillInstall, SoundConfig,
+    SpaceLayout, StatusIcons, TabLayoutMode, ThemeName, Weight, ZenWidth,
 };
 // A density or style only the layout tests name.
 #[cfg(any(test, feature = "integration-test"))]
 pub use spaceport_settings::{Density, Style};
+// What a selection and the device footer mark, which only the settings and
+// layout tests name: the Sidebar page draws its marks in
+// `spaceport-settings-window`. The layout-test modules that consume it are
+// themselves `#[cfg(test)]`, so the feature gate alone would leave the
+// re-export unused in a feature-only build.
+#[cfg(test)]
+pub use spaceport_settings::{DeviceFooter, SelectMode};
 // The `[features]` flag only the settings tests name: the General page draws
 // its rows in `spaceport-settings-window`.
 #[cfg(test)]
