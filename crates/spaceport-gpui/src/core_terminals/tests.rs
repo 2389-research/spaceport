@@ -17,6 +17,7 @@ mod screen;
 #[cfg(unix)]
 pub(crate) mod scripted_core;
 mod selection;
+mod sidebar_ports;
 mod spawn_identity;
 mod spawn_queue;
 #[cfg(unix)]

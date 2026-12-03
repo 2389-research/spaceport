@@ -250,7 +250,10 @@ impl SpaceportWindow {
                         .text_size(px((font.size * 0.85).round()))
                         .child(crate::listening_ports::chips(
                             listed,
-                            (&endpoint_id, &workspace.workspace_id),
+                            crate::listening_ports::Place::workspace(
+                                &endpoint_id,
+                                &workspace.workspace_id,
+                            ),
                             &self.tunnels,
                             theme,
                             (font.size * 0.85).round(),

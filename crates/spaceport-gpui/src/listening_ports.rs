@@ -1,6 +1,7 @@
 //! TCP ports each workspace's processes listen on, for the sidebar and the
 //! status bar, where clicking one opens it in a browser tab; and the ports a
-//! herdr-core terminal's own programs listen on, which keep a tunnel alive.
+//! herdr-core terminal's own programs listen on, which its sidebar row lists
+//! the same way and which keep a tunnel alive.
 //!
 //! Every host has its own worker thread scanning it every few seconds through
 //! one long-lived `sh`: a local one for this machine, the host's own over SSH
@@ -20,10 +21,11 @@ pub(crate) use error::Error;
 mod tests;
 
 use crate::{Result, worker_stop::Stop};
-pub(crate) use render::{chips, close_button};
+pub(crate) use render::{Place, chips, close_button};
 #[cfg(test)]
 pub(crate) use scan::{Bind, Owner};
 pub(crate) use scan::{Link, Origin, Port, Scan, parse};
+use spaceport_backend::TerminalId;
 use spaceport_client::ConnectTarget;
 use spaceport_remote::{Host, Shell};
 use std::{
@@ -275,6 +277,20 @@ impl ListeningPorts {
         })
     }
 
+    /// The ports `terminal`'s own programs listen on, lowest first, and where
+    /// they open; None while it listens on none. A herdr-core terminal runs on
+    /// this computer, so its ports come from the scan of this one, keyed by the
+    /// terminal address the core sets in the programs it starts there.
+    pub fn local_terminal(&self, terminal: &TerminalId) -> Option<Listed<'_>> {
+        let reading = &self.monitors.get(&Host::Local)?.reading;
+        reading.found.terminals.iter().find_map(|(key, ports)| {
+            (key == terminal && !ports.is_empty()).then_some(Listed {
+                ports,
+                origin: &reading.origin,
+            })
+        })
+    }
+
     /// Whether a port listed on `key`'s host still tunnels to exactly `key`.
     /// A server that moved to another address on the same number no longer
     /// does, so its old tunnel goes rather than lingering without a close
@@ -328,7 +344,9 @@ impl ListeningPorts {
         let mut changed = false;
         self.monitors.retain(|host, monitor| {
             let keep = wanted.contains(host);
-            changed |= !keep && !monitor.reading.found.workspaces.is_empty();
+            changed |= !keep
+                && !(monitor.reading.found.workspaces.is_empty()
+                    && monitor.reading.found.terminals.is_empty());
             keep
         });
         for host in wanted {

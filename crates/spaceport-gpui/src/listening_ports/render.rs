@@ -15,6 +15,85 @@ use crate::{
     window::{Flash, SpaceportWindow},
 };
 use gpui::{prelude::*, *};
+use spaceport_backend::TerminalId;
+use std::fmt;
+
+/// Where a chip's click opens its port, and what names the chip.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// A Herdr workspace of `endpoint`: the endpoint's browser view opens the
+    /// page, at the port the scan found or through the tunnel it dials.
+    Workspace { endpoint: String, workspace: String },
+    /// One herdr-core terminal, which belongs to no endpoint's workspace: it
+    /// runs on this computer, so the system handler opens its pages.
+    Terminal(TerminalId),
+}
+
+impl Place {
+    /// The workspace an endpoint's Herdr pane belongs to.
+    pub(crate) fn workspace(endpoint: &str, workspace: &str) -> Self {
+        Self::Workspace {
+            endpoint: endpoint.to_owned(),
+            workspace: workspace.to_owned(),
+        }
+    }
+
+    /// One herdr-core terminal's own programs.
+    pub(crate) fn terminal(terminal: &TerminalId) -> Self {
+        Self::Terminal(terminal.clone())
+    }
+
+    /// The selector of the chip for `number`, unique in a window.
+    fn chip(&self, number: u16) -> SharedString {
+        format!("port-{self}-{number}").into()
+    }
+
+    /// Whether a click on `link` opens anything here. A core terminal's ports
+    /// are this computer's own, so no tunnel ever names one.
+    fn opens(&self, link: &Link) -> bool {
+        match self {
+            Self::Workspace { .. } => true,
+            Self::Terminal(_) => matches!(link, Link::Page(_)),
+        }
+    }
+
+    /// Opens `link` as a click does.
+    fn open(
+        &self,
+        this: &mut SpaceportWindow,
+        link: &Link,
+        window: &mut Window,
+        cx: &mut Context<SpaceportWindow>,
+    ) {
+        match (self, link) {
+            (
+                Self::Workspace {
+                    endpoint,
+                    workspace,
+                },
+                link,
+            ) => {
+                this.open_port_link(endpoint, workspace, link, window, cx);
+            }
+            (Self::Terminal(_), Link::Page(url)) => cx.open_url(url.as_str()),
+            (Self::Terminal(_), Link::Tunnel(_)) => {}
+        }
+    }
+}
+
+impl fmt::Display for Place {
+    /// The name a selector carries: the endpoint and workspace a Herdr port
+    /// belongs to, or the core terminal's own address.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Workspace {
+                endpoint,
+                workspace,
+            } => write!(f, "{endpoint}-{workspace}"),
+            Self::Terminal(terminal) => write!(f, "core-{terminal}"),
+        }
+    }
+}
 
 const GAP: f32 = 6.;
 
@@ -36,7 +115,7 @@ impl SpaceportWindow {
                 .px(px(6.))
                 .child(chips(
                     listed,
-                    (endpoint, workspace),
+                    Place::workspace(endpoint, workspace),
                     &self.tunnels,
                     &self.theme,
                     14.,
@@ -86,12 +165,13 @@ impl SpaceportWindow {
     }
 }
 
-/// A globe and one clickable number per port. `place` is the endpoint and
-/// workspace whose browser tab a click opens. A port reached through an open
-/// SSH tunnel also gets a small close button that shuts that tunnel.
+/// A globe and one clickable number per port. `place` is where a click opens
+/// it: a Herdr workspace of an endpoint, or one herdr-core terminal. A port
+/// reached through an open SSH tunnel also gets a small close button that shuts
+/// that tunnel.
 pub(crate) fn chips(
     listed: super::Listed<'_>,
-    (endpoint, workspace): (&str, &str),
+    place: Place,
     tunnels: &super::Tunnels,
     theme: &Theme,
     glyph: f32,
@@ -113,7 +193,7 @@ pub(crate) fn chips(
         .children(listed.ports.iter().map(|port| {
             let link = port.link(listed.origin);
             let hint = SharedString::from(hint(port, link.as_ref()));
-            let id = SharedString::from(format!("port-{endpoint}-{workspace}-{}", port.number));
+            let id = place.chip(port.number);
             let chip = div()
                 .id(id.clone())
                 .debug_selector(|| id.to_string())
@@ -128,12 +208,14 @@ pub(crate) fn chips(
                     })
                     .into()
                 });
-            let Some(link) = link else {
+            let Some(link) = link.filter(|link| place.opens(link)) else {
                 return div().flex_none().child(chip);
             };
+            // Only a workspace's port is reached through a tunnel, so only its
+            // chip carries the button that shuts one.
             let close = match &link {
                 Link::Tunnel(key) if tunnels.is_open(key) => Some(close_button(
-                    format!("port-close-{endpoint}-{workspace}-{}", key.port).into(),
+                    format!("port-close-{place}-{}", key.port).into(),
                     key,
                     glyph,
                     theme,
@@ -141,13 +223,13 @@ pub(crate) fn chips(
                 )),
                 _ => None,
             };
-            let (endpoint, workspace) = (endpoint.to_owned(), workspace.to_owned());
+            let place = place.clone();
             let chip = chip
                 .cursor_pointer()
                 .hover(|style| style.text_color(rgb(foreground)).underline())
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
-                    this.open_port_link(&endpoint, &workspace, &link, window, cx);
+                    place.open(this, &link, window, cx);
                 }));
             div()
                 .flex()
