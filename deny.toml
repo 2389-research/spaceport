@@ -99,6 +99,8 @@ exceptions = [{ allow = ["bzip2-1.0.6"], crate = "libbz2-rs-sys" }]
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# The socket workers are blocking threads by design; no async runtime wraps them.
+deny = [{ name = "tokio", reason = "blocking socket workers need no async runtime" }]
 # The workspace pins GPUI to an exact version on purpose.
 allow-wildcard-paths = true
 

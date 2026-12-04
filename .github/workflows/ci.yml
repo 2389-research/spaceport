@@ -175,6 +175,13 @@ jobs:
         run: |
           python3 scripts/test_check_sorted.py
           python3 scripts/check-sorted.py
+      - name: Check crate conventions
+        if: matrix.features == 'default'
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python3 scripts/test_check_conventions.py
+          python3 scripts/check-conventions.py
       - name: Check codified-operations documentation
         if: matrix.features == 'default'
         run: python3 scripts/check-just-operations.py

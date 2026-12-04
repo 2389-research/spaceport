@@ -1,4 +1,5 @@
 [package]
+description            = "herdr-core (Herdr 2) client: endpoint discovery, the framed JSON-RPC worker, credit-flowed streams, starting a core, and CoreBackend"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-core-client"

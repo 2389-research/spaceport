@@ -1,4 +1,5 @@
 [package]
+description            = "WebUrl: the bounded http or https address browser tabs, terminal links and chat share"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-web-url"

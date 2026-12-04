@@ -1,4 +1,5 @@
 [package]
+description            = "How long ago something happened, as the largest whole unit and its count; the app writes the words"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-ago"

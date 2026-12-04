@@ -1,4 +1,5 @@
 [package]
+description            = "Reads Herdr's config.toml leniently: an unreadable value falls back to its default, while malformed TOML still fails"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-lenient"

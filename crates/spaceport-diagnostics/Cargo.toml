@@ -1,4 +1,5 @@
 [package]
+description            = "The app's log file and crash reports: bounded capture, the writer thread and rotation, the log reader, the panic hook and Windows minidumps"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-diagnostics"

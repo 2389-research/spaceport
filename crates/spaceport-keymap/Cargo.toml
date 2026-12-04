@@ -1,4 +1,5 @@
 [package]
+description            = "The resolved keymap: catalog defaults, Herdr's [keys] table and the GUI's [keybindings], with the queries the window reads and the keystrokes the app reserves"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-keymap"
