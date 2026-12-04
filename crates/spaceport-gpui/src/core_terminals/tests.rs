@@ -6,6 +6,8 @@ mod focus;
 mod folder;
 mod keys;
 mod menus;
+#[cfg(unix)]
+mod move_to_group;
 mod move_to_tab;
 mod pane_owner;
 mod pane_processes;

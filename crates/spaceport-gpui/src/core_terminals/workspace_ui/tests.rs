@@ -293,6 +293,7 @@ fn completed_create_does_not_close_another_core_dialog(cx: &mut gpui::TestAppCon
             view.core_terminals.workspace_ui.pending = Some(super::Pending {
                 dialog_generation: view.core_terminals.workspace_ui.dialog_generation,
                 dismiss_page: Some(Page::CoreWorkspaceCreate),
+                movement: None,
                 receiver,
             });
             view.menu.page = Some(Page::CoreWorkspaceDelete);
@@ -313,6 +314,7 @@ fn completed_create_does_not_close_a_reopened_create_dialog(cx: &mut gpui::TestA
             view.core_terminals.workspace_ui.pending = Some(super::Pending {
                 dialog_generation: view.core_terminals.workspace_ui.dialog_generation,
                 dismiss_page: Some(Page::CoreWorkspaceCreate),
+                movement: None,
                 receiver,
             });
             view.open_core_workspace_dialog(window, cx);
@@ -460,6 +462,7 @@ fn uncertain_write_blocks_the_shared_version_until_core_observes_a_new_one(
             view.core_terminals.workspace_ui.pending = Some(super::Pending {
                 dialog_generation: view.core_terminals.workspace_ui.dialog_generation,
                 dismiss_page: Some(Page::CoreWorkspaceCreate),
+                movement: None,
                 receiver,
             });
             let shared = EditGuard::begin(cx, 3).unwrap();

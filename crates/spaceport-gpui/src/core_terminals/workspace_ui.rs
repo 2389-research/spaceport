@@ -4,6 +4,10 @@
 //! The UI reads the shared observation and sends blocking CAS work to a worker.
 
 mod render;
+// `move` is a keyword, so the module keeps the file the design note names and
+// takes the word its own meaning reads as.
+#[path = "workspace_ui/move.rs"]
+pub(in crate::core_terminals) mod movement;
 
 use super::{
     Mismatch, observation,
@@ -67,6 +71,8 @@ impl MenuAction {
 struct Pending {
     dialog_generation: u64,
     dismiss_page: Option<Page>,
+    /// A pane move waiting on the write, which the answer lays out.
+    movement: Option<movement::Movement>,
     receiver: Receiver<edit::Result<()>>,
 }
 
@@ -259,7 +265,9 @@ impl SpaceportWindow {
         self.core_group_workspace(key, cx).is_some()
     }
 
-    fn core_group_workspace<'a>(
+    /// The group `key` names, as a fresh observation this window can address
+    /// holds it: what a cross-group move reads before it writes.
+    pub(super) fn core_group_workspace<'a>(
         &self,
         key: &CoreGroupKey,
         cx: &'a App,
@@ -374,7 +382,7 @@ impl SpaceportWindow {
                 terminal_id,
             }
         };
-        self.submit_core_workspace_edit(edit, cx);
+        self.submit_core_workspace_edit(edit, None, cx);
         if let Some(error) = self.menu.error.take() {
             self.show_flash(Flash::warning(error), cx);
         }
@@ -554,6 +562,14 @@ impl SpaceportWindow {
         }
     }
 
+    /// Whether an edit this window submitted is still waiting on its worker.
+    /// A move's answer lays the pane out afterwards, so a test reads the same
+    /// state the tick does. Its only readers are the unix-gated move tests.
+    #[cfg(all(test, unix))]
+    pub(crate) fn core_workspace_edit_pending(&self) -> bool {
+        self.core_terminals.workspace_ui.pending.is_some()
+    }
+
     pub(crate) fn core_workspace_delete_selected(&self) -> bool {
         self.menu.page == Some(Page::CoreWorkspaceActions)
             && self.core_terminals.workspace_ui.selected == MenuAction::Delete
@@ -625,6 +641,7 @@ impl SpaceportWindow {
                 id,
                 archived: !was_archived,
             },
+            None,
             cx,
         );
     }
@@ -667,10 +684,18 @@ impl SpaceportWindow {
             }
             _ => return,
         };
-        self.submit_core_workspace_edit(edit, cx);
+        self.submit_core_workspace_edit(edit, None, cx);
     }
 
-    fn submit_core_workspace_edit(&mut self, edit: edit::Edit, cx: &mut Context<Self>) {
+    /// Sends one edit to the `core-workspace-edit` worker. A pane move carries
+    /// the layout its answer applies; every other edit's answer is the write
+    /// itself.
+    fn submit_core_workspace_edit(
+        &mut self,
+        edit: edit::Edit,
+        movement: Option<movement::Movement>,
+        cx: &mut Context<Self>,
+    ) {
         if self.core_terminals.workspace_ui.pending.is_some() {
             self.menu.error = Some(fl!("core-workspace-editing"));
             cx.notify();
@@ -724,6 +749,7 @@ impl SpaceportWindow {
         let dismiss_page = match &edit {
             edit::Edit::AddMember { .. }
             | edit::Edit::Archive { .. }
+            | edit::Edit::MoveMember { .. }
             | edit::Edit::RemoveMember { .. } => None,
             edit::Edit::Create { .. } => Some(Page::CoreWorkspaceCreate),
             edit::Edit::Delete { .. } => Some(Page::CoreWorkspaceDelete),
@@ -742,6 +768,7 @@ impl SpaceportWindow {
                 self.core_terminals.workspace_ui.pending = Some(Pending {
                     dialog_generation,
                     dismiss_page,
+                    movement,
                     receiver,
                 });
                 self.menu.error = None;
@@ -768,6 +795,7 @@ impl SpaceportWindow {
         };
         let dismiss_page = pending.dismiss_page;
         let dialog_generation = pending.dialog_generation;
+        let movement = pending.movement.clone();
         let outcome = match pending.receiver.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return,
@@ -784,6 +812,13 @@ impl SpaceportWindow {
         };
         self.core_terminals.workspace_ui.pending = None;
         match outcome {
+            // A move's layout waits for this answer: the write has confirmed, so
+            // the pane may arrive in its new group now.
+            Ok(()) if movement.is_some() => {
+                if let Some(movement) = movement {
+                    self.finish_core_move(movement, window, cx);
+                }
+            }
             Ok(())
                 if dismiss_page.is_some()
                     && self.menu.page == dismiss_page

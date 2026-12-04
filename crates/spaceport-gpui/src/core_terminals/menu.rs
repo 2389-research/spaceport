@@ -9,7 +9,10 @@
 //! [`NAME_LABEL`], so every window of that core reads one name and the name
 //! outlives this app's tab store.
 
-use super::{Purpose, layout};
+use super::{
+    Purpose, layout,
+    workspace_ui::movement::{MovePlace, Movement},
+};
 use crate::{
     SpaceportWindow,
     browser::{Location, Store, TabId},
@@ -30,6 +33,10 @@ pub(super) const MAX_NAME_CHARS: usize = 128;
 /// The label a renamed pane's name is kept under on its herdr-core terminal.
 /// Absent, or empty, the pane shows what its program titles it.
 pub(crate) const NAME_LABEL: &str = "spaceport.name";
+
+/// The most rows the move page lists, so one crowded group cannot push the
+/// rows of another off the page.
+const MAX_MOVE_ROWS: usize = 50;
 
 /// What a herdr-core menu acts on: a tab of this app's store, or one pane of
 /// its tree.
@@ -58,7 +65,7 @@ pub(crate) enum Action {
     Unzoom,
     /// Opens a watch-only view of the pane in a tab of its own.
     Mirror,
-    /// Moves the pane to another herdr-core tab of its group.
+    /// Moves the pane to another herdr-core tab, of its group or another.
     MoveToTab,
     /// Opens the pane menu's process page over this pane's terminal.
     Processes,
@@ -115,9 +122,9 @@ impl SpaceportWindow {
                     });
                 }
                 // A move needs a tab left behind it — the last pane stays
-                // until its tab closes — and another tab of this group to
-                // take it.
-                if panes.len() > 1 && !self.core_move_targets(tab, cx).is_empty() {
+                // until its tab closes — and another tab, of this group or
+                // another one, to take it.
+                if panes.len() > 1 && !self.core_move_rows(tab, terminal, cx).is_empty() {
                     actions.push(Action::MoveToTab);
                 }
                 // A pane whose program the core reported a pid for can be
@@ -302,27 +309,66 @@ impl SpaceportWindow {
         }
     }
 
-    /// The group's other herdr-core tabs, in the order their strip holds
-    /// them: where the menu's pane can move. A mirror only watches, so a pane
-    /// moved into one would never be typed into: only a tab that drives its
-    /// panes takes one.
-    pub(super) fn core_move_targets(&self, tab: TabId, cx: &App) -> Vec<TabId> {
+    /// The move page's rows: where the menu's pane can go, by the tab each row
+    /// moves it to and the label it prints. The pane's own group's tabs come
+    /// first, in the order their strip holds them; the tabs of other groups of
+    /// the same scope follow in the store's order, each named by its group so
+    /// two tabs of one title stay apart. A mirror only watches, so a pane moved
+    /// into one would never be typed into: only a tab that drives its panes
+    /// takes one. A cross-group tab is a row only while a fresh document holds
+    /// its group, that group does not already count the pane, and the pane's
+    /// own group does — otherwise there is nothing to move and the sidebar's
+    /// `+` is the right row.
+    pub(super) fn core_move_rows(
+        &self,
+        tab: TabId,
+        terminal: &TerminalId,
+        cx: &App,
+    ) -> Vec<(TabId, String)> {
         let Some(store) = cx.try_global::<Store>() else {
             return Vec::new();
         };
         let Some(held) = store.get(tab) else {
             return Vec::new();
         };
-        store
-            .in_workspace(&held.scope, &held.workspace_id)
-            .filter(|other| other.id != tab)
-            .filter(|other| {
-                matches!(
-                    &other.location,
-                    Some(Location::CoreTerminal { observe: false, .. })
-                )
-            })
-            .map(|other| other.id)
+        let own = held.core_group();
+        let counted = own
+            .as_ref()
+            .is_some_and(|key| self.core_group_holds(key, terminal, cx) == Some(true));
+        let mut here = Vec::new();
+        let mut elsewhere = Vec::new();
+        for other in store.tabs() {
+            if other.id == tab || other.scope != held.scope {
+                continue;
+            }
+            if !matches!(
+                &other.location,
+                Some(Location::CoreTerminal { observe: false, .. })
+            ) {
+                continue;
+            }
+            let named = crate::browser::drawn_label(other);
+            match self.core_move_place(tab, other.id, cx) {
+                MovePlace::OwnGroup => here.push((other.id, named)),
+                MovePlace::OtherGroup { to, .. }
+                    if counted && self.core_group_holds(&to, terminal, cx) == Some(false) =>
+                {
+                    let Some(group) = self.core_group_workspace(&to, cx) else {
+                        continue;
+                    };
+                    let label = format!(
+                        "{}\u{a0}{}\u{a0}{named}",
+                        group.label,
+                        crate::direction::glyph("\u{203a}")
+                    );
+                    elsewhere.push((other.id, label));
+                }
+                _ => {}
+            }
+        }
+        here.into_iter()
+            .chain(elsewhere)
+            .take(MAX_MOVE_ROWS)
             .collect()
     }
 
@@ -344,10 +390,13 @@ impl SpaceportWindow {
         let Some(index) = menu.selected else {
             return;
         };
+        let Target::Pane { tab, terminal } = menu.target.clone() else {
+            return;
+        };
         let Some(to) = self
-            .core_move_targets(menu.target.tab(), cx)
+            .core_move_rows(tab, &terminal, cx)
             .get(index)
-            .copied()
+            .map(|(to, _)| *to)
         else {
             return;
         };
@@ -355,7 +404,8 @@ impl SpaceportWindow {
     }
 
     /// Moves the menu's pane into `to`, as clicking that tab's row in the move
-    /// page does, and closes the menu.
+    /// page does, and closes the menu. A tab of another group moves the
+    /// membership in the document first, and the layout follows that write.
     pub(super) fn pick_core_move(
         &mut self,
         to: TabId,
@@ -368,9 +418,30 @@ impl SpaceportWindow {
         let Target::Pane { tab, terminal } = menu.target.clone() else {
             return;
         };
+        let place = self.core_move_place(tab, to, cx);
         self.dismiss_menu(window, cx);
-        if !self.move_core_pane(tab, &terminal, to, window, cx) {
-            self.show_flash(Flash::warning(fl!("core-terminals-move-failed")), cx);
+        match place {
+            MovePlace::OwnGroup => {
+                if !self.move_core_pane(tab, &terminal, to, window, cx) {
+                    self.show_flash(Flash::warning(fl!("core-terminals-move-failed")), cx);
+                }
+            }
+            // A pick the layout cannot make writes nothing: the rows offer no
+            // mirror and no tab's last pane, and a tab another window closed is
+            // not a place at all.
+            MovePlace::OtherGroup { from, to: group }
+                if self.core_move_layout_holds(tab, &terminal, to, cx) =>
+            {
+                let movement = Movement {
+                    from: tab,
+                    terminal,
+                    to,
+                };
+                self.submit_core_move_to_group(movement, from, group, cx);
+            }
+            MovePlace::OtherGroup { .. } | MovePlace::Nowhere => {
+                self.show_flash(Flash::warning(fl!("core-terminals-move-failed")), cx);
+            }
         }
     }
 
@@ -499,7 +570,10 @@ impl SpaceportWindow {
             self.core_menu_actions(&menu.target.clone(), cx)
         };
         let rows = if moving {
-            self.core_move_targets(menu.target.tab(), cx).len()
+            match &menu.target {
+                Target::Pane { tab, terminal } => self.core_move_rows(*tab, terminal, cx).len(),
+                Target::Tab(_) => 0,
+            }
         } else {
             actions.len()
         };
@@ -529,25 +603,18 @@ impl SpaceportWindow {
         }
     }
 
-    /// The move page: the group's other core tabs, titled by the heading and
-    /// each showing the name its strip draws. A tab closed while the page is
-    /// open leaves its row out, so the keyboard never lands on nothing.
+    /// The move page: where the pane can go, titled by the heading and each row
+    /// showing the name its strip draws — and, for another group's tab, the
+    /// group's name before it. A tab closed while the page is open leaves its
+    /// row out, so the keyboard never lands on nothing.
     fn render_core_move(&self, body: Div, cx: &mut Context<Self>) -> Div {
         let Some(menu) = &self.menu.core else {
             return body;
         };
-        let Some(store) = cx.try_global::<Store>() else {
+        let Target::Pane { tab, terminal } = &menu.target else {
             return body;
         };
-        let targets: Vec<(TabId, String)> = self
-            .core_move_targets(menu.target.tab(), cx)
-            .into_iter()
-            .filter_map(|tab| {
-                store
-                    .get(tab)
-                    .map(|held| (tab, crate::browser::drawn_label(held)))
-            })
-            .collect();
+        let targets = self.core_move_rows(*tab, terminal, cx);
         let rows: Vec<Row> = targets
             .iter()
             .enumerate()

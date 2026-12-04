@@ -259,3 +259,50 @@ fn membership_edits_only_the_private_core_document() {
     assert_eq!(read(&core).unwrap().version, 3);
     assert!(core.list(false).unwrap().terminals.is_empty());
 }
+
+#[test]
+#[ignore = "needs HERDR_CORE_TEST_BINARY"]
+fn uncontended_move_between_groups_is_one_document_write() {
+    let sandbox = Sandbox::start();
+    let core = sandbox.connect();
+    let core_id = core.hello().core.id.clone();
+    let mut base = read(&core).unwrap();
+    for (group, label) in [(id(1), "One"), (id(2), "Two")] {
+        base = apply(
+            &core,
+            base,
+            &Edit::Create {
+                id: group,
+                label: label.into(),
+            },
+        )
+        .unwrap();
+    }
+    let added = apply(
+        &core,
+        base,
+        &Edit::AddMember {
+            id: id(1),
+            core_id: core_id.clone(),
+            terminal_id: "t7".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(added.version, 3);
+    let moved = apply(
+        &core,
+        added,
+        &Edit::MoveMember {
+            from: id(1),
+            to: id(2),
+            core_id,
+            terminal_id: "t7".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(moved.version, 4, "a move is one write, not two");
+    assert_eq!(read(&core).unwrap().version, 4);
+    assert!(moved.value.workspaces()[0].members.is_empty());
+    assert_eq!(moved.value.workspaces()[1].members.len(), 1);
+    assert!(core.list(false).unwrap().terminals.is_empty());
+}

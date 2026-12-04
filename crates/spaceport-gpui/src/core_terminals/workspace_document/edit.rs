@@ -5,7 +5,7 @@ mod error;
 
 pub(in crate::core_terminals) use error::{Error, Result};
 
-use super::{Document, NAME, VersionedDocument};
+use super::{Document, NAME, VersionedDocument, Workspace};
 use spaceport_core_client::{Core, Method};
 use uuid::Uuid;
 
@@ -28,6 +28,14 @@ pub(in crate::core_terminals) enum Edit {
     Delete {
         id: Uuid,
     },
+    MoveMember {
+        /// The group that counts the member now.
+        from: Uuid,
+        /// The group it lands in.
+        to: Uuid,
+        core_id: String,
+        terminal_id: String,
+    },
     RemoveMember {
         id: Uuid,
         core_id: String,
@@ -40,15 +48,48 @@ pub(in crate::core_terminals) enum Edit {
     // keep-sorted end
 }
 
+/// The workspace positions an edit's meaning depends on: the one record it
+/// changes, or, for a move, the record it takes the member from and the one
+/// it gives it to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Positions {
+    One(Uuid),
+    Two { from: Uuid, to: Uuid },
+}
+
+impl Positions {
+    /// In the order a refusal should name: a move's source before its
+    /// destination.
+    fn ids(self) -> impl Iterator<Item = Uuid> {
+        let (first, second) = match self {
+            Self::One(id) => (Some(id), None),
+            Self::Two { from, to } => (Some(from), Some(to)),
+        };
+        [first, second].into_iter().flatten()
+    }
+}
+
 impl Edit {
-    fn id(&self) -> Uuid {
+    fn positions(&self) -> Positions {
         match self {
+            Self::MoveMember { from, to, .. } => Positions::Two {
+                from: *from,
+                to: *to,
+            },
             Self::Create { id, .. }
             | Self::AddMember { id, .. }
             | Self::Rename { id, .. }
             | Self::Archive { id, .. }
             | Self::RemoveMember { id, .. }
-            | Self::Delete { id } => *id,
+            | Self::Delete { id } => Positions::One(*id),
+        }
+    }
+
+    /// The refusals an edit answers before the document is read or written.
+    fn check(&self) -> Result<()> {
+        match self {
+            Self::MoveMember { from, to, .. } if from == to => Err(Error::SameWorkspace),
+            _ => Ok(()),
         }
     }
 
@@ -63,6 +104,18 @@ impl Edit {
             Self::Rename { id, label } => document.rename(*id, label),
             Self::Archive { id, archived } => document.archive(*id, *archived),
             Self::Delete { id } => document.delete(*id),
+            Self::MoveMember {
+                from,
+                to,
+                core_id,
+                terminal_id,
+            } => {
+                // Remove first, so a fence that broke at the source reports the
+                // member the user named as missing there, rather than as a
+                // duplicate at the destination they also named.
+                document.remove_member(*from, core_id, terminal_id)?;
+                document.add_member(*to, core_id, terminal_id)
+            }
             Self::RemoveMember {
                 id,
                 core_id,
@@ -71,14 +124,24 @@ impl Edit {
         }
     }
 
-    /// Only the target workspace may determine this edit's meaning.
-    fn disjoint(&self, base: &Document, latest: &Document) -> bool {
-        let current = latest.workspaces().iter().find(|item| item.id == self.id());
-        if matches!(self, Self::Create { .. }) {
-            return current.is_none();
-        }
-        base.workspaces().iter().find(|item| item.id == self.id()) == current
+    /// The position whose record moved since `base`, if any. `None` means the
+    /// rebase is safe and the edit still means what it meant.
+    fn conflict(&self, base: &Document, latest: &Document) -> Option<Uuid> {
+        let closing = matches!(self, Self::Create { .. });
+        self.positions().ids().find(|id| {
+            let before = record(base, *id);
+            let after = record(latest, *id);
+            if closing {
+                after.is_some()
+            } else {
+                before != after
+            }
+        })
     }
+}
+
+fn record(document: &Document, id: Uuid) -> Option<&Workspace> {
+    document.workspaces().iter().find(|item| item.id == id)
 }
 
 /// Reads the local Spaceport document, including Core's CAS version.
@@ -86,8 +149,9 @@ pub(in crate::core_terminals) fn read(core: &Core) -> Result<VersionedDocument> 
     Ok(VersionedDocument::read(core.doc_get(NAME, None)?)?)
 }
 
-/// Commits one edit. A definite version conflict gets one disjoint rebase.
-/// A timed-out write carries the version it tried, including after a rebase.
+/// Commits one edit. A definite version conflict gets one rebase, while every
+/// workspace the edit names still reads as it did. A timed-out write carries
+/// the version it tried, including after a rebase.
 pub(in crate::core_terminals) fn apply(
     core: &Core,
     base: VersionedDocument,
@@ -110,6 +174,7 @@ fn apply_with(
         u64,
     ) -> std::result::Result<u64, spaceport_core_client::Error>,
 ) -> Result<VersionedDocument> {
+    edit.check()?;
     let mut desired = base.value.clone();
     edit.change(&mut desired)?;
     match write(&desired.write()?, base.version) {
@@ -119,8 +184,8 @@ fn apply_with(
         }),
         Err(error) if is_conflict(&error) => {
             let latest = read_latest()?;
-            if !edit.disjoint(&base.value, &latest.value) {
-                return Err(Error::Changed(edit.id()));
+            if let Some(changed) = edit.conflict(&base.value, &latest.value) {
+                return Err(Error::Changed(changed));
             }
             let mut merged = latest.value;
             edit.change(&mut merged)?;
