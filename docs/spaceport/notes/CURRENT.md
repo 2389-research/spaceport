@@ -32,6 +32,15 @@
   Next preview: use a fresh unused version on fully qualified main source.
   Do not alter `.3`, `.4` or `.5`, reuse their versions, or retry submissions.
 
+- Preview version dates mean the ship date (D66, 2026-12-04). Tags through
+  `v20261208.1` keep the names they shipped with, even where the day part ran
+  ahead of the real date because same-series previews bumped the day without a
+  calendar day passing. From the next preview on, the eight digits are the UTC
+  day the tag is pushed, a same-day second release takes `.2`, and the counter
+  resets each day. `scripts/release/_release_common.py`'s schema already
+  accepted exactly this; only the practice drifted, and the rule now lives in
+  `scripts/release/README.md`.
+
 - About attribution follow-up: Doctor Biz approved Spaceport by 2389 Research,
   Inc., separate modifications/original Sheprd copyright rows, both upstream
   team credits, Apache-2.0 and third-party notices. Implemented
