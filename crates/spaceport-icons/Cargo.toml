@@ -1,4 +1,5 @@
 [package]
+description            = "The artwork the app draws, embedded from assets/icons, and the one GPUI AssetSource that serves it"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-icons"

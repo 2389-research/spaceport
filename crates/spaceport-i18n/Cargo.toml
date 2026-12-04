@@ -1,4 +1,5 @@
 [package]
+description            = "The languages the app shows: Locale, Direction, language negotiation, the Fluent catalog, the checked fl! lookup and the pseudo-locales"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-i18n"

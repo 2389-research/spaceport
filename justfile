@@ -212,6 +212,18 @@ check-i18n:
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_check_i18n.py
     python3 scripts/check-i18n.py
 
+# Fail when a crate breaks a machine-checked convention: manifest
+# description, workspace dependency versions, GPUI layering, error exports,
+# inline tests, string errors, or sleeping tests (scripts/check-conventions.py).
+check-conventions:
+    python3 scripts/test_check_conventions.py
+    python3 scripts/check-conventions.py
+
+# The architecture map: every workspace crate and what it owns, read from
+# each Cargo.toml's description.
+crates:
+    @cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; [print(p["name"].ljust(28), p["description"]) for p in sorted(json.load(sys.stdin)["packages"], key=lambda p: p["name"])]'
+
 # Sort every `keep-sorted start`/`end` region in place.
 sort:
     python3 scripts/check-sorted.py --fix
@@ -222,7 +234,7 @@ sort:
 check-spec:
     scripts/check-spec.sh
 
-ci: format-check check-file-size check-sorted check-just-operations check-i18n check-spec check-artwork lint test
+ci: format-check check-file-size check-sorted check-conventions check-just-operations check-i18n check-spec check-artwork lint test
 
 # Fail when a justfile recipe is missing from docs/just-operations.md, or the
 # guide names a recipe the justfile does not define.

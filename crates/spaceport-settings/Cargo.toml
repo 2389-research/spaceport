@@ -1,4 +1,5 @@
 [package]
+description            = "Reads and writes the settings files: typed values, defaults, validation and contrast rules"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-settings"

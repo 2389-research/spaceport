@@ -1,4 +1,5 @@
 [package]
+description            = "One host as the app drives it: the link state machine, its backoff and actions, the saved-device catalog, the Back and Forward trail, and wake and network-change detection"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-endpoint"

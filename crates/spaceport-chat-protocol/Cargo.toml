@@ -1,4 +1,5 @@
 [package]
+description            = "The attach wire between sheprd-acp and its clients: transcript model, the shared change reducer, framing and endpoint discovery"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-chat-protocol"

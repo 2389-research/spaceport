@@ -1,4 +1,5 @@
 [package]
+description            = "Small app-owned JSON state files: a bounded read, an atomic replace and a latest-value save worker"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-state-file"

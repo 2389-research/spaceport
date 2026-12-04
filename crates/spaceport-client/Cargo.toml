@@ -1,4 +1,5 @@
 [package]
+description            = "Herdr 1 client: discovery, the socket worker, session transitions, ordered commands and the client-local activity projection"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-client"

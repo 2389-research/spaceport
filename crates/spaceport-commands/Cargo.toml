@@ -1,4 +1,5 @@
 [package]
+description            = "The command catalog: each command's name, default shortcuts per platform, and the daemon request it becomes against a snapshot"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-commands"
