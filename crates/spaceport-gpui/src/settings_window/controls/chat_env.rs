@@ -3,10 +3,8 @@
 //! saving goes through the window's serial persistence path.
 // i18n: migrated
 use super::*;
-use crate::{
-    chat::{env_text, parse_env},
-    i18n::fl,
-};
+use crate::chat::{env_text, parse_env};
+use spaceport_settings_window::pages::general;
 
 #[derive(Default)]
 pub(in crate::settings_window) struct ChatEnvSettings {
@@ -47,7 +45,7 @@ impl SettingsWindow {
         });
     }
 
-    fn apply_chat_env(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::settings_window) fn apply_chat_env(&mut self, cx: &mut Context<Self>) {
         if self.busy() {
             return;
         }
@@ -96,35 +94,17 @@ impl SettingsWindow {
         }
     }
 
-    pub(in crate::settings_window) fn render_chat_env_controls(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Option<Div> {
-        if !self.config.features.acp_chats {
-            return None;
+    /// The card's values: the field the window keeps open, whether its last
+    /// Apply was refused, and whether a save holds its button back.
+    pub(in crate::settings_window) fn chat_env_values(&self) -> general::ChatEnv {
+        general::ChatEnv {
+            enabled: !self.busy(),
+            field: self
+                .chat_env
+                .input
+                .clone()
+                .map(IntoElement::into_any_element),
+            invalid: self.chat_env.invalid,
         }
-        Some(
-            self.control_card(&fl!("settings-integrations-chat-env"))
-                .child(self.control_note(fl!("settings-integrations-chat-env-note")))
-                .children(self.chat_env.input.as_ref().map(|input| {
-                    div()
-                        .debug_selector(|| "settings-chat-env".into())
-                        .child(input.clone())
-                }))
-                .when(self.chat_env.invalid, |card| {
-                    card.child(self.control_note(fl!("settings-integrations-chat-env-invalid")))
-                })
-                .child(
-                    self.control_choice(
-                        "settings-chat-env-apply",
-                        fl!("settings-integrations-chat-env-apply"),
-                        false,
-                        !self.busy(),
-                    )
-                    .when(!self.busy(), |button| {
-                        button.on_click(cx.listener(|this, _, _, cx| this.apply_chat_env(cx)))
-                    }),
-                ),
-        )
     }
 }

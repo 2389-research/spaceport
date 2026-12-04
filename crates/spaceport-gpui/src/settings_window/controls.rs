@@ -263,39 +263,6 @@ impl SettingsWindow {
             .child(text.into())
     }
 
-    pub(in crate::settings_window) fn control_choice(
-        &self,
-        id: impl Into<SharedString>,
-        label: impl IntoElement,
-        selected: bool,
-        enabled: bool,
-    ) -> Stateful<Div> {
-        // A choice is a button or one of several options, and its label may
-        // be any element, so its role and name are the caller's to set.
-        crate::accessibility::disabled(div().id(id.into()), !enabled)
-            .px(px(14.))
-            .py(px(10.))
-            .min_w_0()
-            .rounded(px(corners::CONTROL))
-            .border_1()
-            .border_color(if selected {
-                crate::menu::accent(&self.theme)
-            } else {
-                rgb(self.theme.active)
-            })
-            .bg(rgb(if selected {
-                self.theme.active
-            } else {
-                self.theme.background
-            }))
-            .when(enabled, |item| {
-                item.cursor_pointer()
-                    .hover(|style| style.bg(rgb(self.theme.active)))
-            })
-            .when(!enabled, |item| item.opacity(0.5))
-            .child(label)
-    }
-
     /// Whether Herdr's shared settings can be edited at all. Busy is not part
     /// of it: saves and loads refuse overlapping work themselves, and a control
     /// that changes look for their few milliseconds flickers.
