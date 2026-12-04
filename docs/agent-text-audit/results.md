@@ -59,16 +59,20 @@ Prune rule: B beat C by 0.5, under the 2-point margin, and A tied B.
 
 ## Decisions
 
-| Text | Verdict | Action |
-| --- | --- | --- |
-| `AGENTS.md` rules the tasks exercised (feature error enums, enums at boundaries, narrow APIs, small changes, test placement, signal-based tests, malformed inputs, local-check reporting, commit types) | Failed the rule | Deleted |
-| `AGENTS.md` "Machine-checked rules" list | Failed (A only) | Cut to the one `just ci` line C had |
-| `AGENTS.md` rules for subsystems no task touched (UI thread, framing, boot fencing, cancellation, untrusted content, activity dots, motion, `gpui::*` tests, bincode, CLI, live-test sandbox) | Untested (amendment 2) | Kept |
-| `.claude/skills/release/SKILL.md` | Carve-out: no task released | Kept |
-| `docs/spaceport/AGENTS.md` | Part of a spec package whose contract says to keep it intact; its tools read it | Kept; reclassified as spec |
-| `gotchas.md`, `docs/notes-*.md` | Failed the rule; never opened | Awaiting the owner's call (see the PR) |
+The owner reviewed these results and chose not to prune on them. The tasks
+hit the ceiling, six runs can't show a small effect, and the one real signal
+(conventions: C 0.50, A 0.75, B 0.83) favors the domain text the rule would
+cut. So:
 
-`AGENTS.md` went from 48,799 bytes to 2,739.
+- `AGENTS.md` stays at the 5.9 KB phase-2 version. The rule-driven cut to
+  2.7 KB was applied, then reverted.
+- `gotchas.md`, `docs/notes-*.md`, the release skill and `docs/spaceport/AGENTS.md`
+  stay. No run opened them, but nothing in these tasks would call for them.
+- A firm verdict needs a harder task where the rules bite (the GPUI UI
+  thread, or Herdr 1 framing) and more replicates.
+
+The phase-2 enforcement stands on separate evidence: prose did not hold the
+attribution rule, and the hook did.
 
 ## Failure modes turned into checks
 
