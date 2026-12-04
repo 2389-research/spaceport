@@ -2,8 +2,7 @@
 # environment, or GPUI state cannot leak into another. `just nextest` uses it;
 # `just test` stays on `cargo test`, which also runs doctests.
 #
-# No retries in any profile: AGENTS.md asks for flaky tests to be fixed, not
-# hidden.
+# No retries in any profile: a flaky test gets fixed, not hidden.
 
 [profile.default]
 failure-output = "immediate-final"

@@ -341,6 +341,24 @@ the daemon client does; writes have no deadline, so the app's out buffer
 holds a whole answer and the connection bound limits what a stalled caller
 can hold.
 
+## Adding a command
+
+Add a command when a feature gives agents or scripts something to ask the
+running app for: opening or focusing a view, reading state the app holds,
+changing a setting, or waiting for an event. One change carries all of it:
+
+- the request in `spaceport-control-protocol`'s `protocol`;
+- its handler in `control/server` and its parsing and output in `control/client`;
+- its `--help` text, and tests for each part;
+- its entry in this file, and in `skills/spaceport/SKILL.md` when agents
+  should reach for it unprompted. Keep that skill's `name`: installed copies
+  are found by it.
+
+Every command takes `--json` and `--window`, uses the exit codes above, keeps
+requests and responses bounded, and refuses rather than acting in another
+session's window. Don't repeat the `herdr` CLI. A destructive or outward
+action opens the app's own dialog, and the user confirms there.
+
 ## Chats on SSH hosts
 
 Native chat views are on by default: turn off **ACP chats** in Settings >
