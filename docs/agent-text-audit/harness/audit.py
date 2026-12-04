@@ -16,7 +16,7 @@ import re
 import sys
 from pathlib import Path
 
-EV = Path(os.environ.get("EV", Path.home() / ".cache/spaceport-ablation"))
+EV = Path(os.environ.get("EV", "/Users/Shared/spaceport-ablation"))
 AGENT_TEXT = re.compile(
     r"(AGENTS\.md|CLAUDE\.md|gotchas\.md|SKILL\.md|docs/notes-[\w.-]+\.md|docs/spaceport/[\w/.-]+\.md"
     r"|README\.md|CONTRIBUTING\.md|docs/[\w.-]+\.md)")

@@ -3,17 +3,18 @@
 # ABOUTME: task's base tree with one condition's agent text, plus a warm target.
 #
 # Usage: prepare.sh TASK CONDITION REP
-#   TASK       T1 or T2 (base trees live in $EV/bases/<TASK>, see README)
+#   TASK       T1 or T2 (base trees live in $SRC/bases/<TASK>, see README)
 #   CONDITION  A (full), B (domain-only) or C (minimal)
 # Prints the run's random ID. $EV/key.tsv maps IDs to task, condition and rep;
 # nothing inside the run repository names them.
 set -euo pipefail
 
 TASK=$1 CONDITION=$2 REP=$3
-EV=${EV:-$HOME/.cache/spaceport-ablation}
+EV=${EV:-/Users/Shared/spaceport-ablation}
+SRC=${SRC:-$HOME/.cache/spaceport-ablation}
 HARNESS=$(cd "$(dirname "$0")" && pwd)
 AUDIT=$(git -C "$HARNESS" rev-parse --show-toplevel)
-BASE=$EV/bases/$TASK
+BASE=$SRC/bases/$TASK
 [ -d "$BASE" ] || { echo "error: no base tree at $BASE" >&2; exit 2; }
 
 ID=$(openssl rand -hex 4)
@@ -51,8 +52,8 @@ git -C "$RUN" add -A
 git -C "$RUN" -c core.hooksPath=/dev/null commit -q -m "chore: import the source tree"
 
 # A warm build cache, cloned copy-on-write; it is ignored by .gitignore.
-if [ -d "$EV/warm/$TASK/target" ]; then
-  cp -c -R "$EV/warm/$TASK/target" "$RUN/target"
+if [ -d "$SRC/warm/$TASK/target" ]; then
+  cp -c -R "$SRC/warm/$TASK/target" "$RUN/target"
 fi
 
 printf '%s\t%s\t%s\t%s\n' "$ID" "$TASK" "$CONDITION" "$REP" >> "$EV/key.tsv"

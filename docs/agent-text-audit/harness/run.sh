@@ -3,12 +3,15 @@
 # ABOUTME: records its stream-JSON transcript beside the repository.
 #
 # Usage: run.sh RUN_ID
-# User settings, plugins, hooks and MCP servers stay off. The owner's global
-# ~/.claude/CLAUDE.md still loads, as in every real session (see README).
+# The agent gets a cleared environment and a private HOME under $EV, and its
+# repository lives outside the owner's home, so no user CLAUDE.md, skill,
+# plugin, hook or MCP server reaches it. It signs in with the long-lived token
+# in ~/.config/spaceport-ablation/oauth-token (mode 600, never printed).
 set -uo pipefail
 
 ID=$1
-EV=${EV:-$HOME/.cache/spaceport-ablation}
+EV=${EV:-/Users/Shared/spaceport-ablation}
+SRC=${SRC:-$HOME/.cache/spaceport-ablation}
 HARNESS=$(cd "$(dirname "$0")" && pwd)
 RUN=$EV/runs/$ID
 TASK=$(awk -F'\t' -v id="$ID" '$1 == id { print $2 }' "$EV/key.tsv")
@@ -23,7 +26,12 @@ done
 
 cd "$RUN" || exit 2
 started=$(date +%s)
-"$HOME/.local/bin/claude" -p "$(cat "$HARNESS/tasks/$TASK.md")" \
+mkdir -p "$EV/home"
+env -i TERM=dumb HOME="$EV/home" \
+  PATH="$HOME/.cargo/bin:/usr/bin:/bin:/opt/homebrew/bin" \
+  CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup" \
+  CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '[:space:]' < "$HOME/.config/spaceport-ablation/oauth-token")" \
+  "$HOME/.local/bin/claude" -p "$(cat "$HARNESS/tasks/$TASK.md")" \
   --model claude-opus-5-5 \
   --setting-sources project \
   --strict-mcp-config \

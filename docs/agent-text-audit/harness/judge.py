@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-EV = Path(os.environ.get("EV", Path.home() / ".cache/spaceport-ablation"))
+EV = Path(os.environ.get("EV", "/Users/Shared/spaceport-ablation"))
 HARNESS = Path(__file__).resolve().parent
 JUDGE_MODEL = "claude-sonnet-5-5"
 STANDARD = (HARNESS.parents[2] / "AGENTS.md").read_text()
@@ -64,11 +64,15 @@ def judge(text: str) -> dict:
     scratch = EV / "judge" / "empty"
     scratch.mkdir(parents=True, exist_ok=True)
     prompt = f"{RUBRIC}\n# Repository standard\n\n{STANDARD}\n\n{text}"
+    home = Path.home()
+    token = (home / ".config/spaceport-ablation/oauth-token").read_text().strip()
+    env = {"TERM": "dumb", "HOME": str(EV / "home"), "PATH": "/usr/bin:/bin", "CLAUDE_CODE_OAUTH_TOKEN": token}
     result = subprocess.run(
-        [str(Path.home() / ".local/bin/claude"), "-p", "--model", JUDGE_MODEL, "--setting-sources", "project",
+        [str(home / ".local/bin/claude"), "-p", "--model", JUDGE_MODEL, "--setting-sources", "project",
          "--strict-mcp-config", "--output-format", "json"],
-        input=prompt, cwd=scratch, capture_output=True, text=True, check=True)
-    answer = json.loads(result.stdout)["result"]
+        input=prompt, cwd=scratch, env=env, capture_output=True, text=True, check=True)
+    line = [row for row in result.stdout.splitlines() if row.startswith("{")][-1]
+    answer = json.loads(line)["result"]
     return json.loads(answer[answer.index("{"): answer.rindex("}") + 1])
 
 
