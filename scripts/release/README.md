@@ -105,6 +105,13 @@ git tag -a v20261110.6 FULL_MAIN_COMMIT_SHA -m 'Spaceport macOS preview 20261110
 git push origin refs/tags/v20261110.6
 ```
 
+The version's first eight digits are the UTC day the release ships — the day
+you tag, not the next free number. Several previews in one release series once
+bumped the day part without a calendar day passing, so names ran ahead of the
+real dates; that was a mistake, and tags before the fix keep their names as
+released. A same-day second release takes the next counter (`.2`), and the
+counter resets with each new day.
+
 A read-only history check rejects reruns and any earlier run using the exact
 version, even if that run failed before signing. It requires complete, unchanged
 history within 1,000 runs and refuses API failure, truncation or unknown titles.
