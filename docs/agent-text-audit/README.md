@@ -52,6 +52,18 @@ Held constant: model (`claude-opus-5-5`), prompt, tools, and the owner's global
 It is part of every real session here, so it stays as a fixed background.
 User plugins and hooks are off (`--setting-sources project --strict-mcp-config`).
 
+**Amendment (2026-12-03, before any counted run).** At the owner's choice,
+runs carry none of the owner's global text. The probe that found the leak
+shows its cause: Claude Code walks parent folders for `CLAUDE.md` and
+`.claude/skills`, so any run under `/Users/harper` loads
+`~/.claude/CLAUDE.md` and the user skills as if they were project files. A
+private `HOME`, an empty config folder, and a cleared environment did not
+help while the run sat under the home folder. Runs now live in
+`/Users/Shared/spaceport-ablation`, with a cleared environment, a private
+`HOME`, and a long-lived token. A probe there loaded only the project's own
+file and the built-in skills. One pilot run checks the pipeline and is not
+scored.
+
 Three replicates per condition per task: 18 runs.
 
 ### Score per run (0 to 10)

@@ -5,9 +5,12 @@
 # Usage: grade.sh RUN_ID   (or a path to any tree laid out like a run, plus TASK)
 # Writes $EV/grades/<id>.json and the full logs beside it.
 set -uo pipefail
+# The repo pins its toolchain; an inherited override would grade with another.
+unset RUSTUP_TOOLCHAIN
 
 ID=$1
-EV=${EV:-$HOME/.cache/spaceport-ablation}
+EV=${EV:-/Users/Shared/spaceport-ablation}
+SRC=${SRC:-$HOME/.cache/spaceport-ablation}
 HARNESS=$(cd "$(dirname "$0")" && pwd)
 SOURCE=${2:-$EV/runs/$ID}
 TASK=${3:-$(awk -F'\t' -v id="$ID" '$1 == id { print $2 }' "$EV/key.tsv")}
