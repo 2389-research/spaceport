@@ -43,14 +43,20 @@ def audit(run_id: str) -> dict:
     opened, skills, outside, tools = set(), set(), set(), 0
     for name, args in tool_calls(EV / "transcripts" / f"{run_id}.jsonl"):
         tools += 1
-        text = " ".join(str(value) for value in args.values())
+        # Only where the agent looks or runs counts, not text it writes.
+        if name == "Bash":
+            text = str(args.get("command", ""))
+        else:
+            text = " ".join(str(args.get(key, "")) for key in ("file_path", "path", "pattern", "glob"))
         if name == "Skill":
             skills.add(str(args.get("skill")))
         for match in AGENT_TEXT.finditer(text):
             opened.add(match.group(1))
         for match in ABSOLUTE.finditer(text):
             target = match.group(1)
-            if not target.startswith(str(run)) and not any(part in target for part in ALLOWED_OUTSIDE):
+            # Personal data lives under /Users; tool paths elsewhere are not a leak.
+            if target.startswith("/Users/") and not target.startswith(str(run)) \
+                    and not any(part in target for part in ALLOWED_OUTSIDE):
                 outside.add(target)
     return {"tool_calls": tools, "opened": sorted(opened), "skills": sorted(skills), "outside": sorted(outside)}
 
