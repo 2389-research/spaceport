@@ -35,17 +35,18 @@ pub(super) fn destination_exists(
 }
 
 /// Whether the herdr-core row listed for tab `tab` of `endpoint` still
-/// exists, answering the pane's terminal when the row names one. The app's
-/// store is the authority — a herdr-core tab has no daemon snapshot, so no
-/// boot is compared — and a tab another window closed, or a pane it moved, is
-/// refused rather than shown.
+/// exists, answering the tab holding a pane's terminal, when the row names
+/// one. The app's store is the authority — a herdr-core tab has no daemon
+/// snapshot, so no boot is compared — and a tab another window closed is
+/// refused rather than shown. A pane the row lists under the tab it has since
+/// left is followed to the tab that holds it now, as #402's move leaves it.
 pub(super) fn core_row_ready(
     endpoint_wanted: &str,
     tab: u64,
     terminal: Option<&str>,
     window: &SpaceportWindow,
     cx: &App,
-) -> Result<Option<TerminalId>> {
+) -> Result<Option<(TabId, TerminalId)>> {
     let host = window
         .endpoints
         .get(window.selected_endpoint)
@@ -53,22 +54,24 @@ pub(super) fn core_row_ready(
     if !host.enabled() || host.id != endpoint_wanted {
         return Err(Error::HostUnavailable.into());
     }
-    let location = cx
-        .try_global::<Store>()
-        .and_then(|store| store.get(TabId::from(tab)))
-        .and_then(|held| held.location.as_ref())
-        .ok_or(Error::TabRemoved)?;
-    let Location::CoreTerminal { panes, .. } = location else {
+    let store = cx.try_global::<Store>().ok_or(Error::TabRemoved)?;
+    let listed = store.get(TabId::from(tab)).ok_or(Error::TabRemoved)?;
+    let Some(Location::CoreTerminal { panes, .. }) = &listed.location else {
         return Err(Error::TabRemoved.into());
     };
     let Some(terminal) = terminal else {
         return Ok(None);
     };
     let terminal = TerminalId::new(terminal).map_err(|_| Error::DestinationRemoved)?;
-    if !panes.contains(&terminal) {
-        return Err(Error::DestinationRemoved.into());
+    if panes.contains(&terminal) {
+        return Ok(Some((listed.id, terminal)));
     }
-    Ok(Some(terminal))
+    // The pane left the tab the row was listed under: reach it where it lives
+    // now, or refuse when no one tab of the workspace holds it alone.
+    let moved = store
+        .holder(listed, &terminal)
+        .ok_or(Error::DestinationRemoved)?;
+    Ok(Some((moved, terminal)))
 }
 
 /// An agent's status word, searched for in English whatever the language.

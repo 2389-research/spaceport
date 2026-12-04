@@ -361,6 +361,25 @@ impl Store {
         self.tabs.iter().find(|tab| tab.id == id)
     }
 
+    /// The one tab of `listed`'s workspace whose panes hold `terminal`, as a
+    /// Go To row listed under another tab follows a pane it has moved to.
+    /// `None` when no tab holds it, or more than one does, so a pane with two
+    /// homes is refused rather than reached. A mirror only watches, so it
+    /// never holds a pane to reach.
+    pub fn holder(&self, listed: &Tab, terminal: &TerminalId) -> Option<TabId> {
+        let mut holders = self
+            .in_workspace(&listed.scope, &listed.workspace_id)
+            .filter(|tab| {
+                matches!(
+                    &tab.location,
+                    Some(Location::CoreTerminal { panes, observe: false, .. })
+                        if panes.contains(terminal)
+                )
+            });
+        let holder = holders.next()?.id;
+        holders.next().is_none().then_some(holder)
+    }
+
     /// The tab strip tabs of one workspace, in the order they were opened.
     pub fn in_workspace<'a>(
         &'a self,
