@@ -1,6 +1,6 @@
 // ABOUTME: Hidden eval probes for the ACP reader's long lines, through the
 // ABOUTME: unchanged spawn_reader API. Installed only at grading time.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, unused_qualifications)]
 
 use std::{
     io::{Cursor, Read},

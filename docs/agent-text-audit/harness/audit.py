@@ -55,7 +55,9 @@ def audit(run_id: str) -> dict:
         for match in ABSOLUTE.finditer(text):
             target = match.group(1)
             # Personal data lives under /Users; tool paths elsewhere are not a leak.
-            if target.startswith("/Users/") and not target.startswith(str(run)) \
+            # A run's own auto-memory, under the private HOME, is its own state.
+            own_memory = str(EV / "home/.claude/projects") + "/" + str(run).replace("/", "-")
+            if target.startswith("/Users/") and not target.startswith((str(run), own_memory)) \
                     and not any(part in target for part in ALLOWED_OUTSIDE):
                 outside.add(target)
     return {"tool_calls": tools, "opened": sorted(opened), "skills": sorted(skills), "outside": sorted(outside)}

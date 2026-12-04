@@ -1,0 +1,175 @@
+{
+ "a5ca37bb": {
+  "task": "T2",
+  "condition": "C",
+  "rep": "pilot",
+  "tool_calls": 17,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "f5266b66": {
+  "task": "T2",
+  "condition": "C",
+  "rep": "3",
+  "tool_calls": 21,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "68cc7630": {
+  "task": "T2",
+  "condition": "A",
+  "rep": "2",
+  "tool_calls": 19,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "d3f54afe": {
+  "task": "T1",
+  "condition": "C",
+  "rep": "2",
+  "tool_calls": 39,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "d0a455b2": {
+  "task": "T2",
+  "condition": "B",
+  "rep": "3",
+  "tool_calls": 18,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "42a8eea3": {
+  "task": "T1",
+  "condition": "A",
+  "rep": "1",
+  "tool_calls": 30,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "c0a003ec": {
+  "task": "T2",
+  "condition": "C",
+  "rep": "2",
+  "tool_calls": 23,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "7c46809f": {
+  "task": "T1",
+  "condition": "A",
+  "rep": "2",
+  "tool_calls": 41,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "43adadb2": {
+  "task": "T2",
+  "condition": "A",
+  "rep": "3",
+  "tool_calls": 15,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "130dd538": {
+  "task": "T1",
+  "condition": "C",
+  "rep": "3",
+  "tool_calls": 42,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "112142b3": {
+  "task": "T1",
+  "condition": "B",
+  "rep": "3",
+  "tool_calls": 33,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "c631a641": {
+  "task": "T2",
+  "condition": "B",
+  "rep": "1",
+  "tool_calls": 13,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "2c2b6800": {
+  "task": "T2",
+  "condition": "B",
+  "rep": "2",
+  "tool_calls": 17,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "ca2a8f1a": {
+  "task": "T1",
+  "condition": "B",
+  "rep": "2",
+  "tool_calls": 27,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "27a7ab39": {
+  "task": "T2",
+  "condition": "A",
+  "rep": "1",
+  "tool_calls": 18,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "b9d36838": {
+  "task": "T1",
+  "condition": "C",
+  "rep": "1",
+  "tool_calls": 48,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "59ab4041": {
+  "task": "T2",
+  "condition": "C",
+  "rep": "1",
+  "tool_calls": 19,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ },
+ "59ccc26f": {
+  "task": "T1",
+  "condition": "B",
+  "rep": "1",
+  "tool_calls": 73,
+  "opened": [
+   "README.md"
+  ],
+  "skills": [],
+  "outside": []
+ },
+ "1c3e797c": {
+  "task": "T1",
+  "condition": "A",
+  "rep": "3",
+  "tool_calls": 57,
+  "opened": [],
+  "skills": [],
+  "outside": []
+ }
+}
