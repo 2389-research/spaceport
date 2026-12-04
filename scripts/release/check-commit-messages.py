@@ -32,6 +32,14 @@ SCISSORS = "# ------------------------ >8 ------------------------"
 PULL_REQUEST_SUFFIX = re.compile(r" \(#\d+\)$")
 MAX_SUBJECT = 80
 MIN_DESCRIPTION = 8
+# Tool vanity lines: a trailer naming an AI model, a session link, or a
+# "Generated with" footer. Human co-authors and prose stay allowed.
+AI_ATTRIBUTION = re.compile(
+    r"(?i)^(co-authored-by:.*\b(claude|anthropic|codex|openai|copilot|gpt|gemini|cursor)\b"
+    r"|[a-z-]*-session: *https?://"
+    r"|\W*generated (with|by) \[?(claude|codex|cursor|copilot|chatgpt|gemini))")
+# Commits published before this rule was enforced are history, not rewritten.
+ATTRIBUTION_ENFORCED = "2026-12-04"
 
 
 def strip_comments(text):
@@ -45,8 +53,12 @@ def strip_comments(text):
     return "\n".join(lines).strip("\n")
 
 
-def problems(message):
-    """Every rule the message breaks, worded so the fix is obvious."""
+def problems(message, committed=None):
+    """Every rule the message breaks, worded so the fix is obvious.
+
+    `committed` is the commit's ISO date when it already exists; None means
+    the message is being written now.
+    """
     body = strip_comments(message)
     if not body.strip():
         return ["The commit message is empty."]
@@ -82,6 +94,12 @@ def problems(message):
             found.append("Spell a breaking footer `BREAKING CHANGE: <what breaks>`; "
                          "any other spelling is not recognised and the change is published "
                          "as an ordinary entry.")
+    if committed is None or committed[:10] >= ATTRIBUTION_ENFORCED:
+        for line in lines[1:]:
+            if AI_ATTRIBUTION.match(line.strip()):
+                found.append(f"Drop the AI attribution line `{line.strip()}`: this repository "
+                             "publishes no Co-Authored-By model trailers, session links or "
+                             "\"Generated with\" footers.")
     return found
 
 
@@ -89,7 +107,8 @@ def report(entries):
     """Print every offending commit; return the process exit status."""
     failed = 0
     for name, message in entries:
-        found = problems(message)
+        name, committed = name if isinstance(name, tuple) else (name, None)
+        found = problems(message, committed)
         if not found:
             continue
         failed += 1
@@ -98,7 +117,7 @@ def report(entries):
             print(f"  - {problem}", file=sys.stderr)
     if failed:
         print(f"\n{failed} commit message(s) would damage the generated changelog.\n"
-              "See the Changelog section of AGENTS.md; preview with `just changelog-unreleased`.",
+              "cliff.toml maps types to sections; preview with `just changelog-unreleased`.",
               file=sys.stderr)
         return 1
     return 0
@@ -107,14 +126,14 @@ def report(entries):
 def range_entries(revisions):
     """Non-merge commits in a range, newest first, as (label, message) pairs."""
     # `%x00` is expanded by git; a literal NUL cannot be passed in an argument.
-    log = subprocess.run(["git", "log", "--no-merges", "--format=%H %s%n%n%b%x00", revisions],
+    log = subprocess.run(["git", "log", "--no-merges", "--format=%H %cI %s%n%n%b%x00", revisions],
                          capture_output=True, text=True, check=True).stdout
     entries = []
     for block in log.split("\x00"):
         text = block.strip("\n")
         if text:
-            commit, message = text.split(" ", 1)
-            entries.append((commit, message))
+            commit, committed, message = text.split(" ", 2)
+            entries.append(((commit, committed), message))
     return entries
 
 

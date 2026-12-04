@@ -65,6 +65,27 @@ class RuleTests(unittest.TestCase):
         self.assertAccepted("ci: check the commit subjects\n\nA misspelled footer publishes a\n"
                             "breaking change as an ordinary entry.")
 
+    def test_ai_attribution_lines_are_refused(self):
+        for line in ("Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+                     "co-authored-by: Codex <codex@openai.com>",
+                     "Claude-Session: https://claude.ai/code/session_123",
+                     "🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+                     "Generated with Cursor"):
+            with self.subTest(line=line):
+                self.assertRejected(f"fix: keep the chat open on long lines\n\nWhy.\n\n{line}",
+                                    "AI attribution")
+
+    def test_human_co_authors_and_prose_about_generation_are_accepted(self):
+        self.assertAccepted("fix: keep the chat open on long lines\n\n"
+                            "Co-Authored-By: Clint Ecker <me@clintecker.com>")
+        self.assertAccepted("feat: show generated changelogs\n\n"
+                            "The notes are generated with git-cliff from history.")
+
+    def test_attribution_published_before_the_rule_was_enforced_is_left_alone(self):
+        message = "fix: keep the chat open on long lines\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+        self.assertEqual(CHECK.problems(message, committed="2026-11-02T10:00:00-07:00"), [])
+        self.assertNotEqual(CHECK.problems(message, committed="2026-12-04T10:00:00-07:00"), [])
+
     def test_git_writes_some_subjects_itself_and_they_are_left_alone(self):
         for subject in ("Merge pull request #59 from penso/worktree/green-harbor-a063",
                         "Merge branch 'main' into feature", 'Revert "feat: add a pinned section"',
