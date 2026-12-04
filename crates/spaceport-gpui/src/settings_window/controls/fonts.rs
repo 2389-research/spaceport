@@ -1,21 +1,11 @@
 //! Compact per-role controls and a root-level, transient family chooser.
 // i18n: migrated
 use super::*;
-use crate::direction::Logical;
-use crate::{
-    config::FontConfig,
-    fonts::StyledFont,
-    i18n::{self, fl},
-};
-
-/// The terminal face's specimen: code, the same in every language.
-const TERMINAL_SAMPLE: &str = "let answer = 42;\nif answer != 0 {\n    println!(\"ready\");\n}"; // i18n: data
+use crate::config::FontConfig;
+use spaceport_settings_window::pages::fonts::picker;
 
 /// Where a probed element was painted is `spaceport-settings-window`'s, so the
 /// number field its kit draws is probed the same way as these controls.
-#[cfg(all(feature = "integration-test", target_os = "macos"))]
-pub(in crate::settings_window) use spaceport_settings_window::native::native_probe;
-
 #[cfg(all(feature = "integration-test", target_os = "macos"))]
 impl SettingsWindow {
     pub(in crate::settings_window) fn native_font_bounds(
@@ -94,32 +84,6 @@ pub(in crate::settings_window) use spaceport_settings_window::pages::fonts::FACE
 /// The message titling a face, its Settings row's.
 #[cfg(test)]
 pub(in crate::settings_window) use spaceport_settings::fields::face_message;
-
-/// The messages of the specimen's lines for a face. The terminal's is code,
-/// the same in every language.
-pub(in crate::settings_window) const fn sample_messages(face: FontFace) -> &'static [&'static str] {
-    match face {
-        FontFace::Terminal => &[],
-        FontFace::Sidebar => &[
-            "settings-fonts-sample-sidebar-1",
-            "settings-fonts-sample-sidebar-2",
-            "settings-fonts-sample-sidebar-3",
-        ],
-        FontFace::Tabs => &[
-            "settings-fonts-sample-tabs-1",
-            "settings-fonts-sample-tabs-2",
-        ],
-        FontFace::Ui => &["settings-fonts-sample-ui-1", "settings-fonts-sample-ui-2"],
-    }
-}
-
-/// Which face the picker sets, as its messages select it.
-fn role(target: FontTarget) -> &'static str {
-    match target {
-        FontTarget::All => "all",
-        FontTarget::Face(face) => face.name(),
-    }
-}
 
 impl SettingsWindow {
     pub(in crate::settings_window) fn open_control_font_picker(
@@ -232,16 +196,6 @@ impl SettingsWindow {
         }
     }
 
-    /// The compact button the font controls are drawn with, which the Fonts
-    /// page `spaceport-settings-window` draws too.
-    pub(in crate::settings_window) fn font_button(
-        &self,
-        id: String,
-        label: impl Into<SharedString>,
-    ) -> Stateful<Div> {
-        spaceport_settings_window::pages::fonts::font_button(&self.theme, id, label)
-    }
-
     pub(in crate::settings_window) fn control_specimen_font(&self) -> FontConfig {
         let face = self.controls.active_face;
         let mut font = face_font(&self.config, face).clone();
@@ -264,51 +218,8 @@ impl SettingsWindow {
         spaceport_settings_window::native::clear(cx);
     }
 
-    /// The live sample for the active face, set in its own font and size.
-    pub(in crate::settings_window) fn render_font_specimen(&self) -> Div {
-        let font = self.control_specimen_font();
-        let sample = match self.controls.active_face {
-            FontFace::Terminal => TERMINAL_SAMPLE.to_owned(),
-            face => sample_messages(face)
-                .iter()
-                .map(|line| i18n::message(line, &[]))
-                .collect::<Vec<_>>()
-                .join("\n"),
-        };
-        div()
-            .debug_selector(|| "settings-font-specimen".into())
-            .map(|specimen| {
-                #[cfg(all(feature = "integration-test", target_os = "macos"))]
-                let specimen = specimen.child(native_probe("settings-font-specimen"));
-                specimen
-            })
-            .mt(px(12.))
-            .flex()
-            .flex_col()
-            .min_w_0()
-            .overflow_hidden()
-            .gap(px(20.))
-            .p(px(20.))
-            .rounded(px(corners::CONTROL))
-            .bg(rgb(self.theme.surface))
-            .child(self.control_note(fl!("settings-fonts-size", size = font.size)))
-            .child(
-                div()
-                    .text_font(&font)
-                    .text_size(px(font.size))
-                    .line_height(px(font.line_height()))
-                    .child(sample),
-            )
-            .child(
-                div()
-                    .text_font(&font)
-                    .text_size(px(font.size))
-                    .line_height(px(font.line_height()))
-                    .child("0O 1lI {} [] != <="),
-            )
-    }
-
-    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 161 lines")]
+    /// The family picker over the window, drawn by
+    /// `spaceport-settings-window` from the families this window filtered.
     pub(in crate::settings_window) fn render_control_font_picker(
         &self,
         window: &mut Window,
@@ -318,163 +229,51 @@ impl SettingsWindow {
             return None;
         }
         let target = self.controls.picker?;
-        let role = role(target);
-        let list_height = (f32::from(window.viewport_size().height) - 340.).clamp(84., 336.);
+        let view = cx.entity().downgrade();
         Some(
-            div()
-                .absolute()
-                .top(px(36.))
-                .bottom(px(36.))
-                .inset_s(px(184.))
-                .inset_e(px(0.))
-                .occlude()
-                .bg(rgb(self.theme.background).opacity(0.75))
-                .child(
-                    div()
-                        .id("settings-font-backdrop")
-                        .absolute()
-                        .inset_0()
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.dismiss_control_font_picker(window, cx);
-                            }),
-                        ),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(64.))
-                        .inset_s(px(20.))
-                        .inset_e(px(20.))
-                        .occlude()
-                        .id("settings-font-picker")
-                        .debug_selector(|| "settings-font-picker".into())
-                        .map(|picker| {
-                            #[cfg(all(feature = "integration-test", target_os = "macos"))]
-                            let picker = picker.child(native_probe("settings-font-picker"));
-                            picker
-                        })
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_key_down(cx.listener(Self::control_font_key))
-                        .p(px(16.))
-                        .flex()
-                        .flex_col()
-                        .min_w_0()
-                        .gap(px(12.))
-                        .rounded(px(corners::PANEL))
-                        .border_1()
-                        .border_color(rgb(self.theme.active))
-                        .bg(rgb(self.theme.surface))
-                        .shadow_lg()
-                        .child(
-                            div()
-                                .row()
-                                .items_center()
-                                .justify_between()
-                                .child(fl!("settings-fonts-picker-title", role = role))
-                                .child(
-                                    self.font_button(
-                                        "settings-font-picker-close".into(),
-                                        fl!("settings-fonts-picker-close"),
-                                    )
-                                    .on_click(cx.listener(
-                                        |this, _, window, cx| {
-                                            this.dismiss_control_font_picker(window, cx)
-                                        },
-                                    )),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .debug_selector(|| "settings-font-search".into())
-                                .map(|search| {
-                                    #[cfg(all(feature = "integration-test", target_os = "macos"))]
-                                    let search = search.child(native_probe("settings-font-search"));
-                                    search
-                                })
-                                .child(self.controls.search.clone()),
-                        )
-                        .child(self.control_note(if self.controls.discovering {
-                            fl!("settings-fonts-loading")
-                        } else {
-                            fl!(
-                                "settings-fonts-count",
-                                shown = self.controls.filtered.len(),
-                                total = self.controls.names.len(),
-                            )
-                        }))
-                        .child(
-                            uniform_list(
-                                "settings-font-results",
-                                self.controls.filtered.len(),
-                                cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                                    range
-                                        .map(|index| {
-                                            let family = this.controls.names
-                                                [this.controls.filtered[index]]
-                                                .clone();
-                                            this.font_button(
-                                                format!("settings-font-result-{index}"),
-                                                "",
-                                            )
-                                            .w_full()
-                                            .h(px(28.))
-                                            .justify_start()
-                                            .overflow_hidden()
-                                            .when(index == this.controls.selected, |row| {
-                                                row.bg(rgb(this.theme.active))
-                                            })
-                                            .child(
-                                                div()
-                                                    .min_w_0()
-                                                    .truncate()
-                                                    .child(family_label(&family)),
-                                            )
-                                            .on_click(
-                                                cx.listener(move |this, _, window, cx| {
-                                                    this.commit_control_family(
-                                                        target,
-                                                        Some(family.clone()),
-                                                        window,
-                                                        cx,
-                                                    );
-                                                }),
-                                            )
-                                        })
-                                        .collect()
-                                }),
-                            )
-                            .debug_selector(|| "settings-font-results".into())
-                            .h(px(list_height))
-                            .track_scroll(&self.controls.scroll)
-                            .map(|list| {
-                                #[cfg(all(feature = "integration-test", target_os = "macos"))]
-                                let list = div()
-                                    .h(px(list_height))
-                                    .child(native_probe("settings-font-results"))
-                                    .child(list);
-                                list
-                            }),
-                        )
-                        .when(
-                            !self.controls.discovering && self.controls.filtered.is_empty(),
-                            |panel| panel.child(self.control_note(fl!("settings-fonts-no-match"))),
-                        )
-                        .child(
-                            self.font_button(
-                                "settings-font-default".into(),
-                                fl!("settings-fonts-picker-default", role = role),
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| {
-                                    this.commit_control_family(target, None, window, cx)
-                                },
-                            )),
-                        ),
-                ),
+            picker::picker(
+                &self.theme,
+                picker::Values {
+                    families: self
+                        .controls
+                        .filtered
+                        .iter()
+                        .map(|index| self.controls.names[*index].clone())
+                        .collect(),
+                    installed: self.controls.names.len(),
+                    selected: self.controls.selected,
+                    discovering: self.controls.discovering,
+                    target: target.face(),
+                    viewport_height: f32::from(window.viewport_size().height),
+                },
+                picker::Supplied {
+                    search: self.controls.search.clone().into_any_element(),
+                    scroll: &self.controls.scroll,
+                },
+                move |report, window, cx| {
+                    let _ = view.update(cx, |this, cx| this.answer_font_picker(report, window, cx));
+                },
+            )
+            .on_key_down(cx.listener(Self::control_font_key)),
         )
+    }
+
+    /// Answers what the family picker reported.
+    fn answer_font_picker(
+        &mut self,
+        report: picker::Report,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match report {
+            picker::Report::Dismiss => self.dismiss_control_font_picker(window, cx),
+            picker::Report::Pick { target, family } => self.commit_control_family(
+                target.map_or(FontTarget::All, FontTarget::Face),
+                family,
+                window,
+                cx,
+            ),
+        }
     }
 }
 

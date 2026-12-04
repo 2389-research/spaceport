@@ -379,13 +379,44 @@ fn family_commits_capture_target_and_only_change_families(cx: &mut TestAppContex
     assert_eq!(writes.lock().unwrap().len(), 10);
 }
 
-/// The specimens name a message per line, which `fl!` cannot check.
-#[test]
-fn specimen_lines_name_messages() {
-    let none: &[&str] = &[];
-    for (face, _) in FACES {
-        for line in sample_messages(face) {
-            assert_eq!(i18n::takes(line), Some(none), "{line}");
-        }
-    }
+/// A click on a row of the picker `spaceport-settings-window` draws writes
+/// that family for the face the picker was opened for, and closes it.
+#[gpui::test]
+fn a_picked_family_is_written_and_closes_the_picker(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(fixture);
+    cx.simulate_resize(size(px(960.), px(780.)));
+    let writes = Arc::new(Mutex::new(Vec::new()));
+    let recorded = writes.clone();
+    view.update(cx, |view, _| {
+        view.controls.family_io = Some(FamilyIo {
+            write: Arc::new(move |target, family| {
+                recorded.lock().unwrap().push((target, family));
+                Ok(())
+            }),
+            load: Arc::new(|| {
+                Ok(super::super::super::Loaded {
+                    config: Config::default(),
+                    keymap: Default::default(),
+                    theme: Default::default(),
+                    shared: None,
+                    error: None,
+                })
+            }),
+        });
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let button = cx.debug_bounds("fonts-sidebar-family").unwrap();
+    cx.simulate_click(button.center(), Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let row = cx.debug_bounds("settings-font-result-0").unwrap();
+    cx.simulate_click(row.center(), Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(
+        *writes.lock().unwrap(),
+        vec![(
+            FontTarget::Face(FontFace::Sidebar),
+            Some("Family 000".to_owned())
+        )]
+    );
+    view.read_with(cx, |view, _| assert!(view.controls.picker.is_none()));
 }

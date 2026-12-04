@@ -6,3 +6,13 @@ pub(crate) enum FontTarget {
     All,
     Face(FontFace),
 }
+
+impl FontTarget {
+    /// The face it sets, or `None` for every face at once.
+    pub(crate) fn face(self) -> Option<FontFace> {
+        match self {
+            Self::All => None,
+            Self::Face(face) => Some(face),
+        }
+    }
+}

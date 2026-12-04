@@ -26,7 +26,14 @@ impl SettingsWindow {
                 size: self.control_face_size(face),
             }),
         };
-        let specimen = self.render_font_specimen().into_any_element();
+        let specimen = fonts::specimen(
+            page.theme,
+            fonts::Specimen {
+                face: self.active_font_face(),
+                font: self.control_specimen_font(),
+            },
+        )
+        .into_any_element();
         let view = cx.entity().downgrade();
         fonts::fonts(
             page.theme,
