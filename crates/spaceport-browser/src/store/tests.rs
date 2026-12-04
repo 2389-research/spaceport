@@ -5,6 +5,7 @@ use super::*;
 
 mod core_groups;
 mod core_terminals;
+mod holder;
 mod identity_ambiguity;
 mod recovery;
 mod saved_schema;

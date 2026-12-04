@@ -111,6 +111,49 @@ fn window(cx: &mut TestAppContext) -> WindowHandle<SpaceportWindow> {
     window
 }
 
+/// The fence's answer for a row listed under `tab`, which is what choosing it
+/// reaches.
+fn ready(
+    window: &WindowHandle<SpaceportWindow>,
+    cx: &mut TestAppContext,
+    tab: TabId,
+    terminal: Option<&str>,
+) -> crate::Result<Option<(TabId, TerminalId)>> {
+    let terminal = terminal.map(str::to_owned);
+    window
+        .update(cx, |view, _, cx| {
+            let endpoint = view.endpoints[view.selected_endpoint].id.clone();
+            core_row_ready(&endpoint, u64::from(tab), terminal.as_deref(), view, cx)
+        })
+        .unwrap()
+}
+
+/// Moves `terminal` from `from` into `to`, as #402's move leaves the store:
+/// it lands beside the target's first pane, then leaves the tab it was in.
+/// The move page's own path is `core_terminals/tests/move_to_tab.rs`'s; the
+/// fence below only reads what the store holds.
+fn move_pane(cx: &mut TestAppContext, from: TabId, terminal: &str, to: TabId) {
+    let terminal = id(terminal);
+    cx.update(|cx| {
+        Store::update(cx, |store| {
+            let landed = store.edit_panes(to, |panes| {
+                let beside = panes.first().clone();
+                panes.split(&beside, Axis::Row, terminal.clone())
+            });
+            assert!(matches!(landed, Some(Ok(()))), "the pane lands");
+            let left = store.edit_panes(from, |panes| panes.remove(&terminal));
+            assert_eq!(left, Some(true), "and leaves the tab it was in");
+        });
+    });
+}
+
+/// Whether a group of the window shows `tab`.
+fn shows(window: &WindowHandle<SpaceportWindow>, cx: &mut TestAppContext, tab: TabId) -> bool {
+    window
+        .update(cx, |view, _, cx| view.group_shows_page(tab, cx))
+        .unwrap()
+}
+
 /// A window showing a split tab and a second tab, with a mirror beside them.
 fn fixture(cx: &mut TestAppContext) -> (WindowHandle<SpaceportWindow>, TabId, TabId, TabId) {
     let window = window(cx);
@@ -178,29 +221,18 @@ fn a_core_row_aims_at_its_tab_and_at_its_pane_when_it_names_one(cx: &mut TestApp
 }
 
 #[gpui::test]
-fn a_core_row_is_refused_once_its_tab_or_pane_is_gone(cx: &mut TestAppContext) {
+fn a_core_row_answers_the_tab_and_the_pane_it_lists(cx: &mut TestAppContext) {
     let (window, driven, second, _) = fixture(cx);
-    let ready = |window: &WindowHandle<SpaceportWindow>,
-                 cx: &mut TestAppContext,
-                 tab: TabId,
-                 terminal: Option<&str>| {
-        window
-            .update(cx, |view, _, cx| {
-                let endpoint = view.endpoints[view.selected_endpoint].id.clone();
-                core_row_ready(&endpoint, u64::from(tab), terminal, view, cx)
-            })
-            .unwrap()
-    };
-    let found = ready(&window, cx, driven, Some("t1"));
-    assert!(matches!(found, Ok(Some(terminal)) if terminal.as_str() == "t1"));
+    assert!(matches!(
+        ready(&window, cx, driven, Some("t1")),
+        Ok(Some((tab, terminal))) if tab == driven && terminal.as_str() == "t1"
+    ));
     assert!(matches!(ready(&window, cx, driven, None), Ok(None)));
-    assert!(
-        matches!(
-            ready(&window, cx, driven, Some("t3")),
-            Err(crate::Error::Palette(Error::DestinationRemoved))
-        ),
-        "another tab's pane is not this tab's"
-    );
+    // A terminal no tab holds is gone.
+    assert!(matches!(
+        ready(&window, cx, driven, Some("gone")),
+        Err(crate::Error::Palette(Error::DestinationRemoved))
+    ));
     // A tab another window closed is gone, and so is one of its panes.
     cx.update(|cx| Store::update(cx, |store| store.close(second)));
     assert!(matches!(
@@ -217,6 +249,111 @@ fn a_core_row_is_refused_once_its_tab_or_pane_is_gone(cx: &mut TestAppContext) {
             ));
         })
         .unwrap();
+}
+
+#[gpui::test]
+fn a_row_listed_under_the_tab_a_pane_left_follows_it_to_its_new_tab(cx: &mut TestAppContext) {
+    let (window, driven, second, mirror) = fixture(cx);
+    move_pane(cx, driven, "t1", second);
+    // The row is still the one listed under the tab the pane has left.
+    assert!(matches!(
+        ready(&window, cx, driven, Some("t1")),
+        Ok(Some((tab, terminal))) if tab == second && terminal.as_str() == "t1"
+    ));
+    // A mirror watching the pane is not a second home to choose between:
+    // the mirror is reopened watching the pane, the way a mirror is opened.
+    cx.update(|cx| {
+        Store::update(cx, |store| {
+            store
+                .edit_panes(mirror, |panes: &mut Panes| {
+                    *panes = Panes::single(id("t1"));
+                    Ok::<(), spaceport_panes::Error>(())
+                })
+                .unwrap()
+                .unwrap();
+        });
+    });
+    assert!(matches!(
+        ready(&window, cx, driven, Some("t1")),
+        Ok(Some((tab, _))) if tab == second
+    ));
+    // And a pane the tab it was listed under still holds is reached there.
+    assert!(matches!(
+        ready(&window, cx, driven, Some("t2")),
+        Ok(Some((tab, _))) if tab == driven
+    ));
+}
+
+#[gpui::test]
+fn choosing_a_row_whose_pane_moved_shows_the_tab_that_holds_it(cx: &mut TestAppContext) {
+    let (window, driven, second, _) = fixture(cx);
+    move_pane(cx, driven, "t1", second);
+    // The window is on the tab the row names, as it was when the row was listed.
+    window
+        .update(cx, |view, window, cx| {
+            view.show_browser_tab(driven, window, cx);
+        })
+        .unwrap();
+    assert!(shows(&window, cx, driven));
+    window
+        .update(cx, |view, window, cx| {
+            view.open_palette(Filter::All, window, cx);
+            // The pane has moved since the row was listed, so the row still
+            // aims at the tab it left.
+            let endpoint = view.endpoints[view.selected_endpoint].id.clone();
+            let stale = Action::Core {
+                endpoint,
+                tab: u64::from(driven),
+                terminal: Some("t1".to_owned()),
+            };
+            view.activate_palette(stale, window, cx);
+        })
+        .unwrap();
+    assert!(
+        window
+            .read_with(cx, |view, _| view.menu.page.is_none())
+            .unwrap()
+    );
+    assert!(
+        shows(&window, cx, second),
+        "the tab holding the pane is the one shown"
+    );
+    assert!(!shows(&window, cx, driven), "not the tab the row named");
+}
+
+#[gpui::test]
+fn an_opened_palette_lists_a_pane_under_the_tab_it_moved_into(cx: &mut TestAppContext) {
+    let (window, driven, second, _) = fixture(cx);
+    move_pane(cx, driven, "t1", second);
+    // Rows are built from the store as it is when the palette opens, so the
+    // pane is listed where it lives now rather than where it was listed.
+    window
+        .update(cx, |view, window, cx| {
+            view.open_palette(Filter::All, window, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    let aimed: Vec<(u64, Option<String>)> = window
+        .update(cx, |view, _, _| {
+            let palette = view.menu.palette.as_ref().unwrap();
+            palette
+                .entries
+                .iter()
+                .filter_map(|entry| match &entry.action {
+                    Action::Core { tab, terminal, .. } => Some((*tab, terminal.clone())),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap();
+    assert!(
+        aimed.contains(&(u64::from(second), Some("t1".to_owned()))),
+        "the moved pane is listed under the tab that holds it: {aimed:?}"
+    );
+    assert!(
+        !aimed.contains(&(u64::from(driven), Some("t1".to_owned()))),
+        "and no row still aims at the tab it left: {aimed:?}"
+    );
 }
 
 #[gpui::test]

@@ -239,9 +239,18 @@ no Go To rows for core panes, and `Edit::disjoint` assumes one workspace per edi
   resolved and fenced app-side against the store — exactly the shape this note's slice
   L3 proposed (`NavigationTarget` untouched). Move-to-tab also landed in #402 (this
   note's L4): one `Store::update`, the view entity re-keyed so the worker keeps the
-  terminal, offered only from a tab holding 2+ panes. What remains of L3/L4 here is
-  only the reviewer-recorded follow-ups: the stale-row refresh window, and the
-  `DestinationRemoved` wording for a *moved* pane.
+  terminal, offered only from a tab holding 2+ panes. Both reviewer-recorded
+  follow-ups landed after it: a row listed under the tab a pane has since left now
+  follows it to the tab that holds it (`Store::holder`, answering only when one
+  driving tab of that tab's workspace holds it, so a mirror is no second home), which
+  made the `DestinationRemoved` wording right again — a genuinely gone pane, or one no
+  single driving tab of the workspace holds, is the only refusal left — pinned by
+  `palette/tests/core_rows.rs:choosing_a_row_whose_pane_moved_shows_the_tab_that_holds_it`;
+  and the stale-row window is now only as long as a palette stays open:
+  `open_palette` rebuilds every row from the store as it is, a listed tab row can lag
+  a move made after it was listed, and choosing it still reaches the pane
+  (`an_opened_palette_lists_a_pane_under_the_tab_it_moved_into`), with no live refresh
+  subscription.
 - **No pane can move to another workspace or core group (L5).** Cross-group moves are
   still impossible: `Edit::id()` returns one `Uuid`, `Edit::disjoint` compares one
   workspace (`workspace_document/edit.rs:44,75-81`); a move is two positions in one CAS

@@ -113,8 +113,8 @@ impl SpaceportWindow {
                 Ok(destination) => {
                     self.dismiss_menu(window, cx);
                     match destination {
-                        Some(terminal) => {
-                            self.show_core_pane(TabId::from(*tab), &terminal, window, cx);
+                        Some((tab, terminal)) => {
+                            self.show_core_pane(tab, &terminal, window, cx);
                         }
                         None => self.show_browser_tab(TabId::from(*tab), window, cx),
                     }
