@@ -1,4 +1,5 @@
 [package]
+description            = "The chat model below the app's views: attachable conversations, the attach worker, Markdown blocks, pictures, prepared entries, syntax spans and transcript selection"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-chat-core"

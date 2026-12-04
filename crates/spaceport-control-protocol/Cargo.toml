@@ -1,4 +1,5 @@
 [package]
+description            = "The control socket between `spaceport <command>` and the running app: request and response types, bounds, and the Unix socket or named pipe"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-control-protocol"

@@ -89,7 +89,7 @@ def main() -> int:
     if not GUIDE.is_file():
         print(
             f"error: {GUIDE} not found — every justfile recipe must be documented "
-            "there (see AGENTS.md, Codified operations)",
+            "there",
             file=sys.stderr,
         )
         return 2

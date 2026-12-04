@@ -1,6 +1,7 @@
 # Replaces crates.io's embed-resource, through [patch.crates-io] in the
 # workspace manifest, so GPUI's build script embeds no manifest; see src/lib.rs.
 [package]
+description            = "No-op stand-in for GPUI's embed-resource build dependency, so GPUI embeds no Windows manifest beside the app's own; not a production crate"
 edition.workspace      = true
 license.workspace      = true
 name                   = "embed-resource"

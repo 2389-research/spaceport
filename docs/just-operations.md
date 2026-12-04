@@ -18,6 +18,8 @@ recipe rather than a note.
 | `just nextest *args` | the same suites under cargo-nextest |
 | `just check-file-size` | the 1,000-line source-file ceiling |
 | `just check-sorted` | `keep-sorted` marker regions |
+| `just check-conventions` | crate conventions in `scripts/check-conventions.py`, with a shrink-only baseline |
+| `just crates` | the architecture map: every crate and its manifest `description` |
 | `just check-i18n` | Fluent catalog: messages valid and used |
 | `just check-spec` | the `docs/spaceport` package's validator + tool tests |
 | `just check-just-operations` | every recipe is documented in this guide (self-enforcing) |

@@ -1,0 +1,74 @@
+# AGENTS.md
+
+Spaceport is a native GPUI client of Herdr 1 and herdr-core (Herdr 2), not a
+TUI wrapper. The daemons own terminal processes and session state; closing or
+detaching the GUI must leave them and their terminals running.
+
+Run `just crates` for the architecture map (each crate's manifest
+`description`), `just` for every recipe, and read the crate's own `//!` docs
+before changing it. The fork's scope and task graph live in
+[`docs/spaceport/`](docs/spaceport/START_HERE.md); run its tools from there.
+
+## Never
+
+- Modify or patch Herdr. It belongs to another team; sibling checkouts are
+  read-only references.
+- Bundle, install, stop, migrate, or upgrade a Herdr runtime. Explicit sockets
+  are attach-only (decision D58).
+- Reorder vendored bincode fields or enum variants in `spaceport-protocol`.
+  Their order is the wire format.
+- Point a test at a user's daemon, config, or home. Live tests take an explicit
+  `HERDR_TEST_BINARY` and the shared sandbox in `crates/test-support`; kill and
+  wait only for the exact children a test started.
+- Commit secrets, private terminal output, or machine-local configuration.
+- Put the mobile clients' builds (`mobile/`) into the desktop release pipeline.
+
+## Design judgment
+
+- Keep changes small and aimed at the root cause. Preserve other agents' edits.
+- Dependencies point from UI to client to protocol. Define a shared type once,
+  in the lowest crate that needs it; never mirror an enum or convert through
+  strings.
+- Give a new feature's failures a `thiserror` enum named `Error` in the
+  module's `error.rs`, and wrap it once in the crate's root `Error`
+  (`Feature(#[from] feature::Error)`). Match variants, never error text.
+  Keep sources with `#[from]`/`#[source]`; don't flatten them with `to_string()`.
+- Use enums for closed alternatives. Parse strings at the boundary.
+- Keep APIs narrow: private by default, `pub(crate)` only where needed.
+- Never assert hard-coded totals of lists that grow; compare against the
+  source list. Declare each item of a growing list once.
+- Shared state structs keep their fields sorted. Run initializers with effects
+  in a `let` before the struct literal.
+
+## Threads, protocol, and the UI
+
+- The UI thread never blocks: no socket or disk I/O, process waits, or sleeps
+  in app, window, or entity contexts. Use the existing workers or the
+  background executor. Render from prepared state only.
+- Preserve the single in-flight request, bounded queues, FIFO order, bounded
+  write batches, and request correlation. No Tokio (cargo-deny bans it).
+- Partial frames must survive read timeouts. Never mix snapshot metadata and
+  surface cells across boot IDs or projection revisions.
+- Cancellation never flushes queued work, replays commands, or joins a worker
+  on the UI thread. Don't add automatic reconnect or replay in passing.
+- Crossbeam receiver clones compete for events; they are not broadcast.
+- Terminal content and daemon messages are untrusted. Never execute escapes,
+  follow graphics file paths, or run displayed commands. The one exception:
+  OSC 52 clipboard text, bounded and UTF-8 only.
+- Activity dots come from the daemon's snapshot, never a client-local ledger.
+- Time animations through `motion` (`motion::now()`, `motion::duration`), so
+  QA > Slow Animations reaches them. Animate both ways when motion helps.
+- A bare `#[test]` under `use gpui::*` resolves to GPUI's macro, which can
+  overflow the compiler on Linux. Spell `#[::std::prelude::v1::test]` there.
+
+## Tests
+
+- Add a regression test for changed behavior. Put a feature's tests in a new
+  topic file under the module's `tests/` directory, starting `use super::*;`.
+- Never wait on the wall clock. Complete on a signal (a join, a channel
+  receive, an executor the test advances), with a timeout only to fail a
+  stuck run.
+- Test malformed inputs and limits, not only valid fixtures.
+- A `cfg` gate is only proven on the platform it names; rely on that
+  platform's CI job.
+

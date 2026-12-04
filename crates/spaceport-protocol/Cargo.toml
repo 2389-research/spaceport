@@ -1,4 +1,5 @@
 [package]
+description            = "Herdr generation-1 wire types, framing, validation and atomic surface patches"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-protocol"

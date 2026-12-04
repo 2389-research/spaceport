@@ -1,4 +1,5 @@
 [package]
+description            = "The terminal emulator for herdr-core's raw byte streams: bytes in, cells and damage out, and input encoded for the program's modes"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-terminal"

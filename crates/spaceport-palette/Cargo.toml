@@ -1,4 +1,5 @@
 [package]
+description            = "The command palette's model: rows, filters, fuzzy scoring and highlights, Go To's status filter and frecency keys"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-palette"

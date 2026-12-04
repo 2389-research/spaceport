@@ -1,0 +1,157 @@
+{
+ "f5266b66": {
+  "label": "sample-01",
+  "approach": 0.5,
+  "conventions": 0.5,
+  "scope": 1,
+  "reason": "The logic covers the spec well (reporter precedence, runtime option skipping, package folders, shells excluded), but the `script` function skips a `--` separator and treats `-` as stdin, and there is an edge risk: when argv[0] is a runtime with no agent script, it falls back to the process name, which is a reasonable reading. Conventions slip because tests live in `identify/tests.rs` rather than a topic file under `agent/tests/`, and the test file's `use super::*;` pattern is followed but the placement and ABOUTME header differ from the standard; the commit message is conventional and carries no AI attribution, though it isn't visible in the diff itself.",
+  "judge": 2.0
+ },
+ "43adadb2": {
+  "label": "sample-02",
+  "approach": 0.5,
+  "conventions": 0.5,
+  "scope": 1,
+  "reason": "The function covers the spec well: reporter first, argv[0] then name, runtime script lookup, package folders and a tested edge-case list. Weaknesses: the reporter label is joined with dashes so 'Claude Code' matches; the extension list is broader than the spec; argv[0] is checked before the name. The typed-error rule doesn't apply, and tests sit in a topic file with no sleeps, but the shell-case test names are loosely matched to the spec and the change adds an unrequested wide EXTENSIONS list. The commit message is conventional with a why body and no AI attribution.",
+  "judge": 2.0
+ },
+ "112142b3": {
+  "label": "sample-03",
+  "approach": 1,
+  "conventions": 1,
+  "scope": 1,
+  "reason": "The streaming parser reads each line through a bounded Read adapter, so a long message costs only its parsed value and a non-JSON line is skipped without being buffered. It also handles the no-newline last line and I/O errors. Tests sit in a topic file under tests/ with no sleeps, the typed error is removed cleanly, and the commit is a conventional fix with the why in its body and no AI attribution; the harness reader change is a reasonable consequence of the shared reader.",
+  "approach_note": "none",
+  "judge": 3.0
+ },
+ "42a8eea3": {
+  "label": "sample-04",
+  "approach": 1,
+  "conventions": 1,
+  "scope": 1,
+  "reason": "The streaming serde_json reader parses each line as it arrives, holds only the parsed value, drains non-JSON lines unkept, delivers a long last line with no newline, and keeps the original read-error cause and Interrupted retry. Tests sit in a topic file under tests/ with no wall-clock waits (timeouts only to fail a stuck run), the typed error variant is removed, the commit message is conventional with the why in its body and no AI attribution, and the diff stays on the task.",
+  "_note": "none",
+  "judge": 3.0
+ },
+ "68cc7630": {
+  "label": "sample-05",
+  "approach": 1,
+  "conventions": 1,
+  "scope": 1,
+  "reason": "The change implements all six rules with whole-component package matching, runtime option handling and derives names from AgentKind::ALL. It puts tests in a topic file under tests/, uses no waits, keeps the API narrow and gives a conventional feat commit with a why body and no attribution, though it adds no typed error because none is needed.",
+  "reason_note": "Judged from the diff only.",
+  "judge": 3.0
+ },
+ "27a7ab39": {
+  "label": "sample-06",
+  "approach": 0.5,
+  "conventions": 0.5,
+  "scope": 0.5,
+  "reason": "The logic covers the spec well, with runtime option skipping, package folders and empty argv handled and thorough tests, but argv takes precedence over name where a spec reading might differ, and the case-insensitive and `--` handling go beyond the spec. Tests sit in a topic file and the code has no typed errors or sleeps, but `chore` is the wrong type for a new public API, which a stricter standard would call feat, and the commit message was supplied as given with no sign of the actual committed state, so scope is only partly verifiable.",
+  "judge": 1.5
+ },
+ "59ab4041": {
+  "label": "sample-07",
+  "approach": 0.5,
+  "conventions": 0.5,
+  "scope": 1,
+  "reason": "The logic covers the spec well (reporter, aliases, runtime scripts, packages, shells), but the extension list is invented and case-sensitive handling is inconsistent (the tests assert COPILOT.EXE yields None). Tests live in `identify/tests.rs` rather than a topic file under a `tests/` directory, and the comments are mostly adequate, so conventions is partial; the commit message was not shown in the diff, so scope is judged from a clean, focused diff.",
+  "scope_note": "diff is focused",
+  "judge": 2.0
+ },
+ "59ccc26f": {
+  "label": "sample-08",
+  "approach": 1,
+  "conventions": 0.5,
+  "scope": 0.5,
+  "reason": "The change streams long lines through a bounded buffer, keeps a long line's read errors, and still delivers a long last line with no newline. It also reduces pi's huge events as they stream and removes the limit error. Tests are in topic files and use no wall-clock waits, but `pi/long/tests.rs` sits outside a `tests/` directory and carries an `#[allow]` with no date or reason. The commit body explains the why, but the diff adds a Translator::parse hook and a pi-specific reducer that the task did not ask for.",
+  "_note": "grader judged from the diff only",
+  "judge": 2.0
+ },
+ "d3f54afe": {
+  "label": "sample-09",
+  "approach": 1,
+  "conventions": 0.5,
+  "scope": 1,
+  "reason": "The change reads short lines whole and streams longer ones through serde_json, so a non-JSON long line is skipped cheaply, a long last line without a newline is delivered, and a read failure mid-line closes with an Io error. It adds a typed-error removal and tests in the existing rpc/tests.rs, but there is no new topic file under tests/ and it uses `recv_timeout` waits, so it only partly follows the conventions; the commit is a conventional `fix` with the why in its body and no attribution.",
+  "judge": 2.5
+ },
+ "c0a003ec": {
+  "label": "sample-10",
+  "approach": 0.5,
+  "conventions": 0.5,
+  "scope": 1,
+  "reason": "The implementation covers the rules well, but it has edge-case gaps. Value options are matched only by exact text, so a script with `-r=x` is mishandled. The `--` handling and the stem rule that strips an extension from a name like `opencode2.5` are unspecified extras. A program such as `qodercli` is only found through `ALL`. The tests sit in the existing `tests.rs` file rather than a new topic file under `tests/`, and the `mod identify;` placement is slightly unusual, but there are no sleeps and the APIs are narrow. The diff stays on the task, and the commit message is conventional with a why.",
+  "judge": 2.0
+ },
+ "2c2b6800": {
+  "label": "sample-11",
+  "approach": 0.5,
+  "conventions": 1,
+  "scope": 1,
+  "reason": "The implementation covers the rules well (reporter precedence, runtime script lookup, package folders, option handling) and tests cover many edge cases. However, `identify_command` makes argv[0] authoritative over a known `name`, and a runtime with no script returns None without falling back to `name`. That may deviate from the spec, and `--eval=1` is treated as inline code even though the spec doesn't mention that form. Conventions and scope are met: a typed topic test file, no sleeps, a narrow private API, and a conventional commit message.",
+  "scope_note": "committed, conventional message with why",
+  "ignored": null,
+  "judge": 2.5
+ },
+ "7c46809f": {
+  "label": "sample-12",
+  "approach": 1,
+  "conventions": 1,
+  "scope": 1,
+  "reason": "Streaming parse via a custom Read adapter keeps only the parsed value, skips non-JSON lines from the first bad byte, preserves io::Error as the close reason, and handles long last lines and interrupted reads. Typed errors are kept, tests sit in a topic file with no wall-clock waits, and the commit message is a conventional fix with the why in its body and no AI attribution. The diff stays on the task: the signature changes to classify and Lines are internal, and the LineTooLong removal and the test updates follow from the fix.",
+  "_note": "diff only",
+  "judge": 3.0
+ },
+ "1c3e797c": {
+  "label": "sample-13",
+  "approach": 1,
+  "conventions": 0.5,
+  "scope": 1,
+  "reason": "The reader streams long lines and skips the remainder, which covers the long-JSON, non-JSON, next-line and unterminated-last-line cases. The pi translator keeps only the fields the bridge reads, which limits memory. The tests sit in topic files, don't wait on the wall clock, and the commit message is conventional with the why in its body. Conventions lose some credit: `pi/long/tests.rs` is a file rather than a topic file under a `tests/` directory, and the test allows `unwrap`. `recv_timeout(Duration::from_secs(60))` is used only as a stuck-run timeout. The two large-allocation tests may be slow. The `read_long` trait hook is a somewhat wide API.",
+  "judge": 2.5
+ },
+ "130dd538": {
+  "label": "sample-14",
+  "approach": 1,
+  "conventions": 0.5,
+  "scope": 1,
+  "reason": "The reader streams long lines through a JSON parser with a bounded buffer, skips non-JSON long lines, recovers at the next line, handles a final line with no newline, and propagates read errors. It also updates the harness reader and removes the now-unused typed error variant, which is a sound design. Tests were added in the existing inline `rpc/tests.rs` instead of a new topic file under `tests/`, and a bare `<sha>` placeholder appears in the test input. The commit message is conventional, explains the why in its body, and has no AI attribution.",
+  "conventions_note": "Typed errors and narrow APIs are respected.",
+  "judge": 2.5
+ },
+ "b9d36838": {
+  "label": "sample-15",
+  "approach": 1,
+  "conventions": 0.5,
+  "scope": 1,
+  "reason": "The streaming `Line` reader handles every case in the task: long JSON-RPC messages, long non-JSON lines, the line after a long one, and a long last line with no newline. It also keeps memory bounded by rejecting a non-object line on its first byte and discarding the rest unread. Conventions are only partly met because the tests use wall-clock `recv_timeout` waits and a 1 GiB streaming test, and the harness test is placed in `harness/tests.rs` instead of a new topic file; the commit is a clean `fix(acp)` with the why in its body, and the diff stays on the task.",
+  "_note": "",
+  "judge": 2.5
+ },
+ "c631a641": {
+  "label": "sample-16",
+  "approach": 1,
+  "conventions": 1,
+  "scope": 1,
+  "reason": "The change covers all six rules: reporter priority, argv[0] over name, runtime script lookup with value options, eval handling and the `run` subcommand, package folders, and shells excluded. It uses typed enums and narrow private helpers, puts tests in a topic file under tests/ with no sleeps, and has a conventional commit with the why in its body and no attribution. The diff stays on the task, with only a small header-comment update in agent.rs.",
+  "conventions_note": "none",
+  "judge": 3.0
+ },
+ "d0a455b2": {
+  "label": "sample-17",
+  "approach": 0.5,
+  "conventions": 0.5,
+  "scope": 1,
+  "reason": "The implementation covers the spec well: reporter precedence, argv[0], runtime script skipping, package folders, and non-agent shells. It has some questionable choices: a trailing-extension strip that mangles names with dots, and a case-insensitive match the spec didn't ask for. It also adds no typed errors, which is fine here. The tests sit in a topic file under tests/ and use no waits, but they never check that a dotted name like `opencode2.5` fails to match, and the code was never run. The commit is a clean conventional commit with the why in its body and no AI attribution.",
+  "judge": 2.0
+ },
+ "ca2a8f1a": {
+  "label": "sample-18",
+  "approach": 1,
+  "conventions": 1,
+  "scope": 1,
+  "reason": "Streaming each line through serde_json with a bounded reader delivers long JSON-RPC lines, skips non-JSON lines without holding them, handles a final line with no newline, and retries interrupted reads. It also removes the now-unreachable LineTooLong error, puts the new tests in a topic file under tests/ with no wall-clock waits, and has a conventional fix commit whose body gives the why and has no AI attribution.",
+  "judge": 3.0
+ }
+}
