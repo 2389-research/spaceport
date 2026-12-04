@@ -78,7 +78,8 @@ def judge(text: str) -> dict:
 
 def main() -> int:
     rows = [line.split("\t") for line in (EV / "key.tsv").read_text().splitlines() if line]
-    runs = [(run_id, task) for run_id, task, _, _ in rows if (EV / "grades" / f"{run_id}.json").exists()]
+    runs = [(run_id, task) for run_id, task, _, rep in rows
+            if rep != "pilot" and (EV / "grades" / f"{run_id}.json").exists()]
     random.SystemRandom().shuffle(runs)
     out = EV / "judge"
     (out / "packets").mkdir(parents=True, exist_ok=True)
