@@ -55,7 +55,7 @@ User plugins and hooks are off (`--setting-sources project --strict-mcp-config`)
 **Amendment (2026-12-03, before any counted run).** At the owner's choice,
 runs carry none of the owner's global text. The probe that found the leak
 shows its cause: Claude Code walks parent folders for `CLAUDE.md` and
-`.claude/skills`, so any run under `/Users/harper` loads
+`.claude/skills`, so any run under the owner's home folder loads
 `~/.claude/CLAUDE.md` and the user skills as if they were project files. A
 private `HOME`, an empty config folder, and a cleared environment did not
 help while the run sat under the home folder. Runs now live in
