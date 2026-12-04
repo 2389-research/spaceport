@@ -15,12 +15,13 @@ fn unrelated_workspace_edit_can_rebase() {
     base.create(id(1), "One").unwrap();
     let mut latest = base.clone();
     latest.create(id(2), "Two").unwrap();
-    assert!(
+    assert_eq!(
         Edit::Rename {
             id: id(1),
             label: "First".into()
         }
-        .disjoint(&base, &latest)
+        .conflict(&base, &latest),
+        None
     );
 }
 
@@ -30,14 +31,18 @@ fn same_workspace_edit_cannot_rebase() {
     base.create(id(1), "One").unwrap();
     let mut latest = base.clone();
     latest.archive(id(1), true).unwrap();
-    assert!(
-        !Edit::Rename {
+    assert_eq!(
+        Edit::Rename {
             id: id(1),
             label: "First".into()
         }
-        .disjoint(&base, &latest)
+        .conflict(&base, &latest),
+        Some(id(1))
     );
-    assert!(!Edit::Delete { id: id(1) }.disjoint(&base, &latest));
+    assert_eq!(
+        Edit::Delete { id: id(1) }.conflict(&base, &latest),
+        Some(id(1))
+    );
 }
 
 #[test]
@@ -51,10 +56,10 @@ fn membership_rebases_only_when_target_group_is_unchanged() {
         core_id: "core-a".into(),
         terminal_id: "t7".into(),
     };
-    assert!(edit.disjoint(&base, &unrelated));
+    assert_eq!(edit.conflict(&base, &unrelated), None);
     let mut changed = base.clone();
     changed.add_member(id(1), "core-b", "t8").unwrap();
-    assert!(!edit.disjoint(&base, &changed));
+    assert_eq!(edit.conflict(&base, &changed), Some(id(1)));
 }
 
 #[test]
@@ -62,12 +67,13 @@ fn same_workspace_creation_cannot_rebase() {
     let base = Document::read(serde_json::Value::Null).unwrap();
     let mut latest = base.clone();
     latest.create(id(1), "Other writer").unwrap();
-    assert!(
-        !Edit::Create {
+    assert_eq!(
+        Edit::Create {
             id: id(1),
             label: "Mine".into()
         }
-        .disjoint(&base, &latest)
+        .conflict(&base, &latest),
+        Some(id(1))
     );
 }
 
@@ -166,3 +172,4 @@ fn malformed_set_success_is_unknown_but_unsent_errors_are_definite() {
 
 #[cfg(unix)]
 mod live;
+mod move_member;

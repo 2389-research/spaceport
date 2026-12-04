@@ -378,7 +378,16 @@ tab closes in that tick (another window), `move_core_pane` returns `false`, the 
 `core-terminals-move-failed`, and the disagreement stays until the sidebar's `+`/`−` rows repair
 it in one click. Nothing is lost and no terminal is touched; the window is one tick wide, and the
 alternative — laying the pane out first and rolling back a document write — is a rollback path the
-app does not have anywhere today (Q6's second option, still rejected).
+app does not have anywhere today (Q6's second option, still rejected). A stale observation (or a
+group that left the document) between the write and the settle lands in the same window:
+`move_core_pane`'s destination-availability pre-check answers `false` after the write confirmed.
+No pick-time check can close this — the state can change after any check — and every concurrent
+*document* change is already refused by the fence with nothing written; the repair is the same ±
+rows. The same-group switch skips itself when the group is already shown, so a same-group move
+under a stale observation still succeeds and flashes nothing (the note's §7.2 sentence). The
+sidebar's member *open* click is not the repair: it opens a second attached view rather than
+adopting the moved pane, so closing the stale source pane afterwards would end a terminal the new
+view watches — the ± toggles are the repair.
 
 `EditGuard::begin` refuses a second document edit while one is pending, so two moves in this
 window cannot interleave; another window's move is fenced at both positions (§5.2).

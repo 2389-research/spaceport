@@ -16,6 +16,8 @@ pub enum Error {
     Core(#[from] spaceport_core_client::Error),
     #[error(transparent)]
     Document(#[from] super::super::Error),
+    #[error("a pane cannot move to the group it is already in")]
+    SameWorkspace,
     #[error("Core did not confirm the document write against version {version}: {source}")]
     WriteUnknown {
         version: u64,

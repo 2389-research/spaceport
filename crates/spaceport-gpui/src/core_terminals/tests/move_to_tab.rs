@@ -194,12 +194,18 @@ fn the_move_page_lists_the_groups_other_tabs(cx: &mut TestAppContext) {
     mirror(&window, cx);
     window
         .update(cx, |view, _, cx| {
+            let rows = |tab: TabId, terminal: &str, cx: &App| {
+                view.core_move_rows(tab, &id(terminal), cx)
+                    .into_iter()
+                    .map(|(tab, _)| tab)
+                    .collect::<Vec<_>>()
+            };
             assert_eq!(
-                view.core_move_targets(from, cx),
+                rows(from, "t1", cx),
                 [to],
                 "the mirror only watches, so it takes no pane"
             );
-            assert_eq!(view.core_move_targets(to, cx), [from]);
+            assert_eq!(rows(to, "t3", cx), [from]);
         })
         .unwrap();
 }

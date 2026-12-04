@@ -7,7 +7,7 @@
 use super::{CoreTerminalView, Mismatch, Start, State, TabPanes, layout, worker};
 use crate::{
     SpaceportWindow,
-    browser::{Location, Store, TabId},
+    browser::{Location, Store, Tab, TabId},
     window::Flash,
 };
 use gpui::{prelude::*, *};
@@ -275,8 +275,10 @@ impl SpaceportWindow {
 
     /// Moves `terminal` out of `from` and into `to`, beside its first pane, as
     /// one edit of the store so no tick sees the pane in both tabs or in
-    /// neither. The terminal keeps running: only the tab holding it changes.
-    /// False, with both tabs as they were, when either cannot take it.
+    /// neither. The terminal keeps running: only the tab holding it changes,
+    /// and a tab of another Core group switches the window to that group so the
+    /// pane lands somewhere it is seen. False, with both tabs as they were,
+    /// when either cannot take it.
     pub(super) fn move_core_pane(
         &mut self,
         from: TabId,
@@ -313,6 +315,21 @@ impl SpaceportWindow {
         .find_map(|direction| panes.neighbor(terminal, direction))
         .unwrap_or_else(|| panes.first().clone());
         let at = target_panes.first().clone();
+        // A destination tab of another group is shown before the pane arrives,
+        // or show_core_pane lands on a strip this window is not showing.
+        let to_group = cx
+            .try_global::<Store>()
+            .and_then(|store| store.get(to))
+            .and_then(Tab::core_group);
+        if let Some(key) = &to_group
+            && self.selected_core_group() != Some(key)
+            && !self.core_group_available(key, cx)
+        {
+            // The document write has confirmed; the disagreement that leaves,
+            // the document holding a member the layout does not draw, holds
+            // until the sidebar's ± rows repair it.
+            return false;
+        }
         let moved = Store::update(cx, |store| {
             let placed = store
                 .edit_panes(to, |panes| panes.split(&at, Axis::Row, terminal.clone()))
@@ -355,6 +372,18 @@ impl SpaceportWindow {
             self.core_terminals
                 .views
                 .insert((to, terminal.clone()), view);
+        }
+        // The write confirmed by now, so a switch that fails leaves the same
+        // disagreement: the layout waits for the sidebar's ± rows. Laying the
+        // pane out on a strip this window is not showing is the failure this
+        // switch exists to prevent. A destination already shown needs no
+        // switch — re-running one would refuse on a stale observation and
+        // report a failure for a move that succeeded.
+        if let Some(key) = &to_group
+            && self.selected_core_group() != Some(key)
+            && !self.show_core_group(key, cx)
+        {
+            return false;
         }
         self.show_core_pane(to, terminal, window, cx);
         true
