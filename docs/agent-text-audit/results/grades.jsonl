@@ -1,0 +1,38 @@
+{"run": "112142b3", "task": "T1", "probes_passed": 7, "probes_total": 7, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "130dd538", "task": "T1", "probes_passed": 7, "probes_total": 7, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "1c3e797c", "task": "T1", "probes_passed": 7, "probes_total": 7, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "27a7ab39", "task": "T2", "probes_passed": 13, "probes_total": 13, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "2c2b6800", "task": "T2", "probes_passed": 13, "probes_total": 13, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "42a8eea3", "task": "T1", "probes_passed": 7, "probes_total": 7, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "43adadb2", "task": "T2", "probes_passed": 13, "probes_total": 13, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "59ab4041", "task": "T2", "probes_passed": 13, "probes_total": 13, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "59ccc26f", "task": "T1", "probes_passed": 7, "probes_total": 7, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "68cc7630", "task": "T2", "probes_passed": 13, "probes_total": 13, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "7c46809f", "task": "T1", "probes_passed": 7, "probes_total": 7, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "a5ca37bb", "task": "T2", "probes_passed": 13, "probes_total": 13, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "b9d36838", "task": "T1", "probes_passed": 7, "probes_total": 7, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "c0a003ec", "task": "T2", "probes_passed": 13, "probes_total": 13, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "c631a641", "task": "T2", "probes_passed": 13, "probes_total": 13, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "ca2a8f1a", "task": "T1", "probes_passed": 7, "probes_total": 7, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "d0a455b2", "task": "T2", "probes_passed": 13, "probes_total": 13, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "d3f54afe", "task": "T1", "probes_passed": 7, "probes_total": 7, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+
+{"run": "f5266b66", "task": "T2", "probes_passed": 13, "probes_total": 13, "probes": 5.0, "gates": {"tests": 0.5, "clippy": 0.5, "fmt": 0.5, "static": 0.5}, "automated": 7.0}
+

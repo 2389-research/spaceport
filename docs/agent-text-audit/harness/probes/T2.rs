@@ -1,6 +1,6 @@
 // ABOUTME: Hidden eval probes for AgentKind::identify: the original commit tests
 // ABOUTME: plus stress cases. Installed only at grading time.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, unused_qualifications)]
 use crate::agent::AgentKind;
 
 fn argv(items: &[&str]) -> Vec<String> {
