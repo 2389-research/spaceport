@@ -89,6 +89,20 @@ One carve-out: text whose only subject is an action no task performs is not judg
 That covers releases, signing, PR descriptions, and CI operations.
 It may not stay in the root file. It moves to the skill or doc that owns that action.
 
+**Amendment 2 (2026-12-03, before any counted run).** Two tasks cannot
+judge a rule neither exercises. T1 touches the ACP reader (bounds, untrusted
+input, threads, typed errors, tests). T2 touches pure parsing in
+`spaceport-remote` (enums, boundaries, tests). Neither touches the GPUI UI
+thread, rendering, animation timing, bincode wire order, activity dots, or the
+`spaceport` CLI. A rule about those subsystems is reported as untested and
+kept. The prune rule decides only rules a task exercises, plus the extras as
+whole files (gotchas, skills, notes).
+
+Six runs per condition is a small sample. With a 2-point margin on 10 points,
+the rule keeps text only for a large effect. A loss therefore shows "no large
+benefit on these tasks", not "no benefit". The report says so beside each
+deletion.
+
 ### Leak audit
 
 Each run's stream-JSON transcript lists every file it read and every command it ran.
