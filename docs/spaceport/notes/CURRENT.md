@@ -40,6 +40,12 @@
   resets each day. `scripts/release/_release_common.py`'s schema already
   accepted exactly this; only the practice drifted, and the rule now lives in
   `scripts/release/README.md`.
+  **Bridge clause (2026-12-04 evening):** the Sparkle feed orders by version
+  number, so a tag below the drifted ceiling cannot publish its feed —
+  `v20261204.2` shipped its DMG and checksums but is not offered by
+  auto-update. Until real dates pass the ceiling (2026-12-09), tags number
+  above it (`v20261209.1` is the next free number, not `v20261205.1`); the
+  counter rule then resumes on real dates.
 
 - About attribution follow-up: Doctor Biz approved Spaceport by 2389 Research,
   Inc., separate modifications/original Sheprd copyright rows, both upstream
