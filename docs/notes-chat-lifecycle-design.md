@@ -556,7 +556,7 @@ Order: the two independent residuals first (both small, both unblock nothing), t
 | L2 | A core terminal's listening ports (§5.2) | #1207 | M | Q5 | ~~Read `listening_ports/scan.rs`'s two maps and pick the key~~ **LANDED 2026-12-03**: terminal-keyed, on the pane's sidebar row | Landed |
 | L3 | ~~Go To lists core tabs and panes~~ **LANDED in #402 (2026-12-02)** | #1215 | — | — | Landed as `Action::Core`/`Identity::Core` with an app-side store fence; follow-ups: stale-row refresh, `DestinationRemoved` wording | Landed |
 | L4 | ~~Move a pane to another tab~~ **LANDED in #402 (2026-12-02)** | #1215 | — | — | Landed in the same PR: one `Store::update`, view re-key keeps the worker, 2+ panes required | Landed |
-| L5 | Move a pane across core groups (§5.5) | #1243 | L | L4, Q6 | Widen `Edit::id`/`disjoint` to positions, then add `MoveMember` | One CAS write moves a member between two groups; a concurrent rename of either rebases or refuses; nothing restarts |
+| L5 | ~~Move a pane across core groups (§5.5)~~ **LANDED 2026-12-04 (#421)**: one `doc.set`, write-then-layout, no terminal request | #1243 | L | L4, Q6 | Widen `Edit::id`/`disjoint` to positions, then add `MoveMember` | One CAS write moves a member between two groups; a concurrent rename of either rebases or refuses; nothing restarts |
 
 Do **not** file slices for R1, R2, R4, the one-off, or the HAVE items. Do not re-open
 #1195's setting reading. #367 and #369 keep their existing numbers; L1–L2 close #367's
