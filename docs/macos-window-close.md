@@ -87,7 +87,9 @@ active.
   key-value observing" panic: the patched adapter refuses a view that something
   observed before it was installed.
 - [x] Run the native fixture above by hand and confirm it passes.
-  (2026-12-05, MacBookPro18,4, macOS 26.7.1: passes; fails without the backport.)
+  (2026-12-05, MacBookPro18,4, macOS 26.7.1: passes; fails without the backport.
+  Tested at 9e3bf55def (objc2 0.5.2, objc2-foundation 0.2.2) with the
+  workspace's pinned versions; no Touch Bar services were active.)
 - [ ] Open Settings, close with the red button, reopen and repeat; cover closing
   without edits and closing while preferences are saving.
 - [ ] Open two main windows; close either with its red button and with
