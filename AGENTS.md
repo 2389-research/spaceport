@@ -11,8 +11,11 @@ before changing it. The fork's scope and task graph live in
 
 ## Machine-checked rules
 
-`just ci` runs these; CI runs them on every pull request. Read the failure and
-fix the cause. Never bypass a hook or widen an allowance to get past one.
+`just ci` runs these; CI runs them on code pull requests, though the checks job
+is skipped or trimmed for most Markdown-only changes — a docs edit can still
+fail one, as removing a recipe from `docs/just-operations.md` fails
+`just check-just-operations`. Read the failure and fix the cause. Never bypass
+a hook or widen an allowance to get past one.
 
 - Formatting, clippy with `-D warnings` (no `unwrap`/`expect` in production,
   no `Command::new`, function complexity and length ceilings), no `unsafe`.
@@ -24,7 +27,9 @@ fix the cause. Never bypass a hook or widen an allowance to get past one.
   GPUI only in the UI crates, error exports, no inline test bodies, no string
   errors, no sleeping tests.
 - The `commit-msg` hook (`just hooks`): conventional subjects that become the
-  release changelog verbatim, and no AI attribution lines.
+  release changelog verbatim, and no AI attribution lines. The hook is not part
+  of `just ci`; run `just hooks` once per clone and `just check-commits` to
+  check a branch by hand.
 
 A needed `#[allow]` is scoped to one item, dated, and says why.
 
@@ -106,6 +111,8 @@ When a feature adds something an agent could ask the running app for, add a
   discard others' work without explicit permission.
 - Put task worktrees under the main checkout's `.worktrees/<task>`.
 - A user-visible change ships as `feat` or `fix`; `chore`, `ci`, `test` and
-  friends never reach the release page. Put the why in the commit body.
+  friends never reach the release page. Put the why in the commit body. A
+  breaking change is the exception: `type!:` or a `BREAKING CHANGE:` footer
+  publishes under Changed, whatever the commit's type.
 - Follow `.github/pull_request_template.md` for PRs: exact checks run,
   screenshots of visible changes, unticked manual QA. No AI attribution.
