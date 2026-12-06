@@ -508,15 +508,15 @@ fn launch_gui_live(binary: &Path) -> Option<(Isolated, ExitStatus)> {
             include_str!("support/clipboard_capture.py"),
         )
         .unwrap();
-        let tools = isolated.sandbox.dir.join("bin");
-        fs::create_dir(&tools).unwrap();
+        // Every SSH child the app starts gets a PATH of its own
+        // (`spaceport_client::login_env::apply`), which for the sandbox HOME
+        // starts at `.local/bin`; the fake `ssh` goes there so the app's own
+        // resolution finds it ahead of a real SSH on this machine.
+        let tools = isolated.sandbox.dir.join(".local/bin");
+        fs::create_dir_all(&tools).unwrap();
         let ssh = tools.join("ssh");
         fs::write(&ssh, include_str!("support/clipboard_ssh.py")).unwrap();
         fs::set_permissions(&ssh, fs::Permissions::from_mode(0o700)).unwrap();
-        gui_command.env(
-            "PATH",
-            format!("{}:/usr/bin:/bin:/usr/sbin:/sbin", tools.display()),
-        );
     }
     isolated.gui = Some(
         gui_command
