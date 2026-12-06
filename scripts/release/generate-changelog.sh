@@ -3,12 +3,19 @@
 # ABOUTME: Bound macOS preview notes by the last published commit, ignoring failed tags.
 set -euo pipefail
 source "$(dirname -- "$0")/common.sh"
-usage='Usage: bash generate-changelog.sh VERSION OUTPUT_DIR [BETA_TAG...] or --macos-preview VERSION OUTPUT_DIR BASE_SHA'
+usage='Usage: bash generate-changelog.sh VERSION OUTPUT_DIR [BETA_TAG...] or --macos-preview VERSION OUTPUT_DIR BASE_SHA or --preview-label LABEL VERSION OUTPUT_DIR BASE_SHA'
 preview=false
+label=''
 if [[ ${1:-} == --macos-preview ]]; then
     [[ $# == 4 ]] || fail "$usage"
     preview=true
+    label='macOS arm64 preview: signed/notarized DMG, requires macOS 14.2+'
     shift
+elif [[ ${1:-} == --preview-label ]]; then
+    [[ $# == 5 ]] || fail "$usage"
+    preview=true
+    label=$2
+    shift 2
 fi
 [[ $# -ge 2 ]] || fail "$usage"
 version_check "$1"
@@ -31,7 +38,7 @@ if [[ $preview == true ]]; then
     # published range. Render once so both artifacts contain identical history.
     git-cliff --config cliff.toml --tag "v$version" --ignore-tags '.*' \
         --strip header "$base_sha..HEAD" --output "$out/CHANGELOG.md"
-    printf 'macOS arm64 preview: signed/notarized DMG, requires macOS 14.2+. Source: %s.\n\n' "$source_sha" > "$out/RELEASE_NOTES.md"
+    printf '%s Source: %s.\n\n' "$label" "$source_sha" > "$out/RELEASE_NOTES.md"
     cat "$out/CHANGELOG.md" >> "$out/RELEASE_NOTES.md"
     # A same-commit rebuild has no new history; retain only the factual preamble.
     [[ -s $out/CHANGELOG.md || $base_sha == "$source_sha" ]] || fail 'Generated changelog is empty'

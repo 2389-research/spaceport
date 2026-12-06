@@ -114,6 +114,9 @@ class RuleTests(unittest.TestCase):
         # An 81-character subject inherited from the upstream history with the
         # fork; published before the fork cut its first release.
         "8d8424beacbf42e8c4114083cc4eafd93baceff6",
+        # An 83-character subject from a GitHub squash merge, which runs no
+        # commit-msg hook; merged 2026-12-06.
+        "306784dd04763e8c10fdd382d4fbf5b6a661c9b8",
     }
 
     def test_this_repository_already_obeys_every_rule(self):

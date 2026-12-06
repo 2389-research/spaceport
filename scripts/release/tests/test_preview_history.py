@@ -68,3 +68,13 @@ class PreviewHistoryTests(unittest.TestCase):
             raise ValueError('GitHub history unavailable')
         with self.assertRaisesRegex(ValueError, 'unavailable'):
             history.check('20261109.1', SHA, '20', '1', unavailable)
+
+    def test_each_workflow_reserves_against_its_own_titles(self):
+        linux = dict(run(), display_title=f'Linux packages 20261109.1 at {SHA}')
+        macos = dict(run(), display_title=f'macOS preview 20261109.1 at {SHA}')
+        history.check('20261109.1', SHA, '20', '1', lambda _p: dict(total_count=1, workflow_runs=[linux]), history.WORKFLOWS['linux-preview.yml'])
+        history.check('20261109.1', SHA, '20', '1', lambda _p: dict(total_count=1, workflow_runs=[macos]), history.WORKFLOWS['macos-preview.yml'])
+        # A version reserved by the other route's title shape is not a
+        # reservation here: each workflow reads only its own history.
+        with self.assertRaisesRegex(ValueError, 'unrecognized record'):
+            history.check('20261109.1', SHA, '20', '1', lambda _p: dict(total_count=1, workflow_runs=[macos]), history.WORKFLOWS['linux-preview.yml'])

@@ -49,7 +49,7 @@ class ChannelTableTests(unittest.TestCase):
         self.assertTrue(preview.prerelease)
         self.assertFalse(stable.prerelease)
         self.assertEqual(stable.release_title(VERSION), f"Spaceport {VERSION}")
-        self.assertEqual(preview.release_title(VERSION), f"Spaceport {VERSION} (macOS preview)")
+        self.assertEqual(preview.release_title(VERSION), f"Spaceport {VERSION} (preview)")
         self.assertEqual(stable.release_url(VERSION), f"{stable.base_url}/releases/tag/v{VERSION}")
         # GitHub names no prerelease latest, so only the stable channel has a latest page.
         self.assertEqual(stable.download_page_url, f"{stable.base_url}/releases/latest")

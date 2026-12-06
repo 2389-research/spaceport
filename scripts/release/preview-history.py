@@ -14,11 +14,19 @@ common = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(common)
 
 TITLE = re.compile(rf'macOS preview v?(\S+) at ({common.COMMIT})')
+# Each preview route reserves its versions against its own workflow's history.
+# The run-name template in each workflow file decides the display-title shape
+# here; queued runs fall back to their tag through the generic path in check.
+WORKFLOWS = {
+    'macos-preview.yml': TITLE,
+    'linux-preview.yml': re.compile(rf'Linux packages v?(\S+) at ({common.COMMIT})'),
+}
+DEFAULT_WORKFLOW = 'macos-preview.yml'
 MAX_RUNS = 1000
 PER_PAGE = 100
 
 
-def check(version, sha, run_id, attempt, read_page):
+def check(version, sha, run_id, attempt, read_page, title=TITLE):
     if attempt != '1':
         raise ValueError('Workflow rerun refused; inspect receipts and select a new preview version')
     if not common.is_version(version) or not common.is_commit(sha) or not run_id.isdecimal():
@@ -41,7 +49,7 @@ def check(version, sha, run_id, attempt, read_page):
             if not isinstance(run, dict):
                 raise ValueError('Workflow history has a malformed record')
             identity = run.get('id')
-            match = TITLE.fullmatch(run.get('display_title', ''))
+            match = title.fullmatch(run.get('display_title', ''))
             if type(identity) is not int or identity in seen:
                 raise ValueError('Workflow history has a duplicate or unrecognized record')
             if match is None:
@@ -75,10 +83,10 @@ def check(version, sha, run_id, attempt, read_page):
     raise ValueError('Workflow history coverage uncertain')
 
 
-def read_page(page):
+def read_page(page, workflow=DEFAULT_WORKFLOW):
     # GitHub documents id, display_title, total_count and this paged endpoint:
     # https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
-    endpoint = f'repos/2389-research/spaceport/actions/workflows/macos-preview.yml/runs?per_page={PER_PAGE}&page={page}'
+    endpoint = f'repos/2389-research/spaceport/actions/workflows/{workflow}/runs?per_page={PER_PAGE}&page={page}'
     try:
         result = subprocess.run(['gh', 'api', endpoint], capture_output=True, timeout=30, check=False)
     except (OSError, subprocess.TimeoutExpired) as error:
@@ -95,8 +103,16 @@ def read_page(page):
 
 
 if __name__ == '__main__':
+    workflow = DEFAULT_WORKFLOW
+    if len(sys.argv) == 3 and sys.argv[1] == '--workflow':
+        workflow = sys.argv[2]
+    elif len(sys.argv) != 1:
+        sys.exit('Usage: preview-history.py [--workflow WORKFLOW_FILE]')
+    if workflow not in WORKFLOWS:
+        sys.exit(f'Unknown preview workflow: {workflow}')
     try:
         check(os.environ.get('VERSION', ''), os.environ.get('EXPECTED_SHA', ''),
-              os.environ.get('GITHUB_RUN_ID', ''), os.environ.get('GITHUB_RUN_ATTEMPT', ''), read_page)
+              os.environ.get('GITHUB_RUN_ID', ''), os.environ.get('GITHUB_RUN_ATTEMPT', ''),
+              lambda page: read_page(page, workflow), WORKFLOWS[workflow])
     except ValueError as error:
         sys.exit(str(error))

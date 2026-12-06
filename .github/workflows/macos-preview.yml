@@ -221,7 +221,7 @@ jobs:
           path: target/preview-result
       - name: Refuse moved or unmerged tags before publishing
         run: python3 scripts/release/preview-request.py
-      - name: Publish the verified DMG and checksum as a macOS prerelease
+      - name: Publish the verified DMG and checksum as a preview release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -233,7 +233,11 @@ jobs:
           test "$(cat SHA256SUMS)" = "$(shasum -a 256 "$file")"
           shasum -a 256 -c SHA256SUMS
           python3 "$GITHUB_WORKSPACE/scripts/release/sparkle-feed.py" verify appcast.xml --archive "$file"
-          gh release create "$TAG" "$file" SHA256SUMS --repo 2389-research/spaceport --verify-tag --prerelease --title "Spaceport $VERSION (macOS preview)" --notes-file "$notes"
+          # One release per tag serves both preview routes; the Linux packages
+          # route creates the same neutral prerelease if it publishes first.
+          gh release view "$TAG" --repo 2389-research/spaceport >/dev/null 2>&1 || \
+            gh release create "$TAG" "$file" SHA256SUMS --repo 2389-research/spaceport --verify-tag --prerelease --title "Spaceport $VERSION (preview)" --notes-file "$notes"
+          gh release upload "$TAG" "$file" SHA256SUMS --repo 2389-research/spaceport --clobber
       - name: Publish signed feed after verifying the immutable public archive
         env:
           GH_TOKEN: ${{ github.token }}

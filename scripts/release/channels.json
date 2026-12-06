@@ -5,7 +5,7 @@
     "macos-preview": {
       "release": {
         "prerelease": true,
-        "title": "Spaceport {version} (macOS preview)"
+        "title": "Spaceport {version} (preview)"
       },
       "appcast": {
         "title": "Spaceport macOS previews",

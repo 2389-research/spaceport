@@ -1,10 +1,11 @@
 # Release Packaging
 
-**Spaceport development status:** The only desktop release route in this fork is the
-macOS preview route below. The separate [iOS TestFlight route](#ios-testflight-route)
+**Spaceport development status:** The desktop release routes in this fork are the
+macOS preview route below and, under D77, the Linux packages preview route
+further down. The separate [iOS TestFlight route](#ios-testflight-route)
 uploads the mobile client to TestFlight and publishes no desktop artifact. The inherited
 upstream production route (its release
-and promotion workflows, Linux packages, Homebrew, winget, artifact signing and
+and promotion workflows, Homebrew, winget, artifact signing and
 SBOM) has been removed; restore it from git history when the release gate
 opens. The current release build rejects
 `HERDR_RELEASE_VERSION` because general production identity, update delivery,
@@ -263,6 +264,56 @@ Anyone who may push a `v*` tag can therefore cause a signed Android build.
 If they differ, the protected `android-release` environment signs a release APK, and the workflow attaches it to the tag's release.
 `mobile/README.md` lists the environment's secrets and the pinned certificate variable.
 
+## Spaceport Linux packages
+
+The `linux-preview.yml` workflow builds and packages **Linux previews only**, under
+[D77](../../docs/spaceport/plan/decisions.json). Any collaborator with write access to
+`2389-research/spaceport` may push a `v*` tag off main; the workflow then builds the
+x86_64 and aarch64 release binaries on ubuntu-24.04 runners, assembles the manual
+archive, and packages it as `.deb`, `.rpm` and Arch `pkg.tar.zst` through nfpm
+(pinned by `install-nfpm.sh`).
+
+The tag's release is gated the same way the macOS preview is: `preview-request.py`
+re-proves the tag, its commit and main ancestry, `preview-history.py
+--workflow linux-preview.yml` refuses a version any earlier Linux-packages run
+reserved, and `check-ci.py` requires full CI on the exact main commit before any
+build starts. The package name is `spaceport`; every format installs the same
+files under `/usr` — `/usr/bin/spaceport`, `/usr/bin/sheprd-acp` beside it, the
+desktop entry as `spaceport.development.desktop`, the hicolor icon, and the
+license set under `share/licenses/spaceport/` — with no legacy binary aliases.
+The declared floor is GLIBC 2.39, the build runner's version.
+
+Each package is qualified before publication: `smoke-linux-packages.sh` installs
+it in pinned `ubuntu:24.04`, `debian:trixie`, Fedora and `archlinux` images,
+checks both executables' `--help`, resolves every linked and dlopened library
+there, and asserts the absence of `/usr/bin/herdr-gpui` and `/usr/bin/sheprd`.
+The x86_64 leg then installs the built `.deb` on the runner and runs the native
+saved-state fixture against it under Xvfb — the installed package's own bytes
+pass the same qualification CI gives the source build.
+
+Publication attaches the checksummed archives and packages to the tag's
+release, verifying `SHA256SUMS` first. One release per tag serves both preview
+routes: whichever route publishes first creates it as the neutral prerelease
+`Spaceport VERSION (preview)` with its generated notes, and the other finds it
+present and uploads into it — the view-or-create order in both publish jobs is
+race-safe in either direction. Packages are unsigned previews: production
+publication and package signing stay under [G-RELEASE](../../docs/spaceport/plan/gaps.json).
+There is no in-app Linux updater; packages update through each distro's own
+tooling.
+
+Run the packaging steps locally against an already-built binary:
+
+```sh
+cargo build --locked --release -p spaceport-gpui -p spaceport-acp
+cargo install cargo-about --version 0.9.2 --locked --features cli
+python3 scripts/release/generate-notices.py /tmp/notices.txt
+bash scripts/release/package-linux.sh VERSION x86_64-unknown-linux-gnu \
+  target/release/spaceport /tmp/dist /tmp/notices.txt
+nfpm_dir=$(bash scripts/release/install-nfpm.sh /tmp/nfpm)
+python3 scripts/release/package-linux-distro.py VERSION x86_64-unknown-linux-gnu \
+  /tmp/dist/Spaceport-VERSION-x86_64-unknown-linux-gnu.tar.gz /tmp/dist --nfpm "$nfpm_dir"
+```
+
 ## iOS TestFlight route
 
 `ios-testflight.yml` signs the Spaceport Mobile app and uploads it to TestFlight. It is a
@@ -384,7 +435,7 @@ meant to be installed as `share/icons/hicolor/scalable/apps/spaceport.svg`,
 without a pixmaps fallback.
 Regenerate both SVGs with `just icons-linux`; see the
 [icon guide](../../assets/icons/README.md#linux-and-windows) for the composition and
-desktop lookup behavior. No Linux package is built here now; the Nix flake
+desktop lookup behavior. The Linux packages below install that icon; the Nix flake
 installs the ordinary Linux icon. On macOS, linked-worktree binaries select
 `assets/icons/Spaceport-worktree.icns` and `Spaceport-worktree.car`; other builds use
 `Spaceport.icns` and `Spaceport.car`. The installed icons keep their frozen
@@ -558,10 +609,11 @@ restoring signing needs a signing job, not a code change here.
 - Linux packaging installs `scripts/release/spaceport.desktop` as
   `spaceport.development.desktop` under `share/applications` and the icon as
   `share/icons/hicolor/scalable/apps/spaceport.svg`, both by Nix
-  (`flake.nix`); `Icon=spaceport`, `Categories=Development;` and
+  (`flake.nix`) and by the [Linux packages](#spaceport-linux-packages);
+  `Icon=spaceport`, `Categories=Development;` and
   `StartupWMClass` naming the app ID the window reports. The chat helper remains
-  `sheprd-acp`. A distribution package (`.deb`, `.rpm`, AppImage) does not exist
-  yet, and its package name is `spaceport` when it does.
+  `sheprd-acp`. The packages' name is `spaceport`; they install `/usr/bin/spaceport`
+  and `/usr/bin/sheprd-acp` and ship no legacy aliases.
 - `site/install.ps1` is still the inherited Sheprd installer, for a different
   product than these packages, so the two no longer share a directory, a
   shortcut or an AppUserModelID.
