@@ -2,8 +2,8 @@
 
 Thanks for looking at Spaceport. This file covers the mechanics; the
 engineering rules that actually govern changes live in
-[AGENTS.md](AGENTS.md) — architecture boundaries, Rust conventions, and
-verification expectations. Read it before a non-trivial change. It applies to
+[AGENTS.md](AGENTS.md) — the rules no check enforces — and in the checks
+`just ci` runs. Read it before a non-trivial change. It applies to
 human and agent contributors alike.
 
 ## Before You Start
@@ -97,8 +97,12 @@ parent Wayland socket without exposing its HOME or runtime directory to daemons.
 - Run `just hooks` once per clone to install the `commit-msg` hook that checks
   this locally; CI checks it again for every commit in a pull request. Preview
   the result with `just changelog-unreleased`. The same recipe enables
-  `rerere` and a `Cargo.lock` merge driver; see Parallel Pull Requests in
-  `AGENTS.md`.
+  `rerere` and a `Cargo.lock` merge driver. After a merge whose only
+  conflict was the lockfile, it stops with the rebuilt lockfile staged: run
+  `git commit --no-edit`. Cherry-picks, reverts and rebases run no hooks, so
+  they stop with `Cargo.lock` conflicted: run `cargo metadata`,
+  `git add Cargo.lock`, and continue. GitHub's Update branch button runs no
+  hooks either; run `cargo metadata` and commit `Cargo.lock` by hand.
 - `main` requires a pull request and green CI. Review your own full diff
   against the base before marking it ready.
 - State the validation you actually ran, and say plainly which native or

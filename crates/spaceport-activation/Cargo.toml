@@ -1,4 +1,5 @@
 [package]
+description            = "The activation fence one Herdr daemon is driven with: the fence lifecycle, its failures, the route budget and the navigation target a focus request aims at"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-activation"

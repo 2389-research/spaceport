@@ -1,4 +1,5 @@
 [package]
+description            = "Decodes the daemon's forwarded OSC 52 clipboard payloads into bounded text"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-osc52"

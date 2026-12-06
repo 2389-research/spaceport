@@ -1,4 +1,5 @@
 [package]
+description            = "The daemon's release notes as bounded, display-safe lines with inline spans and http(s)-only links"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-release-notes"

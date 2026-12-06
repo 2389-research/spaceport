@@ -1,4 +1,5 @@
 [package]
+description            = "The bounded host shell, Herdr host scripts, agent recognition and session arguments, and the saved device catalog through the herdr CLI"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-remote"

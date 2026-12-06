@@ -1,4 +1,5 @@
 [package]
+description            = "Native browser tabs and their groups: what a tab shows, its saved file, split layouts, strip growth and scroll, and recently closed tabs"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-browser"

@@ -1,4 +1,5 @@
 [package]
+description            = "The Settings window's paint kit: rows, toggles, number fields, dropdowns, the theme browser and page wrappers"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-settings-window"

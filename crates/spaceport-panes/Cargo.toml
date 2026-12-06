@@ -1,4 +1,5 @@
 [package]
+description            = "The panes a herdr-core tab splits into: a binary tree of terminals, its layout rects and neighbours, and the daemon frame map"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-panes"

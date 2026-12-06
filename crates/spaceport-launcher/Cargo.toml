@@ -1,6 +1,7 @@
 # The windowed Windows launcher; Explorer and the Start menu open it so
 # starting the console-subsystem `spaceport.exe` shows no console window.
 [package]
+description            = "Windows-only launcher that starts spaceport.exe without a console window"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-launcher"
