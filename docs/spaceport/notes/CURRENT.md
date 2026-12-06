@@ -46,6 +46,11 @@
   auto-update. Until real dates pass the ceiling (2026-12-09), tags number
   above it (`v20261209.1` is the next free number, not `v20261205.1`); the
   counter rule then resumes on real dates.
+  **Resolved 2026-12-06:** `v20261209.1` was tagged at `d5abb982c8` (#421,
+  full-matrix CI green) and published clean — build/sign/publish all green,
+  the live appcast's newest entry is 20261209.1 and points at its DMG, so
+  auto-update offers the #421 code again. The bridge is consumed; once real
+  dates pass 2026-12-09, natural numbering resumes.
 
 - About attribution follow-up: Doctor Biz approved Spaceport by 2389 Research,
   Inc., separate modifications/original Sheprd copyright rows, both upstream
