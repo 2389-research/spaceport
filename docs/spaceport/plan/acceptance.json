@@ -58,7 +58,8 @@
         "herdr1": {
           "status": "not_run",
           "evidence": [
-            "evidence/tng8/A03-herdr1.md"
+            "evidence/tng8/A03-herdr1.md",
+            "evidence/tng8/logs/L3-desktop-niri-wayland.log"
           ]
         },
         "core": {
@@ -450,7 +451,10 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/tng8/A21-herdr1.md",
+            "evidence/tng8/logs/L3-desktop-niri-wayland.log"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -518,7 +522,9 @@
             "evidence/t03-typed-group-key.md",
             "evidence/t03-core-window-list-identity.md",
             "evidence/t03-core-window-constructor.md",
-            "evidence/t03-core-cli-window-target.md"
+            "evidence/t03-core-cli-window-target.md",
+            "evidence/tng8/A24-herdr1.md",
+            "evidence/tng8/logs/L3-desktop-niri-wayland.log"
           ]
         },
         "core": {

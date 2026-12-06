@@ -1,0 +1,21 @@
+# A21 desktop notifications — Linux desktop fixture (Herdr 1 leg, partial)
+
+Session `L` ([desktop record](logs/L3-desktop-niri-wayland.log)). Partial
+attestation; the leg stays `not_run` until the sheet's remaining halves run.
+
+## What ran
+
+| Field | Value |
+| --- | --- |
+| Revision | `29e9d3b05f` |
+| Runtime | Herdr `0.9.5` `herdr-linux-x86_64` via `HERDR_TEST_BINARY`, digest-verified |
+| Command | `just test-gui ~/qualification/herdr` (live_gui suite, serial, real desktop) |
+| Machine | Fedora 44, niri 26.04 (Wayland, tiling), host `tinyboi` |
+| Result | `native_notifications` **passed**: all four offline previews drawn at narrow/wide sizes; disabled/delayed policy bypass and the inert offline command verified |
+
+## What this record does not prove
+
+A21's pass rule also covers real delivered notifications against a desktop
+notification daemon and the user's dismissal flow; this run verified the app's
+own notification surfaces and policy paths, not the D-Bus delivery leg. The
+`core` leg has not run.

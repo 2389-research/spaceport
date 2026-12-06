@@ -1,0 +1,40 @@
+# Session L desktop run — niri 26.04 Wayland, 2026-12-06
+
+Spaceport `29e9d3b05f` (tree with the Xvfb evidence commit), developer desktop
+`tinyboi`: Fedora 44, kernel 7.3.7-200.fc44.x86_64, x86_64. Session:
+`XDG_SESSION_TYPE=wayland`, compositor **niri 26.04** with DankMaterialShell
+(tiling). Runtime: Herdr `0.9.5` `herdr-linux-x86_64` via `HERDR_TEST_BINARY`,
+digest-verified per fixture. Command: `just test-gui ~/qualification/herdr`
+(the full live_gui suite, `--test-threads=1`, windows on the real desktop).
+
+Result: **8 passed, 6 failed** in 17.95 s. Every failure is triaged below;
+none failed silently.
+
+## Passed — the load-bearing outcomes
+
+| Fixture | Why it matters |
+| --- | --- |
+| `native_gui_live` | The full interaction journey on the user's real Wayland desktop: attach to the isolated daemon, 12 verified UI steps (tabs, splits, workspace navigation), real shell I/O (`HERDR_GUI_176601_OK`, not echo), native resize 52×40 → 86×28, reconnect with persisted state, fresh input pipeline (7 actions, 66 keys, 64 text, 0 discarded compositions), external workspace push bound in 3000 ms (rev 1 → 2), second window on its own space. **Ran inside a compositor-managed tile.** |
+| `native_notifications` | All four offline previews drawn at narrow/wide; disabled/delayed policy bypass and the inert offline command verified. Feeds A21/A24. |
+| `native_input_shutdown_{dialog,search,terminal}` | Input plumbing shuts down cleanly in dialog, search and terminal destinations. |
+| `preview_branding::native_preview_branding` | Rich-chat geometry and both themes painted; four fixture passes. |
+| `native_sidebar_probe_failure_exits_without_aborting` | Its probe-failure output is the expected pass condition. |
+| `saved_state::recovery::native_saved_state_recovery`, `shutdown::native_local_shutdown_and_reconnect` | Re-ran green right after (9.54 s, 38.88 s) once the run-1 evidence directories were moved aside; same Xvfb records as [L1-L2](L1-L2-fedora44-xvfb.log). |
+
+## Failed — triaged, none silent
+
+| Fixture | Failure | Classification |
+| --- | --- | --- |
+| `native_local_controls` | glyph ID 1471 vs 1459 for '-' | Host fontconfig served a different face; same class as the known macOS Orca advance failure. Fixture tolerance gap → [#428](https://github.com/2389-research/spaceport/issues/428) |
+| `native_sidebar` | child mask width 178.66669px vs 178.66667px | 0.00002px font-metric delta; exact-compare tolerance gap → [#428](https://github.com/2389-research/spaceport/issues/428) |
+| `chat_start::native_chat_start_errors` | requested width 480, actual 714 | niri tiling owns the window rect; the app cannot honor a fixture-chosen size. Fixture assumption → [#429](https://github.com/2389-research/spaceport/issues/429) |
+| `native_application_menus` | menu did not paint | May be a real popup-parenting issue on Wayland tiling compositors; under diagnosis → [#430](https://github.com/2389-research/spaceport/issues/430) |
+| `saved_state` / `shutdown` | "evidence directory must be new" | Stale run-1 evidence directories; both re-ran green immediately after. |
+
+## Reading
+
+The Spaceport app itself completed its full native journey on a tiling Wayland
+desktop — the strongest Linux evidence recorded so far. The failures are
+fixture-environment classes (font resolution, compositor-owned geometry), each
+filed, plus one open question (#430) that is deliberately not classified as
+environmental yet.
