@@ -169,6 +169,9 @@ async fn close_observed(
 /// which AppKit observes `nextResponder` on. GPUI's own view is a subview and
 /// carries neither, so observing it would prove nothing.
 fn observed_view(target: &Target) -> Result<id> {
+    // SAFETY: `contentView` is a Cocoa getter returning a window-owned view
+    // under autorelease semantics; the window outlives this fixture call, so
+    // the bare `id` is valid for its whole use.
     let view: id = unsafe { msg_send![target.window(), contentView] };
     ensure!(!view.is_null(), "fixture window has no content view");
     Ok(view)
@@ -200,6 +203,9 @@ impl Observer {
                 forKeyPath: key_path.id() options: 0_usize
                 context: std::ptr::null_mut::<c_void>()];
         }
+        // SAFETY: `view` is the live main-thread content view this fixture was
+        // handed; AppKit owns it for the window's lifetime, so borrowing it for
+        // this class read is sound.
         let observed = unsafe { &*view }.class();
         ensure!(
             observed.name().starts_with(OBSERVED),
@@ -240,6 +246,11 @@ struct KeyPath(Retained<NSString>);
 
 impl KeyPath {
     /// The borrowed string as the `id` the observing messages take.
+    ///
+    /// # Safety
+    ///
+    /// The returned `id` is borrowed, not retained: the caller must keep this
+    /// `KeyPath` alive across every message that uses it.
     fn id(&self) -> id {
         (&*self.0 as *const NSString).cast_mut().cast::<Object>()
     }
