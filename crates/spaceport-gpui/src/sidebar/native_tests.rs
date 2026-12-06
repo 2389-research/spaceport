@@ -78,12 +78,6 @@ impl Target {
         unsafe { msg_send![self.window, isKeyWindow] }
     }
 
-    /// The retained AppKit view this target points at, for a check that installs
-    /// its own observer rather than dispatching an event. Main-thread only.
-    pub(crate) fn view(&self) -> id {
-        self.view
-    }
-
     /// The retained AppKit window this target points at, for a close no event
     /// spells. Main-thread only.
     pub(crate) fn window(&self) -> id {

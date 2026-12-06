@@ -41,13 +41,11 @@ release depends on an adapter that carries #835.
 ## Native regression
 
 The fixture installs a `nextResponder` observer itself, so it runs on Macs
-without Touch Bar hardware. It is compiled here but has not been run; two
-assumptions in it are unproven until its first desktop run: closing the
-last window makes GPUI call `cx.quit()`, and AppKit may `exit(0)` inside
-it — if that wins the race, the final assertions are skipped while the
-run still reads as PASS, so watch for an early exit — and `performClose:`
-reenters GPUI asynchronously, so the fixture's poll must outlast its
-completion. On a Mac with an active desktop:
+without Touch Bar hardware. It observes the window's **content view**, where
+`SubclassingAdapter::for_window` installs the accessibility subclass and where
+AppKit installs its own key-value subclass; GPUI's `GPUIView` is a subview and
+carries neither, so observing it would check nothing. On a Mac with an active
+desktop:
 
 ```sh
 cargo test --locked -p spaceport-gpui --features integration-test \
@@ -59,11 +57,24 @@ Cmd-W while a theme change is pending, then closes another main window and the
 last one. AppKit must be able to remove each observer after close, the theme
 must be saved, and the process must exit successfully.
 
-The fixture is ignored, needs an active desktop, and has been compiled here but
-not run. Headless close and save coverage
+The fixture's first desktop run (2026-12-05, MacBookPro18,4, macOS 26.7.1)
+found two defects in the fixture itself, both now fixed. It had passed the key
+path to `addObserver:forKeyPath:` as a bare `id` from a helper that dropped the
+`NSString` on return, so Foundation hashed a freed string and the GUI child
+segfaulted before it could report (#422); the key path is now owned for the
+whole call. And it observed GPUI's own view rather than the content view, where
+the adapter and AppKit both sit, so its class assertion could never fail. With
+both fixed it passes, and it fails — "closing the window discarded AppKit's
+key-value subclass" — when the `accesskit_macos` backport is removed from
+`[patch.crates-io]`, so it does exercise the adapter's drop. Closing the last
+window reaches the final assertion rather than exiting inside `cx.quit()`: the
+harness requires the verdict printed after it.
+
+Headless close and save coverage
 (`cargo test --locked -p spaceport-gpui settings_window::tests::window_lifecycle`,
 `settings_window::tests::quit_saves`, `window::tests::close_window`) uses GPUI's
-test platform, not AppKit, so it cannot establish this fix.
+test platform, not AppKit, so it cannot establish this fix; the fixture is the
+only check that can.
 
 ## Remaining manual QA
 
@@ -75,7 +86,10 @@ active.
 - [ ] Launch a build with the patch and confirm no "already observed with
   key-value observing" panic: the patched adapter refuses a view that something
   observed before it was installed.
-- [ ] Run the native fixture above by hand and confirm it passes.
+- [x] Run the native fixture above by hand and confirm it passes.
+  (2026-12-05, MacBookPro18,4, macOS 26.7.1: passes; fails without the backport.
+  Tested at 9e3bf55def (objc2 0.5.2, objc2-foundation 0.2.2) with the
+  workspace's pinned versions; no Touch Bar services were active.)
 - [ ] Open Settings, close with the red button, reopen and repeat; cover closing
   without edits and closing while preferences are saving.
 - [ ] Open two main windows; close either with its red button and with
