@@ -510,6 +510,21 @@ final class MobileConnection: ObservableObject {
         }
     }
 
+    enum Creation {
+        case workspace(name: String)
+        case terminal(workspace: String)
+    }
+
+    func create(_ item: Creation, boot: String, generation token: UUID, from presentation: UUID) throws {
+        guard acceptsInput(from: presentation), token == generation, view?.bootId == boot,
+              let session else { throw MobileError.StaleView }
+        switch item {
+        case let .workspace(name): try session.createWorkspace(bootId: boot, label: name)
+        case let .terminal(workspace): try session.createTabInWorkspace(bootId: boot, workspace: workspace)
+        }
+        endDirectPane()
+    }
+
     func editPane(_ pane: GoToPane, boot: String, generation token: UUID, action: MobilePaneAction) {
         guard token == generation, phase == .ready, let session else { return }
         if perform({ try session.applyPaneAction(bootId: boot, workspaceId: pane.workspace.id, tabId: pane.tab.id, paneId: pane.id, action: action) }) {

@@ -1,6 +1,9 @@
 // ABOUTME: Projects authoritative Herdr snapshots and terminal cells for a phone.
 // ABOUTME: Binds input to a connection, daemon boot, focused pane and popup.
+mod creation;
 mod go_to;
+use creation::Creation;
+pub(crate) use creation::FocusAction;
 mod pane_map;
 mod pane_trail;
 use crate::controller::pane_tools::MobilePaneActions;
@@ -141,42 +144,16 @@ pub struct MobileView {
     pub forward_pane: Option<String>,
     #[uniffi(default = None)]
     pub pane_actions: Option<MobilePaneActions>,
-}
-
-pub(crate) enum FocusAction {
-    Select(OwnedNavigationTarget),
-    CreateTab {
-        workspace: String,
-        source_tab: String,
-    },
-}
-
-impl From<OwnedNavigationTarget> for FocusAction {
-    fn from(target: OwnedNavigationTarget) -> Self {
-        Self::Select(target)
-    }
-}
-
-impl FocusAction {
-    pub(crate) fn reachable_in(&self, snapshot: &ClientShellSnapshot) -> bool {
-        match self {
-            Self::Select(target) => target.reachable_in(snapshot),
-            Self::CreateTab {
-                workspace,
-                source_tab,
-            } => {
-                snapshot.focused_workspace_id.as_ref() == Some(workspace)
-                    && snapshot.focused_tab_id.as_ref() == Some(source_tab)
-            }
-        }
-    }
+    #[uniffi(default = false)]
+    pub can_create_workspace: bool,
+    #[uniffi(default = false)]
+    pub can_create_tab: bool,
 }
 
 #[derive(Clone)]
 struct FocusRequest {
     id: String,
-    /// Until the matching creation receipt supplies a destination, any current tab is unsafe.
-    creating_from: Option<String>,
+    creation: Option<Creation>,
 }
 
 #[derive(Clone)]
@@ -201,6 +178,8 @@ pub(crate) struct Projection {
     pane_trail: History,
     pub(crate) trail_host: Option<crate::controller::pane_tools::TrailHost>,
     pub(crate) pane_actions: MobilePaneActions,
+    pub(crate) can_create_workspace: bool,
+    pub(crate) can_create_tab: bool,
     idle: IdleTracker,
     connection: u64,
     input_epoch: u64,
@@ -217,6 +196,7 @@ pub(crate) struct Projection {
     /// The focus request's receipt may name a created tab or refuse the move.
     /// The ordered barrier has its own request ID.
     focus_request: Option<FocusRequest>,
+    created_in: Option<String>,
     route: Option<go_to::Walk>,
     go_to_arrival: Option<u64>,
     last_input: Option<Instant>,
@@ -232,6 +212,8 @@ impl Projection {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         Self {
             diagnostic_capabilities: None,
+            can_create_workspace: false,
+            can_create_tab: false,
             direct_attach: false,
             history: Default::default(),
             pane_trail: History::default(),
@@ -251,6 +233,7 @@ impl Projection {
             focus_interrupted: false,
             fence: Fence::Open,
             focus_request: None,
+            created_in: None,
             route: None,
             go_to_arrival: None,
             last_input: None,
@@ -414,18 +397,21 @@ impl Projection {
         action: impl Into<FocusAction>,
         barrier: Result<String, spaceport_client::SendError>,
     ) {
-        let (focus, creating_from) = match action.into() {
+        let (focus, kind) = match action.into() {
             FocusAction::Select(target) => (Some(target), None),
-            FocusAction::CreateTab { source_tab, .. } => (None, Some(source_tab)),
+            FocusAction::CreateTab { workspace, .. } => {
+                (None, Some(creation::Kind::Tab { workspace }))
+            }
+            FocusAction::CreateWorkspace { .. } => (None, Some(creation::Kind::Workspace)),
         };
-        self.start_activation(request, focus, creating_from, barrier);
+        self.start_activation(request, focus, kind, barrier);
     }
 
     pub(crate) fn start_activation(
         &mut self,
         request: String,
         focus: Option<OwnedNavigationTarget>,
-        creating_from: Option<String>,
+        kind: Option<creation::Kind>,
         barrier: Result<String, spaceport_client::SendError>,
     ) {
         self.surface = None;
@@ -434,8 +420,9 @@ impl Projection {
         }
         self.focus_request = Some(FocusRequest {
             id: request,
-            creating_from,
+            creation: kind.map(|kind| Creation::new(kind, self.snapshot.as_ref())),
         });
+        self.created_in = None;
         let boot = self.boot_id();
         self.barrier_queued(barrier, boot, focus);
     }
@@ -485,14 +472,19 @@ impl Projection {
         if self
             .focus_request
             .as_ref()
-            .is_some_and(|r| r.creating_from.is_some())
+            .is_some_and(|r| r.creation.is_some())
         {
             return;
         }
         if let Some((snapshot, surface)) = self.coherent()
             && self.fence.ready(snapshot, surface)
+            && self
+                .created_in
+                .as_ref()
+                .is_none_or(|id| creation::shows_workspace(snapshot, id))
         {
             self.fence.transition(Transition::Opened);
+            self.created_in = None;
         }
         self.observe_pane();
     }
@@ -531,19 +523,15 @@ impl Projection {
             self.error = Some(error.to_string());
         }
         if let Some(request) = self.focus_request.take_if(|r| r.id == id) {
-            if let Some(source_tab) = request.creating_from
+            if let Some(creation) = request.creation
                 && !matches!(result, Err(spaceport_client::Error::Endpoint { .. }))
             {
-                let Some(tab) = response::tagged(payload, "tab_created")
-                    .ok()
-                    .and_then(|r| r["tab"]["tab_id"].as_str())
-                    .filter(|id| !id.is_empty() && *id != source_tab)
-                else {
-                    self.end("Herdr did not identify the new terminal. Reconnect to check the workspace.".into());
+                let Some((target, workspace)) = creation.destination(payload) else {
+                    self.end("Herdr did not identify what it created. Reconnect to check the workspace list.".into());
                     return;
                 };
-                self.fence
-                    .transition(Transition::CreatedTab(tab.to_owned()));
+                self.fence.transition(Transition::Created(target));
+                self.created_in = Some(workspace);
             }
             // The requested pane did not acquire focus. The ordered barrier
             // still establishes which pane actually owns subsequent input, so
@@ -619,6 +607,7 @@ impl Projection {
         self.history = Default::default();
         self.fence = Fence::Open;
         self.focus_request = None;
+        self.created_in = None;
         self.route = None;
         self.error = Some(reason);
     }
@@ -705,14 +694,14 @@ impl Projection {
             .flat_map(|s| &s.agents)
             .map(|a| (a.pane_id.as_str(), a))
             .collect();
+        let can_act =
+            !self.disconnected && self.is_active() && !self.navigating() && !self.go_to_pending();
         MobileView {
+            can_create_workspace: can_act && self.can_create_workspace,
+            can_create_tab: can_act && self.can_create_tab,
             back_pane: self.trail_destination(Step::Back),
             forward_pane: self.trail_destination(Step::Forward),
-            pane_actions: (!self.disconnected
-                && self.is_active()
-                && !self.navigating()
-                && !self.go_to_pending())
-            .then_some(self.pane_actions),
+            pane_actions: can_act.then_some(self.pane_actions),
             version: self.version,
             roster_observed_at_ms: self.snapshot.as_ref().map(|s| s.observed_at_ms),
             go_to_pending: self.route.is_some(),

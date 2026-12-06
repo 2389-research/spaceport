@@ -7,7 +7,7 @@ use serde_json::json;
 fn new_tab() -> FocusAction {
     FocusAction::CreateTab {
         workspace: "w1".into(),
-        source_tab: "w1:t1".into(),
+        source_tab: Some("w1:t1".into()),
     }
 }
 
@@ -30,7 +30,7 @@ fn only_the_created_tab_unlocks_the_new_terminal() {
     state.start_fence("create".into(), new_tab(), Ok("barrier".into()));
     state.receipt(
         "create",
-        &json!({"result":{"type":"tab_created","tab":{"tab_id":"w1:t2"}}}),
+        &json!({"result":{"type":"tab_created","tab":{"tab_id":"w1:t2","workspace_id":"w1"}}}),
     );
     state.receipt("barrier", &json!({"result":{"type":"client_shell_surface_set","active":true,"projection_revision":8}}));
     let mut next = snapshot();
@@ -56,8 +56,8 @@ fn an_unidentified_created_tab_leaves_input_closed() {
     for receipt in [
         json!({"id": "create"}),
         json!({"id": "create", "result": null}),
-        json!({"result":{"type":"tab_created","tab":{"tab_id":""}}}),
-        json!({"result":{"type":"tab_created","tab":{"tab_id":"w1:t1"}}}),
+        json!({"result":{"type":"tab_created","tab":{"tab_id":"","workspace_id":"w1"}}}),
+        json!({"result":{"type":"tab_created","tab":{"tab_id":"w1:t1","workspace_id":"w1"}}}),
     ] {
         let mut state = Projection::new(geometry(3, 2, 8, 16).unwrap());
         state.snapshot(Arc::new(snapshot()));
@@ -90,7 +90,7 @@ fn a_create_receipt_retargets_a_barrier_waiting_for_queue_capacity() {
     );
     state.receipt(
         "create",
-        &json!({"result":{"type":"tab_created","tab":{"tab_id":"w1:t2"}}}),
+        &json!({"result":{"type":"tab_created","tab":{"tab_id":"w1:t2","workspace_id":"w1"}}}),
     );
     assert_eq!(
         state.retry_barrier(),

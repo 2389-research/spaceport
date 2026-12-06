@@ -13,11 +13,14 @@ struct WorkspacePickerView: View {
     let picker: WorkspacePicker
     let location: BrowsedWorkspace?
     let query: String
-    let address: SSHAddress
+    let profile: HostProfile
     let inspect: (MobileWorkspace) -> Void
     let choose: (GoToPane) -> Void
     let menu: (GoToPane) -> PaneContextMenu
+    let create: (MobileConnection.Creation) -> Void
     @State private var removedPane: String?
+    @State private var namingWorkspace = false
+    @State private var workspaceName = ""
 
     private struct ListedPane: Equatable {
         let id: String
@@ -41,6 +44,20 @@ struct WorkspacePickerView: View {
     private func directory(_ picker: WorkspacePicker) -> some View {
         let matches = picker.workspaces(matching: query)
         return Section {
+            Button("New Workspace", systemImage: "folder.badge.plus") {
+                workspaceName = ""
+                namingWorkspace = true
+            }
+            .disabled(!view.canCreateWorkspace)
+            .accessibilityIdentifier("goTo.newWorkspace")
+            .alert("New Workspace", isPresented: $namingWorkspace) {
+                TextField("Workspace name", text: $workspaceName)
+                Button("Cancel", role: .cancel) {}
+                Button("Create") { create(.workspace(name: trimmedName)) }
+                    .disabled(trimmedName.isEmpty)
+            } message: {
+                Text(verbatim: sessionLocation)
+            }
             if matches.isEmpty {
                 if view.workspaces.isEmpty {
                     ContentUnavailableView("No workspaces", systemImage: "folder")
@@ -73,8 +90,19 @@ struct WorkspacePickerView: View {
                 .accessibilityAddTraits(here ? .isSelected : [])
                 .accessibilityIdentifier("goTo.workspace.\(item.id)")
             }
-        } header: { Text("Workspaces") }
+        } header: {
+            VStack(alignment: .leading) {
+                Text("Workspaces")
+                Text(verbatim: sessionLocation).font(.caption).textCase(nil)
+            }
+        }
     }
+
+    private var trimmedName: String {
+        workspaceName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var sessionLocation: String { "\(profile.session) on \(profile.address.destination)" }
 
     static func summary(_ counts: (tabs: Int, panes: Int)) -> String {
         "\(counts.tabs) \(counts.tabs == 1 ? "tab" : "tabs") · \(counts.panes) \(counts.panes == 1 ? "pane" : "panes")"
@@ -82,6 +110,12 @@ struct WorkspacePickerView: View {
 
     @ViewBuilder private func detail(_ workspace: MobileWorkspace, groups: [WorkspacePicker.Group]) -> some View {
         let listed = groups.flatMap { $0.panes.map { ListedPane(id: $0.id, title: title($0)) } }
+        Button("New Terminal", systemImage: "plus.rectangle") {
+            create(.terminal(workspace: workspace.id))
+        }
+        .disabled(!view.canCreateTab)
+        .accessibilityHint(Text(verbatim: "Opens a terminal in " + workspace.label))
+        .accessibilityIdentifier("goTo.newTerminal")
         if let removedPane {
             Label { Text(verbatim: "“\(removedPane)” is no longer in this workspace.") } icon: {
                 Image(systemName: "info.circle")
@@ -121,7 +155,7 @@ struct WorkspacePickerView: View {
     }
 
     private func title(_ row: GoToPane) -> String {
-        AgentSelectorLabel.displayTitle(row.pane.terminalTitle, address: address) ?? row.pane.label
+        AgentSelectorLabel.displayTitle(row.pane.terminalTitle, address: profile.address) ?? row.pane.label
     }
 
     private func paneRow(_ row: GoToPane) -> some View {

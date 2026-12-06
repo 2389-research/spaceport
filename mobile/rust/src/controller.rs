@@ -26,6 +26,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(all(unix, test))]
+#[path = "tests/live_workspace_creation.rs"]
+mod live_workspace_creation;
+
 #[derive(Clone, Debug, thiserror::Error, uniffi::Error)]
 pub enum MobileError {
     #[error(
@@ -46,6 +50,8 @@ pub enum MobileError {
     StaleView,
     #[error("Wait for Herdr to confirm the selected terminal.")]
     NavigationPending,
+    #[error("Enter a workspace name.")]
+    WorkspaceName,
     #[error("Herdr did not answer the connection check in time.")]
     ResumeTimeout,
     #[error("Herdr could not confirm the retained connection.")]
@@ -328,7 +334,32 @@ impl MobileSession {
             &boot_id,
             FocusAction::CreateTab {
                 workspace,
-                source_tab,
+                source_tab: Some(source_tab),
+            },
+        )
+    }
+    pub fn create_tab_in_workspace(
+        &self,
+        boot_id: String,
+        workspace: String,
+    ) -> Result<(), MobileError> {
+        self.navigate(
+            &boot_id,
+            FocusAction::CreateTab {
+                workspace,
+                source_tab: None,
+            },
+        )
+    }
+    pub fn create_workspace(&self, boot_id: String, label: String) -> Result<(), MobileError> {
+        let label = label.trim();
+        if label.is_empty() {
+            return Err(MobileError::WorkspaceName);
+        }
+        self.navigate(
+            &boot_id,
+            FocusAction::CreateWorkspace {
+                label: label.into(),
             },
         )
     }
@@ -585,9 +616,8 @@ impl MobileSession {
         target: FocusAction,
     ) -> Result<(), MobileError> {
         if state
-            .snapshot
-            .as_deref()
-            .is_none_or(|s| !target.reachable_in(s))
+            .latest_snapshot()
+            .is_none_or(|s| s.boot_id != boot || !target.reachable_in(s))
         {
             return Err(MobileError::StaleView);
         }
@@ -601,6 +631,11 @@ impl MobileSession {
                 boot,
                 spaceport_client::Method::TabCreate,
                 serde_json::json!({"workspace_id": workspace, "focus": true}),
+            ),
+            FocusAction::CreateWorkspace { label } => handle.request(
+                boot,
+                spaceport_client::Method::WorkspaceCreate,
+                serde_json::json!({"label": label, "focus": true}),
             ),
         }?;
         state.note_input(Instant::now());
@@ -726,6 +761,10 @@ fn drain(
         } else {
             match event {
                 Ok(ClientEvent::Connected(welcome)) => {
+                    state.can_create_workspace =
+                        spaceport_client::Method::WorkspaceCreate.advertised_in(&welcome.methods);
+                    state.can_create_tab =
+                        spaceport_client::Method::TabCreate.advertised_in(&welcome.methods);
                     state.pane_actions =
                         pane_tools::MobilePaneActions::from_methods(&welcome.methods);
                     let known = [

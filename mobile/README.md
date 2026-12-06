@@ -166,8 +166,11 @@ Backgrounding the app pauses observation. Choosing **Disconnect** on a session p
 
 Home and Go To show each agent’s terminal title above its name and location. Home keeps the last title observed for that session.
 Spaceport checks the daemon boot, workspace, tab, pane, and reported agent name before enabling input.
-Choose **Workspaces** underneath the agent list to browse a saved session’s live workspaces.
-Saved sessions appear next, grouped by host.
+Tap a host name on Home to browse its workspaces. If that host has several saved sessions, choose one first.
+The **Workspaces** button underneath the agent list also lets you browse across saved hosts.
+In the workspace list, tap **New Workspace**, enter a name, and tap **Create** to open its terminal.
+To add a terminal to an existing workspace, tap its name and choose **New Terminal**.
+Browsing a workspace keeps your current terminal focused until you create or select a terminal.
 The time beside an activity count tells you when the phone last observed it.
 Open Host Detail using the info button to add sessions or manage the host’s sign-in and trust.
 
@@ -381,7 +384,7 @@ Configure the following test environment variables explicitly.
 | `SPACEPORT_TEST_SSH_USER` | Disposable account |
 | `SPACEPORT_TEST_SSH_PASSWORD` | Disposable account's password |
 | `SPACEPORT_TEST_SSH_FINGERPRINT` | Independently verified SSH host-key fingerprint |
-| `SPACEPORT_TEST_HERDR_SESSION` | Named Herdr fixture session |
+| `SPACEPORT_TEST_HERDR_SESSION` | Named Herdr fixture session. The iPhone workspace creation test uses this name with a `-create` suffix. |
 | `SPACEPORT_UI_FILE_SESSION`, `SPACEPORT_UI_SHARE_SESSION` | Fresh shell sessions for the picker and incoming share tests. Put `SpaceportFixture.txt` containing `verified-native-file-content` in On My iPhone. |
 | `SPACEPORT_TEST_SHORTCUT_SESSION` | Fresh session from `mobile/test-support/seed-agent-order` for warm and cold entry through Apple Shortcuts |
 | `SPACEPORT_TEST_HOME_ROSTER_SESSION` | Fresh session from `mobile/test-support/seed-attention` for refreshing a parked agent from Home |

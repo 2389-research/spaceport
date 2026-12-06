@@ -18,6 +18,7 @@ struct GoToSheet: View {
     var disconnect: (() -> Void)?
     var home: (() -> Void)?
     var onArrival: (() -> Void)?
+    var onCreate: (() -> Void)?
 
     struct Sidebar {
         let hide: () -> Void
@@ -419,15 +420,27 @@ extension GoToSheet {
             if let view = connection.view {
                 let token = connection.generation
                 if let workspaces {
-                    WorkspacePickerView(view: view, picker: workspaces, location: browsed, query: query, address: connection.profile.address,
+                    WorkspacePickerView(view: view, picker: workspaces, location: browsed, query: query, profile: connection.profile,
                                         inspect: { item in
                         clearSearch()
                         sheetPage = .workspaces
                         browsed = BrowsedWorkspace(id: item.id, boot: view.bootId, label: item.label)
                     }, choose: { row in jump(to: row, view: view, token: token) }, menu: { row in
                         paneMenu(row, in: view, token: token)
+                    }, create: { item in
+                        do {
+                            try connection.create(item, boot: view.bootId, generation: token, from: presentation)
+                            searchReturnTarget = nil
+                            clearSearch()
+                            sidebar?.keyboard.wrappedValue = false
+                            onCreate?()
+                            if sidebar == nil { dismiss() }
+                        } catch { issue = error.localizedDescription }
                     })
                     .id(browsed?.id)
+                    .id(view.bootId)
+                    .id(token)
+                    .disabled(!connection.acceptsInput(from: presentation) || view.goToPending || view.disconnected)
                 } else if isSearching {
                     let rows = GoToPane.search(query, workspaces: view.workspaces, tabs: view.tabs, panes: view.panes,
                                                recent: connection.panePreviews.recent)

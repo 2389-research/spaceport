@@ -90,7 +90,7 @@ struct SessionScreen: View {
             GoToSheet(connection: connection, presentation: presentation, initialSection: $0, showEmptyAgents: showEmptyAgents,
                       disconnect: { leaveNavigation(.disconnect) }, home: { leaveNavigation(.home) }, onArrival: {
                 keyboardReturnTarget = connection.view?.focusedPaneTarget
-            }).id(shortcutLayout)
+            }, onCreate: { keyboardReturnTarget = nil }).id(shortcutLayout)
         }
         .sheet(isPresented: Binding(get: { historyTarget != nil }, set: { if !$0 { historyTarget = nil } }), onDismiss: finishNavigation) {
             if let target = historyTarget {

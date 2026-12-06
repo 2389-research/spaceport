@@ -100,8 +100,8 @@ pub enum Transition<'a> {
         result: Option<&'a serde_json::Value>,
     },
     Boot(&'a str),
-    /// A create request named the tab that its ordered barrier must observe.
-    CreatedTab(String),
+    /// A creation receipt named the destination its ordered barrier must observe.
+    Created(OwnedNavigationTarget),
     Settled,
     Opened,
     Expire(Instant),
@@ -262,7 +262,7 @@ impl Fence {
                     };
                 }
             }
-            Transition::CreatedTab(tab) => self.set_focus(Some(OwnedNavigationTarget::Tab(tab))),
+            Transition::Created(target) => self.set_focus(Some(target)),
             Transition::Settled => {
                 // Focus is evidence for completing one navigation, not a
                 // permanent constraint. A caller whose focus request was

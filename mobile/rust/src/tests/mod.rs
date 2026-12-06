@@ -271,3 +271,4 @@ mod cell_fields;
 mod new_terminal;
 mod pane_tools;
 mod roster_observation;
+mod workspace_creation;

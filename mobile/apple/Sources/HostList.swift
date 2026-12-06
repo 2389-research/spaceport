@@ -2,7 +2,7 @@
 // ABOUTME: Opens each terminal from Home so its Home action returns to the session list.
 import SwiftUI
 
-private enum HomeRoute: Hashable { case settings, chooseWorkspaceSession, host(UUID), session(SessionPresentation, GoToSection?) }
+private enum HomeRoute: Hashable { case settings, chooseWorkspaceSession(hostID: UUID?), host(UUID), session(SessionPresentation, GoToSection?) }
 
 private enum CatalogSheet: Identifiable {
     case addHost, editHost(SavedHost), session(SavedHost, HostProfile?)
@@ -52,14 +52,15 @@ struct HostList: View {
                         open(row.profile, agent: row.agent)
                     }
                 }
-                if !catalog.sessions.isEmpty && !isSearching {
+                if !visibleCatalog.sessions.isEmpty && !isSearching {
                     Section {
                         workspaceBrowser(visibleCatalog.profiles)
                     }
                 }
                 ForEach(isSearching ? [] : visibleCatalog.hosts) { host in
+                    let hostSessions = catalog.sessions.filter { $0.hostID == host.id }
                     Section {
-                        ForEach(catalog.sessions.filter { $0.hostID == host.id }) { session in
+                        ForEach(hostSessions) { session in
                             let profile = host.profile(session: session)
                             Button { open(profile) } label: {
                                 HomeSessionRow(session: session, live: observers.isLive(profile),
@@ -84,12 +85,25 @@ struct HostList: View {
                         Button("New Session", systemImage: "plus") { sheet = .session(host, nil) }
                     } header: {
                         HStack(spacing: 8) {
-                            Text(verbatim: host.listHeading(in: catalog.hosts))
-                            Spacer()
+                            Button {
+                                browseWorkspaces(hostSessions.map(host.profile(session:)), hostID: host.id)
+                            } label: {
+                                HStack {
+                                    Text(verbatim: host.listHeading(in: catalog.hosts))
+                                    if !hostSessions.isEmpty {
+                                        Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                            }
+                            .disabled(hostSessions.isEmpty)
+                            .accessibilityHint("Browse workspaces on this host")
                             Button { path.append(.host(host.id)) } label: {
                                 Image(systemName: "info.circle").imageScale(.large).frame(minWidth: 44, minHeight: 32)
                             }.accessibilityLabel("Host details for \(host.address.endpoint)")
                         }
+                        .buttonStyle(.borderless)
                     }
                 }
             }
@@ -139,9 +153,9 @@ struct HostList: View {
             .navigationDestination(for: HomeRoute.self) { route in
                 switch route {
                 case .settings: MobileSettings(hosts: catalog.hosts, openHostDetails: { path = [.host($0)] })
-                case .chooseWorkspaceSession:
+                case let .chooseWorkspaceSession(hostID):
                     List {
-                        ForEach(visibleCatalog.hosts) { host in
+                        ForEach(visibleCatalog.hosts.filter { hostID == nil || $0.id == hostID }) { host in
                             let sessions = catalog.sessions.filter { $0.hostID == host.id }
                             if !sessions.isEmpty {
                                 Section(host.listHeading(in: catalog.hosts)) {
@@ -325,15 +339,17 @@ struct HostList: View {
     }
 
     private func workspaceBrowser(_ profiles: [HostProfile]) -> some View {
-        Button {
-            if profiles.count == 1, let profile = profiles.first { open(profile, navigation: .workspaces) }
-            else { path.append(.chooseWorkspaceSession) }
-        } label: {
+        Button { browseWorkspaces(profiles) } label: {
             Label("Workspaces", systemImage: "rectangle.stack")
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .accessibilityIdentifier("home.workspaces")
+    }
+
+    private func browseWorkspaces(_ profiles: [HostProfile], hostID: UUID? = nil) {
+        if profiles.count == 1, let profile = profiles.first { open(profile, navigation: .workspaces) }
+        else { path.append(.chooseWorkspaceSession(hostID: hostID)) }
     }
 
     private func open(_ profile: HostProfile, agent: SeenAgent? = nil, navigation: GoToSection? = nil) {
