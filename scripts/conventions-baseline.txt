@@ -59,6 +59,7 @@ test-sleep	crates/spaceport-diagnostics/src/crash/tests/end_to_end.rs
 test-sleep	crates/spaceport-gpui/src/chat/tests.rs
 test-sleep	crates/spaceport-gpui/src/core_terminals/observation/tests/live.rs
 test-sleep	crates/spaceport-gpui/src/core_terminals/observation/tests/live/remote.rs
+test-sleep	crates/spaceport-gpui/src/core_terminals/tests/move_to_group.rs
 test-sleep	crates/spaceport-gpui/src/core_terminals/tests/worker.rs
 test-sleep	crates/spaceport-gpui/src/core_terminals/workspace_document/edit/tests/live.rs
 test-sleep	crates/spaceport-gpui/src/core_terminals/workspace_ui/tests/live.rs
