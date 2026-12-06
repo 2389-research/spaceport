@@ -474,9 +474,9 @@
     {
       "id": "D68",
       "title": "Use a nebula flying saucer icon",
-      "decision": "Replace the rocket with a flying saucer inspired by the \ud83d\udef8 emoji. Keep the nebula background, sculpted style and distinct berry development rim. Use design/spaceport-icon/ufo-nebula.png as the shared master for app, platform, installer and social artwork. Preserve the earlier rocket exploration and legal provenance. This supersedes D62 and D63's rocket subject; it does not change bundle identities, signing, update trust or release authorization.",
+      "decision": "Replace the rocket with a flying saucer inspired by the 🛸 emoji. Keep the nebula background, sculpted style and distinct berry development rim. Use design/spaceport-icon/ufo-nebula.png as the shared master for app, platform, installer and social artwork. Preserve the earlier rocket exploration and legal provenance. This supersedes D62 and D63's rocket subject; it does not change bundle identities, signing, update trust or release authorization.",
       "status": "active",
-      "source": "Doctor Biz, 2026-11-13: merge. also we need to tweak the icon becuse it uses the same as apple games. let's use \ud83d\udef8 instead."
+      "source": "Doctor Biz, 2026-11-13: merge. also we need to tweak the icon becuse it uses the same as apple games. let's use 🛸 instead."
     },
     {
       "id": "D69",
@@ -533,6 +533,13 @@
       "decision": "Spaceport may publish optional, outbound-only, end-to-end-encrypted push notifications, widget snapshots and Live Activity updates from a running GPUI app to a paired phone through a relay that stores only ciphertext. The publisher is the running desktop client; no host-side daemon, background tray service or Herdr-side integration is added, and publishing stops when GPUI is closed or asleep, which the UI must state. v1 targets Herdr 1 sessions under D58; Herdr Core sessions are excluded from v1 publishing and are never reported as zero agents when only Core sessions exist. One publisher per paired phone; multi-window publishing within one desktop app is arbitrated at the app level. Pairing is explicit, QR-based and revocable; the relay never receives decryption keys or plaintext in strict mode. This narrows D20 (mobile remains a separate exercise outside desktop release artifacts) and D57 (the retired inbound Sheprd phone-control server, its pairing/push/nearby services and the remote CLI stay deleted; only outbound publication from the client is restored). Record capability and acceptance evidence through the existing spec/plan conventions; the crypto protocol, APNs transport and encrypted ActivityKit rendering remain open verification gates, not proven features.",
       "status": "active",
       "source": "GitHub issue 2389-research/spaceport#337 opened by the owner (harperreed), reviewed by a five-seat council 2026-11-28; owner requested the feature. D-number assigned in the T13 scope task."
+    },
+    {
+      "id": "D77",
+      "title": "Linux packages: deb, rpm and Arch previews built on tags",
+      "decision": "Tagged releases gain a Linux artifact arm that builds x86_64 and aarch64 packages in all three distribution formats - .deb, .rpm and Arch pkg.tar.zst - restored from the removed upstream route (commit 7aff27a352) and rebranded: package name spaceport, binary /usr/bin/spaceport with the sheprd-acp companion beside it, desktop entry spaceport.desktop whose StartupWMClass matches the app's window ID, the Spaceport hicolor icon, and no legacy binary aliases (the smoke test asserts their absence). The route runs as a separate tag-triggered linux-preview workflow publishing unsigned packages as GitHub prerelease assets beside SHA256SUMS, mirroring the macOS preview route's gate discipline; it does not authorize production publication, which stays under G-RELEASE. Packages install under /usr and carry the declared dependency sets for each format, including the GLIBC 2.39 floor built on ubuntu-24.04; the app updates through the distro's own package tooling, and no in-app updater runs on Linux, consistent with D60/D74/C4. Package qualification keeps the upstream container smoke (install in pinned ubuntu:24.04, debian:trixie, fedora and archlinux images, ldd completeness, --help on both binaries) and additionally qualifies the installed package's binary against the native Xvfb saved-state fixture, the qualification the upstream route never had.",
+      "status": "active",
+      "source": "Owner choice in session 2026-12-06 after the Linux native evidence runs; formats named explicitly (arch + deb + rpm)."
     }
   ]
 }
