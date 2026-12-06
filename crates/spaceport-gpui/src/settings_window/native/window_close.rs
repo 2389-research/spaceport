@@ -3,8 +3,9 @@
 //! The macOS close crash: dropping the accessibility adapter reset the view's
 //! class while AppKit's key-value observer was still registered on
 //! `nextResponder`, so removing the observer raised `NSRangeException` and
-//! ended the process. AppKit observes that key path on every window, which is
-//! why this fixture installs the observer itself and needs no Touch Bar.
+//! ended the process. AppKit observes that key path on the window's content
+//! view, which is also the view `SubclassingAdapter::for_window` subclasses,
+//! so this fixture observes that one and needs no Touch Bar.
 #![allow(unsafe_code)] // 2026-12-01: AppKit observation needs msg_send!/class!; the rest of the workspace denies unsafe.
 use super::super::themes::{Choice, Scope};
 use super::*;
@@ -15,6 +16,8 @@ use cocoa::base::{id, nil};
 use gpui::*;
 use objc::runtime::Object;
 use objc::{class, msg_send, sel, sel_impl};
+use objc2::rc::Retained;
+use objc2_foundation::NSString;
 use spaceport_client::ConnectTarget;
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
@@ -84,13 +87,12 @@ pub(crate) async fn verify_native_close(
     let other = cx.update(|cx| open_window(ConnectTarget::Local, cx, true))?;
     close_observed(other.into(), cx, press_close_button).await?;
     // The last window closes through the same path the crash ended in, after
-    // every check above, so a crash here still fails the fixture. Two races
-    // are assumed and unproven until a desktop run, see docs/macos-window-
-    // close.md: (1) closing the last window makes GPUI call `cx.quit()`, and
-    // AppKit may `exit(0)` inside it — if that wins, the final assertion and
-    // observer release are skipped while the run still reads as PASS, so a
-    // desktop run must watch for an early exit; (2) `performClose:` reenters
-    // GPUI asynchronously, and the poll below must outlast its completion.
+    // every check above, so a crash here still fails the fixture. Closing the
+    // last window makes GPUI call `cx.quit()`, which AppKit could `exit(0)`
+    // inside before this check runs; the harness requires the verdict after it,
+    // so a run that exits early fails instead of reading as a pass
+    // (docs/macos-window-close.md). `performClose:` reenters GPUI
+    // asynchronously, so the poll in `close_observed` waits for that too.
     close_observed(source.into(), cx, press_close_button).await
 }
 
@@ -141,7 +143,8 @@ async fn close_observed(
     close: impl FnOnce(&Target, &mut AsyncApp) -> Result<()>,
 ) -> Result<()> {
     let target = handle.update(cx, |_, window, _| Target::acquire(window))??;
-    let observer = unsafe { Observer::install(target.view()) }?;
+    let view = observed_view(&target)?;
+    let observer = unsafe { Observer::install(view) }?;
     // Native close reenters GPUI, so it runs outside the update above.
     close(&target, cx)?;
     let deadline = Instant::now() + SETTLE;
@@ -155,13 +158,20 @@ async fn close_observed(
     // to. The adapter's old drop reset it here, and the removal below then
     // raised NSRangeException inside AppKit.
     ensure!(
-        unsafe { &*target.view() }
-            .class()
-            .name()
-            .starts_with(OBSERVED),
+        unsafe { &*view }.class().name().starts_with(OBSERVED),
         "closing the window discarded AppKit's key-value subclass"
     );
-    unsafe { observer.release(target.view()) }
+    unsafe { observer.release(view) }
+}
+
+/// The view AppKit's observing and the accessibility adapter share: the
+/// window's content view, which `SubclassingAdapter::for_window` subclasses and
+/// which AppKit observes `nextResponder` on. GPUI's own view is a subview and
+/// carries neither, so observing it would prove nothing.
+fn observed_view(target: &Target) -> Result<id> {
+    let view: id = unsafe { msg_send![target.window(), contentView] };
+    ensure!(!view.is_null(), "fixture window has no content view");
+    Ok(view)
 }
 
 /// A bare `NSObject` registered for key-value observing of one view's
@@ -179,12 +189,15 @@ impl Observer {
     unsafe fn install(view: id) -> Result<Self> {
         let observer: id = unsafe { msg_send![class!(NSObject), new] };
         ensure!(!observer.is_null(), "cannot create a key-value observer");
+        // Bound for the whole call: Foundation caches the string in the
+        // property it builds for this class, so a key path freed first leaves
+        // the next lookup hashing freed memory.
         let key_path = key_path();
         // SAFETY: AppKit owns this live view and the observer outlives the
         // registration, which `release` removes on the same thread.
         unsafe {
             let _: () = msg_send![view, addObserver: observer
-                forKeyPath: key_path options: 0_usize
+                forKeyPath: key_path.id() options: 0_usize
                 context: std::ptr::null_mut::<c_void>()];
         }
         let observed = unsafe { &*view }.class();
@@ -203,21 +216,31 @@ impl Observer {
     /// `view` must be the same live main-thread view this observer was
     /// installed on.
     unsafe fn release(self, view: id) -> Result<()> {
+        // Bound for the whole call, as in `install`.
         let key_path = key_path();
         // This is the call that raised NSRangeException while the adapter's
         // drop reset the class the observer was registered against.
         unsafe {
-            let _: () = msg_send![view, removeObserver: self.0 forKeyPath: key_path];
+            let _: () = msg_send![view, removeObserver: self.0 forKeyPath: key_path.id()];
             let _: () = msg_send![self.0, release];
         }
         Ok(())
     }
 }
 
-/// The key path as the `NSString` the observing API takes.
-fn key_path() -> id {
-    let key_path = objc2_foundation::NSString::from_str(KEY_PATH);
-    (&*key_path as *const objc2_foundation::NSString)
-        .cast_mut()
-        .cast::<Object>()
+/// The key path AppKit observes, owned by the caller so it stays alive for the
+/// message that reads it.
+fn key_path() -> KeyPath {
+    KeyPath(NSString::from_str(KEY_PATH))
+}
+
+/// An owned key path string. Owning it is the point: a bare `id` freed before
+/// the observing call left Foundation hashing a deallocated string.
+struct KeyPath(Retained<NSString>);
+
+impl KeyPath {
+    /// The borrowed string as the `id` the observing messages take.
+    fn id(&self) -> id {
+        (&*self.0 as *const NSString).cast_mut().cast::<Object>()
+    }
 }
