@@ -188,6 +188,7 @@
         "herdr1": {
           "status": "not_run",
           "evidence": [
+            "evidence/tng8/A09-herdr1.md",
             "evidence/t03-remote-terminal-parity.md",
             "evidence/t03-typed-group-key.md",
             "evidence/t03-exact-core-hub.md",
@@ -469,7 +470,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/tng8/A22-herdr1.md"
+          ]
         },
         "core": {
           "status": "not_run",

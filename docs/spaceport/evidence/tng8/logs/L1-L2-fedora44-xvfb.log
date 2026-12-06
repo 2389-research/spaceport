@@ -1,0 +1,59 @@
+# Linux leg session L, 2026-12-06 — Xvfb native fixtures on Fedora 44
+
+Host: `tinyboi`, Fedora 44 (Forty Four), kernel
+7.3.7-200.fc44.x86_64, x86_64. Spaceport source at `8c94dd66f9`, tree clean.
+Runtime: Herdr `0.9.5` `herdr-linux-x86_64`, digest-verified by both fixtures
+before start, selected explicitly through `HERDR_TEST_BINARY`. Package set:
+gcc, pkgconf, libxkbcommon/libxcb/freetype/fontconfig/alsa-lib devel,
+dejavu-sans-fonts, xorg-x11-server-Xvfb, xdotool, mesa-vulkan-drivers,
+tesseract (+eng), ImageMagick (legacy `import` name verified present at
+/usr/bin/import). Dependencies were installed from Fedora packages, not
+`scripts/install-linux-deps.sh`, which is apt-only (Ubuntu 24.04).
+
+## A09 `saved_state::recovery::native_saved_state_recovery` — passed
+
+```
+running 1 test
+test saved_state::recovery::native_saved_state_recovery ...
+isolated daemon pid=172070 dir=/tmp/h2a01f-76d90bd-0
+gui.log (last 40 lines, at most 600 chars each):
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+MESA: info: vulkan: No DRI3 support detected - required for presentation
+Note: you can probably enable DRI3 in your Xorg config
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 9.86s
+```
+
+Evidence tree: `saved-state-evidence/native/` on the host — phase window/exit
+JSONs for a/b/c, five sha256-verified phase checksums, repair-{640,900}.png,
+rejected-tabs.bin, backup.json, herdr-events.txt, cleanup.txt, complete.txt,
+spaceport-source.sha, herdr.sha256.
+
+## A22 `shutdown::native_local_shutdown_and_reconnect` — passed
+
+```
+running 1 test
+test shutdown::native_local_shutdown_and_reconnect ...
+isolated daemon pid=172744 dir=/tmp/h2a2c2-2139d8b8-0
+isolated daemon pid=173146 dir=/tmp/h2a2c2-2139d8b8-0
+gui.log (last 40 lines, at most 600 chars each):
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+MESA: info: vulkan: No DRI3 support detected - required for presentation
+Note: you can probably enable DRI3 in your Xorg config
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 39.01s
+```
+
+Evidence tree: `shutdown-evidence/native/` on the host, `complete.txt` present.
+
+## Environment notes
+
+- Both fixtures ran under their own cookie-protected Xvfb display (X11
+  protocol); the operator's desktop session (Xwayland `:0` +
+  `wayland-1`) was not touched.
+- The Mesa DRI3 warnings are the expected unaccelerated-rendering note under
+  Xvfb; CI's ubuntu-24.04 runs produce the same.
