@@ -27,6 +27,19 @@ internal enum class TerminalKey(val saved: String, val title: String, val keycap
     END("end", "End", "End", KeyAction.Send("End", 0)),
     PAGE_UP("pageUp", "Page Up", "PgUp", KeyAction.Send("PageUp", 0)),
     PAGE_DOWN("pageDown", "Page Down", "PgDn", KeyAction.Send("PageDown", 0)),
+    INSERT("insert", "Insert", "Ins", KeyAction.Send("Insert", 0)),
+    F1("f1", "F1", "F1", KeyAction.Send("F1", 0)),
+    F2("f2", "F2", "F2", KeyAction.Send("F2", 0)),
+    F3("f3", "F3", "F3", KeyAction.Send("F3", 0)),
+    F4("f4", "F4", "F4", KeyAction.Send("F4", 0)),
+    F5("f5", "F5", "F5", KeyAction.Send("F5", 0)),
+    F6("f6", "F6", "F6", KeyAction.Send("F6", 0)),
+    F7("f7", "F7", "F7", KeyAction.Send("F7", 0)),
+    F8("f8", "F8", "F8", KeyAction.Send("F8", 0)),
+    F9("f9", "F9", "F9", KeyAction.Send("F9", 0)),
+    F10("f10", "F10", "F10", KeyAction.Send("F10", 0)),
+    F11("f11", "F11", "F11", KeyAction.Send("F11", 0)),
+    F12("f12", "F12", "F12", KeyAction.Send("F12", 0)),
 }
 
 /** The toolbar's keys in display order; always between one and [LIMIT] keys. */

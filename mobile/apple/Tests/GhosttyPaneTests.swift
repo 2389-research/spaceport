@@ -44,6 +44,33 @@ final class GhosttyPaneTests: XCTestCase {
         XCTAssertEqual(try fontSize(custom), 17)
     }
 
+    func testEveryToolbarKeyIsSendableThroughTheNativeTerminal() throws {
+        // The direct-attach surface is iOS's main input path: a catalog key
+        // its vocabulary misses is a dead button in the toolbar. Drive the
+        // real send route on a mounted view and require every toolbar key
+        // plus a typed character to be accepted.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let surface = GhosttyPaneSurface(write: { _ in true }, resize: { _ in })
+        let host = UIHostingController(rootView: GhosttyPaneView(surface: surface, keyboard: .constant(false), modifiers: .constant(0)))
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        func native(in view: UIView) -> PhoneGhosttyView? {
+            if let attached = view as? PhoneGhosttyView { return attached }
+            return view.subviews.lazy.compactMap { native(in: $0) }.first
+        }
+        try XCTUnwrap(native(in: host.view), "the Ghostty view must mount for sendKey to reach a surface")
+        let names = ["Esc", "Tab", "Enter", "Backspace", "Delete", "Up", "Down", "Left", "Right",
+                     "Home", "End", "PageUp", "PageDown", "Insert"]
+            + (1...12).map { "F" + String($0) }
+        for name in names {
+            XCTAssertTrue(surface.sendKey(name, modifiers: 0), "\(name) must send through the native terminal")
+        }
+        XCTAssertTrue(surface.sendKey("a", modifiers: 2), "a typed character with Control must send")
+    }
+
     func testProgramBackgroundAndResetFollowTheGhosttySurface() async throws {
         let controller = GhosttyPaneSurface.controller
         let previous = controller.theme

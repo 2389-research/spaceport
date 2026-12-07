@@ -270,5 +270,6 @@ mod direct_terminal;
 mod cell_fields;
 mod new_terminal;
 mod pane_tools;
+mod key_names;
 mod roster_observation;
 mod workspace_creation;

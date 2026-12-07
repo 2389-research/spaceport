@@ -15,6 +15,7 @@ enum TerminalPreferences {
 enum TerminalKey: String, CaseIterable {
     case ctrl, shift, alt, esc, tab, shiftTab, enter, backspace, delete
     case up, down, left, right, home, end, pageUp, pageDown
+    case insert, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12
 
     var title: String {
         switch self {
@@ -24,6 +25,8 @@ enum TerminalKey: String, CaseIterable {
         case .up, .down, .left, .right: "\(rawValue.capitalized) Arrow"
         case .pageUp: "Page Up"
         case .pageDown: "Page Down"
+        case .f1, .f2, .f3, .f4, .f5, .f6, .f7, .f8, .f9, .f10, .f11, .f12:
+            rawValue.uppercased()
         default: rawValue.capitalized
         }
     }
@@ -35,6 +38,9 @@ enum TerminalKey: String, CaseIterable {
         case .shiftTab: "⇧ Tab"
         case .backspace: "⌫"
         case .delete: "Del"
+        case .insert: "Ins"
+        case .f1, .f2, .f3, .f4, .f5, .f6, .f7, .f8, .f9: rawValue.uppercased()
+        case .f10, .f11, .f12: rawValue.uppercased()
         case .up: "↑"
         case .down: "↓"
         case .left: "←"
@@ -58,6 +64,9 @@ enum TerminalKey: String, CaseIterable {
         case .shiftTab: .key("Tab", 1)
         case .pageUp: .key("PageUp", 0)
         case .pageDown: .key("PageDown", 0)
+        case .f1, .f2, .f3, .f4, .f5, .f6, .f7, .f8, .f9, .f10, .f11, .f12:
+            .key(rawValue.uppercased(), 0)
+        case .insert: .key("Insert", 0)
         default: .key(rawValue.capitalized, 0)
         }
     }
