@@ -8,12 +8,23 @@ enum GoToSection: String, Identifiable {
     var id: Self { self }
 }
 
+struct GoToBrowserState {
+    var page: GoToSection?
+    var workspace: BrowsedWorkspace?
+    var query = ""
+    var sheetRequest: GoToSheet.Jump?
+    var sheetIssue: String?
+}
+
 struct GoToSheet: View {
+    enum Purpose { case navigation, draftRecipient }
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var connection: MobileConnection
     let presentation: UUID
     let initialSection: GoToSection
+    @Binding var browser: GoToBrowserState
+    var purpose: Purpose = .navigation
     var showEmptyAgents = false
     var disconnect: (() -> Void)?
     var home: (() -> Void)?
@@ -30,15 +41,11 @@ struct GoToSheet: View {
         let keyboardHandoff: PaneKeyboardHandoff
         let request: Binding<Jump?>
         let revealAgentsID: UUID?
-        let isVisible: Bool
     }
 
     var sidebar: Sidebar?
-    @State private var query = ""
-    @State private var browsed: BrowsedWorkspace?
     @State private var sheetSearching = false
     @State private var searchReturnTarget: InputTarget?
-    @State private var sheetPage: GoToSection?
     @FocusState private var searching: Bool
     @State private var peek: Peek?
     private struct Peek: Identifiable {
@@ -50,14 +57,15 @@ struct GoToSheet: View {
     @State private var rename: Peek?
     @State private var renameLabel = ""
     @State private var historyTarget: InputTarget?
-    @State private var sheetRequest: Jump?
     private var request: Jump? {
-        get { if let sidebar { return sidebar.request.wrappedValue }; return sheetRequest }
+        get { if let sidebar { return sidebar.request.wrappedValue }; return browser.sheetRequest }
         nonmutating set {
-            if let sidebar { sidebar.request.wrappedValue = newValue } else { sheetRequest = newValue }
+            if let sidebar { sidebar.request.wrappedValue = newValue } else { browser.sheetRequest = newValue }
         }
     }
-    @State private var issue: String?
+    private func reportIssue(_ message: String) {
+        if sidebar == nil { browser.sheetIssue = message } else { connection.message = message }
+    }
 
     struct Jump {
         let started: ContinuousClock.Instant
@@ -145,9 +153,11 @@ struct GoToSheet: View {
                 Button("Rename") { apply(.rename(label: renameLabel), to: item) }
                 Button("Cancel", role: .cancel) {}
             }
-            .alert("Go To", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
-                Button("OK") { issue = nil }
-            } message: { Text(issue ?? "") }
+            .alert("Go To", isPresented: Binding(get: { sidebar == nil && browser.sheetIssue != nil }, set: {
+                if sidebar == nil, !$0 { browser.sheetIssue = nil }
+            })) {
+                Button("OK") { browser.sheetIssue = nil }
+            } message: { Text(browser.sheetIssue ?? "") }
     }
 }
 
@@ -180,7 +190,7 @@ extension GoToSheet {
                 VStack(spacing: 0) {
                     sidebarHeader(sidebar)
                     pagePicker
-                    if let detail = browsed, selectedPage == .workspaces {
+                    if let detail = browser.workspace, selectedPage == .workspaces {
                         HStack {
                             browseBackButton
                             Spacer(minLength: 4)
@@ -234,7 +244,7 @@ extension GoToSheet {
     private var sidebarSearch: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(SessionChrome.secondary)
-            TextField(searchPrompt, text: $query)
+            TextField(searchPrompt, text: $browser.query)
                 .focused($searching).font(.subheadline)
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
                 .accessibilityLabel(Text(verbatim: searchPrompt)).accessibilityIdentifier("session.sidebar.search")
@@ -252,7 +262,7 @@ extension GoToSheet {
                 }
             if searching {
                 Button {
-                    query = ""
+                    browser.query = ""
                     searching = false
                 } label: {
                     Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
@@ -268,7 +278,7 @@ extension GoToSheet {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 6) {
-                if browsed != nil, let workspaces {
+                if browser.workspace != nil, let workspaces {
                     currentTerminal(in: workspaces)
                 } else if connection.view != nil, connection.phase == .ready {
                     Text(verbatim: AgentRail.summary(sections))
@@ -298,12 +308,12 @@ extension GoToSheet {
 
     private func selectPage(_ page: GoToSection) {
         clearSearch()
-        browsed = nil
-        sheetPage = page
+        browser.workspace = nil
+        browser.page = page
     }
 
     private func clearSearch() {
-        query = ""
+        browser.query = ""
         searching = false
         sheetSearching = false
     }
@@ -315,13 +325,13 @@ extension GoToSheet {
 
     private var searchPrompt: String {
         guard selectedPage == .workspaces else { return sidebar == nil ? "Search agents and panes" : "Agents, panes, titles" }
-        return browsed.map { "Search panes in " + workspaceTitle($0) } ?? "Search workspaces"
+        return browser.workspace.map { "Search panes in " + workspaceTitle($0) } ?? "Search workspaces"
     }
 
     private var browseBackButton: some View {
         Button {
             clearSearch()
-            browsed = nil
+            browser.workspace = nil
         } label: {
             Label("Workspaces", systemImage: "chevron.backward")
         }
@@ -355,41 +365,43 @@ extension GoToSheet {
 
     private func sheetContent(workspaces: WorkspacePicker?) -> some View {
         VStack(spacing: 0) {
-            if browsed == nil, !isSearching { pagePicker }
-            if let browsed, !sheetSearching {
+            if browser.workspace == nil, !isSearching { pagePicker }
+            if let browsed = browser.workspace, !sheetSearching {
                 counts(for: browsed, in: workspaces)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
             }
             choices(workspaces: workspaces)
-            if browsed != nil, let workspaces {
+            if browser.workspace != nil, let workspaces {
                 Divider()
                 currentTerminal(in: workspaces)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal).padding(.vertical, 6)
             }
         }
-            .searchable(text: $query, isPresented: $sheetSearching, placement: .navigationBarDrawer(displayMode: .always),
+            .searchable(text: $browser.query, isPresented: $sheetSearching, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: Text(verbatim: searchPrompt))
             .navigationDestination(item: $historyTarget) { target in
                 TerminalHistoryView(connection: connection, presentation: presentation, target: target, done: { dismiss() })
             }
-            .navigationTitle(browsed.map(workspaceTitle) ?? "This session")
+            .navigationTitle(browser.workspace.map(workspaceTitle) ?? (purpose == .draftRecipient ? "Choose a pane" : connection.profile.session))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
-                    if browsed != nil {
+                    if browser.workspace != nil {
                         browseBackButton
                     } else if let home {
                         Button(action: home) { Label("Home", systemImage: "house") }
                             .accessibilityIdentifier("session.home")
                     }
-                    Button {
-                        historyTarget = connection.view?.inputTarget
-                    } label: {
-                        Label("Find in Terminal", systemImage: "text.magnifyingglass")
+                    if purpose == .navigation {
+                        Button {
+                            historyTarget = connection.view?.inputTarget
+                        } label: {
+                            Label("Find in Terminal", systemImage: "text.magnifyingglass")
+                        }
+                        .disabled(request != nil || connection.view?.inputTarget == nil || connection.view?.inputTarget?.popupId != nil)
+                        .accessibilityIdentifier("session.find")
                     }
-                    .disabled(request != nil || connection.view?.inputTarget == nil || connection.view?.inputTarget?.popupId != nil)
-                    .accessibilityIdentifier("session.find")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.accessibilityIdentifier("goTo.done")
@@ -410,7 +422,7 @@ extension GoToSheet {
         } else {
             navigationList([], workspaces: workspaces).disabled(request != nil)
             if let sidebar {
-                sidebarFooter(sidebar, sections: browsed == nil ? agentSections : [], workspaces: workspaces)
+                sidebarFooter(sidebar, sections: browser.workspace == nil ? agentSections : [], workspaces: workspaces)
             }
         }
     }
@@ -420,14 +432,16 @@ extension GoToSheet {
             if let view = connection.view {
                 let token = connection.generation
                 if let workspaces {
-                    WorkspacePickerView(view: view, picker: workspaces, location: browsed, query: query, profile: connection.profile,
+                    WorkspacePickerView(view: view, picker: workspaces, location: browser.workspace, query: browser.query, profile: connection.profile,
                                         inspect: { item in
                         clearSearch()
-                        sheetPage = .workspaces
-                        browsed = BrowsedWorkspace(id: item.id, boot: view.bootId, label: item.label)
-                    }, choose: { row in jump(to: row, view: view, token: token) }, menu: { row in
+                        browser.page = .workspaces
+                        browser.workspace = BrowsedWorkspace(id: item.id, boot: view.bootId, label: item.label)
+                    }, choose: { row in
+                        jump(to: row, view: view, token: token, expectedAgent: purpose == .draftRecipient ? row.pane.agentName : nil)
+                    }, menu: { row in
                         paneMenu(row, in: view, token: token)
-                    }, create: { item in
+                    }, create: purpose == .navigation ? { item in
                         do {
                             try connection.create(item, boot: view.bootId, generation: token, from: presentation)
                             searchReturnTarget = nil
@@ -435,17 +449,17 @@ extension GoToSheet {
                             sidebar?.keyboard.wrappedValue = false
                             onCreate?()
                             if sidebar == nil { dismiss() }
-                        } catch { issue = error.localizedDescription }
-                    })
-                    .id(browsed?.id)
+                        } catch { reportIssue(error.localizedDescription) }
+                    } : nil)
+                    .id(browser.workspace?.id)
                     .id(view.bootId)
                     .id(token)
                     .disabled(!connection.acceptsInput(from: presentation) || view.goToPending || view.disconnected)
                 } else if isSearching {
-                    let rows = GoToPane.search(query, workspaces: view.workspaces, tabs: view.tabs, panes: view.panes,
+                    let rows = GoToPane.search(browser.query, workspaces: view.workspaces, tabs: view.tabs, panes: view.panes,
                                                recent: connection.panePreviews.recent)
                     if rows.isEmpty {
-                        ContentUnavailableView.search(text: query)
+                        ContentUnavailableView.search(text: browser.query)
                     } else {
                         let agents = rows.filter { $0.pane.agentName != nil }
                         agentGroups(view, token: token, sections: AgentRail.groups(agents, confirmedAtMs: view.rosterObservedAtMs))
@@ -460,7 +474,7 @@ extension GoToSheet {
                     agentGroups(view, token: token, sections: sections)
                 }
             }
-            if let disconnect, !isSearching, browsed == nil, sidebar == nil || selectedPage == .workspaces {
+            if let disconnect, !isSearching, browser.workspace == nil, sidebar == nil || selectedPage == .workspaces {
                 Section {
                     #if DEBUG
                     ServicePreviewControls(connection: connection)
@@ -477,13 +491,13 @@ extension GoToSheet {
     }
 
     private var selectedPage: GoToSection {
-        if let sheetPage { return sheetPage }
+        if let page = browser.page { return page }
         guard initialSection == .agents else { return .workspaces }
         if sidebar == nil, !showEmptyAgents, let view = connection.view, !view.panes.contains(where: { $0.agentName != nil }) { return .workspaces }
         return .agents
     }
 
-    private var isSearching: Bool { query.contains { !$0.isWhitespace } }
+    private var isSearching: Bool { browser.query.contains { !$0.isWhitespace } }
 
     @ViewBuilder private func agentGroups(_ view: MobileView, token: UUID, sections: [AgentRail.Section]) -> some View {
         ForEach(sections) { section in
@@ -518,7 +532,7 @@ extension GoToSheet {
 
     private func paneMenu(_ row: GoToPane, in view: MobileView, token: UUID) -> PaneContextMenu {
         let item = Peek(row: row, boot: view.bootId, generation: token)
-        return PaneContextMenu(offers: view.paneActions, zoomed: row.tab.zoomed,
+        return PaneContextMenu(offers: purpose == .navigation ? view.paneActions : nil, zoomed: row.tab.zoomed,
                                preview: peekView(item), showPeek: { peek = item },
                                edit: { action in apply(action, to: item) }, rename: {
             renameLabel = row.pane.label
@@ -546,15 +560,16 @@ extension GoToSheet {
         let name = AgentSelectorLabel.displayTitle(pane.pane.terminalTitle, address: connection.profile.address) ?? pane.pane.label
         guard token == connection.generation, view.bootId == connection.view?.bootId,
               connection.view?.panes.contains(where: { $0.id == pane.id && $0.tabId == pane.tab.id }) == true else {
-            issue = "“\(name)” is no longer available."
+            reportIssue("“\(name)” is no longer available.")
             return
         }
         let restoreKeyboard = sidebar?.keyboard.wrappedValue == true ||
             (searchReturnTarget != nil && searchReturnTarget == connection.view?.focusedPaneTarget)
         guard let jump = Jump.begin(to: pane, view: view, connection: connection, presentation: presentation,
                                     generation: token, expectedAgent: expectedAgent, restoreKeyboard: restoreKeyboard, handoff: sidebar?.keyboardHandoff) else {
-            issue = connection.message ?? "The selected terminal changed."
+            let failure = connection.message ?? "The selected terminal changed."
             connection.message = nil
+            reportIssue(failure)
             return
         }
         searchReturnTarget = nil
@@ -597,12 +612,8 @@ extension GoToSheet {
             endKeyboardHandoff(request)
             let stillPresent = view.panes.contains { $0.id == request.pane.id && $0.tabId == request.pane.tab.id }
             let failure = stillPresent ? (view.error ?? "Herdr could not confirm focus on “\(name)”.") : "“\(name)” is no longer available."
-            if sidebar?.isVisible == false {
-                connection.message = failure
-            } else {
-                connection.message = nil
-                issue = failure
-            }
+            connection.message = nil
+            reportIssue(failure)
         }
     }
 

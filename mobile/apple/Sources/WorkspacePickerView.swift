@@ -17,7 +17,7 @@ struct WorkspacePickerView: View {
     let inspect: (MobileWorkspace) -> Void
     let choose: (GoToPane) -> Void
     let menu: (GoToPane) -> PaneContextMenu
-    let create: (MobileConnection.Creation) -> Void
+    let create: ((MobileConnection.Creation) -> Void)?
     @State private var removedPane: String?
     @State private var namingWorkspace = false
     @State private var workspaceName = ""
@@ -44,19 +44,21 @@ struct WorkspacePickerView: View {
     private func directory(_ picker: WorkspacePicker) -> some View {
         let matches = picker.workspaces(matching: query)
         return Section {
-            Button("New Workspace", systemImage: "folder.badge.plus") {
-                workspaceName = ""
-                namingWorkspace = true
-            }
-            .disabled(!view.canCreateWorkspace)
-            .accessibilityIdentifier("goTo.newWorkspace")
-            .alert("New Workspace", isPresented: $namingWorkspace) {
-                TextField("Workspace name", text: $workspaceName)
-                Button("Cancel", role: .cancel) {}
-                Button("Create") { create(.workspace(name: trimmedName)) }
-                    .disabled(trimmedName.isEmpty)
-            } message: {
-                Text(verbatim: sessionLocation)
+            if let create {
+                Button("New Workspace", systemImage: "folder.badge.plus") {
+                    workspaceName = ""
+                    namingWorkspace = true
+                }
+                .disabled(!view.canCreateWorkspace)
+                .accessibilityIdentifier("goTo.newWorkspace")
+                .alert("New Workspace", isPresented: $namingWorkspace) {
+                    TextField("Workspace name", text: $workspaceName)
+                    Button("Cancel", role: .cancel) {}
+                    Button("Create") { create(.workspace(name: trimmedName)) }
+                        .disabled(trimmedName.isEmpty)
+                } message: {
+                    Text(verbatim: sessionLocation)
+                }
             }
             if matches.isEmpty {
                 if view.workspaces.isEmpty {
@@ -110,12 +112,14 @@ struct WorkspacePickerView: View {
 
     @ViewBuilder private func detail(_ workspace: MobileWorkspace, groups: [WorkspacePicker.Group]) -> some View {
         let listed = groups.flatMap { $0.panes.map { ListedPane(id: $0.id, title: title($0)) } }
-        Button("New Terminal", systemImage: "plus.rectangle") {
-            create(.terminal(workspace: workspace.id))
+        if let create {
+            Button("New Terminal", systemImage: "plus.rectangle") {
+                create(.terminal(workspace: workspace.id))
+            }
+            .disabled(!view.canCreateTab)
+            .accessibilityHint(Text(verbatim: "Opens a terminal in " + workspace.label))
+            .accessibilityIdentifier("goTo.newTerminal")
         }
-        .disabled(!view.canCreateTab)
-        .accessibilityHint(Text(verbatim: "Opens a terminal in " + workspace.label))
-        .accessibilityIdentifier("goTo.newTerminal")
         if let removedPane {
             Label { Text(verbatim: "“\(removedPane)” is no longer in this workspace.") } icon: {
                 Image(systemName: "info.circle")

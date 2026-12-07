@@ -8,7 +8,7 @@ Tailscale is optional. The desktop app can be closed.
 
 On Home, **All sessions** lists the agents last observed across your saved sessions.
 Search by host, session, agent, terminal title, pane, workspace, or tab.
-From a terminal, open **Go To** to search **This session**. Matching shell panes are available there too.
+From a terminal, open **Go To** to search the current session. Matching shell panes are available there too.
 
 Both lists keep matching agents under their status headings as you type.
 Idle agents fall into three time groups. The cutoffs are one hour and five hours.
@@ -166,13 +166,15 @@ Backgrounding the app pauses observation. Choosing **Disconnect** on a session p
 
 Home and Go To show each agent’s terminal title above its name and location. Home keeps the last title observed for that session.
 Spaceport checks the daemon boot, workspace, tab, pane, and reported agent name before enabling input.
-Tap a host name on Home to browse its workspaces. If that host has several saved sessions, choose one first.
-The **Workspaces** button underneath the agent list also lets you browse across saved hosts.
+Tap a host with one saved session to browse its workspaces. Tap a host with several sessions to expand its list on Home.
+Tap a session name to resume its terminal, or tap **Workspaces** beside it to browse.
+Home search also finds saved hosts and sessions, including those with no observed agents.
+On a wide display, workspaces open beside the terminal. On a compact display, they open in a sheet.
 In the workspace list, tap **New Workspace**, enter a name, and tap **Create** to open its terminal.
 To add a terminal to an existing workspace, tap its name and choose **New Terminal**.
 Browsing a workspace keeps your current terminal focused until you create or select a terminal.
 The time beside an activity count tells you when the phone last observed it.
-Open Host Detail using the info button to add sessions or manage the host’s sign-in and trust.
+Choose **New Session** under a host on Home to add a session. The info button opens sign-in, trust, and tag settings.
 
 Opening a named session runs the installed Herdr bridge. Herdr starts the session if needed.
 Disconnecting closes the client's SSH channel. Herdr continues to own its terminals and agents.
@@ -327,6 +329,7 @@ Find opens the newest match with its surrounding text. **Older** and **Newer** w
 **Copy match** copies the terminal’s original text. **Done** returns to the live terminal at its current position.
 
 Tap **Compose** to edit a multiline draft on the phone. Paste it into the named terminal when ready.
+On iOS, tap **To** to choose an existing pane. The recipient changes after Herdr confirms the selection.
 Copy a screenshot, then tap the image paste button in Compose. Review its thumbnail, add an optional note, and confirm the destination.
 Spaceport stages the PNG in a private temporary directory on that SSH host. The terminal receives its path followed by your note.
 The host confirms the file before Spaceport pastes its path. Accepted files stay there until you or the host clears them.

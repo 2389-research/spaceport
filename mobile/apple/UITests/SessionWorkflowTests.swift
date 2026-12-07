@@ -48,7 +48,7 @@ final class SessionWorkflowTests: XCTestCase {
         app.buttons["terminal.keyboard.toggle"].tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         location.tap()
-        let bar = app.navigationBars["This session"]
+        let bar = app.navigationBars[session]
         let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
         start.press(forDuration: 0.1, thenDragTo: end)
@@ -171,6 +171,7 @@ final class SessionWorkflowTests: XCTestCase {
         app.terminate()
         app.launch()
         let saved = app.buttons.matching(identifier: "\(destination), \(session)").firstMatch
+        expandSessions(on: destination, in: app)
         reveal(saved, in: app)
         saved.tap()
         let terminal = app.descendants(matching: .any)["terminal.ghostty"].firstMatch
@@ -204,15 +205,7 @@ final class SessionWorkflowTests: XCTestCase {
                                                          "home.agent.", "Review", session)).firstMatch
         XCTAssertTrue(homeAgent.waitForExistence(timeout: 5))
         attachScreen("Home with blocked reviewer", in: app)
-        let workspaces = app.buttons["home.workspaces"]
-        reveal(workspaces, in: app)
-        workspaces.tap()
-        let chooseSession = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label ENDSWITH %@",
-                                                             "home.workspaces.", ", " + session)).firstMatch
-        if chooseSession.waitForExistence(timeout: 2) {
-            attachScreen("Choose a session for Workspaces", in: app)
-            chooseSession.tap()
-        }
+        try browseFixtureWorkspaces(in: app, sessionVariable: "SPACEPORT_TEST_ATTENTION_SESSION")
         let mission = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "goTo.workspace.", "Mission")).firstMatch
         guard mission.waitForExistence(timeout: 12) else {
             XCTFail("Reopening Workspaces did not reuse the authenticated session.")
@@ -338,24 +331,30 @@ final class SessionWorkflowTests: XCTestCase {
         label.tap()
         label.typeText("UI flight")
         app.buttons["Save"].tap()
-        app.buttons["Add Session"].tap()
+        XCTAssertFalse(app.buttons["Add Session"].exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let title = "UI flight · \(name):2202"
+        let add = app.buttons["New Session on " + title]
+        reveal(add, in: app)
+        add.tap()
         attachScreen("New Session", in: app)
         let session = app.textFields["Session"]
         session.tap()
         session.typeText("telemetry")
         app.buttons["Add"].tap()
-        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.terminate()
         app.launch()
-        reveal(row, in: app)
-        XCTAssertTrue(app.buttons["\(name):2202, telemetry"].exists)
-        detail.tap()
+        expandSessions(on: title, in: app)
+        reveal(app.buttons["\(title), telemetry"], in: app)
+        let renamedDetails = app.buttons["Host details for " + title]
+        reveal(renamedDetails, in: app, towardTop: true)
+        renamedDetails.tap()
         let remove = app.buttons["Remove Host"]
         reveal(remove, in: app)
         remove.tap()
         let confirmation = app.sheets.firstMatch
         confirmation.buttons["Remove Host"].tap()
-        XCTAssertFalse(row.exists)
+        XCTAssertFalse(app.buttons[title].exists)
     }
 
     @MainActor
@@ -402,10 +401,12 @@ final class SessionWorkflowTests: XCTestCase {
         attachScreen("Connected Herdr terminal", in: app)
         app.buttons["terminal.keyboard.toggle"].tap()
         openSessionHome(in: app)
+        expandSessions(on: try fixtureEndpoint(), in: app)
         reveal(row, in: app)
         attachScreen("Home with last session", in: app)
         app.terminate()
         app.launch()
+        expandSessions(on: try fixtureEndpoint(), in: app)
         reveal(row, in: app)
         row.tap()
         let password = app.secureTextFields["SSH password"]
@@ -623,6 +624,7 @@ extension SessionWorkflowTests {
         XCTAssertEqual(editor.value as? String ?? "", "")
         done.tap()
         openSessionHome(in: app)
+        expandSessions(on: try fixtureEndpoint(), in: app)
         reveal(firstRow, in: app)
         firstRow.tap()
         guard terminal.waitForExistence(timeout: 10) else {

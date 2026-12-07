@@ -2,7 +2,7 @@
 // ABOUTME: Opens each terminal from Home so its Home action returns to the session list.
 import SwiftUI
 
-private enum HomeRoute: Hashable { case settings, chooseWorkspaceSession(hostID: UUID?), host(UUID), session(SessionPresentation, GoToSection?) }
+private enum HomeRoute: Hashable { case settings, host(UUID), session(SessionPresentation, GoToSection?) }
 
 private enum CatalogSheet: Identifiable {
     case addHost, editHost(SavedHost), session(SavedHost, HostProfile?)
@@ -32,6 +32,8 @@ struct HostList: View {
     @AppStorage("home.hostTag") private var hostTag = ""
     private var visibleCatalog: HostCatalog { catalog.filtered(by: hostTag) }
     @State private var query = ""
+    @State private var hostExpansion: [UUID: Bool] = [:]
+    @State private var searchExpansion: [UUID: Bool] = [:]
     private var isSearching: Bool { query.contains { !$0.isWhitespace } }
     @State private var reviewOnly = false
     @State private var markClock = Date()
@@ -44,71 +46,22 @@ struct HostList: View {
     var body: some View {
         NavigationStack(path: $path) {
             let homeList = List {
-                if !catalog.hosts.isEmpty {
-                    HomeAgentsSection(agents: visibleAgents, reviewOnly: reviewOnly, searching: isSearching, now: markClock, mark: { row, action in
+                let groups = visibleCatalog.homeHosts(matching: query)
+                let agents = visibleAgents
+                if !catalog.hosts.isEmpty && (!isSearching || !agents.isEmpty) {
+                    HomeAgentsSection(agents: agents, reviewOnly: reviewOnly, searching: isSearching, now: markClock, mark: { row, action in
                         do { try store.mark(action, row: row); reload() }
                         catch { notice = error.localizedDescription }
                     }) { row in
                         open(row.profile, agent: row.agent)
                     }
                 }
-                if !visibleCatalog.sessions.isEmpty && !isSearching {
-                    Section {
-                        workspaceBrowser(visibleCatalog.profiles)
-                    }
-                }
-                ForEach(isSearching ? [] : visibleCatalog.hosts) { host in
-                    let hostSessions = catalog.sessions.filter { $0.hostID == host.id }
-                    Section {
-                        ForEach(hostSessions) { session in
-                            let profile = host.profile(session: session)
-                            Button { open(profile) } label: {
-                                HomeSessionRow(session: session, live: observers.isLive(profile),
-                                               refreshFailed: refreshFailures.contains(profile.id) || observers.failed.contains(profile))
-                            }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("\(host.address.endpoint), \(session.name)")
-                                .accessibilityValue(accessibilityStatus(session, profile: profile))
-                                .swipeActions(allowsFullSwipe: false) {
-                                    Button("Remove", role: .destructive) { removal = profile }
-                                    Button("Edit") { sheet = .session(host, profile) }.tint(.blue)
-                                }
-                                .contextMenu {
-                                    Button("Edit Session") { sheet = .session(host, profile) }
-                                    if sessions.contains(profile) || observers.canPause(profile) {
-                                        Button("Disconnect", systemImage: "power", role: .destructive) {
-                                            sessions.disconnect(profile)
-                                        }.accessibilityIdentifier("session.disconnect")
-                                    }
-                                }
-                        }
-                        Button("New Session", systemImage: "plus") { sheet = .session(host, nil) }
-                    } header: {
-                        HStack(spacing: 8) {
-                            Button {
-                                browseWorkspaces(hostSessions.map(host.profile(session:)), hostID: host.id)
-                            } label: {
-                                HStack {
-                                    Text(verbatim: host.listHeading(in: catalog.hosts))
-                                    if !hostSessions.isEmpty {
-                                        Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true)
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .frame(minHeight: 44).contentShape(Rectangle())
-                            }
-                            .disabled(hostSessions.isEmpty)
-                            .accessibilityHint("Browse workspaces on this host")
-                            Button { path.append(.host(host.id)) } label: {
-                                Image(systemName: "info.circle").imageScale(.large).frame(minWidth: 44, minHeight: 32)
-                            }.accessibilityLabel("Host details for \(host.address.endpoint)")
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                }
+                ForEach(groups) { group in hostSection(group) }
+                if isSearching && groups.isEmpty && agents.isEmpty { ContentUnavailableView.search(text: query) }
             }
             .listStyle(.insetGrouped)
             .textCase(nil)
+            .onChange(of: query) { _, _ in searchExpansion.removeAll() }
             .overlay {
                 if loadedCatalog && catalog.hosts.isEmpty {
                     WelcomeCover { sheet = .addHost }
@@ -153,22 +106,7 @@ struct HostList: View {
             .navigationDestination(for: HomeRoute.self) { route in
                 switch route {
                 case .settings: MobileSettings(hosts: catalog.hosts, openHostDetails: { path = [.host($0)] })
-                case let .chooseWorkspaceSession(hostID):
-                    List {
-                        ForEach(visibleCatalog.hosts.filter { hostID == nil || $0.id == hostID }) { host in
-                            let sessions = catalog.sessions.filter { $0.hostID == host.id }
-                            if !sessions.isEmpty {
-                                Section(host.listHeading(in: catalog.hosts)) {
-                                    ForEach(sessions) { session in
-                                        Button(session.name) { open(host.profile(session: session), navigation: .workspaces) }
-                                            .accessibilityLabel("\(host.address.endpoint), \(session.name)")
-                                            .accessibilityIdentifier("home.workspaces." + session.id.uuidString)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .navigationTitle("Choose a session")
+
                 case let .session(presentation, navigation):
                     SessionScreen(presentation: presentation, initialNavigation: navigation, hostDetails: {
                         guard let session = catalog.sessions.first(where: { $0.id == presentation.connection.profile.id }) else { return }
@@ -184,10 +122,9 @@ struct HostList: View {
                     .id(presentation.id)
                 case let .host(id):
                     if let host = catalog.hosts.first(where: { $0.id == id }) {
-                        HostDetail(host: host, sessions: catalog.sessions.filter { $0.hostID == id },
+                        HostDetail(host: host,
                                    saveTags: { try store.tagHost(id, text: $0); reload() },
-                                   open: { open($0) }, edit: { sheet = .editHost(host) },
-                                   add: { sheet = .session(host, nil) }, remove: {
+                                   edit: { sheet = .editHost(host) }, remove: {
                             try store.removeHost(id)
                             path = []
                             reload()
@@ -227,6 +164,7 @@ struct HostList: View {
             case let .session(host, profile):
                 SessionEditor(profile: profile) { name in
                     try store.saveSession(on: host.id, id: profile?.id, name: name)
+                    hostExpansion[host.id] = true
                     reload()
                 }
             }
@@ -338,18 +276,77 @@ struct HostList: View {
         catalog.sessions.flatMap { $0.lastStatus?.agents?.compactMap { $0.marks?.snoozeUntil } ?? [] }.sorted()
     }
 
-    private func workspaceBrowser(_ profiles: [HostProfile]) -> some View {
-        Button { browseWorkspaces(profiles) } label: {
-            Label("Workspaces", systemImage: "rectangle.stack")
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
+    private func hostSection(_ group: HomeHostGroup) -> some View {
+        let host = group.host
+        let title = host.listHeading(in: catalog.hosts)
+        let expansion = isSearching ? $searchExpansion : $hostExpansion
+        let expanded = expansion.wrappedValue[host.id] ?? isSearching
+        return Section {
+            HStack(spacing: 8) {
+                Button {
+                    if group.sessionCount == 1, let session = group.matches.first {
+                        open(host.profile(session: session), navigation: .workspaces)
+                    } else {
+                        withAnimation { expansion.wrappedValue[host.id] = !expanded }
+                    }
+                } label: {
+                    HStack {
+                        Text(verbatim: title).font(.headline).multilineTextAlignment(.leading)
+                        Spacer(minLength: 2)
+                        if group.sessionCount > 0 {
+                            Image(systemName: group.sessionCount > 1 && expanded ? "chevron.down" : "chevron.right")
+                                .font(.caption.bold()).foregroundStyle(.secondary).accessibilityHidden(true)
+                        }
+                    }.frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .disabled(group.sessionCount == 0)
+                .accessibilityValue(group.sessionCount > 1 ? (expanded ? "Expanded" : "Collapsed") : "")
+                .accessibilityHint(group.sessionCount > 1 ? "Show or hide saved sessions" : "Browse workspaces on this host")
+                Button { path.append(.host(host.id)) } label: {
+                    Image(systemName: "info.circle").frame(width: 44, height: 44)
+                }.accessibilityLabel("Host details for \(title)")
+            }
+            .buttonStyle(.borderless)
+            if group.sessionCount <= 1 || expanded {
+                ForEach(group.matches) { session in
+                    sessionRow(session, on: host, title: title)
+                }
+                if !isSearching || group.matches.isEmpty {
+                    Button("New Session", systemImage: "plus") { sheet = .session(host, nil) }
+                        .accessibilityLabel("New Session on \(title)")
+                }
+            }
         }
-        .accessibilityIdentifier("home.workspaces")
     }
 
-    private func browseWorkspaces(_ profiles: [HostProfile], hostID: UUID? = nil) {
-        if profiles.count == 1, let profile = profiles.first { open(profile, navigation: .workspaces) }
-        else { path.append(.chooseWorkspaceSession(hostID: hostID)) }
+    private func sessionRow(_ session: SavedSession, on host: SavedHost, title: String) -> some View {
+        let profile = host.profile(session: session)
+        return HStack(spacing: 8) {
+            Button { open(profile) } label: {
+                HomeSessionRow(session: session, live: observers.isLive(profile),
+                               refreshFailed: refreshFailures.contains(profile.id) || observers.failed.contains(profile))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(title), \(session.name)")
+            .accessibilityValue(accessibilityStatus(session, profile: profile))
+            .accessibilityHint("Resume this session")
+            .contextMenu {
+                Button("Edit Session") { sheet = .session(host, profile) }
+                if sessions.contains(profile) || observers.canPause(profile) {
+                    Button("Disconnect", systemImage: "power", role: .destructive) {
+                        sessions.disconnect(profile)
+                    }.accessibilityIdentifier("session.disconnect")
+                }
+            }
+            Button("Workspaces") { open(profile, navigation: .workspaces) }
+                .buttonStyle(.borderless).frame(minHeight: 44)
+                .accessibilityLabel("Workspaces for \(session.name) on \(title)")
+                .accessibilityIdentifier("home.workspaces." + session.id.uuidString)
+        }
+        .swipeActions(allowsFullSwipe: false) {
+            Button("Remove", role: .destructive) { removal = profile }
+            Button("Edit") { sheet = .session(host, profile) }.tint(.blue)
+        }
     }
 
     private func open(_ profile: HostProfile, agent: SeenAgent? = nil, navigation: GoToSection? = nil) {

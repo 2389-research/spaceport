@@ -27,7 +27,8 @@ extension SessionWorkflowTests {
 
         let live = NSPredicate(format: "value BEGINSWITH %@", "Live")
         // Home virtualizes offscreen rows. Inspect each saved session after scrolling it into view.
-        for row in [firstSession, secondSession] {
+        for (fixture, row) in [("SPACEPORT_TEST", firstSession), ("SPACEPORT_TEST_SECOND", secondSession)] {
+            expandSessions(on: try fixtureEndpoint(fixture), in: app)
             reveal(row, in: app)
             let confirmed = expectation(for: live, evaluatedWith: row)
             await fulfillment(of: [confirmed], timeout: 15)

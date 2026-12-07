@@ -43,7 +43,7 @@ extension SessionWorkflowTests {
         attachScreen("Ghostty history match", in: app)
         app.buttons["history.done"].tap()
         XCTAssertTrue(app.buttons["session.navigation"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.navigationBars["This session"].exists)
+        XCTAssertFalse(app.buttons["goTo.done"].exists)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     }
 }

@@ -2,6 +2,28 @@
 // ABOUTME: Labels cached activity with the relative time of the observation.
 import SwiftUI
 
+struct HomeHostGroup: Identifiable {
+    let host: SavedHost
+    let sessionCount: Int
+    let matches: [SavedSession]
+    var id: UUID { host.id }
+}
+
+extension HostCatalog {
+    func homeHosts(matching query: String) -> [HomeHostGroup] {
+        let search = AgentQuery(query)
+        let byHost = Dictionary(grouping: sessions, by: \.hostID)
+        return hosts.compactMap { host in
+            let saved = byHost[host.id] ?? []
+            let location = [host.title, host.address.destination, host.login.title].joined(separator: " ")
+            let hostMatches = search.words.isEmpty || search.score(names: [], location: location) != nil
+            let matches = hostMatches ? saved : saved.filter { search.score(names: [$0.name], location: location) != nil }
+            guard hostMatches || !matches.isEmpty else { return nil }
+            return HomeHostGroup(host: host, sessionCount: saved.count, matches: matches)
+        }
+    }
+}
+
 private extension SessionStatusSnapshot {
     var activity: PaneActivity? {
         if blocked > 0 { return .blocked }

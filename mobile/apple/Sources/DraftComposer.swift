@@ -14,6 +14,7 @@ struct DraftComposer: View {
     @StateObject private var editing = DraftEditing()
     @State private var notice: String?
     @State private var choosingDestination = false
+    @State private var recipientBrowser = GoToBrowserState()
     @State private var operation: Task<Void, Never>?
     @State private var choosingFile = false
     @State private var sharedFile: URL?
@@ -45,7 +46,10 @@ struct DraftComposer: View {
                     let current = connection.draftDestination
                     Text(verbatim: "\(connection.profile.hostname) · \(connection.profile.session)")
                         .font(.caption).foregroundStyle(.secondary)
-                    Button { choosingDestination = true } label: {
+                    Button {
+                        recipientBrowser = GoToBrowserState()
+                        choosingDestination = true
+                    } label: {
                         HStack {
                             Text("To").foregroundStyle(.secondary)
                             if let destination = draft.destination, let activity = PaneActivity(destination.status) { activity.dot }
@@ -132,7 +136,8 @@ struct DraftComposer: View {
                 .padding(10)
                 .background(Color(uiColor: .systemGroupedBackground))
                 .sheet(isPresented: $choosingDestination) {
-                    GoToSheet(connection: connection, presentation: presentation, initialSection: .agents, onArrival: {
+                    GoToSheet(connection: connection, presentation: presentation, initialSection: .agents,
+                              browser: $recipientBrowser, purpose: .draftRecipient, onArrival: {
                         if let destination = connection.draftDestination { draft.retarget(to: destination) }
                     })
                 }

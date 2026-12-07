@@ -29,11 +29,19 @@ enum SessionLayout {
         /// Escape plus the overflow menu: the row's last resort.
         case compact
     }
+    enum BrowserPlacement { case sheet, sidebar }
     static let composerWidth: CGFloat = 360
 
     static func sidebarWidth(in width: CGFloat, regular: Bool) -> CGFloat? {
         guard regular, width >= 620 else { return nil }
         return min(280, max(248, width * 0.30))
+    }
+
+    static func homeBrowser(width: CGFloat, regular: Bool, ready: Bool, browser: GoToBrowserState,
+                            sidebarRequest: GoToSheet.Jump? = nil) -> BrowserPlacement? {
+        guard ready, width > 0, browser.sheetRequest == nil, sidebarRequest == nil,
+              browser.sheetIssue == nil else { return nil }
+        return sidebarWidth(in: width, regular: regular) == nil ? .sheet : .sidebar
     }
 
     static func sidebar(width: CGFloat, regular: Bool, keyboard: Bool, composing: Bool, userCollapsed: Bool) -> Sidebar {

@@ -29,10 +29,11 @@ struct SessionScreen: View {
     @StateObject private var keyboardHandoff = PaneKeyboardHandoff()
     @State private var measured = false
     @State private var navigation: GoToSection?
+    @State private var browser: GoToBrowserState
     @State private var navigationExit: NavigationExit?
     @State private var keyboardBeforeNavigation: Bool?
     @State private var keyboardReturnTarget: InputTarget?
-    @State private var requestedNavigation: GoToSection?
+    @State private var homeSection: GoToSection?
     @State private var composing = false
     @State private var modifiers: UInt8 = 0
     @State private var selectedText: String?
@@ -53,7 +54,8 @@ struct SessionScreen: View {
         self.hostDetails = hostDetails
         self.home = home
         self.disconnect = disconnect
-        _requestedNavigation = State(initialValue: initialNavigation)
+        _homeSection = State(initialValue: initialNavigation)
+        _browser = State(initialValue: GoToBrowserState(page: initialNavigation))
         _connection = ObservedObject(wrappedValue: presentation.connection)
     }
 
@@ -86,11 +88,13 @@ struct SessionScreen: View {
                     .toolbar { Button("Done") { selectedText = nil } }
             }
         }
-        .sheet(item: $navigation, onDismiss: finishNavigation) {
-            GoToSheet(connection: connection, presentation: presentation, initialSection: $0, showEmptyAgents: showEmptyAgents,
+        .sheet(item: navigationSheet, onDismiss: finishNavigation) {
+            GoToSheet(connection: connection, presentation: presentation, initialSection: $0, browser: $browser,
+                      showEmptyAgents: showEmptyAgents,
                       disconnect: { leaveNavigation(.disconnect) }, home: { leaveNavigation(.home) }, onArrival: {
+                homeSection = nil
                 keyboardReturnTarget = connection.view?.focusedPaneTarget
-            }, onCreate: { keyboardReturnTarget = nil }).id(shortcutLayout)
+            }, onCreate: { homeSection = nil; keyboardReturnTarget = nil }).id(shortcutLayout)
         }
         .sheet(isPresented: Binding(get: { historyTarget != nil }, set: { if !$0 { historyTarget = nil } }), onDismiss: finishNavigation) {
             if let target = historyTarget {
@@ -102,12 +106,6 @@ struct SessionScreen: View {
         .alert("Session", isPresented: $connection.message.presented) {
             Button("OK") { connection.message = nil }
         } message: { Text(connection.message ?? "") }
-        .onChange(of: connection.phase, initial: true) { _, phase in
-            if phase == .ready, let requestedNavigation {
-                openNavigation(requestedNavigation)
-                self.requestedNavigation = nil
-            }
-        }
         .overlay(alignment: .top) {
             if showsTerminal, let notice = connection.enrollmentNotice {
                 HStack {
@@ -128,6 +126,7 @@ struct SessionScreen: View {
                 keyboardBeforeNavigation = nil
                 keyboardReturnTarget = nil
                 navigationExit = nil
+                if navigation != nil { homeSection = nil }
                 navigation = nil
                 historyTarget = nil
                 interrupt.dismiss()
@@ -243,12 +242,13 @@ extension SessionScreen {
             ZStack(alignment: .bottomLeading) {
                 HStack(spacing: 0) {
                     if sidebar != .hidden || sidebarRequest != nil {
-                        GoToSheet(connection: connection, presentation: presentation, initialSection: .agents,
+                        GoToSheet(connection: connection, presentation: presentation, initialSection: .agents, browser: $browser,
                                   disconnect: disconnect, home: home,
-                                  sidebar: .init(hide: { sidebarCollapsed = true; expandedWhileTyping = false },
+                                  onArrival: { homeSection = nil }, onCreate: { homeSection = nil },
+                                  sidebar: .init(hide: { homeSection = nil; sidebarCollapsed = true; expandedWhileTyping = false },
                                                  expand: expandSidebar, hostDetails: hostDetails, rail: sidebar == .rail,
                                                  expandedWidth: expandedWidth,
-                                                 keyboard: $keyboard, keyboardHandoff: keyboardHandoff, request: $sidebarRequest, revealAgentsID: revealAgentsID, isVisible: sidebar != .hidden))
+                                                 keyboard: $keyboard, keyboardHandoff: keyboardHandoff, request: $sidebarRequest, revealAgentsID: revealAgentsID))
                             .id(shortcutLayout)
                             .frame(width: sidebar.width, alignment: .leading)
                             .background(SessionChrome.sidebar).clipped()
@@ -299,13 +299,31 @@ extension SessionScreen {
             }
             .padding(.bottom, useBottomInset ? min(12, geometry.safeAreaInsets.bottom) : 0)
             .ignoresSafeArea(.container, edges: useBottomInset ? .bottom : [])
+            .onChange(of: SessionLayout.homeBrowser(width: width, regular: regular, ready: readyForHomeBrowser,
+                                                    browser: browser, sidebarRequest: sidebarRequest), initial: true) { _, placement in
+                guard let section = homeSection else { return }
+                switch placement {
+                case .sidebar:
+                    if navigation != nil {
+                        keyboardBeforeNavigation = nil
+                        keyboardReturnTarget = nil
+                        navigation = nil
+                    }
+                    expandSidebar()
+                case .sheet:
+                    if navigation == nil { presentNavigation(section) }
+                case nil: break
+                }
+            }
             .onChange(of: scenePhase == .active ? connection.readyShortcutID : nil, initial: true) { _, request in
                 if let request { presentShortcut(request, wide: wide) }
             }
         }
         .onChange(of: connection.view?.version, initial: true) { _, _ in updateInterrupt() }
         .onChange(of: keyboard) { _, active in
-            if !active {
+            if active {
+                homeSection = nil
+            } else {
                 keyboardHandoff.cancel()
                 expandedWhileTyping = false
                 interrupt.dismiss()
@@ -319,6 +337,7 @@ extension SessionScreen {
     }
 
     private func revealAgents() {
+        homeSection = nil
         revealAgentsID = UUID()
         expandSidebar()
     }
@@ -326,7 +345,8 @@ extension SessionScreen {
     private func presentShortcut(_ id: UUID, wide: Bool) {
         guard connection.readyShortcutID == id,
               let action = connection.takeShortcut(from: presentation), let view = connection.view else { return }
-        requestedNavigation = nil
+        homeSection = nil
+        browser = GoToBrowserState()
         keyboardBeforeNavigation = nil
         keyboardReturnTarget = nil
         navigationExit = nil
@@ -364,6 +384,7 @@ extension SessionScreen {
     }
 
     private func openComposer() {
+        homeSection = nil
         keyboard = false
         modifiers = 0
         connection.draft.open(at: connection.draftDestination)
@@ -426,6 +447,7 @@ extension SessionScreen {
                            select: { select($0, in: view, generation: generation) }, find: {
                 guard generation == connection.generation, let target = view?.focusedPaneTarget,
                       target == connection.view?.focusedPaneTarget else { return }
+                homeSection = nil
                 keyboardBeforeNavigation = keyboard
                 keyboardReturnTarget = target
                 keyboard = false
@@ -434,6 +456,7 @@ extension SessionScreen {
             }, home: home, newTerminal: {
                 guard let view, let workspace = view.focusedWorkspace, let tab = view.focusedTab,
                       generation == connection.generation else { return }
+                homeSection = nil
                 connection.createTab(workspace: workspace, sourceTab: tab, boot: view.bootId, from: presentation)
             }, compose: openComposer)
             .disabled(connection.phase != .ready)
@@ -567,8 +590,27 @@ extension SessionScreen {
 // MARK: - Navigation and input
 
 extension SessionScreen {
+    private var readyForHomeBrowser: Bool {
+        homeSection != nil && scenePhase == .active && connection.acceptsInput(from: presentation)
+            && connection.view?.goToPending != true && connection.message == nil
+    }
+
+    private var navigationSheet: Binding<GoToSection?> {
+        Binding(get: { navigation }, set: { value in
+            // SwiftUI writes nil for Done or swipe-to-dismiss. A move to the sidebar clears navigation itself.
+            if value == nil, navigation != nil { homeSection = nil }
+            navigation = value
+        })
+    }
+
     private func openNavigation(_ section: GoToSection, showEmptyAgents: Bool = false) {
+        homeSection = nil
+        browser = GoToBrowserState()
         self.showEmptyAgents = showEmptyAgents
+        presentNavigation(section)
+    }
+
+    private func presentNavigation(_ section: GoToSection) {
         keyboardBeforeNavigation = keyboard
         keyboardReturnTarget = connection.view?.inputTarget
         keyboard = false
@@ -597,6 +639,7 @@ extension SessionScreen {
     private func leaveNavigation(_ exit: NavigationExit) {
         // Finish dismissing Go To before removing the session that presented it.
         navigationExit = exit
+        homeSection = nil
         navigation = nil
     }
 

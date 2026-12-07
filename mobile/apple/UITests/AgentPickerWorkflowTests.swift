@@ -7,6 +7,7 @@ extension SessionWorkflowTests {
     func testSearchAndPeekWithoutMovingTerminalFocus() async throws {
         let app = XCUIApplication()
         let (surface, _) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_PICKER_SESSION")
+        let session = try XCTUnwrap(ProcessInfo.processInfo.environment["SPACEPORT_TEST_PICKER_SESSION"])
         let navigation = app.buttons["session.navigation"]
         let origin = try XCTUnwrap(navigation.value as? String)
         navigation.tap()
@@ -24,7 +25,7 @@ extension SessionWorkflowTests {
         app.buttons["Peek"].tap()
         XCTAssertTrue(app.staticTexts["No screen preview yet."].waitForExistence(timeout: 5))
         app.navigationBars["Pane preview"].buttons["Done"].tap()
-        let dismissSearch = app.navigationBars["This session"].buttons.matching(
+        let dismissSearch = app.navigationBars[session].buttons.matching(
             NSPredicate(format: "label IN %@", ["Close", "Cancel"])
         ).firstMatch
         XCTAssertTrue(dismissSearch.waitForExistence(timeout: 5))
@@ -53,7 +54,6 @@ extension SessionWorkflowTests {
         XCTAssertTrue(app.navigationBars["All sessions"].exists)
         let homeSearch = app.searchFields.firstMatch
         homeSearch.tap()
-        let session = try XCTUnwrap(ProcessInfo.processInfo.environment["SPACEPORT_TEST_PICKER_SESSION"])
         homeSearch.typeText(session + " reviewer")
         let match = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "home.agent."))
         XCTAssertTrue(match.firstMatch.waitForExistence(timeout: 5))

@@ -1,16 +1,13 @@
-// ABOUTME: Shows the shared SSH account, host trust, and sessions saved for one host.
+// ABOUTME: Shows the SSH account, host trust and tags saved for one host.
 // ABOUTME: Requires confirmation before forgetting a trusted fingerprint or removing a host.
 import SwiftUI
 
 struct HostDetail: View {
     let host: SavedHost
-    let sessions: [SavedSession]
     let saveTags: (String) throws -> Void
     @State private var editingTags = false
     @State private var tagText = ""
-    let open: (HostProfile) -> Void
     let edit: () -> Void
-    let add: () -> Void
     let remove: () throws -> Void
     @State private var fingerprint: String?
     @State private var installingKey = false
@@ -49,15 +46,6 @@ struct HostDetail: View {
                 } label: {
                     LabeledContent("Edit tags", value: (host.tags ?? []).joined(separator: ", "))
                 }
-            }
-            Section("Herdr Sessions") {
-                ForEach(sessions) { session in
-                    Button { open(host.profile(session: session)) } label: {
-                        HStack { Text(session.name); Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary) }
-                            .contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                }
-                Button("Add Session", systemImage: "plus", action: add)
             }
             Section {
                 Button("Remove Host", role: .destructive) { confirmRemove = true }.frame(maxWidth: .infinity)

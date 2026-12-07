@@ -1,0 +1,45 @@
+// ABOUTME: Verifies that choosing a draft recipient only offers existing destinations.
+// ABOUTME: Checks cancellation and confirmed selection against a live split workspace.
+import XCTest
+
+extension SessionWorkflowTests {
+    @MainActor
+    func testChooseExistingDraftRecipient() async throws {
+        let app = XCUIApplication()
+        _ = try connect(in: app, sessionVariable: "SPACEPORT_TEST_WORKSPACE_PHONE_SESSION")
+        let name = try XCTUnwrap(ProcessInfo.processInfo.environment["SPACEPORT_TEST_WORKSPACE_PHONE_SESSION"])
+        app.buttons["session.navigation"].tap()
+        XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5))
+        app.buttons["goTo.done"].tap()
+        app.buttons["session.compose"].tap()
+        let draft = app.textViews["draft.editor"]
+        let destination = app.buttons["draft.destination"]
+        draft.tap()
+        let text = "Unsent " + UUID().uuidString.prefix(6)
+        draft.typeText(text)
+        let original = destination.label
+        destination.tap()
+        let picker = app.navigationBars["Choose a pane"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["session.find"].exists)
+        app.segmentedControls["goTo.browse"].buttons["Workspaces"].tap()
+        XCTAssertFalse(app.buttons["goTo.newWorkspace"].exists)
+        let flight = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                       "goTo.workspace.", "Flight")).firstMatch
+        flight.tap()
+        XCTAssertFalse(app.buttons["goTo.newTerminal"].exists)
+        app.buttons["goTo.done"].tap()
+        XCTAssertEqual(destination.label, original)
+        XCTAssertEqual(draft.value as? String, text)
+
+        destination.tap()
+        let reviewer = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                         "goTo.needsYou.", "Reviewer")).firstMatch
+        XCTAssertTrue(reviewer.waitForExistence(timeout: 5))
+        reviewer.tap()
+        XCTAssertTrue(destination.waitForExistence(timeout: 10))
+        XCTAssertTrue(destination.label.contains("Reviewer"))
+        XCTAssertEqual(draft.value as? String, text)
+        XCTAssertTrue(app.buttons["draft.send"].isEnabled)
+    }
+}
