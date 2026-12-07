@@ -165,7 +165,12 @@ impl Qualification {
 
     fn cli(&self, args: &[&str]) -> (ExitStatus, String) {
         let sandbox = &self.isolated.sandbox;
-        let mut command = sandbox.command(env!("CARGO_BIN_EXE_spaceport"), "control.log");
+        // The same SPACEPORT_TEST_GUI override the GUI honors: when the fixture
+        // qualifies an installed package, its CLI is that package's too.
+        let app = std::env::var_os("SPACEPORT_TEST_GUI")
+            .filter(|path| !path.is_empty())
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_spaceport").into());
+        let mut command = sandbox.command(app, "control.log");
         command.args(args).arg("--json");
         if let Some(id) = self.window {
             command.args(["--window", &id.to_string()]);

@@ -79,7 +79,13 @@ fn gui_command(sandbox: &Sandbox, mut env: impl FnMut(&str) -> Option<OsString>)
         "[ui]\nprompt_new_tab_name = false\nprompt_new_workspace_name = false\n",
     )
     .unwrap();
-    let mut command = sandbox.command(env!("CARGO_BIN_EXE_spaceport"), "gui.log");
+    // An explicit SPACEPORT_TEST_GUI drives the fixture through another
+    // binary — the installed package's /usr/bin/spaceport qualifies the
+    // shipped bytes, where the default exercises the freshly built one.
+    let app = std::env::var_os("SPACEPORT_TEST_GUI")
+        .filter(|path| !path.is_empty())
+        .unwrap_or_else(|| env!("CARGO_BIN_EXE_spaceport").into());
+    let mut command = sandbox.command(app, "gui.log");
     // Only the GUI needs desktop transport; keep HOME, XDG and daemon paths private.
     for name in ["DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"] {
         if let Some(mut value) = env(name) {

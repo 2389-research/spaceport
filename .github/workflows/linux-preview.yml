@@ -219,9 +219,11 @@ jobs:
           set -euo pipefail
           bash scripts/install-linux-deps.sh
           export DEBIAN_FRONTEND=noninteractive
-          # The fixture drives /usr/bin/spaceport from the installed .deb on
-          # this same runner OS, so the qualification covers the shipped bytes.
+          # SPACEPORT_TEST_GUI makes both the fixture's GUI and its control CLI
+          # drive /usr/bin/spaceport — the package's own bytes, not the source
+          # build — so the qualification covers what users actually installed.
           sudo dpkg -i "dist/Spaceport-$VERSION-x86_64-unknown-linux-gnu.deb"
+          export SPACEPORT_TEST_GUI=/usr/bin/spaceport
           export HERDR_TEST_BINARY="$RUNNER_TEMP/herdr"
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
             https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-x86_64 \
