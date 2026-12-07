@@ -72,6 +72,28 @@ final class TerminalPreferencesTests: XCTestCase {
         }
     }
 
+    func testFunctionKeysAndInsertSendTheirWireNames() {
+        for number in 1...12 {
+            let key = TerminalKey.allCases.first { $0.rawValue == "f\(number)" }
+            XCTAssertEqual(key?.action, .key("F\(number)", 0), "F\(number)")
+            XCTAssertEqual(key?.keycap, "F\(number)")
+        }
+        XCTAssertEqual(TerminalKey.insert.action, .key("Insert", 0))
+    }
+
+    func testEveryCatalogKeyMapsToAKeyTheControllerAccepts() {
+        // The wire names each toolbar key sends must stay inside the Rust
+        // controller's key_code match: named keys, F1-F12, or one character.
+        let named: Set<String> = ["Backspace", "Enter", "Left", "Right", "Up", "Down",
+                                  "Home", "End", "PageUp", "PageDown", "Tab", "BackTab",
+                                  "Delete", "Insert", "Esc"]
+            .union((1...12).map { "F\($0)" })
+        for key in TerminalKey.allCases {
+            guard case let .key(name, _) = key.action else { continue }
+            XCTAssertTrue(named.contains(name), "\(key.rawValue) sends \(name)")
+        }
+    }
+
     func testStandardRoundTripsThroughItsOwnParser() {
         // A default the parser rejects would silently drop a user's edits on
         // relaunch: AppStorage falls back to the default when parsing fails.

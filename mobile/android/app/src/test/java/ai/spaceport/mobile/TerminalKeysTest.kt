@@ -40,4 +40,16 @@ class TerminalKeysTest {
         assertEquals(KeyAction.Send("Esc", 0), TerminalKey.ESC.action)
         assertEquals(KeyAction.Send("Backspace", 0), TerminalKey.BACKSPACE.action)
     }
+
+    @Test fun functionKeysAndInsertSendTheirWireNames() {
+        for (number in 1..12) {
+            val key = TerminalKey.entries.first { it.saved == "f$number" }
+            assertEquals(KeyAction.Send("F$number", 0), key.action)
+            assertEquals("F$number", key.keycap)
+        }
+        assertEquals(KeyAction.Send("Insert", 0), TerminalKey.INSERT.action)
+        // Every saved name survives the parse round-trip, within the 16 limit.
+        val sixteen = TerminalKey.entries.take(16).joinToString(",") { it.saved }
+        assertEquals(TerminalKey.entries.take(16).toList(), TerminalKeys.parse(sixteen).keys)
+    }
 }

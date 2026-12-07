@@ -429,30 +429,7 @@ impl MobileSession {
         key: String,
         modifiers: u8,
     ) -> Result<(), MobileError> {
-        let code = match key.as_str() {
-            "Backspace" => ClientKeyCode::Backspace,
-            "Enter" => ClientKeyCode::Enter,
-            "Left" => ClientKeyCode::Left,
-            "Right" => ClientKeyCode::Right,
-            "Up" => ClientKeyCode::Up,
-            "Down" => ClientKeyCode::Down,
-            "Home" => ClientKeyCode::Home,
-            "End" => ClientKeyCode::End,
-            "PageUp" => ClientKeyCode::PageUp,
-            "PageDown" => ClientKeyCode::PageDown,
-            "Tab" => ClientKeyCode::Tab,
-            "BackTab" => ClientKeyCode::BackTab,
-            "Delete" => ClientKeyCode::Delete,
-            "Insert" => ClientKeyCode::Insert,
-            "Esc" => ClientKeyCode::Esc,
-            _ => {
-                let mut chars = key.chars();
-                match (chars.next(), chars.next()) {
-                    (Some(ch), None) if !ch.is_control() => ClientKeyCode::Char(ch),
-                    _ => return Err(MobileError::InvalidKey),
-                }
-            }
-        };
+        let code = key_code(&key)?;
         self.input(target, [key_press(code, modifiers)])
     }
 
@@ -675,6 +652,49 @@ impl MobileSession {
         }
         Ok(())
     }
+}
+
+/// The key names the phone's toolbar and hardware keyboard send, matched
+/// against the wire's codes. Named keys first, then F1 through F12, then a
+/// single non-control character as text.
+pub(crate) fn key_code(key: &str) -> Result<ClientKeyCode, MobileError> {
+    let code = match key {
+        "Backspace" => ClientKeyCode::Backspace,
+        "Enter" => ClientKeyCode::Enter,
+        "Left" => ClientKeyCode::Left,
+        "Right" => ClientKeyCode::Right,
+        "Up" => ClientKeyCode::Up,
+        "Down" => ClientKeyCode::Down,
+        "Home" => ClientKeyCode::Home,
+        "End" => ClientKeyCode::End,
+        "PageUp" => ClientKeyCode::PageUp,
+        "PageDown" => ClientKeyCode::PageDown,
+        "Tab" => ClientKeyCode::Tab,
+        "BackTab" => ClientKeyCode::BackTab,
+        "Delete" => ClientKeyCode::Delete,
+        "Insert" => ClientKeyCode::Insert,
+        "Esc" => ClientKeyCode::Esc,
+        "F1" => ClientKeyCode::F(1),
+        "F2" => ClientKeyCode::F(2),
+        "F3" => ClientKeyCode::F(3),
+        "F4" => ClientKeyCode::F(4),
+        "F5" => ClientKeyCode::F(5),
+        "F6" => ClientKeyCode::F(6),
+        "F7" => ClientKeyCode::F(7),
+        "F8" => ClientKeyCode::F(8),
+        "F9" => ClientKeyCode::F(9),
+        "F10" => ClientKeyCode::F(10),
+        "F11" => ClientKeyCode::F(11),
+        "F12" => ClientKeyCode::F(12),
+        _ => {
+            let mut chars = key.chars();
+            match (chars.next(), chars.next()) {
+                (Some(ch), None) if !ch.is_control() => ClientKeyCode::Char(ch),
+                _ => return Err(MobileError::InvalidKey),
+            }
+        }
+    };
+    Ok(code)
 }
 
 fn key_press(code: ClientKeyCode, modifiers: u8) -> ClientPaneInputEvent {
