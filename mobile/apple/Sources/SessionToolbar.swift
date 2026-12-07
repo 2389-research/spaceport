@@ -30,11 +30,13 @@ struct SessionToolbar: View {
             if keyboard { SessionChrome.keyboard.ignoresSafeArea(edges: .bottom) }
         }
         .overlay(alignment: .top) { if keyboard { Divider() } }
-        .onChange(of: keys) { _, updated in keyPage = min(keyPage, updated.pages.count - 1) }
+        .onChange(of: keys) { _, _ in keyPage = 0 }
     }
 
+    /// The configured keys in display order, read from the saved pages.
+    private var allKeys: [TerminalKey] { Array(keys.pages.joined()) }
+
     private var controls: some View {
-        let allKeys = Array(keys.pages.joined())
         return HStack(spacing: 6) {
             if let back { trailButton("Previous pane", symbol: "chevron.backward", action: back) }
             if let forward { trailButton("Next pane in history", symbol: "chevron.forward", action: forward) }
@@ -44,6 +46,12 @@ struct SessionToolbar: View {
                     compactKeyStrip
                 case .paged:
                     keyStrip
+                case .shrunk:
+                    HStack(spacing: 0) {
+                        ForEach(Array(allKeys.enumerated()), id: \.offset) { _, key in
+                            keycap(key, shrunk: true).frame(maxWidth: .infinity)
+                        }
+                    }
                 case .flat:
                     HStack(spacing: 0) {
                         ForEach(Array(allKeys.enumerated()), id: \.offset) { _, key in
@@ -93,29 +101,53 @@ struct SessionToolbar: View {
     }
 
     private var keyStrip: some View {
-        let page = keys.pages[min(keyPage, keys.pages.count - 1)]
-        return TabView(selection: $keyPage) {
-            ForEach(Array(keys.pages.enumerated()), id: \.offset) { index, keys in
+        let perPage = max(1, Int((width - 68 - 8) / 36))
+        let pages = pages(of: perPage)
+        // Clamp against pages shrinking when the width drops or keys are edited.
+        let selection = Binding(
+            get: { min(keyPage, pages.count - 1) },
+            set: { keyPage = $0 }
+        )
+        let page = pages[min(keyPage, pages.count - 1)]
+        return TabView(selection: selection) {
+            ForEach(Array(pages.enumerated()), id: \.offset) { index, pageKeys in
                 HStack(spacing: 0) {
-                    ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
-                        keycap(key).accessibilityAction(named: "Next key page") {
-                            withAnimation { keyPage = (keyPage + 1) % self.keys.pages.count }
+                    ForEach(Array(pageKeys.enumerated()), id: \.offset) { _, key in
+                        keycap(key, shrunk: true).accessibilityAction(named: "Next key page") {
+                            withAnimation { keyPage = (keyPage + 1) % pages.count }
                         }
                     }
-                }.tag(index)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .tag(index)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
-        .frame(width: 132, height: Self.rowHeight)
+        .frame(maxWidth: .infinity, minHeight: Self.rowHeight, maxHeight: Self.rowHeight)
         .padding(.horizontal, 4)
         .overlay(alignment: .bottom) {
-            if keys.pages.count > 1 && !page.contains(where: isArmed) {
-                HStack(spacing: 3) {
-                    ForEach(keys.pages.indices, id: \.self) { i in
-                        Circle().fill(.primary.opacity(i == keyPage ? 0.75 : 0.34)).frame(width: 5, height: 5)
+            if pages.count > 1 && !page.contains(where: isArmed) {
+                HStack(spacing: 6) {
+                    ForEach(pages.indices, id: \.self) { i in
+                        Button {
+                            withAnimation { keyPage = i }
+                        } label: {
+                            Circle()
+                                .fill(.primary.opacity(i == keyPage ? 0.75 : 0.34))
+                                .frame(width: 10, height: 10)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Key page \(i + 1)")
                     }
-                }.padding(.bottom, 3).allowsHitTesting(false).accessibilityHidden(true)
+                }.padding(.bottom, 2)
             }
+        }
+    }
+
+    /// Regroups the configured keys into pages of `perPage` keys.
+    private func pages(of perPage: Int) -> [[TerminalKey]] {
+        stride(from: 0, to: allKeys.count, by: perPage).map {
+            Array(allKeys[$0..<min($0 + perPage, allKeys.count)])
         }
     }
 
@@ -131,17 +163,17 @@ struct SessionToolbar: View {
         }
     }
 
-    private func keycap(_ key: TerminalKey) -> some View {
+    private func keycap(_ key: TerminalKey, shrunk: Bool = false) -> some View {
         let armed = isArmed(key)
         return Button { activate(key) } label: {
             Text(key.keycap.lowercased().replacingOccurrences(of: "⇧ ", with: "⇧"))
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .font(.system(size: shrunk ? 10 : 12, weight: .medium, design: .monospaced))
                 .minimumScaleFactor(0.7)
                 .lineLimit(1)
                 .foregroundStyle(armed ? Color(uiColor: .systemBackground) : .primary)
-                .frame(width: 32, height: 32)
+                .frame(width: shrunk ? 28 : 32, height: shrunk ? 28 : 32)
                 .background(armed ? Color(uiColor: .label) : Color.clear, in: Circle())
-                .frame(width: 44, height: 44).contentShape(Rectangle())
+                .frame(width: shrunk ? 36 : 44, height: 44).contentShape(Rectangle())
         }
         .accessibilityLabel(key.title)
         .accessibilityAddTraits(armed ? .isSelected : [])

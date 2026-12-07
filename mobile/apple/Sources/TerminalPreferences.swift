@@ -65,7 +65,9 @@ enum TerminalKey: String, CaseIterable {
 
 struct TerminalKeyPages: RawRepresentable, Equatable {
     private(set) var pages: [[TerminalKey]]
-    static let standard = Self(pages: [[.ctrl, .esc, .tab], [.shiftTab, .shift, .alt]])
+    /// Eight keys on one row: the modifiers, Escape, Tab and the arrows.
+    /// Android ships the same set; see mobile/README.md's toolbar keys.
+    static let standard = Self(pages: [[.ctrl, .esc, .tab], [.left, .up, .down], [.right, .enter]])
     private init(pages: [[TerminalKey]]) { self.pages = pages }
     init?(rawValue: String) {
         var pages = [[TerminalKey]]()

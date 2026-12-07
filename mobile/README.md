@@ -300,7 +300,9 @@ Your half-typed line stays in the original pane.
 Use the terminal header to identify the current pane, find text in its history, or compose a draft beside it.
 On either display, tap the house beside Compose to return to Home.
 A narrow window gives the terminal the full width. Folding or resizing keeps the selected pane and font size.
-On the narrowest layouts, Escape stays visible and **More terminal keys** holds the other controls.
+On a narrow window the keys shrink before the row pages: swipe the keys or tap a page dot for more controls. Only on the narrowest layouts does Escape stay visible and **More terminal keys** hold the other controls.
+
+The default toolbar carries eight keys: Control, Escape, Tab and the four arrows, with Return. Choose your own set of up to 16 in Settings.
 
 In the compact layout, tap the pane name in the header to open Go To. Tap the waiting agent’s name to jump directly.
 In **Agents**, recent visits break ties between equally strong search matches within a section.

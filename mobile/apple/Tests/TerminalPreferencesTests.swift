@@ -50,10 +50,9 @@ final class TerminalPreferencesTests: XCTestCase {
     }
 
     func testCustomPagesSurviveSavingAndDeletingPages() throws {
-        var keys = TerminalKeyPages.standard
-        keys.addPage()
-        keys.replace(page: 2, slot: 1, with: .pageDown)
-        keys.removePage(0)
+        // The default carries three pages now; this round-trip starts from a
+        // page list built by hand so the saved shape stays explicit.
+        let keys = try XCTUnwrap(TerminalKeyPages(rawValue: "shiftTab,shift,alt|left,pageDown,right"))
         let suite = "spaceport-tests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -61,9 +60,10 @@ final class TerminalPreferencesTests: XCTestCase {
         let saved = try XCTUnwrap(defaults.string(forKey: TerminalPreferences.toolbarKeys))
         let reloaded = try XCTUnwrap(TerminalKeyPages(rawValue: saved))
         XCTAssertEqual(reloaded.pages, [[.shiftTab, .shift, .alt], [.left, .pageDown, .right]])
-        keys.removePage(1)
-        keys.removePage(0)
-        XCTAssertEqual(keys.pages, [[.shiftTab, .shift, .alt]])
+        var trimmed = reloaded
+        trimmed.removePage(1)
+        trimmed.removePage(0)
+        XCTAssertEqual(trimmed.pages, [[.shiftTab, .shift, .alt]])
     }
 
     func testMalformedOrUnknownSlotsDoNotBecomeCommands() {
