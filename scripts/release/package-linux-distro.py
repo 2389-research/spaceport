@@ -18,7 +18,7 @@ import sys
 import tarfile
 import tempfile
 
-MAINTAINER = "Fabien Penso <fabienpenso@gmail.com>"
+MAINTAINER = "2389 Research, Inc. <spaceport@2389.ai>"
 ARCHES = {"x86_64-unknown-linux-gnu": "amd64", "aarch64-unknown-linux-gnu": "arm64"}
 # (nfpm packager, published extension)
 FORMATS = (("deb", "deb"), ("rpm", "rpm"), ("archlinux", "pkg.tar.zst"))
