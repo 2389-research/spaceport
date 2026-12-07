@@ -84,10 +84,9 @@ final class TerminalPreferencesTests: XCTestCase {
     func testEveryCatalogKeyMapsToAKeyTheControllerAccepts() {
         // The wire names each toolbar key sends must stay inside the Rust
         // controller's key_code match: named keys, F1-F12, or one character.
-        let named: Set<String> = ["Backspace", "Enter", "Left", "Right", "Up", "Down",
-                                  "Home", "End", "PageUp", "PageDown", "Tab", "BackTab",
-                                  "Delete", "Insert", "Esc"]
-            .union((1...12).map { "F\($0)" })
+        let named = Set(["Backspace", "Enter", "Left", "Right", "Up", "Down",
+                         "Home", "End", "PageUp", "PageDown", "Tab", "BackTab",
+                         "Delete", "Insert", "Esc"] + (1...12).map { "F\($0)" })
         for key in TerminalKey.allCases {
             guard case let .key(name, _) = key.action else { continue }
             XCTAssertTrue(named.contains(name), "\(key.rawValue) sends \(name)")
@@ -101,13 +100,13 @@ final class TerminalPreferencesTests: XCTestCase {
                        TerminalKeyPages.standard.pages)
     }
 
-    func testRaggedPagesParseAndStayRagged() {
+    func testRaggedPagesParseAndStayRagged() throws {
         let ragged = try XCTUnwrap(TerminalKeyPages(rawValue: "ctrl,esc,tab|right,enter"))
         XCTAssertEqual(ragged.pages, [[.ctrl, .esc, .tab], [.right, .enter]])
         XCTAssertEqual(ragged.rawValue, "ctrl,esc,tab|right,enter")
     }
 
-    func testAddPageStopsAtTheSixteenKeyBudget() {
+    func testAddPageStopsAtTheSixteenKeyBudget() throws {
         var keys = try XCTUnwrap(TerminalKeyPages(rawValue: "esc,tab,left|up,down,right|home,end,pageUp|pageDown,enter,delete"))
         XCTAssertEqual(keys.pages.reduce(0) { $0 + $1.count }, 12)
         XCTAssertTrue(keys.canAddPage)
