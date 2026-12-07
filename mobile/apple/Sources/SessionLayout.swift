@@ -54,6 +54,12 @@ enum SessionLayout {
 
     /// The smallest useful pager: three shrunk keys, gaps and padding.
     static let pagerWidth: CGFloat = 116
+
+    /// How many shrunk keycaps one pager page carries at this width. Takes the
+    /// same width `keyRow` takes, so trail buttons are already subtracted.
+    static func keysPerPage(width: CGFloat) -> Int {
+        max(1, Int((width - 68 - 8) / 36))
+    }
 }
 
 // Herdr sequences order simultaneous arrivals. A first snapshot establishes a baseline.

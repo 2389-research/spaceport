@@ -76,7 +76,8 @@ private struct ToolbarKeyEditor: View {
         Form {
             ForEach(keys.pages.indices, id: \.self) { page in
                 Section("Page \(page + 1)") {
-                    ForEach(0..<3) { slot in
+                    // A page carries one to three keys; render only real slots.
+                    ForEach(keys.pages[page].indices, id: \.self) { slot in
                         Picker("Key \(slot + 1)", selection: selection(page: page, slot: slot)) {
                             ForEach(TerminalKey.allCases, id: \.self) { key in
                                 Text(key.title).tag(key)
@@ -92,6 +93,7 @@ private struct ToolbarKeyEditor: View {
                 }
             }
             Button("Add Page", systemImage: "plus") { keys.addPage() }
+                .disabled(!keys.canAddPage)
                 .accessibilityIdentifier("toolbar.page.add")
         }
         .navigationTitle("Toolbar Keys")
@@ -101,7 +103,8 @@ private struct ToolbarKeyEditor: View {
     private func selection(page: Int, slot: Int) -> Binding<TerminalKey> {
         Binding {
             // A menu can finish its dismissal after its page has left the Form.
-            keys.pages.indices.contains(page) ? keys.pages[page][slot] : .esc
+            keys.pages.indices.contains(page) && keys.pages[page].indices.contains(slot)
+                ? keys.pages[page][slot] : .esc
         } set: { key in
             keys.replace(page: page, slot: slot, with: key)
         }

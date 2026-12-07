@@ -74,12 +74,17 @@ struct TerminalKeyPages: RawRepresentable, Equatable {
         for encoded in rawValue.split(separator: "|", omittingEmptySubsequences: false) {
             let slots = encoded.split(separator: ",", omittingEmptySubsequences: false)
             let keys = slots.compactMap { TerminalKey(rawValue: String($0)) }
-            guard keys.count == 3, slots.count == keys.count else { return nil }
+            // Pages hold one to three keys: the default's last page carries two,
+            // and a value that cannot reparse would silently drop a user's set.
+            guard (1...3).contains(keys.count), slots.count == keys.count else { return nil }
             pages.append(keys)
         }
         guard !pages.isEmpty else { return nil }
         self.pages = pages
     }
+
+    /// Whether another three-key page stays inside the sixteen-key budget.
+    var canAddPage: Bool { pages.reduce(0) { $0 + $1.count } + 3 <= 16 }
 
     var compactMenuKeys: [TerminalKey] {
         var seen: Set<TerminalKey> = [.esc]
@@ -95,7 +100,10 @@ struct TerminalKeyPages: RawRepresentable, Equatable {
         pages[page][slot] = key
     }
 
-    mutating func addPage() { pages.append([.left, .enter, .right]) }
+    mutating func addPage() {
+        guard canAddPage else { return }
+        pages.append([.left, .enter, .right])
+    }
 
     mutating func removePage(_ index: Int) {
         if pages.count > 1, pages.indices.contains(index) { pages.remove(at: index) }

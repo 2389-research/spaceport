@@ -36,12 +36,18 @@ struct SessionToolbar: View {
     /// The configured keys in display order, read from the saved pages.
     private var allKeys: [TerminalKey] { Array(keys.pages.joined()) }
 
+    /// The row's width with the trail buttons subtracted: what both the
+    /// ladder decision and the pager's page sizing measure against.
+    private var keyRowWidth: CGFloat {
+        width - (back == nil ? 0 : 46) - (forward == nil ? 0 : 46)
+    }
+
     private var controls: some View {
         return HStack(spacing: 6) {
             if let back { trailButton("Previous pane", symbol: "chevron.backward", action: back) }
             if let forward { trailButton("Next pane in history", symbol: "chevron.forward", action: forward) }
             Group {
-                switch SessionLayout.keyRow(width: width - (back == nil ? 0 : 46) - (forward == nil ? 0 : 46), keyCount: allKeys.count) {
+                switch SessionLayout.keyRow(width: keyRowWidth, keyCount: allKeys.count) {
                 case .compact:
                     compactKeyStrip
                 case .paged:
@@ -101,20 +107,21 @@ struct SessionToolbar: View {
     }
 
     private var keyStrip: some View {
-        let perPage = max(1, Int((width - 68 - 8) / 36))
+        let perPage = SessionLayout.keysPerPage(width: keyRowWidth)
         let pages = pages(of: perPage)
         // Clamp against pages shrinking when the width drops or keys are edited.
+        let current = min(keyPage, pages.count - 1)
         let selection = Binding(
-            get: { min(keyPage, pages.count - 1) },
+            get: { current },
             set: { keyPage = $0 }
         )
-        let page = pages[min(keyPage, pages.count - 1)]
+        let page = pages[current]
         return TabView(selection: selection) {
             ForEach(Array(pages.enumerated()), id: \.offset) { index, pageKeys in
                 HStack(spacing: 0) {
                     ForEach(Array(pageKeys.enumerated()), id: \.offset) { _, key in
                         keycap(key, shrunk: true).accessibilityAction(named: "Next key page") {
-                            withAnimation { keyPage = (keyPage + 1) % pages.count }
+                            withAnimation { keyPage = (current + 1) % pages.count }
                         }
                     }
                 }
@@ -126,20 +133,14 @@ struct SessionToolbar: View {
         .frame(maxWidth: .infinity, minHeight: Self.rowHeight, maxHeight: Self.rowHeight)
         .padding(.horizontal, 4)
         .overlay(alignment: .bottom) {
+            // Decorative: swiping pages, and the keycaps keep the row's touches.
             if pages.count > 1 && !page.contains(where: isArmed) {
-                HStack(spacing: 6) {
+                HStack(spacing: 3) {
                     ForEach(pages.indices, id: \.self) { i in
-                        Button {
-                            withAnimation { keyPage = i }
-                        } label: {
-                            Circle()
-                                .fill(.primary.opacity(i == keyPage ? 0.75 : 0.34))
-                                .frame(width: 10, height: 10)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("Key page \(i + 1)")
+                        Circle().fill(.primary.opacity(i == current ? 0.75 : 0.34))
+                            .frame(width: 5, height: 5)
                     }
-                }.padding(.bottom, 2)
+                }.padding(.bottom, 3).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
     }

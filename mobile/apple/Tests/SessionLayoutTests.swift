@@ -55,6 +55,22 @@ final class SessionLayoutTests: XCTestCase {
         XCTAssertEqual(SessionLayout.keyRow(width: 320, keyCount: 16), .paged)
     }
 
+    func testPagerPagesFitTheirWidthEvenWithTrailButtons() {
+        // keysPerPage takes the same width keyRow takes (trail buttons already
+        // subtracted). A page must fit the strip the pager actually renders in:
+        // 68 points of chrome and 8 of pager padding come off, 36 per key.
+        // iPhone portrait with both trail buttons: keyRowWidth 301, page ≈ 225.
+        XCTAssertEqual(SessionLayout.keysPerPage(width: 301), 6)
+        XCTAssertEqual(SessionLayout.keysPerPage(width: 184), 3)
+        XCTAssertEqual(SessionLayout.keysPerPage(width: 1194 - 92), 28)
+        XCTAssertEqual(SessionLayout.keysPerPage(width: 0), 1)
+        // A page stays inside the strip it renders in: keyRowWidth minus the
+        // toggle (46), outer padding (16), HStack gap (6) and pager padding (8).
+        for width in [CGFloat(184), 283, 301, 320, 393] {
+            XCTAssertLessThanOrEqual(CGFloat(SessionLayout.keysPerPage(width: width)) * 36, width - 76, "width \(width)")
+        }
+    }
+
     func testTypingAndComposingOnBothDisplays() {
         for (width, regular, keyboard, composing, collapsed, expected): (CGFloat, Bool, Bool, Bool, Bool, SessionLayout.Sidebar) in [
             (840, true, false, false, false, .full(252)),
