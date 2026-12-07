@@ -75,7 +75,18 @@ async fn verify(
                             bail!("chat flash stole native input focus");
                         }
                         let actual_width = f32::from(window.viewport_size().width);
-                        if (actual_width - width).abs() > 1. {
+                        // A tiling compositor owns the window's rectangle: a
+                        // requested resize lands wherever the layout puts the
+                        // tile, so the width the window reached is the
+                        // compositor's decision, not the app's. The flash and
+                        // focus checks above stay; only the geometry assertion
+                        // needs the free-floating case.
+                        let tiled = matches!(
+                            window.window_decorations(),
+                            gpui::Decorations::Client { tiling }
+                                if tiling.top || tiling.left || tiling.right || tiling.bottom
+                        );
+                        if !tiled && (actual_width - width).abs() > 1. {
                             bail!(
                                 "native window did not reach requested width {width}; actual width {actual_width}"
                             );

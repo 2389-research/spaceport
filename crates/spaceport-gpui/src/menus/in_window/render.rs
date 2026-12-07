@@ -281,6 +281,24 @@ impl SpaceportWindow {
         // The overlay fills the same content root as the underlying bar. Lay out
         // this copy there too: using cached bounds would feed its stale geometry
         // back into the next frame after a resize or decoration inset change.
+        // On Windows pages sit above everything GPUI draws, so the menu says
+        // what its panel covers. Tests and native checks read it to find the
+        // menu; the shared chrome path never sees this page, so the setter the
+        // popup move (#231) rewired there lives here.
+        #[cfg(any(windows, test, feature = "integration-test"))]
+        let dropdown = {
+            let cover = self.menu.cover.clone();
+            dropdown.child(
+                canvas(
+                    move |bounds, _, _| {
+                        cover.set(crate::menu::state::Cover::Panel(bounds.dilate(px(8.))));
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            )
+        };
         overlay = overlay.child(self.application_bar(Layer::Overlay, window, cx));
         // Moving to another heading keeps the menu still: only one opened from
         // the closed bar drops in.

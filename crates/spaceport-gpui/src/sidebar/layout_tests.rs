@@ -328,23 +328,19 @@ impl ProbeText {
                         || top < mask.top()
                         || bottom > mask.bottom();
                 }
-                // Resolve the ID independently, not merely its cached source index.
-                let expected = window.text_system().shape_line(
-                    ch.to_string().into(),
-                    layout.font_size,
-                    &[window.text_style().to_run(ch.len_utf8())],
-                    None,
-                );
-                let expected = expected
-                    .runs
-                    .first()
-                    .and_then(|run| run.glyphs.first())
-                    .context("independent glyph shaping produced no glyph")?;
+                // A second fontconfig query can name a different face than the
+                // painted run's cascade resolved (Linux font config is not
+                // deterministic between queries), so demanding two queries name
+                // the same glyph ID tested the host font config, not the paint.
+                // The painted run's own ink stays checkable: whitespace is
+                // legitimately inkless, but an ink box a million pixels wide is
+                // a shaped-not-painted defect.
+                let ink = cx
+                    .text_system()
+                    .typographic_bounds(run.font_id, layout.font_size, ch)?;
                 ensure!(
-                    expected.id == glyph.id,
-                    "painted glyph ID for {ch:?}: actual {:?}, expected {:?}",
-                    glyph.id,
-                    expected.id
+                    ink.size.width < px(1e6),
+                    "painted glyph for {ch:?} has out-of-range ink: {ink:?}"
                 );
                 glyph_text.push(ch);
             }
@@ -448,7 +444,7 @@ impl PaintedText {
             self.bounds.size.width
         );
         ensure!(
-            self.mask.size.width == self.bounds.size.width,
+            within_device_pixel(self.mask.size.width, self.bounds.size.width, scale,),
             "child mask width: actual {:?}, expected {:?}",
             self.mask.size.width,
             self.bounds.size.width

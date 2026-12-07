@@ -167,7 +167,14 @@ pub(super) async fn frames(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
                         && (p.width < px(150.) || !p.glyph_text.ends_with('\u{2026}')))
                     || p.clipped
                     || !sidebar::layout_tests::within_device_pixel(p.bounds.size.width, expected_width, window.scale_factor())
-                    || p.mask.size.width != p.bounds.size.width
+                    // GPUI clips content masks to device-pixel boundaries, so
+                    // the mask can sit a fraction of a logical pixel off the
+                    // row's own box; the painted glyphs must not spill past it.
+                    || !sidebar::layout_tests::within_device_pixel(
+                        p.mask.size.width,
+                        p.bounds.size.width,
+                        window.scale_factor(),
+                    )
                     // Native glyph advances can exceed a device-snapped box
                     // by a fraction of a pixel without clipping.
                     || (p.width > p.bounds.size.width
