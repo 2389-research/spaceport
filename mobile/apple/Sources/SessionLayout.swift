@@ -19,7 +19,16 @@ enum SessionLayout {
         }
     }
 
-    enum KeyRow { case flat, paged, compact }
+    enum KeyRow {
+        /// Every key fits at its full 44-point target.
+        case flat
+        /// Every key fits once the keycaps shrink to 36 points.
+        case shrunk
+        /// A swipeable pager shows one page of keys at a time.
+        case paged
+        /// Escape plus the overflow menu: the row's last resort.
+        case compact
+    }
     static let composerWidth: CGFloat = 360
 
     static func sidebarWidth(in width: CGFloat, regular: Bool) -> CGFloat? {
@@ -33,11 +42,23 @@ enum SessionLayout {
     }
 
     static func keyRow(width: CGFloat, keyCount: Int) -> KeyRow {
-        // The toggle, horizontal padding and gap take 68 points. A page needs
-        // three 44-point targets and eight points of padding.
+        // The toggle, horizontal padding and gap take 68 points; trail buttons
+        // were already subtracted by the caller. Keycaps shrink before the row
+        // pages, so a phone keeps every key visible until shrinking cannot fit.
         let available = width - 68
         if CGFloat(keyCount) * 44 <= available { return .flat }
-        return available >= 140 ? .paged : .compact
+        if CGFloat(keyCount) * 36 <= available { return .shrunk }
+        if available >= pagerWidth { return .paged }
+        return .compact
+    }
+
+    /// The smallest useful pager: three shrunk keys, gaps and padding.
+    static let pagerWidth: CGFloat = 116
+
+    /// How many shrunk keycaps one pager page carries at this width. Takes the
+    /// same width `keyRow` takes, so trail buttons are already subtracted.
+    static func keysPerPage(width: CGFloat) -> Int {
+        max(1, Int((width - 68 - 8) / 36))
     }
 }
 

@@ -50,10 +50,9 @@ final class TerminalPreferencesTests: XCTestCase {
     }
 
     func testCustomPagesSurviveSavingAndDeletingPages() throws {
-        var keys = TerminalKeyPages.standard
-        keys.addPage()
-        keys.replace(page: 2, slot: 1, with: .pageDown)
-        keys.removePage(0)
+        // The default carries three pages now; this round-trip starts from a
+        // page list built by hand so the saved shape stays explicit.
+        let keys = try XCTUnwrap(TerminalKeyPages(rawValue: "shiftTab,shift,alt|left,pageDown,right"))
         let suite = "spaceport-tests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -61,15 +60,40 @@ final class TerminalPreferencesTests: XCTestCase {
         let saved = try XCTUnwrap(defaults.string(forKey: TerminalPreferences.toolbarKeys))
         let reloaded = try XCTUnwrap(TerminalKeyPages(rawValue: saved))
         XCTAssertEqual(reloaded.pages, [[.shiftTab, .shift, .alt], [.left, .pageDown, .right]])
-        keys.removePage(1)
-        keys.removePage(0)
-        XCTAssertEqual(keys.pages, [[.shiftTab, .shift, .alt]])
+        var trimmed = reloaded
+        trimmed.removePage(1)
+        trimmed.removePage(0)
+        XCTAssertEqual(trimmed.pages, [[.shiftTab, .shift, .alt]])
     }
 
     func testMalformedOrUnknownSlotsDoNotBecomeCommands() {
-        for value in ["", "ctrl,esc", "ctrl,esc,tab,alt", "ctrl,rm,tab", "ctrl,esc,tab|"] {
+        for value in ["", "ctrl,esc,tab,alt", "ctrl,rm,tab", "ctrl,esc,tab|"] {
             XCTAssertNil(TerminalKeyPages(rawValue: value))
         }
+    }
+
+    func testStandardRoundTripsThroughItsOwnParser() {
+        // A default the parser rejects would silently drop a user's edits on
+        // relaunch: AppStorage falls back to the default when parsing fails.
+        XCTAssertEqual(TerminalKeyPages(rawValue: TerminalKeyPages.standard.rawValue)?.pages,
+                       TerminalKeyPages.standard.pages)
+    }
+
+    func testRaggedPagesParseAndStayRagged() {
+        let ragged = try XCTUnwrap(TerminalKeyPages(rawValue: "ctrl,esc,tab|right,enter"))
+        XCTAssertEqual(ragged.pages, [[.ctrl, .esc, .tab], [.right, .enter]])
+        XCTAssertEqual(ragged.rawValue, "ctrl,esc,tab|right,enter")
+    }
+
+    func testAddPageStopsAtTheSixteenKeyBudget() {
+        var keys = try XCTUnwrap(TerminalKeyPages(rawValue: "esc,tab,left|up,down,right|home,end,pageUp|pageDown,enter,delete"))
+        XCTAssertEqual(keys.pages.reduce(0) { $0 + $1.count }, 12)
+        XCTAssertTrue(keys.canAddPage)
+        keys.addPage()
+        XCTAssertEqual(keys.pages.reduce(0) { $0 + $1.count }, 15)
+        XCTAssertFalse(keys.canAddPage)
+        keys.addPage()
+        XCTAssertEqual(keys.pages.reduce(0) { $0 + $1.count }, 15)
     }
 
     @MainActor

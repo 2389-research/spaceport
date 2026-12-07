@@ -17,13 +17,58 @@ final class SessionLayoutTests: XCTestCase {
         XCTAssertEqual(pages.compactMenuKeys, [.left, .alt, .tab, .enter])
     }
 
-    func testToolbarFitsFullKeysThenPagesBeforeUsingTheCompactMenu() {
-        XCTAssertEqual(SessionLayout.keyRow(width: 200, keyCount: 6), .compact)
-        XCTAssertEqual(SessionLayout.keyRow(width: 320, keyCount: 6), .paged)
-        XCTAssertEqual(SessionLayout.keyRow(width: 350, keyCount: 6), .flat)
-        XCTAssertEqual(SessionLayout.keyRow(width: 400, keyCount: 12), .paged)
-        XCTAssertEqual(SessionLayout.keyRow(width: 595, keyCount: 12), .paged)
+    func testToolbarFitsFullKeysThenShrinksThenPagesBeforeUsingTheCompactMenu() {
+        // keyRow takes the width after trail buttons; 68 points of chrome come
+        // off inside. Shrunk keycaps are 36 points; the pager needs pagerWidth.
+        XCTAssertEqual(SessionLayout.keyRow(width: 183, keyCount: 6), .compact)
+        XCTAssertEqual(SessionLayout.keyRow(width: 184, keyCount: 6), .paged)
+        XCTAssertEqual(SessionLayout.keyRow(width: 283, keyCount: 6), .paged)
+        XCTAssertEqual(SessionLayout.keyRow(width: 284, keyCount: 6), .shrunk)
+        XCTAssertEqual(SessionLayout.keyRow(width: 331, keyCount: 6), .shrunk)
+        XCTAssertEqual(SessionLayout.keyRow(width: 332, keyCount: 6), .flat)
+        XCTAssertEqual(SessionLayout.keyRow(width: 499, keyCount: 12), .paged)
+        XCTAssertEqual(SessionLayout.keyRow(width: 500, keyCount: 12), .shrunk)
+        XCTAssertEqual(SessionLayout.keyRow(width: 595, keyCount: 12), .shrunk)
         XCTAssertEqual(SessionLayout.keyRow(width: 596, keyCount: 12), .flat)
+    }
+
+    func testDefaultToolbarHoldsEveryKeyOnTheDevicesItShips() {
+        // Trail buttons take 46 points each and are subtracted before keyRow.
+        // The 8-key default must stay flat on iPad (any orientation) and iPhone
+        // landscape, shrink to fit on iPhone portrait, and page when trail buttons
+        // squeeze the row.
+        let count = 8
+        for width in [CGFloat(744), 768, 820, 852, 1024, 1194] {
+            XCTAssertEqual(SessionLayout.keyRow(width: width - 92, keyCount: count), .flat, "width \(width)")
+        }
+        XCTAssertEqual(SessionLayout.keyRow(width: 852, keyCount: count), .flat)
+        XCTAssertEqual(SessionLayout.keyRow(width: 393, keyCount: count), .shrunk)
+        XCTAssertEqual(SessionLayout.keyRow(width: 375, keyCount: count), .shrunk)
+        XCTAssertEqual(SessionLayout.keyRow(width: 393 - 92, keyCount: count), .paged)
+        XCTAssertEqual(SessionLayout.keyRow(width: 375 - 92, keyCount: count), .paged)
+    }
+
+    func testPagerCarriesSixteenKeysInsteadOfCollapsing() {
+        // A user-built 16-key toolbar pages instead of collapsing to the menu.
+        XCTAssertEqual(SessionLayout.keyRow(width: 393, keyCount: 16), .paged)
+        XCTAssertEqual(SessionLayout.keyRow(width: 375 - 46, keyCount: 16), .paged)
+        XCTAssertEqual(SessionLayout.keyRow(width: 320, keyCount: 16), .paged)
+    }
+
+    func testPagerPagesFitTheirWidthEvenWithTrailButtons() {
+        // keysPerPage takes the same width keyRow takes (trail buttons already
+        // subtracted). A page must fit the strip the pager actually renders in:
+        // 68 points of chrome and 8 of pager padding come off, 36 per key.
+        // iPhone portrait with both trail buttons: keyRowWidth 301, page ≈ 225.
+        XCTAssertEqual(SessionLayout.keysPerPage(width: 301), 6)
+        XCTAssertEqual(SessionLayout.keysPerPage(width: 184), 3)
+        XCTAssertEqual(SessionLayout.keysPerPage(width: 1194 - 92), 28)
+        XCTAssertEqual(SessionLayout.keysPerPage(width: 0), 1)
+        // A page stays inside the strip it renders in: keyRowWidth minus the
+        // toggle (46), outer padding (16), HStack gap (6) and pager padding (8).
+        for width in [CGFloat(184), 283, 301, 320, 393] {
+            XCTAssertLessThanOrEqual(CGFloat(SessionLayout.keysPerPage(width: width)) * 36, width - 76, "width \(width)")
+        }
     }
 
     func testTypingAndComposingOnBothDisplays() {
