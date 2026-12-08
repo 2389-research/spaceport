@@ -6,6 +6,7 @@ use spaceport_chat_protocol::{EntryId, ToolKind};
 
 use super::*;
 
+mod fences;
 mod images;
 mod steps;
 mod tools;

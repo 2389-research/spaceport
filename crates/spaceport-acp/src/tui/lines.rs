@@ -171,19 +171,59 @@ pub(crate) fn entry(entry: &Entry, width: usize, live: bool) -> Vec<Line<'static
     lines
 }
 
+/// A code fence: its marker, backtick or tilde, and how long a run of it
+/// opened the fence.
+#[derive(Clone, Copy)]
+struct Fence {
+    marker: char,
+    length: usize,
+}
+
+impl Fence {
+    /// The fence `line` opens: three or more backticks or tildes, indented
+    /// by three spaces at most.
+    fn open(line: &str) -> Option<Self> {
+        let trimmed = line.trim_start_matches(' ');
+        if line.len() - trimmed.len() > 3 {
+            return None;
+        }
+        let marker = trimmed.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+        let length = trimmed.chars().take_while(|c| *c == marker).count();
+        (length >= 3).then_some(Self { marker, length })
+    }
+
+    /// Whether `line` closes the fence: a run of its marker at least as
+    /// long, and nothing after it.
+    fn closes(self, line: &str) -> bool {
+        let trimmed = line.trim_start_matches(' ');
+        let run = trimmed.chars().take_while(|c| *c == self.marker).count();
+        run >= self.length && trimmed[run * self.marker.len_utf8()..].trim().is_empty()
+    }
+}
+
 /// Agent text with fenced code set apart and the rest drawn as prose.
 fn agent_text(lines: &mut Vec<Line<'static>>, text: &str, width: usize) {
-    let mut code = false;
+    let mut fence: Option<Fence> = None;
     for raw in text.trim_end().split('\n') {
-        if raw.trim_start().starts_with("```") {
-            code = !code;
+        let boundary = match fence {
+            Some(open) if open.closes(raw) => {
+                fence = None;
+                true
+            }
+            None => Fence::open(raw).is_some_and(|open| {
+                fence = Some(open);
+                true
+            }),
+            Some(_) => false,
+        };
+        if boundary {
             lines.push(Line::styled(
                 format!("  {}", "─".repeat(width.saturating_sub(2).min(40))),
                 Style::default().fg(Color::DarkGray),
             ));
             continue;
         }
-        if !code {
+        if fence.is_none() {
             prose::prose(lines, raw, width);
             continue;
         }
