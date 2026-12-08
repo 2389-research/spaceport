@@ -52,6 +52,36 @@ final class SessionLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(count, 2 * SessionLayout.keysPerPage(width: 393))
     }
 
+    func testHardwareKeyboardCollapsesTheRowToTheKeysHardwareLacks() {
+        // A software keyboard stands tall; a hardware keyboard leaves only its
+        // thin accessory bar; hidden reports zero and decides nothing.
+        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 0))
+        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 216))
+        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 346))
+        XCTAssertTrue(SessionLayout.isHardwareKeyboard(frameHeight: 54))
+        XCTAssertTrue(SessionLayout.isHardwareKeyboard(frameHeight: 71))
+        XCTAssertTrue(SessionLayout.isHardwareKeyboard(frameHeight: 99))
+        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 100))
+    }
+
+    func testOrientationMatrixForTheDefaultToolbar() {
+        // Four orientations across the device classes the app ships to. The
+        // 12-key default holds flat on every iPad orientation and iPhone
+        // landscape, and wraps into two pages of common keys in portrait.
+        let count = 12
+        let iPad = [CGFloat(744), 768, 820, 834, 1024, 1194, 1366]
+        for width in iPad {
+            XCTAssertEqual(SessionLayout.keyRow(width: width - 92, keyCount: count), .flat, "iPad width \(width)")
+            XCTAssertEqual(SessionLayout.keyRow(width: width, keyCount: count), .flat, "iPad width \(width)")
+        }
+        XCTAssertEqual(SessionLayout.keyRow(width: 852, keyCount: count), .flat, "iPhone landscape")
+        XCTAssertEqual(SessionLayout.keyRow(width: 667 - 92, keyCount: count), .shrunk, "iPhone SE landscape")
+        for width in [CGFloat(320), 375, 393, 402, 430] {
+            XCTAssertEqual(SessionLayout.keyRow(width: width, keyCount: count), .paged, "iPhone portrait \(width)")
+            XCTAssertEqual(SessionLayout.keyRow(width: width - 92, keyCount: count), .paged, "iPhone portrait with history \(width)")
+        }
+    }
+
     func testPagerCarriesSixteenKeysInsteadOfCollapsing() {
         // A user-built 16-key toolbar pages instead of collapsing to the menu.
         XCTAssertEqual(SessionLayout.keyRow(width: 393, keyCount: 16), .paged)
