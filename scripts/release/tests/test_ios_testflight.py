@@ -59,16 +59,21 @@ class TestflightRoute(unittest.TestCase):
         self.assertIn('name: ios-input-${{ github.run_id }}', sign)
         self.assertIn('bash scripts/release/sign-ios.sh "$VERSION" target/ios-release', sign)
 
-    def test_no_simulator_suite_is_claimed(self):
+    def test_the_hermetic_simulator_gate_runs_before_packaging(self):
         build = jobs(WORKFLOW)['build']
         self.assertIn('./mobile/build-apple --release', build)
-        # The iOS verification target needs a disposable SSH host and a desktop
-        # simulator, so this route records the gate as skipped instead of faking it.
-        self.assertIn('SKIPPED GATE', build)
-        self.assertIn('TODO(ios-simulator-gate)', build)
-        executed = [line for line in build.splitlines()
-                    if 'xcodebuild test' in line and not line.lstrip().startswith('#')]
-        self.assertEqual(executed, [])
+        # The live suites need a disposable SSH host and a desktop simulator,
+        # so they stay manual; the hermetic unit suites run here and gate
+        # signing: a failure fails the build job before packaging.
+        self.assertIn('Hermetic gate', build)
+        self.assertTrue('-only-testing:SpaceportMobileTests/SessionLayoutTests' in build)
+        self.assertTrue('-only-testing:SpaceportMobileTests/TerminalPreferencesTests' in build)
+        test_step = build.split('- name: Run the hermetic unit tests on a simulator', 1)[1] \
+            .split('- name:', 1)[0]
+        # The gate runs before packaging in the same job, and trusts
+        # xcodebuild's own verdict, not the exit code alone.
+        self.assertNotIn('Package the built project', test_step)
+        self.assertIn("grep -q 'TEST SUCCEEDED'", test_step)
 
 
 class SignerScript(unittest.TestCase):
