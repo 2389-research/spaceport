@@ -74,6 +74,7 @@ recipe rather than a note.
 | `just lint-windows` / `just lint-linux platform` | cross-platform lint investigation |
 | `just changelog` / `just changelog-unreleased` | render the git-cliff changelog |
 | `just release-check` | static release checks: bash syntax, release tests, actionlint, zizmor, whitespace |
+| `just upstream-census` | fetch upstream sheprd's commits blob-free, then write `docs/investigations/upstream-census-<date>.md`: every commit since the sha in `upstream-census-state.json`, in-scope fixes cheapest first, and advance that state file |
 | `just setup-ci` | install CI's tool dependencies |
 
 ## Conventions

@@ -281,6 +281,16 @@ audit-deps:
 check-commits base="origin/main":
     python3 scripts/release/check-commit-messages.py range "{{base}}..HEAD"
 
+# Report what upstream sheprd changed since the last reviewed snapshot, with the
+# cheapest port first (scripts/upstream-census.py). Fetches upstream's commits
+# blob-free — no blobs, no tags — then writes
+# docs/investigations/upstream-census-<date>.md and advances the state file the
+# next run starts from.
+upstream-census:
+    python3 scripts/test_upstream_census.py
+    git fetch --filter=blob:none --no-tags upstream main
+    python3 scripts/upstream-census.py --write-state
+
 # Install the hooks, and the merge settings that cut repeated conflict work,
 # for this checkout and every worktree of it.
 hooks:
