@@ -120,6 +120,7 @@ struct SessionScreen: View {
         }
         .onDisappear {
             keyboard = false
+            hardwareKeyboard = false
             keyboardHandoff.cancel()
         }
         .onChange(of: scenePhase) { _, phase in
