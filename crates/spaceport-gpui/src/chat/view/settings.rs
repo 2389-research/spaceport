@@ -27,6 +27,17 @@ const METER: f32 = 48.;
 /// A setting with this many choices, other than the model, is a switch
 /// between them rather than a menu: build or plan, say.
 const SWITCH: usize = 2;
+/// The share of the footer's row one setting's value may take before it is
+/// cut: a chosen model stays readable while the row has room for it, and
+/// yields width to the settings beside it when it has not.
+const VALUE_SHARE: f32 = 0.5;
+/// The narrowest a setting's button gets once its value is cut away: enough
+/// for its mark and its menu's chevron, and its tooltip still names the value.
+const NARROWEST: f32 = 46.;
+/// Characters of a value kept before it is shaped. How much of it shows is
+/// the row's to decide, not this; the bound is on agent text, which can be as
+/// long as its daemon likes, so shaping it costs no more than this.
+const VALUE_CHARS: usize = 80;
 /// Menus with more choices than this open with a search field.
 const SEARCHABLE: usize = 8;
 
@@ -105,6 +116,23 @@ fn others(transcript: &Transcript) -> Vec<&ConfigOption> {
                 || transcript.option(option.category).map(|first| &first.id) != Some(&option.id)
         })
         .collect()
+}
+
+/// A footer setting's value on `button`: as much of it as its share of the row
+/// allows, whole while there is room and cut with an ellipsis only when there
+/// is not. The mark and tooltip still say what a squeezed button sets.
+fn setting_value(button: Stateful<Div>, value: &str) -> Stateful<Div> {
+    button
+        .flex_shrink_1()
+        .min_w(px(NARROWEST))
+        .max_w(relative(VALUE_SHARE))
+        .child(
+            div()
+                .min_w_0()
+                .flex_shrink_1()
+                .truncate()
+                .child(safe_text(value, VALUE_CHARS)),
+        )
 }
 
 impl SpaceportWindow {
@@ -401,22 +429,13 @@ impl SpaceportWindow {
             }
             let id = option.id.clone();
             let pane = pane_id.clone();
-            let compact = layout_for(self.config.chat.layout).compact_settings()
-                && matches!(option.kind, OptionKind::Select { .. });
             let selector = format!("chat-setting-{}", option.id);
-            let button = self
-                .chat_header_button(selector.clone().into())
-                .tooltip(self.chat_setting_hint(&option.name, &option.current_name()))
-                .child(self.chat_setting_icon(&selector, category_icon(category)))
-                // The mark and tooltip still say what a squeezed button sets.
-                .when(compact, |button| button.flex_shrink_1().min_w(px(46.)))
-                .child(
-                    div()
-                        .when(compact, |label| label.min_w_0().flex_shrink_1())
-                        .max_w(px(200.))
-                        .truncate()
-                        .child(safe_text(&option.current_name(), 80)),
-                );
+            let button = setting_value(
+                self.chat_header_button(selector.clone().into())
+                    .tooltip(self.chat_setting_hint(&option.name, &option.current_name()))
+                    .child(self.chat_setting_icon(&selector, category_icon(category))),
+                &option.current_name(),
+            );
             buttons.push(match &option.kind {
                 OptionKind::Toggle { current } => {
                     let value = OptionValue::Toggle { value: !current };
@@ -460,20 +479,22 @@ impl SpaceportWindow {
                 buttons.push(self.chat_switch("chat-mode".into(), mark, switch, &pane, cx));
             } else {
                 buttons.push(
-                    self.chat_header_button("chat-mode".into())
-                        .tooltip(self.chat_setting_hint(&fl!("chat-settings-mode"), &name))
-                        .child(
-                            self.chat_setting_icon(
+                    setting_value(
+                        self.chat_header_button("chat-mode".into())
+                            .tooltip(self.chat_setting_hint(&fl!("chat-settings-mode"), &name))
+                            .child(self.chat_setting_icon(
                                 "chat-mode",
                                 category_icon(OptionCategory::Mode),
-                            ),
-                        )
-                        .child(div().max_w(px(160.)).truncate().child(safe_text(&name, 80)))
-                        .child(chevron())
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            )),
+                        &name,
+                    )
+                    .child(chevron())
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, window, cx| {
                             cx.stop_propagation();
                             this.toggle_chat_menu(&pane, Menu::Modes, window, cx);
-                        })),
+                        },
+                    )),
                 );
             }
         }

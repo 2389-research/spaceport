@@ -12,6 +12,7 @@ use spaceport_client::ConnectTarget;
 
 mod prompt_width;
 mod setting_icons;
+mod setting_labels;
 mod terminal_footer;
 
 fn switch(view: &Entity<SpaceportWindow>, mode: ChatLayoutMode, cx: &mut VisualTestContext) {
