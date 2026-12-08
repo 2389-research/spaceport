@@ -49,9 +49,8 @@ final class TerminalPreferencesTests: XCTestCase {
         }
     }
 
-    func testCustomPagesSurviveSavingAndDeletingPages() throws {
-        // The default carries three pages now; this round-trip starts from a
-        // page list built by hand so the saved shape stays explicit.
+    func testCustomKeysSurviveSavingAndDeletingSlots() throws {
+        // The model is one flat ordered list; the storage groups it in threes.
         let keys = try XCTUnwrap(TerminalKeyPages(rawValue: "shiftTab,shift,alt|left,pageDown,right"))
         let suite = "spaceport-tests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -59,11 +58,28 @@ final class TerminalPreferencesTests: XCTestCase {
         defaults.set(keys.rawValue, forKey: TerminalPreferences.toolbarKeys)
         let saved = try XCTUnwrap(defaults.string(forKey: TerminalPreferences.toolbarKeys))
         let reloaded = try XCTUnwrap(TerminalKeyPages(rawValue: saved))
-        XCTAssertEqual(reloaded.pages, [[.shiftTab, .shift, .alt], [.left, .pageDown, .right]])
-        var trimmed = reloaded
-        trimmed.removePage(1)
-        trimmed.removePage(0)
-        XCTAssertEqual(trimmed.pages, [[.shiftTab, .shift, .alt]])
+        XCTAssertEqual(reloaded.keys, [.shiftTab, .shift, .alt, .left, .pageDown, .right])
+    }
+
+    func testFlatEditingAppendsReplacesAndDeletesWithinTheBudget() {
+        var keys = TerminalKeyPages.standard
+        XCTAssertEqual(keys.keys.count, 12)
+        keys.append(.f5)
+        XCTAssertEqual(keys.keys.last, .f5)
+        keys.replace(index: 0, with: .alt)
+        XCTAssertEqual(keys.keys.first, .alt)
+        keys.delete(at: IndexSet(integer: 0))
+        XCTAssertEqual(keys.keys.count, 12)
+        // The budget holds at sixteen and the last key cannot be removed.
+        while keys.canAddKey { keys.append(.esc) }
+        XCTAssertEqual(keys.keys.count, 16)
+        keys.append(.esc)
+        XCTAssertEqual(keys.keys.count, 16)
+        keys.delete(at: IndexSet((1..<16)))
+        XCTAssertEqual(keys.keys.count, 1)
+        XCTAssertEqual(keys.keys.first, .esc)
+        // Edits round-trip through the storage format.
+        XCTAssertEqual(TerminalKeyPages(rawValue: keys.rawValue)?.keys, keys.keys)
     }
 
     func testMalformedOrUnknownSlotsDoNotBecomeCommands() {

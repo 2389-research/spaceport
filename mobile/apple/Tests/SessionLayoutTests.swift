@@ -34,18 +34,19 @@ final class SessionLayoutTests: XCTestCase {
 
     func testDefaultToolbarHoldsEveryKeyOnTheDevicesItShips() {
         // Trail buttons take 46 points each and are subtracted before keyRow.
-        // The 8-key default must stay flat on iPad (any orientation) and iPhone
-        // landscape, shrink to fit on iPhone portrait, and page when trail buttons
-        // squeeze the row.
-        let count = 8
+        // The 12-key default stays flat on iPad (any orientation) and iPhone
+        // landscape, and wraps into two pages of common keys on a phone.
+        let count = 12
         for width in [CGFloat(744), 768, 820, 852, 1024, 1194] {
             XCTAssertEqual(SessionLayout.keyRow(width: width - 92, keyCount: count), .flat, "width \(width)")
         }
         XCTAssertEqual(SessionLayout.keyRow(width: 852, keyCount: count), .flat)
-        XCTAssertEqual(SessionLayout.keyRow(width: 393, keyCount: count), .shrunk)
-        XCTAssertEqual(SessionLayout.keyRow(width: 375, keyCount: count), .shrunk)
+        XCTAssertEqual(SessionLayout.keyRow(width: 393, keyCount: count), .paged)
+        XCTAssertEqual(SessionLayout.keyRow(width: 375, keyCount: count), .paged)
         XCTAssertEqual(SessionLayout.keyRow(width: 393 - 92, keyCount: count), .paged)
-        XCTAssertEqual(SessionLayout.keyRow(width: 375 - 92, keyCount: count), .paged)
+        // The widest phone wraps the default into exactly two pages: 8 then 4.
+        XCTAssertEqual(SessionLayout.keysPerPage(width: 393), 8)
+        XCTAssertLessThanOrEqual(count, 2 * SessionLayout.keysPerPage(width: 393))
     }
 
     func testPagerCarriesSixteenKeysInsteadOfCollapsing() {

@@ -34,7 +34,7 @@ struct SessionToolbar: View {
     }
 
     /// The configured keys in display order, read from the saved pages.
-    private var allKeys: [TerminalKey] { Array(keys.pages.joined()) }
+    private var allKeys: [TerminalKey] { keys.keys }
 
     /// The row's width with the trail buttons subtracted: what both the
     /// ladder decision and the pager's page sizing measure against.

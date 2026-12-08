@@ -366,8 +366,8 @@ final class SessionWorkflowTests: XCTestCase {
         app.buttons["Settings"].tap()
         attachScreen("Settings", in: app)
         app.buttons["settings.toolbarKeys"].tap()
-        let secondPageKey = app.buttons["toolbar.page.1.slot.0"]
-        secondPageKey.tap()
+        let secondSlot = app.buttons["toolbar.key.1"]
+        secondSlot.tap()
         app.buttons["Up Arrow"].tap()
         attachScreen("Toolbar keys", in: app)
         app.terminate()
@@ -426,7 +426,7 @@ final class SessionWorkflowTests: XCTestCase {
         openSessionHome(in: app)
         app.buttons["Settings"].tap()
         app.buttons["settings.toolbarKeys"].tap()
-        secondPageKey.tap()
+        secondSlot.tap()
         app.buttons["Shift Tab"].tap()
     }
 
