@@ -55,13 +55,24 @@ final class SessionLayoutTests: XCTestCase {
     func testHardwareKeyboardCollapsesTheRowToTheKeysHardwareLacks() {
         // A software keyboard stands tall; a hardware keyboard leaves only its
         // thin accessory bar; hidden reports zero and decides nothing.
-        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 0))
-        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 216))
-        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 346))
-        XCTAssertTrue(SessionLayout.isHardwareKeyboard(frameHeight: 54))
-        XCTAssertTrue(SessionLayout.isHardwareKeyboard(frameHeight: 71))
-        XCTAssertTrue(SessionLayout.isHardwareKeyboard(frameHeight: 99))
-        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 100))
+        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 0, coalesced: false))
+        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 216, coalesced: false))
+        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 346, coalesced: false))
+        XCTAssertTrue(SessionLayout.isHardwareKeyboard(frameHeight: 44, coalesced: false))
+        XCTAssertTrue(SessionLayout.isHardwareKeyboard(frameHeight: 54, coalesced: false))
+        XCTAssertTrue(SessionLayout.isHardwareKeyboard(frameHeight: 71, coalesced: false))
+        XCTAssertTrue(SessionLayout.isHardwareKeyboard(frameHeight: 99, coalesced: false))
+        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 100, coalesced: false))
+    }
+
+    func testConnectedHardwareKeyboardCollapsesTheRowWithoutAnyFrameChange() {
+        // A session that opens with a hardware keyboard already attached gets
+        // no frame change at all, so the connection alone has to decide it.
+        XCTAssertTrue(SessionLayout.isHardwareKeyboard(frameHeight: 0, coalesced: true))
+        XCTAssertTrue(SessionLayout.isHardwareKeyboard(frameHeight: 300, coalesced: true))
+        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 0, coalesced: false))
+        XCTAssertTrue(SessionLayout.isHardwareKeyboard(frameHeight: 44, coalesced: false))
+        XCTAssertFalse(SessionLayout.isHardwareKeyboard(frameHeight: 300, coalesced: false))
     }
 
     func testOrientationMatrixForTheDefaultToolbar() {
