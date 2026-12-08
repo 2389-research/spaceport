@@ -246,7 +246,12 @@ jobs:
           # SPACEPORT_TEST_GUI makes both the fixture's GUI and its control CLI
           # drive /usr/bin/spaceport — the package's own bytes, not the source
           # build — so the qualification covers what users actually installed.
-          sudo dpkg -i "dist/Spaceport-$VERSION-x86_64-unknown-linux-gnu.deb"
+          # The package declares the clipboard helpers it spawns, so install
+          # it through apt, which resolves them, rather than dpkg, which
+          # leaves it unconfigured on a runner that has neither.
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends \
+            "dist/Spaceport-$VERSION-x86_64-unknown-linux-gnu.deb"
           export SPACEPORT_TEST_GUI=/usr/bin/spaceport
           export HERDR_TEST_BINARY="$RUNNER_TEMP/herdr"
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
