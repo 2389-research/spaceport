@@ -85,7 +85,12 @@ private struct ToolbarKeyEditor: View {
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("toolbar.key.\(index)")
             }
-            .onDelete { keys.delete(at: $0) }
+            // The toolbar needs at least one key, so the last slot keeps no
+            // delete action: swipe-to-delete would be refused and snap back.
+            .onDelete { offsets in
+                guard keys.keys.count > offsets.count else { return }
+                keys.delete(at: offsets)
+            }
             Section {
                 Button("Add Key", systemImage: "plus") { keys.append(.esc) }
                     .disabled(!keys.canAddKey)

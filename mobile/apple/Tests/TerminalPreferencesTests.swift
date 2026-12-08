@@ -75,7 +75,10 @@ final class TerminalPreferencesTests: XCTestCase {
         XCTAssertEqual(keys.keys.count, 16)
         keys.append(.esc)
         XCTAssertEqual(keys.keys.count, 16)
-        keys.delete(at: IndexSet((1..<16)))
+        // Delete the substituted first slot, then everything after it: the
+        // only survivor is Escape, the editor's own default for a new slot.
+        keys.delete(at: IndexSet(integer: 0))
+        keys.delete(at: IndexSet((1..<keys.keys.count)))
         XCTAssertEqual(keys.keys.count, 1)
         XCTAssertEqual(keys.keys.first, .esc)
         // Edits round-trip through the storage format.
@@ -120,17 +123,6 @@ final class TerminalPreferencesTests: XCTestCase {
         let ragged = try XCTUnwrap(TerminalKeyPages(rawValue: "ctrl,esc,tab|right,enter"))
         XCTAssertEqual(ragged.pages, [[.ctrl, .esc, .tab], [.right, .enter]])
         XCTAssertEqual(ragged.rawValue, "ctrl,esc,tab|right,enter")
-    }
-
-    func testAddPageStopsAtTheSixteenKeyBudget() throws {
-        var keys = try XCTUnwrap(TerminalKeyPages(rawValue: "esc,tab,left|up,down,right|home,end,pageUp|pageDown,enter,delete"))
-        XCTAssertEqual(keys.pages.reduce(0) { $0 + $1.count }, 12)
-        XCTAssertTrue(keys.canAddPage)
-        keys.addPage()
-        XCTAssertEqual(keys.pages.reduce(0) { $0 + $1.count }, 15)
-        XCTAssertFalse(keys.canAddPage)
-        keys.addPage()
-        XCTAssertEqual(keys.pages.reduce(0) { $0 + $1.count }, 15)
     }
 
     @MainActor

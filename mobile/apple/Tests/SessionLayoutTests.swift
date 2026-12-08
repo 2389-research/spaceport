@@ -35,12 +35,15 @@ final class SessionLayoutTests: XCTestCase {
     func testDefaultToolbarHoldsEveryKeyOnTheDevicesItShips() {
         // Trail buttons take 46 points each and are subtracted before keyRow.
         // The 12-key default stays flat on iPad (any orientation) and iPhone
-        // landscape, and wraps into two pages of common keys on a phone.
+        // landscape from the 744-point class up, and wraps into two pages of
+        // common keys on a phone. (Smaller landscape phones, like iPhone SE's
+        // 667 points, shrink instead of staying flat.)
         let count = 12
         for width in [CGFloat(744), 768, 820, 852, 1024, 1194] {
             XCTAssertEqual(SessionLayout.keyRow(width: width - 92, keyCount: count), .flat, "width \(width)")
         }
         XCTAssertEqual(SessionLayout.keyRow(width: 852, keyCount: count), .flat)
+        XCTAssertEqual(SessionLayout.keyRow(width: 667 - 92, keyCount: count), .shrunk)
         XCTAssertEqual(SessionLayout.keyRow(width: 393, keyCount: count), .paged)
         XCTAssertEqual(SessionLayout.keyRow(width: 375, keyCount: count), .paged)
         XCTAssertEqual(SessionLayout.keyRow(width: 393 - 92, keyCount: count), .paged)
