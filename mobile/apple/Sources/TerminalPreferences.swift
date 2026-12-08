@@ -73,11 +73,24 @@ enum TerminalKey: String, CaseIterable {
 }
 
 struct TerminalKeyPages: RawRepresentable, Equatable {
+    /// The storage groups keys in threes for compatibility with earlier
+    /// releases; the model is one flat, ordered list the toolbar wraps by
+    /// width, the same model Android's editor edits.
     private(set) var pages: [[TerminalKey]]
-    /// Eight keys on one row: the modifiers, Escape, Tab and the arrows.
-    /// Android ships the same set; see mobile/README.md's toolbar keys.
-    static let standard = Self(pages: [[.ctrl, .esc, .tab], [.left, .up, .down], [.right, .enter]])
+    /// Twelve keys of the most common terminal traffic: the modifiers,
+    /// Escape, Tab with Shift, the arrows, Return, Backspace and Delete.
+    /// On a phone this wraps into two pages; iPad and landscape hold it flat.
+    static let standard = Self(keys: [.ctrl, .alt, .esc, .tab, .shiftTab,
+                                      .left, .up, .down, .right, .enter,
+                                      .backspace, .delete])
     private init(pages: [[TerminalKey]]) { self.pages = pages }
+    private init(keys: [TerminalKey]) { self.pages = Self.group(keys) }
+
+    /// Groups the flat list into storage pages of at most three.
+    private static func group(_ keys: [TerminalKey]) -> [[TerminalKey]] {
+        stride(from: 0, to: keys.count, by: 3).map { Array(keys[$0..<min($0 + 3, keys.count)]) }
+    }
+
     init?(rawValue: String) {
         var pages = [[TerminalKey]]()
         for encoded in rawValue.split(separator: "|", omittingEmptySubsequences: false) {
@@ -92,29 +105,39 @@ struct TerminalKeyPages: RawRepresentable, Equatable {
         self.pages = pages
     }
 
-    /// Whether another three-key page stays inside the sixteen-key budget.
-    var canAddPage: Bool { pages.reduce(0) { $0 + $1.count } + 3 <= 16 }
+    /// The ordered keys the toolbar wraps to the screen's width.
+    var keys: [TerminalKey] { Array(pages.joined()) }
+
+    /// Whether another key stays inside the sixteen-key budget.
+    var canAddKey: Bool { keys.count < 16 }
 
     var compactMenuKeys: [TerminalKey] {
         var seen: Set<TerminalKey> = [.esc]
-        return pages.joined().filter { seen.insert($0).inserted }
+        return keys.filter { seen.insert($0).inserted }
     }
 
     var rawValue: String {
         pages.map { $0.map(\.rawValue).joined(separator: ",") }.joined(separator: "|")
     }
 
-    mutating func replace(page: Int, slot: Int, with key: TerminalKey) {
-        guard pages.indices.contains(page), pages[page].indices.contains(slot) else { return }
-        pages[page][slot] = key
+    mutating func replace(index: Int, with key: TerminalKey) {
+        var flat = keys
+        guard flat.indices.contains(index) else { return }
+        flat[index] = key
+        pages = Self.group(flat)
     }
 
-    mutating func addPage() {
-        guard canAddPage else { return }
-        pages.append([.left, .enter, .right])
+    mutating func append(_ key: TerminalKey) {
+        guard canAddKey else { return }
+        pages = Self.group(keys + [key])
     }
 
-    mutating func removePage(_ index: Int) {
-        if pages.count > 1, pages.indices.contains(index) { pages.remove(at: index) }
+    /// Deletes the given positions. A deletion that would empty the list is
+    /// refused: the toolbar needs at least one key to show.
+    mutating func delete(at offsets: IndexSet) {
+        var flat = keys
+        guard flat.count > offsets.count else { return }
+        for offset in offsets.sorted(by: >) where flat.indices.contains(offset) { flat.remove(at: offset) }
+        pages = Self.group(flat)
     }
 }

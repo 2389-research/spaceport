@@ -43,7 +43,7 @@ struct MobileSettings: View {
                 NavigationLink {
                     ToolbarKeyEditor(keys: $keys)
                 } label: {
-                    LabeledContent("Toolbar Keys", value: keys.pages.count == 1 ? "1 page" : "\(keys.pages.count) pages")
+                    LabeledContent("Toolbar Keys", value: "\(keys.keys.count) keys")
                 }
                 .accessibilityIdentifier("settings.toolbarKeys")
                 Toggle(TerminalPreferences.pressReturnLabel, isOn: $pressReturn)
@@ -52,7 +52,7 @@ struct MobileSettings: View {
             } header: {
                 Text("Terminal")
             } footer: {
-                Text("Swipe the terminal keys to change pages. Hold the space bar and drag to move the cursor.")
+                Text("The toolbar keys wrap to fit the screen; swipe for the rest. Hold the space bar and drag to move the cursor.")
             }
             Section {
                 LabeledContent("Version", value: version)
@@ -74,39 +74,41 @@ private struct ToolbarKeyEditor: View {
 
     var body: some View {
         Form {
-            ForEach(keys.pages.indices, id: \.self) { page in
-                Section("Page \(page + 1)") {
-                    // A page carries one to three keys; render only real slots.
-                    ForEach(keys.pages[page].indices, id: \.self) { slot in
-                        Picker("Key \(slot + 1)", selection: selection(page: page, slot: slot)) {
-                            ForEach(TerminalKey.allCases, id: \.self) { key in
-                                Text(key.title).tag(key)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .accessibilityIdentifier("toolbar.page.\(page).slot.\(slot)")
-                    }
-                    if keys.pages.count > 1 {
-                        Button("Delete Page", role: .destructive) { keys.removePage(page) }
-                            .accessibilityIdentifier("toolbar.page.\(page).delete")
+            // One flat, ordered list: the toolbar wraps it to the screen's
+            // width, so slots here are positions, not display pages.
+            ForEach(keys.keys.indices, id: \.self) { index in
+                Picker("Key \(index + 1)", selection: selection(index: index)) {
+                    ForEach(TerminalKey.allCases, id: \.self) { key in
+                        Text(key.title).tag(key)
                     }
                 }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("toolbar.key.\(index)")
             }
-            Button("Add Page", systemImage: "plus") { keys.addPage() }
-                .disabled(!keys.canAddPage)
-                .accessibilityIdentifier("toolbar.page.add")
+            // The toolbar needs at least one key, so the last slot keeps no
+            // delete action: swipe-to-delete would be refused and snap back.
+            .onDelete { offsets in
+                guard keys.keys.count > offsets.count else { return }
+                keys.delete(at: offsets)
+            }
+            Section {
+                Button("Add Key", systemImage: "plus") { keys.append(.esc) }
+                    .disabled(!keys.canAddKey)
+                    .accessibilityIdentifier("toolbar.key.add")
+            } footer: {
+                Text("Up to 16 keys. The toolbar wraps them to fit the screen; swipe the keys for the rest.")
+            }
         }
         .navigationTitle("Toolbar Keys")
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func selection(page: Int, slot: Int) -> Binding<TerminalKey> {
+    private func selection(index: Int) -> Binding<TerminalKey> {
         Binding {
-            // A menu can finish its dismissal after its page has left the Form.
-            keys.pages.indices.contains(page) && keys.pages[page].indices.contains(slot)
-                ? keys.pages[page][slot] : .esc
+            // A menu can finish its dismissal after its row has left the Form.
+            keys.keys.indices.contains(index) ? keys.keys[index] : .esc
         } set: { key in
-            keys.replace(page: page, slot: slot, with: key)
+            keys.replace(index: index, with: key)
         }
     }
 }

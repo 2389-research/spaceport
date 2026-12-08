@@ -366,13 +366,15 @@ final class SessionWorkflowTests: XCTestCase {
         app.buttons["Settings"].tap()
         attachScreen("Settings", in: app)
         app.buttons["settings.toolbarKeys"].tap()
-        let secondPageKey = app.buttons["toolbar.page.1.slot.0"]
-        secondPageKey.tap()
-        app.buttons["Up Arrow"].tap()
+        // F5 is outside the default set, so its button appearing proves the
+        // Settings edit reached the toolbar.
+        let secondSlot = app.buttons["toolbar.key.1"]
+        secondSlot.tap()
+        app.buttons["F5"].tap()
         attachScreen("Toolbar keys", in: app)
         app.terminate()
         let (terminal, row) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_HERDR_SESSION")
-        XCTAssertTrue(app.buttons["terminal.key.up"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["terminal.key.f5"].waitForExistence(timeout: 5))
         try await exercisePaneNavigation(in: app)
         let marker = UUID().uuidString.prefix(8)
         let compose = app.buttons["session.compose"]
@@ -426,8 +428,8 @@ final class SessionWorkflowTests: XCTestCase {
         openSessionHome(in: app)
         app.buttons["Settings"].tap()
         app.buttons["settings.toolbarKeys"].tap()
-        secondPageKey.tap()
-        app.buttons["Shift Tab"].tap()
+        secondSlot.tap()
+        app.buttons["Up Arrow"].tap()
     }
 
     @MainActor
