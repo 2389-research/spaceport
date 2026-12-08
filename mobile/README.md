@@ -306,6 +306,8 @@ The keys are one ordered list of up to 16; the toolbar wraps them to fit the scr
 
 The default toolbar carries twelve keys: Control, Alt, Escape, Tab, Shift+Tab, the four arrows, Return, Backspace and Delete — on a phone, two pages of the most common keys. Choose your own set in Settings: one flat list of slots, swipe a slot to remove it.
 
+With a hardware keyboard attached, the toolbar collapses to the six keys that keyboard lacks — Escape, the four arrows and Return — at full size. Spaceport reads the keyboard frame UIKit reports: a software keyboard stands taller than 100 points, while a hardware keyboard leaves only its thin accessory bar. Detaching the keyboard restores the full row and its pages.
+
 In the compact layout, tap the pane name in the header to open Go To. Tap the waiting agent’s name to jump directly.
 In **Agents**, recent visits break ties between equally strong search matches within a section.
 In **Workspaces**, search for a workspace by name. Open it to see its panes grouped by tab.

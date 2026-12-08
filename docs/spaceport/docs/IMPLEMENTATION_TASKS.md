@@ -18,7 +18,7 @@ Gates this task must close: none; record findings without claiming full parity
 
 ## T01 — Isolate Spaceport development identity
 
-Status: **in_progress** · Prerequisites: T00
+Status: **blocked** · Prerequisites: T00
 
 Separate names/state/control endpoint from upstream; preserve compatibility and attribution. Production values remain gated.
 
@@ -158,7 +158,7 @@ Gates this task must close: none; record findings without claiming full parity
 
 ## T11 — Run native desktop and end-to-end qualification
 
-Status: **not_started** · Prerequisites: T10
+Status: **in_progress** · Prerequisites: T10
 
 Native platform, adversarial, resource and agent-usability evidence. Unproved requirements remain blocked.
 
