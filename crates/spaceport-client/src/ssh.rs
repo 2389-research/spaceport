@@ -19,7 +19,11 @@ use std::{
     io::{self, Read, Write},
     path::Path,
     process::{Child, Command, Stdio},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant},
 };
 
@@ -254,8 +258,18 @@ pub(crate) fn run(
     Ok((status, output))
 }
 
+/// How long a child's output is still read after the child is gone. A `Match
+/// exec` helper inherits the child's pipes and can hold them open, so its exit
+/// is not the end of what it wrote; this grace reads that, then stops, so a
+/// resolution that succeeded is not held open by a process it does not own.
+const OUTPUT_GRACE: Duration = Duration::from_millis(200);
+
 /// [`run`], also returning a bounded tail of stderr when the caller piped it.
 /// That tail is for classification only: callers never log or show it.
+///
+/// The child's stdout is read by [`ChildOutput`], which ends at the deadline
+/// rather than at the pipe's close: `ssh -G` leaves a `Match exec` helper
+/// holding that pipe past its own exit, and no deadline bounds a join.
 fn run_with_stderr(
     command: &mut Command,
     timeout: Duration,
@@ -290,18 +304,14 @@ fn run_with_stderr(
         command.stdout(Stdio::null()).stderr(Stdio::null());
         (ChildGuard(child?), stdout, Some(failure::drain(stderr)?))
     };
-    // The pipe reaches EOF once the child exits or the guard kills it.
-    let reader = std::thread::Builder::new()
-        .name("herdr-ssh-command".into())
-        .spawn(move || {
-            let mut output = Vec::new();
-            stdout
-                .take(PROBE_OUTPUT_LIMIT + 1)
-                .read_to_end(&mut output)
-                .map(|_| output)
-        })?;
     let deadline = Instant::now() + timeout;
-    let status = match crate::wait::exit(&mut child.0, deadline, &cancelled)? {
+    let mut output = ChildOutput::read(stdout, deadline + OUTPUT_GRACE)?;
+    let exit = crate::wait::exit(&mut child.0, deadline, &cancelled);
+    // What the child and anything it left behind wrote before now, and then the
+    // end of the reader: the pipe may never close, and a stopped wait must
+    // leave no thread reading it.
+    let read = output.finish(OUTPUT_GRACE);
+    let status = match exit? {
         crate::wait::Exit::Exited(status) => status,
         crate::wait::Exit::Stopped(crate::wait::Stop::Cancelled) => {
             return Err(Error::Cancelled.into());
@@ -310,7 +320,8 @@ fn run_with_stderr(
             return Err(Error::Timeout.into());
         }
     };
-    let output = reader.join().map_err(|_| Error::Closed)??;
+    read?;
+    let output = output.into_bytes();
     if output.len() as u64 > PROBE_OUTPUT_LIMIT {
         return Err(Error::OutputLimit.into());
     }
@@ -319,6 +330,149 @@ fn run_with_stderr(
         .and_then(|stderr| stderr.recv_timeout(Duration::from_secs(2)).ok())
         .unwrap_or_default();
     Ok((status, output, stderr))
+}
+
+/// A child's standard output as this module hands it over: a pipe on Unix,
+/// where a poll needs the descriptor, and the overlapped pipe's read handle on
+/// Windows.
+#[cfg(unix)]
+type OutputPipe = std::process::ChildStdout;
+#[cfg(windows)]
+type OutputPipe = std::fs::File;
+
+/// A child's stdout, read on its own thread so a child that writes more than a
+/// pipe holds never stalls, and bounded so a pipe that nobody closes never
+/// holds the reader.
+///
+/// Each read is taken only once the pipe has something: on Unix a poll with
+/// what is left of the deadline comes first, so the thread ends by itself and
+/// the caller can wait for it. A Windows pipe read cannot be interrupted, so
+/// there the thread ends at EOF, and a caller that stops it first leaves it to
+/// the close it is waiting on; either way the caller stops waiting.
+struct ChildOutput {
+    chunks: mpsc::Receiver<io::Result<Vec<u8>>>,
+    kept: Vec<u8>,
+    reader: Option<std::thread::JoinHandle<()>>,
+    /// Ends the reader without waiting for the pipe to close.
+    stop: Arc<AtomicBool>,
+}
+
+impl ChildOutput {
+    /// Starts reading `stdout`, which ends at EOF, at `deadline`, or when the
+    /// caller [`finish`](Self::finish)es.
+    fn read(stdout: OutputPipe, deadline: Instant) -> Result<Self> {
+        let (tx, chunks) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let ended = Arc::clone(&stop);
+        let reader = std::thread::Builder::new()
+            .name("herdr-ssh-output".into())
+            .spawn(move || {
+                let mut stdout = stdout;
+                let mut buffer = [0; 4096];
+                let mut served = 0u64;
+                loop {
+                    if ended.load(Ordering::Acquire) {
+                        break;
+                    }
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        break;
+                    }
+                    #[cfg(unix)]
+                    match readable(&stdout, remaining.min(POLL)) {
+                        Ok(true) => {}
+                        Ok(false) => continue,
+                        Err(_) => break,
+                    }
+                    // One byte past the limit, so exceeding it is reported.
+                    let room = (PROBE_OUTPUT_LIMIT + 1 - served) as usize;
+                    let room = room.min(buffer.len());
+                    match stdout.read(&mut buffer[..room]) {
+                        Ok(0) => break,
+                        Ok(read) => {
+                            served += read as u64;
+                            if tx.send(Ok(buffer[..read].to_vec())).is_err()
+                                || served > PROBE_OUTPUT_LIMIT
+                            {
+                                break;
+                            }
+                        }
+                        Err(error)
+                            if error.kind() == io::ErrorKind::Interrupted
+                                || error.kind() == io::ErrorKind::WouldBlock =>
+                        {
+                            continue;
+                        }
+                        Err(error) => {
+                            // The bytes already sent stay in the caller's hands,
+                            // so a failed read loses nothing it had read.
+                            let _ = tx.send(Err(error));
+                            break;
+                        }
+                    }
+                }
+            })?;
+        Ok(Self {
+            chunks,
+            kept: Vec::new(),
+            reader: Some(reader),
+            stop,
+        })
+    }
+
+    /// Keeps what the reader has read, spending at most `grace` on it, then
+    /// ends the reader. Bytes read before the deadline are kept, so a read cut
+    /// short is returned as far as it got rather than dropped.
+    fn finish(&mut self, grace: Duration) -> io::Result<()> {
+        let until = Instant::now() + grace;
+        let mut failure = None;
+        loop {
+            match self
+                .chunks
+                .recv_timeout(until.saturating_duration_since(Instant::now()))
+            {
+                Ok(Ok(chunk)) => self.kept.extend_from_slice(&chunk),
+                Ok(Err(error)) => {
+                    failure = Some(error);
+                    break;
+                }
+                // EOF, or the grace spent with the pipe still open.
+                Err(_) => break,
+            }
+        }
+        self.stop.store(true, Ordering::Release);
+        if let Some(reader) = self.reader.take() {
+            #[cfg(unix)]
+            if reader.join().is_err() && failure.is_none() {
+                failure = Some(io::Error::other("the SSH output reader stopped"));
+            }
+            #[cfg(not(unix))]
+            drop(reader);
+        }
+        match failure {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    fn into_bytes(self) -> Vec<u8> {
+        self.kept
+    }
+}
+
+/// Waits until `pipe` has something to read, at most `timeout`: `false` when
+/// it is still quiet. A pipe read has no deadline of its own, so this is what
+/// lets a reader end when a process it does not own holds the write end.
+#[cfg(unix)]
+fn readable(pipe: impl rustix::fd::AsFd, timeout: Duration) -> io::Result<bool> {
+    use rustix::event::{PollFd, PollFlags};
+    let fd = pipe.as_fd();
+    let mut fds = [PollFd::new(&fd, PollFlags::IN)];
+    let timeout = rustix::event::Timespec::try_from(timeout).unwrap_or(rustix::event::Timespec {
+        tv_sec: i64::MAX,
+        tv_nsec: 0,
+    });
+    Ok(rustix::event::poll(&mut fds, Some(&timeout))? > 0)
 }
 
 /// For verified hosts, agent forwarding and connection sharing follow SSH config, as

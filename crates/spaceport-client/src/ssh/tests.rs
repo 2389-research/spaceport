@@ -6,6 +6,8 @@ mod host_key_outcome;
 mod incompatible;
 #[cfg(unix)]
 mod mise;
+#[cfg(unix)]
+mod output_deadline;
 mod probe_failure;
 mod windows_host;
 #[cfg(windows)]
