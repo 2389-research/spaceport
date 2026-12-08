@@ -36,6 +36,7 @@ fn cached_tool_stops_when_the_session_or_turn_stops() {
         },
         Status::Exited {
             message: "fixture".into(),
+            restarts: false,
         },
     ] {
         let mut view = View::default();

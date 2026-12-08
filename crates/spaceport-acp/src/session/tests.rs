@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
 use crossbeam_channel::{Receiver, bounded};
 use serde_json::{Value, json};
@@ -23,11 +23,15 @@ mod linked_pictures;
 mod media;
 mod permissions;
 mod prompt_titles;
+mod restart;
 mod resume;
 mod settings;
 
 type Reports = Rc<RefCell<Vec<Activity>>>;
 type Prompts = Rc<RefCell<Vec<String>>>;
+/// The agents a session started again, oldest first: the session each was
+/// asked to continue, and the way to reach it.
+type Restarts = Rc<RefCell<VecDeque<(Option<String>, Receiver<Vec<u8>>)>>>;
 type TestSession = Session<Box<dyn FnMut(Update)>>;
 
 struct Harness {
@@ -35,6 +39,7 @@ struct Harness {
     /// The prompts passed on for Herdr.
     prompts: Prompts,
     reports: Reports,
+    restarts: Restarts,
     session: TestSession,
 }
 
@@ -55,10 +60,20 @@ fn harness_with(config: Config) -> Harness {
     let (sender, agent) = bounded(64);
     let reports: Reports = Rc::default();
     let prompts: Prompts = Rc::default();
+    let restarts: Restarts = Rc::default();
     let (sink, prompt_sink) = (Rc::clone(&reports), Rc::clone(&prompts));
+    let again = Rc::clone(&restarts);
+    let relaunch: Relaunch = Box::new(move |load| {
+        let (sender, agent) = bounded(64);
+        again
+            .borrow_mut()
+            .push_back((load.map(str::to_owned), agent));
+        Ok(Outbox(sender))
+    });
     let session = Session::new(
         config,
         Outbox(sender),
+        relaunch,
         Box::new(move |update| match update {
             Update::Activity(activity) => sink.borrow_mut().push(activity),
             Update::Prompt(prompt) => prompt_sink.borrow_mut().push(prompt),
@@ -68,6 +83,7 @@ fn harness_with(config: Config) -> Harness {
         agent,
         prompts,
         reports,
+        restarts,
         session,
     }
 }
@@ -147,6 +163,14 @@ impl Harness {
 
     fn transcript(&self) -> &Transcript {
         self.session.transcript()
+    }
+
+    /// Moves the session onto the agent it started again, answering the
+    /// session it asked to continue; `None` when it asked for no restart.
+    fn again(&mut self) -> Option<Option<String>> {
+        let (load, agent) = self.restarts.borrow_mut().pop_front()?;
+        self.agent = agent;
+        Some(load)
     }
 
     fn notices(&self) -> Vec<(NoticeLevel, String)> {

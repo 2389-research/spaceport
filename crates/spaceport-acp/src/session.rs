@@ -92,6 +92,10 @@ pub(crate) enum Activity {
     Blocked,
 }
 
+/// Starts the agent again after it exited, continuing session `load`, and
+/// gives the session a way to reach the new process.
+pub(crate) type Relaunch = Box<dyn FnMut(Option<&str>) -> crate::Result<rpc::Outbox>>;
+
 /// What the session passes on for Herdr.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Update {
@@ -200,6 +204,7 @@ pub(crate) struct Session<R: FnMut(Update)> {
     phase: Phase,
     pictures: pictures::Pictures,
     projector: Projector,
+    relaunch: Relaunch,
     report: R,
     seq: u64,
     subscribers: Vec<Subscriber>,
@@ -207,7 +212,12 @@ pub(crate) struct Session<R: FnMut(Update)> {
 }
 
 impl<R: FnMut(Update)> Session<R> {
-    pub(crate) fn new(mut config: Config, outbox: rpc::Outbox, report: R) -> Self {
+    pub(crate) fn new(
+        mut config: Config,
+        outbox: rpc::Outbox,
+        relaunch: Relaunch,
+        report: R,
+    ) -> Self {
         let mut transcript = Transcript::new(config.agent.clone());
         if let Some(history) = config.history.take() {
             transcript.entries = history.entries;
@@ -234,6 +244,7 @@ impl<R: FnMut(Update)> Session<R> {
             phase: Phase::Opening,
             pictures: pictures::Pictures::default(),
             projector,
+            relaunch,
             report,
             seq: 0,
             subscribers: Vec::new(),
@@ -259,6 +270,37 @@ impl<R: FnMut(Update)> Session<R> {
         );
         self.request("initialize", &request, Pending::Initialize);
         self.report_activity();
+    }
+
+    /// Whether a prompt can start the agent again once it exited. A chat that
+    /// ends with its agent has nothing left to start.
+    fn restarts(&self) -> bool {
+        !self.config.exit_with_agent
+    }
+
+    /// Starts the agent that exited again, continuing its session, so the
+    /// prompt that asked for it waits until it is ready.
+    fn restart(&mut self) -> Result<(), Rejection> {
+        let load = self.config.load.clone();
+        let outbox = match (self.relaunch)(load.as_deref()) {
+            Ok(outbox) => outbox,
+            Err(error) => {
+                self.fail(&error.to_string());
+                return Err(Rejection::AgentUnavailable);
+            }
+        };
+        self.outbox = outbox;
+        self.phase = Phase::Opening;
+        self.notice(
+            spaceport_chat_protocol::NoticeLevel::Info,
+            format!("Starting {} again.", self.config.agent),
+        );
+        self.status(Status::Starting);
+        self.start();
+        if self.closed() {
+            return Err(Rejection::AgentUnavailable);
+        }
+        Ok(())
     }
 
     pub(crate) fn handle(&mut self, input: Input) -> Flow {
@@ -535,6 +577,13 @@ impl<R: FnMut(Update)> Session<R> {
             self.queue_changed(Vec::new());
         }
     }
+}
+
+/// A way to start the agent again that never does, for a test whose agent
+/// stays running.
+#[cfg(test)]
+pub(crate) fn no_relaunch() -> Relaunch {
+    Box::new(|_| Err(crate::Error::AgentEnded))
 }
 
 /// The wall clock in milliseconds since the Unix epoch, which clients on the

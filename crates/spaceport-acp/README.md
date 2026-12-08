@@ -260,6 +260,9 @@ session's earlier prompts, whichever client sent them.
 
 - Prompts sent while the agent works are queued and sent in order; cancelling
   ends the turn, declines pending permission requests, and drops the queue.
+- A prompt sent after the agent exited starts it again, continuing its own
+  session, and waits until it is ready; a headless chat ends with its agent
+  instead.
 - The agent runs in its own process group and stops with the program.
 - The program advertises no file system, terminal, or elicitation support, so
   agents use their own tools; it answers only permission requests.

@@ -365,6 +365,11 @@ impl<R: FnMut(Update)> Session<R> {
             message.push('\n');
             message.push_str(&stderr.join("\n"));
         }
+        // Starting again continues the session it had open, when it opened one.
+        let open = self.phase.session().map(|session| session.0.to_string());
+        if let Some(open) = open {
+            self.config.load = Some(open);
+        }
         self.close();
         let level = if code == Some(0) {
             NoticeLevel::Info
@@ -373,6 +378,10 @@ impl<R: FnMut(Update)> Session<R> {
         };
         let notice = self.projector.notice(level, message);
         self.emit(notice);
-        self.status(Status::Exited { message: summary });
+        let restarts = self.restarts();
+        self.status(Status::Exited {
+            message: summary,
+            restarts,
+        });
     }
 }

@@ -3,7 +3,11 @@
 //! Starts the agent and wires the session, the attach socket, Herdr reports,
 //! and the in-pane view together.
 
-use std::{path::PathBuf, thread};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, PoisonError},
+    thread,
+};
 
 use anyhow::Context as _;
 use crossbeam_channel::{Sender, bounded};
@@ -14,8 +18,9 @@ use crate::{
     cli::{AgentChoice, Options},
     harness::{Acp, Pipes, Reach},
     herdr::{Reporter, Target},
-    process,
-    session::{Config, Flow, Input, Session, Update},
+    process::{self, AgentProcess},
+    rpc,
+    session::{Config, Flow, Input, Relaunch, Session, Update},
 };
 
 /// Inputs waiting for the session thread.
@@ -24,16 +29,27 @@ const INPUTS: usize = 1024;
 /// Asks for the ACP adapter, as `--acp` does.
 const ADAPTER_VARIABLE: &str = "HERDR_ACP_ADAPTER";
 
-struct Agent {
+/// What starts the agent's program one time: the program, its arguments for
+/// the session to continue, and the way to reach it.
+struct Command {
     args: Vec<std::ffi::OsString>,
+    program: std::ffi::OsString,
+    reach: Box<dyn Reach>,
+}
+
+/// The [`Command`] that starts the agent's program for session `load`, or
+/// for a new one when it is unset.
+type CommandFor = Box<dyn FnMut(Option<&str>) -> Command + Send>;
+
+struct Agent {
+    /// The agent's program, for the session to continue or a new one.
+    command: CommandFor,
     display: String,
     /// Added to what the agent inherits.
     env: Vec<(&'static str, &'static str)>,
     /// What the agent's own log says of a session it will not replay.
     history: Option<crate::history::Result<spaceport_chat_protocol::Transcript>>,
     login_hint: Option<String>,
-    program: std::ffi::OsString,
-    reach: Box<dyn Reach>,
 }
 
 fn agent(options: &Options, cwd: &std::path::Path) -> crate::Result<Agent> {
@@ -48,54 +64,80 @@ fn agent(options: &Options, cwd: &std::path::Path) -> crate::Result<Agent> {
             let adapter = adapter(options);
             let mut env = Vec::new();
             let mut history = None;
-            let (program, mut args, reach): (_, _, Box<dyn Reach>) =
-                match crate::agents::launch(agent, Some(&path), adapter).map_err(|source| {
+            let extra = extra.clone();
+            let launched =
+                crate::agents::launch(agent, Some(&path), adapter).map_err(|source| {
                     crate::Error::AgentSpawn {
                         program: agent.to_string(),
                         source,
                     }
-                })? {
-                    Launch::Native(program) => {
-                        let (args, reach) = native(agent, options.load.as_deref());
-                        history = native_history(agent, options.load.as_deref(), cwd);
-                        if matches!(agent, crate::agents::Agent::Claude) {
-                            let set = std::env::var_os(crate::claude::TODO_TOOLS);
-                            env = crate::claude::env(set.as_deref());
-                        }
-                        (program.into_os_string(), args, reach)
+                })?;
+            let command: CommandFor = match launched {
+                Launch::Native(program) => {
+                    history = native_history(agent, options.load.as_deref(), cwd);
+                    if matches!(agent, crate::agents::Agent::Claude) {
+                        let set = std::env::var_os(crate::claude::TODO_TOOLS);
+                        env = crate::claude::env(set.as_deref());
                     }
-                    // An ACP agent replays its own history on `session/load`.
-                    Launch::Acp(program, args) => (program, args, Box::new(Acp)),
-                };
-            args.extend(extra.iter().cloned());
+                    Box::new(move |load| {
+                        let (args, reach) = native(agent, load);
+                        Command {
+                            args: with_extra(args, &extra),
+                            program: program.clone().into_os_string(),
+                            reach,
+                        }
+                    })
+                }
+                // An ACP agent replays its own history on `session/load`.
+                Launch::Acp(program, args) => Box::new(move |_| Command {
+                    args: with_extra(args.clone(), &extra),
+                    program: program.clone(),
+                    reach: Box::new(Acp),
+                }),
+            };
             Agent {
-                args,
+                command,
                 display: name.unwrap_or_else(|| agent.display_name().to_owned()),
                 env,
                 history,
                 login_hint: Some(agent.login_hint().to_owned()),
-                program,
-                reach,
             }
         }
-        AgentChoice::Command { program, args } => Agent {
-            display: name.unwrap_or_else(|| {
+        AgentChoice::Command { program, args } => {
+            let program =
+                crate::agents::custom_program(program, std::env::var_os("PATH").as_deref())
+                    .map_err(|source| crate::Error::AgentSpawn {
+                        program: program.to_string_lossy().into_owned(),
+                        source,
+                    })?;
+            let display = name.unwrap_or_else(|| {
                 PathBuf::from(&program)
                     .file_name()
                     .map_or_else(|| "Agent".to_owned(), |n| n.to_string_lossy().into_owned())
-            }),
-            args: args.clone(),
-            env: Vec::new(),
-            history: None,
-            login_hint: None,
-            program: crate::agents::custom_program(program, std::env::var_os("PATH").as_deref())
-                .map_err(|source| crate::Error::AgentSpawn {
-                    program: program.to_string_lossy().into_owned(),
-                    source,
-                })?,
-            reach: Box::new(Acp),
-        },
+            });
+            let args = args.clone();
+            Agent {
+                command: Box::new(move |_| Command {
+                    args: args.clone(),
+                    program: program.clone(),
+                    reach: Box::new(Acp),
+                }),
+                display,
+                env: Vec::new(),
+                history: None,
+                login_hint: None,
+            }
+        }
     })
+}
+
+/// `args` followed by the arguments the person gave the agent.
+fn with_extra(
+    mut args: Vec<std::ffi::OsString>,
+    extra: &[std::ffi::OsString],
+) -> Vec<std::ffi::OsString> {
+    args.extend(extra.iter().cloned());
+    args
 }
 
 /// Whether the chat reaches a built-in agent through its ACP adapter.
@@ -135,6 +177,69 @@ fn native_history(
     Some(crate::history::load(agent, load?, cwd))
 }
 
+/// Starts the agent's program and keeps every process it started, so quitting
+/// stops the one running then.
+struct Starter {
+    /// The program, for the session to continue or a new one.
+    command: CommandFor,
+    /// The directory the agent runs in.
+    cwd: PathBuf,
+    /// Added to what the agent inherits.
+    env: Vec<(&'static str, &'static str)>,
+    /// The session's queue: what the agent says, and when it exits.
+    inputs: Sender<Input>,
+    /// Every process started, oldest first.
+    started: Arc<Mutex<Vec<AgentProcess>>>,
+}
+
+impl Starter {
+    /// Starts the agent's program for session `load`, wires it to the session,
+    /// watches it so the session hears when it exits, and hands back the
+    /// session's way to reach it.
+    fn start(&mut self, load: Option<&str>) -> crate::Result<rpc::Outbox> {
+        let Command {
+            args,
+            program,
+            reach,
+        } = (self.command)(load);
+        let spawned = process::spawn(&program, &args, &self.env, &self.cwd)?;
+        let watched = spawned.process.clone();
+        self.started
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(watched.clone());
+        let to_session = self.inputs.clone();
+        let outbox = reach.connect(
+            Pipes {
+                input: Box::new(spawned.input),
+                output: Box::new(spawned.output),
+            },
+            Box::new(move |inbound| to_session.send(Input::Agent(inbound)).is_ok()),
+        )?;
+        let waiter = self.inputs.clone();
+        thread::Builder::new()
+            .name("acp-wait".to_owned())
+            .spawn(move || {
+                let code = watched.wait().ok().and_then(|status| status.code());
+                let stderr = watched.stderr_tail();
+                let _ = waiter.send(Input::AgentExited { code, stderr });
+            })?;
+        Ok(outbox)
+    }
+}
+
+/// Stops every agent process the chat started; the one running now is the
+/// last.
+fn stop_all(started: &Mutex<Vec<AgentProcess>>) {
+    for agent_process in started
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+    {
+        agent_process.stop();
+    }
+}
+
 #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 110 lines")]
 pub(crate) fn run(options: Options) -> anyhow::Result<()> {
     let cwd = match options.cwd.clone() {
@@ -145,27 +250,17 @@ pub(crate) fn run(options: Options) -> anyhow::Result<()> {
         .canonicalize()
         .with_context(|| format!("no directory {}", cwd.display()))?;
     let agent = agent(&options, &cwd)?;
-    let spawned = process::spawn(&agent.program, &agent.args, &agent.env, &cwd)?;
-    let agent_process = spawned.process.clone();
     let (inputs, receiver) = bounded::<Input>(INPUTS);
-
-    let to_session = inputs.clone();
-    let outbox = agent.reach.connect(
-        Pipes {
-            input: Box::new(spawned.input),
-            output: Box::new(spawned.output),
-        },
-        Box::new(move |inbound| to_session.send(Input::Agent(inbound)).is_ok()),
-    )?;
-    let waiter = inputs.clone();
-    let watched = agent_process.clone();
-    thread::Builder::new()
-        .name("acp-wait".to_owned())
-        .spawn(move || {
-            let code = watched.wait().ok().and_then(|status| status.code());
-            let stderr = watched.stderr_tail();
-            let _ = waiter.send(Input::AgentExited { code, stderr });
-        })?;
+    let mut starter = Starter {
+        command: agent.command,
+        cwd: cwd.clone(),
+        env: agent.env,
+        inputs: inputs.clone(),
+        started: Arc::default(),
+    };
+    let outbox = starter.start(options.load.as_deref())?;
+    // Quitting stops every process started, the one running then included.
+    let started = Arc::clone(&starter.started);
 
     let mut notices = Vec::new();
     let history = agent.history.and_then(|history| match history {
@@ -209,7 +304,8 @@ pub(crate) fn run(options: Options) -> anyhow::Result<()> {
     let session_thread = thread::Builder::new()
         .name("acp-session".to_owned())
         .spawn(move || {
-            let mut session = Session::new(config, outbox, move |update| match update {
+            let relaunch: Relaunch = Box::new(move |load| starter.start(load));
+            let mut session = Session::new(config, outbox, relaunch, move |update| match update {
                 Update::Activity(activity) => {
                     if let Some(report) = &report {
                         report.report(activity);
@@ -246,7 +342,7 @@ pub(crate) fn run(options: Options) -> anyhow::Result<()> {
         result
     };
     let expected = session_thread.join().unwrap_or(false);
-    agent_process.stop();
+    stop_all(&started);
     if let Some(reporter) = reporter {
         reporter.close();
     }

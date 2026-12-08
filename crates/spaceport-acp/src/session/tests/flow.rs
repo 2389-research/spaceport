@@ -207,7 +207,7 @@ fn agent_exit_ends_the_session_and_headless_mode_exits_with_it() {
 #[test]
 fn a_stalled_agent_fails_the_session_instead_of_blocking() {
     let (sender, _agent) = bounded(1);
-    let mut session = Session::new(config(), Outbox(sender), |_| {});
+    let mut session = Session::new(config(), Outbox(sender), no_relaunch(), |_| {});
     session.start();
     session.handle(Input::Agent(Inbound::Response {
         id: wire::RequestId::Number(1),

@@ -22,6 +22,7 @@ fn a_missing_custom_bare_name_is_refused_before_spawn() {
 #[test]
 fn an_explicit_custom_relative_path_stays_explicit() {
     let root = tempfile::tempdir().unwrap();
-    let selected = agent(&options("./fixture-agent"), root.path()).unwrap();
-    assert_eq!(selected.program, "./fixture-agent");
+    let mut selected = agent(&options("./fixture-agent"), root.path()).unwrap();
+    let Command { program, .. } = (selected.command)(None);
+    assert_eq!(program.to_str(), Some("./fixture-agent"));
 }

@@ -113,7 +113,7 @@ fn a_whole_turn_reaches_the_transcript_through_the_bridge() {
         pane: None,
         require_load: false,
     };
-    let mut session = Session::new(config, outbox, |_| {});
+    let mut session = Session::new(config, outbox, crate::session::no_relaunch(), |_| {});
     session.start();
 
     let initialize = claude.read();

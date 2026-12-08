@@ -40,6 +40,7 @@ fn only_unfinished_calls_in_the_current_working_turn_are_live() {
         },
         Status::Exited {
             message: "fixture".into(),
+            restarts: false,
         },
     ] {
         transcript.status = status;
@@ -82,6 +83,7 @@ fn background_work_can_outlive_a_turn_but_not_the_session() {
         },
         Status::Exited {
             message: "fixture".into(),
+            restarts: false,
         },
     ] {
         transcript.status = status;

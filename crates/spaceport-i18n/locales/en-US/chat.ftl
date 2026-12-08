@@ -39,6 +39,7 @@ chat-pinned-prompt = Go to this prompt
 # The composer.
 chat-composer-placeholder = Message the agent — / for commands, Shift-Enter for a new line
 chat-composer-closed = The agent cannot take prompts
+chat-composer-restart = { $agent } exited — send a prompt to start it again
 chat-read-only-hint = Continue this conversation in its terminal.
 chat-reply-in-terminal = Reply in terminal
 # Files copying to an SSH host before the prompt is sent. $host is its name.
