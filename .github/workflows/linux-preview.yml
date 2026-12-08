@@ -111,6 +111,9 @@ jobs:
       - name: Install the Linux build dependencies
         run: bash scripts/install-linux-deps.sh
       - name: Restore the release build cache
+        # zizmor: ignore[cache-poisoning] only a tag saves this cache, and a tag
+        # already holds release authority; the binary is rebuilt from the
+        # tagged source, and dependencies are what the cache shortens.
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           # One cache per target: the two legs build different binaries and
