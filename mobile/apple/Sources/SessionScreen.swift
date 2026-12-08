@@ -1,5 +1,6 @@
 // ABOUTME: Attaches an SSH profile and renders one live Herdr pane on the phone.
 // ABOUTME: Keeps navigation, login decisions and approvals scoped to this session.
+import GameController
 import SwiftUI
 import UIKit
 
@@ -27,6 +28,7 @@ struct SessionScreen: View {
     @State private var showEmptyAgents = false
     @State private var keyboard = false
     @State private var hardwareKeyboard = false
+    @State private var keyboardFrameHeight: CGFloat = 0
     @StateObject private var keyboardHandoff = PaneKeyboardHandoff()
     @State private var measured = false
     @State private var navigation: GoToSection?
@@ -118,13 +120,17 @@ struct SessionScreen: View {
                 .padding().background(.regularMaterial, in: .rect(cornerRadius: 16)).padding()
             }
         }
+        .onAppear { refreshHardwareKeyboard() }
         .onDisappear {
             keyboard = false
             hardwareKeyboard = false
+            keyboardFrameHeight = 0
             keyboardHandoff.cancel()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background {
+            if phase == .active {
+                refreshHardwareKeyboard()
+            } else if phase == .background {
                 keyboardBeforeNavigation = nil
                 keyboardReturnTarget = nil
                 navigationExit = nil
@@ -327,8 +333,11 @@ extension SessionScreen {
             // accessory bar; the toolbar then shrinks to the keys a hardware
             // keyboard lacks.
             guard let frame = note.userInfo?[UIApplication.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            hardwareKeyboard = SessionLayout.isHardwareKeyboard(frameHeight: frame.height)
+            keyboardFrameHeight = frame.height
+            refreshHardwareKeyboard()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in refreshHardwareKeyboard() }
+        .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in refreshHardwareKeyboard() }
         .onChange(of: keyboard) { _, active in
             if active {
                 homeSection = nil
@@ -338,6 +347,15 @@ extension SessionScreen {
                 interrupt.dismiss()
             }
         }
+    }
+
+    /// Reads the connection from GameController, the signal that survives a
+    /// session opened with a hardware keyboard already attached, then decides
+    /// the toolbar from it and the last frame UIKit reported.
+    private func refreshHardwareKeyboard() {
+        let connected = GCKeyboard.coalesced != nil
+        hardwareKeyboard = SessionLayout.isHardwareKeyboard(frameHeight: keyboardFrameHeight,
+                                                            coalesced: connected)
     }
 
     private func expandSidebar() {

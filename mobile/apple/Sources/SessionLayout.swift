@@ -69,12 +69,17 @@ enum SessionLayout {
         max(1, Int((width - 68 - 8) / 36))
     }
 
-    /// Whether a hardware keyboard is attached, from the frame UIKit reports
-    /// for the keyboard: a software keyboard stands taller than 100 points,
-    /// while a hardware keyboard leaves only its thin accessory bar. A hidden
-    /// keyboard reports a zero frame and proves nothing either way.
-    static func isHardwareKeyboard(frameHeight: CGFloat) -> Bool {
-        frameHeight > 1 && frameHeight < 100
+    /// Whether a hardware keyboard is attached. A connected keyboard proves it
+    /// outright, and is the only signal available when a session opens with the
+    /// keyboard already attached, since the software keyboard never rises and
+    /// iOS posts no frame change. Otherwise read the frame UIKit reports: a
+    /// software keyboard stands taller than 100 points, while a hardware
+    /// keyboard leaves only its thin accessory bar, so a height between 1 and
+    /// 100 is the bar's word alone. A hidden keyboard reports a zero frame and
+    /// proves nothing either way.
+    static func isHardwareKeyboard(frameHeight: CGFloat, coalesced: Bool) -> Bool {
+        if coalesced { return true }
+        return frameHeight > 1 && frameHeight < 100
     }
 }
 
