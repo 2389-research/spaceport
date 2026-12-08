@@ -146,6 +146,7 @@ internal class TerminalSurface(
             KeyEvent.KEYCODE_PAGE_UP -> "PageUp"
             KeyEvent.KEYCODE_PAGE_DOWN -> "PageDown"
             KeyEvent.KEYCODE_INSERT -> "Insert"
+            in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> "F${keyCode - KeyEvent.KEYCODE_F1 + 1}"
             else -> null
         }
         if (named != null) return key(destination, named, flags)
