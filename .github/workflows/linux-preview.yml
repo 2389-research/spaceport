@@ -110,6 +110,21 @@ jobs:
           persist-credentials: false
       - name: Install the Linux build dependencies
         run: bash scripts/install-linux-deps.sh
+      - name: Restore the release build cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          # One cache per target: the two legs build different binaries and
+          # must not trade artifacts. Dependencies are what is reused; the
+          # release binary is always rebuilt from the tagged source.
+          shared-key: linux-release-${{ matrix.target }}
+          cache-bin: false
+          cache-targets: false
+          cache-directories: |
+            target/release
+            target/${{ matrix.target }}/release
+          # Only a tag writes the cache, so a pull-request run cannot poison
+          # the artifacts a release would reuse.
+          save-if: ${{ github.event_name == 'push' }}
       - run: rustup show
       - name: Require the declared native target
         run: |
