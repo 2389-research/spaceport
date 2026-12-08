@@ -7,6 +7,7 @@ struct SessionToolbar: View {
 
     let width: CGFloat
     let keyboard: Bool
+    var hardwareKeyboard: Bool = false
     @Binding var modifiers: UInt8
     let sendKey: (String, UInt8) -> Void
     let toggleKeyboard: () -> Void
@@ -47,21 +48,25 @@ struct SessionToolbar: View {
             if let back { trailButton("Previous pane", symbol: "chevron.backward", action: back) }
             if let forward { trailButton("Next pane in history", symbol: "chevron.forward", action: forward) }
             Group {
-                switch SessionLayout.keyRow(width: keyRowWidth, keyCount: allKeys.count) {
-                case .compact:
-                    compactKeyStrip
-                case .paged:
-                    keyStrip
-                case .shrunk:
-                    HStack(spacing: 0) {
-                        ForEach(Array(allKeys.enumerated()), id: \.offset) { _, key in
-                            keycap(key, shrunk: true).frame(maxWidth: .infinity)
+                if hardwareKeyboard {
+                    minimalKeyStrip
+                } else {
+                    switch SessionLayout.keyRow(width: keyRowWidth, keyCount: allKeys.count) {
+                    case .compact:
+                        compactKeyStrip
+                    case .paged:
+                        keyStrip
+                    case .shrunk:
+                        HStack(spacing: 0) {
+                            ForEach(Array(allKeys.enumerated()), id: \.offset) { _, key in
+                                keycap(key, shrunk: true).frame(maxWidth: .infinity)
+                            }
                         }
-                    }
-                case .flat:
-                    HStack(spacing: 0) {
-                        ForEach(Array(allKeys.enumerated()), id: \.offset) { _, key in
-                            keycap(key).frame(maxWidth: .infinity)
+                    case .flat:
+                        HStack(spacing: 0) {
+                            ForEach(Array(allKeys.enumerated()), id: \.offset) { _, key in
+                                keycap(key).frame(maxWidth: .infinity)
+                            }
                         }
                     }
                 }
@@ -84,6 +89,17 @@ struct SessionToolbar: View {
         }
         .accessibilityLabel(Text(title))
         .terminalCapsule(docked: keyboard, interactive: true)
+    }
+
+    /// With a hardware keyboard attached, only the keys the hardware lacks:
+    /// Escape, the arrows and Return, at full size.
+    private var minimalKeyStrip: some View {
+        HStack(spacing: 0) {
+            ForEach(Array([TerminalKey.esc, .left, .up, .down, .right, .enter].enumerated()),
+                    id: \.offset) { _, key in
+                keycap(key).frame(maxWidth: .infinity)
+            }
+        }
     }
 
     private var compactKeyStrip: some View {

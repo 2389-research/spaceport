@@ -68,6 +68,14 @@ enum SessionLayout {
     static func keysPerPage(width: CGFloat) -> Int {
         max(1, Int((width - 68 - 8) / 36))
     }
+
+    /// Whether a hardware keyboard is attached, from the frame UIKit reports
+    /// for the keyboard: a software keyboard stands taller than 100 points,
+    /// while a hardware keyboard leaves only its thin accessory bar. A hidden
+    /// keyboard reports a zero frame and proves nothing either way.
+    static func isHardwareKeyboard(frameHeight: CGFloat) -> Bool {
+        frameHeight > 1 && frameHeight < 100
+    }
 }
 
 // Herdr sequences order simultaneous arrivals. A first snapshot establishes a baseline.

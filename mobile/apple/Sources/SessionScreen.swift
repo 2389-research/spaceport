@@ -26,6 +26,7 @@ struct SessionScreen: View {
     @State private var shortcutLayout: UUID?
     @State private var showEmptyAgents = false
     @State private var keyboard = false
+    @State private var hardwareKeyboard = false
     @StateObject private var keyboardHandoff = PaneKeyboardHandoff()
     @State private var measured = false
     @State private var navigation: GoToSection?
@@ -119,6 +120,7 @@ struct SessionScreen: View {
         }
         .onDisappear {
             keyboard = false
+            hardwareKeyboard = false
             keyboardHandoff.cancel()
         }
         .onChange(of: scenePhase) { _, phase in
@@ -267,7 +269,7 @@ extension SessionScreen {
                 .overlay(alignment: .bottomTrailing) {
                     if !composing {
                         let inset = keyboard || column == 0 ? 0 : column + 1
-                        SessionToolbar(width: width - inset, keyboard: keyboard, modifiers: $modifiers, sendKey: { key, flags in
+                        SessionToolbar(width: width - inset, keyboard: keyboard, hardwareKeyboard: hardwareKeyboard, modifiers: $modifiers, sendKey: { key, flags in
                             guard sidebarRequest == nil, connection.acceptsInput(from: presentation) else { return }
                             guard let target = connection.view?.inputTarget else { connection.inputUnavailable(); return }
                             send(.key(key, flags), target: target)
@@ -320,6 +322,13 @@ extension SessionScreen {
             }
         }
         .onChange(of: connection.view?.version, initial: true) { _, _ in updateInterrupt() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.keyboardWillChangeFrameNotification)) { note in
+            // A hardware keyboard collapses the software keyboard to its thin
+            // accessory bar; the toolbar then shrinks to the keys a hardware
+            // keyboard lacks.
+            guard let frame = note.userInfo?[UIApplication.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            hardwareKeyboard = SessionLayout.isHardwareKeyboard(frameHeight: frame.height)
+        }
         .onChange(of: keyboard) { _, active in
             if active {
                 homeSection = nil
