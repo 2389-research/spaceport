@@ -34,12 +34,17 @@ mod remote_terminal;
 #[cfg(unix)]
 mod resize;
 #[cfg(unix)]
+mod start;
+#[cfg(unix)]
 mod termination;
 
 pub(crate) struct Sandbox {
     _dir: tempfile::TempDir,
     binary: OsString,
-    child: Child,
+    /// The Core this fixture spawned itself. A Core a `server start` command
+    /// spawned daemonizes, so it has no handle here; `server stop` in this
+    /// private environment is then the only way to end it.
+    child: Option<Child>,
     vars: Vec<(&'static str, OsString)>,
     stop_attempted: bool,
 }
@@ -49,7 +54,26 @@ impl Sandbox {
         Self::start_with(binary, Vec::new())
     }
 
+    /// The private home and socket with no Core running in it, for a test
+    /// that starts one itself.
+    #[cfg(unix)]
+    pub(crate) fn empty(binary: OsString) -> Self {
+        Self::empty_with(binary, Vec::new())
+    }
+
     fn start_with(binary: OsString, extra: Vec<(&'static str, OsString)>) -> Self {
+        let mut sandbox = Self::empty_with(binary, extra);
+        let child = Self::command(&sandbox.binary, &sandbox.vars)
+            .arg("serve")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        sandbox.child = Some(child);
+        sandbox
+    }
+
+    fn empty_with(binary: OsString, extra: Vec<(&'static str, OsString)>) -> Self {
         let parent = std::env::var_os("HERDR_TEST_TMPDIR").unwrap_or_else(|| "/tmp".into());
         let dir = tempfile::Builder::new()
             .prefix("hc")
@@ -73,16 +97,10 @@ impl Sandbox {
             ("XDG_STATE_HOME", at("state")),
         ];
         vars.extend(extra);
-        let child = Self::command(&binary, &vars)
-            .arg("serve")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
         Self {
             _dir: dir,
             binary,
-            child,
+            child: None,
             vars,
             stop_attempted: false,
         }
@@ -118,18 +136,27 @@ impl Sandbox {
         }
     }
 
+    /// The Core this fixture spawned itself, for a test that inspects or ends
+    /// it. A Core the fixture only started daemonized has no handle here.
+    #[cfg(unix)]
+    fn spawned(&mut self) -> &mut Child {
+        self.child.as_mut().expect("this fixture spawned a Core")
+    }
+
     #[cfg(unix)]
     fn restart(&mut self) {
         assert!(
-            self.child.try_wait().unwrap().is_some(),
+            self.spawned().try_wait().unwrap().is_some(),
             "private Core still runs"
         );
-        self.child = Self::command(&self.binary, &self.vars)
-            .arg("serve")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
+        self.child = Some(
+            Self::command(&self.binary, &self.vars)
+                .arg("serve")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
         self.stop_attempted = false;
     }
 
@@ -158,11 +185,33 @@ impl Sandbox {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
-        let stop_status = Self::wait_exact(&mut stopper);
+        let mut stop_status = Self::wait_exact(&mut stopper);
+        // A Core the fixture did not spawn is not this process's child: the
+        // stop command is the only handle on it, so its own exit is all there
+        // is to wait for. One retry, because a first stop that fails after
+        // `stop_attempted` is set leaves `Drop` no second chance and no child
+        // to kill: the Core would outlive the test until the launcher guard
+        // ends it.
+        let Some(child) = self.child.as_mut() else {
+            if !matches!(stop_status, Ok(ref status) if status.success()) {
+                stop_status = Self::wait_exact(
+                    &mut Self::command(&self.binary, &self.vars)
+                        .args(["server", "stop"])
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .spawn()?,
+                );
+            }
+            return match stop_status {
+                Ok(status) if status.success() => Ok(()),
+                Ok(_) => Err(io::Error::other("private Core server stop failed")),
+                Err(error) => Err(error),
+            };
+        };
         if !matches!(stop_status, Ok(ref status) if status.success()) {
-            let _ = self.child.kill();
+            let _ = child.kill();
         }
-        let serve_status = Self::wait_exact(&mut self.child);
+        let serve_status = Self::wait_exact(child);
         if !stop_status?.success() {
             return Err(io::Error::other("private Core server stop failed"));
         }
@@ -178,9 +227,11 @@ impl Drop for Sandbox {
         {
             eprintln!("private Core cleanup failed: {error}");
         }
-        if self.child.try_wait().ok().flatten().is_none() {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+        if let Some(child) = self.child.as_mut()
+            && child.try_wait().ok().flatten().is_none()
+        {
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
 }

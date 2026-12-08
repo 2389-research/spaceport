@@ -179,8 +179,8 @@ fn a_real_core_aggregates_a_fixture_machine() {
         .unwrap();
     assert!(spawned.id.as_str().starts_with("lab/"));
     backend.kill(&spawned.id).unwrap();
-    remote.child.kill().unwrap();
-    remote.child.wait().unwrap();
+    remote.spawned().kill().unwrap();
+    remote.spawned().wait().unwrap();
     remote.restart();
     let restarted = remote.connect();
     assert_eq!(restarted.hello().core.id, added.id);
@@ -256,7 +256,7 @@ fn a_real_core_does_not_save_a_refused_machine() {
     let mut local = Sandbox::start_with(binary, vec![("HC_SSH", relay.into_os_string())]);
     let core = local.connect();
     assert!(
-        local.child.try_wait().unwrap().is_none(),
+        local.spawned().try_wait().unwrap().is_none(),
         "private Core detached"
     );
     match core.machine_add("fixture-host", Some("lab"), None, false) {

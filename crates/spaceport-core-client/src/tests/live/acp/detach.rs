@@ -39,7 +39,7 @@ fn a_core_owned_adapter_survives_all_clients_detaching() {
     let pid = terminal.pid.expect("Core identifies the adapter process");
     eprintln!(
         "private Core pid {}, adapter pid {pid}, terminal {}, endpoint {endpoint}, sandbox {}",
-        sandbox.child.id(),
+        sandbox.spawned().id(),
         terminal.address,
         private_dir.display()
     );
@@ -135,7 +135,7 @@ fn a_core_owned_adapter_survives_all_clients_detaching() {
     );
     drop(core);
     sandbox.stop().unwrap();
-    assert!(sandbox.child.try_wait().unwrap().is_some());
+    assert!(sandbox.spawned().try_wait().unwrap().is_some());
     drop(sandbox);
     assert!(!private_dir.exists(), "private sandbox was not removed");
     eprintln!("private terminal killed, Core child reaped, and sandbox removed");
