@@ -96,15 +96,25 @@ jobs:
         run: brew install xcodegen
       - name: Build the optimized Rust libraries and the Xcode project
         run: ./mobile/build-apple --release
-      # SKIPPED GATE: this route builds but does not run an iOS simulator suite.
-      # mobile/README.md's verification target is Product -> Test inside Xcode: its
-      # live tests need a disposable SSH host, a hand-driven Duo fold and seeded
-      # Herdr sessions, and `just test-ios-duo` needs an open simulator on a desktop.
-      # Neither is a CI-runnable suite, so nothing here pretends to run one.
-      # TODO(ios-simulator-gate): add a hermetic subset of mobile/apple/Tests that
-      # needs no SSH fixture, run it here with `xcodebuild test -only-testing:...`
-      # on a simulator destination, and require it before signing once it fits the
-      # macOS runner budget. Record the result in the job summary.
+      # Hermetic gate: the unit tests that need no SSH fixture, no desktop and
+      # no seeded Herdr session run here on a simulator and must pass before
+      # the signing job runs. The live suites (SSH fixture, Duo fold, seeded
+      # sessions) stay manual per mobile/README.md's verification section.
+      - name: Run the hermetic unit tests on a simulator
+        run: |
+          set -euo pipefail
+          udid=$(xcrun simctl list devices available | sed -n '/-- iOS/,/^--/p' | sed -n 's/.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -1)
+          [[ -n "$udid" ]] || { echo "::error::No available iOS simulator" >&2; exit 1; }
+          set -o pipefail
+          xcodebuild -project mobile/apple/SpaceportMobile.xcodeproj \
+            -scheme SpaceportMobile -destination "id=$udid" \
+            -only-testing:SpaceportMobileTests/SessionLayoutTests \
+            -only-testing:SpaceportMobileTests/TerminalPreferencesTests \
+            test 2>&1 | tee target/ios-unit-tests.log | tail -20
+          result=$(grep -m1 -E 'TEST (SUCCEEDED|FAILED)' target/ios-unit-tests.log || true)
+          printf '### Hermetic iOS unit tests\n\n%s — device %s\n' \
+            "${result:-no summary line}" "$udid" >> "$GITHUB_STEP_SUMMARY"
+          grep -q 'TEST SUCCEEDED' target/ios-unit-tests.log
       - name: Package the built project for the signing job
         run: |
           set -euo pipefail
