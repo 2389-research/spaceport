@@ -106,6 +106,7 @@ jobs:
           udid=$(xcrun simctl list devices available | sed -n '/-- iOS/,/^--/p' | sed -n 's/.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -1)
           [[ -n "$udid" ]] || { echo "::error::No available iOS simulator" >&2; exit 1; }
           set -o pipefail
+          mkdir -p target
           xcodebuild -project mobile/apple/SpaceportMobile.xcodeproj \
             -scheme SpaceportMobile -destination "id=$udid" \
             -only-testing:SpaceportMobileTests/SessionLayoutTests \
