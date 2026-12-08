@@ -477,7 +477,8 @@
           "status": "not_run",
           "evidence": [
             "evidence/tng8/A22-herdr1.md",
-            "evidence/t13-macos-acceptance.md"
+            "evidence/t13-macos-acceptance.md",
+            "evidence/t13-native-window-close-rerun-20261208.md"
           ]
         },
         "core": {
