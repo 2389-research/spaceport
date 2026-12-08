@@ -72,7 +72,8 @@ class TestflightRoute(unittest.TestCase):
             .split('- name:', 1)[0]
         # The gate runs before packaging in the same job, and trusts
         # xcodebuild's own verdict, not the exit code alone.
-        self.assertNotIn('Package the built project', test_step)
+        self.assertLess(build.index('Run the hermetic unit tests'),
+                        build.index('Package the built project'))
         self.assertIn("grep -q 'TEST SUCCEEDED'", test_step)
 
 

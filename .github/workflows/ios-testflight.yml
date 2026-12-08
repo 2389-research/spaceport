@@ -103,7 +103,7 @@ jobs:
       - name: Run the hermetic unit tests on a simulator
         run: |
           set -euo pipefail
-          udid=$(xcrun simctl list devices available | sed -n 's/.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -1)
+          udid=$(xcrun simctl list devices available | sed -n '/-- iOS/,/^--/p' | sed -n 's/.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -1)
           [[ -n "$udid" ]] || { echo "::error::No available iOS simulator" >&2; exit 1; }
           set -o pipefail
           xcodebuild -project mobile/apple/SpaceportMobile.xcodeproj \
@@ -111,7 +111,7 @@ jobs:
             -only-testing:SpaceportMobileTests/SessionLayoutTests \
             -only-testing:SpaceportMobileTests/TerminalPreferencesTests \
             test 2>&1 | tee target/ios-unit-tests.log | tail -20
-          result=$(grep -m1 'TEST SUCCEEDED\|TEST FAILED' target/ios-unit-tests.log || true)
+          result=$(grep -m1 -E 'TEST (SUCCEEDED|FAILED)' target/ios-unit-tests.log || true)
           printf '### Hermetic iOS unit tests\n\n%s — device %s\n' \
             "${result:-no summary line}" "$udid" >> "$GITHUB_STEP_SUMMARY"
           grep -q 'TEST SUCCEEDED' target/ios-unit-tests.log
