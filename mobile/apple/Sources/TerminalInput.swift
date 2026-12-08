@@ -150,10 +150,23 @@ struct TerminalInput: UIViewRepresentable {
                 case .keyboardEscape: "Esc"
                 case .keyboardTab: "Tab"
                 case .keyboardDeleteForward: "Delete"
+                case .keyboardInsert: "Insert"
                 case .keyboardHome: "Home"
                 case .keyboardEnd: "End"
                 case .keyboardPageUp: "PageUp"
                 case .keyboardPageDown: "PageDown"
+                case .keyboardF1: "F1"
+                case .keyboardF2: "F2"
+                case .keyboardF3: "F3"
+                case .keyboardF4: "F4"
+                case .keyboardF5: "F5"
+                case .keyboardF6: "F6"
+                case .keyboardF7: "F7"
+                case .keyboardF8: "F8"
+                case .keyboardF9: "F9"
+                case .keyboardF10: "F10"
+                case .keyboardF11: "F11"
+                case .keyboardF12: "F12"
                 default: nil
                 }
                 if let special {
