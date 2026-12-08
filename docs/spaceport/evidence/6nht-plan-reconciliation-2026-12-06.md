@@ -1,5 +1,11 @@
 # Plan reconciliation pass — #328 (6nht), 2026-12-06
 
+> **Superseded in part.** The [2026-12-08 pass](6nht-plan-reconciliation-2026-12-08.md)
+> re-checked every status below. Two things changed: wx17 (#322) has since closed, which
+> retires the "gates T02's re-proof" statements in the T02 row and in *What actually
+> remains* item 2, and T11 has moved to `in_progress` with records to show for it. The rest
+> of this table held on re-check.
+
 The fork-vs-spec reconciliation demanded by issue #328: every `plan/tasks.json` status
 cross-checked against landed PRs, the decision register, and today's issue-graph truthing.
 Read at `af365b6c02` (main, 2026-12-06). `python3 tools/spec.py check` passes before and

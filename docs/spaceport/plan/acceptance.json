@@ -453,7 +453,8 @@
           "status": "not_run",
           "evidence": [
             "evidence/tng8/A21-herdr1.md",
-            "evidence/tng8/logs/L3-desktop-niri-wayland.log"
+            "evidence/tng8/logs/L3-desktop-niri-wayland.log",
+            "evidence/t13-macos-acceptance.md"
           ]
         },
         "core": {
@@ -475,7 +476,8 @@
         "herdr1": {
           "status": "not_run",
           "evidence": [
-            "evidence/tng8/A22-herdr1.md"
+            "evidence/tng8/A22-herdr1.md",
+            "evidence/t13-macos-acceptance.md"
           ]
         },
         "core": {
@@ -524,7 +526,8 @@
             "evidence/t03-core-window-constructor.md",
             "evidence/t03-core-cli-window-target.md",
             "evidence/tng8/A24-herdr1.md",
-            "evidence/tng8/logs/L3-desktop-niri-wayland.log"
+            "evidence/tng8/logs/L3-desktop-niri-wayland.log",
+            "evidence/t13-macos-acceptance.md"
           ]
         },
         "core": {
@@ -1156,7 +1159,8 @@
             "evidence/native-platform-results.md",
             "evidence/t11-native-pages-activation.md",
             "evidence/t11-native-locked-desktop-attempt.md",
-            "evidence/t12-macos-preview-20261110.1.md"
+            "evidence/t12-macos-preview-20261110.1.md",
+            "evidence/t13-macos-acceptance.md"
           ]
         },
         "core": {

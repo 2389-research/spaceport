@@ -80,7 +80,7 @@
         "docs/06-security-and-resources.md"
       ],
       "deliverable": "Separate names/state/control endpoint from upstream; preserve compatibility and attribution. Production values remain gated.",
-      "status": "in_progress",
+      "status": "blocked",
       "evidence": [
         "evidence/t01-identity.md",
         "evidence/t01-command-identity-cut.md",
@@ -158,7 +158,9 @@
         "evidence/t02-machine-ui.md",
         "evidence/t02-machine-identity-gap.md",
         "evidence/t02-refusal-hint.md",
-        "evidence/t02-core-add-ui.md"
+        "evidence/t02-core-add-ui.md",
+        "evidence/wx17-core-schema-reaudit-20261207.md",
+        "evidence/wx17-core-live-20261207.md"
       ],
       "must_close_gaps": []
     },
@@ -725,7 +727,7 @@
         "docs/08-agent-journeys.md"
       ],
       "deliverable": "Native platform, adversarial, resource and agent-usability evidence. Unproved requirements remain blocked.",
-      "status": "not_started",
+      "status": "in_progress",
       "evidence": [
         "evidence/removal-reachability-7f15ad1a.md",
         "evidence/removal-reachability-69eb27a5.md",
@@ -735,7 +737,9 @@
         "evidence/t11-benchmark-launchers.md",
         "evidence/t11-native-pages-activation.md",
         "evidence/t11-native-locked-desktop-attempt.md",
-        "evidence/t11-native-routing-without-unlock.md"
+        "evidence/t11-native-routing-without-unlock.md",
+        "evidence/t13-macos-acceptance.md",
+        "evidence/tng8/README.md"
       ],
       "must_close_gaps": [
         "G-OBS",
@@ -803,7 +807,8 @@
         "evidence/t12-sparkle-preview.md",
         "evidence/t12-macos-preview-20261112.1-signed.md",
         "evidence/t12-macos-preview-20261113.1-signed.md",
-        "evidence/t12-macos-preview-20261117.1-signed.md"
+        "evidence/t12-macos-preview-20261117.1-signed.md",
+        "evidence/d77-linux-package-qualification-20261206.md"
       ],
       "must_close_gaps": [
         "G-RELEASE",
