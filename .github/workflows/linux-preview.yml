@@ -244,6 +244,10 @@ jobs:
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
           set -euo pipefail
+          # The saved-state fixture drives a real window, so the desktop set
+          # (Xvfb, xdotool, mesa-vulkan-drivers, tesseract) has to be installed;
+          # install-linux-deps.sh only adds it when this is set.
+          export SPACEPORT_CI_SAVED_STATE_DESKTOP=true
           bash scripts/install-linux-deps.sh
           export DEBIAN_FRONTEND=noninteractive
           # SPACEPORT_TEST_GUI makes both the fixture's GUI and its control CLI
@@ -266,12 +270,10 @@ jobs:
           export HERDR_TEST_TMPDIR=/tmp
           mkdir -p dist/package-evidence
           export SPACEPORT_SAVED_STATE_EVIDENCE="$PWD/dist/package-evidence/native"
-          # The fixture opens a real window, so it needs a display of its own;
-          # the runner has none. xvfb-run gives it a private one, the same way
-          # the D77 qualification ran it on Fedora.
-          xvfb-run --auto-servernum cargo test --locked -p spaceport-gpui --all-features \
-            --test live_gui saved_state::recovery::native_saved_state_recovery \
-            -- --ignored --exact --nocapture --test-threads=1
+          # The fixture owns its Xvfb display (saved_state/display.rs), so no
+          # wrapper is needed here.
+          cargo test --locked -p spaceport-gpui --all-features --test live_gui \
+            saved_state::recovery::native_saved_state_recovery -- --ignored --exact --nocapture --test-threads=1
       - name: Retain package qualification evidence
         if: always() && matrix.target == 'x86_64-unknown-linux-gnu'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
