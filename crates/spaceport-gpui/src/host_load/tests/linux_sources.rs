@@ -142,3 +142,23 @@ fn counters_too_large_to_add_are_unknown_rather_than_garbage() {
         assert_eq!(sample.memory, Memory::Percent(10.));
     }
 }
+
+#[test]
+fn an_inverted_report_is_unknown_rather_than_idle() {
+    // A host whose busy count goes backwards, or whose free memory exceeds
+    // its total, is reporting nonsense: neither may read as a healthy zero.
+    let (first, counters) =
+        parse("cpu  100 0 100 800 0 0 0 0 0 0\nMemTotal: 1000 kB\nMemAvailable: 500 kB\n")
+            .unwrap()
+            .load(None);
+    assert_eq!(first.memory, Memory::Percent(50.));
+    let (load, _) = parse("cpu  90 0 90 780 0 0 0 0 0 0\nMemTotal: 1000 kB\nMemFree: 1200 kB\n")
+        .unwrap()
+        .load(counters);
+    assert_eq!(load.cpu, None, "counters that went backwards are not 0%");
+    assert_eq!(
+        load.memory,
+        Memory::Unavailable,
+        "free beyond total is not 0%"
+    );
+}

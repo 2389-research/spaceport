@@ -82,7 +82,8 @@ pub(super) fn ports(ports: &Ports) -> String {
 /// may be missing.
 pub(super) fn loads(hosts: &[HostLoad], note: Option<&str>) -> String {
     if hosts.is_empty() {
-        return "The window has no hosts".into();
+        // The reason sampling is off still matters with no host to show it on.
+        return note.map_or_else(|| "The window has no hosts".to_owned(), ToOwned::to_owned);
     }
     let mut text = String::new();
     for host in hosts {

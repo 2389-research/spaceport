@@ -95,7 +95,10 @@ impl Cpu {
         let elapsed = total
             .checked_sub(was_total)
             .filter(|elapsed| *elapsed > 0)?;
-        bounded(busy.saturating_sub(was) as f32 / elapsed as f32 * 100.)
+        // A host whose busy count went backwards is reporting nonsense, which
+        // is unknown rather than an idle machine.
+        let busy_elapsed = busy.checked_sub(was)?;
+        bounded(busy_elapsed as f32 / elapsed as f32 * 100.)
     }
 }
 
@@ -234,6 +237,9 @@ impl Meminfo {
             let free = self.free?;
             free.checked_add(self.buffers?)?.checked_add(self.cached?)
         })?;
-        bounded((total.saturating_sub(free) as f32 / total as f32) * 100.)
+        // Memory in use beyond the total is a corrupt report, which says
+        // nothing rather than reading as an idle machine.
+        let used = total.checked_sub(free)?;
+        bounded(used as f32 / total as f32 * 100.)
     }
 }
