@@ -8,9 +8,12 @@ fn close_and_quit_serialize_font_theme_and_final_layout(cx: &mut TestAppContext)
     for quit in [false, true] {
         let main = cx.add_window(crate::sidebar::layout_tests::fixture_window);
         let writes = Arc::new(Mutex::new(Vec::new()));
-        let task = cx.update(|cx| {
+        cx.update(|cx| {
             let weak = main.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
             open_fixture(weak, cx);
+        });
+        cx.run_until_parked();
+        let task = cx.update(|cx| {
             cx.global::<SettingsWindowHandle>()
                 .window
                 .unwrap()
@@ -91,9 +94,12 @@ fn quit_reports_layout_errors_including_an_inflight_close_save_without_duplicate
     for inflight in [false, true] {
         let main = cx.add_window(crate::sidebar::layout_tests::fixture_window);
         let writes = Arc::new(Mutex::new(Vec::new()));
-        let task = cx.update(|cx| {
+        cx.update(|cx| {
             let weak = main.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
             open_fixture(weak, cx);
+        });
+        cx.run_until_parked();
+        let task = cx.update(|cx| {
             cx.global::<SettingsWindowHandle>()
                 .window
                 .unwrap()
@@ -140,9 +146,12 @@ fn quit_reports_layout_errors_including_an_inflight_close_save_without_duplicate
 fn quit_drains_latest_theme_behind_current_root_save(cx: &mut TestAppContext) {
     let source = cx.add_window(crate::sidebar::layout_tests::fixture_window);
     let writes = Arc::new(Mutex::new(Vec::new()));
-    let quit = cx.update(|cx| {
+    cx.update(|cx| {
         let weak = source.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
         open_fixture(weak, cx);
+    });
+    cx.run_until_parked();
+    let quit = cx.update(|cx| {
         cx.global::<SettingsWindowHandle>()
             .window
             .unwrap()
@@ -170,9 +179,12 @@ fn quit_drains_latest_theme_behind_current_root_save(cx: &mut TestAppContext) {
 fn quit_waits_for_current_save_then_drains_latest_sizes_once(cx: &mut TestAppContext) {
     let source = cx.add_window(crate::sidebar::layout_tests::fixture_window);
     let writes = Arc::new(Mutex::new(Vec::new()));
+    cx.update(|cx| {
+        let weak = source.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
+        open_fixture(weak, cx);
+    });
+    cx.run_until_parked();
     let (quit, weak) = cx.update(|cx| {
-        let source = source.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
-        open_fixture(source, cx);
         let settings = cx.global::<SettingsWindowHandle>().window.unwrap();
         settings
             .update(cx, |view, window, cx| {
@@ -223,9 +235,12 @@ fn quit_shared_theme_uses_only_successfully_reconciled_preceding_snapshot(cx: &m
         let source = cx.add_window(crate::sidebar::layout_tests::fixture_window);
         let operations = Arc::new(Mutex::new(Vec::new()));
         let refreshed = saved_ok && reload_ok && shared_available;
-        let quit = cx.update(|cx| {
+        cx.update(|cx| {
             let weak = source.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
             open_fixture(weak, cx);
+        });
+        cx.run_until_parked();
+        let quit = cx.update(|cx| {
             cx.global::<SettingsWindowHandle>()
                 .window
                 .unwrap()

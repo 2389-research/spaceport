@@ -2,7 +2,7 @@
 //! its count, a failed search, and copy mode's corner label draw only messages, apart from
 //! the query typed.
 use super::*;
-use crate::i18n::leak_tests::{assert_translated, draw, uncut, under_en_xa};
+use crate::i18n::leak_tests::{assert_translated, draw, under_en_xa};
 
 #[test]
 fn the_find_bar_and_copy_mode_draw_only_messages() {
@@ -12,7 +12,7 @@ fn the_find_bar_and_copy_mode_draw_only_messages() {
         recorder.take();
 
         find(&view, cx);
-        assert_translated("Empty find bar", &uncut(recorder.take()), &[]);
+        assert_translated("Empty find bar", &recorder.take_uncut(), &[]);
 
         cx.simulate_keystrokes("x");
         let request = next_request(&mut peer);
@@ -25,10 +25,10 @@ fn the_find_bar_and_copy_mode_draw_only_messages() {
         );
         cx.update(|window, _| window.refresh());
         draw(cx);
-        assert_translated("Find count", &uncut(recorder.take()), &["x".to_owned()]);
+        assert_translated("Find count", &recorder.take_uncut(), &["x".to_owned()]);
 
         answer_none(&view, &mut peer, cx);
-        assert_translated("No results", &uncut(recorder.take()), &["xy".to_owned()]);
+        assert_translated("No results", &recorder.take_uncut(), &["xy".to_owned()]);
 
         // A search the client could not queue says why, in the shown language.
         view.update(cx, |view, cx| {
@@ -38,13 +38,13 @@ fn the_find_bar_and_copy_mode_draw_only_messages() {
             cx.notify();
         });
         draw(cx);
-        assert_translated("Failed search", &uncut(recorder.take()), &["xy".to_owned()]);
+        assert_translated("Failed search", &recorder.take_uncut(), &["xy".to_owned()]);
 
         cx.simulate_keystrokes("escape");
         cx.update(|window, cx| view.update(cx, |view, cx| view.enter_copy_mode(window, cx)));
         cx.update(|window, _| window.refresh());
         draw(cx);
-        assert_translated("Copy mode", &uncut(recorder.take()), &[]);
+        assert_translated("Copy mode", &recorder.take_uncut(), &[]);
     });
 }
 

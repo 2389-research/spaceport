@@ -2,7 +2,7 @@
 //! activity chart with every device's lane, and the table with a device's
 //! agents open.
 use super::*;
-use crate::i18n::leak_tests::{assert_translated, uncut, under_en_xa};
+use crate::i18n::leak_tests::{assert_translated, under_en_xa};
 use gpui::{px, size};
 
 #[test]
@@ -46,6 +46,6 @@ fn the_devices_overview_shows_only_messages_and_its_devices() {
                 .chain(shared)
                 .collect::<Vec<_>>()
         });
-        assert_translated("Devices overview", &uncut(recorder.take()), &data);
+        assert_translated("Devices overview", &recorder.take_uncut(), &data);
     });
 }

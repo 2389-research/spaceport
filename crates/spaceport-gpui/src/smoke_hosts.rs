@@ -74,7 +74,7 @@ async fn checks(
     focus: Focus,
     cx: &mut AsyncApp,
 ) -> Result<()> {
-    let decoy = open_decoy(handle, focus, cx)?;
+    let decoy = open_decoy(handle, focus, cx).await?;
     await_activation(decoy, handle, focus, cx).await?;
     clicks(handle, decoy, focus, cx).await?;
     labels::resized(handle, focus, cx).await?;
@@ -86,7 +86,7 @@ async fn checks(
 
 /// Opens the decoy window and fills this window with the host, agent and
 /// repository fixtures the clicks below target.
-fn open_decoy(
+async fn open_decoy(
     handle: WindowHandle<SpaceportWindow>,
     focus: Focus,
     cx: &mut AsyncApp,
@@ -110,6 +110,7 @@ fn open_decoy(
                 },
             )
         })
+        .await
         .context("opening decoy window")?;
     handle
         .update(cx, |view, window, cx| {

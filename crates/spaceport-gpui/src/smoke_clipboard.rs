@@ -18,16 +18,18 @@ pub(super) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
 }
 
 pub(super) async fn verify_remote(cx: &mut AsyncApp) -> Result<()> {
-    let handle = cx.update(|cx| {
-        open_window(
-            ConnectTarget::Ssh {
-                target: "clipboard-fixture.invalid".into(),
-                session: "default".into(),
-            },
-            cx,
-            false,
-        )
-    })?;
+    let handle = cx
+        .update(|cx| {
+            open_window(
+                ConnectTarget::Ssh {
+                    target: "clipboard-fixture.invalid".into(),
+                    session: "default".into(),
+                },
+                cx,
+                false,
+            )
+        })
+        .await?;
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
         let ready =

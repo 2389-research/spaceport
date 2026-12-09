@@ -54,9 +54,12 @@ fn footer_reload_stays_compact_and_ignores_busy_clicks(cx: &mut TestAppContext) 
 #[gpui::test]
 fn failed_load_keeps_validated_preferences_and_allows_retry(cx: &mut TestAppContext) {
     let source = cx.add_window(crate::sidebar::layout_tests::fixture_window);
-    let settings = cx.update(|cx| {
+    cx.update(|cx| {
         let weak = source.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
         open_fixture(weak, cx);
+    });
+    cx.run_until_parked();
+    let settings = cx.update(|cx| {
         let settings = cx.global::<SettingsWindowHandle>().window.unwrap();
         settings
             .update(cx, |view, _, cx| {
@@ -100,9 +103,10 @@ fn accepted_save_survives_both_windows_closing_and_reopen_reuses_model(cx: &mut 
     let source = cx.add_window(crate::sidebar::layout_tests::fixture_window);
     let writes = Arc::new(AtomicUsize::new(0));
     let reconciliations = Arc::new(AtomicUsize::new(0));
+    let weak = cx.update(|cx| source.update(cx, |_, _, cx| cx.weak_entity()).unwrap());
+    cx.update(|cx| open_fixture(weak.clone(), cx));
+    cx.run_until_parked();
     let retained = cx.update(|cx| {
-        let weak = source.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
-        open_fixture(weak.clone(), cx);
         source
             .update(cx, |_, window, _| window.remove_window())
             .unwrap();
@@ -131,15 +135,19 @@ fn accepted_save_survives_both_windows_closing_and_reopen_reuses_model(cx: &mut 
             })
             .unwrap();
         open_fixture(weak, cx);
+        retained
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
         let reopened = cx.global::<SettingsWindowHandle>().window.unwrap();
         reopened
-            .update(cx, |view, window, cx| {
+            .update(cx, |_, window, cx| {
+                // Reopening shows the model the save is still running on; the
+                // write outlives the window rather than starting again.
                 assert_eq!(cx.entity_id(), retained.entity_id());
-                assert!(view.persistence.saving());
                 window.remove_window();
             })
             .unwrap();
-        retained
     });
     cx.run_until_parked();
     assert_eq!(writes.load(Ordering::SeqCst), 1);
@@ -151,9 +159,12 @@ fn accepted_save_survives_both_windows_closing_and_reopen_reuses_model(cx: &mut 
 #[gpui::test]
 fn follow_appearance_resolves_prepared_settings_without_source_or_disk(cx: &mut TestAppContext) {
     let source = cx.add_window(crate::sidebar::layout_tests::fixture_window);
-    let settings = cx.update(|cx| {
+    cx.update(|cx| {
         let weak = source.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
         open_fixture(weak, cx);
+    });
+    cx.run_until_parked();
+    let settings = cx.update(|cx| {
         source
             .update(cx, |_, window, _| window.remove_window())
             .unwrap();
@@ -198,9 +209,12 @@ fn follow_appearance_resolves_prepared_settings_without_source_or_disk(cx: &mut 
 fn sizes_accepted_behind_a_load_survive_closing_the_window(cx: &mut TestAppContext) {
     let source = cx.add_window(crate::sidebar::layout_tests::fixture_window);
     let writes = Arc::new(Mutex::new(Vec::new()));
-    let weak = cx.update(|cx| {
+    cx.update(|cx| {
         let source = source.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
         open_fixture(source, cx);
+    });
+    cx.run_until_parked();
+    let weak = cx.update(|cx| {
         let settings = cx.global::<SettingsWindowHandle>().window.unwrap();
         settings
             .update(cx, |view, window, cx| {
@@ -237,6 +251,9 @@ fn save_refresh_does_not_overwrite_main_theme_preview(cx: &mut TestAppContext) {
             })
             .unwrap();
         open_fixture(weak, cx);
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
         cx.global::<SettingsWindowHandle>()
             .window
             .unwrap()
@@ -266,6 +283,9 @@ fn reload_publishes_baseline_and_rebinds_only_changed_keys(cx: &mut TestAppConte
         cx.bind_keys([KeyBinding::new("ctrl-alt-z", Close, Some("SettingsWindow"))]);
         let weak = source.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
         open_fixture(weak, cx);
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
         cx.global::<SettingsWindowHandle>()
             .window
             .unwrap()

@@ -1,7 +1,7 @@
 //! The `en-XA` leak test for the About box: everything but names, the
 //! version, and the license draws a message.
 use super::*;
-use crate::i18n::leak_tests::{assert_translated, draw, uncut, under_en_xa};
+use crate::i18n::leak_tests::{assert_translated, draw, under_en_xa};
 
 #[test]
 fn the_about_box_draws_only_messages() {
@@ -12,7 +12,7 @@ fn the_about_box_draws_only_messages() {
         cx.update(|window, cx| view.update(cx, |view, cx| view.open_about(window, cx)));
         cx.update(|window, _| window.refresh());
         draw(cx);
-        let lines = uncut(recorder.take());
+        let lines = recorder.take_uncut();
         assert!(
             lines
                 .iter()

@@ -84,7 +84,9 @@ pub(crate) async fn verify_native_close(
         "closing Settings did not save the theme"
     );
 
-    let other = cx.update(|cx| open_window(ConnectTarget::Local, cx, true))?;
+    let other = cx
+        .update(|cx| open_window(ConnectTarget::Local, cx, true))
+        .await?;
     close_observed(other.into(), cx, press_close_button).await?;
     // The last window closes through the same path the crash ended in, after
     // every check above, so a crash here still fails the fixture. Closing the

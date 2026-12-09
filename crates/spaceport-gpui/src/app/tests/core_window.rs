@@ -82,10 +82,10 @@ fn additional_core_window_keeps_exact_group_without_legacy_endpoint(cx: &mut gpu
 }
 
 #[gpui::test]
-fn additional_core_window_refuses_a_different_hub(cx: &mut gpui::TestAppContext) {
+async fn additional_core_window_refuses_a_different_hub(cx: &mut gpui::TestAppContext) {
     let group = Uuid::from_u128(71);
     let (_, cx) = cx.add_window_view(fixture_core_window);
-    cx.update(|_, cx| {
+    let opened = cx.update(|_, cx| {
         core_terminals::set_document_for_test_as(
             cx,
             "hub-a",
@@ -97,11 +97,10 @@ fn additional_core_window_refuses_a_different_hub(cx: &mut gpui::TestAppContext)
             },
         );
         let key = CoreGroupKey::new("hub-b", None, "spaceport", group).unwrap();
-        let opened =
-            super::super::open_window_placed(super::super::WindowLaunch::Core(key), None, cx, true);
-        assert!(opened.is_err());
-        assert_eq!(main_windows(cx).len(), 1);
+        super::super::open_window_placed(super::super::WindowLaunch::Core(key), None, cx, true)
     });
+    assert!(opened.await.is_err());
+    assert_eq!(cx.update(|_, cx| main_windows(cx)).len(), 1);
 }
 
 #[gpui::test]

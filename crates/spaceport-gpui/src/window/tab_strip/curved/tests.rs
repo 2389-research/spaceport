@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::{Connected, Side, Span, body_path, card_bounds, eased, fillets, margins};
-use gpui::{Bounds, Pixels, point, px, size};
+use gpui::{Bounds, ContentMask, PaintedPath, Path, Pixels, ScaledPixels, black, point, px, size};
 
 const SHAPE: Connected = Connected {
     top: 5.,
@@ -66,6 +66,23 @@ fn square_corners_draw_no_fillet() {
     assert!(drawn[1..].iter().all(Option::is_some));
 }
 
+/// The bounds `path` fills at 1x. A `Path` reports none of its own, so measure
+/// them the way the scene does when it paints one.
+fn filled_bounds(path: Path) -> Bounds<ScaledPixels> {
+    let all = ContentMask {
+        bounds: Bounds::from_corners(point(px(-1e6), px(-1e6)), point(px(1e6), px(1e6))),
+    };
+    let mut paints = Vec::new();
+    PaintedPath::new(path, 1., all, black().into()).append_to(
+        &mut paints,
+        &mut Vec::new(),
+        &mut Vec::new(),
+    );
+    // One built path fills exactly one painted region.
+    assert_eq!(paints.len(), 1);
+    paints[0].bounds
+}
+
 #[test]
 fn the_body_flares_its_shoulders_past_the_tab_toward_the_content() {
     let strip = Bounds::new(point(px(0.), px(0.)), size(px(600.), px(38.)));
@@ -73,12 +90,12 @@ fn the_body_flares_its_shoulders_past_the_tab_toward_the_content() {
         left: 100.,
         width: 160.,
     };
-    let above = body_path(strip, span, &SHAPE, Side::Above).unwrap();
-    assert_eq!(above.bounds.left(), px(90.));
-    assert_eq!(above.bounds.right(), px(270.));
-    assert_eq!(above.bounds.top(), px(5.));
-    assert_eq!(above.bounds.bottom(), px(38.));
-    let below = body_path(strip, span, &SHAPE, Side::Below).unwrap();
-    assert_eq!(below.bounds.top(), px(0.));
-    assert_eq!(below.bounds.bottom(), px(33.));
+    let above = filled_bounds(body_path(strip, span, &SHAPE, Side::Above).unwrap());
+    assert_eq!(above.left().as_f32(), 90.);
+    assert_eq!(above.right().as_f32(), 270.);
+    assert_eq!(above.top().as_f32(), 5.);
+    assert_eq!(above.bottom().as_f32(), 38.);
+    let below = filled_bounds(body_path(strip, span, &SHAPE, Side::Below).unwrap());
+    assert_eq!(below.top().as_f32(), 0.);
+    assert_eq!(below.bottom().as_f32(), 33.);
 }

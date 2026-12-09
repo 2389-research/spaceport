@@ -285,7 +285,10 @@ mod native {
         ..Default::default()
     })?.context("fixture must run inside its signed bundle")?;
         cx.set_global(Fixture(updater));
-        cx.open_window(WindowOptions::default(), |_, cx| cx.new(|_| FixtureWindow))?;
+        // GPUI builds the window on its next foreground turn, after this
+        // function has returned, so a failure can only be logged.
+        cx.open_window(WindowOptions::default(), |_, cx| cx.new(|_| FixtureWindow))
+            .detach_and_log_err(cx);
         cx.activate(true);
         ready.try_send(json!({"event": "fixture://ready", "pid": std::process::id()}))?;
         if first_launch {

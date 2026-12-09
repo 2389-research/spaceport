@@ -16,6 +16,9 @@ fn loaded_for_another_appearance(
     cx.update(|cx| {
         let weak = source.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
         open_fixture(weak, cx);
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
         cx.global::<SettingsWindowHandle>()
             .window
             .unwrap()
@@ -69,6 +72,9 @@ fn the_appearance_pass_follows_herdr_for_the_shown_side(cx: &mut TestAppContext)
     cx.update(|cx| {
         let weak = source.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
         open_fixture(weak, cx);
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
         cx.global::<SettingsWindowHandle>()
             .window
             .unwrap()

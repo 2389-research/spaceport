@@ -80,23 +80,28 @@ impl SpaceportWindow {
             let opened = cx.open_window(options, |window, cx| {
                 cx.new(|cx| TabFloat::new(card, source, from, window, cx))
             });
-            let float = match opened {
-                Ok(_) => Float::Open,
-                Err(error) => {
-                    tracing::warn!(%error, "Cannot open the window for a carried tab");
-                    Float::Failed
-                }
-            };
-            // A drag already over has no card to draw.
-            let _ = back.update(cx, |this, cx| {
-                if this
-                    .tab_drag
-                    .as_ref()
-                    .is_some_and(|drag| drag.float() == Float::Opening)
-                {
-                    this.settle_float(float, cx);
-                }
-            });
+            cx.spawn(async move |cx| {
+                let float = match opened.await {
+                    Ok(_) => Float::Open,
+                    Err(error) => {
+                        tracing::warn!(%error, "Cannot open the window for a carried tab");
+                        Float::Failed
+                    }
+                };
+                cx.update(move |cx| {
+                    // A drag already over has no card to draw.
+                    let _ = back.update(cx, |this, cx| {
+                        if this
+                            .tab_drag
+                            .as_ref()
+                            .is_some_and(|drag| drag.float() == Float::Opening)
+                        {
+                            this.settle_float(float, cx);
+                        }
+                    });
+                });
+            })
+            .detach();
         });
     }
 

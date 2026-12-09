@@ -4,7 +4,7 @@ use super::TerminalPainter;
 use super::decorations::underline_offset;
 use super::grid::grid_rect;
 use crate::terminal::cell_colors;
-use gpui::{Bounds, Pixels, Point, Window, fill, point, px, rgb};
+use gpui::{Pixels, Point, Window, fill, point, px, rgb};
 use spaceport_client::protocol::{FrameData, SurfaceRect};
 
 /// The cell rectangle covering every in-frame cell of `rows`, if any.
@@ -50,15 +50,11 @@ impl TerminalPainter {
         rows: &[(u16, std::ops::Range<u16>)],
         window: &mut Window,
     ) {
-        let Some(bounds) = link_bounds(frame, rows) else {
+        // A link with no cell inside the frame underlines nothing.
+        if link_bounds(frame, rows).is_none() {
             return;
-        };
-        let metrics = self.metrics(cell_width);
-        let layer = Bounds::new(
-            origin + metrics.origin(bounds.x, bounds.y),
-            metrics.extent(bounds.width, bounds.height),
-        );
-        window.paint_layer(layer, |window| {
+        }
+        window.paint_layer(|window| {
             for (row, columns) in rows {
                 if *row >= frame.height {
                     continue;

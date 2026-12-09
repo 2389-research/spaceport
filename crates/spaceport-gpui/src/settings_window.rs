@@ -73,6 +73,10 @@ pub(crate) fn key_bindings() -> [KeyBinding; 2] {
 struct SettingsWindowHandle {
     window: Option<WindowHandle<SettingsWindow>>,
     model: Option<WeakEntity<SettingsWindow>>,
+    /// Set while an open is in flight, which GPUI builds a turn later, so a
+    /// second request in the same turn finds the first rather than opening
+    /// another window.
+    opening: bool,
 }
 impl Global for SettingsWindowHandle {}
 
@@ -94,7 +98,14 @@ fn open_with(
     cx: &mut App,
     initialize: impl FnOnce(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>) + 'static,
 ) {
-    if let Some(handle) = cx.default_global::<SettingsWindowHandle>().window
+    let (opening, existing) = {
+        let state = cx.default_global::<SettingsWindowHandle>();
+        (state.opening, state.window)
+    };
+    if opening {
+        return;
+    }
+    if let Some(handle) = existing
         && handle
             .update(cx, |view, window, cx| {
                 view.retarget_source(source.clone(), cx);
@@ -104,6 +115,7 @@ fn open_with(
     {
         return;
     }
+    cx.default_global::<SettingsWindowHandle>().opening = true;
     // A detached save retains this model after close. Reopening must not create
     // a second editor with a stale baseline while that write is still running.
     let retained = cx
@@ -112,7 +124,7 @@ fn open_with(
         .as_ref()
         .and_then(WeakEntity::upgrade);
     let bounds = Bounds::centered(None, size(px(960.), px(780.)), cx);
-    match cx.open_window(
+    let opened = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(680.), px(560.))),
@@ -147,10 +159,19 @@ fn open_with(
             cx.default_global::<SettingsWindowHandle>().model = Some(model.downgrade());
             model
         },
-    ) {
-        Ok(handle) => cx.default_global::<SettingsWindowHandle>().window = Some(handle),
-        Err(_) => tracing::error!("Unable to open Settings window"),
-    }
+    );
+    cx.spawn(async move |cx| {
+        let outcome = opened.await;
+        cx.update(move |cx| {
+            let state = cx.default_global::<SettingsWindowHandle>();
+            state.opening = false;
+            match outcome {
+                Ok(handle) => state.window = Some(handle),
+                Err(_) => tracing::error!("Unable to open Settings window"),
+            }
+        });
+    })
+    .detach();
 }
 
 struct SettingsWindow {

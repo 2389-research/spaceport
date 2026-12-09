@@ -73,6 +73,7 @@ pub(super) async fn verify(first: WindowHandle<SpaceportWindow>, cx: &mut AsyncA
         .context("the daemon has only one workspace to show")?;
     let second = cx
         .update(|cx| open_window(target, cx, false))
+        .await
         .context("opening a second window")?;
     if AnyWindowHandle::from(second) == AnyWindowHandle::from(first) {
         bail!("the second window replaced the first");

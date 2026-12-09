@@ -142,12 +142,19 @@ fn layers(cx: &mut gpui::VisualTestContext, selector: &'static str) -> Vec<gpui:
         let region = region.scale(window.scale_factor());
         let mut quads = window.painted_quads();
         quads.sort_by_key(|quad| quad.order);
-        quads
+        let mut layers: Vec<gpui::Background> = Vec::new();
+        for background in quads
             .into_iter()
             .filter(|quad| quad.bounds == region)
             .map(|quad| quad.background)
             .filter(|background| background.as_solid().is_some_and(|color| color.a > 0.))
-            .collect()
+        {
+            // A rounded outline is one quad per side, all the same colour.
+            if layers.last() != Some(&background) {
+                layers.push(background);
+            }
+        }
+        layers
     })
 }
 

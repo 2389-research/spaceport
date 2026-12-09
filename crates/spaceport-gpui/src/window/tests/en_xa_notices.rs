@@ -5,7 +5,7 @@
 //! names.
 use super::en_xa::{check, data};
 use super::*;
-use crate::i18n::leak_tests::{assert_translated, draw, uncut, under_en_xa};
+use crate::i18n::leak_tests::{assert_translated, draw, under_en_xa};
 use crate::state::ConnectionStatus;
 use crate::window::Flash;
 use gpui::{px, size};
@@ -74,7 +74,7 @@ fn the_main_windows_notices_draw_only_messages() {
         cx.update(|window, _| window.refresh());
         draw(cx);
         // The card cuts its lines short to fit.
-        let shown = uncut(recorder.take());
+        let shown = recorder.take_uncut();
         let known = cx.update(|_, cx| data(view.read(cx), &shown));
         assert_translated("Config diagnostic", &shown, &known);
 
@@ -85,7 +85,7 @@ fn the_main_windows_notices_draw_only_messages() {
         });
         cx.update(|window, _| window.refresh());
         draw(cx);
-        let shown = uncut(recorder.take());
+        let shown = recorder.take_uncut();
         let mut known = cx.update(|_, cx| data(view.read(cx), &shown));
         // The command the card copies stays as typed.
         known.extend(crate::icon_font_notice::COMMAND.map(str::to_owned));
