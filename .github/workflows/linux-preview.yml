@@ -14,6 +14,14 @@ on:
         description: Immutable preview version YYYYMMDD.COUNTER
         required: true
         type: string
+  pull_request:
+    paths:
+      - '.github/workflows/linux-preview.yml'
+      - 'scripts/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'assets/**'
 
 permissions:
   contents: read
@@ -36,6 +44,86 @@ env:
   BUILD_TARGET_FLOOR_GLIBC: '2.39'
 
 jobs:
+  # The lane's steps on a pull request, without the release authority a tag
+  # carries: no version reservation, no ci-gate (this run is the gate), no
+  # publish, and no cache writes. It exists so packaging defects surface on
+  # the PR that caused them instead of on the next burned version.
+  package-check:
+    if: github.repository == '2389-research/spaceport'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    concurrency:
+      group: linux-package-check-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      TARGET: x86_64-unknown-linux-gnu
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Name the run with a valid, never-published version
+        # The scripts require YYYYMMDD.COUNTER; a PR run reserves and
+        # publishes nothing, so today's date with counter 1 cannot collide
+        # with a real release.
+        run: echo "VERSION=$(date -u +%Y%m%d).1" >> "$GITHUB_ENV"
+      - name: Install the Linux build dependencies
+        run: bash scripts/install-linux-deps.sh
+      - name: Restore the release build cache
+        # zizmor: ignore[cache-poisoning] the run never saves the cache
+        # (save-if: false) and publishes nothing, so a poisoned entry could
+        # not reach a release through this job.
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          # One cache per target, shared with the tag lane; the cache holds
+          # dependencies, and the release binary is always rebuilt.
+          shared-key: linux-release-x86_64-unknown-linux-gnu
+          cache-bin: false
+          cache-targets: false
+          cache-directories: |
+            target/release
+            target/x86_64-unknown-linux-gnu/release
+          save-if: 'false'
+      - name: Require the declared native target
+        run: |
+          test "$(rustc -vV | sed -n 's/^host: //p')" = "$TARGET"
+      - name: Build the release binaries
+        run: cargo build --locked --release -p spaceport-gpui -p spaceport-acp --target "$TARGET"
+      - name: Smoke the actual CLI before packaging
+        run: python3 scripts/release/smoke-cli.py "target/$TARGET/release/spaceport"
+      - name: Smoke the helper CLI
+        run: '"target/$TARGET/release/sheprd-acp" --help'
+      - name: Install the pinned release tools
+        uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+        with:
+          tool: cargo-about@0.9.2,git-cliff@2.12.0
+          checksum: true
+          fallback: none
+      - name: Generate third-party notices
+        run: |
+          mkdir -p target/notices
+          python3 scripts/release/generate-notices.py target/notices/THIRD-PARTY-NOTICES.txt
+      - name: Assemble the manual archive
+        run: |
+          mkdir -p dist
+          bash scripts/release/package-linux.sh "$VERSION" "$TARGET" \
+            "target/$TARGET/release/spaceport" dist \
+            target/notices/THIRD-PARTY-NOTICES.txt
+      - name: Package the distribution formats from the manual archive
+        run: |
+          nfpm=$(bash scripts/release/install-nfpm.sh "$RUNNER_TEMP/nfpm")
+          python3 scripts/release/package-linux-distro.py "$VERSION" "$TARGET" \
+            "dist/Spaceport-$VERSION-$TARGET.tar.gz" dist --nfpm "$nfpm"
+      - name: Checksum the dist directory
+        run: |
+          cd dist
+          sha256sum \
+            "Spaceport-$VERSION-$TARGET.tar.gz" \
+            "Spaceport-$VERSION-$TARGET.deb" \
+            "Spaceport-$VERSION-$TARGET.rpm" \
+            "Spaceport-$VERSION-$TARGET.pkg.tar.zst" > SHA256SUMS
+
   validate:
     if: >-
       github.repository == '2389-research/spaceport' &&

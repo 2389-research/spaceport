@@ -1,0 +1,61 @@
+# Runs the hermetic iOS unit tests on pull requests that touch the mobile
+# sources, so a Swift-only change is compiled and tested before it merges
+# rather than inside the next TestFlight build. The release route owns
+# signing; this workflow reads no secrets and publishes nothing.
+name: iOS PR tests
+
+on:
+  pull_request:
+    paths:
+      - 'mobile/apple/**'
+      - 'mobile/rust/**'
+
+permissions:
+  contents: read
+
+# A newer push replaces the stale check.
+concurrency:
+  group: ios-pr-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    # The macOS self-hosted runner serves same-repo branches only: pull
+    # requests from forks never run on self-hosted machines, and this job
+    # needs no secrets, so a fork would gain nothing anyway.
+    if: >-
+      github.repository == '2389-research/spaceport' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build the optimized Rust libraries and the Xcode project
+        run: ./mobile/build-apple --release
+      # The same hermetic gate the TestFlight route runs: the unit tests that
+      # need no SSH fixture, no desktop and no seeded Herdr session. The live
+      # suites stay manual per mobile/README.md's verification section.
+      - name: Run the hermetic unit tests on a simulator
+        run: |
+          set -euo pipefail
+          udid=$(xcrun simctl list devices available | sed -n '/-- iOS/,/^--/p' | sed -n 's/.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -1)
+          [[ -n "$udid" ]] || { echo "::error::No available iOS simulator" >&2; exit 1; }
+          set -o pipefail
+          mkdir -p target
+          xcodebuild -project mobile/apple/SpaceportMobile.xcodeproj \
+            -scheme SpaceportMobile -destination "id=$udid" \
+            -only-testing:SpaceportMobileTests/SessionLayoutTests \
+            -only-testing:SpaceportMobileTests/TerminalPreferencesTests \
+            test 2>&1 | tee target/ios-unit-tests.log | tail -20
+          result=$(grep -m1 -E 'TEST (SUCCEEDED|FAILED)' target/ios-unit-tests.log || true)
+          printf '### Hermetic iOS unit tests\n\n%s — device %s\n' \
+            "${result:-no summary line}" "$udid" >> "$GITHUB_STEP_SUMMARY"
+          grep -q 'TEST SUCCEEDED' target/ios-unit-tests.log
