@@ -1,0 +1,55 @@
+# Temporary probe: which environment lets the packaged GUI fixture open a window
+# on ubuntu-24.04. Deleted once the answer is known.
+name: Probe Linux GUI surface
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [plain, software-gl, lavapipe, both]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the Linux build dependencies
+        run: bash scripts/install-linux-deps.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: probe-linux-gui
+      - name: Build the fixtures
+        run: cargo build --locked --tests -p spaceport-gpui --features integration-test
+      - name: Vulkan inventory
+        run: |
+          ls -1 /usr/share/vulkan/icd.d/ 2>/dev/null || echo "no icd.d"
+          command -v vulkaninfo && vulkaninfo --summary 2>&1 | head -20 || echo "no vulkaninfo"
+      - name: Run the fixture in this variant
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          export HERDR_TEST_TMPDIR=/tmp
+          case "$VARIANT" in
+            plain) ;;
+            software-gl) export LIBGL_ALWAYS_SOFTWARE=1 ;;
+            lavapipe)
+              lvp=$(find /usr/share/vulkan/icd.d -name 'lvp_icd.*.json' -print -quit 2>/dev/null || true)
+              export VK_ICD_FILENAMES="$lvp"
+              ;;
+            both)
+              export LIBGL_ALWAYS_SOFTWARE=1
+              lvp=$(find /usr/share/vulkan/icd.d -name 'lvp_icd.*.json' -print -quit 2>/dev/null || true)
+              export VK_ICD_FILENAMES="$lvp"
+              export MESA_LOADER_DRIVER_OVERRIDE=llvmpipe
+              ;;
+          esac
+          mkdir -p /tmp/evidence
+          export SPACEPORT_SAVED_STATE_EVIDENCE=/tmp/evidence
+          cargo test --locked -p spaceport-gpui --features integration-test --test live_gui \
+            saved_state::recovery::native_saved_state_recovery -- --ignored --exact --nocapture --test-threads=1 \
+            || { echo "VARIANT $VARIANT failed"; grep -h "Unable to open\|Failed to create" /tmp/evidence/*.log /tmp/hc*/*.log 2>/dev/null | head -5; }
