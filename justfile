@@ -301,6 +301,10 @@ hooks:
     git config merge.cargo-lock.driver "bash scripts/git/merge-cargo-lock.sh %O %A %B"
     @echo "Hooks, rerere, and the Cargo.lock merge driver are configured."
 
+# Whether the release gate would allow VERSION at SHA; names what is missing.
+release-gate version sha="HEAD":
+    python3 scripts/release/release-gate.py {{version}} {{sha}}
+
 # What changed since the last release tag, straight from git history.
 changelog-unreleased:
     git-cliff --config cliff.toml --unreleased

@@ -36,8 +36,9 @@
   `v20261208.1` keep the names they shipped with, even where the day part ran
   ahead of the real date because same-series previews bumped the day without a
   calendar day passing. From the next preview on, the eight digits are the UTC
-  day the tag is pushed, a same-day second release takes `.2`, and the counter
-  resets each day. `scripts/release/_release_common.py`'s schema already
+  day the tag is pushed and the counter resets each day. One release ships per
+  day (D80): the release gate refuses a second `v*` tag on a day that already
+  has one. `scripts/release/_release_common.py`'s schema already
   accepted exactly this; only the practice drifted, and the rule now lives in
   `scripts/release/README.md`.
   **Bridge clause (2026-12-04 evening):** the Sparkle feed orders by version
