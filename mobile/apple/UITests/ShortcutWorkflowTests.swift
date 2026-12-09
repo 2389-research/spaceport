@@ -77,9 +77,7 @@ extension SessionWorkflowTests {
         shortcuts.activate()
         runShortcut("Next Waiting Agent", in: shortcuts)
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        let agents = app.segmentedControls["goTo.browse"].buttons["Agents"]
-        XCTAssertTrue(agents.waitForExistence(timeout: 10))
-        XCTAssertTrue(agents.isSelected)
+        XCTAssertTrue(app.buttons["goTo.newWorkspace"].waitForExistence(timeout: 10))
         XCTAssertFalse(reviewer.exists)
         attachScreen("Agents when nobody is waiting", in: app)
     }

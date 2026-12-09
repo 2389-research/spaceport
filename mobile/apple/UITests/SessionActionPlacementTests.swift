@@ -9,7 +9,7 @@ extension SessionWorkflowTests {
         let app = XCUIApplication()
         let (terminal, _) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_GUTTER_SESSION")
         let title = app.buttons["session.navigation"]
-        XCTAssertTrue(app.buttons["session.sidebar.hide"].waitForExistence(timeout: 5), "Unfold the Duo.")
+        XCTAssertTrue(app.buttons["browser.terminal"].waitForExistence(timeout: 5), "Unfold the Duo.")
         let home = app.buttons["session.header.home"]
         let create = app.buttons["session.header.newTerminal"]
         let find = app.buttons["session.header.find"]
@@ -22,9 +22,9 @@ extension SessionWorkflowTests {
             XCTAssertGreaterThan(button.frame.minY, title.frame.maxY)
             XCTAssertEqual(button.frame.midX, home.frame.midX, accuracy: 2)
         }
-        app.buttons["session.sidebar.hide"].tap()
+        app.buttons["browser.terminal"].tap()
         title.tap()
-        XCTAssertTrue(app.buttons["session.sidebar.hide"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["browser.terminal"].waitForExistence(timeout: 5))
         find.tap()
         XCTAssertTrue(app.textFields["history.query"].waitForExistence(timeout: 5))
         app.buttons["history.done"].tap()
@@ -42,8 +42,8 @@ extension SessionWorkflowTests {
         app.typeText("printf '%s%s\\n' gutter- " + marker + "\n")
         try await waitForText("gutter-" + marker, in: terminal)
         home.tap()
-        XCTAssertTrue(app.buttons["Add Host"].waitForExistence(timeout: 5))
-        XCTAssertFalse(terminal.exists)
+        XCTAssertTrue(app.staticTexts["browser.allHosts"].waitForExistence(timeout: 5))
+        XCTAssertTrue(terminal.isHittable)
     }
 
     @MainActor
@@ -64,7 +64,7 @@ extension SessionWorkflowTests {
         XCTAssertFalse(app.buttons["session.header.find"].exists)
         attachScreen("iPhone connected session header", in: app)
         title.tap()
-        app.buttons["session.find"].tap()
+        await tapCompactFind(in: app)
         XCTAssertTrue(app.textFields["history.query"].waitForExistence(timeout: 5))
         app.buttons["history.done"].tap()
         compose.tap()
@@ -72,6 +72,6 @@ extension SessionWorkflowTests {
         app.buttons["draft.done"].tap()
         app.buttons["terminal.keyboard.toggle"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["terminal.key.ctrl"].isHittable)
+        XCTAssertTrue(app.buttons["terminal.key.esc"].isHittable)
     }
 }

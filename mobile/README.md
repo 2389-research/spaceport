@@ -6,11 +6,11 @@ Tailscale is optional. The desktop app can be closed.
 
 ## Find an agent
 
-On Home, **All sessions** lists the agents last observed across your saved sessions.
+On iOS, Home opens the browser at **All hosts**. It lists the agents last observed across your saved sessions.
 Search by host, session, agent, terminal title, pane, workspace, or tab.
-From a terminal, open **Go To** to search the current session. Matching shell panes are available there too.
+From a terminal, open the browser to search the current session. Matching shell panes are available there too.
 
-Both lists keep matching agents under their status headings as you type.
+Home keeps matching agents under their status headings as you type. The session browser groups matching agents above workspaces.
 Idle agents fall into three time groups. The cutoffs are one hour and five hours.
 An agent stays under **Idle** while its age is unknown. **Quiet** collects long-idle agents.
 The last confirmed observation sets the idle age, so cached rows keep their age until the next update.
@@ -164,12 +164,12 @@ The phone can observe four Phone Key sessions at once and rotates through additi
 Tap an agent to open its terminal on the host shown in its row.
 Backgrounding the app pauses observation. Choosing **Disconnect** on a session pauses it until you open it again.
 
-Home and Go To show each agent’s terminal title above its name and location. Home keeps the last title observed for that session.
+Home and the session browser show each agent’s terminal title with its name and location. Home keeps the last title observed for that session.
 Spaceport checks the daemon boot, workspace, tab, pane, and reported agent name before enabling input.
-Tap a host with one saved session to browse its workspaces. Tap a host with several sessions to expand its list on Home.
-Tap a session name to resume its terminal, or tap **Workspaces** beside it to browse.
+On iOS, tap a host to browse its saved sessions. Tap a session to see its live agents and workspaces together.
+The path above the list lets you go back to the session, host or **All hosts**. Tap an agent to jump directly to its pane.
 Home search also finds saved hosts and sessions, including those with no observed agents.
-On a wide display, workspaces open beside the terminal. On a compact display, they open in a sheet.
+On a wide display, browse beside the terminal. On a compact display, the browser slides in from the left.
 In the workspace list, tap **New Workspace**, enter a name, and tap **Create** to open its terminal.
 To add a terminal to an existing workspace, tap its name and choose **New Terminal**.
 Browsing a workspace keeps your current terminal focused until you create or select a terminal.
@@ -278,22 +278,22 @@ Pinned agents lead the list. Snoozed agents appear at the bottom until the deadl
 or until Spaceport observes them change to working or waiting for you.
 These settings stay on this phone and belong to the observed agent in its current Herdr boot.
 
-Swipe right across the terminal or tap the pane title to return to **Agents**.
-On a standard iPhone this opens **Go To**. On an open Duo it expands the agent sidebar.
-**Agents** puts waiting agents first.
-Choose **Workspaces** to reach tabs and panes. Sessions with only shells open on Workspaces.
+Swipe right across the terminal or tap its pane title to open the browser at its session.
+On a compact display, swipe left from the browser’s right edge or tap **Return to terminal** to resume.
+Swipe right from the left edge to go up one level. A short drag leaves the current view in place.
+Agents and workspaces appear together. Open a workspace to browse its terminals.
 Tap **+** beside **Home** to create and focus a terminal tab in the current workspace, even from inside an agent.
 From a shell prompt, `herdr tab create --focus` does the same thing.
 
-On the open iPhone Duo, a wide session shows an agent sidebar beside the terminal.
+On the open iPhone Duo, a wide session shows its browser beside the terminal.
 When the Duo displays vertical toolbars, Home and New Terminal appear below the system status indicators.
-Find in Terminal and Compose appear farther down the same side. Tap the agent title to open Agents.
+Find in Terminal and Compose appear farther down the same side. Tap the pane title to open the session browser.
 The terminal header shows the focused agent’s reported title when available. The sidebar footer counts agents by status across the session.
 Agent rows show the same agent artwork as the desktop app. The gold pane title leads each row, followed by the terminal title. An unnamed pane uses its tab number or title.
 The workspace appears in teal and the agent name in purple.
 When Home needs to distinguish sessions or hosts, it shows the session in blue and the host in rose.
 Working dots pulse slowly. Waiting dots pulse twice, then pause. Idle dots stay still. Reduce Motion keeps every dot still.
-Choose **Agents** or **Workspaces** at the top of the sidebar. Browsing a workspace leaves the live terminal beside it.
+Browsing a workspace leaves the live terminal beside it.
 On the wide display, opening the terminal keyboard slides the agent list into a rail. Closing the keyboard restores the list unless you collapsed it yourself.
 Tap another agent in the rail to switch with the keyboard open. Spaceport discards keystrokes during the switch and accepts input once Herdr confirms the new pane.
 Turn on Reduce Motion in iOS to switch layouts immediately. Tap an initial to switch agents or expand the rail to see names.
@@ -322,7 +322,7 @@ For split tabs, tap a tile on the pane map or choose a pane by name.
 Opening Go To leaves focus in place. Dismissing it restores the keyboard if it was open.
 Clients on the destination tab share its selected pane.
 Use **Previous pane** or **Next pane in history** on the terminal toolbar to revisit a confirmed focus.
-The trail skips closed panes and starts over when Herdr restarts. A swipe still opens Agents.
+The trail skips closed panes and starts over when Herdr restarts. Swiping right still opens the session browser.
 Long-press a pane in Go To for **Split right**, **Split down**, **Zoom pane** or **Rename pane**.
 The menu offers actions supported by the connected Herdr. **Restore panes** ends zoom.
 
@@ -353,12 +353,12 @@ One incoming file can wait on each device. Attach or discard it to make room for
 Closing the composer during an upload cancels delivery and preserves the draft.
 
 Set the terminal text size and choose your toolbar keys in Settings. Swipe the keys for more controls. Drag vertically on the terminal to scroll.
-Each window keeps its two most recently opened sessions in memory. Go Home or switch agents to reuse the SSH login.
+Each window keeps its two most recently opened sessions in memory. Browsing Home keeps the current terminal attached.
 On return to a parked session, Spaceport checks the existing SSH connection and waits for Herdr before enabling input.
 If the active session loses its SSH transport or the host stops answering the resume check, Spaceport tries one fresh connection.
-It checks the host key again. A password cleared by leaving for Home must be entered again.
+It checks the host key again. If the password is no longer available, sign in again.
 A refused resume or an interrupted agent switch requires a fresh selection. Spaceport never replays terminal input.
-Choose **Disconnect** in Go To to close the connection and discard its local draft.
+Choose **Disconnect** in the session browser to close the connection and discard its local draft.
 
 In Spaceport, **Settings → Agents → Live Activities** controls whether the selected session shows agent counts on the Lock Screen.
 The switch defaults to on. Turning it off removes the current activity and saves your choice on this device.
@@ -366,7 +366,7 @@ When iOS allows Live Activities, the activity shows waiting, working, and idle c
 On supported iPhones the Dynamic Island shows the highest-priority count. Expand it to see all three.
 Locking the phone parks SSH. The activity shows **Last seen** with the time of the last observation.
 It also shows **Last seen** after two minutes without another observation.
-Reopening the session refreshes the counts after Herdr responds. Going Home or disconnecting ends the activity.
+Reopening the session refreshes the counts after Herdr responds. Disconnecting ends the activity.
 The widget receives the counts, observation time, and whether updates paused. It makes no network requests.
 
 ## Verify
@@ -403,6 +403,7 @@ Configure the following test environment variables explicitly.
 | `SPACEPORT_TEST_ATTENTION_SESSION` | Separate seeded session for the cross-workspace UI test |
 | `SPACEPORT_TEST_WORKSPACE_DUO_SESSION` | Fresh session from `mobile/test-support/seed-attention` for browsing beside the live terminal on an unfolded Duo |
 | `SPACEPORT_TEST_WORKSPACE_PHONE_SESSION` | Fresh session from `mobile/test-support/seed-attention` for workspace search and keyboard restoration on iPhone |
+| `SPACEPORT_TEST_RESIZE_SESSION` | Fresh session from `mobile/test-support/seed-attention` for the optional window resize test. Start with a full-screen window on a resizable iPad. |
 | `SPACEPORT_TEST_NEW_TERMINAL_SESSION` | Separate session from `mobile/test-support/seed-attention` for creating a terminal beside an agent |
 | `SPACEPORT_TEST_LIFECYCLE_SESSION` | Fresh disposable session name for testing drafts and transport recovery |
 | `SPACEPORT_TEST_SSH_WITNESS` | Set to `1` when running the fixture monitor `mobile/test-support/watch-ssh-continuity` |

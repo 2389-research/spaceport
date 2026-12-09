@@ -125,6 +125,8 @@ struct DirectPaneDisplay: View {
     let pointSize: CGFloat
     let retry: () -> Void
     let openAgents: () -> Void
+    var browserDrag: ((CGFloat) -> Void)?
+    var covered = false
 
     var body: some View {
         Group {
@@ -137,7 +139,8 @@ struct DirectPaneDisplay: View {
                     Button("Try Again", action: retry)
                 }
             } else if let surface = pane.surface {
-                GhosttyPaneView(surface: surface, keyboard: $keyboard, modifiers: $modifiers, openAgents: openAgents)
+                GhosttyPaneView(surface: surface, keyboard: $keyboard, modifiers: $modifiers,
+                               openAgents: openAgents, browserDrag: browserDrag, covered: covered)
                     .overlay {
                         if let screen = pane.cachedViewport { CachedPaneViewport(text: screen, pointSize: pointSize) }
                     }

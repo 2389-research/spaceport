@@ -6,6 +6,7 @@ import UIKit
 struct TerminalGestures: UIViewRepresentable {
     let tap: () -> Void
     let openAgents: () -> Void
+    var browserDrag: ((CGFloat) -> Void)?
     let scroll: (CGPoint, CGSize) -> Void
     let arrow: (String) -> Void
     let actions: (CGPoint) -> (menu: UIMenu, selection: CGRect?)
@@ -26,6 +27,7 @@ struct TerminalGestures: UIViewRepresentable {
         pan.require(toFail: hold)
         let swipe = AgentListSwipe()
         swipe.openAgents = { [weak coordinator] in coordinator?.callbacks.openAgents() }
+        swipe.dragChanged = { [weak coordinator] in coordinator?.callbacks.browserDrag?($0) }
         swipe.require(toFail: hold)
         view.addGestureRecognizer(swipe)
         tap.require(toFail: hold)

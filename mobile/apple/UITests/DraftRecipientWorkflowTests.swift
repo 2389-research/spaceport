@@ -7,10 +7,9 @@ extension SessionWorkflowTests {
     func testChooseExistingDraftRecipient() async throws {
         let app = XCUIApplication()
         _ = try connect(in: app, sessionVariable: "SPACEPORT_TEST_WORKSPACE_PHONE_SESSION")
-        let name = try XCTUnwrap(ProcessInfo.processInfo.environment["SPACEPORT_TEST_WORKSPACE_PHONE_SESSION"])
         app.buttons["session.navigation"].tap()
-        XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5))
-        app.buttons["goTo.done"].tap()
+        XCTAssertTrue(app.buttons["goTo.newWorkspace"].waitForExistence(timeout: 5))
+        app.buttons["browser.terminal"].tap()
         app.buttons["session.compose"].tap()
         let draft = app.textViews["draft.editor"]
         let destination = app.buttons["draft.destination"]

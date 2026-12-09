@@ -15,8 +15,8 @@ final class HomeBrowserPlacementTests: XCTestCase {
         let widths: [CGFloat] = [840, 619, 620, 390]
         let browser = GoToBrowserState(page: .workspaces)
         XCTAssertEqual(widths.map { SessionLayout.homeBrowser(width: $0, regular: true, ready: true, browser: browser) },
-                       [.sidebar, .sheet, .sidebar, .sheet])
-        XCTAssertEqual(SessionLayout.homeBrowser(width: 840, regular: false, ready: true, browser: browser), .sheet)
+                       [.sidebar, .compact, .sidebar, .compact])
+        XCTAssertEqual(SessionLayout.homeBrowser(width: 840, regular: false, ready: true, browser: browser), .compact)
     }
 
     func testWaitsForTheOwningPickerToFinishTheJumpAndShowAnyFailure() {
@@ -34,6 +34,6 @@ final class HomeBrowserPlacementTests: XCTestCase {
         state.sheetIssue = nil
         XCTAssertEqual(SessionLayout.homeBrowser(width: 840, regular: true, ready: true, browser: state), .sidebar)
         XCTAssertNil(SessionLayout.homeBrowser(width: 390, regular: false, ready: true, browser: state, sidebarRequest: jump))
-        XCTAssertEqual(SessionLayout.homeBrowser(width: 390, regular: false, ready: true, browser: state), .sheet)
+        XCTAssertEqual(SessionLayout.homeBrowser(width: 390, regular: false, ready: true, browser: state), .compact)
     }
 }

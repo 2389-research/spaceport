@@ -136,7 +136,7 @@ struct DraftComposer: View {
                 .padding(10)
                 .background(Color(uiColor: .systemGroupedBackground))
                 .sheet(isPresented: $choosingDestination) {
-                    GoToSheet(connection: connection, presentation: presentation, initialSection: .agents,
+                    GoToSheet(connection: connection, presentation: presentation,
                               browser: $recipientBrowser, purpose: .draftRecipient, onArrival: {
                         if let destination = connection.draftDestination { draft.retarget(to: destination) }
                     })

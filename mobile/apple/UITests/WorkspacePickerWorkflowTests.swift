@@ -13,8 +13,7 @@ extension SessionWorkflowTests {
         app.buttons["terminal.keyboard.toggle"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         navigation.tap()
-        app.segmentedControls["goTo.browse"].buttons["Workspaces"].tap()
-        let search = app.searchFields.firstMatch
+        let search = app.textFields["browser.search"]
         search.tap()
         search.typeText("fli")
         let flight = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "goTo.workspace.", "Flight")).firstMatch
@@ -24,10 +23,9 @@ extension SessionWorkflowTests {
         let panes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "goTo.pane."))
         XCTAssertEqual(panes.count, 1)
         XCTAssertTrue(panes.firstMatch.label.localizedCaseInsensitiveContains("logs"))
-        let cancel = app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Cancel"])).firstMatch
-        cancel.tap()
+        app.buttons["browser.clearSearch"].tap()
         attachScreen("iPhone browsing Flight before returning to Mission", in: app)
-        app.buttons["goTo.done"].tap()
+        app.buttons["browser.terminal"].tap()
         XCTAssertEqual(navigation.value as? String, origin)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         let nonce = UUID().uuidString.prefix(6).lowercased()
@@ -42,9 +40,7 @@ extension SessionWorkflowTests {
         let navigation = app.buttons["session.navigation"]
         let origin = try XCTUnwrap(navigation.value as? String)
         XCTAssertTrue(origin.contains("Mission"))
-        let switcher = app.segmentedControls["goTo.browse"]
-        XCTAssertTrue(switcher.waitForExistence(timeout: 5))
-        switcher.buttons["Workspaces"].tap()
+        XCTAssertTrue(app.buttons["goTo.newWorkspace"].waitForExistence(timeout: 5))
         let flight = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "goTo.workspace.", "Flight")).firstMatch
         flight.tap()
         XCTAssertTrue(app.buttons["goTo.workspace.back"].waitForExistence(timeout: 5))
@@ -52,9 +48,8 @@ extension SessionWorkflowTests {
         XCTAssertTrue(terminal.isHittable)
         attachScreen("Duo browsing Flight beside Mission", in: app)
         navigation.tap()
-        XCTAssertTrue(switcher.buttons["Agents"].isSelected)
+        XCTAssertTrue(app.buttons["goTo.newWorkspace"].exists)
         XCTAssertEqual(navigation.value as? String, origin)
-        switcher.buttons["Workspaces"].tap()
         flight.tap()
         let logs = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@", "goTo.pane.", "Logs")).firstMatch
         XCTAssertTrue(logs.waitForExistence(timeout: 5))

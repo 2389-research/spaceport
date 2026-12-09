@@ -1,5 +1,5 @@
-// ABOUTME: Updates the live agent picker at a bounded rate during bursts of SSH roster changes.
-// ABOUTME: Keeps only navigation rows between updates and reads the current roster when the list opens.
+// ABOUTME: Refreshes the live session browser at a bounded rate during SSH roster changes.
+// ABOUTME: Tracks the revision so workspace changes also update sessions with no agents.
 import Combine
 import SwiftUI
 
@@ -11,7 +11,11 @@ struct LiveAgentList<Content: View>: View, Equatable {
     let ready: Bool
     let navigating: Bool
     @ViewBuilder let render: ([AgentRail.Section]) -> Content
-    @State var sections: [AgentRail.Section]?
+    private struct Roster {
+        let revision: UInt64
+        let sections: [AgentRail.Section]
+    }
+    @State private var roster: Roster?
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.connection === rhs.connection && lhs.presentation == rhs.presentation &&
@@ -19,11 +23,11 @@ struct LiveAgentList<Content: View>: View, Equatable {
     }
 
     var body: some View {
-        VStack(spacing: 0) { render(sections ?? AgentRail.groups(in: connection.view)) }
+        VStack(spacing: 0) { render(roster?.sections ?? AgentRail.groups(in: connection.view)) }
             .task {
                 for await view in connection.$view.throttle(for: .milliseconds(500), scheduler: RunLoop.main, latest: true).values {
                     guard !Task.isCancelled else { return }
-                    sections = AgentRail.groups(in: view)
+                    roster = view.map { Roster(revision: $0.version, sections: AgentRail.groups(in: $0)) }
                 }
             }
     }

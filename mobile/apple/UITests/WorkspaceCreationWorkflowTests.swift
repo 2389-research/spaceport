@@ -8,11 +8,7 @@ extension SessionWorkflowTests {
         let app = XCUIApplication()
         let (terminal, _) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_HERDR_SESSION", suffix: "-create")
         let location = app.buttons["session.navigation"]
-        func browse() {
-            location.tap()
-            app.segmentedControls["goTo.browse"].buttons["Workspaces"].tap()
-        }
-        browse()
+        location.tap()
         let origin = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND value BEGINSWITH %@",
                                                        "goTo.workspace.", "Current workspace")).firstMatch
         let originID = try XCTUnwrap(origin.waitForExistence(timeout: 5) ? origin.identifier : nil)
@@ -30,7 +26,7 @@ extension SessionWorkflowTests {
         prompt.buttons["Create"].tap()
         try await waitForText(name, in: location)
 
-        browse()
+        location.tap()
         app.buttons[originID].tap()
         let newTerminal = app.buttons["goTo.newTerminal"]
         XCTAssertTrue(newTerminal.waitForExistence(timeout: 3))

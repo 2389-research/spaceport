@@ -28,10 +28,11 @@ extension SessionWorkflowTests {
         let live = NSPredicate(format: "value BEGINSWITH %@", "Live")
         // Home virtualizes offscreen rows. Inspect each saved session after scrolling it into view.
         for (fixture, row) in [("SPACEPORT_TEST", firstSession), ("SPACEPORT_TEST_SECOND", secondSession)] {
-            expandSessions(on: try fixtureEndpoint(fixture), in: app)
+            openHost(try fixtureEndpoint(fixture), in: app)
             reveal(row, in: app)
             let confirmed = expectation(for: live, evaluatedWith: row)
             await fulfillment(of: [confirmed], timeout: 15)
+            app.buttons["browser.allHosts"].tap()
         }
         let firstReviewer = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@ AND label CONTAINS %@",
                                                              "home.agent.", "Reviewer,", ", \(a),")).firstMatch

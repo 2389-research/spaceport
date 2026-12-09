@@ -133,9 +133,9 @@ struct TerminalHeader: View {
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel("Agents")
+        .accessibilityLabel("Session browser")
         .accessibilityValue(Text(verbatim: [agentTitle, first, first == name || name == agentTitle ? nil : name, activity?.title, path].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")))
-        .accessibilityHint(folded ? "Opens Go To." : "Opens the agents sidebar.")
+        .accessibilityHint("Browse this session’s agents and workspaces.")
         .accessibilityIdentifier("session.navigation")
     }
 

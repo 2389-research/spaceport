@@ -29,7 +29,7 @@ enum SessionLayout {
         /// Escape plus the overflow menu: the row's last resort.
         case compact
     }
-    enum BrowserPlacement { case sheet, sidebar }
+    enum BrowserPlacement { case compact, sidebar }
     static let composerWidth: CGFloat = 360
 
     static func sidebarWidth(in width: CGFloat, regular: Bool) -> CGFloat? {
@@ -41,7 +41,7 @@ enum SessionLayout {
                             sidebarRequest: GoToSheet.Jump? = nil) -> BrowserPlacement? {
         guard ready, width > 0, browser.sheetRequest == nil, sidebarRequest == nil,
               browser.sheetIssue == nil else { return nil }
-        return sidebarWidth(in: width, regular: regular) == nil ? .sheet : .sidebar
+        return sidebarWidth(in: width, regular: regular) == nil ? .compact : .sidebar
     }
 
     static func sidebar(width: CGFloat, regular: Bool, keyboard: Bool, composing: Bool, userCollapsed: Bool) -> Sidebar {

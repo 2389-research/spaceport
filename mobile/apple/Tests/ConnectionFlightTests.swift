@@ -13,7 +13,9 @@ final class ConnectionFlightTests: XCTestCase {
         let connection = MobileConnection(profile: profile)
         connection.firstOpen { _ in }
         XCTAssertEqual(connection.phase, .connecting)
-        let session = SessionScreen(presentation: .init(connection: connection), hostDetails: {}, home: {}, disconnect: {})
+        let session = SessionScreen(presentation: .init(connection: connection), hostID: UUID(),
+                                    hostTitle: profile.hostname, ancestors: { _, _, _ in AnyView(EmptyView()) },
+                                    hostDetails: {}, home: {}, disconnect: {})
         for scheme in [ColorScheme.light, .dark] {
             let screen = session.frame(width: 320, height: 480)
                 .environment(\.scenePhase, .active).environment(\.colorScheme, scheme)

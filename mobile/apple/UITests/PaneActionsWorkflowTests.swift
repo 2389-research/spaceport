@@ -16,7 +16,6 @@ extension SessionWorkflowTests {
         try await waitForText(marker, in: terminal)
 
         app.buttons["session.navigation"].tap()
-        app.segmentedControls["goTo.browse"].buttons["Workspaces"].tap()
         let workspace = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "goTo.workspace.")).firstMatch
         XCTAssertTrue(workspace.waitForExistence(timeout: 5))
         workspace.tap()
@@ -29,7 +28,7 @@ extension SessionWorkflowTests {
         XCTAssertTrue(app.buttons["Zoom pane"].exists)
         XCTAssertTrue(app.buttons["Split down"].exists)
         split.tap()
-        app.buttons["goTo.done"].tap()
+        app.buttons["browser.terminal"].tap()
 
         let back = app.buttons["Previous pane"]
         XCTAssertTrue(back.waitForExistence(timeout: 8))

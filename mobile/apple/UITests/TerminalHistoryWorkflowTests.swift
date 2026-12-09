@@ -20,7 +20,8 @@ extension SessionWorkflowTests {
         try await waitForText("ready-" + nonce, in: terminal)
         XCTAssertFalse((terminal.value as? String ?? "").contains(query))
         app.buttons["session.navigation"].tap()
-        app.buttons["session.find"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        await tapCompactFind(in: app)
         let field = app.textFields["history.query"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
@@ -43,7 +44,18 @@ extension SessionWorkflowTests {
         attachScreen("Ghostty history match", in: app)
         app.buttons["history.done"].tap()
         XCTAssertTrue(app.buttons["session.navigation"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["goTo.done"].exists)
+        XCTAssertFalse(app.buttons["browser.terminal"].exists)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func tapCompactFind(in app: XCUIApplication) async {
+        let find = app.buttons["session.find"]
+        // Wait for the drawer to settle before XCTest computes a screen-space tap.
+        let settled = expectation(for: NSPredicate { _, _ in
+            MainActor.assumeIsolated { find.exists && find.isHittable && find.frame.midX < app.frame.midX / 2 }
+        }, evaluatedWith: find)
+        await fulfillment(of: [settled], timeout: 5)
+        find.tap()
     }
 }

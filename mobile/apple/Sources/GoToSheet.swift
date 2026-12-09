@@ -1,5 +1,5 @@
-// ABOUTME: Lists active agents across Herdr workspaces before workspace and pane navigation.
-// ABOUTME: Dismisses after Herdr confirms the selected pane and its input target.
+// ABOUTME: Browses a live session's agents, workspaces, and terminals at either width.
+// ABOUTME: Returns to the terminal after Herdr confirms a selected pane and its input target.
 import OSLog
 import SwiftUI
 
@@ -14,25 +14,32 @@ struct GoToBrowserState {
     var query = ""
     var sheetRequest: GoToSheet.Jump?
     var sheetIssue: String?
+
+    mutating func backToSession() {
+        workspace = nil
+        query = ""
+    }
 }
 
 struct GoToSheet: View {
     enum Purpose { case navigation, draftRecipient }
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var connection: MobileConnection
     let presentation: UUID
-    let initialSection: GoToSection
     @Binding var browser: GoToBrowserState
     var purpose: Purpose = .navigation
-    var showEmptyAgents = false
     var disconnect: (() -> Void)?
     var home: (() -> Void)?
+    var browseHost: (() -> Void)?
+    var returnToTerminal: (() -> Void)?
+    var hostTitle: String?
+    var findInTerminal: ((InputTarget) -> Void)?
     var onArrival: (() -> Void)?
     var onCreate: (() -> Void)?
 
     struct Sidebar {
-        let hide: () -> Void
         let expand: () -> Void
         let hostDetails: () -> Void
         let rail: Bool
@@ -56,7 +63,6 @@ struct GoToSheet: View {
     }
     @State private var rename: Peek?
     @State private var renameLabel = ""
-    @State private var historyTarget: InputTarget?
     private var request: Jump? {
         get { if let sidebar { return sidebar.request.wrappedValue }; return browser.sheetRequest }
         nonmutating set {
@@ -105,7 +111,7 @@ struct GoToSheet: View {
             .onChange(of: request?.revision, initial: true) { _, _ in checkArrival() }
             .onChange(of: connection.view?.version) { _, _ in checkArrival() }
             .onChange(of: sidebar?.revealAgentsID) { _, id in
-                if id != nil { selectPage(.agents) }
+                if id != nil { backToSession() }
             }
             .onChange(of: searching) { _, active in
                 guard let sidebar else { return }
@@ -169,7 +175,7 @@ extension GoToSheet {
     }
 
     private var workspacePicker: WorkspacePicker? {
-        guard selectedPage == .workspaces, let view = connection.view else { return nil }
+        guard (purpose == .navigation || selectedPage == .workspaces), let view = connection.view else { return nil }
         return WorkspacePicker(workspaces: view.workspaces, tabs: view.tabs, panes: view.panes)
     }
 
@@ -186,59 +192,95 @@ extension GoToSheet {
                 .frame(width: SessionLayout.Sidebar.rail.width)
                 .transition(.opacity)
             } else {
-                let workspaces = workspacePicker
-                VStack(spacing: 0) {
-                    sidebarHeader(sidebar)
-                    pagePicker
-                    if let detail = browser.workspace, selectedPage == .workspaces {
-                        HStack {
-                            browseBackButton
-                            Spacer(minLength: 4)
-                        }.padding(.horizontal, 10)
-                        if !searching {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: workspaceTitle(detail)).font(.title3.bold()).lineLimit(2)
-                                counts(for: detail, in: workspaces)
-                            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
-                        }
-                    }
-                    sidebarSearch
-                    choices(workspaces: workspaces).listStyle(.plain).scrollContentBackground(.hidden)
-                }
-                // Keep row labels at their reading width as the outer column clips them.
-                .frame(width: sidebar.expandedWidth)
-                .background(SessionChrome.sidebar)
-                .transition(.opacity)
+                sessionBrowser
+                    // Keep labels at their reading width while the column collapses.
+                    .frame(width: sidebar.expandedWidth)
+                    .background(SessionChrome.sidebar)
+                    .transition(.opacity)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("session.browser.sidebar")
             }
-        } else {
-            NavigationStack { sheetContent(workspaces: workspacePicker) }
+        } else if purpose == .draftRecipient {
+            NavigationStack { recipientContent(workspaces: workspacePicker) }
                 .presentationCornerRadius(34)
                 .presentationDragIndicator(.visible)
+        } else {
+            sessionBrowser
         }
     }
 
-    private func sidebarHeader(_ sidebar: Sidebar) -> some View {
-        HStack(spacing: 4) {
-            Button(action: { home?() }) {
-                HStack(spacing: 5) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("This session").font(.caption2).foregroundStyle(SessionChrome.secondary)
-                        Text(verbatim: connection.profile.session).font(.subheadline.weight(.semibold))
-                    }.layoutPriority(1)
-                    Image(systemName: "chevron.down").font(.caption2)
-                    Text(verbatim: connection.profile.hostname).font(.caption).foregroundStyle(SessionChrome.secondary)
-                    Spacer(minLength: 0)
-                }.lineLimit(1).frame(minHeight: 44).contentShape(Rectangle())
+    private var breadcrumbs: [BrowserBreadcrumbs.Item] {
+        var items: [BrowserBreadcrumbs.Item] = [
+            .init(title: "All hosts", id: "browser.allHosts", open: home),
+            .init(title: hostTitle ?? connection.profile.address.endpoint, id: "browser.host", open: browseHost),
+            .init(title: connection.profile.session, id: "browser.session",
+                  open: browser.workspace == nil ? nil : backToSession)
+        ]
+        if let detail = browser.workspace {
+            items.append(.init(title: workspaceTitle(detail), id: "browser.workspace", open: nil))
+        }
+        return items
+    }
+
+    private func backToSession() {
+        clearSearch()
+        browser.backToSession()
+    }
+
+    private var sessionBrowser: some View {
+        let detailPicker = browser.workspace == nil ? nil : workspacePicker
+        return VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Button {
+                    if browser.workspace != nil { backToSession() } else { browseHost?() }
+                } label: {
+                    Image(systemName: "chevron.backward").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Back")
+                .accessibilityIdentifier(browser.workspace == nil ? "browser.back" : "goTo.workspace.back")
+                Button {
+                    if let target = connection.view?.inputTarget { findInTerminal?(target) }
+                } label: {
+                    Image(systemName: "text.magnifyingglass").frame(width: 44, height: 44)
+                }
+                .disabled(request != nil || connection.view?.inputTarget == nil || connection.view?.inputTarget?.popupId != nil)
+                .accessibilityLabel("Find in Terminal")
+                .accessibilityIdentifier("session.find")
+                Spacer(minLength: 0)
+                Button(action: { returnToTerminal?() }) {
+                    ViewThatFits(in: .horizontal) {
+                        Label("Return to terminal", systemImage: "terminal").fixedSize()
+                        Text("Return to terminal")
+                    }
+                    .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                }
+                .accessibilityLabel("Return to terminal")
+                .accessibilityIdentifier("browser.terminal")
+            }.padding(.trailing, 10)
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 3) {
+                    BrowserBreadcrumbs(items: breadcrumbs)
+                    if let detail = browser.workspace {
+                        counts(for: detail, in: detailPicker)
+                    } else if connection.phase == .ready {
+                        Text("Session · Connected").font(.caption).foregroundStyle(.secondary)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
+                sidebarSearch
+                choices(workspaces: detailPicker).listStyle(.plain).scrollContentBackground(.hidden)
+                if sidebar == nil, let picker = detailPicker {
+                    Divider()
+                    currentTerminal(in: picker)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal).padding(.vertical, 6)
+                }
             }
-            .accessibilityLabel("Switch session")
-            .accessibilityValue(Text(verbatim: "\(connection.profile.session), \(connection.profile.hostname)"))
-            .accessibilityIdentifier("session.home")
-            Button(action: sidebar.hide) {
-                Image(systemName: "sidebar.leading").frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel("Collapse agents sidebar")
-            .accessibilityIdentifier("session.sidebar.hide")
-        }.buttonStyle(.plain).padding(.leading, 14).padding(.trailing, 4)
+            .id(browser.workspace)
+            .transition(reduceMotion ? .opacity : .move(edge: browser.workspace == nil ? .leading : .trailing))
+        }
+        .clipped()
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: browser.workspace)
+
     }
 
     private var sidebarSearch: some View {
@@ -247,7 +289,7 @@ extension GoToSheet {
             TextField(searchPrompt, text: $browser.query)
                 .focused($searching).font(.subheadline)
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
-                .accessibilityLabel(Text(verbatim: searchPrompt)).accessibilityIdentifier("session.sidebar.search")
+                .accessibilityLabel(Text(verbatim: searchPrompt)).accessibilityIdentifier(sidebar == nil ? "browser.search" : "session.sidebar.search")
                 .submitLabel(.search)
                 .overlay {
                     // Capture the terminal target before UIKit transfers first responder to search.
@@ -260,13 +302,13 @@ extension GoToSheet {
                         .buttonStyle(.plain).accessibilityLabel(Text(verbatim: searchPrompt))
                     }
                 }
-            if searching {
+            if searching || isSearching {
                 Button {
                     browser.query = ""
                     searching = false
                 } label: {
                     Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
-                }.accessibilityLabel("Cancel search")
+                }.accessibilityLabel("Cancel search").accessibilityIdentifier("browser.clearSearch")
             }
         }
         .padding(.leading, 9).frame(height: 38)
@@ -324,7 +366,10 @@ extension GoToSheet {
     }
 
     private var searchPrompt: String {
-        guard selectedPage == .workspaces else { return sidebar == nil ? "Search agents and panes" : "Agents, panes, titles" }
+        if purpose == .navigation {
+            return "Search " + (browser.workspace.map(workspaceTitle) ?? connection.profile.session)
+        }
+        guard selectedPage == .workspaces else { return "Search agents and panes" }
         return browser.workspace.map { "Search panes in " + workspaceTitle($0) } ?? "Search workspaces"
     }
 
@@ -343,8 +388,10 @@ extension GoToSheet {
     @ViewBuilder private func counts(for detail: BrowsedWorkspace, in picker: WorkspacePicker?) -> some View {
         if let view = connection.view, let picker, detail.boot == view.bootId,
            let workspace = view.workspaces.first(where: { $0.id == detail.id }) {
-            Text(verbatim: WorkspacePickerView.summary(picker.counts(in: workspace)))
-                .font(.caption).foregroundStyle(.secondary)
+            let counts = picker.counts(in: workspace)
+            let description = purpose == .draftRecipient ? WorkspacePickerView.summary(counts)
+                : "Workspace · \(counts.panes.formatted()) \(counts.panes == 1 ? "terminal" : "terminals")"
+            Text(verbatim: description).font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -363,7 +410,7 @@ extension GoToSheet {
         .accessibilityIdentifier("goTo.currentTerminal")
     }
 
-    private func sheetContent(workspaces: WorkspacePicker?) -> some View {
+    private func recipientContent(workspaces: WorkspacePicker?) -> some View {
         VStack(spacing: 0) {
             if browser.workspace == nil, !isSearching { pagePicker }
             if let browsed = browser.workspace, !sheetSearching {
@@ -380,28 +427,11 @@ extension GoToSheet {
         }
             .searchable(text: $browser.query, isPresented: $sheetSearching, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: Text(verbatim: searchPrompt))
-            .navigationDestination(item: $historyTarget) { target in
-                TerminalHistoryView(connection: connection, presentation: presentation, target: target, done: { dismiss() })
-            }
-            .navigationTitle(browser.workspace.map(workspaceTitle) ?? (purpose == .draftRecipient ? "Choose a pane" : connection.profile.session))
+            .navigationTitle(browser.workspace.map(workspaceTitle) ?? "Choose a pane")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItemGroup(placement: .topBarLeading) {
-                    if browser.workspace != nil {
-                        browseBackButton
-                    } else if let home {
-                        Button(action: home) { Label("Home", systemImage: "house") }
-                            .accessibilityIdentifier("session.home")
-                    }
-                    if purpose == .navigation {
-                        Button {
-                            historyTarget = connection.view?.inputTarget
-                        } label: {
-                            Label("Find in Terminal", systemImage: "text.magnifyingglass")
-                        }
-                        .disabled(request != nil || connection.view?.inputTarget == nil || connection.view?.inputTarget?.popupId != nil)
-                        .accessibilityIdentifier("session.find")
-                    }
+                ToolbarItem(placement: .topBarLeading) {
+                    if browser.workspace != nil { browseBackButton }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.accessibilityIdentifier("goTo.done")
@@ -410,19 +440,21 @@ extension GoToSheet {
     }
 
     @ViewBuilder private func choices(workspaces: WorkspacePicker?) -> some View {
-        if let view = connection.view, workspaces == nil, !isSearching {
+        if let view = connection.view, browser.workspace == nil, !isSearching, purpose == .navigation || workspaces == nil {
             LiveAgentList(connection: connection, presentation: presentation, focus: view.focusedPane, actions: view.paneActions,
                           ready: connection.phase == .ready, navigating: request != nil) { rows in
-                navigationList(rows, workspaces: nil).disabled(request != nil)
-                if let sidebar { sidebarFooter(sidebar, sections: rows, workspaces: nil) }
+                let picker = workspacePicker
+                navigationList(rows, workspaces: picker).disabled(request != nil)
+                if let sidebar { sidebarFooter(sidebar, sections: rows, workspaces: picker) }
             }
             .equatable()
             .id(connection.generation)
             .id(view.bootId)
         } else {
-            navigationList([], workspaces: workspaces).disabled(request != nil)
+            let picker = workspaces ?? workspacePicker
+            navigationList([], workspaces: picker).disabled(request != nil)
             if let sidebar {
-                sidebarFooter(sidebar, sections: browser.workspace == nil ? agentSections : [], workspaces: workspaces)
+                sidebarFooter(sidebar, sections: browser.workspace == nil ? agentSections : [], workspaces: picker)
             }
         }
     }
@@ -431,50 +463,33 @@ extension GoToSheet {
         List {
             if let view = connection.view {
                 let token = connection.generation
-                if let workspaces {
-                    WorkspacePickerView(view: view, picker: workspaces, location: browser.workspace, query: browser.query, profile: connection.profile,
-                                        inspect: { item in
-                        clearSearch()
-                        browser.page = .workspaces
-                        browser.workspace = BrowsedWorkspace(id: item.id, boot: view.bootId, label: item.label)
-                    }, choose: { row in
-                        jump(to: row, view: view, token: token, expectedAgent: purpose == .draftRecipient ? row.pane.agentName : nil)
-                    }, menu: { row in
-                        paneMenu(row, in: view, token: token)
-                    }, create: purpose == .navigation ? { item in
-                        do {
-                            try connection.create(item, boot: view.bootId, generation: token, from: presentation)
-                            searchReturnTarget = nil
-                            clearSearch()
-                            sidebar?.keyboard.wrappedValue = false
-                            onCreate?()
-                            if sidebar == nil { dismiss() }
-                        } catch { reportIssue(error.localizedDescription) }
-                    } : nil)
-                    .id(browser.workspace?.id)
-                    .id(view.bootId)
-                    .id(token)
-                    .disabled(!connection.acceptsInput(from: presentation) || view.goToPending || view.disconnected)
-                } else if isSearching {
-                    let rows = GoToPane.search(browser.query, workspaces: view.workspaces, tabs: view.tabs, panes: view.panes,
-                                               recent: connection.panePreviews.recent)
-                    if rows.isEmpty {
-                        ContentUnavailableView.search(text: browser.query)
-                    } else {
+                if browser.workspace == nil, purpose == .navigation || workspaces == nil {
+                    if isSearching {
+                        let rows = GoToPane.search(browser.query, workspaces: view.workspaces, tabs: view.tabs, panes: view.panes,
+                                                   recent: connection.panePreviews.recent)
                         let agents = rows.filter { $0.pane.agentName != nil }
-                        agentGroups(view, token: token, sections: AgentRail.groups(agents, confirmedAtMs: view.rosterObservedAtMs))
                         let panes = rows.filter { $0.pane.agentName == nil }
+                        if !agents.isEmpty {
+                            agentGroups(view, token: token, sections: AgentRail.groups(agents, confirmedAtMs: view.rosterObservedAtMs))
+                        }
                         if !panes.isEmpty {
                             Section("Other panes") {
                                 ForEach(panes) { row in destinationRow(row, in: view, token: token) }
                             }
                         }
+                        if rows.isEmpty, workspaces?.workspaces(matching: browser.query).isEmpty != false {
+                            ContentUnavailableView.search(text: browser.query)
+                        }
+                    } else {
+                        agentGroups(view, token: token, sections: sections)
                     }
-                } else {
-                    agentGroups(view, token: token, sections: sections)
+                }
+                if let workspaces, purpose == .draftRecipient || browser.workspace != nil ||
+                    !isSearching || !workspaces.workspaces(matching: browser.query).isEmpty {
+                    workspaceRows(view, token: token, workspaces: workspaces)
                 }
             }
-            if let disconnect, !isSearching, browser.workspace == nil, sidebar == nil || selectedPage == .workspaces {
+            if let disconnect, purpose == .navigation, !isSearching, browser.workspace == nil {
                 Section {
                     #if DEBUG
                     ServicePreviewControls(connection: connection)
@@ -490,29 +505,65 @@ extension GoToSheet {
         }
     }
 
+    private func workspaceRows(_ view: MobileView, token: UUID, workspaces: WorkspacePicker) -> some View {
+        WorkspacePickerView(view: view, picker: workspaces, location: browser.workspace, query: browser.query, profile: connection.profile,
+                            inspect: { item in
+            clearSearch()
+            if purpose == .draftRecipient { browser.page = .workspaces }
+            browser.workspace = BrowsedWorkspace(id: item.id, boot: view.bootId, label: item.label)
+        }, choose: { row in
+            jump(to: row, view: view, token: token, expectedAgent: purpose == .draftRecipient ? row.pane.agentName : nil)
+        }, menu: { row in
+            paneMenu(row, in: view, token: token)
+        }, create: purpose == .navigation ? { item in
+            do {
+                try connection.create(item, boot: view.bootId, generation: token, from: presentation)
+                searchReturnTarget = nil
+                clearSearch()
+                sidebar?.keyboard.wrappedValue = false
+                onCreate?()
+                if sidebar == nil { finishPicking() }
+            } catch { reportIssue(error.localizedDescription) }
+        } : nil)
+        .id(browser.workspace?.id)
+        .id(view.bootId)
+        .id(token)
+        .disabled(!connection.acceptsInput(from: presentation) || view.goToPending || view.disconnected)
+    }
+
     private var selectedPage: GoToSection {
         if let page = browser.page { return page }
-        guard initialSection == .agents else { return .workspaces }
-        if sidebar == nil, !showEmptyAgents, let view = connection.view, !view.panes.contains(where: { $0.agentName != nil }) { return .workspaces }
+        if let view = connection.view, !view.panes.contains(where: { $0.agentName != nil }) { return .workspaces }
         return .agents
     }
 
     private var isSearching: Bool { browser.query.contains { !$0.isWhitespace } }
 
     @ViewBuilder private func agentGroups(_ view: MobileView, token: UUID, sections: [AgentRail.Section]) -> some View {
-        ForEach(sections) { section in
-            Section {
-                ForEach(section.rows) { row in destinationRow(row, in: view, token: token) }
-            } header: {
-                HStack(spacing: 6) {
-                    Text(section.kind.title)
-                    Text(section.rows.count.formatted()).monospacedDigit().foregroundStyle(SessionChrome.secondary)
-                }.font(.caption.weight(.semibold)).textCase(nil)
-                    .foregroundStyle(section.rows.first.flatMap { PaneActivity($0.pane.status) }?.sessionTextColor ?? SessionChrome.secondary)
-                    .accessibilityElement(children: .combine)
+        if purpose == .navigation {
+            Section("Agents") {
+                if sections.isEmpty {
+                    Text("No agents in this session.").foregroundStyle(.secondary)
+                }
+                ForEach(sections) { section in
+                    ForEach(section.rows) { row in destinationRow(row, in: view, token: token) }
+                }
             }
+        } else {
+            ForEach(sections) { section in
+                Section {
+                    ForEach(section.rows) { row in destinationRow(row, in: view, token: token) }
+                } header: {
+                    HStack(spacing: 6) {
+                        Text(section.kind.title)
+                        Text(section.rows.count.formatted()).monospacedDigit().foregroundStyle(SessionChrome.secondary)
+                    }.font(.caption.weight(.semibold)).textCase(nil)
+                        .foregroundStyle(section.rows.first.flatMap { PaneActivity($0.pane.status) }?.sessionTextColor ?? SessionChrome.secondary)
+                        .accessibilityElement(children: .combine)
+                }
+            }
+            if sections.isEmpty && !isSearching { Text("No agents in this session.").foregroundStyle(.secondary).listRowBackground(Color.clear) }
         }
-        if sections.isEmpty && !isSearching { Text("No agents in this session.").foregroundStyle(.secondary).listRowBackground(Color.clear) }
     }
 
     private func destinationRow(_ row: GoToPane, in view: MobileView, token: UUID) -> some View {
@@ -585,7 +636,7 @@ extension GoToSheet {
               view.bootId == request.boot, connection.generation == request.generation else {
             endKeyboardHandoff(request)
             self.request = nil
-            if sidebar == nil { dismiss() }
+            if sidebar == nil { finishPicking() }
             return
         }
         guard view.version >= request.revision, !view.goToPending else { return }
@@ -606,7 +657,7 @@ extension GoToSheet {
                     hasSurface: connection.directPane?.surface != nil)
                 sidebar.keyboard.wrappedValue = show
                 if !show { sidebar.keyboardHandoff.cancel() }
-            } else { dismiss() }
+            } else { finishPicking() }
         } else {
             let name = AgentSelectorLabel.displayTitle(request.pane.pane.terminalTitle, address: connection.profile.address) ?? request.pane.pane.label
             endKeyboardHandoff(request)
@@ -615,6 +666,10 @@ extension GoToSheet {
             connection.message = nil
             reportIssue(failure)
         }
+    }
+
+    private func finishPicking() {
+        if purpose == .draftRecipient { dismiss() } else { returnToTerminal?() }
     }
 
     private func endKeyboardHandoff(_ jump: Jump) {

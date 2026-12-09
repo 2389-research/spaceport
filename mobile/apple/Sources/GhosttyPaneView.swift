@@ -195,6 +195,8 @@ struct GhosttyPaneView: UIViewRepresentable {
     @Binding var keyboard: Bool
     @Binding var modifiers: UInt8
     var openAgents: (() -> Void)? = nil
+    var browserDrag: ((CGFloat) -> Void)?
+    var covered = false
 
     func makeUIView(context: Context) -> PhoneGhosttyView {
         let view = PhoneGhosttyView(frame: .zero)
@@ -207,7 +209,10 @@ struct GhosttyPaneView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: PhoneGhosttyView, context: Context) {
+        view.isAccessibilityElement = !covered
+        view.accessibilityElementsHidden = covered
         view.agentSwipe.openAgents = openAgents
+        view.agentSwipe.dragChanged = browserDrag
         view.keyboardTapped = { keyboard.toggle() }
         view.keyboardDismissed = { keyboard = false }
         view.wantsKeyboard = keyboard
@@ -221,6 +226,7 @@ struct GhosttyPaneView: UIViewRepresentable {
 
     static func dismantleUIView(_ view: PhoneGhosttyView, coordinator: ()) {
         view.agentSwipe.openAgents = nil
+        view.agentSwipe.dragChanged = nil
         view.keyboardTapped = nil
         view.keyboardDismissed = nil
         view.didSpendShift = nil

@@ -14,11 +14,8 @@ final class SessionWorkflowTests: XCTestCase {
         app.buttons["session.navigation"].tap()
         let live = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
                                                     "goTo.agent.", "goTo.needsYou."))
-        let switcher = app.segmentedControls["goTo.browse"]
-        XCTAssertTrue(switcher.waitForExistence(timeout: 3))
-        switcher.buttons["Workspaces"].tap()
+        XCTAssertTrue(app.buttons["goTo.newWorkspace"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "goTo.workspace.")).firstMatch.exists)
-        switcher.buttons["Agents"].tap()
         let liveOrder = ["Reviewer", "Scout", "Zephyr", "Atlas"]
         let homeOrder = ["Reviewer", "Scout", "Zephyr", "Atlas"]
         func names(in rows: XCUIElementQuery) -> [String] {
@@ -28,7 +25,7 @@ final class SessionWorkflowTests: XCTestCase {
         let liveReviewer = live.matching(NSPredicate(format: "label BEGINSWITH %@", "Reviewer")).firstMatch
         XCTAssertTrue((liveReviewer.value as? String)?.hasPrefix("Review · Review the launch checklist") == true)
         attachScreen("Live agent order", in: app)
-        app.buttons["goTo.done"].tap()
+        app.buttons["browser.terminal"].tap()
         XCTAssertFalse(keyboard.exists)
         openSessionHome(in: app)
         let session = try XCTUnwrap(ProcessInfo.processInfo.environment["SPACEPORT_TEST_ORDER_SESSION"])
@@ -48,14 +45,11 @@ final class SessionWorkflowTests: XCTestCase {
         app.buttons["terminal.keyboard.toggle"].tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         location.tap()
-        let bar = app.navigationBars[session]
-        let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
-        start.press(forDuration: 0.1, thenDragTo: end)
-        XCTAssertTrue(app.buttons["goTo.done"].waitForNonExistence(timeout: 5))
+        swipeBackToTerminal(in: app)
+        XCTAssertTrue(app.buttons["browser.terminal"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         location.tap()
-        app.buttons["goTo.done"].tap()
+        app.buttons["browser.terminal"].tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         location.tap()
         let switchStart = ProcessInfo.processInfo.systemUptime
@@ -79,7 +73,7 @@ final class SessionWorkflowTests: XCTestCase {
         }, evaluatedWith: app)
         await fulfillment(of: [rotated], timeout: 8)
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["session.sidebar.hide"].exists)
+        XCTAssertFalse(app.buttons["browser.terminal"].exists)
         XCTAssertGreaterThan(terminal.frame.width, app.frame.width * 0.8)
         XCTAssertGreaterThan(terminal.frame.height, 32)
         let landscape = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -111,7 +105,7 @@ final class SessionWorkflowTests: XCTestCase {
         XCTAssertTrue(copy.waitForExistence(timeout: 5))
         attachScreen("Ghostty selection menu", in: app)
         terminal.swipeRight()
-        XCTAssertFalse(app.segmentedControls["goTo.browse"].exists)
+        XCTAssertFalse(app.buttons["browser.terminal"].exists)
         XCTAssertTrue(copy.waitForExistence(timeout: 5))
         copy.tap()
         XCTAssertTrue(terminal.exists)
@@ -171,9 +165,9 @@ final class SessionWorkflowTests: XCTestCase {
         app.terminate()
         app.launch()
         let saved = app.buttons.matching(identifier: "\(destination), \(session)").firstMatch
-        expandSessions(on: destination, in: app)
+        openHost(destination, in: app)
         reveal(saved, in: app)
-        saved.tap()
+        resumeTerminal(from: saved, in: app)
         let terminal = app.descendants(matching: .any)["terminal.ghostty"].firstMatch
         XCTAssertTrue(terminal.waitForExistence(timeout: 20))
         app.buttons["terminal.keyboard.toggle"].tap()
@@ -191,13 +185,13 @@ final class SessionWorkflowTests: XCTestCase {
         let origin = try XCTUnwrap(goTo.value as? String)
         let originalSSH = try await sampleSSHIfConfigured()
         XCTAssertTrue(origin.contains("Mission"))
-        XCTAssertEqual(goTo.label, "Agents")
+        XCTAssertEqual(goTo.label, "Session browser")
         goTo.tap()
         let attention = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "goTo.needsYou.")).firstMatch
         XCTAssertTrue(attention.waitForExistence(timeout: 5))
         XCTAssertTrue((attention.value as? String ?? "").contains("Flight"))
         attachScreen("Agents with a blocked reviewer", in: app)
-        app.buttons["goTo.done"].tap()
+        app.buttons["browser.terminal"].tap()
         XCTAssertEqual(goTo.value as? String, origin)
         openSessionHome(in: app)
         let session = try XCTUnwrap(ProcessInfo.processInfo.environment["SPACEPORT_TEST_ATTENTION_SESSION"])
@@ -218,7 +212,7 @@ final class SessionWorkflowTests: XCTestCase {
         attachScreen("Browse Flight while Mission is current", in: app)
         app.buttons["goTo.workspace.back"].tap()
         XCTAssertTrue(mission.isSelected)
-        app.buttons["goTo.done"].tap()
+        app.buttons["browser.terminal"].tap()
         XCTAssertEqual(goTo.value as? String, origin)
         openSessionHome(in: app)
         reveal(homeAgent, in: app, towardTop: true)
@@ -237,7 +231,6 @@ final class SessionWorkflowTests: XCTestCase {
             XCTAssertEqual(currentSSH, originalSSH, "Navigation and foregrounding must keep the same authenticated SSH worker.")
         }
         app.buttons["session.navigation"].tap()
-        app.segmentedControls["goTo.browse"].buttons["Workspaces"].tap()
         mission.tap()
         let console = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "goTo.pane.")).firstMatch
         XCTAssertTrue(console.waitForExistence(timeout: 5))
@@ -272,7 +265,6 @@ final class SessionWorkflowTests: XCTestCase {
         try await waitForText("accepted-" + reply, in: terminal)
 
         app.buttons["session.navigation"].tap()
-        app.segmentedControls["goTo.browse"].buttons["Workspaces"].tap()
         flight.tap()
         let sibling = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND selected == false", "pane.map.")).firstMatch
         reveal(sibling, in: app)
@@ -301,8 +293,8 @@ final class SessionWorkflowTests: XCTestCase {
         let (terminal, _) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_SHELL_SESSION")
         let navigation = app.buttons["session.navigation"]
         navigation.tap()
-        XCTAssertTrue(app.segmentedControls["goTo.browse"].buttons["Workspaces"].isSelected)
-        app.buttons["goTo.done"].tap()
+        XCTAssertTrue(app.buttons["goTo.newWorkspace"].exists)
+        app.buttons["browser.terminal"].tap()
         app.buttons["terminal.keyboard.toggle"].tap()
         let label = "phone-" + UUID().uuidString.prefix(5)
         app.typeText("herdr tab create --focus --label " + label + "\n")
@@ -321,8 +313,11 @@ final class SessionWorkflowTests: XCTestCase {
         app.launch()
         let destination = "operator@\(name):2202"
         let row = app.buttons["\(name):2202, lab"]
+        openHost("\(name):2202", in: app)
         reveal(row, in: app)
+        app.buttons["browser.allHosts"].tap()
         let detail = app.buttons["Host details for \(name):2202"]
+        reveal(detail, in: app)
         detail.tap()
         app.buttons["Edit"].tap()
         attachScreen("Edit Host", in: app)
@@ -334,6 +329,7 @@ final class SessionWorkflowTests: XCTestCase {
         XCTAssertFalse(app.buttons["Add Session"].exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let title = "UI flight · \(name):2202"
+        openHost(title, in: app)
         let add = app.buttons["New Session on " + title]
         reveal(add, in: app)
         add.tap()
@@ -344,10 +340,11 @@ final class SessionWorkflowTests: XCTestCase {
         app.buttons["Add"].tap()
         app.terminate()
         app.launch()
-        expandSessions(on: title, in: app)
+        openHost(title, in: app)
         reveal(app.buttons["\(title), telemetry"], in: app)
+        app.buttons["browser.allHosts"].tap()
         let renamedDetails = app.buttons["Host details for " + title]
-        reveal(renamedDetails, in: app, towardTop: true)
+        reveal(renamedDetails, in: app)
         renamedDetails.tap()
         let remove = app.buttons["Remove Host"]
         reveal(remove, in: app)
@@ -403,14 +400,14 @@ final class SessionWorkflowTests: XCTestCase {
         attachScreen("Connected Herdr terminal", in: app)
         app.buttons["terminal.keyboard.toggle"].tap()
         openSessionHome(in: app)
-        expandSessions(on: try fixtureEndpoint(), in: app)
+        openHost(try fixtureEndpoint(), in: app)
         reveal(row, in: app)
         attachScreen("Home with last session", in: app)
         app.terminate()
         app.launch()
-        expandSessions(on: try fixtureEndpoint(), in: app)
+        openHost(try fixtureEndpoint(), in: app)
         reveal(row, in: app)
-        row.tap()
+        resumeTerminal(from: row, in: app)
         let password = app.secureTextFields["SSH password"]
         XCTAssertTrue(password.waitForExistence(timeout: 10))
         password.tap()
@@ -434,8 +431,7 @@ final class SessionWorkflowTests: XCTestCase {
 
     @MainActor
     func openSessionHome(in app: XCUIApplication) {
-        app.buttons["session.navigation"].tap()
-        app.buttons["session.home"].tap()
+        app.buttons["session.header.home"].tap()
     }
 
     private func requireHardwareKey() throws {
@@ -496,8 +492,9 @@ final class SessionWorkflowTests: XCTestCase {
 
     @MainActor
     func reveal(_ element: XCUIElement, in app: XCUIApplication, towardTop: Bool = false) {
-        let list = app.collectionViews.firstMatch
-        let scrollTarget = list.exists ? list : app
+        let scrollTarget = app.collectionViews.allElementsBoundByIndex.first {
+            $0.isHittable && $0.frame.intersects(app.frame)
+        } ?? app
         for _ in 0..<10 {
             if element.exists && element.isHittable { return }
             if towardTop { scrollTarget.swipeDown() } else { scrollTarget.swipeUp() }
@@ -522,12 +519,11 @@ final class SessionWorkflowTests: XCTestCase {
         let path = try XCTUnwrap(navigation.value as? String)
         XCTAssertFalse(path.isEmpty)
         app.buttons["session.navigation"].tap()
-        app.segmentedControls["goTo.browse"].buttons["Workspaces"].tap()
         let currentWorkspace = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND selected == true", "goTo.workspace.")).firstMatch
         currentWorkspace.tap()
         let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pane.map."))
         let needsSplit = !tiles.firstMatch.exists
-        app.buttons["goTo.done"].tap()
+        app.buttons["browser.terminal"].tap()
         XCTAssertEqual(navigation.value as? String, path)
 
         if needsSplit {
@@ -538,7 +534,6 @@ final class SessionWorkflowTests: XCTestCase {
             keyboard.tap()
         }
         app.buttons["session.navigation"].tap()
-        app.segmentedControls["goTo.browse"].buttons["Workspaces"].tap()
         currentWorkspace.tap()
         let other = tiles.matching(NSPredicate(format: "selected == false")).firstMatch
         reveal(other, in: app)
@@ -548,13 +543,12 @@ final class SessionWorkflowTests: XCTestCase {
         other.tap()
         XCTAssertTrue(navigation.waitForExistence(timeout: 5))
         app.buttons["session.navigation"].tap()
-        app.segmentedControls["goTo.browse"].buttons["Workspaces"].tap()
         currentWorkspace.tap()
         let selected = app.buttons[next]
         reveal(selected, in: app)
         let focused = expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: selected)
         await fulfillment(of: [focused], timeout: 8)
-        app.buttons["goTo.done"].tap()
+        app.buttons["browser.terminal"].tap()
     }
 
     @MainActor
@@ -576,10 +570,17 @@ final class SessionWorkflowTests: XCTestCase {
     @MainActor
     func addHost(in app: XCUIApplication, hostname: String, port: String, user: String, session: String, password: Bool = false) {
         let destination = "\(user)@\(hostname)" + (port == "22" ? "" : ":\(port)")
-        app.buttons.matching(identifier: "Add Host").firstMatch.tap()
+        let add = app.buttons.matching(identifier: "Add Host").firstMatch
+        reveal(add, in: app)
+        add.tap()
         let address = app.textFields["Address"]
         XCTAssertTrue(address.waitForExistence(timeout: 5))
         attachScreen("Add Host form", in: app)
+        if password {
+            let method = app.buttons["Password"]
+            method.tap()
+            XCTAssertTrue(method.isSelected)
+        }
         address.tap()
         address.typeText(destination)
         let name = app.textFields["Session"]
@@ -588,12 +589,10 @@ final class SessionWorkflowTests: XCTestCase {
             name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
         }
         name.typeText(session)
-        if password { app.buttons["Password"].tap() }
         attachScreen("Add Host", in: app)
         let connect = app.buttons["Connect"]
-        if !connect.isHittable && app.keyboards.firstMatch.exists {
-            name.typeText("\n")
-        }
+        name.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         connect.tap()
     }
 }
@@ -626,9 +625,9 @@ extension SessionWorkflowTests {
         XCTAssertEqual(editor.value as? String ?? "", "")
         done.tap()
         openSessionHome(in: app)
-        expandSessions(on: try fixtureEndpoint(), in: app)
+        openHost(try fixtureEndpoint(), in: app)
         reveal(firstRow, in: app)
-        firstRow.tap()
+        resumeTerminal(from: firstRow, in: app)
         guard terminal.waitForExistence(timeout: 10) else {
             XCTFail("Opening the first saved session again lost its ready connection.")
             return
@@ -857,7 +856,7 @@ extension SessionWorkflowTests {
         XCTAssertFalse((surface.value as? String ?? "").contains("origin-" + marker))
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         navigation.tap()
-        app.buttons["goTo.done"].tap()
+        app.buttons["browser.terminal"].tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         let startedReply = ProcessInfo.processInfo.systemUptime
         app.typeText(marker + "\n")

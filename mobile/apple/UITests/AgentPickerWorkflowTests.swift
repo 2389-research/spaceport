@@ -11,7 +11,7 @@ extension SessionWorkflowTests {
         let navigation = app.buttons["session.navigation"]
         let origin = try XCTUnwrap(navigation.value as? String)
         navigation.tap()
-        let search = app.searchFields.firstMatch
+        let search = app.textFields["browser.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("flight launch")
@@ -19,18 +19,16 @@ extension SessionWorkflowTests {
         XCTAssertTrue(reviewer.waitForExistence(timeout: 5))
         XCTAssertTrue(reviewer.label.contains("Reviewer"))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "goTo.agent.")).firstMatch.exists)
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Waiting for you")).firstMatch.exists)
+        XCTAssertTrue((reviewer.value as? String)?.contains("Needs you") == true)
         attachScreen("This session filtered by title and workspace", in: app)
         reviewer.press(forDuration: 0.8)
         app.buttons["Peek"].tap()
         XCTAssertTrue(app.staticTexts["No screen preview yet."].waitForExistence(timeout: 5))
         app.navigationBars["Pane preview"].buttons["Done"].tap()
-        let dismissSearch = app.navigationBars[session].buttons.matching(
-            NSPredicate(format: "label IN %@", ["Close", "Cancel"])
-        ).firstMatch
+        let dismissSearch = app.buttons["browser.clearSearch"]
         XCTAssertTrue(dismissSearch.waitForExistence(timeout: 5))
         dismissSearch.tap()
-        app.buttons["goTo.done"].tap()
+        app.buttons["browser.terminal"].tap()
         XCTAssertEqual(navigation.value as? String, origin)
 
         navigation.tap()
@@ -48,18 +46,20 @@ extension SessionWorkflowTests {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Last seen")).firstMatch.exists)
         attachScreen("Cached pane preview", in: app)
         app.navigationBars["Pane preview"].buttons["Done"].tap()
-        app.buttons["goTo.done"].tap()
+        app.buttons["browser.terminal"].tap()
         XCTAssertTrue((navigation.value as? String ?? "").contains("Scout"))
         openSessionHome(in: app)
-        XCTAssertTrue(app.navigationBars["All sessions"].exists)
-        let homeSearch = app.searchFields.firstMatch
+        XCTAssertTrue(app.staticTexts["browser.allHosts"].exists)
+        let homeSearch = app.textFields["browser.search"]
         homeSearch.tap()
         homeSearch.typeText(session + " reviewer")
-        let match = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "home.agent."))
+        let home = app.descendants(matching: .any)["session.browser.compact"].firstMatch
+        let match = home.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "home.agent."))
         XCTAssertTrue(match.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(match.firstMatch.label.contains("Reviewer"))
-        XCTAssertTrue(app.staticTexts["Waiting for you"].exists)
-        XCTAssertFalse(app.staticTexts["Working"].exists)
-        attachScreen("All sessions filtered by session and agent", in: app)
+        XCTAssertTrue(home.staticTexts["Waiting for you"].exists)
+        XCTAssertTrue(app.staticTexts["Working"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["session.navigation"].exists)
+        attachScreen("All hosts filtered by session and agent", in: app)
     }
 }

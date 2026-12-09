@@ -9,10 +9,27 @@ extension SessionWorkflowTests {
         _ = try connect(in: app, sessionVariable: "SPACEPORT_TEST_WORKSPACE_PHONE_SESSION")
         openSessionHome(in: app)
         try browseFixtureWorkspaces(in: app, sessionVariable: "SPACEPORT_TEST_WORKSPACE_PHONE_SESSION")
-        let mission = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
-                                                       "goTo.workspace.", "Mission")).firstMatch
+        let mission = workspace("Mission", in: app)
         XCTAssertTrue(mission.waitForExistence(timeout: 12))
-        attachScreen("Host workspace directory", in: app)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "goTo.needsYou.")).firstMatch.exists)
+        attachScreen("Session with its agents and workspaces", in: app)
+        mission.tap()
+        XCTAssertTrue(app.buttons["goTo.newTerminal"].waitForExistence(timeout: 5))
+        let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.49))
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.49))
+        left.press(forDuration: 0.1, thenDragTo: right)
+        XCTAssertTrue(mission.waitForExistence(timeout: 5))
+        mission.tap()
+        app.buttons["browser.session"].tap()
+        XCTAssertTrue(mission.waitForExistence(timeout: 5))
+        app.buttons["browser.host"].tap()
+        let session = try XCTUnwrap(ProcessInfo.processInfo.environment["SPACEPORT_TEST_WORKSPACE_PHONE_SESSION"])
+        XCTAssertTrue(app.staticTexts["browser.host"].waitForExistence(timeout: 5))
+        reveal(app.buttons["\(try fixtureEndpoint()), \(session)"], in: app)
+        app.buttons["browser.allHosts"].tap()
+        XCTAssertTrue(app.staticTexts["browser.allHosts"].waitForExistence(timeout: 5))
+        reveal(app.buttons[try fixtureEndpoint()], in: app)
+        XCTAssertTrue(app.buttons["browser.terminal"].isHittable)
     }
 
     @MainActor
@@ -32,38 +49,48 @@ extension SessionWorkflowTests {
         let heading = app.buttons[first]
         reveal(heading, in: app)
         XCTAssertFalse(app.buttons["\(first), mission"].exists)
+        attachScreen("All hosts on Home", in: app)
         heading.tap()
-        reveal(app.buttons["Workspaces for mission on \(first)"], in: app)
+        XCTAssertTrue(app.staticTexts["browser.host"].waitForExistence(timeout: 5))
+        reveal(app.buttons["\(first), mission"], in: app)
         reveal(app.buttons["\(first), flight"], in: app)
-        XCTAssertTrue(app.navigationBars["All sessions"].exists)
+        XCTAssertFalse(app.buttons["\(second), other"].exists)
         attachScreen("Home with two sessions on one host", in: app)
-        reveal(heading, in: app, towardTop: true)
-        heading.tap()
+        let sessionRowY = app.buttons["\(first), flight"].frame.midY / app.frame.height
+        let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: sessionRowY))
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: sessionRowY))
+        left.press(forDuration: 0.1, thenDragTo: right)
+        XCTAssertTrue(app.staticTexts["browser.allHosts"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["\(first), mission"].exists)
+        reveal(heading, in: app)
         heading.tap()
 
-        let search = app.searchFields.firstMatch
+        let search = app.textFields["browser.search"]
         reveal(search, in: app, towardTop: true)
         search.tap()
         search.typeText("flight")
-        let workspaces = app.buttons["Workspaces for flight on \(first)"]
-        XCTAssertTrue(workspaces.waitForExistence(timeout: 5))
+        let flight = app.buttons["\(first), flight"]
+        XCTAssertTrue(flight.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["\(first), mission"].exists)
         XCTAssertFalse(app.buttons["\(second), other"].exists)
         attachScreen("Home search finds a saved session without agents", in: app)
-        let cancel = app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Cancel"])).firstMatch
-        cancel.tap()
-        // Leaving search restores the expanded rows, even when the list scrolls back to the top.
+        app.buttons["browser.clearSearch"].tap()
+        // Clearing host search restores all of its sessions.
         reveal(app.buttons["\(first), mission"], in: app)
-        reveal(workspaces, in: app)
-        workspaces.tap()
+        reveal(flight, in: app)
+        flight.tap()
         XCTAssertTrue(app.navigationBars["Connect"].waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
         let otherHeading = app.buttons[second]
         reveal(otherHeading, in: app)
         otherHeading.tap()
-        XCTAssertTrue(app.navigationBars["Connect"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["\(second), other"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func workspace(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "goTo.workspace.", name)).firstMatch
     }
 
     @MainActor
@@ -75,26 +102,25 @@ extension SessionWorkflowTests {
     }
 
     @MainActor
-    func expandSessions(on endpoint: String, in app: XCUIApplication) {
+    func resumeTerminal(from row: XCUIElement, in app: XCUIApplication) {
+        row.press(forDuration: 0.8)
+        app.buttons["Resume Terminal"].tap()
+    }
+
+    @MainActor
+    func openHost(_ endpoint: String, in app: XCUIApplication) {
         let heading = app.buttons[endpoint]
         reveal(heading, in: app)
-        if (heading.value as? String) == "Collapsed" { heading.tap() }
+        heading.tap()
+        XCTAssertTrue(app.staticTexts["browser.host"].waitForExistence(timeout: 5))
     }
 
     @MainActor
     func browseFixtureWorkspaces(in app: XCUIApplication, sessionVariable: String) throws {
         let endpoint = try fixtureEndpoint()
         let session = try XCTUnwrap(ProcessInfo.processInfo.environment[sessionVariable])
-        let heading = app.buttons[endpoint]
-        reveal(heading, in: app)
-        switch heading.value as? String {
-        case "Collapsed": heading.tap()
-        case "Expanded": break
-        default:
-            heading.tap()
-            return
-        }
-        let action = app.buttons["Workspaces for \(session) on \(endpoint)"]
+        openHost(endpoint, in: app)
+        let action = app.buttons["\(endpoint), \(session)"]
         reveal(action, in: app)
         action.tap()
     }

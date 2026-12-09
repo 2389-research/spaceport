@@ -1,9 +1,10 @@
-// ABOUTME: Recognizes a one-finger right swipe across the terminal to reopen Agents.
+// ABOUTME: Recognizes a one-finger right swipe across the terminal to open its session browser.
 // ABOUTME: Leaves vertical scrolling, selection, and indirect pointer input to the terminal.
 import UIKit
 
 final class AgentListSwipe: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
     var openAgents: (() -> Void)?
+    var dragChanged: ((CGFloat) -> Void)?
     var canStart: () -> Bool = { true }
 
     init() {
@@ -33,6 +34,15 @@ final class AgentListSwipe: UIPanGestureRecognizer, UIGestureRecognizerDelegate 
     }
 
     @objc private func finished() {
-        if state == .ended, Self.completes(translation(in: view)) { openAgents?() }
+        // The terminal moves under the finger. Measure in the stationary window.
+        let delta = translation(in: view?.window)
+        switch state {
+        case .began, .changed: dragChanged?(max(0, delta.x))
+        case .ended:
+            if Self.completes(delta) { openAgents?() }
+            dragChanged?(0)
+        case .cancelled, .failed: dragChanged?(0)
+        default: break
+        }
     }
 }

@@ -2,7 +2,7 @@
 // ABOUTME: Marks the live terminal separately from the workspace being inspected.
 import SwiftUI
 
-struct BrowsedWorkspace: Equatable {
+struct BrowsedWorkspace: Hashable {
     let id: String
     let boot: String
     let label: String
@@ -44,22 +44,6 @@ struct WorkspacePickerView: View {
     private func directory(_ picker: WorkspacePicker) -> some View {
         let matches = picker.workspaces(matching: query)
         return Section {
-            if let create {
-                Button("New Workspace", systemImage: "folder.badge.plus") {
-                    workspaceName = ""
-                    namingWorkspace = true
-                }
-                .disabled(!view.canCreateWorkspace)
-                .accessibilityIdentifier("goTo.newWorkspace")
-                .alert("New Workspace", isPresented: $namingWorkspace) {
-                    TextField("Workspace name", text: $workspaceName)
-                    Button("Cancel", role: .cancel) {}
-                    Button("Create") { create(.workspace(name: trimmedName)) }
-                        .disabled(trimmedName.isEmpty)
-                } message: {
-                    Text(verbatim: sessionLocation)
-                }
-            }
             if matches.isEmpty {
                 if view.workspaces.isEmpty {
                     ContentUnavailableView("No workspaces", systemImage: "folder")
@@ -93,11 +77,50 @@ struct WorkspacePickerView: View {
                 .accessibilityIdentifier("goTo.workspace.\(item.id)")
             }
         } header: {
-            VStack(alignment: .leading) {
-                Text("Workspaces")
-                Text(verbatim: sessionLocation).font(.caption).textCase(nil)
+            if let create {
+                creationHeader("Workspaces") {
+                    Button("New Workspace", systemImage: "folder.badge.plus") {
+                        workspaceName = ""
+                        namingWorkspace = true
+                    }
+                    .disabled(!view.canCreateWorkspace)
+                    .accessibilityIdentifier("goTo.newWorkspace")
+                }
+                .alert("New Workspace", isPresented: $namingWorkspace) {
+                    TextField("Workspace name", text: $workspaceName)
+                    Button("Cancel", role: .cancel) {}
+                    Button("Create") { create(.workspace(name: trimmedName)) }
+                        .disabled(trimmedName.isEmpty)
+                } message: {
+                    Text(verbatim: sessionLocation)
+                }
+            } else { Text("Workspaces") }
+        }
+    }
+
+    private func creationHeader<Control: View>(_ title: LocalizedStringKey, @ViewBuilder control: () -> Control) -> some View {
+        let heading = Text(title).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+        let button = control().frame(minHeight: 44)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) {
+                heading.fixedSize()
+                Spacer(minLength: 4)
+                button.fixedSize()
+            }
+            HStack(spacing: 4) {
+                heading.fixedSize()
+                Spacer(minLength: 4)
+                button.labelStyle(.titleOnly).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                heading
+                button
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .textCase(nil)
+        .buttonStyle(.borderless)
     }
 
     private var trimmedName: String {
@@ -112,14 +135,6 @@ struct WorkspacePickerView: View {
 
     @ViewBuilder private func detail(_ workspace: MobileWorkspace, groups: [WorkspacePicker.Group]) -> some View {
         let listed = groups.flatMap { $0.panes.map { ListedPane(id: $0.id, title: title($0)) } }
-        if let create {
-            Button("New Terminal", systemImage: "plus.rectangle") {
-                create(.terminal(workspace: workspace.id))
-            }
-            .disabled(!view.canCreateTab)
-            .accessibilityHint(Text(verbatim: "Opens a terminal in " + workspace.label))
-            .accessibilityIdentifier("goTo.newTerminal")
-        }
         if let removedPane {
             Label { Text(verbatim: "“\(removedPane)” is no longer in this workspace.") } icon: {
                 Image(systemName: "info.circle")
@@ -127,11 +142,13 @@ struct WorkspacePickerView: View {
             .font(.footnote).foregroundStyle(.secondary)
         }
         if groups.isEmpty {
-            if query.contains(where: { !$0.isWhitespace }) {
-                ContentUnavailableView.search(text: query)
-            } else {
-                ContentUnavailableView("No panes in this workspace", systemImage: "rectangle.split.2x1")
-            }
+            Section {
+                if query.contains(where: { !$0.isWhitespace }) {
+                    ContentUnavailableView.search(text: query)
+                } else {
+                    ContentUnavailableView("No panes in this workspace", systemImage: "rectangle.split.2x1")
+                }
+            } header: { terminalHeader(workspace) }
         }
         ForEach(groups) { group in
             Section {
@@ -146,7 +163,13 @@ struct WorkspacePickerView: View {
                         if let pane = group.panes.first(where: { $0.id == id }) { choose(pane) }
                     }
                 }
-            } header: { Text(verbatim: group.tab.label).textCase(nil) }
+            } header: {
+                VStack(alignment: .leading, spacing: 0) {
+                    if group.id == groups.first?.id { terminalHeader(workspace) }
+                    Text(verbatim: group.tab.label).textCase(nil)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .onChange(of: listed) { previous, now in
             let currentIDs = Set(now.map(\.id))
@@ -155,6 +178,19 @@ struct WorkspacePickerView: View {
             // A pane hidden by the search query still exists in the roster.
             let liveIDs = Set(view.panes.map(\.id))
             if let lost = visibleLoss.first(where: { !liveIDs.contains($0.id) }) { removedPane = lost.title }
+        }
+    }
+
+    @ViewBuilder private func terminalHeader(_ workspace: MobileWorkspace) -> some View {
+        if let create {
+            creationHeader("Terminals") {
+                Button("New Terminal", systemImage: "plus.rectangle") {
+                    create(.terminal(workspace: workspace.id))
+                }
+                .disabled(!view.canCreateTab)
+                .accessibilityHint(Text(verbatim: "Opens a terminal in " + workspace.label))
+                .accessibilityIdentifier("goTo.newTerminal")
+            }
         }
     }
 

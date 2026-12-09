@@ -2,11 +2,51 @@
 // ABOUTME: Labels cached activity with the relative time of the observation.
 import SwiftUI
 
+enum HostBrowserScope: Hashable {
+    case allHosts
+    case host(UUID)
+
+    func catalog(in catalog: HostCatalog) -> HostCatalog {
+        switch self {
+        case .allHosts: catalog
+        case let .host(id):
+            HostCatalog(hosts: catalog.hosts.filter { $0.id == id },
+                        sessions: catalog.sessions.filter { $0.hostID == id })
+        }
+    }
+}
+
 struct HomeHostGroup: Identifiable {
     let host: SavedHost
     let sessionCount: Int
     let matches: [SavedSession]
     var id: UUID { host.id }
+}
+
+struct HomeBrowserSearch: View {
+    let prompt: String
+    @Binding var query: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(prompt, text: $query)
+                .focused($focused).font(.subheadline)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
+                .accessibilityIdentifier("browser.search")
+            if focused || !query.isEmpty {
+                Button {
+                    query = ""
+                    focused = false
+                } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                }.accessibilityLabel("Cancel search").accessibilityIdentifier("browser.clearSearch")
+            }
+        }
+        .padding(.leading, 9).frame(height: 38)
+        .background(SessionChrome.field, in: RoundedRectangle(cornerRadius: 10))
+    }
 }
 
 extension HostCatalog {
@@ -45,6 +85,7 @@ struct HomeAgentsSection: View {
     let agents: [HomeAgent]
     let reviewOnly: Bool
     let searching: Bool
+    let showHost: Bool
     let now: Date
     let mark: (HomeAgent, AgentMarkAction) -> Void
     let open: (HomeAgent) -> Void
@@ -103,8 +144,8 @@ struct HomeAgentsSection: View {
                     let path = row.agent.locationLabels
                     let label = AgentSelectorLabel(name: row.agent.name, terminalTitle: row.agent.terminalTitle,
                                                    workspace: path.workspace, tab: path.tab,
-                                                   host: searching || accountCount > 1 ? row.profile.hostname : "",
-                                                   session: searching || multipleSessions ? row.profile.session : "",
+                                                   host: showHost ? row.host.title : "",
+                                                   session: row.profile.session,
                                                    detail: detail, font: .headline, paneTitle: row.agent.paneTitle, address: row.profile.address)
                     let spokenLabel = [row.agent.name, row.profile.hostname, row.profile.session, row.agent.location, detail]
                         .filter { !$0.isEmpty }.joined(separator: ", ")

@@ -7,7 +7,7 @@ extension SessionWorkflowTests {
     func testRailSwitchKeepsKeyboardAndRoutesInputToEachAgent() async throws {
         let app = XCUIApplication()
         let (terminal, _) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_DUO_SESSION")
-        let sidebar = app.buttons["session.sidebar.hide"]
+        let sidebar = app.buttons["browser.terminal"]
         let rail = app.buttons["session.rail.expand"]
         let location = app.buttons["session.navigation"]
         let toggle = app.buttons["terminal.keyboard.toggle"]
@@ -56,7 +56,7 @@ extension SessionWorkflowTests {
     func testKeyboardTransitionKeepsTerminalFocusAndSidebarChoice() async throws {
         let app = XCUIApplication()
         let (surface, _) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_DUO_SESSION")
-        let sidebar = app.buttons["session.sidebar.hide"]
+        let sidebar = app.buttons["browser.terminal"]
         let rail = app.buttons["session.rail.expand"]
         XCTAssertTrue(sidebar.waitForExistence(timeout: 5))
         let originalWidth = surface.frame.width
@@ -89,7 +89,7 @@ extension SessionWorkflowTests {
     }
 
     @MainActor
-    func testHeaderHomeReturnsToSessionList() throws {
+    func testHeaderHomeKeepsLiveTerminalAndKeyboardBesideHosts() throws {
         let app = XCUIApplication()
         let (terminal, _) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_DUO_SESSION")
         let home = app.buttons["session.header.home"]
@@ -105,16 +105,16 @@ extension SessionWorkflowTests {
         app.buttons["terminal.keyboard.toggle"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         home.tap()
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
-        XCTAssertFalse(terminal.exists)
-        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["browser.allHosts"].waitForExistence(timeout: 5))
+        XCTAssertTrue(terminal.isHittable)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
     }
 
     @MainActor
     func testDuoTerminalControlsUseAvailableHeight() throws {
         let app = XCUIApplication()
         let (surface, _) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_DUO_SESSION")
-        let sidebar = app.buttons["session.sidebar.hide"]
+        let sidebar = app.buttons["browser.terminal"]
         XCTAssertTrue(sidebar.waitForExistence(timeout: 8), "Run on the unfolded Duo.")
         let toggle = app.buttons["terminal.keyboard.toggle"]
         let details = app.buttons["session.hostDetails"]
@@ -150,7 +150,7 @@ extension SessionWorkflowTests {
                           "Open the Duo simulator and select a disposable seed-agent-order session.")
         let app = XCUIApplication()
         let (surface, _) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_DUO_SESSION")
-        let sidebar = app.buttons["session.sidebar.hide"]
+        let sidebar = app.buttons["browser.terminal"]
         guard sidebar.waitForExistence(timeout: 8) else {
             XCTFail("The open display must show the agent sidebar beside the terminal.")
             return

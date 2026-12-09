@@ -1,8 +1,8 @@
-// ABOUTME: Groups saved sessions by host and puts their observed agents first.
-// ABOUTME: Opens each terminal from Home so its Home action returns to the session list.
+// ABOUTME: Browses hosts, sessions, and their observed agents from Home or a terminal.
+// ABOUTME: Keeps the current session attached while browsing its ancestors.
 import SwiftUI
 
-private enum HomeRoute: Hashable { case settings, host(UUID), session(SessionPresentation, GoToSection?) }
+private enum HomeRoute: Hashable { case settings, host(UUID), session(SessionPresentation, browseSession: Bool) }
 
 private enum CatalogSheet: Identifiable {
     case addHost, editHost(SavedHost), session(SavedHost, HostProfile?)
@@ -30,11 +30,11 @@ struct HostList: View {
     @State private var sessionAfterSheet: HostProfile?
     @State private var path: [HomeRoute] = []
     @AppStorage("home.hostTag") private var hostTag = ""
-    private var visibleCatalog: HostCatalog { catalog.filtered(by: hostTag) }
-    @State private var query = ""
-    @State private var hostExpansion: [UUID: Bool] = [:]
-    @State private var searchExpansion: [UUID: Bool] = [:]
-    private var isSearching: Bool { query.contains { !$0.isWhitespace } }
+    @State private var homeScope = HostBrowserScope.allHosts
+    @State private var homeQuery = ""
+    @State private var ancestorQuery = ""
+    @State private var browsingAncestors = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var reviewOnly = false
     @State private var markClock = Date()
     @State private var notice: String?
@@ -45,88 +45,49 @@ struct HostList: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            let homeList = List {
-                let groups = visibleCatalog.homeHosts(matching: query)
-                let agents = visibleAgents
-                if !catalog.hosts.isEmpty && (!isSearching || !agents.isEmpty) {
-                    HomeAgentsSection(agents: agents, reviewOnly: reviewOnly, searching: isSearching, now: markClock, mark: { row, action in
-                        do { try store.mark(action, row: row); reload() }
-                        catch { notice = error.localizedDescription }
-                    }) { row in
-                        open(row.profile, agent: row.agent)
-                    }
-                }
-                ForEach(groups) { group in hostSection(group) }
-                if isSearching && groups.isEmpty && agents.isEmpty { ContentUnavailableView.search(text: query) }
+            browser(scope: $homeScope, query: $homeQuery) { profile in
+                open(profile, browseSession: true)
             }
-            .listStyle(.insetGrouped)
-            .textCase(nil)
-            .onChange(of: query) { _, _ in searchExpansion.removeAll() }
-            .overlay {
-                if loadedCatalog && catalog.hosts.isEmpty {
-                    WelcomeCover { sheet = .addHost }
-                }
-            }
-            Group {
-                if catalog.hosts.isEmpty {
-                    homeList
-                } else {
-                    homeList.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                                        prompt: "Search agents, hosts, sessions")
-                }
-            }
-            .navigationTitle(catalog.hosts.isEmpty ? "" : "All sessions")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Toggle("Finished for review", isOn: $reviewOnly)
-                        if !catalog.availableTags.isEmpty {
-                            Picker("Host tag", selection: $hostTag) {
-                                Text("All hosts").tag("")
-                                ForEach(catalog.availableTags, id: \.self) { Text($0).tag($0.lowercased()) }
-                            }
-                        }
-                    } label: { Image(systemName: reviewOnly || !hostTag.isEmpty ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") }
-                    .accessibilityLabel("Filter Home")
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Settings", systemImage: "gearshape") { path.append(.settings) }.accessibilityIdentifier("Settings")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Add Host", systemImage: "plus") { sheet = .addHost }.accessibilityIdentifier("Add Host")
-                }
-                if let refreshing = refreshing ?? catalog.profiles.first(where: observers.connecting.contains) {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        ProgressView().controlSize(.small)
-                            .accessibilityLabel("Refreshing agents in \(refreshing.session)")
-                            .accessibilityIdentifier("home.agents.refreshing")
-                    }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: HomeRoute.self) { route in
                 switch route {
-                case .settings: MobileSettings(hosts: catalog.hosts, openHostDetails: { path = [.host($0)] })
+                case .settings: MobileSettings(hosts: catalog.hosts, openHostDetails: { path.append(.host($0)) })
 
-                case let .session(presentation, navigation):
-                    SessionScreen(presentation: presentation, initialNavigation: navigation, hostDetails: {
-                        guard let session = catalog.sessions.first(where: { $0.id == presentation.connection.profile.id }) else { return }
-                        sessions.detach(presentation)
-                        path = [.host(session.hostID)]
-                    }, home: {
-                        sessions.detach(presentation)
-                        path = []
-                    }) {
-                        sessions.disconnect(presentation.connection.profile)
-                        path = []
+                case let .session(presentation, browseSession):
+                    if let session = catalog.sessions.first(where: { $0.id == presentation.connection.profile.id }),
+                       let host = catalog.hosts.first(where: { $0.id == session.hostID }) {
+                        SessionScreen(presentation: presentation, browseSession: browseSession, hostID: host.id,
+                                      hostTitle: host.listHeading(in: catalog.hosts), ancestors: { scope, select, terminal in
+                            AnyView(browser(scope: scope, query: $ancestorQuery, terminal: terminal) { profile in
+                                if profile == presentation.connection.profile { select(profile) }
+                                else { open(profile, browseSession: true) }
+                            }.onAppear {
+                                browsingAncestors = true
+                                reload()
+                            }.onDisappear {
+                                browsingAncestors = false
+                                ancestorQuery = ""
+                            })
+                        }, hostDetails: {
+                            sessions.detach(presentation)
+                            path = [.host(host.id)]
+                        }, home: {
+                            homeScope = .allHosts
+                            sessions.detach(presentation)
+                            path = []
+                        }) {
+                            sessions.disconnect(presentation.connection.profile)
+                            path = []
+                        }
+                        .id(presentation.id)
                     }
-                    .id(presentation.id)
                 case let .host(id):
                     if let host = catalog.hosts.first(where: { $0.id == id }) {
                         HostDetail(host: host,
                                    saveTags: { try store.tagHost(id, text: $0); reload() },
                                    edit: { sheet = .editHost(host) }, remove: {
                             try store.removeHost(id)
-                            path = []
+                            path.removeLast()
                             reload()
                         })
                     }
@@ -164,7 +125,6 @@ struct HostList: View {
             case let .session(host, profile):
                 SessionEditor(profile: profile) { name in
                     try store.saveSession(on: host.id, id: profile?.id, name: name)
-                    hostExpansion[host.id] = true
                     reload()
                 }
             }
@@ -187,7 +147,7 @@ struct HostList: View {
             catch { notice = error.localizedDescription }
         }
         .onDisappear { SpaceportShortcutRouter.shared.deactivate(shortcutWindow) }
-        .background { CatalogObserver { reload(whileInSession: sessions.current != nil) } }
+        .background { CatalogObserver { reload(whileInSession: sessions.current != nil && !browsingAncestors) } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { markClock = Date() }
             sessions.scenePhaseChanged(phase)
@@ -229,8 +189,8 @@ struct HostList: View {
         .alert("Sessions", isPresented: $notice.presented) { Button("OK") { notice = nil } } message: { Text(notice ?? "") }
     }
 
-    private var visibleAgents: [HomeAgent] {
-        let rows = HomeAgent.search(query, in: visibleCatalog.observedAgents)
+    private func visibleAgents(matching query: String, in catalog: HostCatalog) -> [HomeAgent] {
+        let rows = HomeAgent.search(query, in: catalog.observedAgents)
         guard reviewOnly else { return rows }
         return rows.filter { $0.section == .finished && $0.agent.marks?.settled != true && $0.displaySection(at: markClock) != .snoozed }
     }
@@ -276,72 +236,199 @@ struct HostList: View {
         catalog.sessions.flatMap { $0.lastStatus?.agents?.compactMap { $0.marks?.snoozeUntil } ?? [] }.sorted()
     }
 
-    private func hostSection(_ group: HomeHostGroup) -> some View {
-        let host = group.host
-        let title = host.listHeading(in: catalog.hosts)
-        let expansion = isSearching ? $searchExpansion : $hostExpansion
-        let expanded = expansion.wrappedValue[host.id] ?? isSearching
-        return Section {
-            HStack(spacing: 8) {
-                Button {
-                    if group.sessionCount == 1, let session = group.matches.first {
-                        open(host.profile(session: session), navigation: .workspaces)
-                    } else {
-                        withAnimation { expansion.wrappedValue[host.id] = !expanded }
+    private func browser(scope: Binding<HostBrowserScope>, query: Binding<String>, terminal: (() -> Void)? = nil,
+                         select: @escaping (HostProfile) -> Void) -> some View {
+        let allHosts = scope.wrappedValue == .allHosts
+        let scoped = scope.wrappedValue.catalog(in: allHosts ? catalog.filtered(by: hostTag) : catalog)
+        let host = allHosts ? nil : scoped.hosts.first
+        let searching = query.wrappedValue.contains { !$0.isWhitespace }
+        let groups = scoped.homeHosts(matching: query.wrappedValue)
+        let agents = visibleAgents(matching: query.wrappedValue, in: scoped)
+        let go: (HostBrowserScope) -> Void = { destination in
+            query.wrappedValue = ""
+            scope.wrappedValue = destination
+        }
+        return VStack(spacing: 0) {
+            HStack {
+                if allHosts {
+                    Text("Spaceport").font(.headline)
+                } else {
+                    Button { go(.allHosts) } label: {
+                        Image(systemName: "chevron.backward").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Back").accessibilityIdentifier("browser.back")
+                }
+                Spacer()
+                if let refreshing = refreshing ?? scoped.profiles.first(where: observers.connecting.contains) {
+                    ProgressView().controlSize(.small)
+                        .accessibilityLabel("Refreshing agents in \(refreshing.session)")
+                        .accessibilityIdentifier("home.agents.refreshing")
+                }
+                filterMenu(allHosts: allHosts)
+                Button("Settings", systemImage: "gearshape") { path.append(.settings) }
+                    .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("Settings")
+                if let terminal {
+                    Button("Return to terminal", systemImage: "terminal", action: terminal)
+                        .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                        .accessibilityIdentifier("browser.terminal")
+                }
+            }.padding(.horizontal)
+            ZStack {
+                VStack(alignment: .leading, spacing: 6) {
+                    BrowserBreadcrumbs(items: breadcrumbs(host: host, go: go))
+                    Text(scopeSummary(host: host, catalog: scoped)).font(.subheadline).foregroundStyle(.secondary)
+                    if !catalog.hosts.isEmpty {
+                        HomeBrowserSearch(prompt: host.map { "Search " + $0.title } ?? "Search all hosts", query: query)
                     }
-                } label: {
-                    HStack {
-                        Text(verbatim: title).font(.headline).multilineTextAlignment(.leading)
-                        Spacer(minLength: 2)
-                        if group.sessionCount > 0 {
-                            Image(systemName: group.sessionCount > 1 && expanded ? "chevron.down" : "chevron.right")
-                                .font(.caption.bold()).foregroundStyle(.secondary).accessibilityHidden(true)
+                    List {
+                        if !catalog.hosts.isEmpty && (!searching || !agents.isEmpty) {
+                            HomeAgentsSection(agents: agents, reviewOnly: reviewOnly, searching: searching,
+                                              showHost: allHosts, now: markClock, mark: { row, action in
+                                do { try store.mark(action, row: row); reload() }
+                                catch { notice = error.localizedDescription }
+                            }) { row in
+                                terminal?()
+                                open(row.profile, agent: row.agent)
+                            }
                         }
-                    }.frame(minHeight: 44).contentShape(Rectangle())
+                        if allHosts && !catalog.hosts.isEmpty {
+                            Section {
+                                ForEach(groups) { group in
+                                    hostRow(group, go: go)
+                                    if searching {
+                                        ForEach(group.matches) { session in
+                                            sessionRow(session, on: group.host, select: select, terminal: terminal)
+                                        }
+                                    }
+                                }
+                            } header: {
+                                scopeAction("Hosts", action: "Add Host", id: "Add Host") { sheet = .addHost }
+                            }
+                        } else if let host {
+                            Section {
+                                ForEach(groups.first?.matches ?? []) { session in
+                                    sessionRow(session, on: host, select: select, terminal: terminal)
+                                }
+                            } header: {
+                                scopeAction("Sessions", action: "New Session", id: "home.newSession",
+                                            label: "New Session on " + host.listHeading(in: catalog.hosts)) {
+                                    sheet = .session(host, nil)
+                                }
+                            }
+                        }
+                        if searching && groups.isEmpty && agents.isEmpty {
+                            ContentUnavailableView.search(text: query.wrappedValue)
+                        }
+                    }.listStyle(.insetGrouped).textCase(nil)
+                    .padding(.horizontal, -16)
+                    .overlay {
+                        if loadedCatalog && catalog.hosts.isEmpty { WelcomeCover { sheet = .addHost } }
+                    }
                 }
-                .disabled(group.sessionCount == 0)
-                .accessibilityValue(group.sessionCount > 1 ? (expanded ? "Expanded" : "Collapsed") : "")
-                .accessibilityHint(group.sessionCount > 1 ? "Show or hide saved sessions" : "Browse workspaces on this host")
-                Button { path.append(.host(host.id)) } label: {
-                    Image(systemName: "info.circle").frame(width: 44, height: 44)
-                }.accessibilityLabel("Host details for \(title)")
-            }
-            .buttonStyle(.borderless)
-            if group.sessionCount <= 1 || expanded {
-                ForEach(group.matches) { session in
-                    sessionRow(session, on: host, title: title)
-                }
-                if !isSearching || group.matches.isEmpty {
-                    Button("New Session", systemImage: "plus") { sheet = .session(host, nil) }
-                        .accessibilityLabel("New Session on \(title)")
-                }
+                .padding(.horizontal, 16)
+                .id(scope.wrappedValue)
+                .transition(reduceMotion ? .identity : .move(edge: allHosts ? .leading : .trailing))
+            }.clipped()
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: scope.wrappedValue)
+        .onChange(of: scope.wrappedValue) { query.wrappedValue = "" }
+        .onChange(of: catalog.hosts.map(\.id)) {
+            if !allHosts && host == nil { go(.allHosts) }
+        }
+        .background {
+            if terminal == nil, !allHosts, path.isEmpty {
+                BrowserEdgeGestures(terminalAvailable: false, changed: { _ in }, completed: { _ in go(.allHosts) })
+                    .allowsHitTesting(false)
             }
         }
     }
 
-    private func sessionRow(_ session: SavedSession, on host: SavedHost, title: String) -> some View {
-        let profile = host.profile(session: session)
-        return HStack(spacing: 8) {
-            Button { open(profile) } label: {
-                HomeSessionRow(session: session, live: observers.isLive(profile),
-                               refreshFailed: refreshFailures.contains(profile.id) || observers.failed.contains(profile))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(title), \(session.name)")
-            .accessibilityValue(accessibilityStatus(session, profile: profile))
-            .accessibilityHint("Resume this session")
-            .contextMenu {
-                Button("Edit Session") { sheet = .session(host, profile) }
-                if sessions.contains(profile) || observers.canPause(profile) {
-                    Button("Disconnect", systemImage: "power", role: .destructive) {
-                        sessions.disconnect(profile)
-                    }.accessibilityIdentifier("session.disconnect")
+    private func breadcrumbs(host: SavedHost?, go: @escaping (HostBrowserScope) -> Void) -> [BrowserBreadcrumbs.Item] {
+        guard let host else { return [.init(title: "All hosts", id: "browser.allHosts", open: nil)] }
+        return [.init(title: "All hosts", id: "browser.allHosts", open: { go(.allHosts) }),
+                .init(title: host.listHeading(in: catalog.hosts), id: "browser.host", open: nil)]
+    }
+
+    private func scopeSummary(host: SavedHost?, catalog: HostCatalog) -> String {
+        let hosts = catalog.hosts.count
+        let sessions = catalog.sessions.count
+        let prefix = host == nil ? "\(hosts) host\(hosts == 1 ? "" : "s") · " : "Host · "
+        return prefix + "\(sessions) \(host == nil ? "" : "saved ")session\(sessions == 1 ? "" : "s")"
+    }
+
+    private func filterMenu(allHosts: Bool) -> some View {
+        Menu {
+            Toggle("Finished for review", isOn: $reviewOnly)
+            if allHosts && !catalog.availableTags.isEmpty {
+                Picker("Host tag", selection: $hostTag) {
+                    Text("All hosts").tag("")
+                    ForEach(catalog.availableTags, id: \.self) { Text($0).tag($0.lowercased()) }
                 }
             }
-            Button("Workspaces") { open(profile, navigation: .workspaces) }
-                .buttonStyle(.borderless).frame(minHeight: 44)
-                .accessibilityLabel("Workspaces for \(session.name) on \(title)")
-                .accessibilityIdentifier("home.workspaces." + session.id.uuidString)
+        } label: {
+            Image(systemName: reviewOnly || (allHosts && !hostTag.isEmpty)
+                  ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                .frame(minWidth: 44, minHeight: 44)
+        }.accessibilityLabel("Filter Home")
+    }
+
+    private func scopeAction(_ title: String, action: String, id: String, label: String? = nil,
+                             perform: @escaping () -> Void) -> some View {
+        HStack {
+            Text(title).font(.headline).foregroundStyle(.primary)
+            Spacer()
+            Button(action, systemImage: "plus", action: perform)
+                .frame(minHeight: 44).accessibilityLabel(label ?? action).accessibilityIdentifier(id)
+        }
+    }
+
+    private func hostRow(_ group: HomeHostGroup, go: @escaping (HostBrowserScope) -> Void) -> some View {
+        let title = group.host.listHeading(in: catalog.hosts)
+        return HStack(spacing: 8) {
+            Button { go(.host(group.id)) } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: title).font(.headline)
+                        Text("\(group.sessionCount) saved session\(group.sessionCount == 1 ? "" : "s")")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title).accessibilityIdentifier("home.host." + group.id.uuidString)
+            .accessibilityValue("\(group.sessionCount) saved sessions")
+            .accessibilityHint("Browse saved sessions on this host")
+            Button { path.append(.host(group.id)) } label: {
+                Image(systemName: "info.circle").frame(width: 44, height: 44)
+            }.buttonStyle(.borderless).accessibilityLabel("Host details for \(title)")
+        }
+    }
+
+    private func sessionRow(_ session: SavedSession, on host: SavedHost, select: @escaping (HostProfile) -> Void,
+                            terminal: (() -> Void)?) -> some View {
+        let profile = host.profile(session: session)
+        let title = host.listHeading(in: catalog.hosts)
+        return Button { select(profile) } label: {
+            HomeSessionRow(session: session, live: observers.isLive(profile),
+                           refreshFailed: refreshFailures.contains(profile.id) || observers.failed.contains(profile))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(session.name)")
+        .accessibilityValue(accessibilityStatus(session, profile: profile))
+        .accessibilityIdentifier("home.session." + session.id.uuidString)
+        .accessibilityHint("Browse agents and workspaces in this session")
+        .contextMenu {
+            Button("Resume Terminal", systemImage: "terminal") { terminal?(); open(profile) }
+            Button("Edit Session") { sheet = .session(host, profile) }
+            if sessions.contains(profile) || observers.canPause(profile) {
+                Button("Disconnect", systemImage: "power", role: .destructive) {
+                    sessions.disconnect(profile)
+                    closeInvalidPresentation()
+                }.accessibilityIdentifier("session.disconnect")
+            }
         }
         .swipeActions(allowsFullSwipe: false) {
             Button("Remove", role: .destructive) { removal = profile }
@@ -349,11 +436,12 @@ struct HostList: View {
         }
     }
 
-    private func open(_ profile: HostProfile, agent: SeenAgent? = nil, navigation: GoToSection? = nil) {
+    private func open(_ profile: HostProfile, agent: SeenAgent? = nil, browseSession: Bool = false) {
         do {
             guard try store.load().contains(profile) else { reload(); return }
+            ancestorQuery = ""
             let presentation = sessions.open(profile, agent: agent)
-            path = [.session(presentation, navigation)]
+            if path.last?.presentation != presentation { path = [.session(presentation, browseSession: browseSession)] }
         } catch { notice = error.localizedDescription }
     }
 
@@ -368,11 +456,15 @@ struct HostList: View {
     private func openShortcut(_ request: SpaceportShortcut) throws {
         guard sheet == nil, removal == nil else { throw ShortcutFailure.editing }
         let presentation = try sessions.openShortcut(request, in: store.catalog())
-        if path.last?.presentation != presentation { path = [.session(presentation, nil)] }
+        if path.last?.presentation != presentation { path = [.session(presentation, browseSession: false)] }
     }
 
     private func closeInvalidPresentation() {
-        if let presentation = path.last?.presentation, presentation != sessions.current { path = [] }
+        path.removeAll { route in
+            if let presentation = route.presentation { return presentation != sessions.current }
+            if case let .host(id) = route { return !catalog.hosts.contains(where: { $0.id == id }) }
+            return false
+        }
     }
 
     private func reload(whileInSession: Bool = false) {
@@ -380,6 +472,7 @@ struct HostList: View {
             let latest = try store.catalog()
             if whileInSession && catalog.hosts == latest.hosts && catalog.profiles == latest.profiles { return }
             catalog = latest
+            if case let .host(id) = homeScope, !latest.hosts.contains(where: { $0.id == id }) { homeScope = .allHosts }
             if !catalog.availableTags.contains(where: { $0.lowercased() == hostTag }) { hostTag = "" }
             loadedCatalog = true
             sessions.reconcile(catalog.profiles)
