@@ -2,9 +2,11 @@
 // ABOUTME: what a host's row says and colours.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use super::sample::COMMAND;
 use super::{
     Error, HostLoad, Load, Memory, MemoryPressure, Reading,
-    sample::{COMMAND, Cpu, Sample, parse},
+    sample::{Cpu, Sample, parse},
 };
 use spaceport_remote::Host;
 
