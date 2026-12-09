@@ -136,6 +136,7 @@ const ROWS: &[&[&str]] = &[
     &["host"],
     &["host", "list"],
     &["host", "list", "--json", "--window", "4"],
+    &["host", "load"],
     &["host", "select", "devbox"],
     &["host", "select"],
     &["host", "select", "a", "b"],

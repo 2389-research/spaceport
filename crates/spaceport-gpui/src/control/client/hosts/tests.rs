@@ -3,7 +3,7 @@ use super::text;
 
 use crate::control::protocol::{
     app::HostInfo,
-    hosts::{ForwardInfo, PortInfo, Ports},
+    hosts::{ForwardInfo, HostLoad, MemoryPressure, PortInfo, Ports},
 };
 
 #[test]
@@ -69,6 +69,44 @@ fn ports_list_listeners_forwards_and_why_none() {
         text::ports(&empty),
         "Workspace w_1 on Local listens on no port\nScanning is off"
     );
+}
+
+#[test]
+fn loads_read_one_per_host_and_say_what_is_missing() {
+    let hosts = [
+        HostLoad {
+            id: "local".into(),
+            label: "Local".into(),
+            cpu_percent: Some(12.4),
+            memory_percent: Some(34.),
+            memory_pressure: None,
+        },
+        HostLoad {
+            id: "ssh:studio".into(),
+            label: "Studio".into(),
+            cpu_percent: Some(2.),
+            memory_percent: None,
+            memory_pressure: Some(MemoryPressure::Warn),
+        },
+        HostLoad {
+            id: "ssh:offline".into(),
+            label: "Offline".into(),
+            cpu_percent: None,
+            memory_percent: None,
+            memory_pressure: None,
+        },
+    ];
+    assert_eq!(
+        text::loads(&hosts, None),
+        "Local (local): CPU 12%, memory 34%\n\
+         Studio (ssh:studio): CPU 2%, memory warn\n\
+         Offline (ssh:offline): load unknown"
+    );
+    assert_eq!(
+        text::loads(&hosts[..1], Some("Sampling is off")),
+        "Local (local): CPU 12%, memory 34%\nSampling is off"
+    );
+    assert_eq!(text::loads(&[], None), "The window has no hosts");
 }
 
 #[test]

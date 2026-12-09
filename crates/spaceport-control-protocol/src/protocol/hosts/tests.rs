@@ -20,6 +20,7 @@ fn host_requests_have_a_stable_wire_form() {
             id: "devbox".into(),
         },
         HostOp::Ports,
+        HostOp::Load,
         HostOp::Unforward { port: 1 },
         HostOp::OpenPort { port: 8080 },
     ] {
@@ -57,6 +58,7 @@ fn only_waiting_operations_extend_the_answer_timeout() {
         .wait_seconds()
     };
     assert_eq!(wait(HostOp::OpenPort { port: 80 }), FORWARD_WAIT_SECONDS);
+    assert_eq!(wait(HostOp::Load), 0);
     const { assert!(FORWARD_WAIT_SECONDS <= MAX_WAIT_SECONDS) };
 }
 
@@ -82,6 +84,25 @@ fn host_replies_round_trip() {
             }],
             note: None,
         })),
+        Reply::Load {
+            hosts: vec![
+                HostLoad {
+                    id: "local".into(),
+                    label: "Local".into(),
+                    cpu_percent: Some(12.5),
+                    memory_percent: Some(34.),
+                    memory_pressure: None,
+                },
+                HostLoad {
+                    id: "ssh:me@studio".into(),
+                    label: "studio".into(),
+                    cpu_percent: None,
+                    memory_percent: None,
+                    memory_pressure: Some(MemoryPressure::Warn),
+                },
+            ],
+            note: Some("show_host_load is off".into()),
+        },
     ] {
         let response = Response::Host { reply };
         let text = serde_json::to_string(&response).unwrap();

@@ -140,6 +140,7 @@ catalog! {
     STATUS_SHORTCUTS = entry(Section::StatusBar, "status-shortcuts", "settings-status-shortcuts", "");
     STATUS_REPORT_ISSUE = entry(Section::StatusBar, "status-report-issue", "settings-status-report-issue", "");
     GENERAL_LANGUAGE = entry(Section::General, "general-language", "settings-general-language", "settings-general-language-description");
+    GENERAL_HOST_LOAD = entry(Section::General, "general-host-load", "settings-general-host-load", "settings-general-host-load-description");
     GENERAL_PORTS = entry(Section::General, "general-ports", "settings-general-ports", "settings-general-ports-description");
     GENERAL_SMOOTH_SCROLL = entry(Section::General, "general-smooth-scroll", "settings-general-smooth-scroll", "settings-general-smooth-scroll-description");
     GENERAL_WINDOW_CONTROLS = entry(Section::General, "general-window-controls", "settings-general-window-controls", "settings-general-window-controls-description").only(Availability::Linux);

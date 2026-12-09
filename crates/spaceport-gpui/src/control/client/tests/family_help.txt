@@ -132,6 +132,10 @@ spaceport worktree mute|unmute
 spaceport host [list]
     The window's hosts and their status. Herdr's `machine` command
     manages saved hosts.
+spaceport host load
+    Every host's CPU and memory load, as the sidebar shows it, from the
+    sample the app already takes. Memory is a percentage, except on macOS,
+    which reports pressure (normal, warn, critical).
 spaceport host mute|unmute [HOST]
     Silence a host's notifications as a whole, or let them through again,
     by ID or label; absent, the caller's host. Works while it is offline.

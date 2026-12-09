@@ -152,6 +152,7 @@ fn values() -> Values<'static> {
         herdr_core_enabled: false,
         open: None,
         restart_required: false,
+        show_host_load: false,
         show_listening_ports: false,
         show_window_controls: false,
         skill_installed: false,
@@ -168,6 +169,11 @@ fn every_switch_reports_the_preference_it_flips(cx: &mut TestAppContext) {
     assert!(matches!(
         reported(&reports),
         Some(Report::Preference(Preference::ShowListeningPorts(true)))
+    ));
+    click(cx, "general-host-load-toggle");
+    assert!(matches!(
+        reported(&reports),
+        Some(Report::Preference(Preference::ShowHostLoad(true)))
     ));
     click(cx, "general-smooth-scroll-toggle");
     assert!(matches!(

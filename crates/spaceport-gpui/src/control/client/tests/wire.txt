@@ -192,6 +192,8 @@ $ host list
 json=false window=none {"method":"host","op":{"op":"list"}}
 $ host list --json --window 4
 json=true window=4 {"method":"host","op":{"op":"list"}}
+$ host load
+json=false window=none {"method":"host","op":{"op":"load"}}
 $ host select devbox
 json=false window=none {"method":"host","op":{"op":"select","id":"devbox"}}
 $ host select

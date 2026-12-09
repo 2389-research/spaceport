@@ -30,6 +30,7 @@ pub enum Preference {
     Language(spaceport_i18n::Language),
     ConfirmClosePane(bool),
     ShowNetworkQuality(bool),
+    ShowHostLoad(bool),
     ShowListeningPorts(bool),
     ShowAgentsHeader(bool),
     /// `herdr_2_terminals`: new tabs on this computer run in herdr-core.
@@ -141,6 +142,7 @@ impl Config {
                 Preference::ShowNetworkQuality(value) => {
                     (None, "show_network_quality", Some(value.into()))
                 }
+                Preference::ShowHostLoad(value) => (None, "show_host_load", Some(value.into())),
                 Preference::ShowListeningPorts(value) => {
                     (None, "show_listening_ports", Some(value.into()))
                 }

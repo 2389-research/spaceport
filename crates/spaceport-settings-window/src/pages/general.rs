@@ -106,6 +106,7 @@ pub struct Values<'a> {
     pub open: Option<&'a Dropdown>,
     /// Whether the Core opt-in this session froze differs from the saved one.
     pub restart_required: bool,
+    pub show_host_load: bool,
     pub show_listening_ports: bool,
     pub show_window_controls: bool,
     pub skill_installed: bool,
@@ -266,6 +267,12 @@ fn interface_section(theme: &Theme, language: AnyElement, drawn: &Drawn<'_>) -> 
             "general-ports-toggle",
             values.show_listening_ports,
             Preference::ShowListeningPorts(!values.show_listening_ports),
+        ))
+        .child(drawn.preference(
+            &catalog::GENERAL_HOST_LOAD,
+            "general-host-load-toggle",
+            values.show_host_load,
+            Preference::ShowHostLoad(!values.show_host_load),
         ))
         .child(drawn.preference(
             &catalog::GENERAL_SMOOTH_SCROLL,

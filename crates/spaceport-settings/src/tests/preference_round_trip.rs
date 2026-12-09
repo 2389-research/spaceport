@@ -281,6 +281,11 @@ rows! {
             "show_device_icons = false\n", Root("show_device_icons = false\n"),
             |c| !c.show_device_icons;
     }
+    ShowHostLoad {
+        Preference::ShowHostLoad(false) =>
+            "show_host_load = false\n", Root("show_host_load = false\n"),
+            |c| !c.show_host_load;
+    }
     ShowListeningPorts {
         Preference::ShowListeningPorts(false) =>
             "show_listening_ports = false\n", Root("show_listening_ports = false\n"),

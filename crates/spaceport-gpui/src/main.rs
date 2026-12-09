@@ -46,6 +46,7 @@ mod group_menu;
 mod group_terminals;
 mod herdr_settings;
 mod hint;
+mod host_load;
 mod i18n;
 mod icon_font_notice;
 mod icons;

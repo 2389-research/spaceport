@@ -167,6 +167,7 @@ not take it either.
 | `host [list]`, `host select ID` | The window's hosts, with their tags; show another one |
 | `host mute\|unmute [HOST]` | Silence a host's notifications as a whole, or let them through again, by ID or label; absent, your host. Works while it is offline |
 | `host tag ID [TAG...]` | Replace the local tags that group a host in the sidebar; with no tags, clear them. At most 8 tags of 24 characters each, as the sidebar keeps them |
+| `host load` | Each host's CPU and memory load, as its sidebar row shows it, from the sample the app already takes. Memory is a percentage, except on macOS, which reports pressure (`normal`, `warn`, `critical`). A host that has not reported says nothing rather than zero |
 | `ports [list]` | Ports your workspace listens on, and forwards |
 | `ports forward\|unforward PORT` | Forward a port of the SSH host to this machine |
 | `ports open PORT` | Open `localhost:PORT` with the system handler; forwards a remote port before opening |
@@ -293,7 +294,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 40.
+instead, with no `op`. It reports the protocol version, currently 41.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.

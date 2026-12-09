@@ -87,6 +87,23 @@ impl SpaceportWindow {
         let working_width = working.as_ref().map_or(0., |text| {
             text.chars().count() as f32 * super::metrics::glyph_width(font) + host_gap
         });
+        // The host's load takes its room from the label too, and says nothing
+        // while the host has reported nothing.
+        let load = self
+            .config
+            .show_host_load
+            .then(|| {
+                spaceport_remote::Host::of(&endpoint.connection.target)
+                    .and_then(|host| self.host_load.get(&host))
+            })
+            .flatten()
+            .and_then(|load| crate::host_load::summary(load, theme));
+        let load_width = load.as_ref().map_or(0., |load| {
+            // The row paints this text at 0.85 of the label size, so it is
+            // budgeted at that size too; reserving full-width glyphs would
+            // truncate labels that still had room.
+            load.text.chars().count() as f32 * (super::metrics::glyph_width(font) * 0.85) + host_gap
+        });
         // A muted device keeps its mark while offline, when it has no snapshot.
         let muted =
             crate::notification_mutes::Mutes::any(cx).is_some_and(|mutes| mutes.host(&endpoint.id));
@@ -96,7 +113,8 @@ impl SpaceportWindow {
         let label_width = (host_label_width
             - if removing { dot + host_gap } else { 0. }
             - if muted { muted_size + host_gap } else { 0. }
-            - working_width)
+            - working_width
+            - load_width)
             .max(0.);
         // The layout decides whether headers have a mark; the setting turns it off.
         let origin = (self.config.show_device_icons && self.config.layout.mode.device_icons())
@@ -281,6 +299,17 @@ impl SpaceportWindow {
                         row.child(
                             crate::icons::muted(theme, muted_size)
                                 .debug_selector(|| format!("{prefix}host-muted-{endpoint_id}")),
+                        )
+                    })
+                    .when_some(load, |row, load| {
+                        let load_id = endpoint_id.clone();
+                        row.child(
+                            div()
+                                .debug_selector(move || format!("{prefix}host-load-{load_id}"))
+                                .flex_none()
+                                .text_size(px((font.size * 0.85).round()))
+                                .text_color(rgb(load.color))
+                                .child(load.text),
                         )
                     })
                     .child(

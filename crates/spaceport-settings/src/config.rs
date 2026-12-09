@@ -113,6 +113,8 @@ pub struct Config {
     /// The mark before a device's name in the sidebar, in the layouts that
     /// draw one: where the device runs and how it is reached.
     pub show_device_icons: bool,
+    /// CPU and memory load of each host, beside its name in the sidebar.
+    pub show_host_load: bool,
     /// Ports each workspace listens on, in the sidebar and the status bar.
     pub show_listening_ports: bool,
     /// Latency and loss from this machine, by timed TCP connects, in the status bar.
@@ -216,6 +218,7 @@ impl Default for Config {
             show_agents: true,
             show_agents_header: true,
             show_device_icons: true,
+            show_host_load: true,
             show_listening_ports: true,
             show_network_quality: false,
             show_repository_icons: true,
@@ -281,6 +284,7 @@ struct Settings {
     show_agents: Option<bool>,
     show_agents_header: Option<bool>,
     show_device_icons: Option<bool>,
+    show_host_load: Option<bool>,
     show_listening_ports: Option<bool>,
     show_network_quality: Option<bool>,
     show_repository_icons: Option<bool>,
@@ -546,6 +550,7 @@ impl Config {
         config.show_agents = settings.show_agents.unwrap_or(true);
         config.show_agents_header = settings.show_agents_header.unwrap_or(true);
         config.show_device_icons = settings.show_device_icons.unwrap_or(true);
+        config.show_host_load = settings.show_host_load.unwrap_or(true);
         config.show_listening_ports = settings.show_listening_ports.unwrap_or(true);
         config.show_network_quality = settings.show_network_quality.unwrap_or(false);
         config.show_repository_icons = settings.show_repository_icons.unwrap_or(true);

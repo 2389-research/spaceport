@@ -1,5 +1,6 @@
-//! The listening-port scanners and port forwards the window polls as it ticks.
-//! Hosts remain selected through the existing endpoint connections.
+//! The listening-port scanners, port forwards, and host load samplers the
+//! window polls as it ticks. Hosts remain selected through the existing
+//! endpoint connections.
 // i18n: migrated
 
 use super::{Flash, SpaceportWindow};
@@ -20,6 +21,14 @@ impl SpaceportWindow {
         let ports = &self.listening_ports;
         let closed = self.tunnels.retain(|key| ports.tunnels_to(key));
         changed || closed
+    }
+
+    /// Every connected host's CPU and memory are sampled, as its ports are.
+    pub(super) fn update_host_load(&mut self) -> bool {
+        if !self.config.show_host_load {
+            return self.host_load.poll(Vec::new());
+        }
+        self.host_load.poll(self.watched_hosts())
     }
 
     /// The machines background monitors watch: this one always, a remote
