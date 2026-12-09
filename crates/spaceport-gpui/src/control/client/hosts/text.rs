@@ -1,6 +1,9 @@
 //! How host answers read in a terminal. Pure, so the layout is tested
 //! without an app; `finish` makes the app's text safe to print.
-use crate::control::protocol::{app::HostInfo, hosts::Ports};
+use crate::control::protocol::{
+    app::HostInfo,
+    hosts::{HostLoad, Ports},
+};
 use std::fmt::Write as _;
 
 pub(super) fn hosts(hosts: &[HostInfo]) -> String {
@@ -68,6 +71,40 @@ pub(super) fn ports(ports: &Ports) -> String {
             let _ = write!(text, " ({reason})");
         }
         text.push('\n');
+    }
+    if let Some(note) = note {
+        text.push_str(note);
+    }
+    text.trim_end().to_owned()
+}
+
+/// What `spaceport host load` prints: each host's CPU and memory, and why one
+/// may be missing.
+pub(super) fn loads(hosts: &[HostLoad], note: Option<&str>) -> String {
+    if hosts.is_empty() {
+        return "The window has no hosts".into();
+    }
+    let mut text = String::new();
+    for host in hosts {
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(cpu) = host.cpu_percent {
+            parts.push(format!("CPU {cpu:.0}%"));
+        }
+        if let Some(percent) = host.memory_percent {
+            parts.push(format!("memory {percent:.0}%"));
+        }
+        if let Some(pressure) = host.memory_pressure {
+            parts.push(format!(
+                "memory {}",
+                crate::host_load::pressure_word(pressure)
+            ));
+        }
+        let said = if parts.is_empty() {
+            "load unknown".to_owned()
+        } else {
+            parts.join(", ")
+        };
+        let _ = writeln!(text, "{} ({}): {said}", host.label, host.id);
     }
     if let Some(note) = note {
         text.push_str(note);

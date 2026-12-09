@@ -43,7 +43,8 @@ use serde::{Deserialize, Serialize};
 /// 39: removed the usage request and reply, and the automations and usage
 /// activity panels.
 /// 40: supports the Workspaces section toggle alongside the version 39 command set.
-pub const PROTOCOL_VERSION: u32 = 40;
+/// 41: added the `host load` request and its reply.
+pub const PROTOCOL_VERSION: u32 = 41;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;

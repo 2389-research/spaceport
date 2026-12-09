@@ -41,6 +41,7 @@ mod focus_follows_mouse;
 mod follows_herdr;
 mod generated_guidance;
 mod herdr_2_terminals;
+mod host_load;
 mod icon_font;
 mod keybindings_save;
 mod language;

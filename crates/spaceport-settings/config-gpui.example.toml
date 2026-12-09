@@ -91,6 +91,12 @@ show_repository_icons = true
 # machine, a cloud provider, Tailscale, or SSH. In the layouts that draw one
 # (not orca or minimal). Also under Settings > Sidebar.
 show_device_icons = true
+# Show each host's CPU and memory load beside its name in the sidebar; memory
+# is a percentage, except on macOS, which reports pressure (normal, warn,
+# critical). Hosts are sampled every ten seconds from /proc, top and sysctl, a
+# remote one over SSH; Windows hosts are not sampled yet. False stops all
+# sampling.
+show_host_load = true
 # Show the TCP ports each workspace's servers listen on, under its sidebar row
 # and in the status bar; click one to open it in a browser tab. Hosts are
 # scanned every five seconds with ss or lsof, a remote one over SSH; false

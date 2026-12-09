@@ -11,6 +11,7 @@ use crate::control::protocol::{
     Request, Response,
     hosts::{HostOp, Reply},
 };
+use serde_json::json;
 
 /// Prints what `spaceport host` answers.
 pub(super) fn host(op: HostOp, context: &Context) -> crate::Result<Output> {
@@ -19,6 +20,18 @@ pub(super) fn host(op: HostOp, context: &Context) -> crate::Result<Output> {
         Response::Host {
             reply: Reply::Hosts { hosts },
         } => Output::data(text::hosts(&hosts), &hosts),
+        Response::Host {
+            reply: Reply::Load { hosts, note },
+        } => {
+            // The wire reply omits an absent note; the JSON output follows it
+            // rather than emitting a null the sibling commands never show.
+            let mut data = serde_json::Map::new();
+            data.insert("hosts".into(), json!(hosts));
+            if let Some(note) = note.as_deref() {
+                data.insert("note".into(), json!(note));
+            }
+            Output::data(text::loads(&hosts, note.as_deref()), &json!(data))
+        }
         response => Err(unexpected(response)),
     }
 }

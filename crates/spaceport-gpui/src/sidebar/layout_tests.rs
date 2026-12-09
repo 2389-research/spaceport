@@ -52,6 +52,8 @@ mod host_agents;
 #[cfg(test)]
 mod host_groups;
 #[cfg(test)]
+mod host_load;
+#[cfg(test)]
 mod host_nesting;
 #[cfg(test)]
 mod host_origin;
@@ -637,6 +639,7 @@ pub(crate) fn fixture_window(
         group_pictures: Default::default(),
         group_terminals: Default::default(),
         gui_config_diagnostic: Default::default(),
+        host_load: Default::default(),
         icon_font_notice: Default::default(),
         // Keep the original geometry fixture explicit; density-switching tests
         // above exercise all three modes independently of the default.

@@ -199,6 +199,8 @@ pub(crate) struct SpaceportWindow {
     /// Unknown keys in the GUI config, ignored but reported; follows `config`.
     pub(crate) gui_config_diagnostic: crate::config_diagnostic::ConfigDiagnostic,
     pub(crate) held_keys: crate::terminal::HeldKeys,
+    /// Every watched host's CPU and memory load, sampled on its own thread.
+    pub(crate) host_load: crate::host_load::HostLoad,
     /// The sidebar row the pointer is resting on, waiting to open its menu.
     pub(crate) hover: Option<sidebar::HoverRest>,
     /// The menu that resting opened, which the pointer closes by leaving it.
@@ -592,6 +594,9 @@ impl SpaceportWindow {
         }
         self.update_port_forwards(cx);
         if self.update_listening_ports() {
+            cx.notify();
+        }
+        if self.update_host_load() {
             cx.notify();
         }
         self.announce_version_mismatch(window, cx);

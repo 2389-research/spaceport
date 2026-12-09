@@ -50,6 +50,7 @@ impl SettingsWindow {
             herdr_core_enabled: page.config.herdr_core_enabled,
             open: self.dropdown.as_ref(),
             restart_required: core_feature::restart_required(page.config.herdr_core_enabled, cx),
+            show_host_load: page.config.show_host_load,
             show_listening_ports: page.config.show_listening_ports,
             show_window_controls: page.config.show_window_controls,
             skill_installed: AgentSkill::choice(cx) == Some(Choice::Installed),

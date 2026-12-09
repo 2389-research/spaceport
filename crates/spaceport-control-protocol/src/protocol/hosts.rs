@@ -1,4 +1,5 @@
-//! Hosts and what the app gathers about them: listening and forwarded ports.
+//! Hosts and what the app gathers about them: listening and forwarded ports,
+//! and their CPU and memory load.
 use serde::{Deserialize, Serialize};
 
 /// How long `ports open` may wait for a new forward to listen.
@@ -27,6 +28,8 @@ pub enum HostOp {
     },
     /// Ports the caller's workspace's processes listen on, and forwards.
     Ports,
+    /// Each host's CPU and memory load, as the sidebar shows it.
+    Load,
     /// Forward a port of the selected SSH host to this machine.
     Forward {
         port: u16,
@@ -50,6 +53,7 @@ impl HostOp {
             | Self::Mute { .. }
             | Self::Tag { .. }
             | Self::Ports
+            | Self::Load
             | Self::Forward { .. }
             | Self::Unforward { .. } => 0,
         }
@@ -76,6 +80,30 @@ pub struct ForwardInfo {
     pub reason: Option<String>,
 }
 
+/// A host's memory use, in the shape its platform reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryPressure {
+    Normal,
+    Warn,
+    Critical,
+}
+
+/// One host's CPU and memory load, as the window last sampled it. A value the
+/// host did not report is absent, never zero, and a percentage is a measured
+/// number rather than a count.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HostLoad {
+    pub id: String,
+    pub label: String,
+    /// Percent of CPU in use, or absent while it is unknown.
+    pub cpu_percent: Option<f32>,
+    /// Percent of memory in use, where the host reports it as a percentage.
+    pub memory_percent: Option<f32>,
+    /// Memory pressure, where the host reports that instead of a percentage.
+    pub memory_pressure: Option<MemoryPressure>,
+}
+
 /// A workspace's listening ports, and its host's forwards. Boxed in
 /// [`Reply`], which every response carries.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,8 +120,17 @@ pub struct Ports {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Reply {
-    Hosts { hosts: Vec<super::app::HostInfo> },
+    Hosts {
+        hosts: Vec<super::app::HostInfo>,
+    },
     Ports(Box<Ports>),
+    Load {
+        hosts: Vec<HostLoad>,
+        /// Why a host's load is missing or partial, such as sampling being
+        /// turned off.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+    },
 }
 
 #[cfg(test)]

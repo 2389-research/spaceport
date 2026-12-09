@@ -4,6 +4,7 @@ use crate::sidebar::layout_tests::fixture_window;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
 mod herdr_missing;
+mod host_load;
 mod info;
 mod muting;
 mod ports;

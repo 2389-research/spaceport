@@ -122,6 +122,7 @@ impl SpaceportWindow {
             group_terminals: Default::default(),
             gui_config_diagnostic,
             held_keys: Default::default(),
+            host_load: Default::default(),
             hover: None,
             hover_menu: None,
             hovered_terminal_link: false,

@@ -1,7 +1,8 @@
-//! `host`, `ports`, and what the
+//! `host`, `ports`, `load`, and what the
 //! window gathers about its hosts, read from the state it already keeps.
 //! Nothing here starts a lookup, a scan, or a sample of its own; a request
 //! answers from the latest one, and says why when there is none.
+mod load;
 mod mute;
 mod ports;
 
@@ -41,6 +42,7 @@ pub(super) fn serve(
         }),
         HostOp::Tag { id, tags } => in_window(caller, cx, |view, _, cx| tag(view, &id, tags, cx)),
         HostOp::Ports => in_window(caller, cx, |view, _, _| ports::list(view, caller)),
+        HostOp::Load => in_window(caller, cx, |view, _, _| load::list(view)),
         HostOp::Forward { port } => in_window(caller, cx, |view, _, cx| {
             ports::forward(view, caller, port, cx)
         }),
