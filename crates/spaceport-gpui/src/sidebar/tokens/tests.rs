@@ -8,6 +8,7 @@ use spaceport_settings::{SidebarLayout, TokenStyle};
 
 mod plugin_rows;
 mod translated_rules;
+mod workspace_tokens;
 
 fn agent_layout(text: &str) -> AgentLayout {
     toml::from_str(text).unwrap()

@@ -965,11 +965,11 @@ Normal and Compact show PR numbers without change counts. Status indicators and
 agent-name lines remain visible in every density, and every density keeps tree
 guides; font sizes and terminal spacing are unchanged. Saved edits apply automatically.
 
-When the daemon's `[ui.sidebar.agents]` rows name the `state_text` token, the
-GUI shows the same status word beside each agent, in the activity dot's color,
-in every layout. An agent with its own `rows_by_agent` entry follows that entry
-instead, as the terminal client does. Rows without the token keep the dot
-alone, so an unconfigured pair of clients renders alike.
+When the `[ui.sidebar.agents]` rows in Spaceport's `view.toml` name the
+`state_text` token, the GUI shows the same status word beside each agent, in the
+activity dot's color, in every layout. An agent with its own `rows_by_agent`
+entry follows that entry instead, as the terminal client does. Rows without the
+token keep the dot alone, so an unconfigured pair of clients renders alike.
 Status dots and words follow the contrast setting described above.
 
 Three more layouts draw rows with a design of their own, each with fixed
@@ -1127,9 +1127,14 @@ Debug GUI builds still use the production `herdr` sound settings.
 The GUI only reads this file. Daemon `ReloadSoundConfig` messages reload it
 asynchronously; invalid reloads retain the last valid settings.
 
-With `[usage] inline = true`, the same file's `[ui.sidebar.agents]`
-and `[ui.sidebar.spaces]` configure sidebar rows for every endpoint
-shown: the same tokens (`state_icon`, `state_text`, `machine`, `workspace`,
+With `[usage] inline = true`, `[ui.sidebar.agents]` and
+`[ui.sidebar.spaces]` configure sidebar rows for every endpoint shown. These
+rows are not Herdr's: they live in Spaceport's own view file,
+`~/.config/spaceport/view.toml`, or `$XDG_CONFIG_HOME/spaceport/view.toml` when
+that variable is set. `HERDR_CONFIG_PATH` does not redirect it, so the same
+rows written in a Herdr `config.toml` are never read; `spaceport config` prints
+the path this machine uses. The tokens are the same ones the terminal client
+names (`state_icon`, `state_text`, `machine`, `workspace`,
 `tab`, `pane`, `agent`, `terminal_title`, `terminal_title_stripped`, `branch`,
 `git_status`, and `$name` for a value a plugin reported), the same `fg`, `bold`,
 `dim` and `rules`, `rows_by_agent` and `row_gap`. A token with no value drops
@@ -1152,6 +1157,7 @@ context meters in the sidebar. The same rendering supports other plugins that
 publish daemon status segments or custom tokens.
 
 ```toml
+# ~/.config/spaceport/view.toml
 [ui.sidebar.agents]
 rows = [
   ["state_icon", "workspace", "tab"],
