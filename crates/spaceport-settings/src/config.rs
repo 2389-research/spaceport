@@ -76,7 +76,8 @@ pub struct Config {
     /// Prefer Core for new terminal tabs when Core is enabled.
     /// An enabled Core session also supplies terminals when Herdr 1 is absent.
     pub herdr_2_terminals: bool,
-    /// Explicit Core opt-in, applied once when the app starts.
+    /// Whether Core runs, fixed when the app starts: on unless the file turns
+    /// it off (D79).
     pub herdr_core_enabled: bool,
     /// Font resolution searched for an icon font for the terminal and found
     /// none installed, so Private Use Area glyphs draw as missing-glyph boxes.
@@ -201,7 +202,7 @@ impl Default for Config {
             features: Features::default(),
             focus_follows_mouse: true,
             herdr_2_terminals: false,
-            herdr_core_enabled: false,
+            herdr_core_enabled: true,
             icon_font_missing: false,
             keep_selection_after_copy: true,
             keybinding_overrides: BTreeMap::new(),
@@ -581,7 +582,7 @@ impl Config {
         config.option_as_alt = settings.option_as_alt;
         config.keep_selection_after_copy = settings.keep_selection_after_copy.unwrap_or(true);
         config.herdr_2_terminals = settings.herdr_2_terminals.unwrap_or(false);
-        config.herdr_core_enabled = settings.herdr_core_enabled.unwrap_or(false);
+        config.herdr_core_enabled = settings.herdr_core_enabled.unwrap_or(true);
         for (name, font, settings) in [
             ("sidebar", &mut config.sidebar, settings.sidebar.font),
             ("tabs", &mut config.tabs, settings.tabs),

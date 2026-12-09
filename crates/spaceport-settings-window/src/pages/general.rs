@@ -1,5 +1,6 @@
-//! General: interface toggles, the optional `[features]` flags, clipboard
-//! feedback, the browser skill, and the rows the window draws itself.
+//! General: the interface toggles (Core's among them), the optional
+//! `[features]` flags, clipboard feedback, the browser skill, and the rows the
+//! window draws itself.
 //!
 //! The page draws the values it is handed and reports what a control asks for
 //! through `on_report`; only the window that owns the settings saves it. Three
@@ -30,11 +31,10 @@ const CHAT_ENV_INVALID: &str = "settings-integrations-chat-env-invalid";
 const CHAT_ENV_NOTE: &str = "settings-integrations-chat-env-note";
 /// The messages naming the page's sections.
 const CLIPBOARD: &str = "settings-general-section-clipboard";
-const EXPERIMENTAL: &str = "settings-general-section-experimental";
 const FEATURES: &str = "settings-general-section-features";
 const INTERFACE: &str = "settings-general-section-interface";
 const SKILL: &str = "settings-general-section-browser-skill";
-/// The note under the Core opt-in, while this session's opt-in differs from
+/// The note under the Core switch, while this session's Core mode differs from
 /// the saved one.
 const RESTART: &str = "settings-general-herdr-core-restart";
 /// The skill row's description until the skill is installed.
@@ -58,7 +58,6 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     CHAT_ENV_INVALID,
     CHAT_ENV_NOTE,
     CLIPBOARD,
-    EXPERIMENTAL,
     FEATURES,
     INTERFACE,
     RESTART,
@@ -170,7 +169,7 @@ pub struct Supplied {
 /// What a control reports, as the page's controls share it.
 type OnReport = dyn Fn(Report, &mut Window, &mut App);
 
-/// The General page: its five sections and the rows the window hands in among
+/// The General page: its four sections and the rows the window hands in among
 /// them. `editing` is the window's text field for the chat width, while it is
 /// typed into.
 pub fn general(
@@ -190,7 +189,6 @@ pub fn general(
         .flex()
         .flex_col()
         .child(interface_section(theme, supplied.language, &drawn))
-        .child(experimental_section(theme, &drawn))
         .child(features_section(theme, &drawn))
         .children(
             drawn
@@ -255,8 +253,9 @@ impl Drawn<'_> {
     }
 }
 
-/// The Interface section: the Language row the window hands in, and the
-/// toggles that change what the window shows.
+/// The Interface section: the Language row the window hands in, the toggles
+/// that change what the window shows, and the Core switch with the restart it
+/// waits for.
 fn interface_section(theme: &Theme, language: AnyElement, drawn: &Drawn<'_>) -> Div {
     let values = drawn.values;
     div()
@@ -288,13 +287,6 @@ fn interface_section(theme: &Theme, language: AnyElement, drawn: &Drawn<'_>) -> 
                 Preference::ShowWindowControls(!values.show_window_controls),
             ))
         })
-}
-
-/// The Experimental section: the Core opt-in, and the restart it waits for.
-fn experimental_section(theme: &Theme, drawn: &Drawn<'_>) -> Div {
-    let values = drawn.values;
-    div()
-        .child(ui::section(theme, &message(EXPERIMENTAL, &[]), None))
         .child(drawn.preference(
             &catalog::GENERAL_HERDR_CORE,
             "general-herdr-core-toggle",

@@ -1,5 +1,5 @@
-// ABOUTME: Verifies the experimental Core opt-in and its restart-only settings UI.
-// ABOUTME: Keeps disabled Core controls hidden while allowing the saved toggle to change.
+// ABOUTME: Verifies the Core switch and its restart-only settings UI.
+// ABOUTME: Keeps a turned-off session's Core controls hidden while the saved toggle changes.
 use super::*;
 use crate::config::preferences::Preference;
 use crate::settings_window::catalog;
@@ -42,7 +42,9 @@ fn core_opt_in_saves_and_shows_restart_without_changing_the_running_mode(cx: &mu
         cx.notify();
     });
     cx.simulate_resize(size(px(960.), px(3200.)));
-    for saved in [true, false] {
+    // The switch starts on, since D79 made that the default; each click saves
+    // the state it moves to and waits for a restart.
+    for saved in [false, true] {
         cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
         let switch = cx.debug_bounds("general-herdr-core-toggle").unwrap();
         cx.simulate_click(switch.center(), Default::default());
@@ -91,7 +93,7 @@ fn pending_disable_preserves_core_controls_until_restart(cx: &mut TestAppContext
     let (view, cx) = cx.add_window_view(skill_fixture);
     cx.simulate_resize(size(px(960.), px(2200.)));
     view.update(cx, |view, cx| {
-        assert!(!view.config.herdr_core_enabled);
+        view.config.herdr_core_enabled = false;
         assert!(crate::core_feature::restart_required(false, cx));
         view.section = Section::Tabs;
         cx.notify();

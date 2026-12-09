@@ -35,7 +35,7 @@ pub enum Preference {
     ShowAgentsHeader(bool),
     /// `herdr_2_terminals`: new tabs on this computer run in herdr-core.
     Herdr2Terminals(bool),
-    /// `herdr_core_enabled`: explicit opt-in for the next app session.
+    /// `herdr_core_enabled`: whether the next app session runs Core.
     HerdrCoreEnabled(bool),
     ShowSidebarSearch(bool),
     ShowRepositoryIcons(bool),
