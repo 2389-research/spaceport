@@ -72,8 +72,8 @@ fontdb               = "0.24"
 foreign-types        = "0.5"
 futures-channel      = "0.3"
 futures-lite         = "2"
-gpui                 = { package = "gpui-pre", version = "=0.3.10" }
-gpui_platform        = { package = "gpui-pre-platform", version = "=0.3.10" }
+gpui                 = { version = "=0.3.0" }
+gpui_platform        = { version = "=0.3.0" }
 spaceport-activation    = { path = "crates/spaceport-activation" }
 spaceport-ago           = { path = "crates/spaceport-ago" }
 spaceport-backend       = { path = "crates/spaceport-backend" }
@@ -160,7 +160,7 @@ toml_edit            = "0.25"
 tracing              = "0.1"
 tracing-subscriber   = { default-features = false, features = ["registry", "std"], version = "0.3" }
 unicode-bidi         = "0.3.18"
-unicode-properties   = { version = "0.1.4", default-features = false, features = ["emoji"] }
+unicode-properties   = { version = "=0.1.3", default-features = false, features = ["emoji"] }
 unicode-segmentation = "1"
 unicode-width        = "0.2.2"
 ureq                 = "3"
