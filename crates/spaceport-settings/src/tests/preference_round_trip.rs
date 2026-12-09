@@ -184,9 +184,14 @@ rows! {
             |c| c.herdr_2_terminals;
     }
     HerdrCoreEnabled {
+        // True is the default since D79, so the opt-out row below is the one
+        // that differs from it.
         Preference::HerdrCoreEnabled(true) =>
             "herdr_core_enabled = true\n", Root("herdr_core_enabled = true\n"),
             |c| c.herdr_core_enabled;
+        Preference::HerdrCoreEnabled(false) =>
+            "herdr_core_enabled = false\n", Root("herdr_core_enabled = false\n"),
+            |c| !c.herdr_core_enabled;
     }
     HostColor {
         host("Work", Some(0x5a3a3a)) =>

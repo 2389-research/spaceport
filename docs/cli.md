@@ -92,8 +92,8 @@ before you retry a change. Commands never retry on their own.
 
 ## Commands
 
-Herdr Core is disabled until explicitly enabled in Settings > General > Experimental.
-The equivalent saved setting is `spaceport config set herdr_core_enabled true`.
+Herdr Core runs unless it is turned off in Settings > General.
+The saved setting is `spaceport config set herdr_core_enabled false` (or `true`).
 Restart Spaceport to apply either an enable or disable change.
 `config reload` keeps the current app session's Core mode unchanged.
 While disabled, Core-only commands return exit 8 (`Unsupported`) with an explanation.
