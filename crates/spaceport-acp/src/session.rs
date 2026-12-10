@@ -41,6 +41,8 @@ pub(crate) const MAX_TRANSCRIPT_TEXT: usize = 2 * 1024 * 1024;
 /// The most image data a transcript keeps, apart from its text, so a
 /// snapshot with both still fits in one frame.
 pub(crate) const MAX_TRANSCRIPT_MEDIA: usize = 8 * 1024 * 1024;
+/// The most characters of a prompt a warning about it shows.
+const UNSENT_SHOWN: usize = 120;
 
 /// A connection to the session: the in-pane view or an attached client.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -193,6 +195,18 @@ impl Phase {
             Self::Opening | Self::Closed => {}
         }
     }
+}
+
+/// What closing the session does with the prompts it accepted and has not
+/// sent.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Unsent {
+    /// Kept for the agent that starts again, which sends them once its
+    /// session opens.
+    Keep,
+    /// Dropped, each named in a warning: a client that sent one dropped its
+    /// own copy when the command was acknowledged.
+    Drop,
 }
 
 pub(crate) struct Session<R: FnMut(Update)> {
@@ -548,9 +562,10 @@ impl<R: FnMut(Update)> Session<R> {
     }
 
     /// Ends everything that needed the agent: the turn, its open questions,
-    /// queued prompts, running activities, and requests still awaiting a
-    /// reply. A reply that arrives later finds nothing to resume.
-    fn close(&mut self) {
+    /// running activities, and requests still awaiting a reply. A reply that
+    /// arrives later finds nothing to resume. `unsent` says what becomes of
+    /// the prompts it accepted and has not sent.
+    fn close(&mut self, unsent: Unsent) {
         self.asked.clear();
         let open: Vec<PermissionId> = self.transcript.permissions.iter().map(|p| p.id).collect();
         for id in open {
@@ -561,7 +576,10 @@ impl<R: FnMut(Update)> Session<R> {
         if self.transcript.turn.is_some() {
             self.emit(Change::Turn { turn: None });
         }
-        self.clear_queue();
+        match unsent {
+            Unsent::Keep => {}
+            Unsent::Drop => self.drop_queue(),
+        }
         let gone = project::kill_all(&self.transcript, now_ms());
         self.emit_all(gone);
     }
@@ -571,7 +589,7 @@ impl<R: FnMut(Update)> Session<R> {
         if self.closed() {
             return;
         }
-        self.close();
+        self.close(Unsent::Drop);
         let notice = self
             .projector
             .notice(spaceport_chat_protocol::NoticeLevel::Error, message);
@@ -585,6 +603,45 @@ impl<R: FnMut(Update)> Session<R> {
         if !self.transcript.queued.is_empty() {
             self.queue_changed(Vec::new());
         }
+    }
+
+    /// Drops the prompts the session will not send, naming each in a warning
+    /// so words the user no longer holds anywhere are not lost in silence.
+    fn drop_queue(&mut self) {
+        if self.transcript.queued.is_empty() {
+            return;
+        }
+        for prompt in self.transcript.queued.clone() {
+            let notice = self.projector.notice(
+                spaceport_chat_protocol::NoticeLevel::Warning,
+                format!("This prompt was not sent: {}", unsent_prompt(&prompt)),
+            );
+            self.emit(notice);
+        }
+        self.queue_changed(Vec::new());
+    }
+}
+
+/// The words of a prompt that was not sent, on one line and cut short, or the
+/// files it carried, so a warning about it says which prompt it was. The first
+/// line that survives trimming and dropping control characters names it, so a
+/// line of escapes alone does not hide the words below it.
+fn unsent_prompt(prompt: &Queued) -> String {
+    let words = prompt.text.lines().find_map(|line| {
+        let words: String = line.trim().chars().filter(|ch| !ch.is_control()).collect();
+        (!words.is_empty()).then_some(words)
+    });
+    if let Some(words) = words {
+        if words.chars().count() <= UNSENT_SHOWN {
+            return words;
+        }
+        let kept: String = words.chars().take(UNSENT_SHOWN).collect();
+        return format!("{kept}…");
+    }
+    match prompt.attachments.len() {
+        0 => "no words".to_owned(),
+        1 => "a file it carried".to_owned(),
+        files => format!("{files} files it carried"),
     }
 }
 

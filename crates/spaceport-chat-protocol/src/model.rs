@@ -57,7 +57,8 @@ pub struct Transcript {
     pub permissions: Vec<Permission>,
     #[serde(default)]
     pub plan: Vec<PlanEntry>,
-    /// Prompts waiting for the current turn to end, oldest first.
+    /// Prompts the session accepted and has not sent, oldest first: they wait
+    /// for the running turn to end, or for the agent to start again.
     #[serde(default)]
     pub queued: Vec<Queued>,
     /// A transcript viewer: prompts, permissions, and settings stay in the
