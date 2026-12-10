@@ -135,6 +135,7 @@ impl SpaceportWindow {
                         connected,
                         working.as_deref(),
                         muted,
+                        load.as_ref().map(|load| load.text.as_ref()),
                     ))
                     .aria_selected(selected)
                     .map(|control| {

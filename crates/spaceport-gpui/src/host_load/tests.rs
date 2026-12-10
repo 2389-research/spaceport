@@ -13,6 +13,7 @@ use spaceport_remote::Host;
 mod change_detection;
 mod linux_sources;
 mod macos_sources;
+mod respawn;
 mod row;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod this_machine;

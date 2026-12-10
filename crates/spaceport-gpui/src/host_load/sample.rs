@@ -5,6 +5,11 @@
 //! file: `top` prints the CPU use it measured, and `sysctl` names the memory
 //! pressure level. A host of any other kind has no supported source and says so
 //! rather than reporting an idle machine.
+//!
+//! `top`'s first sample covers the time since boot, so macOS asks it for two:
+//! the second is the interval the machine just lived through, which is what a
+//! reading of load means. That second sample costs another second or so of
+//! `top` on each step, which the parent module's `STEP_TIMEOUT` still bounds.
 
 use super::{Error, Load, Memory, MemoryPressure};
 
@@ -19,19 +24,23 @@ const COUNTERS_REQUIRED: usize = 4;
 /// rounded fields, so 100.2% is rounding, while anything further off is a
 /// reading that went wrong.
 const PERCENT_SLACK: f32 = 1.;
+/// Which of `top`'s `CPU usage:` lines measures the machine now: the first
+/// covers the time since boot, and the second the interval since that sample.
+const INTERVAL_SAMPLE: usize = 2;
 
 /// Prints the platform's own CPU and memory text untagged: [`parse`] reads
-/// `/proc`'s files, `top`'s CPU line, and `sysctl`'s level as each prints them,
-/// so a real sample and a test fixture are the same text. `N` says the host has
-/// no supported source. The step runs in a long-lived shell, so it must not
-/// `exit`.
+/// `/proc`'s files, `top`'s CPU lines, and `sysctl`'s level as each prints them,
+/// so a real sample and a test fixture are the same text. macOS asks `top` for
+/// two samples because only the second one measures the interval; see the
+/// module docs for what that costs. `N` says the host has no supported source.
+/// The step runs in a long-lived shell, so it must not `exit`.
 pub(crate) const COMMAND: &str = r#"case "$(uname -s 2>/dev/null)" in
     Linux)
         head -n 1 /proc/stat 2>/dev/null
         grep -E '^(MemTotal|MemAvailable|MemFree|Buffers|Cached):' /proc/meminfo 2>/dev/null
         ;;
     Darwin)
-        top -l 1 -n 0 2>/dev/null | grep '^CPU usage'
+        top -l 2 -n 0 2>/dev/null | grep '^CPU usage'
         sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null
         ;;
     *)
@@ -106,6 +115,7 @@ impl Cpu {
 pub(crate) fn parse(text: &str) -> Result<Sample, Error> {
     let mut sample = Sample::default();
     let mut memory = Meminfo::default();
+    let mut top_lines = 0;
     for line in text.lines() {
         let line = line.trim_end();
         if line == "N" {
@@ -115,7 +125,13 @@ pub(crate) fn parse(text: &str) -> Result<Sample, Error> {
         } else if let Some((key, value)) = meminfo(line) {
             memory.set(key, value);
         } else if let Some(percent) = top_percent(line) {
-            sample.cpu = Some(Cpu::Percent(percent));
+            // The first line is since boot, which is not how busy the machine
+            // is now; a single line leaves the CPU unknown rather than
+            // reporting that average as the present.
+            top_lines += 1;
+            if top_lines == INTERVAL_SAMPLE {
+                sample.cpu = Some(Cpu::Percent(percent));
+            }
         } else if let Some(pressure) = pressure(line) {
             sample.memory = Memory::Pressure(pressure);
         }

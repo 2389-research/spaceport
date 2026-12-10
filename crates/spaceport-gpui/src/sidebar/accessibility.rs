@@ -91,12 +91,16 @@ pub(super) fn agent_name(
 }
 
 /// A device's header: its name, whether it is connected, and, in the Devices
-/// layout, how many of its agents work.
+/// layout, how many of its agents work, then whether its notifications are
+/// muted and the load it last reported. The load is the row's own text
+/// (`CPU 12% · MEM 34%`), a value rather than copy of this module's, since
+/// the sidebar still spells it in English.
 pub(super) fn device_name(
     label: &str,
     connected: bool,
     working: Option<&str>,
     muted: bool,
+    load: Option<&str>,
 ) -> String {
     let working = working.map(|count| fl!("sidebar-spoken-working", count = count));
     let connection = if connected {
@@ -110,6 +114,7 @@ pub(super) fn device_name(
         Some(&connection),
         working.as_deref(),
         muted.as_deref(),
+        load,
     ])
 }
 

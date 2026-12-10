@@ -48,10 +48,41 @@ fn a_pane_name_tells_same_named_agents_apart() {
 
 #[test]
 fn a_device_names_its_connection_and_working_agents() {
-    assert_eq!(device_name("Local", true, None, false), "Local, connected");
     assert_eq!(
-        device_name("devbox", false, Some("2/5"), false),
+        device_name("Local", true, None, false, None),
+        "Local, connected"
+    );
+    assert_eq!(
+        device_name("devbox", false, Some("2/5"), false, None),
         "devbox, disconnected, \u{2068}2/5\u{2069} working"
+    );
+}
+
+#[test]
+fn a_device_speaks_the_load_its_row_shows() {
+    // A row paints its reading as plain text a screen reader never reaches, so
+    // the header says it too, after everything else the row shows.
+    assert_eq!(
+        device_name("Local", true, None, false, Some("CPU 12% · MEM 34%")),
+        "Local, connected, CPU 12% · MEM 34%"
+    );
+    assert_eq!(
+        device_name(
+            "devbox",
+            true,
+            Some("2/5"),
+            true,
+            Some("CPU 91% · MEM warn")
+        ),
+        "devbox, connected, \u{2068}2/5\u{2069} working, notifications muted, CPU 91% · MEM warn"
+    );
+}
+
+#[test]
+fn a_blank_load_leaves_no_empty_comma() {
+    assert_eq!(
+        device_name("Local", true, None, false, Some(" ")),
+        "Local, connected"
     );
 }
 
