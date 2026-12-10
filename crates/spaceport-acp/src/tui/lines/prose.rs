@@ -121,7 +121,9 @@ fn inline(text: &str, base: Style, out: &mut Vec<(char, Style)>) {
         if ch == '`' {
             let run = rest.chars().take_while(|ch| *ch == '`').count();
             let after = &rest[run..];
-            match code_end(after, run).filter(|end| *end > 0) {
+            // The run is every leading backtick, so `after` starts with
+            // something else and a match here always holds text.
+            match code_end(after, run) {
                 Some(end) => {
                     out.extend(after[..end].chars().map(|ch| (ch, code)));
                     rest = &after[end + run..];

@@ -83,8 +83,16 @@ fn only_a_run_of_the_same_length_closes_a_code_span() {
 
 #[test]
 fn an_unmatched_run_of_backticks_stays_as_written() {
-    for raw in ["```a``b", "a ``` open"] {
-        assert_eq!(text(&render(raw, 80)[0]), format!("  {raw}"), "{raw}");
+    for raw in ["```a``b", "a ``` open", "````"] {
+        let lines = render(raw, 80);
+        assert_eq!(text(&lines[0]), format!("  {raw}"), "{raw}");
+        assert!(
+            lines
+                .iter()
+                .flat_map(|line| line.spans.iter())
+                .all(|span| span.style.fg != Some(Color::Cyan)),
+            "{raw} drew a code span"
+        );
     }
 }
 
