@@ -2,7 +2,9 @@
 //! one master per [`Lane`], started on first use and private to this process,
 //! so a burst of reads opens channels on one login instead of a login each.
 //! Hosts that rate-limit new SSH connections (a firewall's `limit` rule,
-//! sshd's `MaxStartups`) then see one or two logins rather than a dozen.
+//! sshd's `MaxStartups`) then see one or two logins rather than a dozen, and
+//! the logins themselves run four at a time across every host, so a pass over
+//! many saved devices queues instead of signing in to all of them at once.
 //!
 //! The terminal bridge and port forwards keep their own connections: typing
 //! never queues behind side traffic, and a master's trouble never ends a

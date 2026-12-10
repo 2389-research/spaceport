@@ -1,15 +1,17 @@
 //! The registry of this process's shared masters (see the parent module).
 use super::{BACKOFF, IDLE, Lane, MAX_BACKOFF, READY_TIMEOUT};
 use crate::control_dir::{ControlDir, control_path};
+#[cfg(test)]
+use std::sync::mpsc;
 use std::{
     collections::{HashMap, HashSet},
     ffi::OsString,
-    io,
+    fmt, io,
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, ExitStatus, Stdio},
     sync::{
         Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -17,6 +19,12 @@ use std::{
 
 /// How often a waiting command and a starting master look again.
 const POLL: Duration = Duration::from_millis(50);
+/// How many logins run at once across every target and lane. A host that
+/// rate-limits new SSH connections (a firewall's `limit` rule, sshd's
+/// `MaxStartups`) then sees a short queue instead of a burst, and a login
+/// admitted from that queue keeps its whole start budget rather than spending
+/// it waiting for its turn.
+const MAX_LOGINS: usize = 4;
 /// How long a stopped master's watchdog may take to end it before it is
 /// killed outright.
 const STOP_GRACE: Duration = Duration::from_secs(5);
@@ -74,6 +82,56 @@ enum StartError {
 }
 
 type Key = (String, Lane);
+
+/// The clock a registry measures every deadline with. It is the system clock
+/// in the app; a test supplies one it moves itself, so a login's budget runs
+/// out on demand instead of on the wall clock. A test clock starts at the
+/// instant the registry was built and only moves forward, which at worst makes
+/// a master look older; tests stay well inside [`super::IDLE`].
+struct Clock(Arc<dyn Fn() -> Instant + Send + Sync>);
+
+impl Clock {
+    fn system() -> Self {
+        Self(Arc::new(Instant::now))
+    }
+
+    fn now(&self) -> Instant {
+        (self.0)()
+    }
+}
+
+impl fmt::Debug for Clock {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Clock")
+    }
+}
+
+/// A decision the login gate made, which a test waits for instead of polling
+/// the log a stand-in `ssh` writes.
+#[cfg(test)]
+#[derive(Debug)]
+enum Event {
+    /// A command was admitted and its login started.
+    Started(Key),
+    /// A command found no free slot and waits for one.
+    Queued(Key),
+    /// A login ended, freeing its slot.
+    Ended(Key),
+}
+
+/// The right to run one login, held until it ends however it ends: a thread
+/// that panics and a `spawn` that fails both drop it. Dropping it frees the
+/// slot and wakes whoever waits for one; a lost wake-up costs at most one
+/// `POLL`.
+#[derive(Debug)]
+struct LoginSlot(Arc<Registry>);
+
+impl Drop for LoginSlot {
+    fn drop(&mut self) {
+        self.0.logins.fetch_sub(1, Ordering::AcqRel);
+        self.0.changed.notify_all();
+    }
+}
 
 /// Whether a master is being started for a host, or recently failed to.
 #[derive(Debug, Default, Clone, Copy)]
@@ -162,9 +220,18 @@ pub(crate) struct Registry {
     idle: Duration,
     /// Whether the thread that stops idle masters is running.
     janitor: AtomicBool,
+    /// Logins running now. Read and written only while `hosts` is held, so a
+    /// slot is taken and given back in the same critical section that moves a
+    /// host's phase.
+    logins: AtomicUsize,
     next: AtomicU64,
+    clock: Clock,
     /// `ssh`, or a stand-in under test.
     program: OsString,
+    /// Test only: every gate decision, so a test waits on the channel rather
+    /// than for a stand-in `ssh` to write its log.
+    #[cfg(test)]
+    events: Option<mpsc::Sender<Event>>,
 }
 
 pub(super) fn registry() -> &'static Arc<Registry> {
@@ -185,7 +252,7 @@ pub(crate) struct Channel {
 impl Drop for Channel {
     fn drop(&mut self) {
         let mut hosts = self.registry.lock();
-        let now = Instant::now();
+        let now = self.registry.clock.now();
         if let Some(master) = hosts
             .get_mut(&self.key)
             .and_then(|host| host.masters.iter_mut().find(|m| m.id == self.id))
@@ -200,14 +267,22 @@ impl Drop for Channel {
 
 impl Registry {
     pub(crate) fn new(program: impl Into<OsString>, idle: Duration) -> Arc<Self> {
+        Self::with_clock(program, idle, Clock::system())
+    }
+
+    fn with_clock(program: impl Into<OsString>, idle: Duration, clock: Clock) -> Arc<Self> {
         Arc::new(Self {
             hosts: Mutex::default(),
             bridges: Mutex::default(),
             changed: Condvar::new(),
             idle,
             janitor: AtomicBool::new(false),
+            logins: AtomicUsize::new(0),
             next: AtomicU64::new(1),
+            clock,
             program: program.into(),
+            #[cfg(test)]
+            events: None,
         })
     }
 
@@ -215,9 +290,45 @@ impl Registry {
         self.hosts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// A slot when fewer than [`MAX_LOGINS`] logins run. The caller holds the
+    /// `hosts` lock, so the count and the host's phase move together.
+    fn admit(self: &Arc<Self>) -> Option<LoginSlot> {
+        self.logins
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |running| {
+                (running < MAX_LOGINS).then_some(running + 1)
+            })
+            .ok()
+            .map(|_| LoginSlot(self.clone()))
+    }
+
+    /// Reports a gate decision; only a test listens.
+    #[cfg(test)]
+    fn decide(&self, event: Event) {
+        if let Some(events) = &self.events {
+            let _ = events.send(event);
+        }
+    }
+
+    /// Wakes every waiting command at once, so a test that moved the clock is
+    /// seen now instead of at the next `POLL`.
+    #[cfg(test)]
+    fn poke(&self) {
+        self.changed.notify_all();
+    }
+
+    /// Logins running now.
+    #[cfg(test)]
+    fn logins(&self) -> usize {
+        self.logins.load(Ordering::Acquire)
+    }
+
     /// A channel on `target`'s `lane` master, starting one if there is none.
     /// `None` means connect directly: the master is full, failed recently, or
-    /// was not ready by `deadline` or before `cancelled`.
+    /// this command gave up at `deadline` or `cancelled` first. `deadline` is
+    /// the caller's own budget for waiting for a login slot and for another
+    /// command's login; a login this command is admitted for then gets
+    /// [`READY_TIMEOUT`] of its own from that moment, so time spent queued
+    /// behind other hosts' logins is not charged to it.
     pub(crate) fn open(
         self: &Arc<Self>,
         target: &str,
@@ -226,9 +337,12 @@ impl Registry {
         cancelled: impl Fn() -> bool,
     ) -> Option<Channel> {
         let key = (target.to_owned(), lane);
+        let mut ready_by = deadline;
+        #[cfg(test)]
+        let mut waiting = false;
         let mut hosts = self.lock();
         loop {
-            let now = Instant::now();
+            let now = self.clock.now();
             sweep(&mut hosts, now, self.idle);
             let host = hosts.entry(key.clone()).or_default();
             if let Some(master) = host.masters.iter_mut().find(|m| !m.retired) {
@@ -248,19 +362,35 @@ impl Registry {
                 Phase::Direct { until } if now < until => return None,
                 Phase::Starting => {}
                 Phase::Free | Phase::Direct { .. } => {
-                    host.phase = Phase::Starting;
-                    if !self.start(key.clone(), host.generation) {
-                        host.phase = Phase::Direct {
-                            until: now + BACKOFF,
-                        };
-                        return None;
+                    if let Some(slot) = self.admit() {
+                        host.phase = Phase::Starting;
+                        if !self.start(key.clone(), host.generation, slot) {
+                            host.phase = Phase::Direct {
+                                until: now + BACKOFF,
+                            };
+                            return None;
+                        }
+                        #[cfg(test)]
+                        self.decide(Event::Started(key.clone()));
+                        // The login's own budget starts here, not when the
+                        // command asked.
+                        ready_by = now + READY_TIMEOUT;
+                    } else {
+                        // No slot yet, and the host keeps its phase, so this
+                        // key still starts one login rather than one per
+                        // command. The wait below is the queue.
+                        #[cfg(test)]
+                        if !waiting {
+                            waiting = true;
+                            self.decide(Event::Queued(key.clone()));
+                        }
                     }
                 }
             }
             if cancelled() {
                 return None;
             }
-            let left = deadline.checked_duration_since(now)?;
+            let left = ready_by.checked_duration_since(now)?;
             hosts = self
                 .changed
                 .wait_timeout(hosts, left.min(POLL))
@@ -291,14 +421,15 @@ impl Registry {
                 host.generation = host.generation.wrapping_add(1);
             }
         }
-        sweep(&mut hosts, Instant::now(), self.idle);
+        sweep(&mut hosts, self.clock.now(), self.idle);
         self.changed.notify_all();
     }
 
     /// Starts `key`'s master on a thread of its own, so a waiting command can
-    /// give up at its own deadline. False when no thread could be started.
+    /// give up at its own deadline, holding `slot` until the login ends.
+    /// False when no thread could be started, which frees the slot.
     /// The master is dropped when the host was retired since `generation`.
-    fn start(self: &Arc<Self>, key: Key, generation: u64) -> bool {
+    fn start(self: &Arc<Self>, key: Key, generation: u64, slot: LoginSlot) -> bool {
         let registry = self.clone();
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         #[cfg_attr(
@@ -342,10 +473,15 @@ impl Registry {
                             host.failures = host.failures.saturating_add(1);
                         }
                         host.phase = Phase::Direct {
-                            until: Instant::now() + backoff(host.failures),
+                            until: registry.clock.now() + backoff(host.failures),
                         };
                     }
                 }
+                #[cfg(test)]
+                registry.decide(Event::Ended(key.clone()));
+                // The slot goes back inside the lock, so the count and the
+                // host's phase change in one step.
+                drop(slot);
                 registry.changed.notify_all();
             })
             .is_ok()
@@ -379,7 +515,7 @@ fn stop_idle(registry: &Weak<Registry>) {
         };
         let wait = {
             let mut hosts = registry.lock();
-            let now = Instant::now();
+            let now = registry.clock.now();
             sweep(&mut hosts, now, registry.idle);
             let masters = || hosts.values().flat_map(|host| &host.masters);
             if masters().next().is_none() {

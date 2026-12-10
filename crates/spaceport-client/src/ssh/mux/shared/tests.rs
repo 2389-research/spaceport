@@ -1,6 +1,8 @@
 use super::*;
 use std::{fs, os::unix::fs::PermissionsExt};
 
+mod logins;
+
 const WAIT: Duration = Duration::from_secs(10);
 
 /// A test's files: the fake `ssh`, its dial log, and the masters' pid files.
@@ -134,7 +136,15 @@ fn a_master_that_fails_to_start_is_not_tried_again_until_the_backoff_ends() {
 
 #[test]
 fn a_waiting_command_connects_directly_at_its_deadline() {
+    // A command that holds the host's login gets that login's own budget, so
+    // the command that gives up at its own deadline is one waiting for another
+    // command's login.
     let (registry, fixture) = fake("slow", &format!("sleep 1; {READY}"));
+    let first = thread::spawn({
+        let registry = registry.clone();
+        move || open(&registry, Lane::Quick)
+    });
+    wait_until(|| fixture.starts() == 1);
     let started = Instant::now();
     let early = registry.open(
         "devbox",
@@ -144,7 +154,8 @@ fn a_waiting_command_connects_directly_at_its_deadline() {
     );
     assert!(early.is_none());
     assert!(started.elapsed() < Duration::from_millis(900));
-    // The master it asked for still comes up for the next command.
+    // The master it waited on still comes up for the next command.
+    assert!(first.join().unwrap().is_some());
     assert!(open(&registry, Lane::Quick).is_some());
     assert_eq!(fixture.starts(), 1);
 }
