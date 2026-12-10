@@ -161,6 +161,40 @@ fn a_cancelled_command_stops_waiting() {
     assert!(started.elapsed() < Duration::from_millis(900));
 }
 
+/// What `shared_script_command_until` adds: a caller that abandons a transfer
+/// ends its own wait instead of sitting out the deadline, on the lane the
+/// transfer would use.
+#[test]
+fn an_until_wait_returns_at_its_predicate_without_the_master_answering() {
+    // This master dials and never creates its socket. A transfer whose master
+    // never authenticates leaves it as one waiting out an expired deadline.
+    let (registry, fixture) = fake("until", r#"echo $$ > "$pid"; exec sleep 30"#);
+    assert!(
+        registry
+            .open("devbox", Lane::Bulk, Instant::now(), || false)
+            .is_none()
+    );
+    wait_until(|| fixture.starts() == 1);
+    // The same wait, ten seconds out, ends on the predicate instead.
+    let started = Instant::now();
+    let channel = registry.open("devbox", Lane::Bulk, Instant::now() + WAIT, || {
+        fixture.starts() == 1
+    });
+    assert!(channel.is_none());
+    assert!(started.elapsed() < Duration::from_secs(1));
+}
+
+/// The wait `shared_script_command` asks for is unchanged: with no predicate
+/// it takes the master that answers, and the next command shares it.
+#[test]
+fn a_wait_without_a_predicate_still_takes_the_answering_master() {
+    let (registry, fixture) = fake("answering", READY);
+    let first = open(&registry, Lane::Bulk).unwrap();
+    let second = open(&registry, Lane::Bulk).unwrap();
+    assert_eq!(second.socket, first.socket);
+    assert_eq!(fixture.starts(), 1);
+}
+
 #[test]
 fn a_master_that_ended_is_replaced() {
     let (registry, fixture) = fake("ended", r#"echo $$ > "$pid"; : > "$socket"; sleep 0.3"#);

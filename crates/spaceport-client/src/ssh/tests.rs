@@ -9,6 +9,7 @@ mod mise;
 #[cfg(unix)]
 mod output_deadline;
 mod probe_failure;
+mod shared_wait;
 mod windows_host;
 #[cfg(windows)]
 mod windows_pipes;

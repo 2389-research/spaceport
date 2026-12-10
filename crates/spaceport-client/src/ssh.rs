@@ -602,23 +602,38 @@ pub struct SshChannel(#[allow(dead_code)] mux::Channel);
 
 /// [`script_command`] on the host's shared `lane` connection when one is
 /// available (see `ssh::mux`), else connecting directly as
-/// [`script_command`] does. Keep the channel until the child is reaped. May
-/// wait briefly for the host's connection to come up: call it off the UI
-/// thread.
-pub fn shared_script_command(
+/// [`script_command`] does. Keep the channel until the child is reaped.
+///
+/// The wait for the host's connection ends at `deadline`, or once `cancelled`
+/// says the caller has given the work up, and then hands back a direct
+/// connection rather than the channel that never answered. It may wait for the
+/// connection to come up, so call it off the UI thread; it never queues.
+pub fn shared_script_command_until(
     target: &str,
     script: &str,
     lane: mux::Lane,
+    deadline: Instant,
+    cancelled: impl Fn() -> bool,
 ) -> Result<(Command, Option<SshChannel>)> {
     validate_target(target)?;
     let (command, channel) = mux::command(
         target,
         &format!("/bin/sh -c {}", quote(script)),
         lane,
-        Instant::now() + SHARED_WAIT,
-        || false,
+        deadline,
+        cancelled,
     );
     Ok((command, channel.map(SshChannel)))
+}
+
+/// [`shared_script_command_until`] for a caller with nothing to cancel it: the
+/// wait ends at [`SHARED_WAIT`].
+pub fn shared_script_command(
+    target: &str,
+    script: &str,
+    lane: mux::Lane,
+) -> Result<(Command, Option<SshChannel>)> {
+    shared_script_command_until(target, script, lane, Instant::now() + SHARED_WAIT, || false)
 }
 
 /// How long [`shared_script_command`] waits for a host's shared connection
