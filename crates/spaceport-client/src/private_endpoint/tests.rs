@@ -152,3 +152,7 @@ fn nothing_listening_fails_to_connect() {
     let address = address();
     assert!(Connection::connect(&address.path, Duration::from_millis(50)).is_err());
 }
+
+#[cfg(unix)]
+mod descriptors;
+mod writes;
