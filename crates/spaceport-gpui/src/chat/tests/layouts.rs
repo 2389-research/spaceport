@@ -10,6 +10,7 @@ use crate::{SpaceportWindow, chat::chats::Chats, config::ChatLayoutMode};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use spaceport_client::ConnectTarget;
 
+mod pictures;
 mod prompt_width;
 mod setting_icons;
 mod setting_labels;

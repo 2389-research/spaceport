@@ -3,18 +3,15 @@
 //! picture on the web, and the caption of a picture on the agent's machine
 //! that follows the message.
 
-use super::{
-    super::{
-        page::PageSource,
-        visual::{Source, VisualId, Visuals},
-    },
-    visuals::Frame,
+use super::super::{
+    page::PageSource,
+    visual::{Source, VisualId, Visuals},
 };
 use crate::{
     SpaceportWindow, browser::WebUrl, config::corners, i18n::fl, notifications::safe_text,
 };
 use gpui::{prelude::*, *};
-use spaceport_chat_protocol::EntryId;
+use spaceport_chat_protocol::{Author, EntryId};
 use std::{path::PathBuf, rc::Rc};
 
 impl SpaceportWindow {
@@ -106,8 +103,9 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if visuals.wants(id) {
+            // A picture on the web is the agent's, drawn where its pictures go.
             return self
-                .render_chat_visual(pane_id, id, visuals, Frame::Image, cx)
+                .render_chat_image(pane_id, Author::Agent, id, visuals, cx)
                 .into_any_element();
         }
         let theme = &self.theme;
@@ -165,26 +163,34 @@ impl SpaceportWindow {
     }
 
     /// The caption of a picture on the agent's machine; herdr-acp shows the
-    /// picture itself after the message.
+    /// picture itself after the message, centred as the caption is.
     pub(super) fn render_chat_picture_caption(&self, alt: &str) -> AnyElement {
         let theme = &self.theme;
         div()
+            .debug_selector(|| "chat-picture-caption-row".into())
             .flex()
-            .items_center()
-            .gap(px(6.))
-            .text_size(self.chat_small_text())
-            .text_color(rgb(theme.muted))
+            .justify_center()
             .child(
-                svg()
-                    .path("icons/zoom.svg")
-                    .size(px(11.))
-                    .text_color(rgb(theme.muted)),
+                div()
+                    .debug_selector(|| "chat-picture-caption".into())
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .min_w_0()
+                    .text_size(self.chat_small_text())
+                    .text_color(rgb(theme.muted))
+                    .child(
+                        svg()
+                            .path("icons/zoom.svg")
+                            .size(px(11.))
+                            .text_color(rgb(theme.muted)),
+                    )
+                    .child(if alt.is_empty() {
+                        fl!("chat-picture")
+                    } else {
+                        alt.to_owned()
+                    }),
             )
-            .child(if alt.is_empty() {
-                fl!("chat-picture")
-            } else {
-                alt.to_owned()
-            })
             .into_any_element()
     }
 

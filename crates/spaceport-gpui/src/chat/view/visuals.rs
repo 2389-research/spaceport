@@ -78,7 +78,8 @@ impl SpaceportWindow {
             }))
     }
 
-    /// A picture the user or the agent put in the conversation.
+    /// A picture the user or the agent put in the conversation: the agent's
+    /// centred in the column, a person's against the edge of their bubble.
     pub(super) fn render_chat_image(
         &self,
         pane_id: &str,
@@ -87,10 +88,13 @@ impl SpaceportWindow {
         visuals: &Visuals,
         cx: &mut Context<Self>,
     ) -> Div {
-        let row = div().flex().min_w_0();
+        let row = div()
+            .debug_selector(|| "chat-picture-row".into())
+            .flex()
+            .min_w_0();
         let row = match author {
             Author::User => row.justify_end(),
-            Author::Agent => row,
+            Author::Agent => row.justify_center(),
         };
         row.child(self.render_chat_visual(pane_id, id, visuals, Frame::Image, cx))
     }
