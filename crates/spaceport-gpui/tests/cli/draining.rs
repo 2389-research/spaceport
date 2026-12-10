@@ -3,20 +3,28 @@
 use super::*;
 use std::io::Write;
 
-/// Set in the re-executed child; its presence turns this test into its fixture.
+/// The one test the child runs, and the name it is filtered to.
+const FIXTURE_TEST: &str = "draining::a_command_that_fills_both_pipes_is_read_to_the_end";
+/// Set by the spawn below; with `FIXTURE_TEST` on the command line it turns
+/// this test into its own fixture.
 const FIXTURE: &str = "SPACEPORT_CLI_PIPE_FIXTURE";
-/// A block larger than any pipe this runs on holds: 64 KiB on Linux, 16 KiB on
-/// macOS, and less on Windows. Four of them on each pipe cannot fit.
+/// One block is Linux's default pipe capacity and four times macOS's, so the
+/// four blocks per pipe are what exceed every capacity this runs on.
 const BLOCK: usize = 64 * 1024;
 const BLOCKS: usize = 4;
 /// The fixture writes and exits at once; this only fails a stuck child.
 const FIXTURE_LIMIT: Duration = Duration::from_secs(60);
 
-/// The fixture child of the test below. Run without the variable it is the
-/// test that starts it, so the child's test set is exactly this one name.
+/// The fixture child of the test below: it fills both pipes and exits. Run
+/// under any other name it is the test that starts it.
 #[test]
 fn a_command_that_fills_both_pipes_is_read_to_the_end() {
-    if std::env::var_os(FIXTURE).is_some() {
+    // Both of these come from the spawn below. The variable alone could be
+    // inherited from the environment around this test, which would then fill
+    // its own pipes and pass without proving anything.
+    let fixture = std::env::var_os(FIXTURE).is_some()
+        && std::env::args().any(|argument| argument == FIXTURE_TEST);
+    if fixture {
         let block = vec![b'x'; BLOCK];
         for _ in 0..BLOCKS {
             std::io::stdout().write_all(&block).unwrap();
@@ -26,14 +34,15 @@ fn a_command_that_fills_both_pipes_is_read_to_the_end() {
         std::io::stderr().flush().unwrap();
         return;
     }
+    assert!(
+        std::env::var_os(FIXTURE).is_none(),
+        "{FIXTURE} is set in this test's environment, so the run would fill \
+         its own pipes instead of the child's"
+    );
     // --nocapture is what puts the child's writes on the real pipes instead of
     // libtest's capture buffer, where they would never fill one.
     let child = Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "draining::a_command_that_fills_both_pipes_is_read_to_the_end",
-            "--nocapture",
-        ])
+        .args(["--exact", FIXTURE_TEST, "--nocapture"])
         .env(FIXTURE, "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
