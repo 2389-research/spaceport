@@ -623,22 +623,19 @@ impl<R: FnMut(Update)> Session<R> {
 }
 
 /// The words of a prompt that was not sent, on one line and cut short, or the
-/// files it carried, so a warning about it says which prompt it was.
+/// files it carried, so a warning about it says which prompt it was. The first
+/// line that survives trimming and dropping control characters names it, so a
+/// line of escapes alone does not hide the words below it.
 fn unsent_prompt(prompt: &Queued) -> String {
-    let line: String = prompt
-        .text
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .unwrap_or_default()
-        .chars()
-        .filter(|ch| !ch.is_control())
-        .collect();
-    if !line.is_empty() {
-        if line.chars().count() <= UNSENT_SHOWN {
-            return line;
+    let words = prompt.text.lines().find_map(|line| {
+        let words: String = line.trim().chars().filter(|ch| !ch.is_control()).collect();
+        (!words.is_empty()).then_some(words)
+    });
+    if let Some(words) = words {
+        if words.chars().count() <= UNSENT_SHOWN {
+            return words;
         }
-        let kept: String = line.chars().take(UNSENT_SHOWN).collect();
+        let kept: String = words.chars().take(UNSENT_SHOWN).collect();
         return format!("{kept}…");
     }
     match prompt.attachments.len() {

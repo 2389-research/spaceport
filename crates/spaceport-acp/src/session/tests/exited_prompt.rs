@@ -55,6 +55,79 @@ fn prompts(harness: &Harness) -> Vec<Value> {
         .collect()
 }
 
+fn queued_prompt(text: &str, files: usize) -> Queued {
+    Queued {
+        attachments: (0..files)
+            .map(|file| spaceport_chat_protocol::Attachment {
+                path: format!("/work/file{file}.png"),
+            })
+            .collect(),
+        id: CommandId::random(),
+        text: text.to_owned(),
+    }
+}
+
+#[test]
+fn a_long_prompt_is_cut_to_120_characters_with_an_ellipsis() {
+    let text = "word ".repeat(40);
+
+    let shown = unsent_prompt(&queued_prompt(&text, 0));
+
+    let kept: String = text.chars().take(UNSENT_SHOWN).collect();
+    assert_eq!(shown, format!("{kept}…"));
+    assert_eq!(shown.chars().count(), UNSENT_SHOWN + 1);
+}
+
+#[test]
+fn a_prompt_at_the_limit_is_shown_whole() {
+    let text = "a".repeat(UNSENT_SHOWN);
+
+    assert_eq!(unsent_prompt(&queued_prompt(&text, 0)), text);
+}
+
+#[test]
+fn a_prompt_drops_control_characters_from_the_line_it_shows() {
+    assert_eq!(
+        unsent_prompt(&queued_prompt("  first\u{1b}[31m line  \nsecond line", 0)),
+        "first[31m line"
+    );
+}
+
+#[test]
+fn a_line_of_control_characters_alone_does_not_hide_the_line_below_it() {
+    assert_eq!(
+        unsent_prompt(&queued_prompt("\u{1b}\u{7}\n\n  real words  \nlast", 0)),
+        "real words"
+    );
+}
+
+#[test]
+fn a_prompt_shows_only_its_first_line() {
+    assert_eq!(
+        unsent_prompt(&queued_prompt("\n\nkeep going\nand more", 0)),
+        "keep going"
+    );
+}
+
+#[test]
+fn a_prompt_with_no_words_and_no_files_says_so() {
+    assert_eq!(unsent_prompt(&queued_prompt("  \n\t\n", 0)), "no words");
+}
+
+#[test]
+fn a_prompt_without_words_names_the_files_it_carried() {
+    assert_eq!(unsent_prompt(&queued_prompt("", 1)), "a file it carried");
+    assert_eq!(
+        unsent_prompt(&queued_prompt("\u{1b}\n", 3)),
+        "3 files it carried"
+    );
+    // Words win when the prompt has both.
+    assert_eq!(
+        unsent_prompt(&queued_prompt("look at this", 2)),
+        "look at this"
+    );
+}
+
 #[test]
 fn a_prompt_queued_behind_a_turn_is_kept_when_the_agent_exits() {
     let mut harness = ready();
