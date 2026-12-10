@@ -363,8 +363,8 @@ jobs:
           export HERDR_TEST_TMPDIR=/tmp
           mkdir -p dist/package-evidence
           export SPACEPORT_SAVED_STATE_EVIDENCE="$PWD/dist/package-evidence/native"
-          # The fixture owns its Xvfb display (saved_state/display.rs), so no
-          # wrapper is needed here.
+          # The fixture owns its Xvfb display (live_gui/display_server.rs), so
+          # no wrapper is needed here.
           cargo test --locked -p spaceport-gpui --all-features --test live_gui \
             saved_state::recovery::native_saved_state_recovery -- --ignored --exact --nocapture --test-threads=1
       - name: Retain package qualification evidence

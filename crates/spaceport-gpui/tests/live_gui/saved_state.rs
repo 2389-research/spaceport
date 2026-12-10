@@ -79,6 +79,7 @@ impl Drop for Qualification {
             "server.log",
             "control.log",
             "xvfb.log",
+            "weston.log",
             "capture.log",
             "ocr.log",
             "state/spaceport/logs/spaceport.jsonl",

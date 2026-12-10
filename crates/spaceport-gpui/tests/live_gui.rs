@@ -4,6 +4,12 @@
 #[path = "../../test-support/sandbox.rs"]
 mod sandbox;
 
+// The Linux fixtures own their display server; every other host compiles this
+// module for its unit tests only.
+#[cfg(unix)]
+#[path = "live_gui/display_server.rs"]
+mod display_server;
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[path = "../../test-support/executable.rs"]
 mod executable;
