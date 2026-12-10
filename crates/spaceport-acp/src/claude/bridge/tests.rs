@@ -8,6 +8,7 @@ use crate::harness::tests::{file_name, file_uri};
 mod background;
 mod branding;
 mod names;
+mod resets;
 mod settings;
 mod tasks;
 mod turn_ended;

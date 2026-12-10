@@ -22,11 +22,11 @@ impl<R: FnMut(Update)> Session<R> {
                     self.response(id, pending, result);
                 }
             }
-            Inbound::Notification { method, params } => {
-                if method == "session/update" {
-                    self.session_update(params);
-                }
-            }
+            Inbound::Notification { method, params } => match method.as_str() {
+                "session/update" => self.session_update(params),
+                crate::harness::reset::METHOD => self.conversation_reset(params),
+                _ => {}
+            },
             Inbound::Request { id, method, params } => self.agent_request(id, &method, params),
             Inbound::Closed(Some(error)) => self.fail(&error.to_string()),
             Inbound::Closed(None) => {}

@@ -7,6 +7,7 @@
 mod agent;
 mod commands;
 mod pictures;
+mod reset;
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -182,6 +183,14 @@ impl Phase {
     fn set_turn(&mut self, running: Option<i64>) {
         if let Self::Ready { turn, .. } = self {
             *turn = running;
+        }
+    }
+
+    /// The agent continues in `session` from now, in the same phase.
+    fn replaced(&mut self, session: wire::SessionId) {
+        match self {
+            Self::Loading(ours) | Self::Ready { session: ours, .. } => *ours = session,
+            Self::Opening | Self::Closed => {}
         }
     }
 }
