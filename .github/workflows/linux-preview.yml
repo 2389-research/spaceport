@@ -383,6 +383,11 @@ jobs:
       github.repository == '2389-research/spaceport'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # One checksum manifest spans both preview routes. Serialize only the
+    # publish jobs; the macOS and Linux builds still run in parallel.
+    concurrency:
+      group: release-publish-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: write
     env:
@@ -432,7 +437,24 @@ jobs:
               "Spaceport-$VERSION-$target.deb" \
               "Spaceport-$VERSION-$target.rpm" \
               "Spaceport-$VERSION-$target.pkg.tar.zst" \
-              SHA256SUMS --repo 2389-research/spaceport --clobber
+              --repo 2389-research/spaceport --clobber
           }
           upload_assets target/dist-x86_64 x86_64-unknown-linux-gnu
           upload_assets target/dist-aarch64 aarch64-unknown-linux-gnu
+          existing_dir="$GITHUB_WORKSPACE/target/existing-checksums"
+          mkdir -p "$existing_dir"
+          existing=""
+          assets=$(gh release view "$TAG" --repo 2389-research/spaceport \
+            --json assets --jq '.assets[].name')
+          if printf '%s\n' "$assets" | grep -Fxq 'SHA256SUMS'; then
+            gh release download "$TAG" --pattern SHA256SUMS --dir "$existing_dir" --clobber \
+              --repo 2389-research/spaceport
+            existing="$existing_dir/SHA256SUMS"
+          fi
+          bash "$GITHUB_WORKSPACE/scripts/release/merge-checksums.sh" \
+            "$GITHUB_WORKSPACE/target/SHA256SUMS" \
+            "$GITHUB_WORKSPACE/target/dist-x86_64/SHA256SUMS" \
+            "$GITHUB_WORKSPACE/target/dist-aarch64/SHA256SUMS" \
+            ${existing:+"$existing"}
+          gh release upload "$TAG" "$GITHUB_WORKSPACE/target/SHA256SUMS" \
+            --repo 2389-research/spaceport --clobber

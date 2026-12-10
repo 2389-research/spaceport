@@ -325,8 +325,14 @@ release, verifying `SHA256SUMS` first. One release per tag serves both preview
 routes: whichever route publishes first creates it as the neutral prerelease
 `Spaceport VERSION (preview)` with its generated notes, and the other finds it
 present and uploads into it — the view-or-create order in both publish jobs is
-race-safe in either direction. Packages are unsigned previews: production
-publication and package signing stay under [G-RELEASE](../../docs/spaceport/plan/gaps.json).
+race-safe in either direction. The two publish jobs share the
+`release-publish-${{ github.ref }}` concurrency group, so their manifest updates
+never overlap. Each verifies its own `SHA256SUMS`, then
+`merge-checksums.sh` combines its lines with the manifest already on the
+release, keeping its own checksums first and preserving the other platform's.
+Whichever route publishes second therefore leaves one complete `SHA256SUMS`
+for macOS and both Linux architectures. The merge refuses a malformed line and
+leaves the old manifest untouched on failure. Packages are unsigned previews: production publication and package signing stay under [G-RELEASE](../../docs/spaceport/plan/gaps.json).
 There is no in-app Linux updater; packages update through each distro's own
 tooling.
 

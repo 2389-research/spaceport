@@ -209,6 +209,11 @@ jobs:
       github.repository == '2389-research/spaceport'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # The two preview routes share one release and one checksum manifest. Only
+    # one publish job may merge it at a time; builds still run in parallel.
+    concurrency:
+      group: release-publish-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: write
     env:
@@ -239,10 +244,24 @@ jobs:
           test "$(cat SHA256SUMS)" = "$(shasum -a 256 "$file")"
           shasum -a 256 -c SHA256SUMS
           python3 "$GITHUB_WORKSPACE/scripts/release/sparkle-feed.py" verify appcast.xml --archive "$file"
-          # One release per tag serves both preview routes; the Linux packages
-          # route creates the same neutral prerelease if it publishes first.
+          # One release per tag serves both preview routes; whichever publish
+          # job runs second adds its lines to the existing manifest, so the
+          # final SHA256SUMS covers macOS and both Linux architectures.
           gh release view "$TAG" --repo 2389-research/spaceport >/dev/null 2>&1 || \
             gh release create "$TAG" "$file" SHA256SUMS --repo 2389-research/spaceport --verify-tag --prerelease --title "Spaceport $VERSION (preview)" --notes-file "$notes"
+          existing_dir="$GITHUB_WORKSPACE/target/existing-checksums"
+          mkdir -p "$existing_dir"
+          existing=""
+          assets=$(gh release view "$TAG" --repo 2389-research/spaceport \
+            --json assets --jq '.assets[].name')
+          if printf '%s\n' "$assets" | grep -Fxq 'SHA256SUMS'; then
+            gh release download "$TAG" --pattern SHA256SUMS --dir "$existing_dir" --clobber \
+              --repo 2389-research/spaceport
+            existing="$existing_dir/SHA256SUMS"
+          fi
+          bash "$GITHUB_WORKSPACE/scripts/release/merge-checksums.sh" \
+            SHA256SUMS.merged SHA256SUMS ${existing:+"$existing"}
+          mv SHA256SUMS.merged SHA256SUMS
           gh release upload "$TAG" "$file" SHA256SUMS --repo 2389-research/spaceport --clobber
       - name: Publish signed feed after verifying the immutable public archive
         env:
