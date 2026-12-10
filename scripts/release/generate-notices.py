@@ -24,7 +24,10 @@ NOTICE_NAME = re.compile(r"^(notice|copyright)(?:$|[._-])", re.I)
 LICENSE_DIRS = {"license", "licenses", "licence", "licences", "legal"}
 # This crate declares MIT for its code, but embeds separately licensed fonts.
 # Keep the upstream provenance and OFL text; review their paths on upgrades.
-KATEX_FONTS_VERSION = "0.1.15"
+# 0.1.15 -> 0.1.16 (2026-12-09) reviewed: every font file and both
+# fonts/OFL.txt and fonts/FONT_NOTICE.txt are byte-identical; only the
+# embedding mechanism changed (rust_embed to include_bytes).
+KATEX_FONTS_VERSION = "0.1.16"
 KATEX_FONT_NOTICES = ("fonts/OFL.txt", "fonts/FONT_NOTICE.txt")
 
 

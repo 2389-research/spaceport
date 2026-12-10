@@ -7,6 +7,7 @@
 //! view, which is also the view `SubclassingAdapter::for_window` subclasses,
 //! so this fixture observes that one and needs no Touch Bar.
 #![allow(unsafe_code)] // 2026-12-01: AppKit observation needs msg_send!/class!; the rest of the workspace denies unsafe.
+#![allow(deprecated)] // 2026-12-09: cocoa 0.27 deprecates `id`/`nil` for objc2; this fixture migrates with the rest of AppKit code.
 use super::super::themes::{Choice, Scope};
 use super::*;
 use crate::open_window;
