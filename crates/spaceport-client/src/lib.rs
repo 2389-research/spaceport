@@ -111,7 +111,7 @@ pub use ssh::mux::Lane as SshLane;
 pub use ssh::{
     Destination, FORWARD_READY, HostProbe, MAX_UNVERIFIED_HOSTS, SshChannel, SshFailure,
     forward_command, resolve_destination, script_command, set_unverified_hosts,
-    shared_script_command,
+    shared_script_command, shared_script_command_until,
 };
 pub use surface_images::{
     MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_IMAGES, MAX_PLACEMENTS, SurfaceImage, SurfaceImages,
