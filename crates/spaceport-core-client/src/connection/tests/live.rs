@@ -52,6 +52,14 @@ impl Write for HeldAnswer {
     }
 }
 
+/// The worker polls the held socket, so it exposes the same descriptor.
+#[cfg(unix)]
+impl std::os::unix::io::AsFd for HeldAnswer {
+    fn as_fd(&self) -> std::os::unix::io::BorrowedFd<'_> {
+        std::os::unix::io::AsFd::as_fd(&self.socket)
+    }
+}
+
 #[test]
 #[ignore = "needs HERDR_CORE_TEST_BINARY"]
 fn real_core_late_streams_close_without_ending_the_terminal() {

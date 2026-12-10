@@ -103,9 +103,7 @@ fn loss_ends_waiters_and_tombstones_and_refuses_registration() {
     assert!(locked(&shared.routes).is_empty());
     let stream = Stream {
         channel: 7,
-        link: Link {
-            outbound: crossbeam_channel::bounded(1).0,
-        },
+        link: Link::new(crossbeam_channel::bounded(1).0, wake::pair().unwrap().0),
         route,
         shared: Arc::new(shared),
     };
