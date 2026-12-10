@@ -31,6 +31,7 @@ mod localize;
 pub mod login_env;
 mod method;
 pub mod navigation;
+pub mod nofile;
 mod options;
 pub mod pane_action;
 pub mod pane_history;

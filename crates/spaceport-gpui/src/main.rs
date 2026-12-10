@@ -163,6 +163,8 @@ pub(crate) use state::ConnectionStatus;
 pub(crate) use {controls::Command, state::LiveState, terminal::WheelAccumulator};
 
 fn main() -> std::process::ExitCode {
+    // Every chat holds a socket; lift the descriptor limit before one opens.
+    spaceport_client::nofile::raise();
     let exit = app::run();
     if exit != std::process::ExitCode::SUCCESS {
         return exit;

@@ -10,6 +10,7 @@
 //!
 //! A connection splits into a reader and a writer for two threads, and a
 //! closer that makes the reader see the end of the stream from any thread.
+//! All three share the one socket, so a connection costs one descriptor.
 
 use std::path::Path;
 

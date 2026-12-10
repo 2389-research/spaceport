@@ -1,14 +1,24 @@
 //! The Unix endpoint: a socket file in a private directory.
+//!
+//! Reads and writes go through shared references to one socket, as they do
+//! through the Windows pipe, so a connection costs one descriptor however
+//! many ends of it threads hold. `dup`ing an end per thread made one chat
+//! socket five descriptors, which reaches the limit macOS gives a process
+//! after about fifty chats.
 
 use std::{
     fs,
     io::{self, Read, Write},
     net::Shutdown,
-    os::unix::{
-        fs::PermissionsExt,
-        net::{UnixListener, UnixStream},
+    os::{
+        fd::{AsFd, BorrowedFd},
+        unix::{
+            fs::PermissionsExt,
+            net::{UnixListener, UnixStream},
+        },
     },
     path::Path,
+    sync::Arc,
     time::Duration,
 };
 
@@ -46,15 +56,16 @@ impl Connection {
     }
 
     pub fn split(self) -> io::Result<(Reader, Writer, Closer)> {
+        let socket = Arc::new(self.0);
         Ok((
-            Reader(self.0.try_clone()?),
-            Writer(self.0.try_clone()?),
-            Closer(self.0),
+            Reader(Arc::clone(&socket)),
+            Writer(Arc::clone(&socket)),
+            Closer(socket),
         ))
     }
 }
 
-pub struct Reader(UnixStream);
+pub struct Reader(Arc<UnixStream>);
 
 impl Reader {
     /// Bounds each read; `None` waits as long as it takes.
@@ -65,32 +76,51 @@ impl Reader {
 
 impl Read for Reader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.0.read(buf)
+        (&*self.0).read(buf)
     }
 }
 
-pub struct Writer(UnixStream);
+impl AsFd for Reader {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
+pub struct Writer(Arc<UnixStream>);
 
 impl Write for Writer {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.write(buf)
+        (&*self.0).write(buf)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.0.flush()
+        (&*self.0).flush()
     }
 }
 
-pub struct Closer(UnixStream);
+impl AsFd for Writer {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
+pub struct Closer(Arc<UnixStream>);
 
 impl Closer {
     /// Ends the connection both ways: the reader sees the end of the stream
-    /// and further writes fail.
+    /// and further writes fail. Shutting down is a property of the socket, so
+    /// every end sees it.
     pub fn close(&self) {
         let _ = self.0.shutdown(Shutdown::Both);
     }
 
     pub fn try_clone(&self) -> io::Result<Self> {
-        Ok(Self(self.0.try_clone()?))
+        Ok(Self(Arc::clone(&self.0)))
+    }
+}
+
+impl AsFd for Closer {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
     }
 }

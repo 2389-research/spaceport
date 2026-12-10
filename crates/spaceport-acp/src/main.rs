@@ -30,6 +30,9 @@ use std::process::ExitCode;
 pub(crate) use error::{Error, Result};
 
 fn main() -> ExitCode {
+    // Attach, relay, and mirror each hold a socket per client; lift the
+    // descriptor limit before any opens.
+    spaceport_client::nofile::raise();
     match cli::parse(std::env::args_os().skip(1)) {
         Ok(cli::Parsed::Help) => {
             print!("{}", cli::help());
