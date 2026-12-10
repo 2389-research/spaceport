@@ -118,11 +118,20 @@ fn inline(text: &str, base: Style, out: &mut Vec<(char, Style)>) {
     let code = base.fg(Color::Cyan);
     let mut rest = text;
     while let Some(ch) = rest.chars().next() {
-        if ch == '`'
-            && let Some(end) = rest[1..].find('`').filter(|end| *end > 0)
-        {
-            out.extend(rest[1..=end].chars().map(|ch| (ch, code)));
-            rest = &rest[end + 2..];
+        if ch == '`' {
+            let run = rest.chars().take_while(|ch| *ch == '`').count();
+            let after = &rest[run..];
+            match code_end(after, run).filter(|end| *end > 0) {
+                Some(end) => {
+                    out.extend(after[..end].chars().map(|ch| (ch, code)));
+                    rest = &after[end + run..];
+                }
+                // An unmatched run stays as written rather than eating text.
+                None => {
+                    out.extend(std::iter::repeat_n(('`', base), run));
+                    rest = after;
+                }
+            }
             continue;
         }
         if let Some(inner) = rest.strip_prefix("**")
@@ -147,6 +156,21 @@ fn inline(text: &str, base: Style, out: &mut Vec<(char, Style)>) {
         out.push((ch, base));
         rest = &rest[ch.len_utf8()..];
     }
+}
+
+/// Where in `text` a run of exactly `length` backticks closes a code span
+/// opened by one: the first run of that length, not part of a longer run.
+fn code_end(text: &str, length: usize) -> Option<usize> {
+    let mut from = 0;
+    while let Some(found) = text[from..].find('`') {
+        let start = from + found;
+        let run = text[start..].chars().take_while(|ch| *ch == '`').count();
+        if run == length {
+            return Some(start);
+        }
+        from = start + run;
+    }
+    None
 }
 
 /// A `[label](target)` at the start of `text`: its label, its target, and

@@ -181,7 +181,8 @@ struct Fence {
 
 impl Fence {
     /// The fence `line` opens: three or more backticks or tildes, indented
-    /// by three spaces at most.
+    /// by three spaces at most. A backtick fence's info has no backtick, or
+    /// the line is inline code and opens nothing.
     fn open(line: &str) -> Option<Self> {
         let trimmed = line.trim_start_matches(' ');
         if line.len() - trimmed.len() > 3 {
@@ -189,7 +190,12 @@ impl Fence {
         }
         let marker = trimmed.chars().next().filter(|c| matches!(c, '`' | '~'))?;
         let length = trimmed.chars().take_while(|c| *c == marker).count();
-        (length >= 3).then_some(Self { marker, length })
+        if length < 3 {
+            return None;
+        }
+        // The marker is ASCII, so its character count is its byte count.
+        let info = trimmed[length..].trim();
+        (marker != '`' || !info.contains('`')).then_some(Self { marker, length })
     }
 
     /// Whether `line` closes the fence: a run of its marker at least as

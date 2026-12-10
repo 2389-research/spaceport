@@ -67,6 +67,28 @@ fn unclosed_marks_stay_as_written() {
 }
 
 #[test]
+fn a_run_of_backticks_is_one_code_span() {
+    let lines = render("```just ci``` and ``docs`` too", 80);
+    assert_eq!(text(&lines[0]), "  just ci and docs too");
+    assert_eq!(style_of(&lines[0], "just ci").fg, Some(Color::Cyan));
+    assert_eq!(style_of(&lines[0], "docs").fg, Some(Color::Cyan));
+}
+
+#[test]
+fn only_a_run_of_the_same_length_closes_a_code_span() {
+    let lines = render("``a```b`` has a longer run inside", 80);
+    assert_eq!(text(&lines[0]), "  a```b has a longer run inside");
+    assert_eq!(style_of(&lines[0], "a```b").fg, Some(Color::Cyan));
+}
+
+#[test]
+fn an_unmatched_run_of_backticks_stays_as_written() {
+    for raw in ["```a``b", "a ``` open"] {
+        assert_eq!(text(&render(raw, 80)[0]), format!("  {raw}"), "{raw}");
+    }
+}
+
+#[test]
 fn block_marks_become_leads() {
     assert_eq!(text(&render("## Plan", 40)[0]), "  Plan");
     assert!(
