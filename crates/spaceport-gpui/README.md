@@ -422,21 +422,22 @@ are refused, and a file the GUI creates is private (`0600`).
 
 ## Configuration
 
-GUI settings live in `$XDG_CONFIG_HOME/herdr/`, falling back to
-`~/.config/herdr/` and, on Windows, to `%APPDATA%\herdr\`. An app opened from
-Finder or a desktop launcher does not inherit a shell's `XDG_CONFIG_HOME`, so
-when it has none and no daemon answers at `~/.config/herdr/` (a socket file
+GUI settings live in `$XDG_CONFIG_HOME/spaceport/`, falling back to
+`~/.config/spaceport/` and, on Windows, to `%APPDATA%\spaceport\`. An app opened
+from Finder or a desktop launcher does not inherit a shell's `XDG_CONFIG_HOME`,
+so when it has none and no daemon answers at `~/.config/herdr/` (a socket file
 an exited daemon left behind does not count), it asks the login shell for its
 value once at startup and uses it for these settings, the daemon's
 `config.toml`, and the daemon's sockets. A daemon the app starts is given the
 same root, so it listens where the app connects:
 
-- `config-gpui.toml` contains managed defaults and documentation. Its first line
-  warns **DO NOT EDIT -- WILL BE OVERWRITTEN**. Startup and GUI config reload
-  replace it with the current release's defaults, exposing newly added settings.
-- `config-gpui.local.toml` contains your persistent overrides. Edit this file;
-  omitted keys inherit the managed defaults, nested tables merge key by key,
-  and arrays replace rather than append. Theme-picker saves also go here.
+- `spaceport/config.toml` contains managed defaults and documentation. Its first
+  line warns **DO NOT EDIT -- WILL BE OVERWRITTEN**. Startup and GUI config
+  reload replace it with the current release's defaults, exposing newly added
+  settings.
+- `spaceport/config.local.toml` contains your persistent overrides. Edit this
+  file; omitted keys inherit the managed defaults, nested tables merge key by
+  key, and arrays replace rather than append. Theme-picker saves also go here.
 
 Close older GPUI versions before upgrading: they still write theme changes to
 the old managed path rather than the local override file.
@@ -446,17 +447,18 @@ verbatim into the local file before the original is replaced. This preserves
 comments and all explicitly set values, including old defaults; remove a local
 key to follow the current default again. If a different local file already
 exists, migration stops without overwriting either file and asks you to merge
-them. A sibling `config-gpui.lock` serializes application writes across windows
-and processes. Invalid local settings keep the current in-memory configuration
+them. A sibling `config.lock` serializes application writes across windows and
+processes. Invalid local settings keep the current in-memory configuration
 on reload. Native overrides do not modify Herdr's shared config; the shared
 settings controls described below explicitly edit that separate file.
 
 See
 [`config-gpui.example.toml`](../spaceport-settings/config-gpui.example.toml) for a complete example.
 Font sizes use logical pixels (finite 8..48), not typographic points. Saving
-`config-gpui.local.toml` automatically reloads every open GUI window, usually
-within half a second. Font family, font size, theme, and layout changes apply
-together; invalid edits keep the last valid settings and show a load error.
+`spaceport/config.local.toml` automatically reloads every open GUI window,
+usually within half a second. Font family, font size, theme, and layout changes
+apply together; invalid edits keep the last valid settings and show a load
+error.
 Reload waits while a theme preview/save is active. The manual GUI config reload
 action remains available; daemon config reload is separate.
 
@@ -469,7 +471,7 @@ Settings; reopening activates the existing window instead of creating a duplicat
 Sheprd's own settings remain editable if the originating session window closes.
 Each row is tagged with the app that reads it: **Herdr** for settings in
 Herdr's shared config, which its terminal client follows too, and **Sheprd**
-for settings only this app reads, kept in `config-gpui.local.toml`.
+for settings only this app reads, kept in `spaceport/config.local.toml`.
 
 Appearance provides a large live preview and a searchable, virtualized grid of
 theme cards, including every discovered Ghostty theme rather than a small
@@ -510,7 +512,7 @@ families together without changing their sizes. The catalog stays hidden until
 requested. Size steppers coalesce repeated changes; click a size to type an
 integer from 8 through 48. Enter or blur saves, Escape cancels.
 Accepted saves survive closing Settings. Family and size edits preserve configured
-fallbacks and unrelated settings in `config-gpui.local.toml`. General retains
+fallbacks and unrelated settings in `spaceport/config.local.toml`. General retains
 browser-skill installation/removal and configuration paths.
 
 Settings groups its pages: Appearance (Theme, Sidebar, Fonts, Status bar),
@@ -546,19 +548,19 @@ daemon. Install actions still use the original ID and selected source host;
 filtering never changes the action destination.
 
 Theme, indicator style, sound, and toast delivery are **shared with the local
-Herdr TUI**. They read `HERDR_CONFIG_PATH`, otherwise
-`$XDG_CONFIG_HOME/herdr/config.toml` or `~/.config/herdr/config.toml`. The GUI uses
-the release `herdr` namespace even in debug builds; select a `herdr-dev` config
-explicitly with `HERDR_CONFIG_PATH` when needed. These are local preferences,
-not a remote daemon's configuration: a socket does not expose the daemon's config
-path or effective settings. General displays the shared file and reload control.
+Herdr TUI** through its settings schema. They live in Spaceport's own view file,
+`~/.config/spaceport/view.toml`, or `$XDG_CONFIG_HOME/spaceport/view.toml` when
+that variable is set; `HERDR_CONFIG_PATH` does not redirect it. These are local
+preferences, not a remote daemon's configuration: a socket does not expose the
+daemon's config path or effective settings. General displays the shared file and
+reload control.
 
 This follows Herdr's own client/server split, which `herdr --remote` uses too.
 Selecting a different device does not change which settings apply:
 
 | Scope | Settings | Source |
 | --- | --- | --- |
-| GUI-wide | Theme and palette overrides, indicator style, sound, toast delivery and clipboard toast, sidebar agent rows (`state_text`), sidebar collapsing (`sidebar_collapsed_mode`, `sidebar_start_collapsed`), wheel and right-click input (`mouse_scroll_lines`, `right_click_passthrough_modifier`), and `[keys]` including the prefix | Local `config.toml`, under `config-gpui.toml` overrides |
+| GUI-wide | Theme and palette overrides, indicator style, sound, toast delivery and clipboard toast, sidebar agent rows (`state_text`), sidebar collapsing (`sidebar_collapsed_mode`, `sidebar_start_collapsed`), wheel and right-click input (`mouse_scroll_lines`, `right_click_passthrough_modifier`), and `[keys]` including the prefix | Spaceport's own `spaceport/view.toml`, under `spaceport/config.local.toml` overrides |
 | Per host | Worktree directory and custom commands, plus pane defaults, pane borders, gaps, scrollbars, and border labels, and integrations, which the daemon applies itself | That host's daemon, through its snapshot |
 
 Herdr's pane chrome settings in `[ui]` — `pane_borders` (`auto`, `always`,
@@ -571,8 +573,8 @@ connected daemon's own `config.toml` chose (reloaded by the daemon's config
 reload), not the local file, and draws a pixel scrollbar thumb only where the
 daemon reserved a scrollbar column. Changing these locally has no effect on a
 remote device's daemon. `mouse_scroll_lines` and
-`right_click_passthrough_modifier` are client input settings, read from the
-local `config.toml` like the TUI does.
+`right_click_passthrough_modifier` are client input settings, read locally
+from `spaceport/view.toml`.
 
 Keybindings stay local on an SSH device, as with Herdr's default
 `--remote-keybindings local`. **Use server keybindings** in a device's
@@ -581,7 +583,7 @@ device's published `[keys]` profile applies while it is selected (see
 Supported below). The GUI never reads a remote host's `config.toml`.
 
 Shared saves preserve comments and unknown keys, reject conflicting external
-edits and unsafe paths, and run off the UI thread. A symlinked `config.toml`, or
+edits and unsafe paths, and run off the UI thread. A symlinked `view.toml`, or
 a symlinked directory above it, is followed as Herdr follows it when the links
 belong to you or root and sit in directories other users cannot write: saves
 replace the file the link points at and keep the link, while a link to a missing
@@ -599,8 +601,9 @@ refused. For example, a `664` config under a `775` directory
 cannot load shared settings or Herdr theme previews. The error identifies the
 offending path and its mode. Remove group/other write permission from that path
 with `chmod go-w`, then click **Reload** in Settings. For the default paths,
-`chmod go-w ~/.config/herdr ~/.config/herdr/config.toml` changes `775` to `755`
-and `664` to `644` without changing the config contents or read permissions.
+`chmod go-w ~/.config/spaceport ~/.config/spaceport/view.toml` changes `775` to
+`755` and `664` to `644` without changing the config contents or read
+permissions.
 If another ancestor or a symlink's target is writable, correct the path named
 by the next error too. The app does not change permissions automatically.
 
@@ -610,7 +613,7 @@ light/dark selection. Selecting a shared theme disables upstream auto-switching,
 as in the TUI. Status indicators always use the shared status colors,
 independent of a native terminal theme override, drawn with the set picked on
 **Settings > Appearance > Indicators** and saved as `status_icons` in
-`config-gpui.local.toml`. This app draws only its own sets and ignores Herdr's
+`spaceport/config.local.toml`. This app draws only its own sets and ignores Herdr's
 `ui.status_indicators`, which the TUI keeps for itself; unset means **Dots**.
 The page shows each set as a card previewing all five statuses with the
 sidebar's own marks:
@@ -640,7 +643,7 @@ A saved SSH device can paint its terminal with a theme of its own, so the host
 an agent runs on shows where you are looking rather than only in the sidebar.
 **Terminal theme…** in the device's right-click menu lists the same themes as
 the picker, previews the hovered one on the terminal while that device is
-selected, and saves it in `config-gpui.local.toml` as
+selected, and saves it in `spaceport/config.local.toml` as
 `[devices.<id>] theme = "NAME"`; **Same as app** removes it. Any `theme` value
 works, `light:NAME,dark:NAME` included, and
 `spaceport config set devices.<id>.theme NAME` sets it from a script (`host
@@ -701,7 +704,8 @@ once. Set top-level `confirm_close_tab = false` to never ask for tabs
 panes without asking, and `show_agents = false` to hide the Agents
 section and give Workspaces the full sidebar height. All three default to `true`.
 The pane dialog's **Do not ask again** checkbox (click it or press Space) saves
-`confirm_close_pane = false` to `config-gpui.local.toml` once the close is sent. Saved edits apply automatically. The
+`confirm_close_pane = false` to `spaceport/config.local.toml` once the close is
+sent. Saved edits apply automatically. The
 **Show agents** control in **Settings > Sidebar** saves
 `show_agents` immediately, independently of the layout draft saved on close.
 Set `show_agents_header = false` (**Settings > Sidebar > Show agents header**)
@@ -732,7 +736,7 @@ or turn off **Show repository icons** in **Settings > Sidebar**, to hide it
 and give the name its room. The Superset layout
 keeps its icon slot and draws its branch glyph there instead.
 
-`[usage]` provides independent switches in `config-gpui.local.toml` for the
+`[usage]` provides independent switches in `spaceport/config.local.toml` for the
 usage indicators the daemon reports:
 
 ```toml
@@ -803,7 +807,7 @@ last probe and the range.
 It is off by default; turn it on here or with **Network latency and loss** under
 Settings > Status bar. Turning it off stops the probes.
 
-`[notifications]` in `config-gpui.local.toml` overrides shared toast preferences
+`[notifications]` in `spaceport/config.local.toml` overrides shared toast preferences
 for GUI-local in-app delivery, independently per key. `enabled = true` shows
 in-app toasts even when shared delivery is `system`; `enabled = false` leaves
 shared `system` delivery posting OS notifications:
@@ -903,7 +907,7 @@ platforms keep the theme's accent.
 **Settings > Theme > Window** offers three backdrop tiles: **Solid** (the
 default), **Translucent**, and **Picture**, each showing only its own controls.
 Translucent starts at 85%, and its **Background opacity** stepper moves in 5%
-steps between 10% and 100%; `[backdrop] opacity` in `config-gpui.local.toml`
+steps between 10% and 100%; `[backdrop] opacity` in `spaceport/config.local.toml`
 takes any value from 0 to 1. The theme's background is painted once, at the
 window's root, and the terminal grid skips the cells that would only repaint
 it, so a translucent window draws fewer quads than an opaque one rather than
@@ -934,7 +938,7 @@ Settings reports the error there.
 
 Choose the sidebar layout from **View > Layout**, which lists every layout,
 checks the one in use, switches at once, and saves the choice to
-`config-gpui.local.toml`. The same setting can be written by hand as a
+`spaceport/config.local.toml`. The same setting can be written by hand as a
 top-level line there (before any table headers):
 
 ```toml
@@ -996,7 +1000,7 @@ agents, or workspaces match every word typed. The
 activity and load.
 
 New installs start with `comfortable-rounded`: the first launch writes it into
-the new `config-gpui.local.toml`. Existing override files and migrated personal
+the new `spaceport/config.local.toml`. Existing override files and migrated personal
 configs are left alone, so current users keep the managed `normal` default.
 Remove that line to follow the managed default.
 
@@ -1040,10 +1044,10 @@ Any space smaller than one character cell at the right or bottom edge takes the 
 
 The `[clipboard_toast]` table controls the `copied to clipboard` flash shown
 after a terminal selection is copied. Like the keymap (see the daemon `[keys]`
-under keyboard shortcuts), it starts from the daemon's own config:
-`[ui.toast.clipboard]` in `config.toml` (resolved like
-the sound settings below) answers it first, so setting it there covers both
-clients, and each key here overrides that answer on its own.
+under keyboard shortcuts), it starts from Spaceport's own view file:
+`[ui.toast.clipboard]` in `spaceport/view.toml`, the same file the sound
+settings below read, answers it first, and each key here overrides that answer
+on its own.
 
 ```toml
 [clipboard_toast]
@@ -1055,9 +1059,9 @@ Positions are `top-left`, `top-center`, `top-right`, `bottom-left`,
 `bottom-center`, and `bottom-right`, measured against the terminal area rather
 than the window. Both keys default to herdr's own defaults, shown at the bottom
 center, and the example file leaves them commented out so an unedited GUI keeps
-following the daemon config. Only these two keys are read from that table. The
-file is never written, and an unreadable, oversized, malformed, or unrecognized
-value leaves these defaults standing.
+following the view file. Only these two keys are read from that table, which the
+app never writes, and an unreadable, oversized, malformed, or unrecognized value
+leaves these defaults standing.
 
 The `[bell]` table decides what a pane's terminal bell (BEL) does. Herdr has no
 bell setting: it forwards each bell to its foreground client and leaves the
@@ -1120,10 +1124,12 @@ as internal error transport. `anyhow` is reserved for framework boundaries and
 test harnesses, not internal catch-all errors.
 ## Notification Sounds
 
-Sounds share the **local TUI configuration**, not `config-gpui.toml` or a remote
-host's files: `HERDR_CONFIG_PATH` takes precedence, then
-`$XDG_CONFIG_HOME/herdr/config.toml`, then `~/.config/herdr/config.toml`.
-Debug GUI builds still use the production `herdr` sound settings.
+Sounds come from Spaceport's own view file, not a remote host's files:
+`[ui.sound]` and `[ui.toast] delay_seconds` live in
+`~/.config/spaceport/view.toml`, or `$XDG_CONFIG_HOME/spaceport/view.toml` when
+that variable is set. `HERDR_CONFIG_PATH` does not redirect it, so the same keys
+written in a Herdr `config.toml` are never read; `spaceport config` prints the
+path this machine uses.
 The GUI only reads this file. Daemon `ReloadSoundConfig` messages reload it
 asynchronously; invalid reloads retain the last valid settings.
 
@@ -1183,11 +1189,11 @@ delay_seconds = 1
 
 Sound is enabled by default; Droid alone defaults to off. Agent values are
 `default`, `on`, or `off`; the global switch takes precedence. Per-sound paths
-override `path`, and relative paths resolve beside the local TUI config.
+override `path`, and relative paths resolve beside the view file.
 `HERDR_DISABLE_SOUND` or `NEXTEST`, when present, disables playback entirely.
 
 Volume is this app's own, since Herdr's `[ui.sound]` has none: `[sound] volume`
-in `config-gpui.local.toml`, a percentage of each sound's own level from 0 to 100
+in `spaceport/config.local.toml`, a percentage of each sound's own level from 0 to 100
 (default 50), also under **Settings > Notifications > Volume**. It follows loudness rather than
 raw amplitude, so 50 plays at a quarter of the amplitude, about 12 dB quieter;
 0 plays nothing. It applies to every sound, previews and `sound play` included,
@@ -1434,7 +1440,7 @@ The highlight stays after the release copies it, until the next click or
 keystroke, a reconnect, detach, or endpoint switch. While it shows, Cmd-C and
 **Edit > Copy** copy it again; Ctrl-C still reaches the pane, which interrupts
 the program there and clears the highlight. Set `keep_selection_after_copy =
-false` in `config-gpui.local.toml` to clear the highlight on release instead.
+false` in `spaceport/config.local.toml` to clear the highlight on release instead.
 
 With Herdr's `[ui] copy_on_select = false`, shared with the TUI, the release
 copies nothing: the highlight waits for Cmd-C, Ctrl-C, or **Edit > Copy**, and
@@ -2061,7 +2067,7 @@ removed; a skill of the same name you wrote yourself is left alone.
   palette's **Install Browser Skill for Agents**.
 - Only release builds offer or refresh the skill. A development build never
   points your agents at itself unless you install from it explicitly.
-- `[agent_skill] install` in `config-gpui.local.toml` wins over the saved
+- `[agent_skill] install` in `spaceport/config.local.toml` wins over the saved
   answer. `"local"`, the default, offers and refreshes the skill on this
   computer only. `"off"` never offers or refreshes it. Installing from
   Preferences or the palette still works when you choose to. An older
@@ -2308,7 +2314,7 @@ that command; **Reset** removes its GUI override and restores platform defaults
 and inherited daemon bindings. Escape cancels the draft. Invalid shortcuts,
 duplicate configured bindings, and save failures are shown beside the editor.
 
-Edits are saved in `config-gpui.local.toml` under `[keybindings]` and reload live
+Edits are saved in `spaceport/config.local.toml` under `[keybindings]` and reload live
 in menus, the command palette, and open windows. The same configuration can be
 edited by hand:
 
@@ -2432,7 +2438,7 @@ it), so the app's own F6, F11, and tab keys carry its Ctrl prefix.
   preserving other GUI config settings and comments.
   The star at a row's end pins that theme above the rest, searches included;
   clicking it again unpins it. Starring neither previews nor applies a theme.
-  The list is saved as `favorite_themes` in `config-gpui.local.toml`, without
+  The list is saved as `favorite_themes` in `spaceport/config.local.toml`, without
   reloading the window, so the theme being previewed stays on screen. Each
   star is applied to the list the file holds when it is written, so stars
   made in another window's picker stay.
@@ -2821,7 +2827,7 @@ it), so the app's own F6, F11, and tab keys carry its Ctrl prefix.
   mouse interaction, held Shift, other modifiers, composition, and modal dialogs
   do not trigger it. It is window-local, not a system-wide hotkey. Native browser
   content may handle modifier events itself; use the native menu when needed.
-- Configure project discovery in `config-gpui.local.toml`:
+- Configure project discovery in `spaceport/config.local.toml`:
 
   ```toml
   [palette]
@@ -2846,7 +2852,7 @@ it), so the app's own F6, F11, and tab keys carry its Ctrl prefix.
   workspace and does not automatically trust repositories. Dismissing a queued
   creation does not undo it. The GUI owns these settings independently of
   `herdr-utils`; use the same root paths in both configs if desired.
-- Every native shortcut can be rebound in `config-gpui.local.toml` under
+- Every native shortcut can be rebound in `spaceport/config.local.toml` under
   `[keybindings]`, keyed by command name (`new_tab`, `new_workspace`,
   `split_right`, `focus_tab_1`, `quit`, ...). A value is one keystroke or a list;
   an empty string or list unbinds the command. A keystroke assigned there moves
@@ -2881,13 +2887,13 @@ it), so the app's own F6, F11, and tab keys carry its Ctrl prefix.
   an unknown key, a target with cmd, or an empty `text:`. The find field and
   dialogs answer Cmd-Left, Cmd-Right, Cmd-Backspace, and Cmd-Delete
   themselves.
-- The daemon's own `[keys]` table in `config.toml` (resolved like
-  `[ui.toast.clipboard]` above) applies in the GUI too, Herdr's defaults
-  included, so a TUI habit such as `prefix+v` or `alt+1..9` works in both
-  clients. The prefix (`ctrl+b` unless `prefix` says otherwise) arms the
-  window, shown by a keycap in the status bar; the next keystroke runs its
-  chord or, when nothing is bound to it, is dropped, as in the TUI. Typing the
-  prefix twice sends it to the terminal, and Escape cancels. Chords work from
+- The daemon's own `[keys]` table, in Spaceport's `spaceport/view.toml` (the
+  file `[ui.toast.clipboard]` above comes from), applies in the GUI too,
+  Herdr's defaults included, so a TUI habit such as `prefix+v` or `alt+1..9`
+  works in both clients. The prefix (`ctrl+b` unless `prefix` says otherwise)
+  arms the window, shown by a keycap in the status bar; the next keystroke runs
+  its chord or, when nothing is bound to it, is dropped, as in the TUI. Typing
+  the prefix twice sends it to the terminal, and Escape cancels. Chords work from
   a menu's or dialog's text field too: the chord closes it and runs. A prefix
   that types text, such as `@` or `-`, works the same way everywhere, so a
   text field gets it by typing it twice. Every
@@ -2937,7 +2943,7 @@ it), so the app's own F6, F11, and tab keys carry its Ctrl prefix.
   `herdr --remote-keybindings server`: its prefix, actions, and indexed keys
   replace the local daemon `[keys]` while that device is selected, and moving
   to another host switches back. The GUI's own `[keybindings]` still apply on
-  top. The choice is saved per device in `config-gpui.local.toml` as
+  top. The choice is saved per device in `spaceport/config.local.toml` as
   `[devices.<id>] keybindings = "server"`. A server that publishes no profile,
   or one that cannot be read, leaves the device on local keys, and the menu
   says why. Only keybindings follow the server; themes, sidebar, and toasts
