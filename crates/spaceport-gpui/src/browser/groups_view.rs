@@ -507,7 +507,11 @@ impl SpaceportWindow {
             self.pending_navigation = None;
         }
         if let Some(Location::CoreTerminal { .. }) = &tab.location {
-            self.focus_core_terminal(id, window, cx);
+            // An open menu or dialog holds the keyboard it was given, and
+            // showing a Core tab behind it does not take that away.
+            if self.menu.page.is_none() {
+                self.focus_core_terminal(id, window, cx);
+            }
         }
         cx.notify();
     }

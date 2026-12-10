@@ -53,6 +53,8 @@ impl std::ops::DerefMut for DialogInput {
 }
 
 impl DialogInput {
+    /// A draft holding `text`, all of it selected: the text a dialog proposes
+    /// for a name is replaced by the first thing typed over it.
     pub fn new(text: String) -> Self {
         Self {
             bounds: Bounds::default(),

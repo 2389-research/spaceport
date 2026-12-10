@@ -684,16 +684,9 @@ impl SpaceportWindow {
         // one another tab still types into, runs on.
         self.end_closed_core_terminals(cx);
         // A pane another window closed takes its view with it; the tab's
-        // pane in use gets the keyboard it held.
-        let orphaned = self
-            .core_terminals
-            .focused_pane(window, cx)
-            .filter(|(tab, pane)| layout(*tab, cx).is_some_and(|(panes, _)| !panes.contains(pane)))
-            .map(|(tab, _)| tab);
-        self.sync_core_views(cx);
-        if let Some(tab) = orphaned {
-            self.focus_core_terminal(tab, window, cx);
-        }
+        // pane in use gets the keyboard it held, unless something newer, an
+        // open dialog or menu, holds it.
+        self.reveal_closed_core_pane(window, cx);
         if let Some(tab) = self.core_terminals.focus_wanted
             && self.core_pane_view(tab).is_some()
         {
@@ -834,6 +827,37 @@ impl SpaceportWindow {
         cx.notify();
     }
 
+    /// Gives the tab whose pane another window closed the keyboard that pane
+    /// held, so the tab's pane in use has it instead.
+    fn reveal_closed_core_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let orphaned = self.orphaned_core_tab(window, cx);
+        self.sync_core_views(cx);
+        let Some((tab, gone)) = orphaned else {
+            return;
+        };
+        if reveal_allowed(window.focused(cx).as_ref(), &self.focus, &gone) {
+            self.focus_core_terminal(tab, window, cx);
+        }
+    }
+
+    /// The tab showing a pane another window closed, with the focus handle of
+    /// the view that goes with it.
+    fn orphaned_core_tab(&self, window: &Window, cx: &App) -> Option<(TabId, FocusHandle)> {
+        let (tab, pane) = self
+            .core_terminals
+            .focused_pane(window, cx)
+            .filter(|(tab, pane)| {
+                layout(*tab, cx).is_some_and(|(panes, _)| !panes.contains(pane))
+            })?;
+        let gone = self
+            .core_terminals
+            .views
+            .get(&(tab, pane))?
+            .read(cx)
+            .focus_handle();
+        Some((tab, gone.clone()))
+    }
+
     /// Gives a herdr-core tab's active pane the keyboard as the tab is
     /// shown, or as soon as its view exists for a restored tab still waiting
     /// on the hub.
@@ -912,6 +936,12 @@ impl SpaceportWindow {
 /// only the window itself does.
 fn keyboard_free(focused: Option<&FocusHandle>, window: &FocusHandle) -> bool {
     focused.is_none_or(|focused| focused == window)
+}
+
+/// Whether a tab's pane in use may take the keyboard a pane another window
+/// closed held: nothing newer holds it, or only the view that went.
+fn reveal_allowed(focused: Option<&FocusHandle>, window: &FocusHandle, gone: &FocusHandle) -> bool {
+    keyboard_free(focused, window) || focused == Some(gone)
 }
 
 fn purpose_matches_core(purpose: &Purpose, actual_core_id: &str) -> bool {
