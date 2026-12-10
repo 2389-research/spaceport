@@ -4,13 +4,16 @@
 #[cfg(target_os = "macos")]
 #[path = "cli/clipboard.rs"]
 mod clipboard;
+#[path = "cli/draining.rs"]
+mod draining;
 #[cfg(unix)]
 #[path = "cli/transport.rs"]
 mod transport;
 
 use std::{
+    io::Read,
     process::{Child, Command, Output, Stdio},
-    sync::Once,
+    sync::{Once, mpsc},
     thread,
     time::{Duration, Instant},
 };
@@ -21,6 +24,9 @@ const COMMAND_LIMIT: Duration = Duration::from_secs(10);
 /// for an Intel build on an Apple silicon runner, for Rosetta to translate
 /// it; that cost belongs to no test's command.
 const FIRST_LAUNCH_LIMIT: Duration = Duration::from_secs(120);
+/// How long the timeout path waits for each drained pipe, so a pipe a
+/// descendant still holds fails one test rather than hanging the suite.
+const DRAIN_LIMIT: Duration = Duration::from_secs(5);
 static FIRST_LAUNCH: Once = Once::new();
 
 fn cli(args: &[&str]) -> Output {
@@ -65,18 +71,67 @@ fn warm_up() {
     });
 }
 
+/// Reads one pipe to its end on a thread of its own, so a child that fills a
+/// pipe blocks in `write` for as long as it needs instead of never exiting.
+/// Both pipes need one: draining only the first would leave the child stuck in
+/// the other.
+fn drain(mut pipe: impl Read + Send + 'static, name: &'static str) -> mpsc::Receiver<Vec<u8>> {
+    let (finished, drained) = mpsc::channel();
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        // A failed read still closes the pipe and unblocks the child; the
+        // command's own exit status reports the real problem.
+        if let Err(error) = pipe.read_to_end(&mut bytes) {
+            eprintln!("reading the child's {name} failed: {error}");
+        }
+        let _ = finished.send(bytes);
+    });
+    drained
+}
+
+/// Collects one drained pipe, failing the test rather than the whole suite if
+/// a process that inherited the pipe keeps it open after the child exited.
+fn collect(pipe: mpsc::Receiver<Vec<u8>>, name: &str, args: &[&str]) -> Vec<u8> {
+    match pipe.recv_timeout(DRAIN_LIMIT) {
+        Ok(bytes) => bytes,
+        Err(_) => panic!("CLI {args:?} did not close its {name} within {DRAIN_LIMIT:?} of exiting"),
+    }
+}
+
+/// Waits for `child` to exit while its output is collected, then reports it.
 fn wait(mut child: Child, args: &[&str], limit: Duration) -> Output {
+    let stdout = drain(
+        child.stdout.take().expect("the child's stdout is piped"),
+        "stdout",
+    );
+    let stderr = drain(
+        child.stderr.take().expect("the child's stderr is piped"),
+        "stderr",
+    );
     let deadline = Instant::now() + limit;
-    loop {
-        if child.try_wait().unwrap().is_some() {
-            return child.wait_with_output().unwrap();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
         }
         if Instant::now() >= deadline {
             let _ = child.kill();
-            let output = child.wait_with_output().unwrap();
+            let status = child.wait().unwrap();
+            // Bounded so that a descendant holding a pipe still leaves a report.
+            let output = Output {
+                status,
+                stdout: stdout.recv_timeout(DRAIN_LIMIT).unwrap_or_default(),
+                stderr: stderr.recv_timeout(DRAIN_LIMIT).unwrap_or_default(),
+            };
             panic!("CLI {args:?} did not exit before timeout: {output:?}");
         }
         thread::sleep(Duration::from_millis(10));
+    };
+    // Reaping the child closed the write ends this test created, so both
+    // readers reach the end of their pipe.
+    Output {
+        status,
+        stdout: collect(stdout, "stdout", args),
+        stderr: collect(stderr, "stderr", args),
     }
 }
 
