@@ -73,6 +73,7 @@ recipe rather than a note.
 | `just audit-workflows` | GitHub Actions security audit |
 | `just lint-windows` / `just lint-linux platform` | cross-platform lint investigation |
 | `just changelog` / `just changelog-unreleased` | render the git-cliff changelog |
+| `just release-gate VERSION [SHA]` | whether the release gate would allow `VERSION` at `SHA`, naming every rule it fails: 8 user-visible commits since the last release, 2 of them new or faster (or one breaking change), and one release per UTC day |
 | `just release-check` | static release checks: bash syntax, release tests, actionlint, zizmor, whitespace |
 | `just upstream-census` | fetch upstream sheprd's commits blob-free, then write `docs/investigations/upstream-census-<date>.md`: every commit since the sha in `upstream-census-state.json`, in-scope fixes cheapest first, and advance that state file |
 | `just setup-ci` | install CI's tool dependencies |

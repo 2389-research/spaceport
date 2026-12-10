@@ -110,8 +110,37 @@ The version's first eight digits are the UTC day the release ships — the day
 you tag, not the next free number. Several previews in one release series once
 bumped the day part without a calendar day passing, so names ran ahead of the
 real dates; that was a mistake, and tags before the fix keep their names as
-released. A same-day second release takes the next counter (`.2`), and the
-counter resets with each new day.
+released. The counter resets with each new day.
+
+### The release gate
+
+A release is what users are asked to update to, so it waits until main holds
+enough of their work. `scripts/release/release-gate.py` decides, from
+conventional commit messages and existing tags alone, and runs inside both
+preview workflows' `validate` job before anything builds or signs:
+
+| Rule | Threshold |
+| --- | --- |
+| Accumulated work | 8 user-visible commits (`feat`, `fix`, `perf`, `revert`, or breaking of any type) since the previous release tag |
+| Something to feel | 2 of them `feat` or `perf`, or one breaking change (`type!:` or a `BREAKING CHANGE:` footer) |
+| One release a day | no other `v*` tag on the release's own UTC day |
+
+Two of the last eleven previews carried a single user-visible commit each, and
+ten were cut on one day; the gate exists to stop both. Run
+`just release-gate VERSION [SHA]` to ask locally before tagging — the answer
+names every rule that fails.
+
+An urgent fix releases ahead of the gate by saying why, once:
+
+```sh
+git tag -a v20261210.1 FULL_MAIN_COMMIT_SHA \
+  -m 'Spaceport macOS preview 20261210.1' \
+  -m 'Release-Gate-Override: fixes a login crash on a fresh Mac'
+```
+
+Only an annotated tag carries the override; a lightweight tag's commit message
+never does. A manual run passes the same reason as its `gate_override` input. The reason is
+printed in the job summary, so a thin release always carries its excuse.
 
 A read-only history check rejects reruns and any earlier run using the exact
 version, even if that run failed before signing. It requires complete, unchanged

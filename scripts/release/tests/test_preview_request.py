@@ -19,7 +19,11 @@ class PreviewRequestTests(unittest.TestCase):
         self.git('init', '-b', 'main')
         self.git('config', 'user.name', 'Release test')
         self.git('config', 'user.email', 'release@example.invalid')
-        self.git('commit', '--allow-empty', '-m', 'initial')
+        # Enough user-visible work that the release gate lets the request
+        # through: these tests check request validation, not the gate.
+        for subject in ['feat(sidebar): a feature', 'feat(chat): another',
+                        *[f'fix(chat): repair {n}' for n in range(8)]]:
+            self.git('commit', '--allow-empty', '-m', subject)
         self.sha = self.git('rev-parse', 'HEAD')
         self.git('remote', 'add', 'origin', str(self.repo))
         self.env = dict(GITHUB_EVENT_NAME='push', GITHUB_REF='refs/tags/v20261110.3',

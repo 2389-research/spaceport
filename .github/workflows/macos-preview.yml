@@ -14,6 +14,10 @@ on:
         description: Immutable preview version YYYYMMDD.COUNTER
         required: true
         type: string
+      gate_override:
+        description: Reason a thin release ships ahead of the release gate; empty obeys it
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -42,6 +46,7 @@ jobs:
     env:
       INPUT_VERSION: ${{ inputs.version }}
       INPUT_SHA: ${{ inputs.expected_sha }}
+      INPUT_GATE_OVERRIDE: ${{ inputs.gate_override }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,6 +137,7 @@ jobs:
       EXPECTED_SHA: ${{ needs.validate.outputs.sha }}
       INPUT_VERSION: ${{ inputs.version }}
       INPUT_SHA: ${{ inputs.expected_sha }}
+      INPUT_GATE_OVERRIDE: ${{ inputs.gate_override }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
