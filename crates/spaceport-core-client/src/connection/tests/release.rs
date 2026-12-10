@@ -3,21 +3,6 @@
 
 use super::*;
 
-/// A worker writing into memory, whose queue holds `capacity` frames.
-fn worker(capacity: usize) -> (Worker<io::Cursor<Vec<u8>>>, Link) {
-    let (outbound, queue) = crossbeam_channel::bounded(capacity);
-    let worker = Worker {
-        closing: VecDeque::new(),
-        decoder: Decoder::default(),
-        queue,
-        shared: Arc::new(Shared::default()),
-        stop: Arc::new(AtomicBool::new(false)),
-        stream: io::Cursor::new(Vec::new()),
-        written: 0,
-    };
-    (worker, Link { outbound })
-}
-
 fn register(worker: &Worker<io::Cursor<Vec<u8>>>, link: &Link, channel: u32) -> Stream {
     let route = Arc::new(Route::new(false));
     locked(&worker.shared.routes).insert(channel, Arc::clone(&route));
@@ -48,7 +33,7 @@ fn subscription(stream: Stream) -> Box<dyn std::any::Any> {
 }
 
 fn assert_released_behind_accepted_data(claim: fn(Stream) -> Box<dyn std::any::Any>) {
-    let (mut worker, link) = worker(3);
+    let (mut worker, link) = memory_worker(3);
     let released = claim(register(&worker, &link, 5));
     let other = attachment(register(&worker, &link, 6));
     link.send(5, Kind::Data, b"one").unwrap();
@@ -95,7 +80,7 @@ fn a_dropped_subscription_closes_behind_a_full_queue() {
 
 #[test]
 fn a_release_never_closes_a_channel_the_core_reused() {
-    let (mut worker, link) = worker(1);
+    let (mut worker, link) = memory_worker(1);
     let released = attachment(register(&worker, &link, 5));
     drop(released);
     // The core closes 5 and hands it to a new stream before the worker runs.
@@ -117,7 +102,7 @@ fn a_release_never_closes_a_channel_the_core_reused() {
 
 #[test]
 fn the_last_stream_closes_before_the_worker_stops() {
-    let (mut worker, link) = worker(1);
+    let (mut worker, link) = memory_worker(1);
     let released = attachment(register(&worker, &link, 5));
     drop(link);
     drop(released);
@@ -127,7 +112,7 @@ fn the_last_stream_closes_before_the_worker_stops() {
 
 #[test]
 fn losing_the_connection_drops_pending_releases() {
-    let (mut worker, link) = worker(1);
+    let (mut worker, link) = memory_worker(1);
     drop(attachment(register(&worker, &link, 5)));
     let kept = attachment(register(&worker, &link, 6));
     worker.shared.lose();
@@ -141,7 +126,7 @@ fn losing_the_connection_drops_pending_releases() {
 #[test]
 fn dropping_a_stream_after_remote_close_keeps_no_route_or_release_record() {
     for reuse in [false, true] {
-        let (mut worker, link) = worker(1);
+        let (mut worker, link) = memory_worker(1);
         let old = register(&worker, &link, 5);
         let old_route = Arc::downgrade(&old.route);
         worker
@@ -161,7 +146,7 @@ fn dropping_a_stream_after_remote_close_keeps_no_route_or_release_record() {
 
 #[test]
 fn normal_frames_and_due_closes_share_the_budget_until_the_last_link_drains() {
-    let (mut worker, link) = worker(WRITE_BATCH);
+    let (mut worker, link) = memory_worker(WRITE_BATCH);
     for _ in 1..WRITE_BATCH {
         link.send(1, Kind::Data, b"before").unwrap();
     }

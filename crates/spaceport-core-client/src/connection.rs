@@ -1,9 +1,10 @@
 // ABOUTME: Owns the framed Core connection and bounded call lifecycle.
 // ABOUTME: Routes answers and streams while fencing loss and abandoned calls.
 //! One framed connection to a core. A worker thread owns the socket: it
-//! writes queued frames in bounded batches, reads with a short timeout so a
-//! partial frame waits for its rest, and routes what it decodes. Calls on
-//! channel 0 run side by side, matched to their answers by ID.
+//! writes queued frames in bounded batches, waits for the next frame or for a
+//! wake beside it, reads so a partial frame waits for its rest, and routes
+//! what it decodes. Calls on channel 0 run side by side, matched to their
+//! answers by ID.
 
 use crate::{
     Endpoint, Error, Method, RefusalHint, Result, Violation,
@@ -18,6 +19,8 @@ use base64::Engine as _;
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, TryRecvError};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
+#[cfg(all(test, unix))]
+use std::sync::atomic::AtomicUsize;
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
     io::{self, Read, Write},
@@ -28,7 +31,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// How long a read waits before the worker writes what is queued.
+/// How long the worker waits with nothing queued; a queued frame wakes it at
+/// once instead, so this only paces an idle connection.
 pub(crate) const POLL: Duration = Duration::from_millis(10);
 /// How long a write may take before the connection counts as lost.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -338,6 +342,10 @@ pub struct Core {
     next_id: AtomicU64,
     shared: Arc<Shared>,
     stop: Arc<AtomicBool>,
+    /// How many times its worker has waited, so a test can act only once a
+    /// wake is the only thing left to notice.
+    #[cfg(all(test, unix))]
+    waits: Arc<AtomicUsize>,
 }
 
 impl Core {
@@ -352,9 +360,21 @@ impl Core {
         Self::over(stream)
     }
 
-    /// Runs the protocol over `stream`, whose reads must time out after
-    /// about `POLL` so the worker can write in between.
-    pub(crate) fn over(mut stream: impl Read + Write + Send + 'static) -> Result<Self> {
+    /// Runs the protocol over `stream`, whose reads must time out after about
+    /// `POLL`: a queued frame wakes the worker at once, and that timeout only
+    /// paces a platform with no descriptor to poll.
+    pub(crate) fn over(stream: impl wake::Waits) -> Result<Self> {
+        Self::with_idle(stream, POLL)
+    }
+
+    /// `over` with a cap a test sets far past its own deadline, so a frame that
+    /// arrives only after the cap fails the test instead of passing it.
+    #[cfg(all(test, unix))]
+    pub(crate) fn over_idle(stream: impl wake::Waits, idle: Duration) -> Result<Self> {
+        Self::with_idle(stream, idle)
+    }
+
+    fn with_idle(mut stream: impl wake::Waits, idle: Duration) -> Result<Self> {
         let hello = json!({"jsonrpc": "2.0", "id": 0, "method": Method::Hello.as_str(),
             "params": {"features": ["resize_notifications"], "framed": true, "generation": GENERATION}});
         let mut line = serde_json::to_vec(&hello)?;
@@ -371,6 +391,9 @@ impl Core {
         hello.check()?;
 
         let (outbound, queue) = crossbeam_channel::bounded(MAX_OUTBOUND);
+        let (send_wake, wait) = wake::pair()?;
+        #[cfg(all(test, unix))]
+        let waits = Arc::default();
         let shared = Arc::new(Shared::default());
         let stop = Arc::new(AtomicBool::new(false));
         let mut decoder = Decoder::default();
@@ -378,10 +401,14 @@ impl Core {
         let worker = Worker {
             closing: VecDeque::new(),
             decoder,
+            idle,
             queue,
             shared: Arc::clone(&shared),
             stop: Arc::clone(&stop),
             stream,
+            wait: Some(wait),
+            #[cfg(all(test, unix))]
+            waits: Arc::clone(&waits),
             written: 0,
         };
         std::thread::Builder::new()
@@ -389,10 +416,12 @@ impl Core {
             .spawn(move || worker.run())?;
         Ok(Self {
             hello,
-            link: Link { outbound },
+            link: Link::new(outbound, send_wake),
             next_id: AtomicU64::new(1),
             shared,
             stop,
+            #[cfg(all(test, unix))]
+            waits,
         })
     }
 
@@ -644,6 +673,8 @@ impl Drop for Core {
     fn drop(&mut self) {
         // Streams keep the worker's queue open; they end with the core's link.
         self.stop.store(true, Ordering::Release);
+        // Ends the worker's wait now rather than at the idle cap.
+        self.link.wake();
     }
 }
 
@@ -696,15 +727,22 @@ struct Worker<S> {
     /// Released routes waiting for the frames queued ahead of their CLOSE.
     closing: VecDeque<release::Closing>,
     decoder: Decoder,
+    /// How long a wait with nothing queued lasts; a queued frame ends it.
+    idle: Duration,
     queue: Receiver<Vec<u8>>,
     shared: Arc<Shared>,
     stop: Arc<AtomicBool>,
     stream: S,
+    /// The worker's end of the wake pair; `None` in a worker with no socket.
+    wait: Option<wake::Wait>,
+    /// How many times this worker has waited; see `Core::waits`.
+    #[cfg(all(test, unix))]
+    waits: Arc<AtomicUsize>,
     /// Frames taken from `queue` and written, which orders each CLOSE.
     written: u64,
 }
 
-impl<S: Read + Write> Worker<S> {
+impl<S: wake::Waits> Worker<S> {
     fn run(mut self) {
         if let Err(error) = self.serve() {
             tracing::info!(%error, "herdr-core connection ended");
@@ -718,6 +756,16 @@ impl<S: Read + Write> Worker<S> {
             if !self.write_queued()? {
                 return Ok(());
             }
+            // Never wait while work is queued: the wake that would end such a
+            // wait is already spent, so the next pass writes instead.
+            let timeout = if self.has_work() {
+                Duration::ZERO
+            } else {
+                self.idle
+            };
+            if !self.ready(timeout)? {
+                continue;
+            }
             match self.stream.read(&mut buffer) {
                 Ok(0) => return Err(Error::Lost),
                 Ok(read) => self.decoder.push(&buffer[..read]),
@@ -729,6 +777,26 @@ impl<S: Read + Write> Worker<S> {
             }
         }
         Ok(())
+    }
+
+    fn ready(&self, timeout: Duration) -> Result<bool> {
+        #[cfg(all(test, unix))]
+        self.waits.fetch_add(1, Ordering::AcqRel);
+        match &self.wait {
+            Some(wait) => self.stream.wait(wait, timeout),
+            None => Ok(true),
+        }
+    }
+}
+
+impl<S: Read + Write> Worker<S> {
+    /// Frames queued, or a CLOSE already due: work the worker must not wait on.
+    fn has_work(&self) -> bool {
+        !self.queue.is_empty()
+            || self
+                .closing
+                .front()
+                .is_some_and(|close| close.due <= self.written)
     }
 
     /// Writes a bounded batch of queued frames and due CLOSEs. Stops once
@@ -852,6 +920,7 @@ fn connect_stream(path: &std::path::Path) -> io::Result<spaceport_client::Stream
 }
 
 mod release;
+pub(crate) mod wake;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

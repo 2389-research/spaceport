@@ -29,10 +29,14 @@ pub(super) fn answer_worker() -> Worker<io::Cursor<Vec<u8>>> {
     Worker {
         closing: VecDeque::new(),
         decoder: Decoder::default(),
+        idle: POLL,
         queue,
         shared: Arc::new(Shared::default()),
         stop: Arc::new(AtomicBool::new(false)),
         stream: io::Cursor::new(Vec::new()),
+        wait: None,
+        #[cfg(unix)]
+        waits: Arc::default(),
         written: 0,
     }
 }

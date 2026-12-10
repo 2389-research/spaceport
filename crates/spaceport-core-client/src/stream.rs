@@ -7,7 +7,7 @@
 
 use crate::{
     Error, Result, Violation,
-    connection::Shared,
+    connection::{Shared, wake},
     event::{self, Lines, Notice},
     frame::{self, Kind, MAX_PAYLOAD},
     wire::{Display, Terminal},
@@ -185,16 +185,30 @@ impl Route {
 /// The writing half every stream shares with its connection.
 #[derive(Clone)]
 pub(crate) struct Link {
-    pub(crate) outbound: Sender<Vec<u8>>,
+    outbound: Sender<Vec<u8>>,
+    wake: wake::Wake,
 }
 
 impl Link {
+    pub(crate) fn new(outbound: Sender<Vec<u8>>, wake: wake::Wake) -> Self {
+        Self { outbound, wake }
+    }
+
     pub(crate) fn send(&self, channel: u32, kind: Kind, payload: &[u8]) -> Result<()> {
         let frame = frame::encode(channel, kind, payload)?;
         self.outbound.try_send(frame).map_err(|error| match error {
             TrySendError::Full(_) => Error::Busy,
             TrySendError::Disconnected(_) => Error::Lost,
-        })
+        })?;
+        // Only an accepted frame needs the worker; a full queue already has a
+        // wake pending or owed.
+        self.wake.wake();
+        Ok(())
+    }
+
+    /// Ends the worker's wait now rather than at its idle cap.
+    pub(crate) fn wake(&self) {
+        self.wake.wake();
     }
 }
 
@@ -226,6 +240,8 @@ impl Drop for Stream {
     /// destructor must not wait for a full queue or drop the close.
     fn drop(&mut self) {
         self.shared.release(self.channel, &self.route);
+        // The release is recorded, so the worker can write its CLOSE now.
+        self.link.wake();
     }
 }
 
