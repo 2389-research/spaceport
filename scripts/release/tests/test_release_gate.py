@@ -67,6 +67,31 @@ class ReleaseGateTests(unittest.TestCase):
         for phrase in ('user-visible change(s)', 'new or faster', 'already shipped', 'Override'):
             self.assertIn(phrase, shown)
 
+    def test_an_empty_override_does_not_borrow_the_next_trailer(self):
+        message = 'preview 20261210.1\n\nRelease-Gate-Override:\n\nSigned-off-by: Someone <a@example.invalid>\n'
+        self.assertIsNone(gate.override_reason(message))
+        self.assertIsNone(gate.override_reason('Release-Gate-Override: \nSigned-off-by: x'))
+        self.assertEqual(gate.override_reason('Release-Gate-Override:\tfixes a crash\n'), 'fixes a crash')
+
+    def test_repeated_subjects_count_as_separate_commits(self):
+        repeated = ['feat: improve navigation'] * 2 + ['fix: repair navigation'] * 6
+        decision = gate.decide('20261210.1', repeated, ['v20261209.1'])
+        self.assertTrue(decision['ok'], decision['reasons'])
+        self.assertEqual(decision['counts'], dict(visible=8, new=2, breaking=0))
+
+    def test_a_breaking_footer_or_breaking_chore_lets_fixes_ship(self):
+        for breaking in ('fix(api): change y\n\nBREAKING CHANGE: the y flag is gone',
+                         'chore: rename the config\n\nBREAKING-CHANGE: move your config file',
+                         'chore!: drop the old config path'):
+            with self.subTest(breaking=breaking):
+                decision = gate.decide('20261210.1', FIXES[:7] + [breaking], ['v20261209.1'])
+                self.assertTrue(decision['ok'], decision['reasons'])
+                self.assertEqual(decision['counts']['visible'], 8)
+                self.assertEqual(decision['counts']['breaking'], 1)
+
+    def test_a_breaking_mention_in_a_body_line_is_not_a_footer(self):
+        self.assertFalse(gate.is_breaking('fix: words\n\nThis avoids a BREAKING CHANGE: none here'))
+
     def test_ordinals_read_naturally(self):
         self.assertEqual([gate.ordinal(n) for n in (1, 2, 3, 4, 11, 12, 13, 21)], 
                          ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st'])
@@ -126,6 +151,23 @@ class ReleaseGateGitTests(unittest.TestCase):
         self.assertTrue(decision['ok'])
         self.assertEqual(decision['override'], 'urgent login fix')
         self.assertIn('Override accepted: urgent login fix', gate.report('20261210.1', decision, decision['override']))
+
+    def test_a_lightweight_tag_cannot_override_through_its_commit_message(self):
+        tip = self.commit('fix(chat): one fix\n\nRelease-Gate-Override: smuggled in the commit')
+        self.git('tag', 'v20261210.1')
+        decision = gate.check(self.repo, '20261210.1', tip)
+        self.assertFalse(decision['ok'])
+        self.assertIsNone(decision['override'])
+
+    def test_a_breaking_footer_in_history_is_read_from_the_body(self):
+        self.commit('feat: the release that shipped')
+        self.git('tag', '-a', 'v20261209.1', '-m', 'preview 20261209.1')
+        for subject in FIXES[:7]:
+            self.commit(subject)
+        tip = self.commit('fix(api): change y\n\nBREAKING CHANGE: the y flag is gone')
+        decision = gate.check(self.repo, '20261210.1', tip)
+        self.assertTrue(decision['ok'], decision['reasons'])
+        self.assertEqual(decision['counts']['breaking'], 1)
 
 
 if __name__ == '__main__':

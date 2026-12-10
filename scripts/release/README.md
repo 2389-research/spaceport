@@ -116,13 +116,13 @@ released. The counter resets with each new day.
 
 A release is what users are asked to update to, so it waits until main holds
 enough of their work. `scripts/release/release-gate.py` decides, from
-conventional commit subjects and existing tags alone, and runs inside both
+conventional commit messages and existing tags alone, and runs inside both
 preview workflows' `validate` job before anything builds or signs:
 
 | Rule | Threshold |
 | --- | --- |
-| Accumulated work | 8 user-visible commits (`feat`, `fix`, `perf`, `revert`) since the previous release tag |
-| Something to feel | 2 of them `feat` or `perf`, or one breaking change |
+| Accumulated work | 8 user-visible commits (`feat`, `fix`, `perf`, `revert`, or breaking of any type) since the previous release tag |
+| Something to feel | 2 of them `feat` or `perf`, or one breaking change (`type!:` or a `BREAKING CHANGE:` footer) |
 | One release a day | no other `v*` tag on the release's own UTC day |
 
 Two of the last eleven previews carried a single user-visible commit each, and
@@ -138,7 +138,8 @@ git tag -a v20261210.1 FULL_MAIN_COMMIT_SHA \
   -m 'Release-Gate-Override: fixes a login crash on a fresh Mac'
 ```
 
-A manual run passes the same reason as its `gate_override` input. The reason is
+Only an annotated tag carries the override; a lightweight tag's commit message
+never does. A manual run passes the same reason as its `gate_override` input. The reason is
 printed in the job summary, so a thin release always carries its excuse.
 
 A read-only history check rejects reruns and any earlier run using the exact

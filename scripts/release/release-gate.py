@@ -5,7 +5,7 @@
 
 A release is a thing users are asked to update to, so it must carry enough
 work to be worth an update, and it must not be cut twice on one day. Both rules
-are mechanical: they read conventional commit subjects and the existing release
+are mechanical: they read conventional commit messages and the existing release
 tags, never judgment.
 
 Refusals name every rule that failed and what would satisfy it, so the answer
@@ -29,9 +29,13 @@ NEW_TYPES = ('feat', 'perf')
 
 RELEASE_TAG = re.compile(r'([1-9][0-9]{7})\.([1-9][0-9]*)')
 SUBJECT = re.compile(r'^(?P<type>[a-z]+)(?:!|\([^)]*\)!?)?:\s')
+BREAKING_SUBJECT = re.compile(r'^[a-z]+(?:\([^)]*\))?!:')
+# The conventional-commit footer, as cliff.toml reads it for the release page.
+BREAKING_FOOTER = re.compile(r'^BREAKING[ -]CHANGE:', re.MULTILINE)
 # An annotated tag may carry this trailer to release ahead of the gate, with a
-# reason a reader can weigh later. It is the only way past the gate.
-OVERRIDE_TRAILER = re.compile(r'^Release-Gate-Override:\s*(?P<reason>\S.*)$', re.MULTILINE)
+# reason a reader can weigh later. It is the only way past the gate. The reason
+# must sit on the trailer's own line, so an empty one never borrows the next.
+OVERRIDE_TRAILER = re.compile(r'^Release-Gate-Override:[ \t]*(?P<reason>\S[^\n]*)$', re.MULTILINE)
 
 
 def parse_tag(name):
@@ -40,30 +44,31 @@ def parse_tag(name):
     return (matched.group(1), int(matched.group(2))) if matched else None
 
 
-def classify(subject):
-    """What one commit changes: its type, and whether it is breaking.
-
-    Only the subject line counts. A merge commit repeats its pull request's
-    subject, so callers pass every commit and duplicates cancel out below.
-    """
-    matched = SUBJECT.match(subject)
+def classify(message):
+    """The user-visible conventional type a commit message's subject names, or None."""
+    matched = SUBJECT.match(message)
     if not matched:
         return None
     kind = matched.group('type')
     return kind if kind in VISIBLE_TYPES else None
 
 
-def is_breaking(subject):
-    """Whether the subject marks a breaking change (`feat!:` or a footer)."""
-    return bool(re.match(r'^[a-z]+(?:\([^)]*\))?!:', subject))
+def is_breaking(message):
+    """Whether a commit is breaking: `type!:` of any type, or a footer in its body."""
+    return bool(BREAKING_SUBJECT.match(message) or BREAKING_FOOTER.search(message))
 
 
-def summarize(subjects):
-    """Count user-visible and new commits in a release's subjects."""
-    visible = [subject for subject in subjects if classify(subject)]
-    new = [subject for subject in visible if classify(subject) in NEW_TYPES]
-    breaking = [subject for subject in visible if is_breaking(subject)]
-    return dict(visible=len(set(visible)), new=len(set(new)), breaking=len(set(breaking)))
+def summarize(messages):
+    """Count user-visible, new and breaking commits in a release's messages.
+
+    Each entry is one commit, so two commits with the same subject count twice.
+    A breaking change publishes under Changed whatever its type, so it is
+    user-visible even when its type is not.
+    """
+    breaking = [message for message in messages if is_breaking(message)]
+    visible = [message for message in messages if classify(message) or is_breaking(message)]
+    new = [message for message in messages if classify(message) in NEW_TYPES]
+    return dict(visible=len(visible), new=len(new), breaking=len(breaking))
 
 
 def ordinal(n):
@@ -86,18 +91,19 @@ def same_day_release(version, tags):
         if tag != wanted and parse_tag(tag) and parse_tag(tag)[0] == day[0]
     )
 
-def decide(version, subjects, tags):
+def decide(version, messages, tags):
     """Whether `version` may be cut, and every reason it may not.
 
-    `subjects` are the commit subjects since the previous release tag; `tags`
-    are every release tag that exists, the target included when it is pushed.
+    `messages` are the full commit messages since the previous release tag;
+    `tags` are every release tag that exists, the target included when it is
+    pushed.
     """
-    counts = summarize(subjects)
+    counts = summarize(messages)
     reasons = []
     if counts['visible'] < MIN_VISIBLE:
         reasons.append(
             f'{counts["visible"]} user-visible change(s) since the last release; '
-            f'a release needs {MIN_VISIBLE} (feat, fix, perf or revert)'
+            f'a release needs {MIN_VISIBLE} (feat, fix, perf, revert or breaking)'
         )
     if counts['new'] < MIN_NEW and not counts['breaking']:
         reasons.append(
@@ -172,17 +178,31 @@ def previous_release(repo, sha, version):
     return max(reachable)[2] if reachable else None
 
 
-def subjects_since(repo, base, sha):
-    """Commit subjects from `base` (exclusive) to `sha`, newest last."""
+def messages_since(repo, base, sha):
+    """Full commit messages from `base` (exclusive) to `sha`, one per commit."""
     span = f'{base}..{sha}' if base else sha
-    return git(repo, 'log', '--no-merges', '--format=%s', span).splitlines()
+    # A record separator keeps multi-line bodies apart without guessing at blank lines.
+    log = git(repo, 'log', '--no-merges', '--format=%B%x1e', span)
+    return [message.strip() for message in log.split('\x1e') if message.strip()]
+
+
+def tag_override(repo, version):
+    """The override reason on the release's annotated tag, None for any other tag.
+
+    A lightweight tag's `%(contents)` is its commit's message, so only an
+    annotated tag object may carry the override.
+    """
+    name = f'v{version}'
+    if git(repo, 'tag', '-l', '--format=%(objecttype)', name) != 'tag':
+        return None
+    return override_reason(git(repo, 'tag', '-l', '--format=%(contents)', name))
 
 
 def check(repo, version, sha):
     """Evaluate the gate for `version` at `sha` in `repo`, honoring an override."""
     base = previous_release(repo, sha, version)
-    decision = decide(version, subjects_since(repo, base, sha), release_tags(repo))
-    override = override_reason(git(repo, 'tag', '-l', '--format=%(contents)', f'v{version}'))
+    decision = decide(version, messages_since(repo, base, sha), release_tags(repo))
+    override = tag_override(repo, version)
     decision['base'] = base
     decision['override'] = override
     decision['ok'] = decision['ok'] or bool(override)
