@@ -216,6 +216,11 @@ fn group_actions_keep_their_full_uuid_and_delete_waits_for_confirmation(
                 view.menu.input.as_ref().map(|input| input.text.as_str()),
                 Some("Same")
             );
+            // Its title is selected, so typing replaces it without a click.
+            assert_eq!(
+                view.menu.input.as_ref().map(|input| input.selection()),
+                Some(0.."Same".len())
+            );
             view.open_core_workspace_delete(first, window, cx);
             assert_eq!(view.menu.page, Some(Page::CoreWorkspaceDelete));
             assert_eq!(

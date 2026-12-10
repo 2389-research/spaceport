@@ -40,8 +40,11 @@ fn draft(
 #[gpui::test]
 fn double_clicking_a_dialog_field_selects_its_whole_text(cx: &mut gpui::TestAppContext) {
     let (view, cx) = rename_dialog(cx);
-    let (name, _) = draft(&view, cx);
+    let (name, selection) = draft(&view, cx);
     assert!(!name.is_empty());
+    // The title it proposes is selected as the dialog opens, so typing
+    // replaces it without a press first.
+    assert_eq!(selection, 0..name.len());
     let field = cx.debug_bounds("dialog-input").unwrap();
     // Past the name's end, so a single press would leave the caret there.
     let position = point(field.right() - px(6.), field.center().y);
