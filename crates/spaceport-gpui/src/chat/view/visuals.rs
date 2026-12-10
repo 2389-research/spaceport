@@ -79,7 +79,7 @@ impl SpaceportWindow {
     }
 
     /// A picture the user or the agent put in the conversation: the agent's
-    /// centred in the column, a person's against the edge of their bubble.
+    /// centred in its row, a person's against the right edge of theirs.
     pub(super) fn render_chat_image(
         &self,
         pane_id: &str,

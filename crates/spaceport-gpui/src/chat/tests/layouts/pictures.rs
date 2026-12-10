@@ -1,11 +1,17 @@
-//! An agent's pictures and their captions sit centred in the column, while a
-//! person's picture stays against the right edge of its own row.
+//! An agent's pictures and their captions sit centred in the box a row gives
+//! them, while a person's picture stays against that row's right edge.
 
 use super::*;
 use base64::Engine as _;
 use gpui::px;
 use spaceport_chat_protocol::{Author, Image};
 use std::io::Cursor;
+
+/// How far a picture may sit from the reading column's centre. The layouts
+/// inset their content asymmetrically (a timeline's gutter and mark, a card's
+/// speaker icon), so a picture centred in its row sits up to 16 points right of
+/// the column's centre; one left at its row's edge would be some 230 off.
+const CENTRE_SLACK: f32 = 20.;
 
 fn png(width: u32, height: u32) -> Image {
     let mut bytes = Vec::new();
@@ -50,6 +56,15 @@ fn an_agents_picture_and_its_caption_are_centred(cx: &mut TestAppContext) {
             (picture.center().x - row.center().x).abs() <= px(1.),
             "{mode:?}: the picture sits at the edge: {picture:?} in {row:?}"
         );
+        // Not only against the box its row gives it: a picture centred in a row
+        // that itself sat at a column's edge would pass the check above.
+        let column = cx.debug_bounds("chat-reading-column").unwrap();
+        assert!(
+            (picture.center().x - column.center().x).abs() <= px(CENTRE_SLACK),
+            "{mode:?}: the picture left the column: {picture:?} in {column:?}"
+        );
+        // A caption fills the box it is given, which inside a bubble is the
+        // bubble's width, so it is held against that box and not the column.
         let row = cx.debug_bounds("chat-picture-caption-row").unwrap();
         let caption = cx.debug_bounds("chat-picture-caption").unwrap();
         assert!(
