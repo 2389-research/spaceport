@@ -5,11 +5,20 @@
 //! agent. The application supplies how its children get the user's login
 //! environment, and every `ssh` and `ssh-keygen` started here uses it.
 //!
+//! A command carrying an environment of its own makes the standard library
+//! fork this whole threaded process instead of `posix_spawn`, unless the
+//! program is an absolute path needing no `PATH` search. So a program is
+//! resolved here first, as `exec` would find it, and the child is started by
+//! that path.
+//!
 //! On Windows the tools are OpenSSH for Windows: the copy Windows installs as
 //! an optional feature, and only without it the first one on `PATH`.
-#[cfg(windows)]
-use std::path::{Path, PathBuf};
-use std::{process::Command, sync::OnceLock};
+use std::{
+    ffi::{OsStr, OsString},
+    path::{Path, PathBuf},
+    process::Command,
+    sync::OnceLock,
+};
 
 static APPLY: OnceLock<fn(&mut Command)> = OnceLock::new();
 
@@ -22,129 +31,123 @@ pub fn set_command_environment(apply: fn(&mut Command)) -> bool {
 }
 
 /// `program`, an OpenSSH tool such as `ssh`, with the application's
-/// environment applied. On Unix, a `PATH` set on the command is also where
-/// `program` is looked up; on Windows it is found by [`locate`].
+/// environment applied. The program is resolved first, as [`resolve`] finds
+/// it, so starting it needs no `PATH` search; on Windows it is found by
+/// [`locate`].
 pub(crate) fn command(program: &str) -> Command {
-    #[cfg(windows)]
-    let mut command = crate::new_command(locate(
-        program,
-        std::env::var_os("PATH").as_deref(),
-        std::env::var_os("SystemRoot").as_deref(),
-        Path::is_file,
-    ));
-    #[cfg(not(windows))]
-    let mut command = crate::new_command(program);
+    let path = child_path();
+    let mut command = crate::new_command(located(program, path.as_deref()));
     if let Some(apply) = APPLY.get() {
         apply(&mut command);
     }
     command
 }
 
+/// The `PATH` this crate's children run with: the one the application's hook
+/// gives them, else this process's. The probe is built but never started, so
+/// asking costs no login shell.
+fn child_path() -> Option<OsString> {
+    let mut probe = crate::new_command("");
+    if let Some(apply) = APPLY.get() {
+        apply(&mut probe);
+    }
+    probe
+        .get_envs()
+        .find(|(key, _)| *key == OsStr::new("PATH"))
+        .and_then(|(_, value)| value)
+        .map(OsStr::to_owned)
+        .or_else(|| std::env::var_os("PATH"))
+}
+
+/// `program` as [`command`] starts it: the path `exec` would run, else the
+/// bare name, which fails as not found when it starts, as it did before.
+fn located(program: &str, path: Option<&OsStr>) -> OsString {
+    // A relative program, and a relative `PATH` entry, resolve from a working
+    // directory. No caller of [`command`] changes the one its child gets, so
+    // this process's is that one.
+    let cwd = std::env::current_dir().ok();
+    #[cfg(windows)]
+    let found = locate(
+        program,
+        path,
+        std::env::var_os("SystemRoot").as_deref(),
+        cwd.as_deref(),
+        Path::is_file,
+    );
+    #[cfg(not(windows))]
+    let found =
+        resolve(program, path, cwd.as_deref(), runnable).unwrap_or_else(|| PathBuf::from(program));
+    found.into_os_string()
+}
+
+/// `program` where `exec` would find it: a name with a path separator in it is
+/// a path and is not searched for, and a bare name is the first `PATH` entry
+/// that has it runnable. Entries are searched in order, and a relative entry,
+/// or an empty one standing for the working directory, is searched from `cwd`
+/// rather than skipped: skipping it would run a different binary than the
+/// user's shell does. `cwd` is `None` when it cannot be read, which skips
+/// those entries because nothing else can make them absolute.
+fn resolve(
+    program: &str,
+    path: Option<&OsStr>,
+    cwd: Option<&Path>,
+    runnable: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    // Either spelling of a separator, as the standard library counts them.
+    if program.contains(std::path::is_separator) {
+        return absolute(Path::new(program), cwd);
+    }
+    path.into_iter()
+        .flat_map(std::env::split_paths)
+        .filter_map(|dir| absolute(&dir, cwd))
+        .map(|dir| dir.join(program))
+        .find(|candidate| runnable(candidate))
+}
+
+/// `path` made absolute, from `cwd` when it is relative.
+fn absolute(path: &Path, cwd: Option<&Path>) -> Option<PathBuf> {
+    if path.is_absolute() {
+        Some(path.to_owned())
+    } else {
+        cwd.map(|cwd| cwd.join(path))
+    }
+}
+
+/// A regular file with an execute bit on Unix; Windows has no execute bit.
+#[cfg(unix)]
+fn runnable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return false;
+    };
+    metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+}
+
 /// Where `program` is on Windows: `program.exe` in `SystemRoot\System32\OpenSSH`,
-/// else in the first absolute `PATH` directory that has it. The system copy
-/// comes first because `PATH` often leads with Git's MSYS `ssh`, which keeps
-/// its own home and prints known hosts files as `/c/...` paths, so neither the
-/// user's config nor their host keys would be the ones Windows OpenSSH uses.
-/// A relative `PATH` entry would resolve against whatever directory this
-/// process has, so it is skipped. With neither, the bare name is spawned and fails as not
-/// found, which callers already report.
+/// else in the first `PATH` entry that has it, searched as [`resolve`] searches
+/// them. The system copy comes first because `PATH` often leads with Git's
+/// MSYS `ssh`, which keeps its own home and prints known hosts files as
+/// `/c/...` paths, so neither the user's config nor their host keys would be
+/// the ones Windows OpenSSH uses. With neither, the bare name is spawned and
+/// fails as not found, which callers already report.
 #[cfg(windows)]
 fn locate(
     program: &str,
-    path: Option<&std::ffi::OsStr>,
-    system_root: Option<&std::ffi::OsStr>,
+    path: Option<&OsStr>,
+    system_root: Option<&OsStr>,
+    cwd: Option<&Path>,
     exists: impl Fn(&Path) -> bool,
 ) -> PathBuf {
     let file = format!("{program}.exe");
-    system_root
+    let system = system_root
         .map(|root| Path::new(root).join("System32").join("OpenSSH"))
-        .into_iter()
-        .chain(
-            path.into_iter()
-                .flat_map(std::env::split_paths)
-                .filter(|dir| dir.is_absolute()),
-        )
         .map(|dir| dir.join(&file))
-        .find(|candidate| exists(candidate))
+        .filter(|candidate| exists(candidate));
+    system
+        .or_else(|| resolve(&file, path, cwd, exists))
         .unwrap_or_else(|| PathBuf::from(file))
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)] // Test fixtures only.
-mod tests {
-    use super::*;
-    use std::ffi::OsStr;
-
-    // The only test in this binary that sets the process-wide hook.
-    #[test]
-    fn ssh_children_get_the_application_environment() {
-        fn apply(command: &mut Command) {
-            command.env("HERDR_TEST_LOGIN_ENVIRONMENT", "1");
-        }
-        assert!(set_command_environment(apply));
-        assert!(!set_command_environment(|_| {}));
-        let command = command("ssh");
-        #[cfg(unix)]
-        assert_eq!(command.get_program(), "ssh");
-        #[cfg(windows)]
-        assert!(Path::new(command.get_program()).ends_with("ssh.exe"));
-        assert!(
-            command
-                .get_envs()
-                .any(|(key, value)| key == "HERDR_TEST_LOGIN_ENVIRONMENT"
-                    && value == Some(OsStr::new("1")))
-        );
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn openssh_is_the_system_copy_then_the_first_absolute_path_entry() {
-        let path = std::env::join_paths([
-            r"relative\bin",
-            r"C:\Program Files\Git\usr\bin",
-            r"C:\OpenSSH",
-        ])
-        .unwrap();
-        let root = OsStr::new(r"C:\Windows");
-        let at = |found: &'static [&'static str]| {
-            move |candidate: &Path| found.iter().any(|file| candidate == Path::new(file))
-        };
-        // Git's MSYS `ssh` leading PATH never shadows the system copy.
-        assert_eq!(
-            locate(
-                "ssh",
-                Some(&path),
-                Some(root),
-                at(&[
-                    r"C:\Program Files\Git\usr\bin\ssh.exe",
-                    r"C:\Windows\System32\OpenSSH\ssh.exe"
-                ])
-            ),
-            Path::new(r"C:\Windows\System32\OpenSSH\ssh.exe")
-        );
-        // Without the optional feature, PATH decides, in order, and a
-        // relative entry is never searched even when it has the tool.
-        assert_eq!(
-            locate(
-                "ssh-keygen",
-                Some(&path),
-                Some(root),
-                at(&[r"relative\bin\ssh-keygen.exe", r"C:\OpenSSH\ssh-keygen.exe"])
-            ),
-            Path::new(r"C:\OpenSSH\ssh-keygen.exe")
-        );
-        assert_eq!(
-            locate(
-                "ssh",
-                Some(&path),
-                None,
-                at(&[r"C:\Windows\System32\OpenSSH\ssh.exe"])
-            ),
-            Path::new("ssh.exe")
-        );
-        assert_eq!(
-            locate("ssh", Some(&path), Some(root), at(&[])),
-            Path::new("ssh.exe")
-        );
-    }
-}
+mod tests;

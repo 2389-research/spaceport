@@ -3197,8 +3197,9 @@ nor `interprocess` wraps.
 
 Saved SSH hosts work as they do on macOS and Linux, through OpenSSH for
 Windows: the copy Windows installs as an optional feature,
-`%SystemRoot%\System32\OpenSSH\ssh.exe`, or without it the first `ssh.exe` in
-an absolute `PATH` directory. The system copy comes first because `PATH` often
+`%SystemRoot%\System32\OpenSSH\ssh.exe`, or without it the first `ssh.exe`
+on `PATH`, a relative directory searched from the working directory as `exec`
+would. The system copy comes first because `PATH` often
 leads with Git's MSYS `ssh`, which reads another home's config and known hosts.
 `ssh-keygen.exe` is found the same way. No console window opens for either.
 The `ssh` child's standard streams are two private pipes rather than a socket
