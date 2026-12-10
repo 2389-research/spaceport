@@ -74,7 +74,7 @@ async fn checks(
     focus: Focus,
     cx: &mut AsyncApp,
 ) -> Result<()> {
-    let decoy = open_decoy(handle, focus, cx)?;
+    let decoy = open_decoy(handle, focus, cx).await?;
     await_activation(decoy, handle, focus, cx).await?;
     clicks(handle, decoy, focus, cx).await?;
     labels::resized(handle, focus, cx).await?;
@@ -86,7 +86,7 @@ async fn checks(
 
 /// Opens the decoy window and fills this window with the host, agent and
 /// repository fixtures the clicks below target.
-fn open_decoy(
+async fn open_decoy(
     handle: WindowHandle<SpaceportWindow>,
     focus: Focus,
     cx: &mut AsyncApp,
@@ -110,6 +110,7 @@ fn open_decoy(
                 },
             )
         })
+        .await
         .context("opening decoy window")?;
     handle
         .update(cx, |view, window, cx| {
@@ -319,11 +320,17 @@ async fn clicks(
                     view.selected_endpoint
                 );
             }
-            if step < 2
-                && (view.endpoints[1].collapsed != (step == 0)
-                    || view.marked != "preserve collapse composition")
-            {
-                bail!("host collapse changed selection/composition");
+            if step < 2 {
+                if view.endpoints[1].collapsed != (step == 0) {
+                    bail!("host collapse changed selection/composition");
+                }
+                // GPUI 0.3.0 ends a composition on any click the input method
+                // does not consume, so the composition seeded before this
+                // click is gone afterwards by design. Collapsing must do no
+                // more than the click already did.
+                if !view.marked.is_empty() {
+                    bail!("host collapse kept a composition the click ended");
+                }
             }
             if (5..=8).contains(&step) {
                 let expected = if step < 7 {

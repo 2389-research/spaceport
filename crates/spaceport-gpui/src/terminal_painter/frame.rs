@@ -113,7 +113,7 @@ impl TerminalPainter {
         // layer quads draw before glyphs, so decorations and the cursor take a
         // second layer above the text.
         if draws(Layer::Backgrounds) {
-            window.paint_layer(Bounds::new(origin, background), |window| {
+            window.paint_layer(|window| {
                 // Backgrounds precede all glyphs, including wide graphemes' skip cells.
                 let width = usize::from(frame.width);
                 for range in cell_ranges(frame, area) {
@@ -213,7 +213,7 @@ impl TerminalPainter {
         }
         if !text_with_backgrounds && draws(Layer::Text) {
             paint_errors += self.paint_images(&below, window);
-            window.paint_layer(grid, |window| {
+            window.paint_layer(|window| {
                 paint_errors += self.paint_text(
                     frame,
                     area,
@@ -230,7 +230,7 @@ impl TerminalPainter {
             });
         }
         if draws(Layer::Decorations) {
-            window.paint_layer(grid, |window| {
+            window.paint_layer(|window| {
                 // Box and block graphics are quads, so they share this layer to stay
                 // above the backgrounds. Decorations cover the grid, including spaces
                 // and wide-glyph continuation cells.

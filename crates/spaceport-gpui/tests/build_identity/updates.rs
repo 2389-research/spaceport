@@ -7,12 +7,18 @@ fn fixture() -> Sandbox {
     let path = &root.0;
     fs::create_dir_all(path.join("src")).unwrap();
     fs::create_dir_all(path.join("examples")).unwrap();
-    fs::write(path.join("Cargo.toml"), "[package]\nname = \"updater-linkage\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[features]\nmacos-updater = []\n[workspace]\n").unwrap();
+    // The same source is written twice: `build.rs` so Cargo runs it for the
+    // fixture's own binaries, and `build_script.rs` so it is also compiled as
+    // an ordinary `build-script` binary. Cargo 1.100 nests build-script output
+    // one level deeper and washes the executable once it has run, so a lookup
+    // by path inside `target/debug/build` cannot be relied on to run it again.
+    fs::write(path.join("Cargo.toml"), "[package]\nname = \"updater-linkage\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[features]\nmacos-updater = []\n[workspace]\n\n[[bin]]\nname = \"build-script\"\npath = \"build_script.rs\"\n").unwrap();
     for source in ["src/main.rs", "examples/host.rs"] {
         fs::write(path.join(source), "fn main() {}\n").unwrap();
     }
     for (name, source) in [
         ("build.rs", include_str!("../../build.rs")),
+        ("build_script.rs", include_str!("../../build.rs")),
         ("build_identity.rs", include_str!("../../build_identity.rs")),
         (
             "preview_identity.rs",
@@ -49,6 +55,8 @@ fn build(root: &Sandbox, feature: bool) {
             "--examples",
             "--bin",
             "updater-linkage",
+            "--bin",
+            "build-script",
         ])
         .env("CARGO_TARGET_DIR", root.0.join("target"))
         .env("HERDR_BUILD_PR_NUMBER", "")
@@ -64,12 +72,12 @@ fn build(root: &Sandbox, feature: bool) {
 
 /// The compiled build script of a fixture that `build` has built.
 fn build_script(root: &Sandbox) -> PathBuf {
-    let name = format!("build-script-build{}", std::env::consts::EXE_SUFFIX);
-    fs::read_dir(root.0.join("target/debug/build"))
-        .unwrap()
-        .map(|entry| entry.unwrap().path().join(&name))
-        .find(|path| path.is_file())
-        .unwrap()
+    let path = root
+        .0
+        .join("target/debug")
+        .join(format!("build-script{}", std::env::consts::EXE_SUFFIX));
+    assert!(path.is_file(), "no build script binary at {path:?}");
+    path
 }
 
 #[test]

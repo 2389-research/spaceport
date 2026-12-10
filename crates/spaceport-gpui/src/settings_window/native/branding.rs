@@ -20,8 +20,8 @@ pub(crate) async fn capture(
                 .set_active_face(crate::config::FontFace::Sidebar);
         });
     });
-    let settings = cx
-        .update(|cx| cx.default_global::<SettingsWindowHandle>().window)
+    let settings = open_settings(source, cx)
+        .await
         .context("Fonts capture window did not open")?;
     let light = std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_LIGHT").is_some();
     let theme = if light { "light" } else { "dark" };

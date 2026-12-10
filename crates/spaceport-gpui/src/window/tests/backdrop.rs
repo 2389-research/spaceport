@@ -11,11 +11,13 @@ fn layers(cx: &mut VisualTestContext, region: Bounds<Pixels>) -> Vec<f32> {
         quads.sort_by_key(|quad| quad.order);
         quads
             .iter()
+            // A quad is only seen where its content mask lets it paint.
             .filter(|quad| {
-                quad.bounds.origin.x <= region.origin.x
-                    && quad.bounds.origin.y <= region.origin.y
-                    && quad.bounds.bottom_right().x >= region.bottom_right().x
-                    && quad.bounds.bottom_right().y >= region.bottom_right().y
+                let visible = quad.bounds.intersect(&quad.content_mask.bounds);
+                visible.origin.x <= region.origin.x
+                    && visible.origin.y <= region.origin.y
+                    && visible.bottom_right().x >= region.bottom_right().x
+                    && visible.bottom_right().y >= region.bottom_right().y
             })
             .filter_map(|quad| quad.background.as_solid())
             .map(|color| color.a)

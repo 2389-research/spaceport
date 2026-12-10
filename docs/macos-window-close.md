@@ -26,7 +26,7 @@ An ordinary unobserved view still returns to its original class on close.
 
 GPUI 0.3.10 requires `accesskit_macos` 0.26 and AccessKit's 0.24 tree types. The
 published fix in `accesskit_macos` 0.27.2 uses AccessKit 0.25 tree types, and
-gpui-pre 0.3.13 still asks for the 0.26 series. The workspace therefore patches
+gpui 0.3.0 still asks for the 0.26 series. The workspace therefore patches
 GPUI's dependency in `Cargo.toml` with a backport kept on the
 [`sheprd/macos-0.26.3-kvo-close`](https://github.com/sheprd-labs/accesskit/tree/sheprd/macos-0.26.3-kvo-close)
 branch of sheprd's AccessKit fork: the 0.26.3 release plus #835, with
@@ -35,7 +35,7 @@ adapter share one copy of the tree types. Ported from
 [sheprd #1447](https://github.com/sheprd-labs/sheprd/pull/1447).
 
 Two other places follow that pin: `deny.toml` allows the one git source, and
-`flake.nix` carries its output hash. Remove all three together once a gpui-pre
+`flake.nix` carries its output hash. Remove all three together once a gpui
 release depends on an adapter that carries #835.
 
 ## Native regression

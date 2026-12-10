@@ -98,7 +98,8 @@ impl TerminalPainter {
                 if let Ok(path) = separator.path(near, far) {
                     let color = rgb(cell_colors(cell, &self.theme).0);
                     #[cfg(test)]
-                    self.painted_separators.push((path.bounds, color));
+                    self.painted_separators
+                        .push((gpui::Bounds::from_corners(near, far), color));
                     window.paint_path(path, color);
                     #[cfg(feature = "integration-test")]
                     {

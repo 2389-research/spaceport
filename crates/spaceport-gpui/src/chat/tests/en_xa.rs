@@ -96,33 +96,24 @@ fn a_chat_shows_only_messages_and_its_conversation_under_en_xa() {
                     .collect::<Vec<_>>()
             }))
             .collect();
-        // GPUI shapes a line once, so a layout that cuts a line an earlier
-        // one drew whole shows only the cut; it is checked against them all.
-        let mut seen = Vec::new();
-        let mut shown = |lines: Vec<String>| {
-            let fresh = lines.len();
-            seen.extend(lines);
-            let uncut = uncut(seen.clone());
-            let start = seen.len() - fresh;
-            seen[start..]
-                .iter()
-                .filter(|line| uncut.contains(line))
-                .cloned()
-                .collect::<Vec<_>>()
-        };
+        // The recorder reports each distinct line once across the whole test,
+        // so the layouts are checked together: every line any of them draws is
+        // asserted, without re-asserting the ones two layouts share.
+        let mut drawn = Vec::new();
         for &layout in ChatLayoutMode::ALL {
             view.update(cx, |view, cx| {
                 view.set_chat_layout_with(layout, |_| Ok(()), cx)
             });
             poll(&view, &program, cx);
-            assert_translated(&format!("{layout:?} chat"), &shown(recorder.take()), &data);
+            drawn.extend(recorder.take());
         }
+        assert_translated("chat in every layout", &uncut(drawn), &data);
         let row = cx.debug_bounds("chat-running").unwrap();
         cx.simulate_click(row.center(), Modifiers::default());
         wait_until(|| {
             poll(&view, &program, cx);
             cx.debug_bounds("chat-running-row-0").is_some()
         });
-        assert_translated("running table", &shown(recorder.take()), &data);
+        assert_translated("running table", &uncut(recorder.take()), &data);
     });
 }

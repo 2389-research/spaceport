@@ -38,7 +38,13 @@ pub(crate) fn key_bindings() -> [KeyBinding; 5] {
 }
 
 #[derive(Default)]
-struct LogWindowHandle(Option<WindowHandle<LogWindow>>);
+struct LogWindowHandle {
+    window: Option<WindowHandle<LogWindow>>,
+    /// Set while an open is in flight, which GPUI builds a turn later, so a
+    /// second request in the same turn finds the first rather than opening
+    /// another window.
+    opening: bool,
+}
 impl Global for LogWindowHandle {}
 
 #[derive(Clone, Default)]
@@ -80,15 +86,23 @@ pub(super) fn open(cx: &mut App) {
 }
 
 fn open_deferred(cx: &mut App) {
-    if let Some(handle) = cx.default_global::<LogWindowHandle>().0
+    let (opening, existing) = {
+        let state = cx.default_global::<LogWindowHandle>();
+        (state.opening, state.window)
+    };
+    if opening {
+        return;
+    }
+    if let Some(handle) = existing
         && handle
             .update(cx, |_, window, _| window.activate_window())
             .is_ok()
     {
         return;
     }
+    cx.default_global::<LogWindowHandle>().opening = true;
     let bounds = Bounds::centered(None, size(px(1100.), px(650.)), cx);
-    match cx.open_window(
+    let opened = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(620.), px(360.))),
@@ -100,10 +114,19 @@ fn open_deferred(cx: &mut App) {
             crate::taskbar::mark(window, cx);
             cx.new(|cx| LogWindow::new(window, cx))
         },
-    ) {
-        Ok(handle) => cx.set_global(LogWindowHandle(Some(handle))),
-        Err(_) => tracing::error!("Unable to open log window"),
-    }
+    );
+    cx.spawn(async move |cx| {
+        let outcome = opened.await;
+        cx.update(move |cx| {
+            let state = cx.default_global::<LogWindowHandle>();
+            state.opening = false;
+            match outcome {
+                Ok(handle) => state.window = Some(handle),
+                Err(_) => tracing::error!("Unable to open log window"),
+            }
+        });
+    })
+    .detach();
 }
 
 struct LogWindow {

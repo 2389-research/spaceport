@@ -7,6 +7,7 @@
 //! view, which is also the view `SubclassingAdapter::for_window` subclasses,
 //! so this fixture observes that one and needs no Touch Bar.
 #![allow(unsafe_code)] // 2026-12-01: AppKit observation needs msg_send!/class!; the rest of the workspace denies unsafe.
+#![allow(deprecated)] // 2026-12-09: cocoa 0.27 deprecates `id`/`nil` for objc2; this fixture migrates with the rest of AppKit code.
 use super::super::themes::{Choice, Scope};
 use super::*;
 use crate::open_window;
@@ -40,6 +41,7 @@ const OBSERVED: &str = "NSKVONotifying_AccessKitSubclassOf";
 /// still let AppKit remove it. Needs an active macOS desktop.
 pub(crate) async fn verify_native_close(
     source: WindowHandle<SpaceportWindow>,
+    verdict: impl FnOnce(),
     cx: &mut AsyncApp,
 ) -> Result<()> {
     let first = open_settings(source, cx).await?;
@@ -84,7 +86,9 @@ pub(crate) async fn verify_native_close(
         "closing Settings did not save the theme"
     );
 
-    let other = cx.update(|cx| open_window(ConnectTarget::Local, cx, true))?;
+    let other = cx
+        .update(|cx| open_window(ConnectTarget::Local, cx, true))
+        .await?;
     close_observed(other.into(), cx, press_close_button).await?;
     // The last window closes through the same path the crash ended in, after
     // every check above, so a crash here still fails the fixture. Closing the
@@ -93,6 +97,10 @@ pub(crate) async fn verify_native_close(
     // so a run that exits early fails instead of reading as a pass
     // (docs/macos-window-close.md). `performClose:` reenters GPUI
     // asynchronously, so the poll in `close_observed` waits for that too.
+    // Closing the last window makes GPUI quit, and AppKit can exit the
+    // process inside that before this future resumes, so the verdict is given
+    // first: a crash during the close still fails the run by its exit status.
+    verdict();
     close_observed(source.into(), cx, press_close_button).await
 }
 

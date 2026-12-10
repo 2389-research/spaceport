@@ -9,8 +9,9 @@ fn open_settings_from(
     let weak = cx.update(|cx| source.update(cx, |_, _, cx| cx.weak_entity()).unwrap());
     cx.update(|cx| {
         open_fixture(weak, cx);
-        cx.global::<SettingsWindowHandle>().window.unwrap()
-    })
+    });
+    cx.run_until_parked();
+    cx.update(|cx| cx.global::<SettingsWindowHandle>().window.unwrap())
 }
 
 #[gpui::test]

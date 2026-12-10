@@ -3,7 +3,7 @@
 //! shelves opened, and the host column.
 use super::page::{draw, row, window};
 use crate::{
-    i18n::leak_tests::{assert_translated, uncut, under_en_xa},
+    i18n::leak_tests::{assert_translated, under_en_xa},
     overview::{Marks, State},
     sidebar::ActivityPanel,
     state::ConnectionStatus,
@@ -35,7 +35,7 @@ fn the_overview_shows_only_messages_and_its_agents() {
         let host = cx.update(|_, cx| view.read(cx).endpoints[0].label.clone());
         assert_translated(
             "empty Overview",
-            &uncut(recorder.take()),
+            &recorder.take_uncut(),
             std::slice::from_ref(&host),
         );
 
@@ -60,7 +60,7 @@ fn the_overview_shows_only_messages_and_its_agents() {
                 .chain([host.clone()])
                 .collect::<Vec<_>>()
         });
-        assert_translated("Overview list", &uncut(recorder.take()), &data);
+        assert_translated("Overview list", &recorder.take_uncut(), &data);
 
         let blocked = row(&view, cx, State::Blocked);
         let done = row(&view, cx, State::Done);
@@ -95,7 +95,7 @@ fn the_overview_shows_only_messages_and_its_agents() {
         draw(cx);
         assert_translated(
             "Overview shelves and snooze menu",
-            &uncut(recorder.take()),
+            &recorder.take_uncut(),
             &data,
         );
 
@@ -109,6 +109,6 @@ fn the_overview_shows_only_messages_and_its_agents() {
             })
         });
         draw(cx);
-        assert_translated("Overview Closed shelf", &uncut(recorder.take()), &data);
+        assert_translated("Overview Closed shelf", &recorder.take_uncut(), &data);
     });
 }

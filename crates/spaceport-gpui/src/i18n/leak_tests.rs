@@ -3,11 +3,13 @@
 //! whole translated message, so text the app writes without one, or a label
 //! clipped short, fails.
 //!
-//! GPUI shapes each line once and reuses it while it is unchanged, so a
-//! recording text system sees what each step newly draws. A surface is
-//! checked by what it adds over the frame before it. Each window keeps its
-//! own test in its module's `tests/en_xa.rs`, opening its surfaces through
-//! [`under_en_xa`] and checking each with [`assert_translated`].
+//! GPUI shapes a line again whenever the element drawing it is rebuilt, so a
+//! recording text system sees lines the whole window draws, not just the
+//! surface that changed. The recorder reports each distinct line once, and a
+//! surface is checked by the lines it adds over the frames before it. Each
+//! window keeps its own test in its module's `tests/en_xa.rs`, opening its
+//! surfaces through [`under_en_xa`] and checking each with
+//! [`assert_translated`].
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::toggle_pseudo;
@@ -19,6 +21,7 @@ use gpui::{
 use spaceport_i18n::Pseudo;
 use std::{
     borrow::Cow,
+    collections::HashSet,
     sync::{Arc, Mutex},
 };
 
@@ -26,6 +29,11 @@ use std::{
 pub(crate) struct Recorder {
     inner: NoopTextSystem,
     lines: Mutex<Vec<String>>,
+    /// Every line shaped so far, so a cut is recognised as a cut of a line an
+    /// earlier frame drew whole.
+    shaped: Mutex<Vec<String>>,
+    /// Every line an earlier call reported.
+    reported: Mutex<HashSet<String>>,
 }
 
 impl Recorder {
@@ -33,12 +41,29 @@ impl Recorder {
         Self {
             inner: NoopTextSystem,
             lines: Mutex::default(),
+            shaped: Mutex::default(),
+            reported: Mutex::default(),
         }
     }
 
-    /// The lines shaped since the last call.
+    /// The lines shaped since the last call that no earlier call reported: a
+    /// surface is checked by what it draws, not by how much of the window GPUI
+    /// rebuilt around it.
     pub(crate) fn take(&self) -> Vec<String> {
-        std::mem::take(&mut *self.lines.lock().unwrap())
+        let lines = std::mem::take(&mut *self.lines.lock().unwrap());
+        self.shaped.lock().unwrap().extend(lines.iter().cloned());
+        let mut reported = self.reported.lock().unwrap();
+        lines
+            .into_iter()
+            .filter(|line| reported.insert(line.clone()))
+            .collect()
+    }
+
+    /// `take`, without the cuts GPUI shapes while it measures a truncated
+    /// element, including those of a line an earlier call drew whole.
+    pub(crate) fn take_uncut(&self) -> Vec<String> {
+        let taken = self.take();
+        cut_lines(&self.shaped.lock().unwrap(), taken)
     }
 }
 
@@ -156,22 +181,31 @@ pub(crate) fn assert_translated(surface: &str, shown: &[String], data: &[String]
 }
 
 /// `shown` without the cuts GPUI shapes while it measures a truncated
-/// element: a prefix ending in an ellipsis of a line also drawn whole, and
-/// each lone character it measures the cut by. A label clipped short is
-/// left for the eye, since its whole line is shaped first too.
+/// element. A label clipped short is left for the eye, since its whole line is
+/// shaped first too.
 pub(crate) fn uncut(shown: Vec<String>) -> Vec<String> {
+    let whole = shown.clone();
+    cut_lines(&whole, shown)
+}
+
+/// `shown` without the cuts of a line among `whole`.
+fn cut_lines(whole: &[String], shown: Vec<String>) -> Vec<String> {
     shown
-        .iter()
-        .filter(|line| line.chars().nth(1).is_some())
-        .filter(|line| {
-            line.strip_suffix('…').is_none_or(|stem| {
-                !shown
-                    .iter()
-                    .any(|whole| whole.len() > line.len() && whole.starts_with(stem))
-            })
-        })
-        .cloned()
+        .into_iter()
+        .filter(|line| !is_cut(line, whole))
         .collect()
+}
+
+/// Whether `line` is a cut GPUI shapes while it measures a truncated element:
+/// a prefix ending in an ellipsis of a longer line among `whole`, or one of the
+/// lone characters it measures the cut by.
+fn is_cut(line: &str, whole: &[String]) -> bool {
+    line.chars().nth(1).is_none()
+        || line.strip_suffix('…').is_some_and(|stem| {
+            whole
+                .iter()
+                .any(|longer| longer.len() > line.len() && longer.starts_with(stem))
+        })
 }
 
 /// `text` without the isolation marks Fluent puts around each placeable,

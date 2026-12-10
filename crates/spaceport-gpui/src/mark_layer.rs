@@ -171,14 +171,6 @@ struct LayerElement {
     drawn: Vec<(ContentMask<Pixels>, Option<HitboxId>, AnyElement)>,
 }
 
-impl IntoElement for LayerElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for LayerElement {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -287,14 +279,6 @@ pub(crate) fn covering(element: impl IntoElement) -> impl IntoElement {
 
 struct Covering(AnyElement);
 
-impl IntoElement for Covering {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Covering {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -358,14 +342,6 @@ pub(crate) fn hidden_under_pointer(element: impl IntoElement) -> impl IntoElemen
 }
 
 struct HiddenUnderPointer(AnyElement);
-
-impl IntoElement for HiddenUnderPointer {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 impl Element for HiddenUnderPointer {
     type RequestLayoutState = ();
@@ -449,14 +425,6 @@ struct Layered {
     build: Build,
     marks: Option<Rc<Marks>>,
     drawn: Option<AnyElement>,
-}
-
-impl IntoElement for Layered {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Layered {

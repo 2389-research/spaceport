@@ -28,6 +28,9 @@ async fn settle(settings: WindowHandle<SettingsWindow>, cx: &mut AsyncApp) -> Re
 
 #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 107 lines")]
 pub(crate) async fn verify(source: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
+    // The value the app session froze before Settings opens; saving a
+    // preference may change the file, never the running session.
+    let frozen = cx.update(|cx| crate::core_feature::enabled(cx));
     let theme = if std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_LIGHT").is_some() {
         "Catppuccin Latte" // i18n: data
     } else {
@@ -39,15 +42,8 @@ pub(crate) async fn verify(source: WindowHandle<SpaceportWindow>, cx: &mut Async
     })?;
     cx.background_spawn(async move { config.save_theme(theme) })
         .await?;
-    let weak = source.update(cx, |_, _, cx| cx.entity().downgrade())?;
-    cx.update(|cx| {
-        open_with(weak, cx, |view, _, cx| {
-            view.section = Section::General;
-            view.initialize_controls(cx);
-        });
-    });
-    let settings = cx
-        .update(|cx| cx.default_global::<SettingsWindowHandle>().window)
+    let settings = open_settings(source, cx)
+        .await
         .context("Core opt-in Settings window did not open")?;
     settings.update(cx, |view, _, _| view.section = Section::General)?;
     for saved in [false, true, false] {
@@ -67,12 +63,16 @@ pub(crate) async fn verify(source: WindowHandle<SpaceportWindow>, cx: &mut Async
                 view.config.herdr_core_enabled == saved,
                 "Settings did not reload its saved Core preference"
             );
+            // D79 ships Core on by default, so what must hold is that saving
+            // does not change the value this session froze, whichever it is.
             ensure!(
-                !crate::core_feature::enabled(cx),
+                crate::core_feature::enabled(cx) == frozen,
                 "saving Core preference changed the running app"
             );
+            // The hint shows exactly while the saved value differs from the
+            // one this session froze, whichever way the difference goes.
             ensure!(
-                crate::core_feature::restart_required(saved, cx) == saved,
+                crate::core_feature::restart_required(saved, cx) == (saved != frozen),
                 "Core restart hint disagrees with startup"
             );
             Ok(())
@@ -114,20 +114,24 @@ pub(crate) async fn verify(source: WindowHandle<SpaceportWindow>, cx: &mut Async
         }
     }
     source.update(cx, |view, window, cx| -> Result<()> {
+        // Saving moves the file, never this session: the window still runs
+        // whatever Core setting it started with (D79 ships it on).
         ensure!(
-            !view.core_enabled(),
+            view.core_enabled() == frozen,
             "source window changed runtime after saving"
         );
-        view.config.herdr_2_terminals = true;
-        view.live.missing_installation = true;
-        view.poll_core_terminals(window, cx);
-        ensure!(
-            matches!(
-                view.core_terminals.hub.state(),
-                crate::core_terminals::State::Idle
-            ),
-            "disabled Core attempted a join or fallback"
-        );
+        if !frozen {
+            view.config.herdr_2_terminals = true;
+            view.live.missing_installation = true;
+            view.poll_core_terminals(window, cx);
+            ensure!(
+                matches!(
+                    view.core_terminals.hub.state(),
+                    crate::core_terminals::State::Idle
+                ),
+                "disabled Core attempted a join or fallback"
+            );
+        }
         Ok(())
     })??;
     settings.update(cx, |_, window, _| window.remove_window())?;

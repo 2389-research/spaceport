@@ -72,7 +72,7 @@ Use the pinned Rust toolchain in `rust-toolchain.toml`. From the repository
 root, the current development executable is named `spaceport`:
 
 ```sh
-cargo +1.99.0 check --locked -p spaceport-gpui --bin spaceport
+cargo +1.100.0 check --locked -p spaceport-gpui --bin spaceport
 ```
 
 Every recurring check and task is a `just` recipe; run `just` with no arguments

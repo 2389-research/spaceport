@@ -85,11 +85,14 @@ pub(super) async fn menu_isolation(
             result?;
             let state = view.read(cx);
             if step < 2 {
+                // GPUI 0.3.0 ends a composition on any click its input method
+                // does not consume, so the seeded composition is gone after the
+                // click by design; collapsing must do no more than that.
                 if state.endpoints[0]
                     .collapsed_repos
                     .contains("/fixture/agent-launcher/.git")
                     != (step == 0)
-                    || state.marked != "preserve active child"
+                    || !state.marked.is_empty()
                     || state.live.snapshot.as_ref().is_none_or(|s| {
                         s.workspaces.len() != 40
                             || s.focused_workspace_id.as_deref() != Some("w4")

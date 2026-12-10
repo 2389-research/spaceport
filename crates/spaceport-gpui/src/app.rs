@@ -128,11 +128,14 @@ impl StartupAppearance {
 
 /// Opens one main window onto `target`. Every window is an independent client
 /// of that daemon: its own connection, surface lease, and workspace focus.
+///
+/// GPUI builds the window on the next foreground turn, so the handle arrives
+/// through the task rather than from the call.
 pub(crate) fn open_window(
     target: ConnectTarget,
     cx: &mut App,
     #[cfg(feature = "integration-test")] fixture: bool,
-) -> Result<WindowHandle<SpaceportWindow>> {
+) -> Task<Result<WindowHandle<SpaceportWindow>>> {
     open_window_placed(
         WindowLaunch::Legacy(target),
         None,
@@ -151,18 +154,23 @@ fn open_window_placed(
     placement: Option<Placement>,
     cx: &mut App,
     #[cfg(feature = "integration-test")] fixture: bool,
-) -> Result<WindowHandle<SpaceportWindow>> {
+) -> Task<Result<WindowHandle<SpaceportWindow>>> {
     let expected_group = match &launch {
         WindowLaunch::Core(key) => Some(key.clone()),
         WindowLaunch::Legacy(_) => None,
     };
     if expected_group.is_some() && !crate::core_feature::enabled(cx) {
-        anyhow::bail!("{}", crate::core_feature::disabled_message());
+        return Task::ready(Err(anyhow::anyhow!(
+            "{}",
+            crate::core_feature::disabled_message()
+        )));
     }
     if let Some(key) = expected_group.as_ref()
         && crate::core_terminals::core_group_workspace(key, cx).is_none()
     {
-        anyhow::bail!("Selected Core group is no longer available");
+        return Task::ready(Err(anyhow::anyhow!(
+            "Selected Core group is no longer available"
+        )));
     }
     let (bounds, display_id) = placement.unwrap_or_else(|| {
         // Cascade rather than stack windows exactly, so a new one is visible at once.
@@ -176,14 +184,14 @@ fn open_window_placed(
         bounds.origin += point(step, step);
         crate::window_state::WindowState::placement(bounds, cx)
     });
-    let handle = cx.open_window(
+    let opening = cx.open_window(
         main_window_options(
             bounds,
             display_id,
             #[cfg(feature = "integration-test")]
             fixture,
         ),
-        |window, cx| {
+        move |window, cx| {
             crate::taskbar::mark(window, cx);
             cx.new(|cx| {
                 let view = SpaceportWindow::new(
@@ -197,14 +205,19 @@ fn open_window_placed(
                 view
             })
         },
-    )?;
-    if let Some(key) = expected_group
-        && !handle.read_with(cx, |view, _| view.selected_core_group() == Some(&key))?
-    {
-        let _ = handle.update(cx, |_, window, _| window.remove_window());
-        anyhow::bail!("Selected Core group is no longer available");
-    }
-    Ok(handle)
+    );
+    cx.spawn(async move |cx| {
+        let handle = opening.await?;
+        // A handoff into a group that is gone closes its own window rather
+        // than leaving an empty one behind.
+        if let Some(key) = expected_group
+            && !handle.read_with(&*cx, |view, _| view.selected_core_group() == Some(&key))?
+        {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+            anyhow::bail!("Selected Core group is no longer available");
+        }
+        Ok(handle)
+    })
 }
 
 fn main_window_options(
@@ -271,19 +284,23 @@ pub(crate) fn open_additional_window_then(
             false,
         );
         let sound = shared_sound(cx);
-        match opened {
-            Ok(handle) => {
-                let _ = handle.update(cx, |view, window, cx| {
-                    view.use_sound(sound);
-                    then(view, window, cx);
-                    window.activate_window();
-                });
-            }
-            Err(_) => {
-                tracing::error!("Unable to open an additional Spaceport window");
-                failed(cx);
-            }
-        }
+        cx.spawn(async move |cx| {
+            let outcome = opened.await;
+            cx.update(move |cx| match outcome {
+                Ok(handle) => {
+                    let _ = handle.update(cx, |view, window, cx| {
+                        view.use_sound(sound);
+                        then(view, window, cx);
+                        window.activate_window();
+                    });
+                }
+                Err(_) => {
+                    tracing::error!("Unable to open an additional Spaceport window");
+                    failed(cx);
+                }
+            });
+        })
+        .detach();
     });
 }
 
@@ -318,23 +335,27 @@ pub(crate) fn open_additional_core_window_then(
             #[cfg(feature = "integration-test")]
             fixture,
         );
-        match opened {
-            Ok(handle) => {
-                let sound = shared_sound(cx);
-                let _ = handle.update(cx, |view, window, cx| {
-                    view.use_sound(sound);
-                    if !then(view, window, cx) {
-                        return;
-                    }
-                    view.core_terminals.hub.connect(Start::Join);
-                    window.activate_window();
-                });
-            }
-            Err(error) => {
-                tracing::error!(%error, "Unable to open a Core group window");
-                failed(cx);
-            }
-        }
+        let sound = shared_sound(cx);
+        cx.spawn(async move |cx| {
+            let outcome = opened.await;
+            cx.update(move |cx| match outcome {
+                Ok(handle) => {
+                    let _ = handle.update(cx, |view, window, cx| {
+                        view.use_sound(sound);
+                        if !then(view, window, cx) {
+                            return;
+                        }
+                        view.core_terminals.hub.connect(Start::Join);
+                        window.activate_window();
+                    });
+                }
+                Err(error) => {
+                    tracing::error!(%error, "Unable to open a Core group window");
+                    failed(cx);
+                }
+            });
+        })
+        .detach();
     });
 }
 
@@ -609,43 +630,47 @@ pub(crate) fn run() -> std::process::ExitCode {
                     sidebar_test || performance_test
                 },
             );
-            match opened {
-                Ok(_window) => {
-                    if mode == LaunchMode::Normal {
-                        let sound = shared_sound(cx);
-                        let _ = _window.update(cx, |view, _, _| {
-                            view.use_sound(sound);
-                        });
-                        for _ in 1..window_count {
-                            open_additional_window(target.clone(), cx);
+            cx.spawn(async move |cx| {
+                let outcome = opened.await;
+                cx.update(move |cx| match outcome {
+                    Ok(window) => {
+                        if mode == LaunchMode::Normal {
+                            let sound = shared_sound(cx);
+                            let _ = window.update(cx, |view, _, _| {
+                                view.use_sound(sound);
+                            });
+                            for _ in 1..window_count {
+                                open_additional_window(target.clone(), cx);
+                            }
+                        }
+                        #[cfg(feature = "integration-test")]
+                        if performance_test {
+                            performance::start(window, cx);
+                        }
+                        #[cfg(feature = "integration-test")]
+                        if integration_test {
+                            smoke::start_live(window, cx);
+                        }
+                        #[cfg(feature = "integration-test")]
+                        if sidebar_test {
+                            smoke::start_sidebar(window, cx);
                         }
                     }
-                    #[cfg(feature = "integration-test")]
-                    if performance_test {
-                        performance::start(_window, cx);
+                    Err(error) => {
+                        tracing::error!("Unable to open main window");
+                        // i18n: data
+                        eprintln!("Unable to open Spaceport window: {error}");
+                        failed.set(true);
+                        #[cfg(feature = "integration-test")]
+                        if performance_test {
+                            std::process::exit(1);
+                        }
+                        cx.quit();
                     }
-                    #[cfg(feature = "integration-test")]
-                    if integration_test {
-                        smoke::start_live(_window, cx);
-                    }
-                    #[cfg(feature = "integration-test")]
-                    if sidebar_test {
-                        smoke::start_sidebar(_window, cx);
-                    }
-                }
-                Err(error) => {
-                    tracing::error!("Unable to open main window");
-                    // i18n: data
-                    eprintln!("Unable to open Spaceport window: {error}");
-                    failed.set(true);
-                    #[cfg(feature = "integration-test")]
-                    if performance_test {
-                        std::process::exit(1);
-                    }
-                    cx.quit();
-                }
-            }
-            cx.activate(true);
+                });
+                cx.update(|cx| cx.activate(true));
+            })
+            .detach();
         });
     if startup_failed.get() {
         std::process::ExitCode::FAILURE
