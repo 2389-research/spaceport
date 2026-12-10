@@ -105,6 +105,27 @@ When a feature adds something an agent could ask the running app for, add a
 `spaceport` command in the same change; follow "Adding a command" in
 `docs/cli.md`. Never duplicate the `herdr` CLI or skip a confirmation dialog.
 
+## Mockups and artifacts
+
+- Before building a visible UI change, publish an interactive mockup as an artifact.
+  Copy fixes and small spacing or color adjustments can skip the mockup.
+  New or moved controls, new states, and changes to layout or navigation need one.
+- Capture the current screen from the running Spaceport client using disposable hosts,
+  sessions, and sample terminal output where they appear. Show it beside the proposed design.
+- Cover the clients and layouts the change affects. For example, show a mobile terminal
+  toolbar on both phone and iPad when its controls wrap differently.
+  Let reviewers try the relevant interactions, such as keyboard navigation on desktop or swiping on mobile.
+- Include states that change the experience, such as a disconnected session or a long pane title.
+- Link the mockup in the PR before merge and in the GitHub issue when one exists.
+  For every visible change, include before-and-after captures from the native client as the
+  [PR template](.github/pull_request_template.md) requires, even for edits that skip the mockup.
+- Ask another person or agent to review the mockup. Approval is optional.
+  If someone approves it, name them in the PR.
+- If the implementation differs, add an addendum explaining what shipped and why.
+  Keep addenda newest first above the original mockup and preserve the reviewed design.
+- Share reader-facing documentation, visual changes, reviews, and reports through artifact links.
+  Keep repository documentation and skill files canonical in Git.
+
 ## Git
 
 - Commit, push, or open a PR only when asked. Never amend, force-push, or
