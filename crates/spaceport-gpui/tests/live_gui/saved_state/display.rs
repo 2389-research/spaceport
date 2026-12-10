@@ -1,99 +1,30 @@
-// ABOUTME: Owns a cookie-protected Xvfb display and captures the named Spaceport process's visible window.
+// ABOUTME: Captures the named Spaceport process's visible window on the fixture's private display.
 // ABOUTME: Keeps transient warning frames and reads their painted text after both widths are captured.
 use super::*;
-use std::os::unix::fs::OpenOptionsExt;
+use crate::display_server::DisplayServer;
 
-pub(super) struct Display {
-    server: Option<Child>,
-    address: String,
-    authority: PathBuf,
-}
-
-impl Drop for Display {
-    fn drop(&mut self) {
-        stop_children([&mut self.server]);
-    }
-}
+pub(super) struct Display(DisplayServer);
 
 impl Display {
     pub(super) fn start(sandbox: &Sandbox) -> Self {
-        let authority = sandbox.dir.join("Xauthority");
-        // Xvfb chooses its free display number after startup. FamilyWild and an
-        // empty display number let Xlib use this one cookie for that allocation.
-        let mut auth = File::options()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&authority)
-            .unwrap();
-        let mut cookie = [0; 16];
-        File::open("/dev/urandom")
-            .unwrap()
-            .read_exact(&mut cookie)
-            .unwrap();
-        auth.write_all(&u16::MAX.to_be_bytes()).unwrap();
-        for field in [&[][..], &[][..], b"MIT-MAGIC-COOKIE-1", &cookie] {
-            auth.write_all(&(field.len() as u16).to_be_bytes()).unwrap();
-            auth.write_all(field).unwrap();
-        }
-        drop(auth);
-        let ready = sandbox.dir.join("display-number");
-        let server = sandbox
-            .command("/usr/bin/Xvfb", "xvfb.log")
-            .args([
-                "-displayfd",
-                "1",
-                "-screen",
-                "0",
-                "1280x900x24",
-                "-dpi",
-                "96",
-                "-nolisten",
-                "tcp",
-                "-noreset",
-                "-auth",
-            ])
-            .arg(&authority)
-            .stdout(File::create(&ready).unwrap())
-            .spawn()
-            .unwrap();
-        let mut display = Self {
-            server: Some(server),
-            address: String::new(),
-            authority,
-        };
+        let mut server = DisplayServer::spawn(sandbox);
         let deadline = Instant::now() + TIMEOUT;
-        loop {
-            assert!(
-                display
-                    .server
-                    .as_mut()
-                    .unwrap()
-                    .try_wait()
-                    .unwrap()
-                    .is_none(),
-                "Xvfb exited"
-            );
-            let number = fs::read_to_string(&ready).unwrap();
-            if let Some(number) = number.strip_suffix('\n') {
-                display.address = format!(":{}", number.parse::<u16>().unwrap());
-                return display;
-            }
+        while server.published().is_none() {
             assert!(
                 Instant::now() < deadline,
-                "Xvfb did not publish its display number"
+                "the private display server did not publish its address"
             );
             thread::sleep(POLL);
         }
+        Self(server)
     }
 
     pub(super) fn configure(&self, command: &mut Command) {
-        command
-            .env("DISPLAY", &self.address)
-            .env("XAUTHORITY", &self.authority);
+        self.0.configure(command);
     }
 
     pub(super) fn window(&self, isolated: &Isolated) -> String {
+        self.0.require_x11("find the GUI's window");
         let mut command = isolated.sandbox.command("/usr/bin/xdotool", "capture.log");
         self.configure(&mut command);
         let (status, output) = run(
@@ -192,11 +123,7 @@ impl Display {
     }
 
     pub(super) fn stop(mut self, test: &Qualification) {
-        let child = self.server.as_mut().unwrap();
-        assert!(child.try_wait().unwrap().is_none());
-        child.kill().unwrap();
-        let status = wait(child, "private Xvfb");
-        test.record("display-exit.txt", format!("{} {status}\n", child.id()));
-        self.server = None;
+        let receipt = self.0.stop();
+        test.record("display-exit.txt", receipt);
     }
 }

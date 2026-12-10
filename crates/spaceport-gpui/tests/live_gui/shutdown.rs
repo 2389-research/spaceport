@@ -85,6 +85,7 @@ impl Drop for Qualification {
             "second.log",
             "control.log",
             "xvfb.log",
+            "weston.log",
             "capture.log",
             "ocr.log",
             "input.log",
