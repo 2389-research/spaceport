@@ -8,7 +8,7 @@ use spaceport_chat_protocol::{
     TurnEnd, TurnSummary,
 };
 
-use super::{Asked, Pending, Phase, Session, Update, now_ms};
+use super::{Asked, Pending, Phase, Session, Unsent, Update, now_ms};
 use crate::{project, rpc::Inbound};
 
 impl<R: FnMut(Update)> Session<R> {
@@ -370,7 +370,14 @@ impl<R: FnMut(Update)> Session<R> {
         if let Some(open) = open {
             self.config.load = Some(open);
         }
-        self.close();
+        // A prompt the agent never got waits for the agent that starts again;
+        // one the chat cannot start again is named rather than lost.
+        let unsent = if self.restarts() {
+            Unsent::Keep
+        } else {
+            Unsent::Drop
+        };
+        self.close(unsent);
         let level = if code == Some(0) {
             NoticeLevel::Info
         } else {

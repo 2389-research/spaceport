@@ -17,6 +17,7 @@ mod bounds;
 mod closing;
 mod commands;
 mod detach;
+mod exited_prompt;
 mod flow;
 mod history;
 mod linked_pictures;
