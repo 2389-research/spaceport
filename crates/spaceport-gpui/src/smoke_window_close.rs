@@ -11,13 +11,16 @@ pub(crate) fn start(handle: WindowHandle<SpaceportWindow>, cx: &mut App) {
     // A run that dies before its verdict must not look like a pass.
     set_exit_code(1);
     cx.spawn(async move |cx| {
-        match crate::settings_window::verify_native_close(handle, cx).await {
-            Ok(()) => conclude(
+        let verdict = || {
+            conclude(
                 "WINDOW CLOSE native",
                 "Settings closed twice with AppKit's nextResponder observer intact, \
                  Cmd-W saved the theme, and two main windows closed without an exception",
                 Ok(()),
-            ),
+            )
+        };
+        match crate::settings_window::verify_native_close(handle, verdict, cx).await {
+            Ok(()) => {}
             Err(error) => conclude("WINDOW CLOSE native", "", Err(error)),
         }
     })

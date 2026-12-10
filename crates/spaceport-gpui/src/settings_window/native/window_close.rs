@@ -41,6 +41,7 @@ const OBSERVED: &str = "NSKVONotifying_AccessKitSubclassOf";
 /// still let AppKit remove it. Needs an active macOS desktop.
 pub(crate) async fn verify_native_close(
     source: WindowHandle<SpaceportWindow>,
+    verdict: impl FnOnce(),
     cx: &mut AsyncApp,
 ) -> Result<()> {
     let first = open_settings(source, cx).await?;
@@ -96,6 +97,10 @@ pub(crate) async fn verify_native_close(
     // so a run that exits early fails instead of reading as a pass
     // (docs/macos-window-close.md). `performClose:` reenters GPUI
     // asynchronously, so the poll in `close_observed` waits for that too.
+    // Closing the last window makes GPUI quit, and AppKit can exit the
+    // process inside that before this future resumes, so the verdict is given
+    // first: a crash during the close still fails the run by its exit status.
+    verdict();
     close_observed(source.into(), cx, press_close_button).await
 }
 

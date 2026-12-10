@@ -320,11 +320,17 @@ async fn clicks(
                     view.selected_endpoint
                 );
             }
-            if step < 2
-                && (view.endpoints[1].collapsed != (step == 0)
-                    || view.marked != "preserve collapse composition")
-            {
-                bail!("host collapse changed selection/composition");
+            if step < 2 {
+                if view.endpoints[1].collapsed != (step == 0) {
+                    bail!("host collapse changed selection/composition");
+                }
+                // GPUI 0.3.0 ends a composition on any click the input method
+                // does not consume, so the composition seeded before this
+                // click is gone afterwards by design. Collapsing must do no
+                // more than the click already did.
+                if !view.marked.is_empty() {
+                    bail!("host collapse kept a composition the click ended");
+                }
             }
             if (5..=8).contains(&step) {
                 let expected = if step < 7 {

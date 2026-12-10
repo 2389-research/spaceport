@@ -16,6 +16,31 @@ use fonts::verify_fonts;
 use themes::verify_themes;
 pub(crate) use window_close::verify_native_close;
 
+/// Opens Settings from `source` and waits for the window, since the app opens
+/// it a turn after the call that asked for it (gpui 0.3.0 returns a task).
+pub(super) async fn open_settings(
+    source: WindowHandle<SpaceportWindow>,
+    cx: &mut AsyncApp,
+) -> Result<WindowHandle<SettingsWindow>> {
+    let weak = source.update(cx, |_, _, cx| cx.entity().downgrade())?;
+    cx.update(|cx| open_with(weak, cx, |view, _, cx| view.initialize_controls(cx)));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let opened = cx.update(|cx| {
+            cx.windows()
+                .into_iter()
+                .find_map(|window| window.downcast::<SettingsWindow>())
+        });
+        if let Some(opened) = opened {
+            return Ok(opened);
+        }
+        ensure!(Instant::now() < deadline, "Settings window did not open");
+        cx.background_executor()
+            .timer(Duration::from_millis(10))
+            .await;
+    }
+}
+
 /// Where the Sidebar page painted, after the section rows.
 pub(super) const SIDEBAR_PAGE: usize = Section::ALL.len();
 
