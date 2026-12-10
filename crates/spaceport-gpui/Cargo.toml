@@ -129,7 +129,6 @@ integration-test = [
   "objc2-app-kit/NSRunningApplication",
   "objc2-app-kit/NSWorkspace",
   "objc2-app-kit/libc",
-  "dep:cocoa",
   "dep:core-graphics",
   "dep:foreign-types",
   "dep:objc",
@@ -184,7 +183,6 @@ font-kit.workspace              = true
 block2.workspace                = true
 objc2-core-foundation.workspace = true
 objc2-user-notifications.workspace = true
-cocoa                        = { optional = true, workspace = true }
 core-graphics                = { optional = true, workspace = true }
 foreign-types                = { optional = true, workspace = true }
 nix.workspace                = true

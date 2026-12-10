@@ -66,6 +66,8 @@ mod mark_layer;
 mod menu;
 mod menus;
 mod motion;
+#[cfg(all(feature = "integration-test", target_os = "macos"))]
+mod native_geometry;
 mod navigation;
 mod network_quality;
 mod notice;

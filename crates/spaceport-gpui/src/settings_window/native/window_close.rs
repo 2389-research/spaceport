@@ -7,13 +7,11 @@
 //! view, which is also the view `SubclassingAdapter::for_window` subclasses,
 //! so this fixture observes that one and needs no Touch Bar.
 #![allow(unsafe_code)] // 2026-12-01: AppKit observation needs msg_send!/class!; the rest of the workspace denies unsafe.
-#![allow(deprecated)] // 2026-12-09: cocoa 0.27 deprecates `id`/`nil` for objc2; this fixture migrates with the rest of AppKit code.
 use super::super::themes::{Choice, Scope};
 use super::*;
 use crate::open_window;
 use crate::sidebar::native_tests::Target;
 use anyhow::ensure;
-use cocoa::base::{id, nil};
 use gpui::*;
 use objc::runtime::Object;
 use objc::{class, msg_send, sel, sel_impl};
@@ -138,7 +136,7 @@ async fn open_settings(
 /// which is not guaranteed synchronously.
 fn press_close_button(target: &Target, _: &mut AsyncApp) -> Result<()> {
     unsafe {
-        let _: () = msg_send![target.window(), performClose: nil];
+        let _: () = msg_send![target.window(), performClose: std::ptr::null_mut::<Object>()];
     }
     Ok(())
 }
@@ -176,18 +174,18 @@ async fn close_observed(
 /// window's content view, which `SubclassingAdapter::for_window` subclasses and
 /// which AppKit observes `nextResponder` on. GPUI's own view is a subview and
 /// carries neither, so observing it would prove nothing.
-fn observed_view(target: &Target) -> Result<id> {
+fn observed_view(target: &Target) -> Result<*mut Object> {
     // SAFETY: `contentView` is a Cocoa getter returning a window-owned view
     // under autorelease semantics; the window outlives this fixture call, so
-    // the bare `id` is valid for its whole use.
-    let view: id = unsafe { msg_send![target.window(), contentView] };
+    // the bare pointer is valid for its whole use.
+    let view: *mut Object = unsafe { msg_send![target.window(), contentView] };
     ensure!(!view.is_null(), "fixture window has no content view");
     Ok(view)
 }
 
 /// A bare `NSObject` registered for key-value observing of one view's
 /// `nextResponder`, so the fixture owns exactly the registration AppKit makes.
-struct Observer(id);
+struct Observer(*mut Object);
 
 impl Observer {
     /// Registers a fresh observer on `view` and checks AppKit's own subclass is
@@ -197,8 +195,8 @@ impl Observer {
     ///
     /// `view` must be a live AppKit view on the main thread, which
     /// `Target::acquire` has already established.
-    unsafe fn install(view: id) -> Result<Self> {
-        let observer: id = unsafe { msg_send![class!(NSObject), new] };
+    unsafe fn install(view: *mut Object) -> Result<Self> {
+        let observer: *mut Object = unsafe { msg_send![class!(NSObject), new] };
         ensure!(!observer.is_null(), "cannot create a key-value observer");
         // Bound for the whole call: Foundation caches the string in the
         // property it builds for this class, so a key path freed first leaves
@@ -208,7 +206,7 @@ impl Observer {
         // registration, which `release` removes on the same thread.
         unsafe {
             let _: () = msg_send![view, addObserver: observer
-                forKeyPath: key_path.id() options: 0_usize
+                forKeyPath: key_path.as_object() options: 0_usize
                 context: std::ptr::null_mut::<c_void>()];
         }
         // SAFETY: `view` is the live main-thread content view this fixture was
@@ -229,13 +227,13 @@ impl Observer {
     ///
     /// `view` must be the same live main-thread view this observer was
     /// installed on.
-    unsafe fn release(self, view: id) -> Result<()> {
+    unsafe fn release(self, view: *mut Object) -> Result<()> {
         // Bound for the whole call, as in `install`.
         let key_path = key_path();
         // This is the call that raised NSRangeException while the adapter's
         // drop reset the class the observer was registered against.
         unsafe {
-            let _: () = msg_send![view, removeObserver: self.0 forKeyPath: key_path.id()];
+            let _: () = msg_send![view, removeObserver: self.0 forKeyPath: key_path.as_object()];
             let _: () = msg_send![self.0, release];
         }
         Ok(())
@@ -248,18 +246,18 @@ fn key_path() -> KeyPath {
     KeyPath(NSString::from_str(KEY_PATH))
 }
 
-/// An owned key path string. Owning it is the point: a bare `id` freed before
+/// An owned key path string. Owning it is the point: an object freed before
 /// the observing call left Foundation hashing a deallocated string.
 struct KeyPath(Retained<NSString>);
 
 impl KeyPath {
-    /// The borrowed string as the `id` the observing messages take.
+    /// The borrowed string as the object the observing messages take.
     ///
     /// # Safety
     ///
-    /// The returned `id` is borrowed, not retained: the caller must keep this
-    /// `KeyPath` alive across every message that uses it.
-    fn id(&self) -> id {
+    /// The returned pointer is borrowed, not retained: the caller must keep
+    /// this `KeyPath` alive across every message that uses it.
+    fn as_object(&self) -> *mut Object {
         (&*self.0 as *const NSString).cast_mut().cast::<Object>()
     }
 }
