@@ -3,8 +3,8 @@
 //!
 //! A chat link is one descriptor, and a program attached to hundreds of chats
 //! reaches the soft limit macOS gives a process, 256, long before it runs out
-//! of anything else. [`raise`] lifts the soft limit toward [`TARGET`], never
-//! past the hard limit, which only root may change.
+//! of anything else. [`raise`] lifts the soft limit toward `TARGET`, never
+//! past the hard limit.
 
 #[cfg(unix)]
 use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
@@ -12,9 +12,10 @@ use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 /// The soft limit on open files the programs ask for: forty times what macOS
 /// allows a process by default, and far past any number of chats one user
 /// opens.
+#[cfg(unix)]
 const TARGET: u64 = 10_240;
 
-/// Raises the soft limit on open files toward [`TARGET`]. Call it once, at
+/// Raises the soft limit on open files toward `TARGET`. Call it once, at
 /// startup, before anything opens a connection.
 ///
 /// A refusal is logged rather than fatal: a process whose hard limit stays
