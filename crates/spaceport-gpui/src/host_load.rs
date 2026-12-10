@@ -189,7 +189,8 @@ impl Reading {
 
 #[derive(Default)]
 struct Monitor {
-    /// None once its thread could not start or has ended.
+    /// None once its thread could not start. A thread that ends on its own
+    /// takes its monitor with it, so the next poll starts a new one.
     worker: Option<Worker>,
     reading: Reading,
 }
@@ -223,7 +224,8 @@ impl HostLoad {
     }
 
     /// Samples exactly `hosts` (at most [`HOST_LIMIT`]): starts workers for new
-    /// ones, stops and forgets the rest, and takes finished samples. Returns
+    /// ones, stops and forgets the rest, and takes finished samples, forgetting
+    /// a host whose sampler ended so the next poll starts a new one. Returns
     /// whether anything shown changed.
     pub fn poll(&mut self, hosts: impl IntoIterator<Item = Host>) -> bool {
         let mut wanted: Vec<Host> = Vec::new();
@@ -250,14 +252,28 @@ impl HostLoad {
                     reading: Reading::default(),
                 });
         }
-        for monitor in self.monitors.values_mut() {
+        // A sampler whose thread ended leaves no worker and no receiver, so
+        // its monitor is dropped below rather than kept with a frozen reading.
+        let mut ended: Vec<Host> = Vec::new();
+        for (host, monitor) in &mut self.monitors {
             while let Some(worker) = &monitor.worker {
                 match worker.results.try_recv() {
                     Ok(result) => changed |= monitor.reading.apply(result),
                     Err(mpsc::TryRecvError::Empty) => break,
-                    Err(mpsc::TryRecvError::Disconnected) => monitor.worker = None,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        ended.push(host.clone());
+                        break;
+                    }
                 }
             }
+        }
+        // A host that keeps dying is retried at poll rate, but its sampler's
+        // own RETRY spaces out a host that keeps failing to answer.
+        for host in ended {
+            changed |= self
+                .monitors
+                .remove(&host)
+                .is_some_and(|monitor| monitor.reading.found != Load::default());
         }
         changed
     }
