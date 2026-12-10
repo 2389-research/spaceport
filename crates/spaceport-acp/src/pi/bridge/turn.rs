@@ -64,7 +64,9 @@ impl Turn {
                 }
                 _ => Effect::None,
             },
-            // Pi supplies no turn identity on agent_end. Keep its stop reason authoritative.
+            // Pi supplies no turn identity on agent_end, and an agent_end it may
+            // follow up on is not the end of the turn: the bridge completes on
+            // the run and on agent_settled, keeping pi's stop reason authoritative.
             Event::Complete => match std::mem::take(self) {
                 Self::Idle => Effect::None,
                 Self::Running { prompt, .. } | Self::Interrupting { prompt, .. } => {
