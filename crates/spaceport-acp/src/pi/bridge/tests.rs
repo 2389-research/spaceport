@@ -8,6 +8,7 @@ use super::*;
 use crate::harness::tests::{file_name, file_uri};
 
 mod opening;
+mod settle;
 mod turn_ended;
 mod turn_state;
 
@@ -126,6 +127,7 @@ fn a_prompt_carries_its_pictures_and_files() {
     let mut bridge = opened();
     let command = prompt(&mut bridge, 2);
     assert_eq!(command["type"], "prompt");
+    assert_eq!(command["streamingBehavior"], "followUp");
     assert_eq!(
         command["message"],
         format!("Look\n\n@{}", file_name("a.rs"))

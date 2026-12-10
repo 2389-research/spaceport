@@ -59,6 +59,9 @@ pub(super) struct Bridge {
     next_request: i64,
     opening: opening::State,
     pending: HashMap<String, Pending>,
+    /// The messages of a run pi may follow up on, which `agent_settled` ends
+    /// the turn from.
+    run: Option<Value>,
     thinking: Option<String>,
     turn: turn::Turn,
 }
@@ -261,6 +264,9 @@ impl Bridge {
         }) {
             return vec![out::reply(id, Err(out::failure(out::BUSY)))];
         }
+        // A run pi deferred ended the turn before this one, so it can never
+        // answer it.
+        self.run = None;
         let mut text = Vec::new();
         let mut images = Vec::new();
         for block in &request.prompt {
@@ -283,7 +289,12 @@ impl Bridge {
                 _ => {}
             }
         }
-        let mut command = json!({"type": "prompt", "message": text.join("\n\n")});
+        // pi queues a prompt that arrives during a run instead of refusing it.
+        let mut command = json!({
+            "type": "prompt",
+            "message": text.join("\n\n"),
+            "streamingBehavior": "followUp",
+        });
         if !images.is_empty() {
             command["images"] = Value::Array(images);
         }
@@ -324,7 +335,7 @@ impl Bridge {
             }
             Pending::Prompt(request) => {
                 let Some(error) = failed else {
-                    // Accepted: the turn ends with `agent_end`.
+                    // Accepted: the turn ends when pi has no more work for it.
                     return Vec::new();
                 };
                 match self.turn.transition(turn::Event::Refused(request)) {
@@ -431,7 +442,8 @@ impl Bridge {
                     )),
                 )]
             }
-            "agent_end" => self.finished(message.get("messages")),
+            "agent_end" => self.run_ended(message),
+            "agent_settled" => self.settled(message),
             "compaction_end"
                 if message
                     .get("result")
@@ -459,9 +471,33 @@ impl Bridge {
         }
     }
 
+    /// An `agent_end` closes one run; a retry, a compaction, or a queued
+    /// message can still follow it. Only a run pi will not follow ends the turn.
+    fn run_ended(&mut self, message: &Value) -> Vec<Out> {
+        let messages = message.get("messages");
+        if message.get("willRetry") == Some(&Value::Bool(true)) {
+            self.run = messages.cloned();
+            return Vec::new();
+        }
+        self.run = None;
+        self.finished(messages, false)
+    }
+
+    /// Pi will not continue automatically: end the turn its deferred run left.
+    /// A settle with no run behind it belongs to a turn that already ended.
+    fn settled(&mut self, message: &Value) -> Vec<Out> {
+        let Some(run) = self.run.take() else {
+            return Vec::new();
+        };
+        self.finished(
+            Some(&run),
+            message.get("aborted") == Some(&Value::Bool(true)),
+        )
+    }
+
     /// Ends the prompt from how pi's last answer stopped, and asks for the
     /// session's usage.
-    fn finished(&mut self, messages: Option<&Value>) -> Vec<Out> {
+    fn finished(&mut self, messages: Option<&Value>, aborted: bool) -> Vec<Out> {
         let turn::Effect::Completed(id) = self.turn.transition(turn::Event::Complete) else {
             return Vec::new();
         };
@@ -476,15 +512,16 @@ impl Bridge {
         let stop = last
             .and_then(|message| message.get("stopReason"))
             .and_then(Value::as_str);
-        let result = match stop {
-            Some("aborted") => Ok(wire::StopReason::Cancelled),
-            Some("length") => Ok(wire::StopReason::MaxTokens),
-            Some("error") => Err(last
+        let result = match (aborted, stop) {
+            // A cancel during a retry has no run of its own to read.
+            (true, _) | (false, Some("aborted")) => Ok(wire::StopReason::Cancelled),
+            (false, Some("length")) => Ok(wire::StopReason::MaxTokens),
+            (false, Some("error")) => Err(last
                 .and_then(|message| message.get("errorMessage"))
                 .and_then(Value::as_str)
                 .unwrap_or("pi stopped with an error.")
                 .to_owned()),
-            _ => Ok(wire::StopReason::EndTurn),
+            (false, _) => Ok(wire::StopReason::EndTurn),
         };
         let total = |key: &str| -> u64 {
             assistant
