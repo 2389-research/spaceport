@@ -1,7 +1,6 @@
 # Findings that predate scripts/check-conventions.py. This list may only shrink.
 # string-error: both carry an agent's own error text through unchanged (a wire payload).
 inline-tests	crates/spaceport-browser/src/tab_scroll.rs
-inline-tests	crates/spaceport-client/src/environment.rs
 inline-tests	crates/spaceport-client/src/host_theme.rs
 inline-tests	crates/spaceport-client/src/login_env.rs
 inline-tests	crates/spaceport-client/src/queue.rs

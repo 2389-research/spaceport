@@ -539,8 +539,9 @@ driven with the same overlapped read and write deadlines as the daemon's named
 pipe, so the handshake, its 16 KiB banner bound, cancellation, and the session
 loop behave the same. `ssh` and `ssh-keygen` are
 OpenSSH for Windows from `%SystemRoot%\System32\OpenSSH`, or without it the
-first absolute `PATH` directory that has them (never Git's MSYS `ssh` ahead of
-the system copy), started without a console window. Every
+first `PATH` directory that has them, a relative one searched from the
+working directory as `exec` would (never Git's MSYS `ssh` ahead of the system
+copy), started without a console window. Every
 command there also passes `ControlPath=none`: Windows OpenSSH cannot share a
 connection, and a configured `ControlPath` fails each one with exit 127, which
 would read as a host without Herdr.

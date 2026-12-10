@@ -109,7 +109,11 @@ fn privileged_ports_move_up_and_others_keep_their_number() {
 fn the_master_is_private_to_the_forward_and_the_request_binds_loopback_only() {
     let socket = Path::new("/tmp/herdr-fwd-1-1/c%h");
     let master = master_command("penso@box", socket);
-    assert_eq!(master.get_program(), "ssh");
+    // `ssh`, wherever it was found: an absolute path it is started by.
+    assert_eq!(
+        Path::new(master.get_program()).file_stem(),
+        Some(OsStr::new("ssh"))
+    );
     let args: Vec<&OsStr> = master.get_args().collect();
     assert_eq!(args[0], "-N");
     for option in [
