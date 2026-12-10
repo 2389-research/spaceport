@@ -16,6 +16,7 @@ use crate::{
     harness::{
         Out, Translator, out,
         out::{failure, reply},
+        reset,
     },
     project::{PromptUsage, Tag},
     rpc::Inbound,
@@ -64,6 +65,10 @@ pub(super) struct Bridge {
     next_request: i64,
     /// `session/new` or `session/load`, answered once Claude's handshake is.
     opening: Option<wire::RequestId>,
+    /// Claude dropped the conversation and has not said which session it
+    /// continues in yet.
+    resetting: bool,
+    /// Claude's session now, which a reset replaces.
     session: String,
     /// Messages whose text came in pieces, so the whole message that follows
     /// is not shown again.
@@ -84,6 +89,7 @@ impl Bridge {
             next_control: 0,
             next_request: 0,
             opening: None,
+            resetting: false,
             session,
             streamed: HashSet::new(),
             tasks: Tasks::default(),
@@ -139,6 +145,12 @@ impl Translator for Bridge {
             Some("assistant") => self.assistant(message.get("message")),
             Some("user") => self.user(message),
             Some("result") => self.result(message),
+            // `/clear` and the like: the session id comes with the `init`
+            // that follows.
+            Some("conversation_reset") => {
+                self.resetting = true;
+                Vec::new()
+            }
             _ => Vec::new(),
         }
     }
@@ -360,7 +372,8 @@ impl Bridge {
         let field = |key: &str| message.get(key).and_then(Value::as_str);
         match field("subtype") {
             Some("init") => {
-                let mut outs = self.mode_seen(field("permissionMode"));
+                let mut outs = self.session_seen(field("session_id"));
+                outs.extend(self.mode_seen(field("permissionMode")));
                 let options = match (field("model"), &mut self.handshake) {
                     (Some(model), Handshake::Ready(settings)) => {
                         settings.observe_model(model).then(|| settings.options())
@@ -399,6 +412,20 @@ impl Bridge {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// Tells the session of a reset once Claude names the session it
+    /// continues in, which later messages and a resume name from then on.
+    fn session_seen(&mut self, session: Option<&str>) -> Vec<Out> {
+        if !std::mem::take(&mut self.resetting) {
+            return Vec::new();
+        }
+        let new = session.filter(|session| *session != self.session && !session.is_empty());
+        let out = reset::reset(&self.session, new);
+        if let Some(new) = new {
+            new.clone_into(&mut self.session);
+        }
+        vec![out]
     }
 
     /// Follows a mode Claude moved to by itself, such as after a plan was
@@ -644,10 +671,11 @@ impl Bridge {
     }
 
     fn result(&mut self, message: &Value) -> Vec<Out> {
-        let mut outs: Vec<Out> = usage(message)
-            .map(|usage| self.update(wire::SessionUpdate::UsageUpdate(usage)))
-            .into_iter()
-            .collect();
+        // A reset with no `init` after it keeps the session it had.
+        let mut outs = self.session_seen(None);
+        outs.extend(
+            usage(message).map(|usage| self.update(wire::SessionUpdate::UsageUpdate(usage))),
+        );
         let turn::Effect::Completed {
             prompt: id,
             cancelled,
