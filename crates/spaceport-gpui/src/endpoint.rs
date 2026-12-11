@@ -251,6 +251,13 @@ impl Endpoint {
         self.host.retry_delay()
     }
 
+    /// The curve [`Self::retry_delay`] spreads per host, for the tests that read
+    /// the backoff itself.
+    #[cfg(all(test, unix))]
+    pub(super) fn base_retry_delay(&self) -> Duration {
+        self.host.base_retry_delay()
+    }
+
     /// Whether a live transport has delivered a snapshot.
     pub(crate) fn serving(&self) -> bool {
         self.host.serving(self.transport())
@@ -380,11 +387,12 @@ impl Endpoint {
     }
 
     pub fn new(id: String, label: String, target: ConnectTarget, enabled: bool) -> Self {
+        let host = Host::new(&id, enabled);
         Self {
             id,
             label,
             connection: ConnectionBridge::new(target),
-            host: Host::new(enabled),
+            host,
             saved: None,
             collapsed: false,
             collapsed_repos: HashSet::new(),

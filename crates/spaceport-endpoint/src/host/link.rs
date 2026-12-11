@@ -158,8 +158,20 @@ fn needs_user(live: &LiveState) -> bool {
 
 /// The backoff before attempt `attempts` + 1: half a second, doubling per
 /// attempt, capped at thirty seconds.
-pub(super) fn retry_delay(attempts: u32) -> Duration {
+pub(super) fn base_retry_delay(attempts: u32) -> Duration {
     Duration::from_millis(500u64 << attempts.min(8)).min(MAX_RETRY_DELAY)
+}
+
+/// [`base_retry_delay`] less up to a quarter of it, by `share`, from the second
+/// attempt on: hosts that dropped together do not all dial on one frame. The
+/// wait before a first attempt is unchanged, so a first try still goes out at
+/// once.
+pub(super) fn retry_delay(attempts: u32, share: f32) -> Duration {
+    let base = base_retry_delay(attempts);
+    if attempts == 0 {
+        return base;
+    }
+    base - base.mul_f32(share / 4.)
 }
 
 impl Host {

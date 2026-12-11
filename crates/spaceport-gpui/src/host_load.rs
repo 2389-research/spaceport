@@ -20,6 +20,7 @@ mod tests;
 use crate::worker_stop::Stop;
 pub(crate) use render::{pressure_word, summary};
 use spaceport_control_protocol::protocol::hosts::MemoryPressure;
+use spaceport_endpoint::period;
 use spaceport_remote::{Host, Shell};
 use std::{
     collections::HashMap,
@@ -140,7 +141,10 @@ fn run(host: &Host, stop: &Stop, results: &mpsc::SyncSender<Result<Load, Error>>
             counters = next;
             Ok(load)
         });
-        let due = Instant::now() + if result.is_ok() { INTERVAL } else { RETRY };
+        let waited = if result.is_ok() { INTERVAL } else { RETRY };
+        // Each host takes its own share of the wait, so machines that came up
+        // together do not read theirs on one frame.
+        let due = Instant::now() + period(host, waited);
         match results.try_send(result) {
             // The UI is behind; it will take the next one.
             Ok(()) | Err(mpsc::TrySendError::Full(_)) => {}
