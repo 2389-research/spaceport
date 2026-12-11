@@ -12,6 +12,7 @@ mod activity_bar_windows;
 mod appearance_messages;
 mod catalog_rows;
 mod config_watch;
+mod dropdown_save_gate;
 mod en_xa;
 mod language_picker;
 mod language_reload;
