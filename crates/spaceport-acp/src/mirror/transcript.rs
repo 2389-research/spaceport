@@ -228,10 +228,18 @@ struct Projection {
     /// The tool each call ran, by call id.
     names: HashMap<String, String>,
     transcript: Transcript,
-    tools: HashMap<String, usize>,
+    /// The entry showing each call, by call id. A trim moves the entries, so
+    /// a call's card is found by its id rather than by where it sat.
+    tools: HashMap<String, EntryId>,
 }
 
 impl Projection {
+    /// Where the card for `call` sits, while the transcript still shows it.
+    fn card(&self, call: &str) -> Option<usize> {
+        let id = self.tools.get(call)?;
+        self.transcript.position(*id)
+    }
+
     /// `text` cut to `limit` bytes, noting in the transcript when it was cut.
     fn clip(&mut self, text: &str, limit: usize) -> String {
         self.transcript.truncated |= text.len() > limit;
@@ -298,13 +306,12 @@ impl Projection {
             status: ToolStatus::Pending,
             title: limited(name, MAX_TITLE),
         };
-        self.tools
-            .insert(call.to_owned(), self.transcript.entries.len());
+        self.tools.insert(call.to_owned(), id);
         self.push(id, EntryKind::Tool(tool));
     }
 
     fn output(&mut self, call: &str, output: &Value, status: ToolStatus) {
-        let Some(&index) = self.tools.get(call) else {
+        let Some(index) = self.card(call) else {
             return;
         };
         let output = self.text(output);

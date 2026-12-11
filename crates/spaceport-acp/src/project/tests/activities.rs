@@ -281,10 +281,11 @@ fn an_ended_activity_of_a_dropped_call_does_not_bring_back_a_card() {
         1_100,
     );
     let first = transcript.entries[1].id;
+    let dropped = transcript.entries[..1].to_vec();
     transcript
         .apply(&Change::Truncate { before: first })
         .unwrap();
-    projector.forget_before(first);
+    projector.trimmed(&dropped, first);
     let entries = transcript.entries.len();
     tagged(
         &mut projector,

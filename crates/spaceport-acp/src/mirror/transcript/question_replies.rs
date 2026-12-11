@@ -87,8 +87,8 @@ impl Projection {
                 .get(&key)
                 .is_some_and(|answer| answer.question == reply.question);
             if !retained {
-                let position = *self.tools.get(&key.call)?;
-                let EntryKind::Tool(tool) = &self.transcript.entries.get(position)?.kind else {
+                let position = self.card(&key.call)?;
+                let EntryKind::Tool(tool) = &self.transcript.entries[position].kind else {
                     return None;
                 };
                 if tool.title != TOOL {

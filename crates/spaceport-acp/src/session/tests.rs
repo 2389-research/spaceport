@@ -28,6 +28,7 @@ mod resets;
 mod restart;
 mod resume;
 mod settings;
+mod trims;
 
 type Reports = Rc<RefCell<Vec<Activity>>>;
 type Prompts = Rc<RefCell<Vec<String>>>;
