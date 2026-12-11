@@ -27,5 +27,5 @@ pub use connection::{Core, MAX_PUT_BYTES};
 pub use endpoint::Endpoint;
 pub use error::{Error, RefusalHint, Result, Violation};
 pub use method::Method;
-pub use start::{PROGRAM, start};
+pub use start::{PROGRAM, restart, start};
 pub use stream::{Attachment, Chunk, Closed, End, MAX_BUFFERED, Subscription};

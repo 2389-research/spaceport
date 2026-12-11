@@ -1,5 +1,6 @@
 //! `start`: a failed start's stderr drain ends at the start deadline, so a core
-//! the start command left running cannot hold the reader open.
+//! the start command left running cannot hold the reader open, and a restart
+//! names its own verb.
 use super::*;
 use crate::Error;
 
@@ -47,4 +48,18 @@ fn failed_start_ends_the_stderr_drain_at_the_deadline() {
     };
     assert_eq!(status.code(), Some(1));
     assert_eq!(stderr, "boom");
+}
+
+/// A command that answers only the verb it was given, so a restart that ran a
+/// start fails here.
+const RESTARTING: &str = "#!/bin/sh
+[ \"$1 $2 $3\" = 'server restart --json' ] || exit 9
+";
+
+#[test]
+fn a_restart_runs_server_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let binary = dir.path().join("core");
+    crate::test_executable::write(&binary, RESTARTING, 0o700).unwrap();
+    crate::start::restart(&binary, |_| {}, Duration::from_secs(5)).unwrap();
 }

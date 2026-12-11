@@ -1,7 +1,7 @@
 // ABOUTME: Pins spawn queue bounds, target fencing, and uncertain completion semantics.
 // ABOUTME: Coordinates real private Core connections without daemon lifecycle side effects.
 use super::*;
-use crate::browser::Scope;
+use crate::{browser::Scope, core_terminals::heal::spawn_worker};
 
 fn purpose() -> Purpose {
     Purpose::Tab {
@@ -71,7 +71,7 @@ fn connection_failure_discards_waiting_work_but_consumes_the_running_request_onc
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         match spawning.transition(Event::Poll) {
-            Outcome::Finished(_, _, outcome, _) if outcome.is_err() => break,
+            Outcome::Finished(_, _, outcome, _) if outcome.result.is_err() => break,
             Outcome::None => {}
             _ => panic!("lost connection must finish with an error"),
         }
@@ -90,7 +90,7 @@ fn connection_failure_discards_waiting_work_but_consumes_the_running_request_onc
 #[cfg(unix)]
 #[test]
 fn a_worker_launch_error_preserves_its_typed_io_source_until_completion() {
-    fn fail(_: CoreBackend, _: Spawn, _: mpsc::SyncSender<Completion>) -> std::io::Result<()> {
+    fn fail(_: CoreBackend, _: Spawn, _: mpsc::SyncSender<Spawned>) -> std::io::Result<()> {
         Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             "fixture launch refusal",
@@ -103,7 +103,7 @@ fn a_worker_launch_error_preserves_its_typed_io_source_until_completion() {
     let Outcome::Finished(_, _, outcome, _) = spawning.transition(Event::Poll) else {
         panic!("failed launch must finish through the normal completion path");
     };
-    let error = outcome.unwrap_err();
+    let error = outcome.result.unwrap_err();
     assert!(
         matches!(&error, super::super::Error::Worker(source) if source.kind() == std::io::ErrorKind::PermissionDenied)
     );

@@ -15,6 +15,11 @@ pub struct Endpoint {
     pub socket: PathBuf,
     /// `HC_SESSION`, `default` when unset.
     pub session: String,
+    /// The socket was named by `HC_SOCKET` or the config's `socket` rather
+    /// than derived from the session, so it may forward a core on another
+    /// machine. Attach-only under decision D58: the app joins a core there and
+    /// starts or restarts none.
+    pub explicit: bool,
 }
 
 /// What resolution reads from the machine, kept apart so tests need none.
@@ -53,11 +58,13 @@ impl Endpoint {
         let chosen = set("HC_SOCKET")
             .map(PathBuf::from)
             .or_else(|| configured_socket(&(inputs.config)(&config)?));
-        let socket = match chosen {
-            Some(socket) => socket,
-            None => default_socket(&set, inputs, &state, &session),
-        };
-        Ok(Self { socket, session })
+        let explicit = chosen.is_some();
+        let socket = chosen.unwrap_or_else(|| default_socket(&set, inputs, &state, &session));
+        Ok(Self {
+            socket,
+            session,
+            explicit,
+        })
     }
 }
 

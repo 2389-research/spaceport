@@ -100,6 +100,26 @@ fn an_explicit_socket_wins_over_config_and_defaults() {
     );
 }
 
+/// A socket the user named, in the environment or the config, may forward a
+/// core on another machine, so the app never starts or restarts one there
+/// (decision D58). A session's own socket stays the app's to start.
+#[test]
+fn only_a_named_socket_is_explicit() {
+    let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let explicit = |vars: &[(&str, &str)], config: Option<&str>| {
+        resolve(vars, Some("/run/user/501"), config)
+            .unwrap()
+            .explicit
+    };
+    assert!(!explicit(&[(home, "/h")], None));
+    assert!(!explicit(
+        &[(home, "/h"), ("HC_SESSION", "work")],
+        Some("socket = [")
+    ));
+    assert!(explicit(&[(home, "/h"), ("HC_SOCKET", "/env.sock")], None));
+    assert!(explicit(&[(home, "/h")], Some("socket = \"/cfg.sock\"\n")));
+}
+
 #[test]
 fn a_session_must_be_a_folder_name() {
     let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };

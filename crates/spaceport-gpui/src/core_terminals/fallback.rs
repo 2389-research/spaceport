@@ -33,8 +33,16 @@ pub(crate) enum Fallback {
     Off,
     /// The shell starting, or the one an earlier launch left, as the core
     /// lists it.
-    Starting(mpsc::Receiver<Result<TerminalId, spaceport_core_client::Error>>),
+    Starting(mpsc::Receiver<ShellStart>),
     Shown(Shell),
+}
+
+/// A stand-in shell's start: the shell it found, and the link to the core its
+/// start restarted (`super::heal`), which replaces the window's link to the
+/// core that start replaced.
+pub(crate) struct ShellStart {
+    found: Result<TerminalId, super::Error>,
+    replaced: Option<CoreBackend>,
 }
 
 impl Fallback {
@@ -44,6 +52,19 @@ impl Fallback {
             Fallback::Shown(shell) => Some(shell),
             _ => None,
         }
+    }
+}
+
+/// Starts the stand-in shell on `core`, or finds the one an earlier launch
+/// left, whose id the window holds it by.
+fn shell(core: &CoreBackend, spawn: &Spawn) -> Result<TerminalId, super::Error> {
+    match core.spawn(spawn) {
+        Ok(info) => Ok(info.id),
+        // An earlier launch's shell still runs: show it again.
+        Err(spaceport_core_client::Error::Refused {
+            kind: Some(kind), ..
+        }) if kind == "name_taken" => reused(core).map_err(super::Error::from),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -74,7 +95,7 @@ pub(super) fn reused_id(listed: &[TerminalInfo]) -> spaceport_backend::Result<Te
 impl SpaceportWindow {
     /// Runs every tick: while Herdr 1 is missing, connects and shows the
     /// shell; once Herdr 1 answers again, gives the window back to it.
-    pub(super) fn poll_core_fallback(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn poll_core_fallback(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.core_enabled() {
             return;
         }
@@ -89,10 +110,14 @@ impl SpaceportWindow {
         match &self.core_terminals.fallback {
             Fallback::Off => self.start_fallback_shell(),
             Fallback::Starting(found) => match found.try_recv() {
-                Ok(Ok(terminal)) => self.show_fallback_shell(terminal, cx),
-                Ok(Err(error)) => {
-                    tracing::warn!(%error, "Could not start the herdr-core shell");
-                    self.core_terminals.fallback = Fallback::Off;
+                Ok(start) => {
+                    // The start restarted this computer's core: the window's
+                    // link to the old one is gone, so take the start's link to
+                    // the new one before showing the shell on it.
+                    if let Some(backend) = start.replaced {
+                        self.adopt_local_core(backend, window, cx);
+                    }
+                    self.shell_started(start.found, cx);
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
                 Err(mpsc::TryRecvError::Disconnected) => {
@@ -103,8 +128,19 @@ impl SpaceportWindow {
         }
     }
 
+    /// Shows the shell a start found, or gives up on it for this tick.
+    fn shell_started(&mut self, found: Result<TerminalId, super::Error>, cx: &mut Context<Self>) {
+        match found {
+            Ok(terminal) => self.show_fallback_shell(terminal, cx),
+            Err(error) => {
+                tracing::warn!(%error, "Could not start the herdr-core shell");
+                self.core_terminals.fallback = Fallback::Off;
+            }
+        }
+    }
+
     fn start_fallback_shell(&mut self) {
-        let Some(backend) = self.core_terminals.hub.backend().cloned() else {
+        let Some(mut backend) = self.core_terminals.hub.backend().cloned() else {
             return;
         };
         let (send, receive) = mpsc::sync_channel(1);
@@ -115,15 +151,16 @@ impl SpaceportWindow {
         let spawned = std::thread::Builder::new()
             .name("herdr-core-shell".into())
             .spawn(move || {
-                let found = match backend.spawn(&spawn) {
-                    Ok(info) => Ok(info.id),
-                    // An earlier launch's shell still runs: show it again.
-                    Err(spaceport_core_client::Error::Refused {
-                        kind: Some(kind), ..
-                    }) if kind == "name_taken" => reused(&backend),
-                    Err(error) => Err(error),
-                };
-                let _ = send.send(found);
+                let seen = super::hub::restarts();
+                let (found, replaced) = super::heal::retry(
+                    &mut backend,
+                    |core| shell(core, &spawn),
+                    || super::hub::repair(seen),
+                );
+                let _ = send.send(ShellStart {
+                    found,
+                    replaced: replaced.then_some(backend),
+                });
             });
         if spawned.is_ok() {
             self.core_terminals.fallback = Fallback::Starting(receive);
