@@ -1,9 +1,10 @@
-//! The window's shortcuts and menu commands while a herdr-core pane holds the
-//! keyboard.
+//! The window's shortcuts and menu commands while a herdr-core pane, or a
+//! chat drawn over its pane, holds the keyboard.
 
 use crate::{
     actions::RunCommand,
     browser::{CoreGroupKey, Location, Store, TabId},
+    chat::tests::core_panes,
     controls::Command,
     core_terminals::{self, CoreTerminalView, Error, Start, worker::Link},
     sidebar::layout_tests::{fixture_core_window, full_draw},
@@ -97,6 +98,49 @@ fn window_commands_keep_a_focused_core_pane_and_stay_available(cx: &mut TestAppC
                     "{available:?} unavailable after {command:?}"
                 );
             }
+        });
+    }
+}
+
+/// A chat is drawn beside its pane's terminal view, not inside it, so a
+/// composer focused over a Herdr 2 pane leaves the pane's own focus handles
+/// untouched. A window command that sends Herdr 1 nothing must leave the
+/// keyboard with that composer, or it lands on the window's undrawn handle as
+/// it did over a bare Herdr 2 pane.
+#[gpui::test]
+fn window_commands_keep_a_focused_core_chat(cx: &mut TestAppContext) {
+    let (view, _stream, _program, cx) = core_panes::attached(cx);
+    let t1 = core_panes::id("t1");
+    let driven = cx.update(|_, cx| core_panes::tab(core_panes::DRIVEN, cx));
+    let composer = cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            // The chat drawn over the pane in use, whose terminal view is the
+            // chat's sibling in the tab rather than its parent.
+            assert!(view.core_terminals.set_active(driven, t1.clone(), cx));
+            view.draw_core_view_for_test(driven, t1.clone(), cx);
+        });
+        let focus = view
+            .read(cx)
+            .core_chat_focus(driven, &t1, window, cx)
+            .expect("the chat's composer takes the keyboard");
+        window.focus(&focus, cx);
+        focus
+    });
+    for command in [Command::ToggleSidebar, Command::ToggleStatusBar] {
+        cx.update(|window, cx| {
+            view.read_with(cx, |view, cx| {
+                assert!(view.focused_core_chat(window, cx).is_some());
+                assert!(
+                    !view.core_terminals.focused(window, cx),
+                    "the pane's own view holds no keyboard under the chat"
+                );
+            });
+            view.update(cx, |view, cx| view.command(command, window, cx));
+            full_draw(window, cx).clear(cx);
+            assert!(
+                composer.is_focused(window),
+                "{command:?} took the keyboard from the chat over the Herdr 2 pane"
+            );
         });
     }
 }

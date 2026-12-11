@@ -639,9 +639,14 @@ impl SpaceportWindow {
     /// left it alone, unless a herdr-core pane holds it: nothing draws the
     /// window's own handle over a Herdr 2 tab, so moving the keyboard there
     /// left no drawn element focused and every shortcut and menu command read
-    /// as unavailable until a Herdr 1 tab was clicked.
+    /// as unavailable until a Herdr 1 tab was clicked. A chat is drawn beside
+    /// its pane's terminal view rather than inside it, so a composer over a
+    /// herdr-core pane holds the keyboard without the pane's own handles
+    /// knowing of it, and counts here as the pane does.
     fn return_keyboard(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.core_terminals.focused(window, cx) {
+        if !(self.core_terminals.focused(window, cx)
+            || self.focused_core_chat(window, cx).is_some())
+        {
             window.focus(&self.focus, cx);
         }
     }
