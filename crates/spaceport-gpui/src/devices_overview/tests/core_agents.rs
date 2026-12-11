@@ -6,7 +6,10 @@
 use super::*;
 use crate::{
     core_terminals::{self, Hub, Start},
-    devices_overview::Tally,
+    devices_overview::{
+        Tally,
+        model::{AgentTarget, online_tally},
+    },
     endpoint::{Endpoint, LOCAL},
     state::LiveState,
 };
@@ -71,10 +74,21 @@ fn join_core(view: &Entity<SpaceportWindow>, cx: &mut TestAppContext) {
     }
 }
 
+/// The window's own device as this computer: the fixture names a socket no
+/// test dials, and a device that runs the core is a real local one.
+fn this_computer(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.endpoints[0].connection.target = ConnectTarget::Local;
+        });
+    });
+}
+
 #[gpui::test]
 fn a_core_agents_tally_counts_both_backends_and_its_row_shows_its_pane(cx: &mut TestAppContext) {
     cx.update(|cx| crate::core_feature::install(true, cx));
     let (view, cx) = window(cx);
+    this_computer(&view, cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             // This computer runs the core; the other device is a daemon's.
@@ -152,4 +166,57 @@ fn a_core_agents_tally_counts_both_backends_and_its_row_shows_its_pane(cx: &mut 
         Some(id("t1")),
         "the tab shows the terminal whose row was clicked"
     );
+}
+
+/// Decision D58: a socket the user named may forward a daemon on another
+/// machine, so this computer's core agents are not listed on it, in a row or
+/// in the tally the headers and the tick read.
+#[gpui::test]
+fn a_forwarded_socket_lists_none_of_this_computers_core_agents(cx: &mut TestAppContext) {
+    cx.update(|cx| crate::core_feature::install(true, cx));
+    let (view, cx) = window(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.endpoints[0].connection.target =
+                ConnectTarget::Socket("/tmp/forwarded-remote.sock".into());
+        });
+    });
+    join_core(&view, cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.core_terminals.show_for_test(
+                TerminalPanes::single(id("t1")),
+                false,
+                vec![info("t1", AgentStatus::Working)],
+                cx,
+            )
+        })
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.poll_devices_overview(cx)));
+
+    let (daemons, device) = view.read_with(cx, |view, _| {
+        let daemons = view
+            .live
+            .snapshot
+            .as_ref()
+            .map_or(0, |shown| shown.agents.len());
+        (daemons, view.overview_devices()[0].clone())
+    });
+    assert_eq!(device.id, LOCAL);
+    assert!(
+        !device
+            .agents
+            .iter()
+            .any(|agent| matches!(agent.target, AgentTarget::Core { .. })),
+        "a forwarded socket lists none of this computer's core agents"
+    );
+    assert_eq!(device.tally.total(), daemons, "its daemon's agents alone");
+    let tally = view.read_with(cx, |view, _| {
+        online_tally(
+            &view.endpoints[0],
+            view.endpoints[0].live(),
+            &view.devices_overview.core,
+        )
+    });
+    assert_eq!(tally.map(Tally::total), Some(daemons));
 }

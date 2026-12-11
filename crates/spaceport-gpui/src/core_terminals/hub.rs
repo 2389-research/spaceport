@@ -349,6 +349,7 @@ fn spawn_attempt(join: Join, start: Start) -> std::io::Result<Attempt> {
 fn join(start: Start) -> Result<CoreBackend, Error> {
     let _restart = restart_lock();
     let endpoint = Endpoint::resolve(spaceport_client::login_env::var)?;
+    let start = may_start(start, !endpoint.explicit);
     let first = match Core::connect(&endpoint) {
         Ok(core) => return Ok(CoreBackend::new(core, SCROLLBACK)),
         Err(error) => error,
@@ -388,6 +389,16 @@ pub(super) fn repair(seen: u64) -> Result<CoreBackend, Error> {
 /// when no restart happened since the start began.
 pub(super) fn restarts_now(startable: bool, seen: u64, now: u64) -> bool {
     startable && seen == now
+}
+
+/// The start a window's ask becomes: an explicit socket
+/// (`Endpoint::explicit`) may forward a core on another machine, so a join
+/// there never becomes a start (decision D58).
+pub(super) fn may_start(start: Start, startable: bool) -> Start {
+    match startable {
+        true => start,
+        false => Start::Join,
+    }
 }
 
 /// Joins a core `server start` or `server restart` just reported listening.
