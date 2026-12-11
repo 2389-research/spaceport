@@ -197,7 +197,10 @@ fn gate_program(dir: &Path) -> PathBuf {
         &program,
         format!(
             r#"#!/bin/sh
-case $1 in -O) exit 255;; esac
+case $1 in
+    -O) exit 255;;
+    -G) exit 0;;
+esac
 for arg; do
     case $arg in ControlPath=*) socket=${{arg#ControlPath=}};; esac
     target=$arg
@@ -313,9 +316,11 @@ fn a_failed_login_hands_its_slot_back() {
         .map(|target| bench.open(target, TIMEOUT))
         .collect();
     bench.until(|seen| seen.started.len() == MAX_LOGINS && seen.ended.len() == 1);
-    // The refused login ended at once and gave its slot back.
+    // The refused login ended at once and gave its slot back. The slot's
+    // counter drops when the login's process is reaped, which can lag the
+    // ended event on a loaded machine, so wait for the count itself.
     assert_eq!(bench.seen.ended[0].0, "fail");
-    assert_eq!(bench.registry.logins(), MAX_LOGINS - 1);
+    wait_until(|| bench.registry.logins() == MAX_LOGINS - 1);
     // The next command takes it with no other login let go.
     let fifth = bench.open("h4", TIMEOUT);
     bench.until(|seen| seen.started.len() == MAX_LOGINS + 1);

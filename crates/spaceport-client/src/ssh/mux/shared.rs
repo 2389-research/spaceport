@@ -61,14 +61,18 @@ rm -f "$dir/c"
 rmdir "$dir" 2>/dev/null
 exit "$status""#;
 
-/// Why a master could not be started; the host then connects directly for a
-/// while. Only logged.
+/// Why a master could not be started, or could not be proven to be the one a
+/// target needs; the command then connects directly. Only logged.
 #[derive(Debug, thiserror::Error)]
 enum StartError {
     #[error("could not check for the user's SSH master: {0}")]
     Check(#[source] crate::Error),
     #[error("the SSH master check was interrupted ({0})")]
     CheckInterrupted(ExitStatus),
+    #[error("could not read how ssh would connect the target: {0}")]
+    Resolve(#[source] crate::Error),
+    #[error("ssh -G refused the target ({0})")]
+    ResolveRefused(ExitStatus),
     #[error("could not create the control socket directory")]
     Directory(#[source] io::Error),
     #[error("could not start ssh")]
@@ -81,7 +85,22 @@ enum StartError {
     UserMaster,
 }
 
-type Key = (String, Lane);
+type Key = (String, Lane, Identity);
+
+/// Everything `ssh -G` resolves for a target, byte for byte: the credentials,
+/// proxy, algorithms, and file paths the host's configuration names. A master
+/// is shared only under an equal identity, so a config edited under a running
+/// master cannot keep serving its target, and two path spellings only `ssh`
+/// could tell apart (`/home/me/.ssh/id` and `/home/me/.ssh/id/`) never share a
+/// login.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Identity(Vec<u8>);
+
+impl fmt::Debug for Identity {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{:?}", String::from_utf8_lossy(&self.0))
+    }
+}
 
 /// The clock a registry measures every deadline with. It is the system clock
 /// in the app; a test supplies one it moves itself, so a login's budget runs
@@ -208,7 +227,8 @@ impl Drop for Process {
     }
 }
 
-/// The shared masters of this process, keyed by SSH target and lane.
+/// The shared masters of this process, keyed by SSH target, lane, and what
+/// `ssh -G` resolves for the target.
 #[derive(Debug)]
 pub(crate) struct Registry {
     hosts: Mutex<HashMap<Key, Host>>,
@@ -323,12 +343,13 @@ impl Registry {
     }
 
     /// A channel on `target`'s `lane` master, starting one if there is none.
-    /// `None` means connect directly: the master is full, failed recently, or
-    /// this command gave up at `deadline` or `cancelled` first. `deadline` is
-    /// the caller's own budget for waiting for a login slot and for another
-    /// command's login; a login this command is admitted for then gets
-    /// [`READY_TIMEOUT`] of its own from that moment, so time spent queued
-    /// behind other hosts' logins is not charged to it.
+    /// `None` means connect directly: the target's configuration cannot be
+    /// read, the master is full, failed recently, or this command gave up at
+    /// `deadline` or `cancelled` first. `deadline` is the caller's own budget
+    /// for waiting for a login slot and for another command's login; a login
+    /// this command is admitted for then gets [`READY_TIMEOUT`] of its own from
+    /// that moment, so time spent queued behind other hosts' logins is not
+    /// charged to it.
     pub(crate) fn open(
         self: &Arc<Self>,
         target: &str,
@@ -336,11 +357,26 @@ impl Registry {
         deadline: Instant,
         cancelled: impl Fn() -> bool,
     ) -> Option<Channel> {
-        let key = (target.to_owned(), lane);
+        let identity = match resolved_identity(&self.program, target, &cancelled) {
+            Ok(identity) => identity,
+            Err(error) => {
+                // Nothing proves what a master would connect as, so none is
+                // reused and the command connects directly.
+                tracing::info!(
+                    category = "ssh_mux",
+                    %error,
+                    "cannot tell how ssh would connect; no shared master is reused"
+                );
+                self.retire(target);
+                return None;
+            }
+        };
+        let key = (target.to_owned(), lane, identity);
         let mut ready_by = deadline;
         #[cfg(test)]
         let mut waiting = false;
         let mut hosts = self.lock();
+        retire_moved(&mut hosts, target, &key.2);
         loop {
             let now = self.clock.now();
             sweep(&mut hosts, now, self.idle);
@@ -415,7 +451,7 @@ impl Registry {
     /// soon as it is ready.
     pub(crate) fn retire(&self, target: &str) {
         let mut hosts = self.lock();
-        for ((host_target, _), host) in hosts.iter_mut() {
+        for ((host_target, _, _), host) in hosts.iter_mut() {
             if host_target == target {
                 host.masters.iter_mut().for_each(|m| m.retired = true);
                 host.generation = host.generation.wrapping_add(1);
@@ -552,6 +588,28 @@ fn sweep(hosts: &mut HashMap<Key, Host>, now: Instant, idle: Duration) {
     hosts.retain(|_, host| !host.masters.is_empty() || !matches!(host.phase, Phase::Free));
 }
 
+/// Retires `target`'s masters that belong to an identity `identity` has just
+/// replaced: `ssh` would connect them under the options that changed, so none
+/// of them may carry another command. One still starting is stopped as soon as
+/// it is ready.
+fn retire_moved(hosts: &mut HashMap<Key, Host>, target: &str, identity: &Identity) {
+    for ((host_target, _, host_identity), host) in hosts.iter_mut() {
+        if host_target != target || host_identity == identity {
+            continue;
+        }
+        if host.masters.iter().any(|master| !master.retired) {
+            tracing::info!(
+                category = "ssh_mux",
+                "SSH master retired: its target's configuration changed"
+            );
+        }
+        host.masters
+            .iter_mut()
+            .for_each(|master| master.retired = true);
+        host.generation = host.generation.wrapping_add(1);
+    }
+}
+
 /// `BACKOFF` doubled for each failure after the first, up to `MAX_BACKOFF`.
 fn backoff(failures: u32) -> Duration {
     let doublings = failures.saturating_sub(1).min(16);
@@ -560,6 +618,26 @@ fn backoff(failures: u32) -> Duration {
 
 /// How long asking for the user's own master may take; it is local.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// What `ssh` would connect `target` as, from `ssh -G`, which reads
+/// configuration only and never connects. Every option is kept, so a different
+/// credential, proxy, or algorithm is a different identity. Failure fails
+/// closed: with no identity, no master can be shown to match.
+fn resolved_identity(
+    program: &OsString,
+    target: &str,
+    cancelled: impl Fn() -> bool,
+) -> Result<Identity, StartError> {
+    crate::catalog::validate_target(target).map_err(StartError::Resolve)?;
+    let mut command = crate::environment::command(&program.to_string_lossy());
+    command.args(["-G", "--", target]);
+    let (status, output) = crate::ssh::run(&mut command, crate::ssh::RESOLVE_TIMEOUT, cancelled)
+        .map_err(StartError::Resolve)?;
+    if !status.success() {
+        return Err(StartError::ResolveRefused(status));
+    }
+    Ok(Identity(output))
+}
 
 /// Starts a master and waits until it has authenticated, which is when it
 /// creates its control socket. A host with a live master from the user's own
