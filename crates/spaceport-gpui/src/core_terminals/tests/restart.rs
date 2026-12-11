@@ -4,20 +4,26 @@
 //! terminal until it restarts (`heal`). The first start that finds it stale
 //! restarts it once; the others join the core it restarted.
 
+use crate::core_terminals::{Error, heal::retry, hub::restarts_now};
+use spaceport_core_client::Method;
+// The rest is exercised only by the `#[cfg(unix)]` tests below (real windows
+// and a scripted core); Windows compiles the pure `retry`/`restarts_now`
+// tests without them.
+#[cfg(unix)]
 use crate::{
     browser::{CoreGroupKey, Location, Store, TabId},
-    core_terminals::{
-        self, CoreTerminalView, Error, Start,
-        heal::retry,
-        hub::{Hub, restarts_now},
-        worker::Link,
-    },
+    core_terminals::{self, CoreTerminalView, Start, hub::Hub, worker::Link},
     sidebar::layout_tests::fixture_core_window,
 };
+#[cfg(unix)]
 use gpui::{AppContext as _, TestAppContext};
+#[cfg(unix)]
 use spaceport_backend::TerminalId;
-use spaceport_core_client::{Method, wire::Doc};
+#[cfg(unix)]
+use spaceport_core_client::wire::Doc;
+#[cfg(unix)]
 use spaceport_panes::Panes;
+#[cfg(unix)]
 use uuid::Uuid;
 
 /// The refusal of a core whose executable was replaced under it.
@@ -134,10 +140,12 @@ fn other_refusals_pass_through_unchanged() {
     assert!(!replaced);
 }
 
+#[cfg(unix)]
 fn id(name: &str) -> TerminalId {
     TerminalId::new(name).unwrap()
 }
 
+#[cfg(unix)]
 fn no_core(_: Start) -> Result<spaceport_core_client::CoreBackend, Error> {
     Err(Error::NotInstalled)
 }
