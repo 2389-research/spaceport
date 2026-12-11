@@ -18,6 +18,7 @@ mod commands;
 mod error;
 mod fallback;
 mod folder;
+mod heal;
 mod hub;
 mod infos;
 pub(crate) mod menu;
@@ -625,7 +626,7 @@ impl SpaceportWindow {
             terminals.spawning.transition(spawning::Event::Start(
                 backend,
                 &terminals.infos,
-                spawning::spawn_worker
+                heal::spawn_worker
             )),
             spawning::Outcome::Stale
         )
@@ -700,7 +701,7 @@ impl SpaceportWindow {
                 self.core_terminals.focus_wanted = None;
             }
         }
-        self.poll_core_fallback(cx);
+        self.poll_core_fallback(window, cx);
         self.refresh_core_looks(cx);
         if let Some(view) = self.core_fallback_view() {
             view.update(cx, |view, cx| view.poll(cx));
@@ -759,7 +760,17 @@ impl SpaceportWindow {
         else {
             return;
         };
-        let info = match *outcome {
+        let spawning::Spawned { replaced, result } = *outcome;
+        // The start restarted this computer's core, or found it restarted: the
+        // window's link to the old one is gone, so take the start's link to the
+        // new one before placing or reporting the terminal through it. That
+        // link's core is the one that ran this start, whatever the link before
+        // it named.
+        let repaired = replaced.is_some();
+        if let Some(backend) = replaced {
+            self.adopt_local_core(backend, window, cx);
+        }
+        let info = match result {
             Ok(info) => info,
             Err(error) => {
                 let reason = error.to_string();
@@ -778,10 +789,12 @@ impl SpaceportWindow {
         // the terminal cannot be placed here, and a receipt naming it would
         // claim a tab this window does not have. Dropping the report leaves
         // the outcome unknown.
-        if matches!(
-            self.core_terminals.hub.backend_for(&core),
-            Err(Mismatch::Absent | Mismatch::Other)
-        ) {
+        if !repaired
+            && matches!(
+                self.core_terminals.hub.backend_for(&core),
+                Err(Mismatch::Absent | Mismatch::Other)
+            )
+        {
             self.show_flash(Flash::warning(fl!("core-workspace-stale")), cx);
             return;
         }

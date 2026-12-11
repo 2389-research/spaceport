@@ -92,9 +92,12 @@ pub(crate) fn online_tally(
 }
 
 /// Whether `endpoint` is this computer's: the core the window's hub joins
-/// runs here, so a saved host's device lists none of its terminals.
+/// runs here, so a saved host's device lists none of its terminals. An
+/// explicit socket may forward a core on another machine, so it lists none
+/// either, whatever id it was given (decision D58).
 fn runs_core(endpoint: &Endpoint) -> bool {
     endpoint.id == crate::endpoint::LOCAL
+        && !matches!(endpoint.connection.target, ConnectTarget::Socket(_))
 }
 
 /// Whether a device can be reached.

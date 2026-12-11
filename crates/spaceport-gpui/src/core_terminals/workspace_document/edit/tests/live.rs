@@ -62,6 +62,7 @@ impl Sandbox {
         let endpoint = Endpoint {
             socket: self.socket.clone(),
             session: "edit".into(),
+            explicit: true,
         };
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {

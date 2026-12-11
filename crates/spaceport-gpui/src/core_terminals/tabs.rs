@@ -4,7 +4,9 @@
 //! the pane in use, and panes whose program ended. The layout itself is the
 //! tab's, in the app's store, and every edit here goes through it.
 
-use super::{CoreTerminalView, Mismatch, Start, State, TabPanes, layout, worker};
+use super::{
+    CoreTerminalView, Mismatch, Start, State, TabPanes, fallback::Fallback, layout, worker,
+};
 use crate::{
     SpaceportWindow,
     browser::{Location, Store, Tab, TabId},
@@ -12,6 +14,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use spaceport_backend::{Role, Size, TerminalId};
+use spaceport_core_client::CoreBackend;
 use spaceport_panes::{Axis, Direction};
 
 /// The size a terminal starts at, before its pane is laid out.
@@ -117,6 +120,30 @@ impl SpaceportWindow {
             self.core_terminals.views.insert((tab, terminal), view);
         }
         // The tab drew its placeholder; it shows the new views now.
+        cx.notify();
+    }
+
+    /// Takes `backend`, a link a start made to the core it restarted
+    /// (`super::heal`), as this computer's in place of the link to the old
+    /// one, and drops what that link held. Every pane attaches again on the
+    /// new core, as does the stand-in shell; the pane that held the keyboard
+    /// asks for it back once its view is there. The old link may have ended
+    /// before a poll saw it, so leaving its views to be noticed would leave
+    /// them attached to a core nobody can reach.
+    pub(super) fn adopt_local_core(
+        &mut self,
+        backend: CoreBackend,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((tab, _)) = self.core_terminals.focused_pane(window, cx) {
+            self.core_terminals.focus_wanted = Some(tab);
+        }
+        self.core_terminals.views.clear();
+        if matches!(self.core_terminals.fallback, Fallback::Shown(_)) {
+            self.core_terminals.fallback = Fallback::Off;
+        }
+        self.core_terminals.hub.adopt(backend);
         cx.notify();
     }
 

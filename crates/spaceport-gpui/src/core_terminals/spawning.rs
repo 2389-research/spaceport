@@ -8,9 +8,17 @@ use std::{collections::VecDeque, sync::mpsc};
 
 /// Waiting requests, separate from the one already submitted to Core.
 const CAPACITY: usize = 64;
-type Completion = Result<TerminalInfo, super::Error>;
-type Started = mpsc::Receiver<Completion>;
-type SpawnWorker = fn(CoreBackend, Spawn, mpsc::SyncSender<Completion>) -> std::io::Result<()>;
+
+/// A start's answer: the terminal, or why none came, and the link to the core
+/// the start restarted (`super::heal`), which replaces the window's link to the
+/// one it replaced.
+pub(super) struct Spawned {
+    pub(super) replaced: Option<CoreBackend>,
+    pub(super) result: Result<TerminalInfo, super::Error>,
+}
+
+type Started = mpsc::Receiver<Spawned>;
+type SpawnWorker = fn(CoreBackend, Spawn, mpsc::SyncSender<Spawned>) -> std::io::Result<()>;
 pub(super) struct Request {
     expected_core: Option<String>,
     purpose: Purpose,
@@ -47,7 +55,7 @@ pub(super) enum Outcome {
     Full,
     Stale,
     Cleared,
-    Finished(String, Purpose, Box<Completion>, Option<super::Reporter>),
+    Finished(String, Purpose, Box<Spawned>, Option<super::Reporter>),
 }
 
 impl Spawning {
@@ -111,7 +119,10 @@ impl Spawning {
                 if let Err(error) = launch(backend, spawn, send.clone()) {
                     tracing::warn!(%error, "Could not start a herdr-core spawn worker");
                     // No worker exists; this new one-slot mailbox is empty.
-                    let _ = send.send(Err(super::Error::Worker(error)));
+                    let _ = send.send(Spawned {
+                        replaced: None,
+                        result: Err(super::Error::Worker(error)),
+                    });
                 }
                 let queued = match std::mem::take(self) {
                     Self::Queued(queued) => queued,
@@ -134,9 +145,10 @@ impl Spawning {
                     Ok(outcome) => outcome,
                     Err(mpsc::TryRecvError::Empty) => return Outcome::None,
                     // Submission may have happened. Never put this request back in the queue.
-                    Err(mpsc::TryRecvError::Disconnected) => {
-                        Err(super::Error::Core(spaceport_core_client::Error::Lost))
-                    }
+                    Err(mpsc::TryRecvError::Disconnected) => Spawned {
+                        replaced: None,
+                        result: Err(super::Error::Core(spaceport_core_client::Error::Lost)),
+                    },
                 };
                 let Self::Running {
                     core,
@@ -170,20 +182,6 @@ impl Spawning {
             }
         }
     }
-}
-
-/// Launches blocking Core work away from the UI thread.
-pub(super) fn spawn_worker(
-    backend: CoreBackend,
-    spawn: Spawn,
-    send: mpsc::SyncSender<Completion>,
-) -> std::io::Result<()> {
-    std::thread::Builder::new()
-        .name("herdr-core-spawn".into())
-        .spawn(move || {
-            let _ = send.send(backend.spawn(&spawn).map_err(super::Error::from));
-        })
-        .map(drop)
 }
 
 #[cfg(test)]

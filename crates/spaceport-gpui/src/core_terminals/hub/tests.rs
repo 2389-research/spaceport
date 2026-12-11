@@ -5,6 +5,7 @@
 use super::*;
 use std::sync::{Condvar, Mutex};
 
+mod attach_only;
 #[cfg(unix)]
 mod backend_for;
 mod start_intent;

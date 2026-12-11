@@ -18,6 +18,7 @@ mod machine_manage;
 mod observation;
 mod put;
 mod resize;
+mod stale;
 #[cfg(unix)]
 mod start;
 

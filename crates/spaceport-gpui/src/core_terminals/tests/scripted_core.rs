@@ -48,6 +48,8 @@ pub(crate) fn connect(core_id: &str) -> (CoreBackend, UnixStream) {
     let core = Core::connect(&Endpoint {
         socket,
         session: "identity".into(),
+        // The fixture names its own socket, which starts nothing.
+        explicit: true,
     })
     .unwrap();
     (CoreBackend::new(core, SCROLLBACK), peer.join().unwrap())
