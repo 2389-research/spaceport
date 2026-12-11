@@ -24,10 +24,12 @@ mod linked_pictures;
 mod media;
 mod permissions;
 mod prompt_titles;
+mod reconnect;
 mod resets;
 mod restart;
 mod resume;
 mod settings;
+mod slash_commands;
 mod trims;
 
 type Reports = Rc<RefCell<Vec<Activity>>>;
