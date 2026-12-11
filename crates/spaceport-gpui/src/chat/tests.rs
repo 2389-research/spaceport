@@ -50,6 +50,7 @@ mod overlay;
 mod pasted;
 mod pinned;
 mod questions;
+mod rail_close;
 mod recall;
 mod relocale;
 mod running;
