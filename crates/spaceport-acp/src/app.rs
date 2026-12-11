@@ -39,7 +39,7 @@ struct Command {
 
 /// The [`Command`] that starts the agent's program for session `load`, or
 /// for a new one when it is unset.
-type CommandFor = Box<dyn FnMut(Option<&str>) -> Command + Send>;
+type CommandFor = Box<dyn FnMut(Option<&str>) -> crate::Result<Command> + Send>;
 
 struct Agent {
     /// The agent's program, for the session to continue or a new one.
@@ -80,19 +80,21 @@ fn agent(options: &Options, cwd: &std::path::Path) -> crate::Result<Agent> {
                         env = crate::claude::env(set.as_deref());
                     }
                     Box::new(move |load| {
-                        let (args, reach) = native(agent, load);
-                        Command {
+                        let (args, reach) = native(agent, load)?;
+                        Ok(Command {
                             args: with_extra(args, &extra),
                             program: program.clone().into_os_string(),
                             reach,
-                        }
+                        })
                     })
                 }
                 // An ACP agent replays its own history on `session/load`.
-                Launch::Acp(program, args) => Box::new(move |_| Command {
-                    args: with_extra(args.clone(), &extra),
-                    program: program.clone(),
-                    reach: Box::new(Acp),
+                Launch::Acp(program, args) => Box::new(move |_| {
+                    Ok(Command {
+                        args: with_extra(args.clone(), &extra),
+                        program: program.clone(),
+                        reach: Box::new(Acp),
+                    })
                 }),
             };
             Agent {
@@ -117,10 +119,12 @@ fn agent(options: &Options, cwd: &std::path::Path) -> crate::Result<Agent> {
             });
             let args = args.clone();
             Agent {
-                command: Box::new(move |_| Command {
-                    args: args.clone(),
-                    program: program.clone(),
-                    reach: Box::new(Acp),
+                command: Box::new(move |_| {
+                    Ok(Command {
+                        args: args.clone(),
+                        program: program.clone(),
+                        reach: Box::new(Acp),
+                    })
                 }),
                 display,
                 env: Vec::new(),
@@ -150,11 +154,11 @@ fn adapter(options: &Options) -> bool {
 fn native(
     agent: crate::agents::Agent,
     load: Option<&str>,
-) -> (Vec<std::ffi::OsString>, Box<dyn Reach>) {
+) -> crate::Result<(Vec<std::ffi::OsString>, Box<dyn Reach>)> {
     use crate::agents::Agent;
-    match agent {
+    Ok(match agent {
         Agent::Codex => (crate::codex::args(), crate::codex::reach()),
-        Agent::Pi => (crate::pi::args(load), crate::pi::reach()),
+        Agent::Pi => (crate::pi::args(load)?, crate::pi::reach()),
         // `launch` reaches no other agent natively; Claude is the default.
         _ => {
             let session = load.map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned);
@@ -163,7 +167,7 @@ fn native(
                 crate::claude::reach(session),
             )
         }
-    }
+    })
 }
 
 /// What a natively reached agent's log says of session `load`, for an agent
@@ -201,7 +205,7 @@ impl Starter {
             args,
             program,
             reach,
-        } = (self.command)(load);
+        } = (self.command)(load)?;
         let spawned = process::spawn(&program, &args, &self.env, &self.cwd)?;
         let watched = spawned.process.clone();
         self.started

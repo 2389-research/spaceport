@@ -94,6 +94,30 @@ fn updates_for_another_session_or_unknown_kinds_are_ignored() {
 }
 
 #[test]
+fn a_turn_that_needs_a_sign_in_says_how_instead_of_what_failed() {
+    let mut harness = ready();
+    let id = prompt(&mut harness, 0, "go");
+    harness.fail(
+        id,
+        wire::Error::new(
+            wire::Error::auth_required().code.into(),
+            "No API key found for anthropic.",
+        ),
+    );
+    let (level, text) = &harness.notices()[0];
+    assert_eq!(*level, NoticeLevel::Error);
+    assert_eq!(
+        text,
+        "Claude needs you to sign in: run `claude` and use /login"
+    );
+    let last = &harness.transcript().entries.last().unwrap().kind;
+    let EntryKind::Turn(summary) = last else {
+        panic!("not a turn summary: {last:?}");
+    };
+    assert_eq!(summary.end, spaceport_chat_protocol::TurnEnd::Failed);
+}
+
+#[test]
 fn how_a_turn_ended_is_summarised_and_a_failure_explained() {
     let mut harness = ready();
     let id = prompt(&mut harness, 0, "go");

@@ -8,7 +8,9 @@ use super::*;
 use crate::harness::tests::{file_name, file_uri};
 
 mod opening;
+mod pictures;
 mod settle;
+mod signed_out;
 mod turn_ended;
 mod turn_state;
 

@@ -8,7 +8,7 @@ use std::{collections::HashMap, io::Read};
 use acp::v1 as wire;
 use serde_json::{Value, json};
 
-use super::tools;
+use super::{pictures, tools};
 use crate::harness::{Out, Translator, out};
 use crate::project::PromptUsage;
 use crate::rpc::Inbound;
@@ -272,9 +272,7 @@ impl Bridge {
         for block in &request.prompt {
             match block {
                 wire::ContentBlock::Text(content) => text.push(content.text.clone()),
-                wire::ContentBlock::Image(image) => images.push(json!({
-                    "type": "image", "data": image.data, "mimeType": image.mime_type,
-                })),
+                wire::ContentBlock::Image(image) => images.push(image),
                 wire::ContentBlock::Resource(resource) => {
                     if let wire::EmbeddedResourceResource::TextResourceContents(file) =
                         &resource.resource
@@ -295,6 +293,16 @@ impl Bridge {
             "message": text.join("\n\n"),
             "streamingBehavior": "followUp",
         });
+        // A prompt's oldest pictures go once the ones it sends pass the
+        // bytes pi's provider takes.
+        let images: Vec<Value> = pictures::bounded(&images)
+            .iter()
+            .map(|image| {
+                json!({
+                    "type": "image", "data": image.data, "mimeType": image.mime_type,
+                })
+            })
+            .collect();
         if !images.is_empty() {
             command["images"] = Value::Array(images);
         }
@@ -338,8 +346,10 @@ impl Bridge {
                     // Accepted: the turn ends when pi has no more work for it.
                     return Vec::new();
                 };
+                // pi refuses a prompt it cannot run at once: a provider with
+                // no credentials left is the session's sign-in, not a retry.
                 match self.turn.transition(turn::Event::Refused(request)) {
-                    turn::Effect::Completed(id) => vec![out::reply(id, Err(out::failure(error)))],
+                    turn::Effect::Completed(id) => vec![out::reply(id, Err(out::refused(error)))],
                     _ => Vec::new(),
                 }
             }

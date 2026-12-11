@@ -44,6 +44,8 @@ pub enum Error {
     NoEndpointDir,
     #[error(transparent)]
     Observe(#[from] crate::observe::Error),
+    #[error("could not write the pi extension that keeps a request's pictures in bytes")]
+    PiExtension(#[source] io::Error),
 }
 
 #[cfg(test)]

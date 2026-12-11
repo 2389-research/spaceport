@@ -239,8 +239,12 @@ impl Bridge {
             Pending::Thread => self.transition_opening(opening::Event::Thread(result)),
             Pending::Turn => match result {
                 Ok(started) => self.turn_started(Some(id), started.pointer("/turn/id")),
-                Err(message) => match self.turn.transition(turn::Event::Refused(id)) {
-                    turn::Effect::Completed(id) => vec![out::reply(id, Err(message))],
+                // A turn Codex refuses to start is the session's to explain: a
+                // provider with no credentials left needs a sign-in.
+                Err(error) => match self.turn.transition(turn::Event::Refused(id)) {
+                    turn::Effect::Completed(id) => {
+                        vec![out::reply(id, Err(out::refused(error.message)))]
+                    }
                     _ => Vec::new(),
                 },
             },

@@ -120,15 +120,20 @@ impl<R: FnMut(Update)> Session<R> {
         }
     }
 
+    /// What the session says when the agent needs someone to sign in.
+    fn sign_in(&self) -> String {
+        match &self.config.login_hint {
+            Some(hint) => format!("{} needs you to sign in: {hint}", self.config.agent),
+            None => format!("{} needs you to sign in first.", self.config.agent),
+        }
+    }
+
     fn session_opened(&mut self, loaded: bool, result: Result<Value, wire::Error>) {
         let mut value = match result {
             Ok(value) => value,
             Err(error) => {
                 let message = if error.code == wire::Error::auth_required().code {
-                    match &self.config.login_hint {
-                        Some(hint) => format!("{} needs you to sign in: {hint}", self.config.agent),
-                        None => format!("{} needs you to sign in first.", self.config.agent),
-                    }
+                    self.sign_in()
                 } else {
                     format!("Could not start the session: {}", error.message)
                 };
@@ -329,7 +334,17 @@ impl<R: FnMut(Update)> Session<R> {
                 (end, tokens, None)
             }
             Ok(Err(_)) => (TurnEnd::Other, None, None),
-            Err(error) => (TurnEnd::Failed, None, Some(error.message)),
+            // The agent answered the turn with an error: one naming a provider
+            // that has no credentials left is a sign-in to explain.
+            Err(error) => (
+                TurnEnd::Failed,
+                None,
+                Some(if error.code == wire::Error::auth_required().code {
+                    self.sign_in()
+                } else {
+                    error.message
+                }),
+            ),
         };
         if let Some(error) = error {
             let notice = self.projector.notice(NoticeLevel::Error, error);
