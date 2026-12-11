@@ -129,7 +129,9 @@ impl SettingsWindow {
     }
 
     /// Re-resolves a following theme, or a draft of one, when the system
-    /// changes appearance. Theme files load on the background executor.
+    /// changes appearance, and any theme whose resolved contrast no longer
+    /// matches what the config asks for. Theme files load on the background
+    /// executor.
     pub(in crate::settings_window) fn follow_system_appearance(&mut self, cx: &mut Context<Self>) {
         let light = crate::app::light_appearance(cx);
         if let Some(intent) = &self.theme_intent {
@@ -149,7 +151,12 @@ impl SettingsWindow {
             }
             return;
         }
-        if !ThemeName::follows_system(&self.config.theme) {
+        // A following theme re-reads this side on an appearance change. Any
+        // other theme comes here only to reach the contrast the config asks
+        // for now, which a load that resolved earlier could have missed.
+        if !ThemeName::follows_system(&self.config.theme)
+            && self.theme.contrast == self.config.contrast.or_system()
+        {
             return;
         }
         if let Some(theme) = self.prepared_app_theme(&self.config.theme, light) {
