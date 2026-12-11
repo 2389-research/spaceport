@@ -1,7 +1,10 @@
 // ABOUTME: Pins spawn queue bounds, target fencing, and uncertain completion semantics.
 // ABOUTME: Coordinates real private Core connections without daemon lifecycle side effects.
 use super::*;
-use crate::{browser::Scope, core_terminals::heal::spawn_worker};
+#[cfg(unix)]
+use crate::browser::Scope;
+#[cfg(unix)]
+use crate::core_terminals::heal::spawn_worker;
 
 fn purpose() -> Purpose {
     Purpose::Tab {
