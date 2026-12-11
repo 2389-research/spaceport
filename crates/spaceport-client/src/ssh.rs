@@ -77,7 +77,7 @@ const PROBE_DONE: &str = "herdr-probe:done";
 pub(crate) const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
 /// `ssh -G` only reads configuration, but a cold start on a busy Windows
 /// machine (antivirus scanning `ssh.exe`) has taken over five seconds.
-const RESOLVE_TIMEOUT: Duration = Duration::from_secs(15);
+pub(crate) const RESOLVE_TIMEOUT: Duration = Duration::from_secs(15);
 const PROBE_OUTPUT_LIMIT: u64 = 64 * 1024;
 
 pub(crate) fn bridge_command(session: &str) -> String {
