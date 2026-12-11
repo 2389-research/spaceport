@@ -239,7 +239,13 @@ impl SpaceportWindow {
                         }
                         this.apply_shared_theme(cx);
                         this.theme_light = light;
-                        if light != crate::app::light_appearance(cx) {
+                        // The load resolved its theme before it landed, so the
+                        // appearance or the system contrast may have moved
+                        // since; either way the paint follows what is asked for
+                        // now, not the level the load read.
+                        if light != crate::app::light_appearance(cx)
+                            || this.theme.contrast != this.config.contrast.or_system()
+                        {
                             this.apply_system_theme(cx);
                         }
                         crate::settings_window::apply_loaded_theme(&mut this.config, &mut this.theme, theme_revision, cx);
