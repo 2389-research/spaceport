@@ -3,7 +3,7 @@
 use acp::v1 as wire;
 use serde_json::Value;
 
-use super::Out;
+use super::{Out, signed_out};
 use crate::{
     project::{PromptUsage, Report, Tag},
     rpc::Inbound,
@@ -50,9 +50,21 @@ pub(crate) fn turn_ended(
             }
             Ok(response)
         }),
-        Err(message) => Err(failure(message)),
+        Err(message) => Err(refused(message)),
     };
     reply(id, result)
+}
+
+/// A harness's refusal of a turn: `auth_required` when it says a provider has
+/// no credentials left, so the session can say how to sign in, and an ordinary
+/// failure otherwise. Its own message is kept either way.
+pub(crate) fn refused(message: impl Into<String>) -> wire::Error {
+    let message = message.into();
+    if signed_out::says(&message) {
+        wire::Error::new(wire::Error::auth_required().code.into(), message)
+    } else {
+        failure(message)
+    }
 }
 
 /// The update that says how another call's activity stands.

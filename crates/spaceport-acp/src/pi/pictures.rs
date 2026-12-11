@@ -10,6 +10,8 @@ use acp::v1 as wire;
 /// Base64 bytes of pictures one prompt may send. A request past this is
 /// refused before the model reads it, which costs the whole turn.
 pub(super) const MAX_PICTURE_BYTES: usize = 16 * 1024 * 1024;
+// The same bound, spelled in the pi extension: `pi/extension/trim_pictures.js`
+// declares its own; change both together or the two trims diverge.
 
 /// The newest of `images` whose base64 fits [`MAX_PICTURE_BYTES`], oldest
 /// left out first, in the order they came.

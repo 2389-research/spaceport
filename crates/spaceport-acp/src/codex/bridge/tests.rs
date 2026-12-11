@@ -11,6 +11,7 @@ mod background;
 mod branding;
 mod opening;
 mod reopening;
+mod signed_out;
 mod turn_ended;
 mod turn_state;
 

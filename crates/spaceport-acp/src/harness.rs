@@ -5,6 +5,7 @@
 
 pub(crate) mod out;
 pub(crate) mod reset;
+pub(crate) mod signed_out;
 
 use std::{
     io::{Read, Write},

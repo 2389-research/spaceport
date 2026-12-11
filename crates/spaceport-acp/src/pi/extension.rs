@@ -30,11 +30,9 @@ pub(super) fn path() -> io::Result<PathBuf> {
     ));
     private(&directory)?;
     let path = directory.join(format!("trim-pictures-{:016x}.js", hash()));
-    // A regular file of ours under that name is this content: the name holds
-    // the hash of the source. A link or anything else there is replaced.
-    if fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()) {
-        return Ok(path);
-    }
+    // Always staged and renamed, never trusted from an existing file: a local
+    // attacker could plant a plain file here in the brief window before the
+    // directory below is closed to group and other. The source is a few KB.
     let staged = directory.join(format!(
         ".trim-pictures-{}-{}.tmp",
         std::process::id(),

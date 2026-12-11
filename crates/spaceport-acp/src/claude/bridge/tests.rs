@@ -10,6 +10,7 @@ mod branding;
 mod names;
 mod resets;
 mod settings;
+mod signed_out;
 mod tasks;
 mod turn_ended;
 mod turn_state;

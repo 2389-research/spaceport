@@ -346,8 +346,10 @@ impl Bridge {
                     // Accepted: the turn ends when pi has no more work for it.
                     return Vec::new();
                 };
+                // pi refuses a prompt it cannot run at once: a provider with
+                // no credentials left is the session's sign-in, not a retry.
                 match self.turn.transition(turn::Event::Refused(request)) {
-                    turn::Effect::Completed(id) => vec![out::reply(id, Err(out::failure(error)))],
+                    turn::Effect::Completed(id) => vec![out::reply(id, Err(out::refused(error)))],
                     _ => Vec::new(),
                 }
             }
