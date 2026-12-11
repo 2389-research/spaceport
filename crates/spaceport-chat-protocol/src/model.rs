@@ -158,7 +158,8 @@ impl Transcript {
             .find(|activity| activity.call_id == call_id)
     }
 
-    pub(crate) fn position(&self, id: EntryId) -> Option<usize> {
+    /// Where the entry with this id sits, while the transcript holds it.
+    pub fn position(&self, id: EntryId) -> Option<usize> {
         self.entries
             .binary_search_by_key(&id, |entry| entry.id)
             .ok()

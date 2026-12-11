@@ -23,7 +23,7 @@ impl Projection {
         input: &Value,
         record: &Value,
     ) {
-        let Some(&index) = self.tools.get(call) else {
+        let Some(index) = self.card(call) else {
             return;
         };
         if name.len() <= MAX_NAME {
@@ -86,9 +86,8 @@ impl Projection {
             return;
         };
         let title = self
-            .tools
-            .get(call)
-            .and_then(|index| self.transcript.entries.get(*index))
+            .card(call)
+            .and_then(|index| self.transcript.entries.get(index))
             .and_then(|entry| match &entry.kind {
                 EntryKind::Tool(tool) => Some(tool.title.clone()),
                 _ => None,

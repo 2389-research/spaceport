@@ -366,9 +366,6 @@ impl<R: FnMut(Update)> Session<R> {
             // consistent with the transcript.
             return;
         }
-        if let Change::Truncate { before } = &change {
-            self.projector.forget_before(*before);
-        }
         self.seq += 1;
         let size = change_size(&change);
         while self.log.len() == LOG || (self.log_bytes + size > LOG_BYTES && !self.log.is_empty()) {
@@ -417,6 +414,8 @@ impl<R: FnMut(Update)> Session<R> {
         let drop = keep_from(&self.transcript.entries);
         if drop > 0 {
             let before = self.transcript.entries[drop].id;
+            self.projector
+                .trimmed(&self.transcript.entries[..drop], before);
             self.emit(Change::Truncate { before });
         }
     }

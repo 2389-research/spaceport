@@ -27,6 +27,8 @@ pub(crate) const MAX_STEPS: usize = 64;
 /// Steps past [`MAX_STEPS`] remembered until they end, so their results do
 /// not show as calls of their own.
 const MAX_SKIPPED: usize = 1024;
+/// The most calls a trim dropped whose title and status are kept.
+const MAX_CLIPPED: usize = 256;
 
 pub(crate) mod activity;
 mod claude_code;
@@ -47,8 +49,19 @@ struct Open {
     stream: Stream,
 }
 
+/// What a tool call's card last said, kept for a call a trim dropped so an
+/// update that follows still shows the call as it was.
+#[derive(Debug)]
+struct Clipped {
+    status: ToolStatus,
+    title: String,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Projector {
+    /// The title and status each call whose card a trim dropped last
+    /// reported, by call id.
+    clipped: HashMap<String, Clipped>,
     next: u64,
     open: Option<Open>,
     /// Whether the agent sends ACP's plan, which then stands over what its
@@ -223,6 +236,13 @@ impl Projector {
         self.close();
         let id = self.next_id();
         self.tools.insert(call_id.to_owned(), id);
+        // A call whose card a trim dropped keeps what it last reported, so
+        // the update that brought it back does not show a bare card named
+        // by its id.
+        let (title, status) = self.clipped.remove(call_id).map_or_else(
+            || (call_id.to_owned(), ToolStatus::Pending),
+            |clipped| (clipped.title, clipped.status),
+        );
         let mut tool = Tool {
             call_id: call_id.to_owned(),
             content: Vec::new(),
@@ -230,8 +250,8 @@ impl Projector {
             locations: Vec::new(),
             parent: None,
             started_ms: None,
-            status: ToolStatus::Pending,
-            title: call_id.to_owned(),
+            status,
+            title,
         };
         update(&mut tool);
         Change::Push {
@@ -242,9 +262,26 @@ impl Projector {
         }
     }
 
-    /// Forgets tool calls whose entries were dropped.
-    pub(crate) fn forget_before(&mut self, before: EntryId) {
+    /// Takes the transcript's cut: the calls in `dropped` lose their cards,
+    /// and the title and status each last reported is kept so an update that
+    /// follows the trim still shows the call, rather than a bare card named
+    /// by its id.
+    pub(crate) fn trimmed(&mut self, dropped: &[Entry], before: EntryId) {
         self.tools.retain(|_, id| *id >= before);
+        for entry in dropped {
+            let EntryKind::Tool(tool) = &entry.kind else {
+                continue;
+            };
+            if self.clipped.len() < MAX_CLIPPED || self.clipped.contains_key(&tool.call_id) {
+                self.clipped.insert(
+                    tool.call_id.clone(),
+                    Clipped {
+                        status: tool.status,
+                        title: tool.title.clone(),
+                    },
+                );
+            }
+        }
     }
 
     /// Records a call a bridge may have tagged, with the activity it starts

@@ -8,6 +8,7 @@ mod activities;
 mod images;
 mod todos;
 mod tool_start;
+mod trims;
 
 fn update(value: Value) -> wire::SessionUpdate {
     serde_json::from_value(value).unwrap()
