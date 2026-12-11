@@ -6,6 +6,11 @@
 //! the logins themselves run four at a time across every host, so a pass over
 //! many saved devices queues instead of signing in to all of them at once.
 //!
+//! A master belongs to what `ssh -G` resolves for its host: an edited SSH
+//! config — another credential, proxy, or algorithm — retires it rather than
+//! riding a login the old options opened, as does a resolution that fails,
+//! since a master it cannot check is not reused.
+//!
 //! The terminal bridge and port forwards keep their own connections: typing
 //! never queues behind side traffic, and a master's trouble never ends a
 //! terminal. Every failure here falls back to a direct connection, as before

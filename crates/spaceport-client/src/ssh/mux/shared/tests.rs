@@ -1,11 +1,12 @@
 use super::*;
 use std::{fs, os::unix::fs::PermissionsExt};
 
+mod identity;
 mod logins;
 
 const WAIT: Duration = Duration::from_secs(10);
 
-/// A test's files: the fake `ssh`, its dial log, and the masters' pid files.
+/// A test's files: the fake `ssh`, its dial log, and what `ssh -G` resolves.
 /// Removed when the test ends.
 struct Fixture {
     dir: PathBuf,
@@ -14,6 +15,18 @@ struct Fixture {
 impl Fixture {
     fn starts(&self) -> usize {
         fs::read_to_string(self.dir.join("log")).map_or(0, |log| log.lines().count())
+    }
+
+    /// What `ssh -G` reports for every target from now on, as the user's SSH
+    /// configuration would: every line the stand-in prints, byte for byte.
+    fn resolve(&self, options: &str) {
+        let _ = fs::remove_file(self.dir.join("unreadable"));
+        fs::write(self.dir.join("resolved"), options).unwrap();
+    }
+
+    /// Makes `ssh -G` fail, as a configuration it cannot read does.
+    fn unresolvable(&self) {
+        fs::write(self.dir.join("unreadable"), b"").unwrap();
     }
 
     /// The pid of the master behind `socket`.
@@ -53,7 +66,7 @@ fn fake_with(name: &str, check: &str, then: &str, idle: Duration) -> (Arc<Regist
     fs::write(
         &program,
         format!(
-            "#!/bin/sh\ncase $1 in -O) {check};; esac\necho start >> '{fixture}/log'\nfor arg; do case $arg in ControlPath=*) socket=${{arg#ControlPath=}};; esac; done\npid=\"{fixture}/$(basename \"$(dirname \"$socket\")\").pid\"\n{then}\n",
+            "#!/bin/sh\ncase $1 in\n    -O) {check};;\n    -G)\n        if [ -e '{fixture}/unreadable' ]; then exit 255; fi\n        if [ -r '{fixture}/resolved' ]; then cat '{fixture}/resolved'; fi\n        exit 0;;\nesac\necho start >> '{fixture}/log'\nfor arg; do case $arg in ControlPath=*) socket=${{arg#ControlPath=}};; esac; done\npid=\"{fixture}/$(basename \"$(dirname \"$socket\")\").pid\"\n{then}\n",
             fixture = dir.display()
         ),
     )
@@ -66,6 +79,16 @@ const READY: &str = r#"echo $$ > "$pid"; : > "$socket"; exec sleep 30"#;
 
 fn open(registry: &Arc<Registry>, lane: Lane) -> Option<Channel> {
     registry.open("devbox", lane, Instant::now() + WAIT, || false)
+}
+
+/// The key a command for `target` on `lane` gets while `ssh -G` resolves
+/// `identity`.
+fn key(target: &str, lane: Lane, identity: &str) -> Key {
+    (
+        target.to_owned(),
+        lane,
+        Identity(identity.as_bytes().to_vec()),
+    )
 }
 
 fn alive(pid: &str) -> bool {
@@ -126,7 +149,7 @@ fn a_master_that_fails_to_start_is_not_tried_again_until_the_backoff_ends() {
     assert!(open(&registry, Lane::Quick).is_none());
     assert_eq!(fixture.starts(), 1);
     // Once the backoff has passed, one more master is tried.
-    let key = ("devbox".to_owned(), Lane::Quick);
+    let key = key("devbox", Lane::Quick, "");
     registry.lock().get_mut(&key).unwrap().phase = Phase::Direct {
         until: Instant::now(),
     };
@@ -283,7 +306,7 @@ fn a_master_still_starting_when_the_host_is_retired_is_not_used() {
     registry.retire("devbox");
     let channel = waiting.join().unwrap();
     assert_eq!(fixture.starts(), 2);
-    let key = ("devbox".to_owned(), Lane::Quick);
+    let key = key("devbox", Lane::Quick, "");
     let hosts = registry.lock();
     let masters = &hosts[&key].masters;
     assert_eq!(masters.len(), 1);
@@ -457,7 +480,7 @@ fn repeated_failures_back_off_longer_up_to_a_ceiling() {
     assert_eq!(backoff(3), BACKOFF * 4);
     assert_eq!(backoff(40), MAX_BACKOFF);
     let (registry, _fixture) = fake("backoff", "exit 255");
-    let key = ("devbox".to_owned(), Lane::Quick);
+    let key = key("devbox", Lane::Quick, "");
     for failures in 1..=3 {
         let asked = Instant::now();
         assert!(open(&registry, Lane::Quick).is_none());
