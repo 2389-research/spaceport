@@ -65,6 +65,7 @@ mod scrollbar_drag;
 mod selection_activation_budget;
 mod shift_select_hint;
 mod shifted_keys;
+mod slow_activation;
 mod smooth_scroll_off;
 mod sounds;
 mod split_drag;

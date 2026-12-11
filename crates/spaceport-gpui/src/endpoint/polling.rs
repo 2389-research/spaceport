@@ -27,6 +27,16 @@ struct Polled {
     selected_changed: bool,
 }
 
+/// Whether a barrier is out and the surface it asked for is not ready yet:
+/// the terminal is loading, so its budget is held rather than spent.
+fn awaiting_surface(activation: &crate::state::activation::Fence) -> bool {
+    matches!(
+        activation,
+        crate::state::activation::Fence::Sent { .. }
+            | crate::state::activation::Fence::Acknowledged { .. }
+    )
+}
+
 impl SpaceportWindow {
     /// `request`'s answer in `answer`'s slot once it has arrived, cleared
     /// from the selected connection's mailbox too so later updates do not
@@ -285,7 +295,17 @@ impl SpaceportWindow {
         // The handle stops before the disconnect state reaches the inbox, so
         // `live` can still hold the lost connection's snapshot for a poll; the
         // outage is recorded as soon as the stop is seen.
-        if self.live.snapshot.is_none() || endpoint.outage().is_some() {
+        //
+        // A remote's surface is held the same way while it is loading: over a
+        // slow link the resize, its answer, and the first full frame of a
+        // large window can take longer than one barrier's budget, and giving
+        // the barrier up then dropped a healthy host for Local mid-click, so
+        // the person's choice read as ignored. It still ends: an answer that
+        // refuses the barrier fails it at once, and a link that stops
+        // answering is reported down by its health pings. Local keeps its
+        // quick reconnect.
+        let loading = self.selected_endpoint != 0 && awaiting_surface(&self.live.activation);
+        if self.live.snapshot.is_none() || endpoint.outage().is_some() || loading {
             let now = Instant::now();
             self.live
                 .activation
