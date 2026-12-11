@@ -828,7 +828,9 @@ impl SpaceportWindow {
     }
 
     /// Gives the tab whose pane another window closed the keyboard that pane
-    /// held, so the tab's pane in use has it instead.
+    /// held, so the tab's pane in use has it instead. The view that went is
+    /// the only thing a reveal may take it from, so this reaches past
+    /// [`Self::focus_core_terminal`].
     fn reveal_closed_core_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let orphaned = self.orphaned_core_tab(window, cx);
         self.sync_core_views(cx);
@@ -836,7 +838,7 @@ impl SpaceportWindow {
             return;
         };
         if reveal_allowed(window.focused(cx).as_ref(), &self.focus, &gone) {
-            self.focus_core_terminal(tab, window, cx);
+            self.take_core_keyboard(tab, window, cx);
         }
     }
 
@@ -860,8 +862,20 @@ impl SpaceportWindow {
 
     /// Gives a herdr-core tab's active pane the keyboard as the tab is
     /// shown, or as soon as its view exists for a restored tab still waiting
-    /// on the hub.
+    /// on the hub. An open menu or dialog keeps the keyboard it was given,
+    /// whoever asks: what the person is typing into is newer than any reveal.
+    /// Everything else the window draws — Herdr 1's terminal, a page's address
+    /// field, a chat — is their own road to this tab, and gives way.
     pub(crate) fn focus_core_terminal(&mut self, tab: TabId, window: &mut Window, cx: &mut App) {
+        if self.menu.page.is_some() || self.menu.application.is_some() {
+            return;
+        }
+        self.take_core_keyboard(tab, window, cx);
+    }
+
+    /// Focuses `tab`'s pane in use, or the chat drawn over it, with no other
+    /// claim on the keyboard checked.
+    fn take_core_keyboard(&mut self, tab: TabId, window: &mut Window, cx: &mut App) {
         self.core_terminals.focus_wanted = None;
         // A pane drawn as a chat gives its chat the keyboard.
         let chat = self
