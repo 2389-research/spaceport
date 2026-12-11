@@ -341,7 +341,7 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Run {
         self.status_bar_visible = !self.status_bar_visible;
-        window.focus(&self.focus, cx);
+        self.return_keyboard(window, cx);
         cx.notify();
         Run::Done
     }
@@ -627,8 +627,22 @@ impl SpaceportWindow {
                 handle.request(boot, method, params)
             });
             self.discard_composition(cx);
+            // The daemon's answer moves the keyboard to the pane it focused.
+            window.focus(&self.focus, cx);
+        } else {
+            self.return_keyboard(window, cx);
         }
-        window.focus(&self.focus, cx);
         cx.notify();
+    }
+
+    /// Gives the keyboard back to Herdr 1's terminal after a command that
+    /// left it alone, unless a herdr-core pane holds it: nothing draws the
+    /// window's own handle over a Herdr 2 tab, so moving the keyboard there
+    /// left no drawn element focused and every shortcut and menu command read
+    /// as unavailable until a Herdr 1 tab was clicked.
+    fn return_keyboard(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.core_terminals.focused(window, cx) {
+            window.focus(&self.focus, cx);
+        }
     }
 }

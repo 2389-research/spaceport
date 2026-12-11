@@ -265,6 +265,14 @@ impl Endpoint {
         self.initial_surface
     }
 
+    /// Marks this endpoint as past the handshake, as `connect` leaves the
+    /// shown one, for window tests that run without a daemon and need the
+    /// commands that still ask Herdr 1 to run to their end.
+    #[cfg(test)]
+    pub(crate) fn request_surface_for_test(&mut self) {
+        self.initial_surface = true;
+    }
+
     /// What the link machine needs of this endpoint's socket, which it does not
     /// hold: whether an attempt has a handle, whether that handle's worker is
     /// still there, and whether this host's daemon could be asked again.
