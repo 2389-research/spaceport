@@ -6,7 +6,7 @@
 //! a [`Transition`] and comes back as the [`Action`] the window performs on the
 //! bridge it keeps, so no line here is a socket, a toast or a word.
 
-use crate::Trigger;
+use crate::{Trigger, stagger};
 use spaceport_client::{ConnectTarget, Suspicion};
 use spaceport_live::LiveState;
 use std::time::{Duration, Instant};
@@ -66,14 +66,18 @@ pub struct Host {
     link: link::Link,
     live: LiveState,
     attempts: u32,
+    /// This host's share of the retry curve, taken from its id when it is made:
+    /// hosts that dropped together must not all dial on the same frame.
+    share: f32,
 }
 
 impl Host {
-    pub fn new(enabled: bool) -> Self {
+    pub fn new(id: &str, enabled: bool) -> Self {
         Self {
             link: link::Link::initial(enabled),
             live: LiveState::default(),
             attempts: 0,
+            share: stagger::share(id),
         }
     }
 
@@ -125,9 +129,16 @@ impl Host {
     }
 
     /// The backoff this host waits before its next attempt, doubling per attempt
-    /// up to thirty seconds.
+    /// up to thirty seconds. From the second attempt each host takes up to a
+    /// quarter off it, so hosts that dropped together do not dial on one frame.
     pub fn retry_delay(&self) -> Duration {
-        link::retry_delay(self.attempts)
+        link::retry_delay(self.attempts, self.share)
+    }
+
+    /// The curve [`Self::retry_delay`] spreads per host, which the tests read.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn base_retry_delay(&self) -> Duration {
+        link::base_retry_delay(self.attempts)
     }
 
     /// After a sleep or a network change, once this poll has taken what the

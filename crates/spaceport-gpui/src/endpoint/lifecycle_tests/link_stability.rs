@@ -19,6 +19,6 @@ fn a_stopped_handle_cannot_finish_the_stability_period() {
     assert_eq!(endpoint.attempts_for_test(), 8);
     assert_eq!(
         endpoint.retry_at(),
-        now + STABLE_CONNECTION_PERIOD + MAX_RETRY_DELAY
+        now + STABLE_CONNECTION_PERIOD + endpoint.retry_delay()
     );
 }

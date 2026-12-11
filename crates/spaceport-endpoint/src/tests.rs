@@ -7,6 +7,7 @@ use spaceport_client::protocol::ClientShellSnapshot;
 mod follow;
 mod host;
 mod order;
+mod stagger;
 mod wake;
 // keep-sorted end
 

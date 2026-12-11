@@ -50,7 +50,7 @@ fn only_a_disabled_phase_is_not_enabled() {
 
 #[test]
 fn a_disabled_host_is_disabled_and_wants_nothing() {
-    let host = Host::new(false);
+    let host = Host::new("host", false);
     assert!(!host.enabled());
     assert_eq!(host.phase(), Phase::Disabled);
     assert_eq!(host.phase().as_str(), "disabled");
@@ -59,7 +59,7 @@ fn a_disabled_host_is_disabled_and_wants_nothing() {
 
 #[test]
 fn an_enabled_host_waits_for_its_first_dial() {
-    let host = Host::new(true);
+    let host = Host::new("host", true);
     assert!(host.enabled());
     assert_eq!(host.phase(), Phase::Connecting);
     assert!(host.may_dial(true));
@@ -69,13 +69,13 @@ fn an_enabled_host_waits_for_its_first_dial() {
 
 #[test]
 fn connecting_asks_for_a_dial_and_backs_off_further_each_time() {
-    let mut host = Host::new(true);
+    let mut host = Host::new("host", true);
     assert_eq!(host.enter(Transition::Connect), Action::None);
     assert_eq!(host.phase(), Phase::Connecting);
     // The first attempt is one second in: the curve counts from one attempt.
-    assert_eq!(host.retry_delay(), Duration::from_secs(1));
+    assert_eq!(host.base_retry_delay(), Duration::from_secs(1));
     host.enter(Transition::Connect);
-    assert_eq!(host.retry_delay(), Duration::from_secs(2));
+    assert_eq!(host.base_retry_delay(), Duration::from_secs(2));
     // A settled link starts its backoff over.
     assert_eq!(host.enter(Transition::ResetAttempts), Action::None);
     assert_eq!(host.retry_delay(), Duration::from_millis(500));
@@ -83,7 +83,7 @@ fn connecting_asks_for_a_dial_and_backs_off_further_each_time() {
 
 #[test]
 fn stopping_retires_the_transport_and_waits_to_dial_again() {
-    let mut host = Host::new(true);
+    let mut host = Host::new("host", true);
     assert_eq!(host.enter(Transition::Stop), Action::Detach);
     assert_eq!(host.phase(), Phase::Connecting);
     assert!(host.may_dial(true));
@@ -91,7 +91,7 @@ fn stopping_retires_the_transport_and_waits_to_dial_again() {
 
 #[test]
 fn detaching_stops_dialing_until_asked() {
-    let mut host = Host::new(true);
+    let mut host = Host::new("host", true);
     assert_eq!(host.enter(Transition::Detach), Action::Detach);
     assert!(host.detached());
     assert_eq!(host.phase(), Phase::Detached);
@@ -100,10 +100,10 @@ fn detaching_stops_dialing_until_asked() {
 
 #[test]
 fn retargeting_hands_back_the_target_to_dial() {
-    let mut host = Host::new(true);
+    let mut host = Host::new("host", true);
     host.enter(Transition::Connect);
     host.enter(Transition::Connect);
-    assert_eq!(host.retry_delay(), Duration::from_secs(2));
+    assert_eq!(host.base_retry_delay(), Duration::from_secs(2));
     assert_eq!(
         host.enter(Transition::Retarget {
             target: ssh(),
@@ -124,7 +124,7 @@ fn retargeting_hands_back_the_target_to_dial() {
 
 #[test]
 fn a_lost_transport_waits_its_backoff_and_keeps_the_words_it_has() {
-    let mut host = Host::new(true);
+    let mut host = Host::new("host", true);
     let now = Instant::now();
     assert_eq!(
         host.enter(Transition::Lost {
@@ -140,7 +140,7 @@ fn a_lost_transport_waits_its_backoff_and_keeps_the_words_it_has() {
 
 #[test]
 fn a_serving_link_is_online_and_a_detached_one_says_why() {
-    let mut host = Host::new(true);
+    let mut host = Host::new("host", true);
     connected(&mut host);
     assert!(host.serving(DIALING));
     // A worker that ended, or one that has not delivered a snapshot, does not serve.
@@ -159,7 +159,7 @@ fn a_serving_link_is_online_and_a_detached_one_says_why() {
 
 #[test]
 fn a_missing_or_stopped_herdr_says_which_and_waits_for_the_user() {
-    let mut host = Host::new(true);
+    let mut host = Host::new("host", true);
     host.live_mut().missing_installation = true;
     host.enter(Transition::Observe {
         now: Instant::now(),
@@ -177,7 +177,7 @@ fn a_missing_or_stopped_herdr_says_which_and_waits_for_the_user() {
     // A thorough recovery leaves the retry where the refusal put it.
     assert!(host.retry_at() > now + Duration::from_secs(20));
 
-    let mut stopped = Host::new(true);
+    let mut stopped = Host::new("host", true);
     stopped.live_mut().server_stopped = true;
     stopped.enter(Transition::Observe {
         now: Instant::now(),
@@ -190,7 +190,7 @@ fn a_missing_or_stopped_herdr_says_which_and_waits_for_the_user() {
 
 #[test]
 fn a_target_that_cannot_be_restarted_does_not_blame_herdr() {
-    let mut host = Host::new(true);
+    let mut host = Host::new("host", true);
     host.live_mut().server_stopped = true;
     host.enter(Transition::Observe {
         now: Instant::now(),
@@ -206,7 +206,7 @@ fn a_target_that_cannot_be_restarted_does_not_blame_herdr() {
 #[test]
 fn recovering_a_live_link_asks_it_to_prove_itself() {
     use spaceport_client::Suspicion;
-    let mut host = Host::new(true);
+    let mut host = Host::new("host", true);
     // A changed path is reported for changes no link minds, and one that
     // lived through the stall may still be retransmitting: it gets a routine
     // ping's time to answer.
@@ -232,7 +232,7 @@ fn recovering_a_live_link_asks_it_to_prove_itself() {
 #[test]
 fn a_report_the_inbox_cannot_give_waits_for_the_next_poll() {
     use spaceport_client::Suspicion;
-    let mut host = Host::new(true);
+    let mut host = Host::new("host", true);
     assert_eq!(
         host.recover(
             Trigger::NetworkRestored,
@@ -263,7 +263,7 @@ fn a_report_the_inbox_cannot_give_waits_for_the_next_poll() {
 
 #[test]
 fn a_remote_attempt_the_worker_disowned_is_retired_and_redialed() {
-    let mut host = Host::new(true);
+    let mut host = Host::new("host", true);
     host.enter(Transition::Connect);
     assert_eq!(
         host.recover(
@@ -283,7 +283,7 @@ fn a_remote_attempt_the_worker_disowned_is_retired_and_redialed() {
 
 #[test]
 fn a_dropped_host_is_dialed_at_once_after_a_wake() {
-    let mut host = Host::new(true);
+    let mut host = Host::new("host", true);
     host.enter(Transition::Lost {
         now: Instant::now() + Duration::from_secs(30),
         lost: "connection lost".into(),
@@ -299,7 +299,7 @@ fn a_dropped_host_is_dialed_at_once_after_a_wake() {
 
 #[test]
 fn the_selected_host_reads_the_windows_copy() {
-    let mut hosts = [Host::new(true), Host::new(true)];
+    let mut hosts = [Host::new("host", true), Host::new("host", true)];
     hosts[1].live_mut().window_title = Some("remote".into());
     let window = LiveState {
         window_title: Some("window".into()),

@@ -4,7 +4,8 @@
 //! the panes a host has focused, when the machine slept or its network changed,
 //! where a dragged device lands in the user's own order, whose focus a
 //! background host may take, the connection a deferred action started on, the
-//! IDs saved hosts are keyed by, and one host as a row paints it.
+//! IDs saved hosts are keyed by, how far apart hosts take the same repeating
+//! schedule, and one host as a row paints it.
 //!
 //! Nothing here holds a window, a connection or a message, and no line of it is
 //! a word: the app keeps every view, every socket and every `fl!` site, and
@@ -23,6 +24,7 @@ mod follow;
 mod host;
 mod ids;
 mod order;
+mod stagger;
 mod storage;
 mod wake;
 // keep-sorted end
@@ -42,6 +44,7 @@ pub use host::{
 pub use ids::{LOCAL, SAVED_PREFIX, WSL_PREFIX, saved_profile_id};
 pub use order::{moved, rank};
 pub use spaceport_client::pane_history::{History, Step};
+pub use stagger::period;
 pub use storage::StorageFailure;
 pub use wake::{NetworkChanges, Trigger, WakeClock, network_changes, watch_network};
 
