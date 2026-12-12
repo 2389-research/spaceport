@@ -14,6 +14,15 @@ pub(crate) use spaceport_motion::{
 pub(crate) use spaceport_widgets::motion::pop_in;
 use std::{cell::Cell, rc::Rc, time::Instant};
 
+/// Layout and scroll tracking must agree on when a disclosure is open.
+/// Unit tests show the full content immediately.
+pub(crate) fn unfold_progress(since: Instant) -> Option<f32> {
+    if cfg!(test) {
+        return None;
+    }
+    progress(since, now(), duration(ENTER))
+}
+
 /// A disclosure opening, such as a device unfolding its sessions: the space
 /// grows from nothing to the content's height while the content fades in,
 /// so the rows around it move smoothly instead of jumping and then
@@ -51,8 +60,7 @@ pub(crate) fn unfold(
         .with_animation(
             id,
             gpui::Animation::new(duration(ENTER)),
-            move |element, _| match progress(since, now(), duration(ENTER)).filter(|_| !cfg!(test))
-            {
+            move |element, _| match unfold_progress(since) {
                 Some(k) => {
                     let shown = from + (1. - from) * k;
                     element.h(height.get() * shown).opacity(shown)
