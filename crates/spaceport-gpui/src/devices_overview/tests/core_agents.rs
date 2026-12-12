@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::{
-    core_terminals::{self, Hub, Start},
+    core_terminals::{self, Hub},
     devices_overview::{
         Tally,
         model::{AgentTarget, online_tally},
@@ -17,7 +17,7 @@ use gpui::TestAppContext;
 use spaceport_backend::{AgentStatus, TerminalId, TerminalInfo};
 use spaceport_client::ConnectTarget;
 use spaceport_panes::Panes as TerminalPanes;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 fn id(name: &str) -> TerminalId {
     TerminalId::new(name).expect("a terminal ID")
@@ -47,31 +47,19 @@ fn one_agent() -> Arc<spaceport_client::protocol::ClientShellSnapshot> {
 }
 
 /// The window's core, answered by a scripted peer that names it `core-a`.
-fn join_core(view: &Entity<SpaceportWindow>, cx: &mut TestAppContext) {
-    static NEXT: Mutex<Option<spaceport_core_client::CoreBackend>> = Mutex::new(None);
-    let (backend, _peer) = core_terminals::connect_backend_for_test("core-a");
-    *NEXT.lock().expect("the peer's mailbox") = Some(backend);
+fn join_core(
+    view: &Entity<SpaceportWindow>,
+    cx: &mut TestAppContext,
+) -> std::os::unix::net::UnixStream {
+    let (backend, peer) = core_terminals::connect_backend_for_test("core-a");
     view.update(cx, |view, _| {
-        view.core_terminals.hub = Hub::new(true);
-        view.core_terminals.hub.set_join_for_test(|_| {
-            NEXT.lock()
-                .expect("the peer's mailbox")
-                .take()
-                .ok_or(core_terminals::Error::NotInstalled)
-        });
-        view.core_terminals.hub.connect(Start::Join);
+        let mut hub = Hub::new(true);
+        // Keep each window's peer private and never dial a real core on retry.
+        hub.set_join_for_test(|_| Err(core_terminals::Error::NotInstalled));
+        hub.adopt(backend);
+        view.core_terminals.hub = hub;
     });
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while view.update(cx, |view, _| {
-        view.core_terminals.hub.poll();
-        view.core_terminals.hub.backend().is_none()
-    }) {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the core never answered"
-        );
-        std::thread::yield_now();
-    }
+    peer
 }
 
 /// The window's own device as this computer: the fixture names a socket no
@@ -115,7 +103,7 @@ fn a_core_agents_tally_counts_both_backends_and_its_row_shows_its_pane(cx: &mut 
             cx.notify();
         })
     });
-    join_core(&view, cx);
+    let _peer = join_core(&view, cx);
     let tab = cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.core_terminals.show_for_test(
@@ -181,7 +169,7 @@ fn a_forwarded_socket_lists_none_of_this_computers_core_agents(cx: &mut TestAppC
                 ConnectTarget::Socket("/tmp/forwarded-remote.sock".into());
         });
     });
-    join_core(&view, cx);
+    let _peer = join_core(&view, cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.core_terminals.show_for_test(
