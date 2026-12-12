@@ -131,7 +131,7 @@ internal class TerminalSurface(
         if (event.action != KeyEvent.ACTION_DOWN || event.isMetaPressed) return false
         val flags = (if (event.isShiftPressed) 1 else 0) or (if (event.isCtrlPressed) 2 else 0) or
             (if (event.isAltPressed) 4 else 0)
-        val named = when (event.keyCode) {
+        val named = when (val keyCode = event.keyCode) {
             KeyEvent.KEYCODE_DEL -> "Backspace"
             KeyEvent.KEYCODE_FORWARD_DEL -> "Delete"
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "Enter"
