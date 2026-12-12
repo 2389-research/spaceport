@@ -54,7 +54,7 @@ jobs:
   # the PR that caused them instead of on the next burned version.
   package-check:
     if: github.repository == '2389-research/spaceport'
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 90
     concurrency:
       group: linux-package-check-${{ github.ref }}
@@ -133,7 +133,7 @@ jobs:
       github.repository == '2389-research/spaceport' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     outputs:
       version: ${{ steps.request.outputs.version }}
@@ -161,7 +161,7 @@ jobs:
 
   ci-gate:
     needs: validate
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 120
     env:
       EXPECTED_SHA: ${{ needs.validate.outputs.sha }}
@@ -184,9 +184,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          - runner: blacksmith-4vcpu-ubuntu-2404
             target: x86_64-unknown-linux-gnu
-          - runner: ubuntu-24.04-arm
+          - runner: blacksmith-4vcpu-ubuntu-2404-arm
             target: aarch64-unknown-linux-gnu
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -307,9 +307,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          - runner: blacksmith-4vcpu-ubuntu-2404
             target: x86_64-unknown-linux-gnu
-          - runner: ubuntu-24.04-arm
+          - runner: blacksmith-4vcpu-ubuntu-2404-arm
             target: aarch64-unknown-linux-gnu
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -381,7 +381,7 @@ jobs:
     if: >-
       github.event_name == 'push' && needs.validate.outputs.tag != '' &&
       github.repository == '2389-research/spaceport'
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 30
     # One checksum manifest spans both preview routes. Serialize only the
     # publish jobs; the macOS and Linux builds still run in parallel.

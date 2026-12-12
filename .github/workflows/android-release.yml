@@ -28,7 +28,7 @@ jobs:
       github.event.workflow_run.repository.full_name == '2389-research/spaceport' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     outputs:
       changed: ${{ steps.request.outputs.changed }}
@@ -60,7 +60,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.changed == 'true'
     environment: android-release
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 60
     env:
       EXPECTED_CERT: ${{ vars.SPACEPORT_ANDROID_CERT_SHA256 }}
@@ -151,7 +151,7 @@ jobs:
     concurrency:
       group: android-play-upload
       cancel-in-progress: false
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 15
     env:
       SHA: ${{ needs.plan.outputs.sha }}
@@ -174,7 +174,7 @@ jobs:
 
   publish:
     needs: [plan, build]
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 10
     permissions:
       contents: write

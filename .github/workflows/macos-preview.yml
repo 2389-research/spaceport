@@ -37,7 +37,7 @@ jobs:
       github.repository == '2389-research/spaceport' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     outputs:
       version: ${{ steps.request.outputs.version }}
@@ -65,7 +65,7 @@ jobs:
 
   ci-gate:
     needs: validate
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 120
     env:
       EXPECTED_SHA: ${{ needs.validate.outputs.sha }}
@@ -80,7 +80,7 @@ jobs:
 
   build:
     needs: validate
-    runs-on: macos-15
+    runs-on: blacksmith-6vcpu-macos-15
     timeout-minutes: 90
     env:
       VERSION: ${{ needs.validate.outputs.version }}
@@ -130,7 +130,7 @@ jobs:
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))
     environment: macos-preview
-    runs-on: macos-15
+    runs-on: blacksmith-6vcpu-macos-15
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.validate.outputs.version }}
@@ -207,7 +207,7 @@ jobs:
     if: >-
       github.event_name == 'push' && needs.validate.outputs.tag != '' &&
       github.repository == '2389-research/spaceport'
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 30
     # The two preview routes share one release and one checksum manifest. Only
     # one publish job may merge it at a time; builds still run in parallel.

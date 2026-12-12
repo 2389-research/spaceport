@@ -43,7 +43,7 @@ jobs:
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.conclusion == 'success') ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
-    runs-on: xcode-27
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 90
     outputs:
       version: ${{ steps.request.outputs.version }}
@@ -140,7 +140,7 @@ jobs:
         github.event.workflow_run.conclusion == 'success') ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     environment: ios-testflight
-    runs-on: xcode-27
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.build.outputs.version }}
@@ -202,7 +202,7 @@ jobs:
     if: >-
       github.repository == '2389-research/spaceport' &&
       needs.build.outputs.tag != ''
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 10
     permissions:
       contents: write

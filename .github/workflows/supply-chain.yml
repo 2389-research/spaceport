@@ -30,7 +30,7 @@ jobs:
        ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
         github.ref == 'refs/heads/main'))
     name: Supply Chain Workflow Security
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
     permissions:
       contents: read
@@ -57,7 +57,7 @@ jobs:
     needs: zizmor
     # Runs on Linux deliberately: cargo-deny reads the lockfile and never
     # builds, and deny.toml pins graph evaluation to the shipped macOS/Linux targets.
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
     permissions:
       contents: read
