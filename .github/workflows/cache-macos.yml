@@ -43,7 +43,7 @@ jobs:
   preview:
     if: >-
       github.repository == '2389-research/spaceport' && github.ref == 'refs/heads/main'
-    runs-on: macos-15
+    runs-on: blacksmith-6vcpu-macos-15
     timeout-minutes: 60
     env:
       MACOSX_DEPLOYMENT_TARGET: '14.2'
@@ -63,7 +63,7 @@ jobs:
   ci:
     if: >-
       github.repository == '2389-research/spaceport' && github.ref == 'refs/heads/main'
-    runs-on: macos-15
+    runs-on: blacksmith-6vcpu-macos-15
     timeout-minutes: 60
     strategy:
       fail-fast: false
