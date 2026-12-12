@@ -179,11 +179,16 @@ class CheckCi(unittest.TestCase):
         for key in ("zizmor", "commits", "checks-passed", "checks", "build", "windows", "windows-native"):
             definition = definitions[key]
             names = [re.search(r"^    name: (.+)$", definition, re.M)[1]]
-            for dimension in ("runner", "features"):
-                placeholder = f"${{{{ matrix.{dimension} }}}}"
-                if placeholder in names[0]:
-                    values = re.search(rf"^        {dimension}: \[(.+)\]$", definition, re.M)[1].split(", ")
-                    names = [name.replace(placeholder, value) for name in names for value in values]
+            # Job names carry the logical platform and never the machine, so a
+            # provider swap leaves the release gate's job list unchanged.
+            if "${{ matrix.platform.name }}" in names[0]:
+                platforms = re.findall(r"^          - name: (\S+)$", definition, re.M)
+                names = [name.replace("${{ matrix.platform.name }}", platform)
+                         for name in names for platform in platforms]
+            if "${{ matrix.features }}" in names[0]:
+                values = re.search(r"^        features: \[(.+)\]$", definition, re.M)[1].split(", ")
+                names = [name.replace("${{ matrix.features }}", value)
+                         for name in names for value in values]
             if "${{ matrix.target }}" in names[0]:
                 names = [names[0].replace("${{ matrix.target }}", target)
                          for target in re.findall(r"^            target: (.+)$", definition, re.M)]

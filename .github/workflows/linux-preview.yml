@@ -327,8 +327,8 @@ jobs:
           name: linux-packages-${{ matrix.target }}-${{ github.run_id }}
           path: dist
       - name: Install each package on its distribution and check its libraries
-        # Pinned-image digests live in the script; docker is preinstalled on
-        # GitHub's ubuntu runners.
+        # Pinned-image digests live in the script; docker comes with the
+        # Ubuntu 24.04 runner image.
         run: bash scripts/release/smoke-linux-packages.sh "$VERSION" "$TARGET" dist
       # D77's addition: the installed package's binary must pass the native
       # saved-state fixture, not only --help and ldd. The x86_64 live_gui

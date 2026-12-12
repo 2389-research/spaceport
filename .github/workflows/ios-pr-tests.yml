@@ -24,13 +24,11 @@ defaults:
 
 jobs:
   test:
-    # The macOS self-hosted runner serves same-repo branches only: pull
-    # requests from forks never run on self-hosted machines, and this job
-    # needs no secrets, so a fork would gain nothing anyway.
+    # Run the Xcode tests only for branches in this repository, never forks.
     if: >-
       github.repository == '2389-research/spaceport' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

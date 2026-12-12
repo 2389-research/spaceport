@@ -12,6 +12,20 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 
+# Workflows use fixed Blacksmith labels and GitHub's Windows ARM64 and Xcode
+# images. A new runner is a reviewed edit here, never a label an event supplies.
+FIXED_RUNNERS = frozenset({
+    "blacksmith-4vcpu-ubuntu-2404",
+    "blacksmith-4vcpu-ubuntu-2404-arm",
+    "blacksmith-4vcpu-ubuntu-2604",
+    "blacksmith-4vcpu-windows-2025",
+    "blacksmith-6vcpu-macos-15",
+    "windows-11-arm",
+    "xcode-27",
+})
+# The only indirection allowed: a fixed matrix entry, never a workflow input.
+MATRIX_RUNNERS = frozenset({"${{ matrix.platform.runner }}", "${{ matrix.runner }}"})
+
 
 class ReleaseTargets(unittest.TestCase):
     def test_ci_platform_checks_keep_required_gate(self):
@@ -39,7 +53,11 @@ class ReleaseTargets(unittest.TestCase):
         self.assertIn("WINDOWS: ${{ needs.windows.result }}", jobs["checks-passed"])
         self.assertIn("          fetch-depth: 0\n", jobs["commits"])
         self.assertIn("python3 scripts/release/check-commit-messages.py range", jobs["commits"])
-        self.assertIn("runner: [macos-15, ubuntu-24.04, ubuntu-24.04-arm]\n", jobs["checks"])
+        # Each platform keeps the name the release gate requires and runs it on
+        # a fixed provider label; the mapping itself is test_ci_policy's.
+        for name in ("macos-15", "ubuntu-24.04", "ubuntu-24.04-arm"):
+            self.assertIn(f"          - name: {name}\n", jobs["checks"])
+        self.assertIn("    runs-on: ${{ matrix.platform.runner }}\n", jobs["checks"])
         self.assertIn("    name: Format, lint, and test\n", jobs["checks-passed"])
         self.assertIn("always()", jobs["checks-passed"])
         self.assertIn('test "$RESULT" = success', jobs["checks-passed"])
@@ -84,8 +102,9 @@ class ReleaseTargets(unittest.TestCase):
         # absence checks.
         self.assertIn("python3 -m unittest discover -s scripts/release/tests -v", jobs["checks"])
         windows = jobs["windows"]
-        self.assertIn("        runner: [windows-2025, windows-11-arm]\n", windows)
-        self.assertIn("    runs-on: ${{ matrix.runner }}\n", windows)
+        for name in ("windows-2025", "windows-11-arm"):
+            self.assertIn(f"          - name: {name}\n", windows)
+        self.assertIn("    runs-on: ${{ matrix.platform.runner }}\n", windows)
         # Each platform splits into a default-features and an all-features
         # leg that run side by side; every check runs in exactly one of them.
         legs = {"cargo fmt --all -- --check": "default",
@@ -125,7 +144,9 @@ class ReleaseTargets(unittest.TestCase):
         native = jobs["windows-native"]
         self.assertIn("needs.commits.outputs.code == 'true'", native)
         self.assertIn("needs: [zizmor, commits]", native)
-        self.assertIn("        runner: [windows-2025, windows-11-arm]\n", native)
+        for name in ("windows-2025", "windows-11-arm"):
+            self.assertIn(f"          - name: {name}\n", native)
+        self.assertIn("    runs-on: ${{ matrix.platform.runner }}\n", native)
         self.assertNotIn("secrets.", native)
         for command in ('python scripts/install-herdr-windows.py "$RUNNER_TEMP/herdr"',
                         "cargo test --locked -p spaceport-gpui --features integration-test --test live_gui -- --ignored",
@@ -138,6 +159,37 @@ class ReleaseTargets(unittest.TestCase):
         self.assertIn("PACKAGE: ${{ needs.windows-package.result }}", jobs["checks-passed"])
         self.assertIn('test "$PACKAGE" = success', jobs["checks-passed"])
         self.assertIn('test "$PACKAGE_INPUTS" = false && test "$PACKAGE" = skipped', jobs["checks-passed"])
+
+    def test_every_workflow_names_a_fixed_runner(self):
+        # A provider swap that changes which platform a job runs on is a
+        # reviewable edit to FIXED_RUNNERS, not a silent label change.
+        for workflow in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            for declared in re.findall(r"^\s+(?:- )?(?:runs-on|runner): (.+)$",
+                                       workflow.read_text(), re.M):
+                if declared in MATRIX_RUNNERS:
+                    continue
+                for label in declared.strip("[]").split(","):
+                    with self.subTest(workflow=workflow.name, label=label):
+                        self.assertIn(label.strip(), FIXED_RUNNERS)
+
+    def test_ios_lanes_keep_the_xcode_runner(self):
+        # Only the GitHub release upload can run on Linux. The other jobs
+        # need the Xcode tools on macOS.
+        for workflow, linux_jobs in (("ios-pr-tests.yml", ()),
+                                     ("ios-testflight.yml", ("publish",))):
+            text = (ROOT / ".github" / "workflows" / workflow).read_text()
+            sections = re.split(r"^  ([a-z-]+):\n", text.split("\njobs:\n", 1)[1], flags=re.M)
+            jobs = dict(zip(sections[1::2], sections[2::2]))
+            self.assertTrue(jobs, workflow)
+            for name, job in jobs.items():
+                runner = re.search(r"^    runs-on: (.+)$", job, re.M)[1]
+                expected = "blacksmith-4vcpu-ubuntu-2404" if name in linux_jobs else "xcode-27"
+                with self.subTest(workflow=workflow, job=name):
+                    self.assertEqual(runner, expected)
+            if workflow == "ios-pr-tests.yml":
+                # The Xcode test job excludes fork pull requests.
+                self.assertIn("github.event.pull_request.head.repo.full_name == github.repository",
+                              text)
 
     def test_dependency_checks_cover_every_shipped_target(self):
         targets = {"aarch64-apple-darwin", "x86_64-apple-darwin",

@@ -62,6 +62,12 @@ def expression_value(expression, context):
     return evaluate(ast.parse(expression, mode="eval").body)
 
 
+def platform_runners(job):
+    """Map each logical platform name in a job's matrix to its fixed runner label."""
+    matrix = re.search(r"^        platform:\n((?:          [^\n]*\n)+)", job, re.M)[1]
+    return dict(re.findall(r"          - name: (\S+)\n            runner: (\S+)\n", matrix))
+
+
 def aggregate_succeeds(context):
     bindings = JOBS["checks-passed"].split("        env:\n", 1)[1].split("        run:", 1)[0]
     environment = {}
@@ -293,14 +299,48 @@ class CiPolicy(unittest.TestCase):
                     self.assertIn("save-if: ${{ github.ref == 'refs/heads/main' }}", job)
         # Keep runners a fixed hosted set; never accept a PR-controlled label.
         self.assertEqual(re.findall(r"^    runs-on: (.+)$", WORKFLOW, re.M), [
-            "ubuntu-latest", "ubuntu-24.04", "${{ matrix.runner }}",
-            "${{ matrix.runner }}", "${{ matrix.runner }}", "windows-2025",
-            "ubuntu-24.04", "${{ matrix.runner }}", "macos-15",
-        ])
-        self.assertEqual(re.findall(r"^        runner: (.+)$", WORKFLOW, re.M), [
-            "[macos-15, ubuntu-24.04, ubuntu-24.04-arm]",
-            "[windows-2025, windows-11-arm]",
-            "[windows-2025, windows-11-arm]",
+            "blacksmith-4vcpu-ubuntu-2604", "blacksmith-4vcpu-ubuntu-2404",
+            "${{ matrix.platform.runner }}", "${{ matrix.platform.runner }}",
+            "${{ matrix.platform.runner }}", "blacksmith-4vcpu-windows-2025",
+            "blacksmith-4vcpu-ubuntu-2404", "${{ matrix.runner }}",
+            "blacksmith-6vcpu-macos-15",
         ])
         self.assertEqual(re.findall(r"^          - runner: (.+)$", WORKFLOW, re.M),
-                         ["ubuntu-24.04", "ubuntu-24.04-arm"])
+                         ["blacksmith-4vcpu-ubuntu-2404", "blacksmith-4vcpu-ubuntu-2404-arm"])
+
+    def test_both_windows_platforms_run_on_distinct_machines(self):
+        # Blacksmith serves no Windows ARM image. Collapsing the arm leg onto
+        # the x64 label or dropping it silently weakens the Windows checks; the
+        # names must stay the two platforms the release gate requires.
+        windows = {"windows-2025": "blacksmith-4vcpu-windows-2025",
+                   "windows-11-arm": "windows-11-arm"}
+        for job in ("windows", "windows-native"):
+            with self.subTest(job=job):
+                self.assertEqual(platform_runners(JOBS[job]), windows)
+                self.assertIn("    runs-on: ${{ matrix.platform.runner }}\n", JOBS[job])
+
+    def test_checks_name_their_logical_platforms(self):
+        self.assertEqual(platform_runners(JOBS["checks"]), {
+            "macos-15": "blacksmith-6vcpu-macos-15",
+            "ubuntu-24.04": "blacksmith-4vcpu-ubuntu-2404",
+            "ubuntu-24.04-arm": "blacksmith-4vcpu-ubuntu-2404-arm",
+        })
+
+    def test_native_linux_qualification_selects_the_logical_platform(self):
+        # A predicate comparing a physical runner label stops matching the moment
+        # the label moves, and skips the qualification unnoticed.
+        checks = JOBS["checks"]
+        selector = "matrix.platform.name == 'ubuntu-24.04' && matrix.features == 'all'"
+        self.assertEqual(checks.count(selector), 4, "two step conditions and two variables")
+        for step in ("Qualify saved-state recovery on a private Linux desktop",
+                     "Qualify intentional Herdr shutdown on a private Linux desktop"):
+            section = checks.split(f"      - name: {step}\n", 1)[1].split("        run:", 1)[0]
+            self.assertIn(f"        if: {selector}\n", section)
+
+    def test_windows_native_qualification_selects_the_logical_platform(self):
+        native = JOBS["windows-native"]
+        self.assertIn("          RUNNER: ${{ matrix.platform.name }}\n", native)
+        self.assertIn("if [[ $RUNNER == windows-11-arm ]]; then skip=(--skip native_gui_live); fi",
+                      native)
+        self.assertIn("        if: matrix.platform.name == 'windows-2025'\n", native)
+        self.assertNotIn("matrix.runner", native)
