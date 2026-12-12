@@ -172,15 +172,12 @@ impl SpaceportWindow {
             if self.menu.devices_scroll.bounds().size.height > px(0.) {
                 self.menu.devices_scroll.scroll_to_item(child);
                 // The sessions grow open: follow them until they are open.
-                let opening = self.menu.unfolded_since.is_some_and(|since| {
-                    crate::motion::progress(
-                        since,
-                        crate::motion::now(),
-                        crate::motion::duration(crate::motion::ENTER),
-                    )
-                    .is_some()
-                });
-                if !opening {
+                if self
+                    .menu
+                    .unfolded_since
+                    .and_then(crate::motion::unfold_progress)
+                    .is_none()
+                {
                     self.menu.devices_reveal.set(None);
                 }
             } else {

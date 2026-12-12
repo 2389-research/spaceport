@@ -66,6 +66,25 @@ class UbuntuSourcesTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, source.replace(origin, mirror))
 
+    def test_blacksmith_mirror_lists_are_architecture_specific(self):
+        for arch, other, filename, target in (
+            ("amd64", "arm64", "blacksmith-ubuntu-mirrors.txt", "https://archive.ubuntu.com/ubuntu/"),
+            ("arm64", "amd64", "blacksmith-ubuntu-ports-mirrors.txt", "https://ports.ubuntu.com/ubuntu-ports/"),
+        ):
+            with self.subTest(architecture=arch):
+                origin = f"mirror+file:/etc/apt/{filename}"
+                source = SOURCE.split("\n\n")[0].replace("apt-mirrors.txt", filename)
+                result = self.rewrite(source, arch)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, source.replace(origin, target))
+                for invalid, runner in (
+                    (source, other),
+                    (source.replace(filename, filename + ".bak"), arch),
+                ):
+                    rejected = self.rewrite(invalid, runner)
+                    self.assertNotEqual(rejected.returncode, 0)
+                    self.assertIn("unsupported Ubuntu source URIs", rejected.stderr)
+
     def test_continuations_and_architecture_fields_stay_unchanged(self):
         source = SOURCE.replace("Components: main restricted universe multiverse", "Components: main restricted\n universe multiverse")
         source = source.replace("Types: deb", "Architectures: amd64 i386\nTypes: deb deb-src")

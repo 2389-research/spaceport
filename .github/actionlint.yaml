@@ -1,5 +1,10 @@
-# ABOUTME: Registers the hosted runner labels the workflow linter does not recognize.
-# ABOUTME: GitHub's xcode-27 image includes the SDK used by the iPhone Duo toolbar.
+# ABOUTME: Registers runner labels the workflow linter does not recognize.
+# ABOUTME: Blacksmith's fixed labels and GitHub's xcode-27 image.
 self-hosted-runner:
   labels:
+    - blacksmith-4vcpu-ubuntu-2404
+    - blacksmith-4vcpu-ubuntu-2404-arm
+    - blacksmith-4vcpu-ubuntu-2604
+    - blacksmith-4vcpu-windows-2025
+    - blacksmith-6vcpu-macos-15
     - xcode-27

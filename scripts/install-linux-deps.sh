@@ -47,8 +47,10 @@ desktop_packages=()
 if [[ ${SPACEPORT_CI_SAVED_STATE_DESKTOP:-false} == true || ${SPACEPORT_CI_SHUTDOWN_DESKTOP:-false} == true ]]; then
   desktop_packages=(xvfb xdotool imagemagick mesa-vulkan-drivers tesseract-ocr tesseract-ocr-eng)
 fi
+# Request Noble's ALSA runtime explicitly. The OSS compatibility provider
+# conflicts with ALSA on the Blacksmith ARM64 image.
 # Installation is never retried: only a successful metadata refresh reaches it.
 "${sudo[@]+"${sudo[@]}"}" apt-get "${apt_sources[@]+"${apt_sources[@]}"}" install --no-install-recommends -y \
   build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev \
-  libfreetype6-dev libfontconfig1-dev fonts-dejavu-core libasound2-dev \
+  libfreetype6-dev libfontconfig1-dev fonts-dejavu-core libasound2t64 libasound2-dev \
   python3 jq zstd "${desktop_packages[@]+"${desktop_packages[@]}"}"

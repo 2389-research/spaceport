@@ -298,7 +298,7 @@ If they differ, the protected `android-release` environment signs a release APK,
 The `linux-preview.yml` workflow builds and packages **Linux previews only**, under
 [D77](../../docs/spaceport/plan/decisions.json). Any collaborator with write access to
 `2389-research/spaceport` may push a `v*` tag off main; the workflow then builds the
-x86_64 and aarch64 release binaries on ubuntu-24.04 runners, assembles the manual
+x86_64 and aarch64 release binaries on Blacksmith Ubuntu 24.04 runners, assembles the manual
 archive, and packages it as `.deb`, `.rpm` and Arch `pkg.tar.zst` through nfpm
 (pinned by `install-nfpm.sh`).
 
@@ -595,7 +595,7 @@ the user `PATH` and Settings entries, and a silent reinstall that preserves
 startup settings without launching the app.
 CI's `windows-package` job runs the same
 optimized build, packaging, installer build, and install/uninstall check on
-`windows-2025` for any pull request that changes their inputs
+Blacksmith's `blacksmith-4vcpu-windows-2025` for any pull request that changes their inputs
 (`scripts/ci-changes.sh` lists them), and the required gate then requires it. The installer is per-user (no elevation),
 installs to `%LOCALAPPDATA%\Programs\Spaceport`, adds that directory to the
 user `PATH`, and creates the Start menu shortcut to the launcher.
@@ -805,7 +805,8 @@ The final **Format, lint, and test** gate requires successful platform checks fo
 code changes, and the macOS optimized builds on pull requests, and permits
 skipped platform jobs only for confirmed non-code edits.
 
-Fork PR execution uses GitHub-hosted runners and read-only permissions. GitHub
+Approved fork PRs run with read-only permissions on Blacksmith and on GitHub's
+Windows ARM64 runners. The `xcode-27` PR job excludes forks. GitHub
 withholds repository secrets from fork `pull_request` runs, including after
 approval. PR jobs must not request protected environments or OIDC, and checkouts
 must not persist credentials. Do not switch to `pull_request_target` to run PR

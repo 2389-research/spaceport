@@ -28,6 +28,9 @@ def rewrite(source: str, architecture: str, mirror: str) -> str:
     hosts = ("azure.archive.ubuntu.com/ubuntu", "archive.ubuntu.com/ubuntu", "security.ubuntu.com/ubuntu")
     if architecture == "arm64":
         hosts = ("ports.ubuntu.com/ubuntu-ports",)
+        origins.add("mirror+file:/etc/apt/blacksmith-ubuntu-ports-mirrors.txt")
+    else:
+        origins.add("mirror+file:/etc/apt/blacksmith-ubuntu-mirrors.txt")
     for host in hosts:
         for scheme in ("http", "https"):
             origins.update((f"{scheme}://{host}", f"{scheme}://{host}/"))

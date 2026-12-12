@@ -56,6 +56,16 @@ def main() -> int:
             actual_installs = len(re.findall(r"^\+ apt-get .* install --no-install-recommends", trace, re.M))
             if (result.returncode == 0, actual_updates, actual_installs) != (success, updates, installs):
                 raise AssertionError(f"{name}: exit={result.returncode}, updates={actual_updates}, installs={actual_installs}; see {log}")
+            if success:
+                if not re.search(r"^\+ apt-get .* install .*\blibasound2t64\b", trace, re.M):
+                    raise AssertionError(f"{name}: ALSA runtime not requested explicitly; see {log}")
+                for package, expected in (("libasound2t64", True), ("liboss4-salsa-asound2", False)):
+                    status = subprocess.run(
+                        ["dpkg-query", "-W", "-f=${db:Status-Status}", package],
+                        capture_output=True, text=True, check=False,
+                    )
+                    if status.returncode not in (0, 1) or (status.stdout == "installed") != expected:
+                        raise AssertionError(f"{name}: unexpected {package} status: {status.stdout or status.stderr}; see {log}")
             for file, digest in original.items():
                 if hashlib.sha256(file.read_bytes()).digest() != digest:
                     raise AssertionError(f"{name}: source or keyring changed: {file}")
