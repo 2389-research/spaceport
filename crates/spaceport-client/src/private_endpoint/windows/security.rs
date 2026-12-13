@@ -78,7 +78,7 @@ pub fn user_sid() -> io::Result<String> {
 /// default owner is the `Administrators` group. A token's default owner is
 /// set at logon and only a group the token holds may stand for it, so it is
 /// read once and kept.
-pub(crate) fn default_owner_sid() -> io::Result<String> {
+pub fn default_owner_sid() -> io::Result<String> {
     static SID: OnceLock<String> = OnceLock::new();
     if let Some(sid) = SID.get() {
         return Ok(sid.clone());
@@ -109,7 +109,7 @@ fn read_default_owner_sid() -> io::Result<String> {
 
 /// This process's mandatory integrity level, as the last sub-authority of its
 /// label SID: `0x1000` low, `0x2000` medium, `0x3000` high.
-pub(crate) fn integrity_rid() -> io::Result<u32> {
+pub fn integrity_rid() -> io::Result<u32> {
     let buffer = token_information(TokenIntegrityLevel)?;
     // SAFETY: on success the buffer starts with a `TOKEN_MANDATORY_LABEL`
     // whose SID points into the same buffer, alive for this block. The count
