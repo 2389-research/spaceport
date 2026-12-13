@@ -1,6 +1,7 @@
 # Channel qualification: the preview channel against `v20261211.2`, 2026-12-12
 
-Recorded for [megk](../../notes-backlog-2026-11-26.md) (C3). This note qualifies
+Recorded for [megk](https://github.com/2389-research/spaceport/issues/349) (C3,
+row `megk` in `docs/notes-backlog-2026-11-26.md`). This note qualifies
 the preview channel half of the issue: the channel table validates, the newest
 preview release resolves through the table to a real asset whose bytes match
 `SHA256SUMS`, and the appcast GitHub actually serves names the same artifact.
