@@ -108,7 +108,7 @@ patch. "Files here" is the count that survives in this tree.
 
 - `65db1e460d76` fix(chat): keep older cards live on reconnect and harden… — `crates/spaceport-acp/src/mirror.rs` — **M**, 2/2 files here (the mirror module and its transcript tree survive)
 - `3d65b4ce305d` fix(chat): keep lazy images reachable across backoff… — `crates/spaceport-acp/src/mirror.rs` — **M**, 2/2
-- `548f0b749df0` fix(chat): never credit a pull request a person's text only mentions — `crates/spaceport-acp/src/attach.rs`, `attach/downgrade.rs`, `acp/src/observe.rs`, `acp/src/rail_mcp.rs`, `crates/spaceport-chat-protocol/src/wire.rs`, `crates/spaceport-gpui/src/chat/link.rs`, `chat/tests.rs` — **L**, 10/19 (the `pull_requests.rs` half is absent; a wrong PR credited to a chat is a data-integrity bug, not a cosmetic one)
+- `548f0b749df0` fix(chat): never credit a pull request a person's text only mentions — `crates/spaceport-acp/src/attach.rs`, `attach/downgrade.rs`, `acp/src/observe.rs`, `acp/src/rail_mcp.rs`, `crates/spaceport-chat-protocol/src/wire.rs`, `crates/spaceport-gpui/src/chat/link.rs`, `chat/tests.rs` — **not portable**: the path count (10/19) measured files, but every hunk is a delta against the pull-request model this fork dropped (`PullRequest`, `Transcript::pull_requests`, `Change::PullRequest`, `Hello::viewed` — zero hits; wire `REVISION` is 1 here, upstream 11; `pull_requests.rs`/`printed.rs` absent). Porting means building revisions 2–12 first; not a fix (#520 closed on that evidence)
 - `03b4a6f49314` fix(chat): remove the context pane's duplicate close button — `crates/spaceport-gpui/src/chat/view/rail.rs`, `chat/tests/timeline.rs` — **S**, 2/3
 - `2dde45613a68` fix(chat): keep action buttons inert in SSH chats and whole in voice — `crates/spaceport-gpui/src/chat/view/rich/links.rs`, `crates/spaceport-gpui/src/voice/chunks.rs` — **S**, 2/4 (we have no `::button` renderer, so the inert-in-SSH half is the live part)
 - `8089944bba98` fix(chat): keep text an input method commits in agent views' fields — `crates/spaceport-gpui/src/mods/kit.rs` — **out**: mods removed by RM-MODS
@@ -120,7 +120,7 @@ patch. "Files here" is the count that survives in this tree.
 ### herdr 2 core terminals
 
 - `6558beecc032` fix(core-terminals): keep shortcuts and menu commands working in Herdr 2 tabs — `crates/spaceport-gpui/src/core_terminals/tests.rs`, `crates/spaceport-gpui/src/window/commands.rs` — **M**, 2/3
-- `5397c7c9156d` fix(herdr-2): keep a live pane's tab and an ended archi… — `crates/spaceport-gpui/src/core_terminals.rs` — **S/M**, 2/2 shown
+- `5397c7c9156d` fix(herdr-2): keep a live pane's tab and an ended archi… — `crates/spaceport-gpui/src/core_terminals.rs` — **not portable** (the collapsed row said read the patch; read): half 1 fixes `closes_when_ended`, which exists only upstream (`ebf56a3c2` is not an ancestor here — a stale ended view is already a no-op in our store-based layout); half 2 needs `worktree_scripts::ARCHIVE_LABEL`, and no archive-script feature exists here. Porting would mean importing the tabs-close-on-exit behavior change first; not a fix (#524 closed on that evidence)
 - `8c868aeaed7b` fix: preserve pending history jumps and restore returne… — `crates/spaceport-gpui/src/core_terminals.rs` — **S/M**, 2/2 shown
 - `ebf56a3c287d` fix(herdr-2): close a terminal tab when its last program exits — `crates/spaceport-gpui/src/core_terminals/tabs.rs`, `core_terminals/tests.rs` — **M**, 2/5 (`worktree_scripts.rs` absent)
 
