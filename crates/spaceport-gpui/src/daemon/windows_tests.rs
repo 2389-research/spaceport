@@ -144,13 +144,18 @@ fn daemon_pipe_compares_the_opened_owner_despite_read_write_access() {
             drop(peer);
 
             let checked = dial(&socket, auto_start);
-            if owner == user {
+            // The client accepts the token's user and, since the UAC-off fix
+            // (#522), the token's default owner: herdr-core names no owner, so
+            // with UAC off the pipe is owned by the Administrators group.
+            if owner == user
+                || owner == spaceport_client::private_endpoint::default_owner_sid().unwrap()
+            {
                 let client = checked.unwrap();
                 let peer = listener.accept().unwrap();
                 drop(client);
                 drop(peer);
                 eprintln!(
-                    "PIPE OWNER: same-owner accepted; mismatch unavailable; auto_start={auto_start}"
+                    "PIPE OWNER: owned-by-this-token accepted; other owner unavailable; auto_start={auto_start}"
                 );
             } else {
                 assert_eq!(checked.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
