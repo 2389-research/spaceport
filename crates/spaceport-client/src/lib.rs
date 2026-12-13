@@ -21,6 +21,8 @@ mod forward;
 mod frame;
 mod handle;
 mod host_theme;
+#[cfg(any(windows, test))]
+mod integrity;
 mod limits;
 mod liveness;
 mod local_network;
