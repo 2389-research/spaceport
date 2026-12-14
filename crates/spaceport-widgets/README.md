@@ -4,6 +4,8 @@
 
 Start here before adding a control. `spaceport-widgets` owns reusable drawing and interaction helpers. Use the specialized crates for editing, menus and settings. Do not import the app into a library to share a control. Pass prepared values down and report actions back to the caller. Labels, target identity, persistence and permission decisions stay with the caller.
 
+Use the [ownership guide](OWNERSHIP.md) to decide what belongs in a shared control and what stays with its caller. It walks through a switch, a dropdown and a chat card. Ask [@harperreed](../../.github/CODEOWNERS) to review changes to the shared API.
+
 [Search the catalog](https://artifacts.folk-fujita.ts.net/p/spaceport-widget-catalog/) or build a local copy from the repository root:
 
 ```sh
@@ -41,7 +43,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Expandable item | Shared | widgets | accessibility.rs | expandable | Expose disclosure state. Verify the accessible state changes as the panel opens. |
 | Right-to-left layout | Shared | widgets | direction.rs | Logical | Put padding at the start of a row: on the left in English, on the right in Arabic. Check both directions. |
 | Popup anchor | Shared | widgets | direction.rs | anchor | Flip the popup’s attachment point for right-to-left text. Check placement at both window edges. |
-| Configured font | Shared | widgets | fonts.rs | font_for | Resolve the configured face. Check fallback and non-Latin labels. |
+| Font selection | Shared | widgets | fonts.rs | font_for | Choose a font without Japanese characters and set a fallback font that includes them. Check that “Tokyo 東京” shows both scripts instead of empty boxes. |
 | Entrance motion | Shared | widgets | motion.rs | pop_in | Animate a styled element with a stable ID. Check QA slow animations and dismissal. |
 | Scroll thumb | Shared | widgets | thumb.rs | Thumb | Compute geometry with Thumb::of. Check empty content and drag to both limits. |
 | Icon | Shared | icons | icons.rs | icon | Draw an embedded asset. Supply a name for icon-only actions and check contrast. |
@@ -65,7 +67,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Card input | Local | gpui | chat/view/widgets/components.rs | widget_input | Edit a card field. Check length limits and isolation between cards. |
 | Card action | Local | gpui | chat/view/widgets/components.rs | widget_action_button | Require explicit activation. Never treat a card action as an agent approval. |
 | Card note | Local | gpui | chat/view/widgets/components.rs | widget_note | Display contextual text. Check long untrusted labels and wrapping. |
-| Card metric | Local | gpui | chat/view/widgets/components.rs | widget_metric | Pair a value with context. Check large text and missing detail. |
+| Card metric | Local | gpui | chat/view/widgets/components.rs | widget_metric | Show a value with a label, such as “Build time: 42 seconds”. Enlarge the text and check that both the number and its unit stay visible. |
 | Card table | Local | gpui | chat/view/widgets/components.rs | widget_table | Present card rows. Check long cells and column alignment. |
 | Card chart | Local | gpui | chat/view/widgets/components.rs | widget_chart | Present card points. Verify empty data and accessible alternatives. |
 | Answer history | Local | gpui | chat/view/entries/questions.rs | render_chat_answers | Display completed answers only. Do not mistake history for pending controls. |
