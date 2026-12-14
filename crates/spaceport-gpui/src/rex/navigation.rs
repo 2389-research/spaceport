@@ -1,5 +1,5 @@
 // ABOUTME: Route sidebar shortcuts to the same workspace or agent as a click.
-// ABOUTME: Keep commands for hidden Herdr terminals out of the read-only Rex view.
+// ABOUTME: Keep commands for hidden Herdr terminals out of the selected Rex workspace.
 use super::{Key, Monitor};
 use crate::{NavigationTarget, SpaceportWindow, controls::Command, preferences::AgentSort};
 use gpui::{Context, Window};

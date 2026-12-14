@@ -2,24 +2,30 @@
 // ABOUTME: Require complete records through FINISH before handing off any live bytes.
 use super::{Emulator, Error, Result, Size, grid};
 use std::ops::Range;
+mod graphics;
+pub(super) use graphics::Canvas;
+const PIXELS: usize = 32 * 1024 * 1024;
 
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const MAX_RECORDS: usize = 4096;
 const MAX_HISTORY: usize = 10_000;
 const MAGIC: &[u8; 10] = b"GHOSTSNP\x01\x00";
 
+type Snapshot<'a> = (Emulator, Option<Canvas>, &'a [u8]);
+
 #[derive(Default)]
 pub(super) struct Decoder {
     bytes: Vec<u8>,
+    graphics: usize,
     offset: usize,
     records: Vec<(u16, Range<usize>)>,
 }
 
 impl Decoder {
-    pub(super) fn push<'a>(&mut self, chunk: &'a [u8]) -> Result<Option<(Emulator, &'a [u8])>> {
+    pub(super) fn push<'a>(&mut self, chunk: &'a [u8]) -> Result<Option<Snapshot<'a>>> {
         let previous = self.bytes.len();
         self.bytes
-            .extend_from_slice(&chunk[..chunk.len().min(MAX_BYTES - previous)]);
+            .extend_from_slice(&chunk[..chunk.len().min(MAX_BYTES + PIXELS - previous)]);
         if self.offset == 0 {
             if self.bytes.len() < 10 {
                 return Ok(None);
@@ -34,7 +40,16 @@ impl Decoder {
             let tag = word(head, 0)?;
             let length = number(head, 2)? as usize;
             let start = self.offset + 10;
-            if length > MAX_BYTES - start || self.records.len() >= MAX_RECORDS {
+            let graphics = self.graphics
+                + if matches!(tag, 8..=10) {
+                    10 + length
+                } else {
+                    0
+                };
+            if graphics > PIXELS
+                || start + length - graphics > MAX_BYTES
+                || self.records.len() >= MAX_RECORDS
+            {
                 return Err(Error::Limit);
             }
             let end = start + length;
@@ -44,6 +59,7 @@ impl Decoder {
             if crc32c::crc32c_append(crc32c::crc32c(&head[..6]), body) != number(head, 6)? {
                 return Err(Error::Checksum);
             }
+            self.graphics = graphics;
             self.offset = end;
             self.records.push((tag, start..end));
             if tag == 6 {
@@ -52,10 +68,20 @@ impl Decoder {
                     .iter()
                     .filter(|(tag, _)| (1..=10).contains(tag))
                     .map(|(tag, range)| (*tag, &self.bytes[range.clone()]));
-                return Ok(Some((restore(&mut records)?, &chunk[end - previous..])));
+                let header = expect_tag(&mut records, 1)?;
+                let size = terminal(header)?;
+                let (term, canvas) = match (word(header, 21)?, word(header, 23)?, self.graphics > 0)
+                {
+                    (0, 1, false) => (restore(header, size, &mut records)?, None),
+                    (1, 2, graphics) => alternate(header, size, &mut records, graphics)?,
+                    _ => return Err(Error::Unsupported),
+                };
+                return Ok(Some((term, canvas, &chunk[end - previous..])));
             }
         }
-        if self.bytes.len() == MAX_BYTES {
+        if self.bytes.len() == MAX_BYTES + PIXELS
+            || self.bytes.len() - self.graphics > MAX_BYTES && self.bytes.len() - self.offset < 10
+        {
             return Err(Error::Limit);
         }
         Ok(None)
@@ -89,9 +115,7 @@ fn expect_tag<'a>(records: Records<'a, '_>, expected: u16) -> Result<&'a [u8]> {
 
 fn terminal(header: &[u8]) -> Result<Size> {
     let size = super::terminal_size(word(header, 0)?, word(header, 2)?)?;
-    if word(header, 21)? != 0
-        || word(header, 23)? != 1
-        || word(header, 12)? != 0
+    if word(header, 12)? != 0
         || word(header, 14)? != size.rows() - 1
         || word(header, 16)? != 0
         || word(header, 18)? != size.cols() - 1
@@ -118,12 +142,10 @@ fn terminal(header: &[u8]) -> Result<Size> {
 
 // Offsets follow src/terminal/snapshot/{terminal,screen,history}.zig. Version
 // one is not frozen. Restrict this reader to the shapes tested with Rex 1.0.1.
-fn restore(records: Records<'_, '_>) -> Result<Emulator> {
-    let header = expect_tag(records, 1)?;
-    let size = terminal(header)?;
+fn restore(header: &[u8], size: Size, records: Records<'_, '_>) -> Result<Emulator> {
     let modes = u64::from_le_bytes(field(header, 39)?);
     let screen = expect_tag(records, 2)?;
-    if screen.len() != 54 || word(screen, 0)? != 0 || screen[17] & 3 != 0 || screen[52..] != [0, 0]
+    if screen.len() != 54 || word(screen, 0)? != 0 || screen[17] & 2 != 0 || screen[52..] != [0, 0]
     {
         return Err(Error::Unsupported);
     }
@@ -134,7 +156,7 @@ fn restore(records: Records<'_, '_>) -> Result<Emulator> {
     }
     let count = usize::from(word(screen, 2)?);
     let history_len = u64::from_le_bytes(field(screen, 4)?);
-    if count > MAX_RECORDS || history_len > MAX_HISTORY as u64 {
+    if count > MAX_RECORDS {
         return Err(Error::Limit);
     }
     let mut pages = Vec::new();
@@ -155,7 +177,11 @@ fn restore(records: Records<'_, '_>) -> Result<Emulator> {
     let mut older_rows = 0;
     for _ in 0..number(history, 2)? {
         let page = expect_tag(records, 3)?;
-        older_rows += u64::from(word(page, 2)?);
+        let height = word(page, 2)?;
+        if height == 0 || word(page, 0)? != size.cols() {
+            return Err(Error::Invalid);
+        }
+        older_rows += u64::from(height);
         if older_rows > history_len {
             return Err(Error::Invalid);
         }
@@ -165,27 +191,46 @@ fn restore(records: Records<'_, '_>) -> Result<Emulator> {
         return Err(Error::Invalid);
     }
     let mut rows = 0;
-    let total = history_len as usize + usize::from(size.rows());
-    if total * usize::from(size.cols()) > spaceport_terminal::MAX_SCROLLBACK_CELLS {
-        return Err(Error::Limit);
+    let mut total = usize::try_from(history_len)
+        .ok()
+        .and_then(|n| n.checked_add(usize::from(size.rows())))
+        .ok_or(Error::Limit)?;
+    // Rex sends history newest first. Keep only complete pages within both
+    // budgets. The active pages must always fit and include the visible grid.
+    let limit = (MAX_HISTORY + usize::from(size.rows()))
+        .min(spaceport_terminal::MAX_SCROLLBACK_CELLS / usize::from(size.cols()));
+    while total > limit {
+        let page = older.pop().ok_or(Error::Limit)?;
+        total -= usize::from(word(page, 2)?);
     }
     let mut term = Emulator::new(size, MAX_HISTORY);
+    let mut wrapped = None;
     for page in older.into_iter().rev().chain(pages) {
         let height = usize::from(word(page, 2)?);
         if height == 0 || height > total - rows {
             return Err(Error::Invalid);
         }
-        if rows > 0 {
-            term.feed(b"\r\n")
-        }
-        grid::paint(page, &mut term)?;
+        wrapped = Some(grid::paint(page, &mut term, wrapped)?);
         rows += height;
     }
-    if rows != total {
+    if rows != total || wrapped == Some(true) {
         return Err(Error::Invalid);
     }
+    restore_cursor(&mut term, screen, x, y, modes)?;
+    Ok(term)
+}
+
+fn restore_cursor(term: &mut Emulator, screen: &[u8], x: u16, y: u16, modes: u64) -> Result<()> {
     term.feed(format!("\x1b[{};{}H", y + 1, x + 1).as_bytes());
     term.feed(grid::style(&screen[18..34])?.as_bytes());
+    restore_modes(term, modes);
+    if screen[17] & 1 != 0 && !term.restore_pending_wrap() {
+        return Err(Error::Unsupported);
+    }
+    Ok(())
+}
+
+fn restore_modes(term: &mut Emulator, modes: u64) {
     for (bit, mode) in [
         (4, 1),
         (9, 7),
@@ -201,5 +246,75 @@ fn restore(records: Records<'_, '_>) -> Result<Emulator> {
         let op = if modes & (1u64 << bit) != 0 { 'h' } else { 'l' };
         term.feed(format!("\x1b[?{mode}{op}").as_bytes());
     }
-    Ok(term)
+}
+
+// Restore only the visible alternate grid. Never substitute primary history for a TUI.
+fn alternate(
+    header: &[u8],
+    size: Size,
+    records: Records<'_, '_>,
+    graphics: bool,
+) -> Result<(Emulator, Option<Canvas>)> {
+    let primary = expect_tag(records, 2)?;
+    if primary.len() < 54 || word(primary, 0)? != 0 || word(primary, 2)? == 0 {
+        return Err(Error::Invalid);
+    }
+    for _ in 0..word(primary, 2)? {
+        expect_tag(records, 3)?;
+    }
+    let screen = expect_tag(records, 2)?;
+    if screen.len() != 54
+        || word(screen, 0)? != 1
+        || word(screen, 2)? != 1
+        || screen[17] & 2 != 0
+        || screen[52..] != [0, 0]
+    {
+        return Err(Error::Unsupported);
+    }
+    let x = word(screen, 12)?;
+    let y = word(screen, 14)?;
+    let page = expect_tag(records, 3)?;
+    if x >= size.cols()
+        || y >= size.rows()
+        || word(page, 0)? != size.cols()
+        || word(page, 2)? != size.rows()
+    {
+        return Err(Error::Invalid);
+    }
+    let storage = if graphics {
+        Some(expect_tag(records, 8)?)
+    } else {
+        None
+    };
+    if !expect_tag(records, 7)?.is_empty() || !expect_tag(records, 5)?.is_empty() {
+        return Err(Error::Unsupported);
+    }
+    let canvas = storage
+        .map(|s| graphics::restore(header, size, s, records))
+        .transpose()?;
+    for index in 0..2 {
+        let history = expect_tag(records, 4)?;
+        if history.len() != 6 || word(history, 0)? != index {
+            return Err(Error::Invalid);
+        }
+        for _ in 0..number(history, 2)? {
+            expect_tag(records, 3)?;
+        }
+    }
+    if !expect_tag(records, 6)?.is_empty() {
+        return Err(Error::Invalid);
+    }
+    let mut term = Emulator::new(size, 0);
+    term.feed(b"\x1b[?1049h");
+    if canvas.is_none() && grid::paint(page, &mut term, None)? {
+        return Err(Error::Invalid);
+    }
+    restore_cursor(
+        &mut term,
+        screen,
+        x,
+        y,
+        u64::from_le_bytes(field(header, 39)?),
+    )?;
+    Ok((term, canvas))
 }

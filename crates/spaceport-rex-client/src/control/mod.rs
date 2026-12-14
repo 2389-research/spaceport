@@ -1,17 +1,21 @@
 // ABOUTME: Read the revision 31 Rex control channel over a caller-verified stream.
 // ABOUTME: Own one WebSocket with one in-flight request and no reconnect token.
-#[cfg(all(target_os = "macos", feature = "terminal"))]
+#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
 mod attachment;
-#[cfg(all(target_os = "macos", feature = "terminal"))]
+#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
 pub use attachment::Terminal;
 mod error;
 mod inbox;
 mod projection;
-#[cfg(all(target_os = "macos", feature = "terminal"))]
+#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
 mod screens;
-#[cfg(all(target_os = "macos", feature = "terminal"))]
+#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
 pub use screens::Screens;
-#[cfg(all(test, target_os = "macos", feature = "terminal"))]
+#[cfg(all(
+    test,
+    any(target_os = "macos", target_os = "linux"),
+    feature = "terminal"
+))]
 mod tests;
 
 use crate::{MAX_ROSTER_BYTES, Object, Result, Roster, watch::History};

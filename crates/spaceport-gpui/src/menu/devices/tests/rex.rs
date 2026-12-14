@@ -62,3 +62,29 @@ fn rex_only_uses_the_same_entry_and_refuses_invalid_targets(cx: &mut gpui::TestA
         assert!(matches!(form.step, Step::Form));
     });
 }
+
+#[gpui::test]
+fn local_retry_keeps_the_ssh_form_but_detach_closes_it(cx: &mut gpui::TestAppContext) {
+    cx.update(|cx| crate::rex_feature::install(true, cx));
+    let (view, cx) = cx.add_window_view(fixture_window);
+    view.update_in(cx, |view, window, cx| {
+        // Allow the form to open. Only the fixture's missing socket may reconnect.
+        let socket = std::mem::replace(
+            &mut view.endpoints[0].connection.target,
+            spaceport_client::ConnectTarget::Local,
+        );
+        view.open_device_setup(window, cx);
+        view.endpoints[0].connection.target = socket;
+        let field = view.menu.device_setup.as_ref().unwrap().fields[0].clone();
+        field.update(cx, |f, cx| f.set_text_at("dev.example", 0, cx));
+        view.endpoints[0].generation += 1;
+        view.poll_endpoints(cx);
+        assert_eq!(view.menu.page, Some(Page::AddDevice));
+        view.reconnect(cx);
+        let form = view.menu.device_setup.as_ref().unwrap();
+        assert_eq!(form.fields[0].read(cx).text(), "dev.example");
+        assert!(form.fields[0].read(cx).focus.is_focused(window));
+        view.detach_endpoint(cx);
+        assert!(view.menu.device_setup.is_none());
+    });
+}

@@ -91,3 +91,34 @@ fn titles_bells_and_endings_are_kept() {
     screen.apply(SurfaceUpdate::Title(String::new()));
     assert_eq!(screen.title, None);
 }
+
+#[test]
+fn graphics_follow_only_the_grid_that_received_them() {
+    let mut screen = Screen::default();
+    let image = || SurfaceUpdate::Graphics {
+        width: 1,
+        height: 1,
+        rgba: vec![11, 22, 33, 255],
+    };
+    screen.apply(image());
+    assert!(screen.graphics.is_none());
+    screen.apply(SurfaceUpdate::Frame(frame(5, 2)));
+    screen.apply(image());
+    let placed = screen.graphics.as_ref().unwrap().placed();
+    assert_eq!(placed.images.len(), 1);
+    let ratio = screen.graphics.as_ref().unwrap().cell_aspect();
+    assert_eq!(ratio, 2.0 / 5.0);
+    assert_eq!(
+        (placed.placements[0].cols, placed.placements[0].rows),
+        (5, 2)
+    );
+    screen.apply(SurfaceUpdate::Frame(frame(6, 2)));
+    assert!(screen.graphics.is_none());
+    screen.apply(image());
+    screen.apply(SurfaceUpdate::Graphics {
+        width: 2,
+        height: 1,
+        rgba: vec![0; 4],
+    });
+    assert!(screen.graphics.is_none());
+}

@@ -248,7 +248,7 @@ impl Drawn<'_> {
                 values.features.acp_chats && values.chat.max_width != 0
             }
             Availability::Linux => cfg!(target_os = "linux"),
-            Availability::Macos => cfg!(target_os = "macos"),
+            Availability::Rex => catalog::REX_SUPPORTED,
             // No row the page draws asks about the running app's Core opt-in,
             // the drafted theme or Windows: launch at login, the one Windows
             // row, is the window's own.
