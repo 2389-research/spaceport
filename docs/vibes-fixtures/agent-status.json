@@ -1,6 +1,7 @@
 {
   "schema": "spaceport.vibes-fixtures/1",
   "subject": "agent status",
+  "desktop_layout": "configured-flat-single-host",
   "projections": {
     "daemon snapshot": [
       "crates/spaceport-protocol/src/wire.rs",

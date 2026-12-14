@@ -347,9 +347,11 @@ def _walk(value: object, where: str):
 def _document_shape(document: dict) -> None:
     if document.get("schema") != SCHEMA:
         raise FixtureError("unsupported-version", str(document.get("schema")))
-    for key in ("subject", "projections", "limits", "cases"):
+    for key in ("subject", "projections", "limits", "cases", "desktop_layout"):
         if key not in document:
             raise FixtureError("missing-field", f"document.{key}")
+    if document["desktop_layout"] != "configured-flat-single-host":
+        raise FixtureError("unsupported-layout", "desktop_layout")
     for name, reference in document["projections"].items():
         if not (isinstance(reference, list) and len(reference) == 2):
             raise FixtureError("missing-field", f"projections.{name}")
@@ -536,7 +538,7 @@ def _accessible_name(
     case: dict, expect: dict, view: dict, agent: dict | None, limits: dict
 ) -> str:
     parts = expect["desktop_accessible_name"]
-    if not isinstance(parts, list):
+    if not isinstance(parts, list) or not all(isinstance(p, str) for p in parts):
         raise FixtureError("wrong-type", f"{case['id']}.desktop_accessible_name")
     rows = expect["agent_rows"]
     if not isinstance(rows, int) or rows < 0:
@@ -564,6 +566,17 @@ def _accessible_name(
             raise FixtureError("name-part-mismatch", f"{case['id']}: {parts[0]!r}")
         if word and parts.count(word) != 1:
             raise FixtureError("state-part-missing", f"{case['id']}: {word}")
+        # These single-host cases have no distinct pane title or custom tab label.
+        snapshot = case["snapshot"]
+        if not snapshot or agent is None:
+            raise FixtureError("rows-mismatch", case["id"])
+        labels = [
+            workspace["label"]
+            for workspace in snapshot["workspaces"]
+            if workspace["workspace_id"] == agent["workspace_id"]
+        ]
+        if len(labels) != 1 or parts != [agent_name(agent), word, labels[0]]:
+            raise FixtureError("workspace-part-mismatch", case["id"])
     if agent is None:
         if expect["agent_name"] is not None:
             raise FixtureError("name-part-mismatch", f"{case['id']}: no agent")
@@ -779,6 +792,20 @@ class ContractTests(unittest.TestCase):
         self.assertLessEqual(limits["cases"], CAPS["cases"])
         self.assertLessEqual(len(document["cases"]), limits["cases"])
         self.assertEqual(len(validate(document)), len(document["cases"]))
+
+    def test_default_layout_and_wrong_location_are_not_the_configured_row(self) -> None:
+        document = load(AGENT_STATUS)
+        document["desktop_layout"] = "default"
+        with self.assertRaises(FixtureError) as raised:
+            validate(document)
+        self.assertEqual(raised.exception.code, "unsupported-layout")
+        for suffix in ([], ["Other"], ["#1", "work", "Fixture Host"]):
+            document = load(AGENT_STATUS)
+            working = next(c for c in document["cases"] if c["id"] == "working")
+            working["expect"]["desktop_accessible_name"][2:] = suffix
+            with self.subTest(suffix=suffix), self.assertRaises(FixtureError) as raised:
+                validate(document)
+            self.assertEqual(raised.exception.code, "workspace-part-mismatch")
 
     def test_every_projection_it_projects_exists(self) -> None:
         for name, (path, marker) in load(AGENT_STATUS)["projections"].items():

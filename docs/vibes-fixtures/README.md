@@ -103,7 +103,14 @@ fixture. The checker asserts both.
 
 ## Accessible name
 
-The desktop row is one list item whose name is its parts, most telling first,
+`desktop_layout: configured-flat-single-host` means one host, a flat list and
+custom agent lines. **Do not compare these names with the default sidebar.**
+For example, the default terminal row with a host named “Fixture Host” says
+“Fixture Builder, working, #1, work, Fixture Host”. The configured row below
+uses “Fixture Builder, working, Fixture Workspace”. This checks the name built
+from snapshot fields, before adding any elapsed idle time.
+
+The configured row is one list item whose name is its parts, most telling first,
 joined by `sidebar-spoken-separator` (a comma and a space), as
 [`sidebar/accessibility.rs`](../../crates/spaceport-gpui/src/sidebar/accessibility.rs)
 does it: the agent's name, its pane's name when the two differ, the state, then
