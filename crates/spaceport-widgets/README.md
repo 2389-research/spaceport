@@ -14,6 +14,8 @@ python3 scripts/widget-catalog.py > /tmp/spaceport-widgets.html
 
 Open that file in a browser. It works offline except for GitHub links. The catalog shows Rust source, not simulated native controls. To publish, run the generator from a clean, pushed commit with `--revision` set to its full SHA. The script checks every entry against the source tree. Add a row here when moving a component; do not edit generated HTML.
 
+`just check-widget-catalog` runs the same checks without writing a page: each row names a symbol its file still declares, and each source file in `src/` is either a row or listed under [Modules without a row](#modules-without-a-row) with its reason. It reads the Git tree, so a new module or a renamed symbol fails until this table follows it.
+
 ## Choosing a control
 
 - **Shared**: use directly. A painted mark alone does not provide a label, focus or activation. For example, `toggles::checkbox(theme, 16., checked)` belongs inside a named, keyboard-operable control.
@@ -74,3 +76,11 @@ The last column lists what to check at a new call site, not a claim that native 
 | Rich transcript | Local | gpui | chat/view/rich.rs | render_chat_rich | Render prepared rich content. Check link handling, selection and code wrapping. |
 | Pinned prompt | Local | gpui | chat/view/pinned.rs | render_chat_pinned | Keep the active prompt visible. Check scroll follow and selection together. |
 | Transcript selection | Local | gpui | chat/view/selection.rs | Geometry | Map pointer hits to text. Check multi-line selection after reflow. |
+
+## Modules without a row
+
+Every `.rs` file in `src/` that Git tracks has a row above, unless its path appears here with the reason the catalog skips it. This is the only way to leave a module out, so a new file fails `just check-widget-catalog` until somebody adds the row or the reason.
+
+| Module | Reason |
+|---|---|
+| lib.rs | The crate root: documentation and `pub mod` declarations, with nothing to draw or call. |
