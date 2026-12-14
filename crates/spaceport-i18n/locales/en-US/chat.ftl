@@ -36,6 +36,24 @@ chat-jump-to-end = Scroll to the latest message
 chat-jump-waiting = New output below
 chat-pinned-prompt = Go to this prompt
 
+# A chat pane's identity under its agent: where its program runs, the folder
+# and model the session reported, and who takes its typing.
+chat-identity-host-local = this machine
+# $host is an SSH host's name.
+chat-identity-host-ssh = { $host }
+chat-identity-input-owned = You type here
+chat-identity-input-read-only = Read-only transcript
+chat-identity-input-terminal = Input stays in the agent's terminal
+# A New Chat button's tooltip: $agent is the agent's name, $host where the
+# chat will run, and $folder the focused pane's working directory.
+chat-entry-line = New { $agent } chat on { $host }. { chat-identity-input-owned }.
+chat-entry-line-folder = New { $agent } chat on { $host }, in { $folder }. { chat-identity-input-owned }.
+# A New Chat menu row's dimmed text: where the chat will run and who types in it.
+chat-entry-detail = { $host } · { chat-identity-input-owned }
+chat-entry-detail-folder = { $host } · { $folder } · { chat-identity-input-owned }
+# $host is where a new chat would run.
+chat-entry-no-agents = No installed agent was found on { $host }
+
 # The composer.
 chat-composer-placeholder = Message the agent — / for commands, Shift-Enter for a new line
 chat-composer-closed = The agent cannot take prompts

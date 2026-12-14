@@ -4,12 +4,13 @@
 //! A terminal tab comes from the group's "+". Closing a group closes no tab:
 //! its tabs go to the group that takes its room.
 // i18n: migrated
-use crate::i18n::fl;
+use crate::i18n::{Localize, fl};
 use crate::{
     SpaceportWindow,
     browser::{GroupId, Pick},
     listening_ports::Link,
     menu::Page,
+    window::Flash,
 };
 use gpui::{prelude::*, *};
 use spaceport_chat_protocol::Agent;
@@ -26,8 +27,14 @@ const ICON_SIZE: f32 = 14.;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Action {
-    /// A new tab running a `herdr-acp` chat with the agent.
-    Chat(Agent),
+    /// A new tab running a `herdr-acp` chat with the agent, and where it
+    /// will run.
+    Chat {
+        agent: Agent,
+        detail: String,
+    },
+    /// No new chat can start from this group, and why.
+    ChatUnavailable(String),
     /// One of the focused workspace's listening ports and where it opens.
     Port {
         number: u16,
@@ -48,7 +55,8 @@ impl Action {
     /// The row's text, which for a port is where its page opens.
     fn label(&self) -> SharedString {
         match self {
-            Self::Chat(agent) => agent.display_name().into(),
+            Self::Chat { agent, .. } => agent.display_name().into(),
+            Self::ChatUnavailable(_) => fl!("group-menu-new-chat").into(),
             Self::Port { link, .. } => link.label().into(),
             Self::Close => fl!("group-menu-close-tab").into(),
             Self::CloseOthers => fl!("group-menu-close-others").into(),
@@ -60,6 +68,8 @@ impl Action {
     /// The dimmed text after the label, which for a port is its process.
     fn detail(&self) -> Option<String> {
         match self {
+            Self::Chat { detail, .. } => Some(detail.clone()).filter(|it| !it.is_empty()),
+            Self::ChatUnavailable(reason) => Some(reason.clone()).filter(|it| !it.is_empty()),
             Self::Port { process, .. } => Some(process.clone()).filter(|it| !it.is_empty()),
             _ => None,
         }
@@ -67,9 +77,10 @@ impl Action {
 
     fn icon(&self) -> Option<&'static str> {
         match self {
-            Self::Chat(agent) => {
+            Self::Chat { agent, .. } => {
                 Some(crate::icons::AgentIcon::from_identity(Some(agent.name())).path())
             }
+            Self::ChatUnavailable(_) => Some("icons/error.svg"),
             Self::Port { .. } => Some("icons/arrow-right.svg"),
             Self::Split => Some("icons/split.svg"),
             Self::Close | Self::CloseOthers | Self::CloseGroup => None,
@@ -80,7 +91,8 @@ impl Action {
     fn selector(&self) -> String {
         match self {
             Self::Port { number, .. } => format!("group-menu-Port{number}"), // i18n: data
-            Self::Chat(agent) => format!("group-menu-Chat-{agent}"),         // i18n: data
+            Self::Chat { agent, .. } => format!("group-menu-Chat-{agent}"),  // i18n: data
+            Self::ChatUnavailable(_) => "group-menu-ChatUnavailable".to_owned(), // i18n: data
             action => format!("group-menu-{action:?}"),
         }
     }
@@ -88,7 +100,7 @@ impl Action {
     /// Which run of rows this one belongs to; a rule separates runs.
     fn section(&self) -> u8 {
         match self {
-            Self::Chat(_) => 0,
+            Self::Chat { .. } | Self::ChatUnavailable(_) => 0,
             Self::Port { .. } => 1,
             Self::Close | Self::CloseOthers | Self::CloseGroup => 2,
             Self::Split => 3,
@@ -98,7 +110,7 @@ impl Action {
     /// The heading over the rows of this one's section, if it has one.
     fn heading(&self) -> Option<String> {
         match self {
-            Self::Chat(_) => Some(fl!("group-menu-new-chat")),
+            Self::Chat { .. } | Self::ChatUnavailable(_) => Some(fl!("group-menu-new-chat")),
             Self::Port { .. } => Some(fl!("group-menu-listening")),
             _ => None,
         }
@@ -151,10 +163,30 @@ impl SpaceportWindow {
     /// belongs to a split: a lone group has nowhere else to keep its tabs.
     fn group_actions(&self, group: GroupId, cx: &App) -> Vec<Action> {
         let mut actions = Vec::new();
-        if self.selected_core_group().is_none()
-            || self.core_chat_group_tab(Some(group), cx).is_some()
-        {
-            actions.extend(self.chat_agents().into_iter().map(Action::Chat));
+        match self.chat_entry(Some(group), cx) {
+            Ok(entry) => {
+                let detail = entry.detail();
+                let agents = self.chat_agents();
+                if agents.is_empty() {
+                    // A host that answered with no agent, unlike one not
+                    // asked yet, is a reason the user cannot fix here.
+                    if self.chat_agents_known() {
+                        actions.push(Action::ChatUnavailable(fl!(
+                            "chat-entry-no-agents",
+                            host = entry.host.label()
+                        )));
+                    }
+                } else {
+                    actions.extend(agents.into_iter().map(|agent| Action::Chat {
+                        agent,
+                        detail: detail.clone(),
+                    }));
+                }
+            }
+            // ACP chats turned off in Settings are a choice, not an
+            // unsupported capability: the menu stays quiet.
+            Err(crate::chat::StartError::Disabled) => {}
+            Err(error) => actions.push(Action::ChatUnavailable(error.localize())),
         }
         if let Some((_, _, listed)) = self
             .selected_core_group()
@@ -214,7 +246,10 @@ impl SpaceportWindow {
         self.dismiss_menu(window, cx);
         self.activate_group(group, window, cx);
         match action {
-            Action::Chat(agent) => self.start_chat_or_flash(agent, cx),
+            Action::Chat { agent, .. } => self.start_chat_or_flash(agent, cx),
+            Action::ChatUnavailable(reason) => {
+                self.show_flash(Flash::warning(fl!("chat-start-failed", error = reason)), cx);
+            }
             Action::Port { link, .. } => {
                 let Some((endpoint, workspace)) = self
                     .focused_listening_ports()
