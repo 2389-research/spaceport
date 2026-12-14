@@ -32,6 +32,16 @@ fn slider_value_maps_pointer_to_the_band_and_rounds() {
 }
 
 #[test]
+fn slider_value_keeps_a_collapsed_track_and_a_non_finite_pointer_as_they_were() {
+    let band = 0.0..=48.0;
+    let collapsed = Bounds::new(point(px(100.), px(0.)), size(px(0.), px(16.)));
+    assert_eq!(slider_value(px(100.), collapsed, &band), 0.);
+    assert_eq!(slider_value(px(101.), collapsed, &band), 48.);
+    // A pointer with no position picks no value, rather than jumping to an end.
+    assert!(slider_value(px(f32::NAN), collapsed, &band).is_nan());
+}
+
+#[test]
 fn stepping_rounds_first_clamps_and_rejects_non_finite_values() {
     let band = 8.0..=48.0;
     assert_eq!(stepped_value(8., -1., &band), Some(8.));
