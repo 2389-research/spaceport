@@ -10,9 +10,9 @@ use super::{
     *,
 };
 use crate::SpaceportWindow;
-use crate::chat::question_form::Control;
+use crate::chat::question_form::{Control, TextControl};
 use crate::config::ChatLayoutMode;
-use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, px};
+use gpui::{Entity, EntityInputHandler as _, Modifiers, TestAppContext, VisualTestContext, px};
 use spaceport_chat_core::status::Primary;
 use spaceport_chat_protocol::{
     Answer, Change, Command, FieldAnswer, Question, QuestionField, QuestionId, QuestionKind,
@@ -92,6 +92,21 @@ fn unsupported() -> Question {
         ],
         id: QuestionId(1),
         message: "A question with a field this window cannot show.".into(),
+    }
+}
+
+/// One optional editor field, for the keys an editor owns.
+fn editor_question() -> Question {
+    Question {
+        call_id: None,
+        fields: vec![QuestionField {
+            id: "notes".into(),
+            kind: QuestionKind::Editor { max_length: None },
+            label: "Notes for the reviewer".into(),
+            required: false,
+        }],
+        id: QuestionId(1),
+        message: "Add notes.".into(),
     }
 }
 
@@ -492,4 +507,131 @@ fn a_pending_question_outranks_the_working_status(cx: &mut TestAppContext) {
             "{layout:?}"
         );
     }
+}
+
+#[gpui::test]
+fn enter_writes_a_line_in_an_editor(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let _stream = attach_with(&view, &program, asking(vec![editor_question()]), cx);
+
+    click("chat-question-input-0-0", cx);
+    cx.simulate_input("first");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes("shift-enter");
+    cx.simulate_input("second");
+    assert_eq!(
+        view.read_with(cx, |view, cx| {
+            view.chats
+                .pane("w1:p1")
+                .and_then(|pane| pane.questions.card(0))
+                .and_then(|card| card.typed(0, cx))
+        }),
+        Some("first\n\nsecond".into()),
+        "Enter writes a line in the editor, and Shift-Enter does too"
+    );
+    assert!(!sent(&view, cx), "a newline never submits");
+}
+
+#[gpui::test]
+fn a_composing_field_keeps_its_keys(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let _stream = attach_with(&view, &program, asking(vec![editor_question()]), cx);
+
+    click("chat-question-input-0-0", cx);
+    let input = view.read_with(cx, |view, _| {
+        let card = view
+            .chats
+            .pane("w1:p1")
+            .and_then(|pane| pane.questions.card(0))
+            .expect("the card is drawn");
+        match card.text(0) {
+            Some(TextControl::Area(input)) => input.clone(),
+            _ => panic!("the editor is drawn"),
+        }
+    });
+    // Each key is pressed while its own composition is active, so a key that
+    // legitimately ends the composition cannot hide behind the next one.
+    for key in ["enter", "tab", "shift-tab", "escape", "space"] {
+        click("chat-question-input-0-0", cx);
+        cx.update(|window, cx| {
+            input.update(cx, |input, cx| {
+                input.unmark_text(window, cx);
+                input.replace_and_mark_text_in_range(None, "\u{65e5}", Some(1..1), window, cx)
+            });
+        });
+        assert!(
+            view.read_with(cx, |view, cx| {
+                view.chats
+                    .pane("w1:p1")
+                    .and_then(|pane| pane.questions.card(0))
+                    .is_some_and(|card| card.composing(Control::Field(0), cx))
+            }),
+            "{key}: the field composes before the key"
+        );
+        cx.simulate_keystrokes(key);
+        assert!(!sent(&view, cx), "{key} acts on the form while composing");
+        assert!(
+            cx.debug_bounds("chat-question-0").is_some(),
+            "{key}: the form stays"
+        );
+    }
+    assert!(
+        view.read_with(cx, |view, cx| {
+            view.chats
+                .pane("w1:p1")
+                .and_then(|pane| pane.questions.card(0))
+                .and_then(|card| card.typed(0, cx))
+                .is_some_and(|text| text.contains('\u{65e5}'))
+        }),
+        "the composing text is untouched"
+    );
+}
+
+#[gpui::test]
+fn a_disconnect_unwedges_a_submitted_form(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let stream = attach_with(&view, &program, asking(vec![single_select()]), cx);
+
+    click("chat-question-option-0-0-0", cx);
+    click("chat-question-submit-0", cx);
+    let mut stream = stream;
+    let _ = answered(&mut stream, "answer");
+    assert!(sent(&view, cx), "the answer waits for the program");
+
+    // The connection drops while the submission waits; the form is editable
+    // again rather than wedged on a request that can never be acknowledged.
+    drop(stream);
+    wait_until(|| {
+        poll(&view, &program, cx);
+        view.read_with(cx, |view, _| {
+            view.chats
+                .pane("w1:p1")
+                .is_some_and(|pane| !pane.attached())
+        }) && !sent(&view, cx)
+    });
+    assert!(!sent(&view, cx), "the pending mark is cleared");
+
+    let (mut stream, _greeting) = reconnect(&view, &program, cx);
+    send(&mut stream, &welcome());
+    send(&mut stream, &asking(vec![single_select()]));
+    wait_until(|| {
+        poll(&view, &program, cx);
+        view.read_with(cx, |view, _| {
+            view.chats.pane("w1:p1").is_some_and(|pane| pane.attached())
+        })
+    });
+    click("chat-question-submit-0", cx);
+    assert_eq!(
+        answered(&mut stream, "answer").1,
+        Answer::Submit {
+            answers: vec![FieldAnswer {
+                field: "speed".into(),
+                value: QuestionValue::Choice { id: "fast".into() },
+            }],
+        },
+        "the form can submit once the chat reconnects"
+    );
 }

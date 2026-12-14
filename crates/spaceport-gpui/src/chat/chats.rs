@@ -421,6 +421,9 @@ impl ChatPane {
         if let Error::Attach(error) = error {
             self.session.lost(error);
         }
+        // An answer waiting on this connection was never acknowledged, so the
+        // form is editable again rather than wedged on a pending submission.
+        self.questions.stop_sending();
         // No window here: `poll_chats_with` gives the keyboard back to the
         // composer when the closed menu's search field held it.
         self.close_menu();

@@ -10,7 +10,7 @@
 //!
 //! [`Command::AnswerQuestion`]: spaceport_chat_protocol::Command::AnswerQuestion
 
-use gpui::{App, AppContext as _, Entity, FocusHandle, Window};
+use gpui::{App, AppContext as _, Entity, EntityInputHandler as _, FocusHandle, Window};
 use spaceport_chat_protocol::{
     Answer, AnswerError, FieldAnswer, Question, QuestionField, QuestionId, QuestionKind,
     QuestionValue,
@@ -39,6 +39,15 @@ impl TextControl {
         match self {
             Self::Line(input) => input.read(cx).focus.clone(),
             Self::Area(input) => input.read(cx).focus.clone(),
+        }
+    }
+
+    /// Whether an input method is still composing text into this field, so a
+    /// key belongs to the composition rather than the form.
+    pub(crate) fn is_composing(&self, cx: &App) -> bool {
+        match self {
+            Self::Line(input) => input.read(cx).is_composing(),
+            Self::Area(input) => input.read(cx).is_composing(),
         }
     }
 
@@ -210,16 +219,16 @@ impl CardError {
 pub(crate) struct Card {
     /// The control the keyboard is on, while the form holds it.
     active: Control,
+    /// The conversation epoch it first appeared in, when one was known.
+    epoch: Option<uuid::Uuid>,
+    /// The last reason the form refused the answer.
+    error: Option<CardError>,
     /// Choices and typed text, parallel to `question.fields`.
     fields: Vec<FieldDraft>,
     /// The card's handle for a control that is not a text input.
     focus: FocusHandle,
     /// The request this draft answers.
     question: Question,
-    /// The conversation epoch it first appeared in, when one was known.
-    epoch: Option<uuid::Uuid>,
-    /// The last reason the form refused the answer.
-    error: Option<CardError>,
     /// Submitted, waiting for the program to acknowledge it.
     sending: bool,
 }
@@ -228,6 +237,8 @@ impl Card {
     fn new(question: &Question, epoch: Option<uuid::Uuid>, cx: &mut App) -> Self {
         Self {
             active: Control::Field(0),
+            epoch,
+            error: None,
             fields: question
                 .fields
                 .iter()
@@ -235,8 +246,6 @@ impl Card {
                 .collect(),
             focus: cx.focus_handle(),
             question: question.clone(),
-            epoch,
-            error: None,
             sending: false,
         }
     }
@@ -335,6 +344,27 @@ impl Card {
     /// The typed field's input, for the view to draw.
     pub(crate) fn text(&self, field: usize) -> Option<&TextControl> {
         self.fields.get(field).and_then(|draft| draft.text.as_ref())
+    }
+
+    /// Whether the focused control's input method is composing, so its keys
+    /// belong to the composition rather than the form.
+    pub(crate) fn composing(&self, control: Control, cx: &App) -> bool {
+        let Control::Field(field) = control else {
+            return false;
+        };
+        self.text(field).is_some_and(|text| text.is_composing(cx))
+    }
+
+    /// Writes a line break into an editor field, as Enter does in its own
+    /// field. Returns whether the field was an editor.
+    pub(crate) fn insert_newline(&self, field: usize, window: &mut Window, cx: &mut App) -> bool {
+        let Some(TextControl::Area(input)) = self.text(field) else {
+            return false;
+        };
+        input.update(cx, |input, cx| {
+            input.replace_text_in_range(None, "\n", window, cx)
+        });
+        true
     }
 
     /// What a text or editor field holds, as a test reads the draft.
@@ -453,6 +483,10 @@ impl Card {
         if matches!(kind, QuestionKind::Select { .. }) {
             draft.selected = Some(draft.cursor);
         }
+        let id = self.question.fields[field].id.clone();
+        if self.error.as_ref().is_some_and(|error| error.field() == id) {
+            self.error = None;
+        }
     }
 
     /// Ticks or clears one choice of a multi-select, refusing a choice that
@@ -558,6 +592,12 @@ impl Card {
     /// question resolves.
     pub(crate) fn mark_sending(&mut self) {
         self.sending = true;
+    }
+
+    /// Clears the pending mark: the command never reached the program, or the
+    /// connection it waited on ended, so the form is editable again.
+    pub(crate) fn stop_sending(&mut self) {
+        self.sending = false;
     }
 
     /// Shows why the answer did not go, clearing the pending mark.

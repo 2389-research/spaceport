@@ -82,7 +82,7 @@ impl SpaceportWindow {
         }
         let message = card
             .error()
-            .filter(|error| !question.field(error.field()).is_some())
+            .filter(|error| question.field(error.field()).is_none())
             .map(|error| error.message(question));
         let unsupported = card.question().unsupported().map(|field| {
             fl!(
@@ -292,7 +292,10 @@ impl SpaceportWindow {
             .into_any_element()
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "2026-12-14: one option needs its card, its field, and the theme"
+    )]
     fn question_options(
         &self,
         pane_id: &str,
