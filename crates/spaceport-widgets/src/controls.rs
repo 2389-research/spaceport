@@ -1,0 +1,119 @@
+//! The chrome's generic controls: a bordered text button, and the switch a
+//! setting is flipped with, alone as its track or with a label in its row.
+//! Each takes the theme and the values it draws; the caller names it, words it
+//! and adds `.on_click` for what pressing it does.
+
+use crate::accessibility;
+use crate::direction::Logical;
+use crate::toggles;
+use gpui::{prelude::*, *};
+use spaceport_settings::{Theme, corners};
+
+/// The height a row of controls keeps, so rows with and without one line up.
+pub const ROW_HEIGHT: f32 = 38.;
+
+/// A bordered text button; the caller adds `.on_click` when it is enabled.
+pub fn button(
+    theme: &Theme,
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    enabled: bool,
+) -> Stateful<Div> {
+    let id = id.into();
+    let label = label.into();
+    let button = div()
+        .id(ElementId::Name(id.clone()))
+        .debug_selector(move || id.to_string())
+        .role(Role::Button)
+        .aria_label(label.clone());
+    accessibility::disabled(button, !enabled)
+        .flex_none()
+        .whitespace_nowrap()
+        .px(px(10.))
+        .py(px(3.))
+        .rounded(px(corners::CONTROL))
+        .border_1()
+        .border_color(rgb(theme.active))
+        .bg(rgb(theme.surface))
+        .when(enabled, |button| {
+            button
+                .cursor_pointer()
+                .hover(|style| style.bg(rgb(theme.active)))
+        })
+        .when(!enabled, |button| button.opacity(0.5))
+        .child(label)
+}
+
+/// Only the track is interactive. The enclosing row supplies its accessible
+/// label. The caller adds `.on_click` when enabled.
+pub fn switch_track(
+    theme: &Theme,
+    id: impl Into<SharedString>,
+    checked: bool,
+    enabled: bool,
+) -> Stateful<Div> {
+    let id = id.into();
+    let track = toggles::switch(theme, 20., checked)
+        .id(ElementId::Name(id.clone()))
+        .debug_selector(move || id.to_string())
+        .role(Role::Switch)
+        .aria_toggled(if checked {
+            Toggled::True
+        } else {
+            Toggled::False
+        });
+    accessibility::disabled(track, !enabled)
+        .when(enabled, |track| track.cursor_pointer())
+        .when(!enabled, |track| track.opacity(0.5))
+}
+
+/// A clickable row with `label` beside the switch; the whole row is the
+/// switch and the track inside only draws it. The caller adds `.on_click`
+/// when `enabled`.
+pub fn switch_row(
+    theme: &Theme,
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    checked: bool,
+    enabled: bool,
+) -> Stateful<Div> {
+    let id = id.into();
+    let toggle = format!("{id}-toggle");
+    let label = label.into();
+    let row = div()
+        .id(ElementId::Name(id.clone()))
+        .debug_selector(move || id.to_string())
+        .role(Role::Switch)
+        .aria_label(label.clone())
+        .aria_toggled(if checked {
+            Toggled::True
+        } else {
+            Toggled::False
+        });
+    accessibility::disabled(row, !enabled)
+        .row()
+        .items_center()
+        .justify_between()
+        .gap(px(12.))
+        .min_h(px(ROW_HEIGHT))
+        .py(px(6.))
+        .border_b_1()
+        .border_color(rgb(theme.active))
+        .when(enabled, |row| row.cursor_pointer())
+        .when(!enabled, |row| row.opacity(0.5))
+        .child(
+            div()
+                .min_w_0()
+                .text_size(px(12.))
+                .font_weight(FontWeight::MEDIUM)
+                .child(label),
+        )
+        .child(
+            toggles::switch(theme, 20., checked)
+                .id(ElementId::Name(toggle.clone().into()))
+                .debug_selector(move || toggle.clone()),
+        )
+}
+
+#[cfg(test)]
+mod tests;
