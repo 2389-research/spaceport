@@ -14,6 +14,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use spaceport_client::protocol::AgentStatus;
+use spaceport_widgets::metric;
 
 /// What every part of the page, and the device picker's activity card,
 /// draws with.
@@ -368,43 +369,37 @@ fn totals(look: &Look, devices: &[Device]) -> Div {
                 .into_iter()
                 .enumerate()
                 .map(|(index, (title, value, detail, status))| {
+                    let parts = metric::Metric {
+                        detail: Some(metric::Detail::Truncate(metric::Part {
+                            color: theme.muted,
+                            size: f32::from(look.small()),
+                            text: &detail,
+                            weight: FontWeight::NORMAL,
+                        })),
+                        gap: 4.,
+                        label: metric::Part {
+                            color: theme.subtext(),
+                            size: f32::from(look.small()),
+                            text: &title,
+                            weight: FontWeight::NORMAL,
+                        },
+                        mark: status.map(|status| look.dot(status).into_any_element()),
+                        value: metric::Part {
+                            color: theme.foreground,
+                            size: look.ui.size + 9.,
+                            text: &value,
+                            weight: FontWeight::SEMIBOLD,
+                        },
+                    };
                     div()
                         .flex_1()
                         // The detail line truncates before a card grows.
                         .min_w(px(100.))
                         .p_3()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
                         .when(index > 0, |cell| {
                             cell.border_l_1().border_color(rgb(theme.active))
                         })
-                        .child(
-                            div()
-                                .text_size(look.small())
-                                .text_color(rgb(theme.subtext()))
-                                .child(title),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .when_some(status, |row, status| row.child(look.dot(status)))
-                                .child(
-                                    div()
-                                        .text_size(px(look.ui.size + 9.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(value),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(look.small())
-                                .text_color(rgb(theme.muted))
-                                .child(detail),
-                        )
+                        .child(metric::metric(parts))
                 }),
         )
 }

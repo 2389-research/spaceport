@@ -196,8 +196,9 @@ pending request by itself.
   also knows its catalog entry, its override and its save. Editing can be
   shared; the binding cannot. A filter field is an entity from that kit, not a
   second editor.
-- **Chart versus card.** `widget_chart`, `widget_metric` and `widget_table`
-  render prepared card content for one surface. Lift a chart only when a second
+- **Chart versus card.** Chat and Devices share the metric layout. Chat still
+  decides how to format the number. `widget_chart` and `widget_table` serve
+  only the chat card. Share a chart only when a second
   surface needs the same prepared data, and keep the scale, the empty state and
   the accessible alternative with it.
 

@@ -20,7 +20,7 @@ a test fixture or a second card does not count as a second screen.
 
 ## Note: a title and a paragraph
 
-[`widget_note`](../crates/spaceport-gpui/src/chat/view/widgets/components.rs#L31) draws "Overview"
+[`widget_note`](../crates/spaceport-gpui/src/chat/view/widgets/components.rs#L32) draws "Overview"
 above "A summary" in a rounded box. Title up to 160 bytes, body up to 8192; the body wraps, and no
 control character is allowed beyond a newline or tab. There is no heading role or link. Nothing can
 receive focus. None of these four renderers explicitly names its text for a screen reader.
@@ -33,7 +33,7 @@ its painted text for assistive technology. Sharing those means sharing folding: 
 
 ## Metric: a label, a number and a detail line
 
-[`widget_metric`](../crates/spaceport-gpui/src/chat/view/widgets/components.rs#L52) draws "Build time"
+[`widget_metric`](../crates/spaceport-gpui/src/chat/view/widgets/components.rs#L53) draws "Build time"
 over "42" over "last run", the number at 1.8 times the chat text size. Label 160 bytes, number 128,
 detail 512; an empty detail is left out. All three wrap, so a long number becomes several lines and
 the card grows taller. There is no click action. Check that a screen reader connects “42”
@@ -47,7 +47,7 @@ borders. A shared metric would take the theme, the three strings, a number size 
 
 ## Table: a grid of words
 
-[`widget_table`](../crates/spaceport-gpui/src/chat/view/widgets/components.rs#L280) draws
+[`widget_table`](../crates/spaceport-gpui/src/chat/view/widgets/components.rs#L289) draws
 "Model | Score" over "A | 0.98". It takes 1 to 8 columns and up to 32 rows; a heading cell is 160
 bytes, a body cell 512. Columns are equal width and nothing scrolls, so eight columns in a narrow
 pane can give tall rows. Check for clipped words at the grid's edge. No code connects a cell
@@ -62,7 +62,7 @@ narrow width and one to cell content, so this grid stays local.
 
 ## Chart: labelled bars
 
-[`widget_chart`](../crates/spaceport-gpui/src/chat/view/widgets/components.rs#L308) draws "Scores"
+[`widget_chart`](../crates/spaceport-gpui/src/chat/view/widgets/components.rs#L317) draws "Scores"
 over rows of "A 0.98" with a bar under each. It takes 1 to 32 points; a label is 160 bytes and a
 number must be finite, from 0 to 1,000,000,000. Bars scale to the largest point, and an all-zero
 chart still lists every number above an empty track. A long label competes with the number for space.
@@ -80,7 +80,7 @@ values. Sharing would invent a model for one caller, so it stays local.
   32 components, 16 fields, 8 columns, 32 rows, 32 points, with byte limits.
 - A person's edits live in [`chat/widgets/state.rs`](../crates/spaceport-gpui/src/chat/widgets/state.rs#L1)
   and are created on the first edit, not on display.
-- Only [`widget_action_button`](../crates/spaceport-gpui/src/chat/view/widgets/components.rs#L352)
+- Only [`widget_action_button`](../crates/spaceport-gpui/src/chat/view/widgets/components.rs#L361)
   can act: a click puts its prompt in the composer or sends it, disabled in a read-only transcript.
   None of the four can approve anything.
 - Card text is agent data, not markdown, so it cannot name code, a URL, a tool or a command: a note
@@ -95,7 +95,7 @@ resolve. Not run: app captures, a screen reader pass, the Cargo tests (no code a
 
 ## What to do next
 
-[#656](https://github.com/2389-research/spaceport/issues/656) will share the metric between chat and Devices, with the
+[#656](https://github.com/2389-research/spaceport/issues/656) shares the metric between chat and Devices, with the
 number size and the detail's wrap-or-cut choice as inputs, and the dot, dividers and cell widths kept
 at each caller. Note, table and chart need no ticket; no second caller has arrived. The catalog
-classification does not change, so no catalog edit is needed.
+lists the shared layout separately from the card that uses it.

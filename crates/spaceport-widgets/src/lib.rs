@@ -1,5 +1,6 @@
 //! Shared desktop buttons and switches ([`controls`]), selection marks
-//! ([`toggles`]), scroll thumbs ([`thumb`]), fonts ([`fonts`]), animations
+//! ([`toggles`]), the metric a chat card and the Devices totals both draw
+//! ([`metric`]), scroll thumbs ([`thumb`]), fonts ([`fonts`]), animations
 //! ([`motion`]) and AccessKit helpers ([`accessibility`]).
 //!
 //! [`direction`] mirrors rows, spacing and alignment for right-to-left
@@ -16,6 +17,7 @@ pub mod accessibility;
 pub mod controls;
 pub mod direction;
 pub mod fonts;
+pub mod metric;
 pub mod motion;
 pub mod thumb;
 pub mod toggles;
