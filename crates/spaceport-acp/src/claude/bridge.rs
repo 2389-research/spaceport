@@ -9,7 +9,7 @@ use acp::v1 as wire;
 use serde_json::{Value, json};
 
 use super::{
-    background, background::Background, permission, settings, settings::Settings, tasks,
+    background, background::Background, permission, question, settings, settings::Settings, tasks,
     tasks::Tasks, tools,
 };
 use crate::{
@@ -65,6 +65,8 @@ pub(super) struct Bridge {
     next_request: i64,
     /// `session/new` or `session/load`, answered once Claude's handshake is.
     opening: Option<wire::RequestId>,
+    /// Questions waiting for their answers, by the request that shows them.
+    questions: HashMap<i64, question::Asked>,
     /// Claude dropped the conversation and has not said which session it
     /// continues in yet.
     resetting: bool,
@@ -89,6 +91,7 @@ impl Bridge {
             next_control: 0,
             next_request: 0,
             opening: None,
+            questions: HashMap::new(),
             resetting: false,
             session,
             streamed: HashSet::new(),
@@ -115,6 +118,9 @@ impl Translator for Bridge {
                 let wire::RequestId::Number(id) = id else {
                     return Vec::new();
                 };
+                if let Some(asked) = self.questions.remove(&id) {
+                    return vec![Out::Harness(asked.answer(&result))];
+                }
                 self.asks
                     .remove(&id)
                     .map(|ask| Out::Harness(ask.answer(&result)))
@@ -350,6 +356,11 @@ impl Bridge {
             .and_then(Value::as_str)
             .unwrap_or_default();
         let input = request.get("input").cloned().unwrap_or(Value::Null);
+        // A question is not a permission: it is one form, asking every
+        // question Claude asked, and the answers go back as its input.
+        if name == tools::QUESTION {
+            return self.ask_question(control, tool_use, input);
+        }
         let (options, ask) = permission::ask(control.to_owned(), request);
         self.next_request += 1;
         self.asks.insert(self.next_request, ask);
@@ -366,6 +377,23 @@ impl Bridge {
             "session/request_permission",
             &params,
         )]
+    }
+
+    /// Claude's question, shown to the clients that show questions; its
+    /// answer comes back as the control response's input. A question this chat
+    /// cannot show is refused, never answered with a guess.
+    fn ask_question(&mut self, control: &str, call: &str, input: Value) -> Vec<Out> {
+        let (request, asked) =
+            match question::ask(&self.session, control.to_owned(), Some(call), input) {
+                Ok(asked) => asked,
+                Err(unread) => {
+                    let refusal = json!({"behavior": "deny", "message": unread.refusal()});
+                    return vec![Out::Harness(super::control_success(control, refusal))];
+                }
+            };
+        self.next_request += 1;
+        self.questions.insert(self.next_request, asked);
+        vec![out::elicit(self.next_request, &request)]
     }
 
     fn system(&mut self, message: &Value) -> Vec<Out> {

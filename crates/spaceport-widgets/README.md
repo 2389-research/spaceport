@@ -1,0 +1,74 @@
+# 2389 Vibes · Spaceport desktop controls
+
+[2389 Vibes](https://github.com/2389-research/spaceport/issues/612) is the [cross-platform design system](../../docs/vibes.md). This crate is its desktop GPUI toolkit. Use `spaceport-widgets` in Cargo today. The proposed package name `gpui-2389-vibes` is tracked separately in [#631](https://github.com/2389-research/spaceport/issues/631).
+
+Start here before adding a control. `spaceport-widgets` owns reusable drawing and interaction helpers. Use the specialized crates for editing, menus and settings. Do not import the app into a library to share a control. Pass prepared values down and report actions back to the caller. Labels, target identity, persistence and permission decisions stay with the caller.
+
+[Search the catalog](https://artifacts.folk-fujita.ts.net/p/spaceport-widget-catalog/) or build a local copy from the repository root:
+
+```sh
+python3 scripts/widget-catalog.py > /tmp/spaceport-widgets.html
+```
+
+Open that file in a browser. It works offline except for GitHub links. The catalog shows Rust source, not simulated native controls. To publish, run the generator from a clean, pushed commit with `--revision` set to its full SHA. The script checks every entry against the source tree. Add a row here when moving a component; do not edit generated HTML.
+
+## Choosing a control
+
+- **Shared**: use directly. A painted mark alone does not provide a label, focus or activation. For example, `toggles::checkbox(theme, 16., checked)` belongs inside a named, keyboard-operable control.
+- **Specialized**: reuse the owning crate when its model fits. For example, use `cx.new(SearchInput::new)` for a filter, not a second editor. Keep composition in the entity and do not submit while the IME is composing.
+- **Local**: inspect for patterns, not a public API. Chat cards edit local state and send through the composer. They cannot answer a pending ACP request. A future question form can reuse fields and choice marks, but must bind answers to a specific request and distinguish decline from cancel.
+
+## Reuse and test gaps
+
+- The [command palette](../spaceport-gpui/src/palette.rs) and [theme picker](../spaceport-gpui/src/theme_picker.rs) both create `SearchInput` entities. Use that path for filter fields rather than copying the editing model.
+- The [Settings scrollbar](../spaceport-settings-window/src/scrollbar.rs) owns the scroll handle and delegates thumb geometry to `Thumb::of`. Keep pointer capture and drag state with the host.
+- [Chat card controls](../spaceport-gpui/src/chat/view/widgets/components.rs) mix general marks with card-specific actions. Share the mark, not the submission path. Do not lift chart or table renderers until another surface needs them.
+- [Direction tests](src/direction/tests.rs) cover mirroring. [Toggle tests](src/toggles/tests.rs) exercise contrast, not visual placement. Check switch position and focus with native fixtures before changing geometry. Accessibility helpers still need direct coverage for disabled and expanded state. The catalog checks declarations, not behavior.
+
+## Audit
+
+The last column lists what to check at a new call site, not a claim that native QA passed. The source column is relative to `crates/spaceport-<owner>/src/`.
+
+| Control | Scope | Owner | Source | Symbol | Use and verification |
+|---|---|---|---|---|---|
+| Bordered button | Shared | widgets | controls.rs | button | Provide a stable ID and localized label. Attach the click handler only when enabled. |
+| Switch control | Shared | widgets | controls.rs | switch_track | Give the switch a label in its row. Check that only the track activates it. |
+| Switch row | Shared | widgets | controls.rs | switch_row | Use one whole-row hit target. Never add a second handler on the mark. |
+| Checkbox | Shared | widgets | toggles.rs | checkbox | Draw an independent choice. Check both states and announce the checked value. |
+| Radio mark | Shared | widgets | toggles.rs | radio | Draw one choice in a group. The host enforces exclusivity and arrow navigation. |
+| Switch track | Shared | widgets | toggles.rs | switch | Paint on or off. Ensure the interactive parent has one switch role, not two. |
+| Disabled state | Shared | widgets | accessibility.rs | disabled | Expose a disabled element to AccessKit. Also prevent activation by pointer and keyboard. |
+| Expandable item | Shared | widgets | accessibility.rs | expandable | Expose disclosure state. Verify the accessible state changes as the panel opens. |
+| Right-to-left layout | Shared | widgets | direction.rs | Logical | Put padding at the start of a row: on the left in English, on the right in Arabic. Check both directions. |
+| Popup anchor | Shared | widgets | direction.rs | anchor | Flip the popup’s attachment point for right-to-left text. Check placement at both window edges. |
+| Configured font | Shared | widgets | fonts.rs | font_for | Resolve the configured face. Check fallback and non-Latin labels. |
+| Entrance motion | Shared | widgets | motion.rs | pop_in | Animate a styled element with a stable ID. Check QA slow animations and dismissal. |
+| Scroll thumb | Shared | widgets | thumb.rs | Thumb | Compute geometry with Thumb::of. Check empty content and drag to both limits. |
+| Icon | Shared | icons | icons.rs | icon | Draw an embedded asset. Supply a name for icon-only actions and check contrast. |
+| Agent identity | Shared | icons | icons.rs | AgentIcon | Map a known identity to artwork. Do not infer permissions from an icon. |
+| Search field | Specialized | textfield | search_input.rs | SearchInput | Filter a list. Check keyboard focus, composition and clearing the query. |
+| Dialog field | Specialized | textfield | dialog_input.rs | DialogInput | Edit a dialog value. Keep validation and confirmation in the dialog. |
+| Multiline editor | Specialized | textfield | multiline_input.rs | MultilineInput | Edit longer drafts. Check pasted newlines and Enter during IME composition. |
+| Selection and offsets | Specialized | textfield | text_editing.rs | Editing | Share the editing model. Test grapheme boundaries and UTF-16 conversion with emoji. |
+| Panel | Specialized | menu | chrome/panel.rs | panel | Build menu chrome from prepared hosts. Check focus return and dismissal. |
+| Overlay | Specialized | menu | chrome/overlay.rs | overlay | Place a menu over its host. Check clicks outside the panel. |
+| Device picker | Specialized | menu | picker.rs | reveal | Reveal a selected ordinal. Check collapsed groups and keyboard changes while expanding. |
+| Rename form | Specialized | menu | form.rs | rename | Prepare a rename dialog. Recheck target identity before mutation. |
+| Settings row | Specialized | settings-window | ui.rs | row | Use a settings entry for the row. Check long localized titles and overrides. |
+| Numeric field | Specialized | settings-window | ui/number.rs | parse_number | Parse within the supplied range. Test malformed input and both limits. |
+| Dropdown | Specialized | settings-window | ui/popover.rs | Dropdown | Keep open state and focus together. Test Escape, commit and restored focus. |
+| Color swatches | Specialized | settings-window | ui/swatches.rs | swatch_row | Choose a host color. Check invalid hex and non-color selection cues. |
+| Scroll area | Specialized | settings-window | scrollbar.rs | scroll_area | Attach settings scrolling to its handle. Test short panes and dragging after resize. |
+| Card choice | Local | gpui | chat/view/widgets/components.rs | widget_choice | Choose a card value. Preserve the card key and prevent read-only mutation. |
+| Card toggle | Local | gpui | chat/view/widgets/components.rs | widget_toggle | Change a local boolean. Avoid sending a message on edit. |
+| Card slider | Local | gpui | chat/view/widgets/components.rs | widget_slider | Adjust a bounded value. Check keyboard increments and endpoints. |
+| Card input | Local | gpui | chat/view/widgets/components.rs | widget_input | Edit a card field. Check length limits and isolation between cards. |
+| Card action | Local | gpui | chat/view/widgets/components.rs | widget_action_button | Require explicit activation. Never treat a card action as an agent approval. |
+| Card note | Local | gpui | chat/view/widgets/components.rs | widget_note | Display contextual text. Check long untrusted labels and wrapping. |
+| Card metric | Local | gpui | chat/view/widgets/components.rs | widget_metric | Pair a value with context. Check large text and missing detail. |
+| Card table | Local | gpui | chat/view/widgets/components.rs | widget_table | Present card rows. Check long cells and column alignment. |
+| Card chart | Local | gpui | chat/view/widgets/components.rs | widget_chart | Present card points. Verify empty data and accessible alternatives. |
+| Answer history | Local | gpui | chat/view/entries/questions.rs | render_chat_answers | Display completed answers only. Do not mistake history for pending controls. |
+| Rich transcript | Local | gpui | chat/view/rich.rs | render_chat_rich | Render prepared rich content. Check link handling, selection and code wrapping. |
+| Pinned prompt | Local | gpui | chat/view/pinned.rs | render_chat_pinned | Keep the active prompt visible. Check scroll follow and selection together. |
+| Transcript selection | Local | gpui | chat/view/selection.rs | Geometry | Map pointer hits to text. Check multi-line selection after reflow. |

@@ -84,6 +84,12 @@ pub(crate) fn ask(id: i64, method: &str, params: &impl serde::Serialize) -> Out 
     })
 }
 
+/// The form the harness asks the user to fill in: a question, as ACP's
+/// `elicitation/create` writes it.
+pub(crate) fn elicit(id: i64, request: &wire::CreateElicitationRequest) -> Out {
+    ask(id, "elicitation/create", request)
+}
+
 /// A piece of the agent's answer, or of its reasoning when `thought`.
 pub(crate) fn chunk(session: &str, thought: bool, text: &str, message: Option<&str>) -> Out {
     let chunk = wire::ContentChunk::new(wire::ContentBlock::Text(wire::TextContent::new(text)))
