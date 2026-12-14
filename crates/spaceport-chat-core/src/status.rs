@@ -6,15 +6,15 @@
 //! live is a separate axis — a lost connection keeps the last execution state
 //! it was told, and says elsewhere that it is not live.
 
-use spaceport_chat_protocol::{Status, Transcript};
+use spaceport_chat_protocol::{QueueHold, Status, Transcript};
 
 /// What a chat shows first, by precedence: an answer the agent waits on, then
 /// this client's stop, then a running turn, then whatever else the program
 /// reported.
 ///
-/// A held queue (`QueueHold`, #560) and a structured question (#561) are the
-/// two states still missing from this order; each adds one arm above
-/// [`Self::Working`] when the program reports it, and nothing else changes.
+/// A structured question (#561) is the one state still missing from this
+/// order; it adds one arm above [`Self::Working`] when the program reports it,
+/// and nothing else changes.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Primary {
     /// The agent waits on the user: a permission request its transcript
@@ -22,7 +22,8 @@ pub enum Primary {
     /// terminal.
     NeedsAnswer,
     /// This client asked the program to end the turn, which it has not said it
-    /// heard yet.
+    /// heard yet, or the program has ended it and holds what queued behind it
+    /// while the turn settles.
     Stopping,
     /// A turn runs.
     Working,
@@ -45,6 +46,11 @@ impl Primary {
         // A stop asked of a turn already over has nothing left to say, and the
         // program's status is the authority again.
         if stopping && transcript.status == Status::Working {
+            return Self::Stopping;
+        }
+        // A program that stopped the turn holds the queue it left behind, and
+        // the turn it is ending reads as stopping until it settles.
+        if transcript.hold == Some(QueueHold::Stopped) && transcript.status == Status::Working {
             return Self::Stopping;
         }
         match &transcript.status {

@@ -30,6 +30,7 @@ mod performance;
 mod permissions;
 mod prompt_titles;
 mod questions;
+mod queue_hold;
 mod reconnect;
 mod resets;
 mod restart;

@@ -160,7 +160,7 @@ impl Session {
     pub fn stopping(&self) -> bool {
         self.pending
             .iter()
-            .any(|pending| pending.command == Command::Cancel)
+            .any(|pending| matches!(pending.command, Command::Cancel | Command::Stop))
     }
 
     pub fn snapshots(&self) -> u64 {

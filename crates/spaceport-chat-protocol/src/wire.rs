@@ -106,6 +106,11 @@ pub enum Command {
     /// Ends the running turn, declines its pending permission requests, and
     /// drops queued prompts.
     Cancel,
+    /// Stops the running turn and holds the prompts behind it until
+    /// [`Command::ResumeQueue`]: unlike `Cancel`, nothing queued is dropped
+    /// and no prompt is sent meanwhile. Declines the requests the turn left
+    /// open, as `Cancel` does.
+    Stop,
     /// Answers one permission request, with one of its options.
     Answer {
         option: String,
@@ -128,6 +133,11 @@ pub enum Command {
     Unqueue {
         id: CommandId,
     },
+    /// Drops every queued prompt.
+    ClearQueue,
+    /// Sends the oldest held prompt once the agent is free: the queue flows
+    /// again. Does nothing when nothing is held.
+    ResumeQueue,
     /// Answers permission requests with their allow option from now on,
     /// including those waiting, or goes back to asking.
     SetAutoAccept {
