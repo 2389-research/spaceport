@@ -44,8 +44,8 @@ pub fn button(
         .child(label)
 }
 
-/// Only the track is interactive. The enclosing row supplies its accessible
-/// label. The caller adds `.on_click` when enabled.
+/// Only the track is interactive. The caller supplies the accessible name
+/// from the row or field label and adds `.on_click` when enabled.
 pub fn switch_track(
     theme: &Theme,
     id: impl Into<SharedString>,

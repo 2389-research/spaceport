@@ -24,7 +24,7 @@ Open that file in a browser. It works offline except for GitHub links. The catal
 
 - The [command palette](../spaceport-gpui/src/palette.rs) and [theme picker](../spaceport-gpui/src/theme_picker.rs) both create `SearchInput` entities. Use that path for filter fields rather than copying the editing model.
 - The [Settings scrollbar](../spaceport-settings-window/src/scrollbar.rs) owns the scroll handle and delegates thumb geometry to `Thumb::of`. Keep pointer capture and drag state with the host.
-- [Chat card controls](../spaceport-gpui/src/chat/view/widgets/components.rs) mix general marks with card-specific actions. Share the mark, not the submission path. Do not lift chart or table renderers until another surface needs them.
+- [Chat card controls](../spaceport-gpui/src/chat/view/widgets/components.rs) mix general marks with card-specific actions. Share the mark, not the submission path: a card toggle already draws `controls::switch_track` and keeps only the edit of the card's own form. Do not lift chart or table renderers until another surface needs them.
 - [Direction tests](src/direction/tests.rs) cover mirroring. [Toggle tests](src/toggles/tests.rs) exercise contrast, not visual placement. Check switch position and focus with native fixtures before changing geometry. Accessibility helpers still need direct coverage for disabled and expanded state. The catalog checks declarations, not behavior.
 
 ## Audit
@@ -34,7 +34,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Control | Scope | Owner | Source | Symbol | Use and verification |
 |---|---|---|---|---|---|
 | Bordered button | Shared | widgets | controls.rs | button | Provide a stable ID and localized label. Attach the click handler only when enabled. |
-| Switch control | Shared | widgets | controls.rs | switch_track | Give the switch a label in its row. Check that only the track activates it. |
+| Switch control | Shared | widgets | controls.rs | switch_track | Name it where the role is: the row's label, or the track's own when the label sits outside it. Check that only the track activates it. |
 | Switch row | Shared | widgets | controls.rs | switch_row | Use one whole-row hit target. Never add a second handler on the mark. |
 | Checkbox | Shared | widgets | toggles.rs | checkbox | Draw an independent choice. Check both states and announce the checked value. |
 | Radio mark | Shared | widgets | toggles.rs | radio | Draw one choice in a group. The host enforces exclusivity and arrow navigation. |
@@ -63,7 +63,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Color swatches | Specialized | settings-window | ui/swatches.rs | swatch_row | Choose a host color. Check invalid hex and non-color selection cues. |
 | Scroll area | Specialized | settings-window | scrollbar.rs | scroll_area | Attach settings scrolling to its handle. Test short panes and dragging after resize. |
 | Card choice | Local | gpui | chat/view/widgets/components.rs | widget_choice | Choose a card value. Preserve the card key and prevent read-only mutation. |
-| Card toggle | Local | gpui | chat/view/widgets/components.rs | widget_toggle | Change a local boolean. Avoid sending a message on edit. |
+| Card toggle | Local | gpui | chat/view/widgets/components.rs | widget_toggle | Draw the shared switch track for a local boolean. Check that the label above it takes no click and that editing sends no message. |
 | Card slider | Local | gpui | chat/view/widgets/components.rs | widget_slider | Adjust a bounded value. Check keyboard increments and endpoints. |
 | Card input | Local | gpui | chat/view/widgets/components.rs | widget_input | Edit a card field. Check length limits and isolation between cards. |
 | Card action | Local | gpui | chat/view/widgets/components.rs | widget_action_button | Require explicit activation. Never treat a card action as an agent approval. |

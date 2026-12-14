@@ -10,7 +10,7 @@ use crate::{
     config::corners,
 };
 use gpui::{prelude::*, *};
-use spaceport_widgets::metric;
+use spaceport_widgets::{controls, metric};
 
 /// A control that edits one value of the card's form: its element id, the
 /// value's name in the form, and its label.
@@ -109,7 +109,9 @@ impl SpaceportWindow {
         field(theme, control.label, choices)
     }
 
-    /// The same switch Settings uses, which flips the value on a click.
+    /// The shared switch track, which flips the value on a click. The field's
+    /// line above it is the visible label; the track takes that same text as
+    /// its name, since the shared track leaves naming to its caller.
     pub(super) fn widget_toggle(
         &self,
         card: &Card<'_>,
@@ -120,14 +122,10 @@ impl SpaceportWindow {
         let theme = &self.theme;
         let request = card.request.clone();
         let name = control.name.to_owned();
-        let id = control.id;
-        let switch = crate::toggles::switch(theme, 20., on)
-            .id(SharedString::from(id.clone()))
-            .debug_selector(move || id)
-            .role(Role::Switch)
+        // Enabled on purpose: a read-only transcript still edits the card's own
+        // form, and it is the action that refuses.
+        let switch = controls::switch_track(theme, control.id, on, true)
             .aria_label(control.label.to_owned())
-            .aria_toggled(if on { Toggled::True } else { Toggled::False })
-            .cursor_pointer()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
