@@ -220,8 +220,9 @@ The same holds for two more agents, each through a translator of its own
 - **pi** (`@earendil-works/pi-coding-agent`) runs as `pi --mode rpc`, the JSON
   lines its `docs/rpc.md` documents. pi asks no tool approvals of its own; an
   extension's `select` and `confirm` dialogs become permission requests, and
-  its models and thinking levels are the session's settings. `--load` passes
-  pi's `--session`; earlier messages are not shown again.
+  its `input` and `editor` dialogs become structured questions, and its models
+  and thinking levels are the session's settings. `--load` passes pi's
+  `--session`; earlier messages are not shown again.
 
 ### Enterprise endpoints
 
@@ -282,11 +283,11 @@ session's earlier prompts, whichever client sent them.
   | --- | --- | --- |
   | Claude Code | an `AskUserQuestion` tool call: `questions[]` of `question`, `options[].label`, `multiSelect` | one single-select question becomes the choices; anything else is handed back to the chat |
   | Codex | `item/tool/requestUserInput`: `questions[]` of `id`, `question`, `options[].label` | one question with options becomes the choices; several are handed back to the chat |
-  | Pi | an extension dialog: `method` one of `confirm`, `select`, `input`, `editor`, `notify` | `confirm` and `select` become the choices; `input` and `editor` are cancelled; `notify` becomes a notice |
+  | Pi | an extension dialog: `method` one of `confirm`, `select`, `input`, `editor`, `notify` | `confirm` and `select` become the choices; `input` becomes one line of text and `editor` several, marked in its schema's `_meta` because a form has no kind of its own for a multi-line field; `notify` becomes a notice |
   | An ACP agent | `elicitation/create`, form mode, with a JSON Schema of properties and a `required` list | a string choice or free text becomes a field; any other kind refuses the question |
 
   Each row is translated into the one shared question model rather than its own;
-  the entries above the ACP row are the fidelity work still to do.
+  the Claude and Codex rows are the fidelity work still to do.
 - The transcript keeps at most 2,000 entries and 2 MiB of text, dropping the
   oldest, so a snapshot always fits one frame.
 - Sub-agents and background shells are listed as activities beside the

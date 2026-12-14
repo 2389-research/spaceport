@@ -38,15 +38,20 @@ impl Screens {
         let mut control = Control::open(stream)?;
         control.authenticate(pin)?;
         // Session events authorize view reads without joining or claiming the terminal.
+        control.inbox.discard_observations();
         control.call("session.attach_all", json!({"event_scope":"session"}))?;
         Ok(Self(control))
     }
 
     fn call(&mut self, method: &'static str, payload: Value) -> Result<Reply> {
-        let result = self.0.call(method, payload);
-        // Control checks event sequence and limits. Only the roster worker projects events.
         self.0.inbox.discard_observations();
-        result
+        self.0.call(method, payload)
+    }
+
+    /// Consume queued events and reply to pings when no pane needs a sample.
+    pub fn service(&mut self) -> Result<()> {
+        // The next idle turn can finish a burst. No input depends on this channel.
+        self.0.drain()
     }
 
     fn size(&mut self, target: &Value) -> Result<Size> {

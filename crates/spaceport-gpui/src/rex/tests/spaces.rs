@@ -78,7 +78,7 @@ fn report_identifies_the_selected_pane_without_screen_contents(cx: &mut gpui::Te
     });
 }
 
-fn workspace_sample() -> Observation {
+pub(in crate::rex) fn workspace_sample() -> Observation {
     let mut roster: spaceport_rex_client::Roster = serde_json::from_value(sample().roster).unwrap();
     let space = &mut roster.sessions[0];
     space.label = "FixtureAlpha".into();
@@ -177,5 +177,30 @@ fn selecting_a_space_replaces_the_local_connection_card(cx: &mut gpui::TestAppCo
                 .as_ref(),
             "b"
         )
+    });
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn reconnect_never_falls_through_to_another_terminal(cx: &mut gpui::TestAppContext) {
+    let (host, cx) = cx.add_window_view(|window, cx| {
+        let mut m = Monitor::alongside_herdr();
+        m.publish(workspace_sample());
+        cx.set_global(m);
+        crate::sidebar::layout_tests::fixture_window(window, cx)
+    });
+    cx.update(|window, cx| {
+        host.update(cx, |view, cx| {
+            view.restore_rex_pane(None, false, window, cx);
+            assert!(cx.global::<Monitor>().visible());
+            assert!(cx.global::<Monitor>().space().is_none());
+            Monitor::show_herdr(cx);
+            view.restore_rex_pane(Some(&("s".into(), "gone".into())), true, window, cx);
+            cx.global_mut::<Monitor>().publish(workspace_sample());
+            let monitor = cx.global::<Monitor>();
+            assert!(monitor.visible());
+            assert!(monitor.space().is_none());
+            assert!(monitor.input_view().is_none());
+        });
     });
 }

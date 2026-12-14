@@ -107,6 +107,11 @@ chat-you = You
 chat-delivered = Delivered
 chat-typing = typing…
 chat-queued = Queued
+# A queue a stop, or a sign-in, holds until the user resumes it.
+chat-queue-paused = Paused
+chat-queue-needs-sign-in = Needs sign-in
+chat-queue-resume = Resume
+chat-queue-clear = Clear
 chat-working = Working
 chat-working-writing = Writing
 chat-working-thinking = Thinking

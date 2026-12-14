@@ -1,9 +1,11 @@
 // ABOUTME: Exercise the existing native SSH form, restart and saved device against Linux Rex.
-// ABOUTME: Inspect live screen geometry only and leave remote terminals untouched.
+// ABOUTME: Keep screen inspection passive unless the test supplies both disposable panes.
 use super::*;
 use crate::smoke::{draw, key, with_root};
 use anyhow::{Context as _, Result, ensure};
 use std::time::{Duration, Instant};
+mod graphics;
+mod input;
 
 type Handle = WindowHandle<SpaceportWindow>;
 
@@ -11,10 +13,24 @@ async fn until(handle: Handle, cx: &mut AsyncApp, ready: impl Fn(&App) -> bool) 
     let deadline = Instant::now() + Duration::from_secs(55);
     loop {
         let done = handle.update(cx, |view, _, cx| -> Result<bool> {
-            ensure!(
-                cx.global::<Devices>().error.is_none(),
-                "device catalog or reconnect failed"
-            );
+            // The sidebar fixture pauses the live Herdr timer. Consume Rex frames only.
+            crate::rex::input::poll(view, cx);
+            if let Some(message) = &cx.global::<Devices>().error {
+                anyhow::bail!("Device catalog or reconnect failed: {message}");
+            }
+            if let Some(monitor) = cx.try_global::<Monitor>()
+                && monitor.stale_device().is_none()
+                && std::env::var_os("SPACEPORT_REX_TEST_SESSION").is_some()
+            {
+                ensure!(
+                    !crate::rex::report(cx).is_some_and(|r| matches!(
+                        r["selected"]["state"].as_str(),
+                        Some("error" | "stale")
+                    )),
+                    "{}",
+                    monitor.pane_status(cx)
+                );
+            }
             if let Some(message) = view
                 .menu
                 .device_setup
@@ -113,35 +129,68 @@ impl Devices {
                 Ok(())
             })??;
         }
-        until(handle, cx, |cx| cx.has_global::<Monitor>()).await?;
+        until(handle, cx, |cx| cx.has_global::<Monitor>())
+            .await
+            .context("device connection")?;
         handle.update(cx, |view, window, cx| -> Result<()> {
             let monitor = cx.global::<Monitor>();
             ensure!(
                 monitor.device.as_deref() == Some(target.as_str()),
                 "unexpected host"
             );
+            if let Ok(block) = std::env::var("SPACEPORT_REX_TEST_GRAPHICS") {
+                let key = (
+                    std::env::var("SPACEPORT_REX_TEST_SESSION")?.into(),
+                    block.into(),
+                );
+                ensure!(view.select_rex_pane(&key, window, cx), "missing Pixel pane");
+                return Ok(());
+            }
+            if let (Ok(session), Ok(block)) = (
+                std::env::var("SPACEPORT_REX_TEST_SESSION"),
+                std::env::var("SPACEPORT_REX_TEST_BLOCK"),
+            ) {
+                ensure!(
+                    view.select_rex_space(&session, window, cx)
+                        && view.rex_pane_key(cx) == Some((session.into(), block.into())),
+                    "missing exact disposable terminal"
+                );
+                return Ok(());
+            }
             let id = monitor
                 .observation
                 .as_ref()
                 .and_then(|o| o.spaces.first())
-                .context("no workspace")?
-                .id
-                .clone();
+                .and_then(|space| space.key().cloned())
+                .context("missing terminal")?;
             ensure!(
-                view.select_rex_space(&id, window, cx),
+                view.preview_rex_pane(&id, window, cx),
                 "workspace not selectable"
             );
             Ok(())
         })??;
-        until(handle, cx, |cx| {
-            crate::rex::report(cx).is_some_and(|r| {
-                r["selected"]["state"] == "live"
-                    && r["selected"]["read_only"] == true
-                    && r["selected"]["columns"].as_u64().is_some_and(|n| n > 0)
+        if std::env::var_os("SPACEPORT_REX_TEST_GRAPHICS").is_some() {
+            graphics::exercise(handle, cx).await?;
+        } else if std::env::var_os("SPACEPORT_REX_TEST_BLOCK").is_some() {
+            input::exercise(handle, cx).await?;
+        } else {
+            until(handle, cx, |cx| {
+                crate::rex::report(cx).is_some_and(|r| {
+                    r["selected"]["state"] == "live"
+                        && r["selected"]["read_only"] == true
+                        && r["selected"]["columns"].as_u64().is_some_and(|n| n > 0)
+                })
             })
-        })
-        .await?;
+            .await
+            .context("passive screen")?;
+        }
         handle.update(cx, |view, _, cx| view.disconnect_rex(&target, cx))?;
+        // The fixture exits directly, before normal app quit observers.
+        cx.update(Devices::finish_input).await;
+        Self::check_saved(cx, &target)
+    }
+
+    fn check_saved(cx: &mut AsyncApp, target: &str) -> Result<()> {
         ensure!(
             cx.update(|cx| !cx.has_global::<Monitor>()
                 && cx

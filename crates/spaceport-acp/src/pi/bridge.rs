@@ -7,6 +7,7 @@ use std::{collections::HashMap, io::Read};
 
 use acp::v1 as wire;
 use serde_json::{Value, json};
+use spaceport_chat_protocol::MAX_ANSWER_SIZE;
 
 use super::{pictures, tools};
 use crate::harness::{Out, Translator, out};
@@ -18,6 +19,10 @@ mod turn;
 
 /// pi's thinking levels, for a model that reasons.
 const LEVELS: [&str; 6] = ["off", "minimal", "low", "medium", "high", "xhigh"];
+
+/// The field an `input` or `editor` dialog's answer names, since a shared
+/// question answers by field.
+const TYPED: &str = "text";
 
 /// What a command sent to pi is waiting for.
 #[derive(Debug)]
@@ -36,13 +41,40 @@ enum Pending {
     Abort,
 }
 
+/// The text an `input` or `editor` dialog asks for.
+#[derive(Clone, Copy, Debug)]
+enum Lines {
+    /// `input`: free text on one line.
+    One,
+    /// `editor`: free text over several lines.
+    Several,
+}
+
 /// A dialog an extension opened, waiting for its answer.
 #[derive(Debug)]
-struct Dialog {
-    id: String,
+enum Dialog {
     /// `select` answers with its option's text; `confirm` with yes or no.
-    confirm: bool,
-    options: Vec<String>,
+    Choice {
+        confirm: bool,
+        /// pi's id for the dialog, which its answer echoes.
+        id: String,
+        options: Vec<String>,
+    },
+    /// `input` or `editor`, answered as one field of free text that a shared
+    /// question asks and a client fills in.
+    Text {
+        /// pi's id for the dialog, which its answer echoes.
+        id: String,
+    },
+}
+
+impl Dialog {
+    /// pi's id for the dialog, which its answer echoes.
+    fn id(&self) -> &str {
+        match self {
+            Self::Choice { id, .. } | Self::Text { id } => id,
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -94,23 +126,10 @@ impl Translator for Bridge {
                 let Some(dialog) = self.dialogs.remove(&id) else {
                     return Vec::new();
                 };
-                let chosen = out::selected(&result);
-                let reply = match (dialog.confirm, chosen) {
-                    (true, Some(option)) => json!({"confirmed": option == "yes"}),
-                    (false, Some(option)) => match option
-                        .strip_prefix("option-")
-                        .and_then(|index| index.parse::<usize>().ok())
-                        .and_then(|index| dialog.options.get(index))
-                    {
-                        Some(value) => json!({"value": value}),
-                        None => json!({"cancelled": true}),
-                    },
-                    (_, None) => json!({"cancelled": true}),
-                };
-                let mut reply = reply;
-                reply["type"] = json!("extension_ui_response");
-                reply["id"] = json!(dialog.id);
-                vec![Out::Harness(reply)]
+                vec![Out::Harness(response(
+                    dialog.id(),
+                    answered(&dialog, &result),
+                ))]
             }
             Inbound::Notification { .. } | Inbound::Closed(_) => Vec::new(),
         }
@@ -592,7 +611,8 @@ impl Bridge {
         )]
     }
 
-    /// An extension's question as a permission request; its notes as notices.
+    /// An extension's question, as a permission request or a shared question
+    /// its clients answer; its notes as notices.
     fn dialog(&mut self, message: &Value) -> Vec<Out> {
         let text = |key: &str| message.get(key).and_then(Value::as_str);
         let Some(id) = text("id") else {
@@ -618,13 +638,24 @@ impl Bridge {
                     .into_iter()
                     .collect();
             }
-            // Free text has no place in a permission request.
-            Some("input" | "editor") => {
-                return vec![Out::Harness(
-                    json!({"type": "extension_ui_response", "id": id, "cancelled": true}),
-                )];
+            Some("input") => return self.ask_text(id, &title, Lines::One, None),
+            Some("editor") => return self.ask_text(id, &title, Lines::Several, text("prefill")),
+            // pi sends these without waiting for an answer.
+            Some("setStatus" | "setWidget" | "setTitle" | "set_editor_text") => return Vec::new(),
+            // A dialog this program cannot express: pi hears the cancellation it
+            // can read instead of waiting for an answer that never comes, and
+            // the transcript says what was dropped.
+            _ => {
+                let method = text("method").unwrap_or("unknown");
+                return vec![
+                    out::notice(
+                        self.session(),
+                        wire::NoticeSeverity::Warning,
+                        format!("pi asked with a dialog this chat cannot show ({method})."),
+                    ),
+                    Out::Harness(response(id, None)),
+                ];
             }
-            _ => return Vec::new(),
         };
         let offered: Vec<wire::PermissionOption> = if confirm {
             vec![
@@ -651,9 +682,9 @@ impl Bridge {
         self.next_request += 1;
         self.dialogs.insert(
             self.next_request,
-            Dialog {
-                id: id.to_owned(),
+            Dialog::Choice {
                 confirm,
+                id: id.to_owned(),
                 options,
             },
         );
@@ -669,6 +700,85 @@ impl Bridge {
             &request,
         )]
     }
+
+    /// A dialog's free text, or its several lines, as a one-field question the
+    /// attached windows show and answer.
+    ///
+    /// A form schema has no kind of its own for text over several lines, so an
+    /// `editor` field carries `out::EDITOR` in its `_meta`, which the session
+    /// reads as the shared model's editor kind.
+    fn ask_text(&mut self, id: &str, title: &str, lines: Lines, prefill: Option<&str>) -> Vec<Out> {
+        let Some(session) = self.opening.session().map(str::to_owned) else {
+            // Nothing asked before the session opens can be shown to a client.
+            return vec![Out::Harness(response(id, None))];
+        };
+        let mut field = wire::StringPropertySchema::new()
+            .default_value(prefill.map(str::to_owned))
+            .max_length(u32::try_from(MAX_ANSWER_SIZE).ok())
+            .title(Some(title.to_owned()));
+        if matches!(lines, Lines::Several) {
+            let mut meta = wire::Meta::new();
+            meta.insert(out::EDITOR.to_owned(), Value::Bool(true));
+            field = field.meta(Some(meta));
+        }
+        let schema = wire::ElicitationSchema::new().property(TYPED, field, true);
+        let request = wire::CreateElicitationRequest::new(
+            wire::ElicitationFormMode::new(wire::ElicitationSessionScope::new(session), schema),
+            title,
+        );
+        self.next_request += 1;
+        self.dialogs
+            .insert(self.next_request, Dialog::Text { id: id.to_owned() });
+        vec![out::ask(self.next_request, "elicitation/create", &request)]
+    }
+}
+
+/// pi's answer to the extension dialog it opened as `dialog`, once the session
+/// has answered the request that dialog became, or `None` for the cancellation
+/// pi reads when the user declined, dismissed it, or this program refused to
+/// show it.
+fn answered(dialog: &Dialog, result: &Result<Value, wire::Error>) -> Option<Value> {
+    match dialog {
+        Dialog::Choice {
+            confirm, options, ..
+        } => match (confirm, out::selected(result)) {
+            // `confirm` answers yes or no; a dismissal is neither.
+            (true, Some(option)) => Some(json!({"confirmed": option == "yes"})),
+            (false, Some(option)) => option
+                .strip_prefix("option-")
+                .and_then(|index| index.parse::<usize>().ok())
+                .and_then(|index| options.get(index))
+                .map(|value| json!({"value": value})),
+            (_, None) => None,
+        },
+        Dialog::Text { .. } => typed(result).map(|text| json!({"value": text})),
+    }
+}
+
+/// The text a client answered the session's question with, when it submitted
+/// one; a declined or dismissed question, and one the session refused, carry
+/// none.
+fn typed(result: &Result<Value, wire::Error>) -> Option<String> {
+    let response: wire::CreateElicitationResponse =
+        serde_json::from_value(result.as_ref().ok()?.clone()).ok()?;
+    let wire::ElicitationAction::Accept(accept) = response.action else {
+        return None;
+    };
+    match accept.content?.get(TYPED)? {
+        wire::ElicitationContentValue::String(text) => Some(text.clone()),
+        // A number, a flag or a list is not free text, which is all a pi text
+        // dialog answers with.
+        _ => None,
+    }
+}
+
+/// pi's `extension_ui_response` to the dialog `id`, carrying `body` when the
+/// dialog was answered and the cancellation pi reads when it was not.
+fn response(id: &str, body: Option<Value>) -> Value {
+    let mut reply = body.unwrap_or_else(|| json!({"cancelled": true}));
+    reply["type"] = json!("extension_ui_response");
+    reply["id"] = json!(id);
+    reply
 }
 
 /// A pi model's `provider/id`.

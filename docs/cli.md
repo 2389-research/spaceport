@@ -175,16 +175,26 @@ not take it either.
 
 ### Rex
 
-On macOS, turn on **Settings → General → Use Rex** and restart Spaceport.
+On macOS or Linux, turn on **Settings → General → Use Rex** and restart Spaceport.
 Open **Devices → Add Device**. If Herdr 2 is also on, choose **Rex**.
 Enter a verified SSH host or alias and choose **Add device**.
 Use Control-Tab to switch runtimes without losing the target or label.
 Spaceport checks only the selected runtime. It never starts or installs Rex.
-See the [Linux requirements](../crates/spaceport-rex-client/README.md#connect-to-an-existing-linux-rex-from-macos).
+See the [Linux requirements](../crates/spaceport-rex-client/README.md#connect-to-an-existing-linux-rex-from-macos-or-linux).
 
-Choose a workspace to view its tabs and panes. Saved Rex devices appear below Core machines in Devices.
+Choose a workspace and type in the selected terminal once it connects.
+Select another tab or click a split pane to move keyboard focus.
+Other clients can type in the same shell. Spaceport keeps the remote grid size and leaves server focus alone.
+Spaceport keeps up to four recent terminal connections. Only the selected pane accepts keystrokes.
+Click an image-only pane to load its graphics. Passive screen exports contain text.
+If input fails, select the pane again. If the device goes offline, choose **Reconnect** in the workspace.
+Spaceport checks the device identity and restores the selected pane only if its IDs still match.
+It never replays keystrokes.
+
+Saved Rex devices appear below Core machines in Devices.
 Use **Disconnect** to leave the server running. Use **Connect** to return, including after a restart.
-This preview supports one connected Rex host in one main window. Its terminals are read only.
+This preview supports one connected Rex host in one main window.
+Switching back to Herdr keeps Rex connected. Disconnect Rex before opening another main window.
 Spaceport stores Rex targets separately from Herdr 1. Disabling Rex preserves those records.
 
 `rex list` reads the running app's last Rex observation. It never starts Rex,
@@ -211,6 +221,7 @@ When Rex is visible, `window list` reports no selected Herdr host or workspace.
 Use `host select ID` to return to a connected Herdr host.
 
 Saved connections and the `--spaces` preview add `read_only`, `window_id`, `panes` and the sampled grid's `columns` and `rows`.
+For a saved device, `read_only` turns false when the selected terminal receives its first live frame.
 With device setup enabled, `devices` lists each saved Rex label and target. The app never reconnects on a list request.
 The response excludes terminal contents.
 

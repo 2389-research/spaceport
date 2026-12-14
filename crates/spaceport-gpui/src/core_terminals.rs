@@ -26,6 +26,7 @@ mod observation;
 pub(crate) mod panes;
 
 mod screen;
+pub(crate) use screen::Graphics;
 mod selection;
 pub(crate) mod sidebar;
 mod spawning;
