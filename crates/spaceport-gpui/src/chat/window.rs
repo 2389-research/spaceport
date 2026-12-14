@@ -4,9 +4,11 @@
 //! reports, moving the keyboard between a chat's composer and the terminal
 //! as Herdr's focus moves, and sending what the user asks.
 
+mod questions;
+
 use super::{
     Source,
-    chats::{self, ChatInput, Connect},
+    chats::{self, ChatInput, ChatPane, Connect},
     discovery,
     visual::{DiagramStyle, Output, VisualId},
 };
@@ -42,7 +44,7 @@ impl SpaceportWindow {
     /// An observed agent's own question or approval stays in its terminal, and
     /// so does the answer: the daemon's blocked report is the attention there,
     /// never the mirrored transcript, which cannot carry it.
-    pub(crate) fn chat_primary(&self, chat: &chats::ChatPane) -> Primary {
+    pub(crate) fn chat_primary(&self, chat: &ChatPane) -> Primary {
         let blocked = matches!(chat.target.source, Source::Observed(_))
             && self.live.agent_status(&chat.target.pane_id)
                 == Some(spaceport_client::protocol::AgentStatus::Blocked);
@@ -236,6 +238,13 @@ impl SpaceportWindow {
                     cx,
                 );
             });
+            // A pending question's draft is kept across a lost connection and
+            // a reconcile, and dropped once its request is answered.
+            let ChatPane {
+                session, questions, ..
+            } = pane;
+            let epoch = session.since().map(|cursor| cursor.epoch);
+            changed |= questions.sync(&session.transcript().questions, epoch, &font, &theme, cx);
         }
         // A running turn's timer moves once a second.
         let second = super::now_ms() / 1000;
@@ -358,6 +367,15 @@ impl SpaceportWindow {
     /// A visible chat owns the keyboard through its composer or inert mirror
     /// focus. Give it back once Herdr's focus moves on or a popup covers it.
     fn follow_chat_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A question form holding the keyboard keeps it: the next keystroke
+        // belongs to the field the person is writing in.
+        if self
+            .chats
+            .panes()
+            .any(|pane| pane.questions_focused(window, cx))
+        {
+            return;
+        }
         let target = self.focused_chat_handle(window, cx);
         // A herdr-core pane's chat keeps the keyboard as its terminal view
         // would; Herdr's focused pane has no say over it.
@@ -392,6 +410,7 @@ impl SpaceportWindow {
             pane.focus_handles(cx).any(|focus| focus.is_focused(window))
                 || pane.menu_search_focused(window, cx)
                 || pane.widgets.focused(window, cx)
+                || pane.questions_focused(window, cx)
         })
     }
 
@@ -524,6 +543,14 @@ impl SpaceportWindow {
         if self.chat_reader_key(pane_id, event, window, cx) {
             return;
         }
+        // A question form owns the keyboard while one of its controls does.
+        if self
+            .chats
+            .pane(pane_id)
+            .is_some_and(|pane| pane.questions_focused(window, cx))
+        {
+            return;
+        }
         let Some(pane) = self.chats.pane_mut(pane_id) else {
             return;
         };
@@ -598,8 +625,13 @@ impl SpaceportWindow {
         if self.chat_reader_key(pane_id, event, window, cx) {
             return;
         }
+        if self.question_key(pane_id, event, window, cx) {
+            return;
+        }
         if self.chats.pane(pane_id).is_some_and(|pane| {
-            pane.widgets.focused(window, cx) || pane.input() != ChatInput::Composer
+            pane.questions_focused(window, cx)
+                || pane.widgets.focused(window, cx)
+                || pane.input() != ChatInput::Composer
         }) {
             return;
         }

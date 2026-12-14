@@ -34,7 +34,7 @@ impl Write for &mut FailingWriter {
 fn hello() -> ClientMessage {
     ClientMessage::Hello {
         client: ClientKind::Gui,
-        questions: false,
+        questions: true,
         revision: REVISION,
         since: None,
         version: VERSION,

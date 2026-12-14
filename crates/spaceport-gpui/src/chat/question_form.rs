@@ -1,0 +1,685 @@
+// ABOUTME: Drafts the chat's structured question answers, keyed to one request.
+// ABOUTME: Validates against the shared model and survives a disconnect.
+//! The answer a person is filling in to a structured question.
+//!
+//! A draft belongs to one request: the conversation epoch, the question's id,
+//! and its fields. It stays put while the connection is lost or the pane is
+//! reconciled, and is never restored over a newer request that reused the id
+//! in another epoch. The chat owns drafts, not the shared controls: only the
+//! chat sends [`Command::AnswerQuestion`].
+//!
+//! [`Command::AnswerQuestion`]: spaceport_chat_protocol::Command::AnswerQuestion
+
+use gpui::{App, AppContext as _, Entity, FocusHandle, Window};
+use spaceport_chat_protocol::{
+    Answer, AnswerError, FieldAnswer, Question, QuestionField, QuestionId, QuestionKind,
+    QuestionValue,
+};
+use spaceport_settings::{FontConfig, Theme};
+use spaceport_textfield::{multiline_input::MultilineInput, search_input::SearchInput};
+
+use crate::i18n::fl;
+use crate::notifications::safe_text;
+
+/// One field's typed answer: a single-line input or an editor.
+pub(crate) enum TextControl {
+    Line(Entity<SearchInput>),
+    Area(Entity<MultilineInput>),
+}
+
+impl TextControl {
+    fn text(&self, cx: &App) -> String {
+        match self {
+            Self::Line(input) => input.read(cx).text().to_owned(),
+            Self::Area(input) => input.read(cx).text().to_owned(),
+        }
+    }
+
+    fn focus(&self, cx: &App) -> FocusHandle {
+        match self {
+            Self::Line(input) => input.read(cx).focus.clone(),
+            Self::Area(input) => input.read(cx).focus.clone(),
+        }
+    }
+
+    /// The typed text and where the caret was, for a reconnect that kept the
+    /// control alive: a kept entity already holds both.
+    fn appearance(&self, font: &FontConfig, theme: &Theme, cx: &mut App) {
+        match self {
+            Self::Line(input) => input.update(cx, |input, cx| {
+                input.set_appearance(font.clone(), theme.clone(), cx)
+            }),
+            Self::Area(input) => input.update(cx, |input, cx| {
+                input.set_appearance(font.clone(), theme.clone(), cx)
+            }),
+        }
+    }
+}
+
+/// One field's draft, in the order the question asks it.
+pub(crate) struct FieldDraft {
+    /// Choices ticked, parallel to the field's options.
+    checked: Vec<bool>,
+    /// The choice arrowed to in a select or multi-select.
+    cursor: usize,
+    /// The choice chosen in a select.
+    selected: Option<usize>,
+    /// The typed answer of a text or editor field.
+    text: Option<TextControl>,
+}
+
+impl FieldDraft {
+    fn new(field: &QuestionField, cx: &mut App) -> Self {
+        let text = match &field.kind {
+            QuestionKind::Text { .. } => {
+                let input = cx.new(SearchInput::new);
+                input.update(cx, |input, cx| {
+                    input.set_label(&field.label, cx);
+                    input.set_frameless(cx);
+                });
+                Some(TextControl::Line(input))
+            }
+            QuestionKind::Editor { .. } => {
+                let input = cx.new(MultilineInput::new);
+                input.update(cx, |input, cx| input.set_label(&field.label, cx));
+                Some(TextControl::Area(input))
+            }
+            QuestionKind::Select { .. }
+            | QuestionKind::MultiSelect { .. }
+            | QuestionKind::Unsupported { .. } => None,
+        };
+        Self {
+            checked: vec![false; field.choices().len()],
+            cursor: 0,
+            selected: None,
+            text,
+        }
+    }
+
+    /// What this field holds now, when it holds anything.
+    fn value(&self, field: &QuestionField, cx: &App) -> Option<QuestionValue> {
+        match &field.kind {
+            QuestionKind::Select { options } => self
+                .selected
+                .and_then(|index| options.get(index))
+                .map(|option| QuestionValue::Choice {
+                    id: option.id.clone(),
+                }),
+            QuestionKind::MultiSelect { options, .. } => {
+                let ids: Vec<String> = options
+                    .iter()
+                    .zip(&self.checked)
+                    .filter(|(_, checked)| **checked)
+                    .map(|(option, _)| option.id.clone())
+                    .collect();
+                (!ids.is_empty()).then_some(QuestionValue::Choices { ids })
+            }
+            QuestionKind::Text { .. } | QuestionKind::Editor { .. } => {
+                let text = self.text.as_ref()?.text(cx);
+                (!text.trim().is_empty()).then_some(QuestionValue::Text { text })
+            }
+            QuestionKind::Unsupported { .. } => None,
+        }
+    }
+}
+
+/// Where the keyboard sits in one question's form.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Control {
+    /// The field at this index.
+    Field(usize),
+    Submit,
+    Decline,
+    Cancel,
+}
+
+/// Why a draft cannot be submitted, with the field it names.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum CardError {
+    /// A required field holds no answer yet.
+    Required { empty: Empty, field: String },
+    /// The shared model refused the answer.
+    Invalid(AnswerError),
+}
+
+/// What a required field was left empty of, so its reason is specific.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Empty {
+    Choice,
+    Choices,
+    Text,
+}
+
+impl CardError {
+    /// The field the reason is about.
+    pub(crate) fn field(&self) -> &str {
+        match self {
+            Self::Required { field, .. } => field,
+            Self::Invalid(error) => match error {
+                AnswerError::DuplicateField { field }
+                | AnswerError::MissingField { field }
+                | AnswerError::TooManyChoices { field, .. }
+                | AnswerError::TextTooLong { field, .. }
+                | AnswerError::UnknownField { field }
+                | AnswerError::UnknownOption { field, .. }
+                | AnswerError::Unsupported { field }
+                | AnswerError::WrongKind { field } => field,
+                AnswerError::TooManyFields => "",
+            },
+        }
+    }
+
+    /// What the form says beside the field, naming it as the agent wrote it.
+    pub(crate) fn message(&self, question: &Question) -> String {
+        let field = self.field();
+        let label = question
+            .field(field)
+            .map(|field| safe_text(&field.label, 120))
+            .unwrap_or_else(|| field.to_owned());
+        match self {
+            Self::Required { empty, .. } => match empty {
+                Empty::Choice => fl!("chat-question-error-choice", field = label),
+                Empty::Choices => fl!("chat-question-error-choices", field = label),
+                Empty::Text => fl!("chat-question-error-text", field = label),
+            },
+            Self::Invalid(error) => match error {
+                AnswerError::TooManyChoices { max, .. } => {
+                    fl!("chat-question-error-too-many", field = label, max = *max)
+                }
+                AnswerError::TextTooLong { max, .. } => {
+                    fl!("chat-question-error-too-long", field = label, max = *max)
+                }
+                AnswerError::Unsupported { .. } => {
+                    fl!("chat-question-error-unsupported", field = label)
+                }
+                AnswerError::TooManyFields => fl!("chat-question-error-invalid"),
+                AnswerError::DuplicateField { .. }
+                | AnswerError::MissingField { .. }
+                | AnswerError::UnknownField { .. }
+                | AnswerError::UnknownOption { .. }
+                | AnswerError::WrongKind { .. } => {
+                    fl!("chat-question-error-field", field = label)
+                }
+            },
+        }
+    }
+}
+
+/// One pending question's draft, its controls, and its reason when an answer
+/// cannot be sent.
+pub(crate) struct Card {
+    /// The control the keyboard is on, while the form holds it.
+    active: Control,
+    /// Choices and typed text, parallel to `question.fields`.
+    fields: Vec<FieldDraft>,
+    /// The card's handle for a control that is not a text input.
+    focus: FocusHandle,
+    /// The request this draft answers.
+    question: Question,
+    /// The conversation epoch it first appeared in, when one was known.
+    epoch: Option<uuid::Uuid>,
+    /// The last reason the form refused the answer.
+    error: Option<CardError>,
+    /// Submitted, waiting for the program to acknowledge it.
+    sending: bool,
+}
+
+impl Card {
+    fn new(question: &Question, epoch: Option<uuid::Uuid>, cx: &mut App) -> Self {
+        Self {
+            active: Control::Field(0),
+            fields: question
+                .fields
+                .iter()
+                .map(|field| FieldDraft::new(field, cx))
+                .collect(),
+            focus: cx.focus_handle(),
+            question: question.clone(),
+            epoch,
+            error: None,
+            sending: false,
+        }
+    }
+
+    /// Whether the pending `question` in `epoch` is this draft's request.
+    /// A number alone may repeat, so the epoch and every field must match;
+    /// an unknown epoch cannot rule a draft out while a connection is lost.
+    fn answers(&self, question: &Question, epoch: Option<uuid::Uuid>) -> bool {
+        self.question.id == question.id
+            && self.question.fields == question.fields
+            && match (self.epoch, epoch) {
+                (Some(mine), Some(theirs)) => mine == theirs,
+                _ => true,
+            }
+    }
+
+    /// The card's own handle, which its element tracks, so a key pressed on
+    /// one of its controls reaches the chat's key handlers.
+    pub(crate) fn focus(&self) -> &FocusHandle {
+        &self.focus
+    }
+
+    /// The control holding the keyboard, even when a text input took it
+    /// without the card's own handle.
+    pub(crate) fn focused_control(&self, cx: &App, window: &Window) -> Option<Control> {
+        self.control_focus(cx, window)
+    }
+
+    /// Gives a control the keyboard, as clicking it does.
+    pub(crate) fn activate(&mut self, control: Control, window: &mut Window, cx: &mut App) {
+        self.focus_control(control, window, cx);
+    }
+
+    /// Gives the keyboard to the field with this id, when the form has one.
+    pub(crate) fn focus_field(&mut self, id: &str, window: &mut Window, cx: &mut App) {
+        if let Some(index) = self.question.fields.iter().position(|field| field.id == id) {
+            self.focus_control(Control::Field(index), window, cx);
+        }
+    }
+
+    /// Whether the control can move between options.
+    pub(crate) fn steppable(&self, control: Control) -> bool {
+        let Control::Field(index) = control else {
+            return false;
+        };
+        self.question.fields.get(index).is_some_and(|field| {
+            matches!(
+                field.kind,
+                QuestionKind::Select { .. } | QuestionKind::MultiSelect { .. }
+            )
+        })
+    }
+
+    /// Whether the control is a multi-select whose options Space toggles.
+    pub(crate) fn multi_select(&self, control: Control) -> Option<usize> {
+        let Control::Field(index) = control else {
+            return None;
+        };
+        self.question
+            .fields
+            .get(index)
+            .filter(|field| matches!(field.kind, QuestionKind::MultiSelect { .. }))
+            .map(|_| index)
+    }
+
+    /// Whether the control is a multi-line editor, where Enter writes a line.
+    pub(crate) fn editor(&self, control: Control) -> bool {
+        let Control::Field(index) = control else {
+            return false;
+        };
+        self.question
+            .fields
+            .get(index)
+            .is_some_and(|field| matches!(field.kind, QuestionKind::Editor { .. }))
+    }
+
+    /// The option the keyboard is on in a choice field.
+    pub(crate) fn cursor(&self, field: usize) -> usize {
+        self.fields.get(field).map_or(0, |draft| draft.cursor)
+    }
+
+    /// Whether a choice is ticked in a multi-select.
+    pub(crate) fn checked(&self, field: usize, option: usize) -> bool {
+        self.fields
+            .get(field)
+            .and_then(|draft| draft.checked.get(option))
+            .copied()
+            .unwrap_or(false)
+    }
+
+    /// The choice chosen in a single select.
+    pub(crate) fn selected(&self, field: usize) -> Option<usize> {
+        self.fields.get(field).and_then(|draft| draft.selected)
+    }
+
+    /// The typed field's input, for the view to draw.
+    pub(crate) fn text(&self, field: usize) -> Option<&TextControl> {
+        self.fields.get(field).and_then(|draft| draft.text.as_ref())
+    }
+
+    /// What a text or editor field holds, as a test reads the draft.
+    #[cfg(test)]
+    pub(crate) fn typed(&self, field: usize, cx: &App) -> Option<String> {
+        self.fields
+            .get(field)
+            .and_then(|draft| draft.text.as_ref())
+            .map(|text| text.text(cx))
+    }
+
+    pub(crate) fn question(&self) -> &Question {
+        &self.question
+    }
+
+    pub(crate) fn active(&self) -> Control {
+        self.active
+    }
+
+    pub(crate) fn error(&self) -> Option<&CardError> {
+        self.error.as_ref()
+    }
+
+    pub(crate) fn sending(&self) -> bool {
+        self.sending
+    }
+
+    /// Whether the question holds a field this window cannot show. Such a
+    /// question is refused whole, never partly answered.
+    pub(crate) fn unsupported(&self) -> bool {
+        self.question.unsupported().is_some()
+    }
+
+    fn control_focus(&self, cx: &App, window: &Window) -> Option<Control> {
+        if self.focus.is_focused(window) {
+            return Some(self.active);
+        }
+        let index = self.fields.iter().position(|field| {
+            field
+                .text
+                .as_ref()
+                .is_some_and(|text| text.focus(cx).is_focused(window))
+        })?;
+        Some(Control::Field(index))
+    }
+
+    /// Whether any control of this card holds the keyboard.
+    pub(crate) fn focused(&self, cx: &App, window: &Window) -> bool {
+        self.control_focus(cx, window).is_some()
+    }
+
+    /// Gives the keyboard to a control: a text input takes it natively, and
+    /// any other control takes it through the card's handle.
+    fn focus_control(&mut self, control: Control, window: &mut Window, cx: &mut App) {
+        self.active = control;
+        let text = match control {
+            Control::Field(index) => self
+                .fields
+                .get(index)
+                .and_then(|field| field.text.as_ref())
+                .map(|text| text.focus(cx)),
+            Control::Submit | Control::Decline | Control::Cancel => None,
+        };
+        let focus = text.unwrap_or_else(|| self.focus.clone());
+        window.focus(&focus, cx);
+    }
+
+    /// The controls the keyboard walks, in form order: every field, then
+    /// the actions.
+    fn controls(&self) -> Vec<Control> {
+        let mut controls: Vec<Control> = (0..self.fields.len()).map(Control::Field).collect();
+        controls.push(Control::Submit);
+        controls.push(Control::Decline);
+        controls.push(Control::Cancel);
+        controls
+    }
+
+    /// Moves the keyboard one control forward or back from `from`, wrapping.
+    pub(crate) fn advance(
+        &mut self,
+        from: Control,
+        forward: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let controls = self.controls();
+        let at = controls.iter().position(|control| *control == from);
+        let next = match (at, forward) {
+            (Some(at), true) => (at + 1) % controls.len(),
+            (Some(0) | None, false) => controls.len() - 1,
+            (Some(at), false) => at - 1,
+            (None, true) => 0,
+        };
+        self.focus_control(controls[next], window, cx);
+    }
+
+    /// Moves between a select's choices: for a single select the choice
+    /// follows the arrow, and for a multi-select the cursor does.
+    pub(crate) fn step(&mut self, field: usize, delta: isize) {
+        let Some(QuestionField {
+            kind,
+            id: _,
+            label: _,
+            required: _,
+        }) = self.question.fields.get(field)
+        else {
+            return;
+        };
+        let len = kind_length(kind);
+        if len == 0 {
+            return;
+        }
+        let draft = &mut self.fields[field];
+        let at = draft.cursor.min(len - 1);
+        draft.cursor = (at as isize + delta).rem_euclid(len as isize) as usize;
+        if matches!(kind, QuestionKind::Select { .. }) {
+            draft.selected = Some(draft.cursor);
+        }
+    }
+
+    /// Ticks or clears one choice of a multi-select, refusing a choice that
+    /// would pass the field's limit.
+    pub(crate) fn toggle(&mut self, field: usize, option: usize) {
+        let Some(QuestionField { kind, .. }) = self.question.fields.get(field) else {
+            return;
+        };
+        let QuestionKind::MultiSelect { options, max } = kind else {
+            return;
+        };
+        let checked_count = self.fields[field].checked.iter().filter(|it| **it).count();
+        let at_limit = max.is_some_and(|max| checked_count >= max);
+        let Some(checked) = self.fields[field].checked.get_mut(option) else {
+            return;
+        };
+        if !*checked && at_limit {
+            self.error = Some(CardError::Invalid(AnswerError::TooManyChoices {
+                field: self.question.fields[field].id.clone(),
+                max: max.unwrap_or(0),
+            }));
+        } else {
+            *checked = !*checked;
+            let id = &self.question.fields[field].id;
+            if self.error.as_ref().is_some_and(|error| error.field() == id) {
+                self.error = None;
+            }
+        }
+        self.fields[field].cursor = option.min(options.len().saturating_sub(1));
+    }
+
+    /// Chooses one option of a single select.
+    pub(crate) fn choose(&mut self, field: usize, option: usize) {
+        let Some(QuestionField { kind, .. }) = self.question.fields.get(field) else {
+            return;
+        };
+        if !matches!(kind, QuestionKind::Select { .. }) {
+            return;
+        }
+        let options = kind_length(kind);
+        if option >= options {
+            return;
+        }
+        let draft = &mut self.fields[field];
+        draft.cursor = option;
+        draft.selected = Some(option);
+        if self
+            .error
+            .as_ref()
+            .is_some_and(|error| error.field() == self.question.fields[field].id)
+        {
+            self.error = None;
+        }
+    }
+
+    /// The whole answer this draft would send: submitted, declined, or
+    /// cancelled. A submit is checked against the shared model first.
+    pub(crate) fn answer(&self, outcome: Outcome, cx: &App) -> Result<Answer, CardError> {
+        match outcome {
+            Outcome::Decline => return Ok(Answer::Decline),
+            Outcome::Cancel => return Ok(Answer::Cancel),
+            Outcome::Submit => {}
+        }
+        if self.unsupported() {
+            return Err(CardError::Invalid(AnswerError::Unsupported {
+                field: self
+                    .question
+                    .unsupported()
+                    .map(|field| field.id.clone())
+                    .unwrap_or_default(),
+            }));
+        }
+        let answers = self.field_answers(cx)?;
+        let answer = Answer::Submit { answers };
+        self.question
+            .validate(&answer)
+            .map_err(CardError::Invalid)?;
+        Ok(answer)
+    }
+
+    /// One field's answer each, leaving out an optional field left empty.
+    fn field_answers(&self, cx: &App) -> Result<Vec<FieldAnswer>, CardError> {
+        let mut answers = Vec::new();
+        for (index, field) in self.question.fields.iter().enumerate() {
+            match self.fields[index].value(field, cx) {
+                Some(value) => answers.push(FieldAnswer {
+                    field: field.id.clone(),
+                    value,
+                }),
+                None if field.required => {
+                    return Err(CardError::Required {
+                        empty: empty_of(&field.kind),
+                        field: field.id.clone(),
+                    });
+                }
+                None => {}
+            }
+        }
+        Ok(answers)
+    }
+
+    /// Marks the card submitted, so its actions do nothing until the
+    /// question resolves.
+    pub(crate) fn mark_sending(&mut self) {
+        self.sending = true;
+    }
+
+    /// Shows why the answer did not go, clearing the pending mark.
+    pub(crate) fn refuse(&mut self, error: CardError) {
+        self.error = Some(error);
+        self.sending = false;
+    }
+
+    /// Sets the theme and font on the typed fields.
+    fn appearance(&self, font: &FontConfig, theme: &Theme, cx: &mut App) {
+        for field in &self.fields {
+            if let Some(text) = &field.text {
+                text.appearance(font, theme, cx);
+            }
+        }
+    }
+}
+
+/// What a form's actions ask for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Outcome {
+    Submit,
+    Decline,
+    Cancel,
+}
+
+fn kind_length(kind: &QuestionKind) -> usize {
+    match kind {
+        QuestionKind::Select { options } | QuestionKind::MultiSelect { options, .. } => {
+            options.len()
+        }
+        QuestionKind::Text { .. }
+        | QuestionKind::Editor { .. }
+        | QuestionKind::Unsupported { .. } => 0,
+    }
+}
+
+fn empty_of(kind: &QuestionKind) -> Empty {
+    match kind {
+        QuestionKind::Select { .. } => Empty::Choice,
+        QuestionKind::MultiSelect { .. } => Empty::Choices,
+        QuestionKind::Text { .. } | QuestionKind::Editor { .. } => Empty::Text,
+        QuestionKind::Unsupported { .. } => Empty::Text,
+    }
+}
+
+/// Every pending question's draft, in the transcript's order.
+#[derive(Default)]
+pub(crate) struct Forms {
+    cards: Vec<Card>,
+}
+
+impl Forms {
+    pub(crate) fn cards(&self) -> &[Card] {
+        &self.cards
+    }
+
+    pub(crate) fn card_mut(&mut self, index: usize) -> Option<&mut Card> {
+        self.cards.get_mut(index)
+    }
+
+    pub(crate) fn card(&self, index: usize) -> Option<&Card> {
+        self.cards.get(index)
+    }
+
+    /// Drops the draft of a request the program resolved. The program
+    /// answered it, or another window did, so it is never sent again; a
+    /// request that reuses the number starts blank.
+    pub(crate) fn resolve(&mut self, question: QuestionId) -> bool {
+        let before = self.cards.len();
+        self.cards.retain(|card| card.question.id != question);
+        self.cards.len() != before
+    }
+
+    /// Clears the pending mark after the program refused a submission, so
+    /// the person can answer again.
+    pub(crate) fn stop_sending(&mut self) -> bool {
+        self.cards.iter_mut().fold(false, |changed, card| {
+            let was = card.sending;
+            card.sending = false;
+            changed || was
+        })
+    }
+
+    /// The index of the card whose control holds the keyboard, when one
+    /// does.
+    pub(crate) fn focused_card(&self, cx: &App, window: &Window) -> Option<usize> {
+        self.cards.iter().position(|card| card.focused(cx, window))
+    }
+
+    /// Keeps a draft for every pending question and drops the rest. A draft
+    /// is kept across a lost connection and a reconcile, and a question that
+    /// reused an id in another epoch starts blank.
+    pub(crate) fn sync(
+        &mut self,
+        questions: &[Question],
+        epoch: Option<uuid::Uuid>,
+        font: &FontConfig,
+        theme: &Theme,
+        cx: &mut App,
+    ) -> bool {
+        let mut changed = false;
+        let before = self.cards.len();
+        let mut kept = Vec::with_capacity(questions.len());
+        for question in questions {
+            match self
+                .cards
+                .iter_mut()
+                .position(|card| card.answers(question, epoch))
+            {
+                Some(index) => kept.push(self.cards.swap_remove(index)),
+                None => {
+                    changed = true;
+                    kept.push(Card::new(question, epoch, cx));
+                }
+            }
+        }
+        changed |= kept.len() != before;
+        for card in &kept {
+            card.appearance(font, theme, cx);
+        }
+        self.cards = kept;
+        changed
+    }
+}

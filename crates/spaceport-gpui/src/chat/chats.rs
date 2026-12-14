@@ -13,7 +13,7 @@ use super::{
 use crate::multiline_input::MultilineInput;
 use crate::search_input::SearchInput;
 use gpui::{App, Entity, FocusHandle, ListAlignment, ListState, Window, px};
-use spaceport_chat_protocol::{Command, Cursor, EntryId};
+use spaceport_chat_protocol::{Change, Command, Cursor, EntryId, ServerMessage};
 use std::{
     collections::HashSet,
     time::{Duration, Instant},
@@ -173,6 +173,8 @@ pub(crate) struct ChatPane {
     menu: Option<OpenMenu>,
     phase: Phase,
     pub(crate) prepared: Prepared,
+    /// Drafts of the structured questions the agent is waiting on.
+    pub(crate) questions: super::question_form::Forms,
     /// Whether the plan and changed files show beside the entries.
     pub(crate) rail: bool,
     /// A read-only overlay owns the keyboard without installing an input handler.
@@ -279,6 +281,14 @@ impl ChatPane {
             .chain(self.viewer.iter().map(|viewer| viewer.focus().clone()))
     }
 
+    /// Whether a control of the pane's question form holds the keyboard.
+    pub(crate) fn questions_focused(&self, window: &Window, cx: &App) -> bool {
+        self.questions
+            .cards()
+            .iter()
+            .any(|card| card.focused(cx, window))
+    }
+
     /// Whether the user is reading, with the keyboard on the chat's text.
     pub(crate) fn reading(&self, window: &Window) -> bool {
         self.text_focus
@@ -310,6 +320,7 @@ impl ChatPane {
             menu: None,
             phase: Phase::Due,
             prepared,
+            questions: Default::default(),
             rail: true,
             read_only_focus: None,
             running: Default::default(),
@@ -445,12 +456,32 @@ impl ChatPane {
         // connection was live until then.
         let mut live = self.session.live();
         for message in polled.messages {
+            let resolved = match &message {
+                ServerMessage::Change {
+                    change: Change::QuestionResolved { id },
+                    ..
+                } => Some(*id),
+                _ => None,
+            };
+            let refused = matches!(
+                &message,
+                ServerMessage::Ack {
+                    rejected: Some(_),
+                    ..
+                }
+            );
             let received = self.session.receive(message);
             self.file_work
                 .synchronize(&self.target, self.session.since());
             match received {
                 Ok(shown) => {
                     changed |= shown;
+                    if let Some(id) = resolved {
+                        changed |= self.questions.resolve(id);
+                    }
+                    if refused {
+                        changed |= self.questions.stop_sending();
+                    }
                     live = self.session.live();
                 }
                 Err(error) => {

@@ -456,6 +456,11 @@ impl View {
 
 /// The program status this view reports to the terminal (OSC 7501).
 pub(crate) fn program_status(transcript: &Transcript) -> &'static str {
+    // The view asks for no questions, but a mirror may still carry one: the
+    // terminal is blocked on the agent's own view, not on this one.
+    if !transcript.questions.is_empty() {
+        return "blocked:kind=question";
+    }
     if transcript.is_blocked() {
         return "blocked:kind=permission";
     }

@@ -344,8 +344,9 @@ fn run(
     socket.attach(&closer);
     let hello = ClientMessage::Hello {
         client: ClientKind::Gui,
-        // No window shows a structured question yet, so the program asks none.
-        questions: false,
+        // The window draws a structured question as a native form and sends
+        // its answer, so the program asks it one.
+        questions: true,
         revision: REVISION,
         since,
         version: VERSION,

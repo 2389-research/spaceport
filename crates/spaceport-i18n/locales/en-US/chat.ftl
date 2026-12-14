@@ -192,6 +192,35 @@ chat-question-number = Question { $number }
 chat-question-answer = Answer
 chat-question-truncated = … (answers truncated)
 
+# A pending structured question, and the form that answers it.
+# $agent is the agent's name; $host where its program runs.
+chat-question-target = { $agent } · { $host }
+# $folder is the conversation's working folder.
+chat-question-target-folder = { $agent } · { $host } · { $folder }
+# $id is the agent's own identity for the request.
+chat-question-request = request { $id }
+chat-question-submit = Submit
+chat-question-decline = Decline
+chat-question-cancel = Cancel
+# The connection is down: the draft is kept, but nothing can be sent.
+chat-question-offline = Not connected. Your answer is kept and can be sent once the chat reconnects.
+# $kind is the kind of field this window cannot show, as the agent named it.
+chat-question-unsupported = This question asks for { $kind }, which this window cannot show. Decline it, or answer it in the agent's terminal.
+# $max is the most choices the field takes.
+chat-question-limit = Choose at most { $max }
+# $field is the field's own label, as the agent wrote it.
+chat-question-required = { $field } (required)
+chat-question-error-choice = { $field }: choose one option
+chat-question-error-choices = { $field }: choose at least one option
+chat-question-error-text = { $field }: type an answer
+# $max is the field's limit.
+chat-question-error-too-many = { $field }: at most { $max } choices
+# $max is the field's byte limit.
+chat-question-error-too-long = { $field }: longer than { $max } bytes
+chat-question-error-unsupported = { $field }: this kind of field cannot be shown here
+chat-question-error-field = { $field }: this answer cannot be sent
+chat-question-error-invalid = This answer cannot be sent
+
 # Pages and pictures in a message.
 chat-page-open-in-browser = Open in browser
 chat-page-html-lines = { $count ->

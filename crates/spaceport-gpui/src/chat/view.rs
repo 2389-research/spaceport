@@ -477,6 +477,11 @@ impl SpaceportWindow {
                                     .map(|content| self.chat_column(content)),
                             )
                             .children(
+                                self.render_chat_questions(chat, cx)
+                                    .into_iter()
+                                    .map(|content| self.chat_column(content)),
+                            )
+                            .children(
                                 self.render_chat_permissions(chat, cx)
                                     .into_iter()
                                     .map(|content| self.chat_column(content)),

@@ -5,7 +5,7 @@ use super::*;
 use crate::{Error, session::Session};
 use spaceport_chat_protocol::{
     ByeReason, Cursor, Entry, EntryId, EntryKind, Permission, PermissionId, PermissionKind,
-    PermissionOption, ServerMessage, VERSION,
+    PermissionOption, Question, QuestionField, QuestionId, QuestionKind, ServerMessage, VERSION,
 };
 
 fn permission() -> Permission {
@@ -23,6 +23,23 @@ fn permission() -> Permission {
 
 fn settled(status: Status) -> Primary {
     Primary::Settled(status)
+}
+
+fn question() -> Question {
+    Question {
+        call_id: None,
+        fields: vec![QuestionField {
+            id: "checks".into(),
+            kind: QuestionKind::MultiSelect {
+                options: Vec::new(),
+                max: None,
+            },
+            label: "Which checks should run?".into(),
+            required: true,
+        }],
+        id: QuestionId(1),
+        message: "Pick the checks.".into(),
+    }
 }
 
 /// Every way a program can report the conversation between turns.
@@ -49,6 +66,22 @@ fn statuses() -> Vec<Status> {
 fn a_pending_approval_needs_the_user_before_anything_else() {
     let mut transcript = Transcript::new("Claude");
     transcript.permissions = vec![permission()];
+    for status in statuses() {
+        transcript.status = status.clone();
+        for stopping in [false, true] {
+            assert_eq!(
+                Primary::of(&transcript, false, stopping),
+                Primary::NeedsAnswer,
+                "{status:?} stopping {stopping}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_pending_question_needs_the_user_before_anything_else() {
+    let mut transcript = Transcript::new("Claude");
+    transcript.questions = vec![question()];
     for status in statuses() {
         transcript.status = status.clone();
         for stopping in [false, true] {

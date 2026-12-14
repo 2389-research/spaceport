@@ -29,6 +29,7 @@ pub(crate) mod pasted;
 mod prepared;
 #[cfg(feature = "integration-test")]
 pub(crate) mod preview;
+mod question_form;
 mod reader;
 mod rich;
 mod selection;
