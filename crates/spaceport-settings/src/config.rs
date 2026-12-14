@@ -1,3 +1,5 @@
+// ABOUTME: Loads Spaceport settings from managed defaults and local overrides.
+// ABOUTME: Resolves typed values for startup and configuration reloads.
 //! Spaceport's settings: the managed `config.toml`, the local overrides, and
 //! the private view settings they are layered over.
 //!
@@ -104,6 +106,8 @@ pub struct Config {
     /// The `[pane_keys]` table as the file wrote it, for the same reason.
     pub pane_keys: PaneKeys,
     pub quiet_after: crate::QuietAfter,
+    /// Whether Spaceport connects to Rex on its next macOS launch.
+    pub rex_enabled: bool,
     pub show_agents: bool,
     /// The "Agents" title row above the agents list, which also holds the sort
     /// toggle. The sort then follows Herdr's `ui.agent_panel_sort` unless it
@@ -216,6 +220,7 @@ impl Default for Config {
             palette: PaletteConfig::default(),
             pane_keys: PaneKeys::new(),
             quiet_after: crate::QuietAfter::default(),
+            rex_enabled: false,
             show_agents: true,
             show_agents_header: true,
             show_device_icons: true,
@@ -282,6 +287,7 @@ struct Settings {
     palette: PaletteConfig,
     pane_keys: PaneKeys,
     quiet_after: crate::QuietAfter,
+    rex_enabled: bool,
     show_agents: Option<bool>,
     show_agents_header: Option<bool>,
     show_device_icons: Option<bool>,
@@ -583,6 +589,7 @@ impl Config {
         config.keep_selection_after_copy = settings.keep_selection_after_copy.unwrap_or(true);
         config.herdr_2_terminals = settings.herdr_2_terminals.unwrap_or(false);
         config.herdr_core_enabled = settings.herdr_core_enabled.unwrap_or(true);
+        config.rex_enabled = settings.rex_enabled;
         for (name, font, settings) in [
             ("sidebar", &mut config.sidebar, settings.sidebar.font),
             ("tabs", &mut config.tabs, settings.tabs),

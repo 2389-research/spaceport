@@ -1,8 +1,8 @@
 // ABOUTME: Checks native local-control actions without a profile or personal daemon.
 // ABOUTME: Captures fresh window frames and verifies popup input and focus isolation.
 use crate::menu::Page;
-use crate::{Command, SpaceportWindow};
 use crate::smoke::*;
+use crate::{Command, SpaceportWindow};
 use anyhow::{Result, bail};
 use gpui::*;
 use std::time::Duration;
@@ -20,7 +20,32 @@ pub(crate) fn start(handle: WindowHandle<SpaceportWindow>, cx: &mut App) {
 }
 
 pub(super) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    if let Ok(target) = std::env::var("SPACEPORT_REX_TEST_HOST") {
+        return crate::menu::devices::RexDevices::verify(handle, cx, target).await;
+    }
     let light = std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_LIGHT").is_some();
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("SPACEPORT_REX_PREVIEW").is_some() {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !cx.update(|cx| {
+            cx.try_global::<crate::rex::Monitor>()
+                .is_some_and(|monitor| {
+                    monitor.health == crate::rex::Health::Live
+                        && monitor
+                            .observation
+                            .as_ref()
+                            .is_some_and(|o| !o.rows.is_empty())
+                })
+        }) {
+            if std::time::Instant::now() >= deadline {
+                bail!("No live Rex rows for capture")
+            }
+            cx.background_executor()
+                .timer(Duration::from_millis(50))
+                .await;
+        }
+    }
     handle.update(cx, |view, window, cx| -> Result<()> {
         view.focus.focus(window, cx);
         view.theme = if light {
@@ -32,28 +57,15 @@ pub(super) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
         cx.notify();
         Ok(())
     })??;
-    for width in [800., 360.] {
+    let capture = std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_CAPTURE");
+    let extra = capture.as_ref().map(|_| [1280., 390.]);
+    for width in [800., 360.].into_iter().chain(extra.into_iter().flatten()) {
         handle.update(cx, |_, window, _| window.resize(size(px(width), px(600.))))?;
         cx.background_executor()
             .timer(Duration::from_millis(100))
             .await;
-        let capture = std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_CAPTURE");
-        let pixels = with_root(handle, cx, |_, window, cx| {
-            draw(window, cx);
-            capture
-                .as_ref()
-                .map(|_| window.render_to_image())
-                .transpose()
-        })?;
-        if let (Some(root), Some(pixels)) = (capture, pixels) {
-            let root = std::path::PathBuf::from(root);
-            if !root.is_absolute() {
-                bail!("local-controls capture root must be absolute");
-            }
-            let theme = if light { "light" } else { "dark" };
-            let path = root.join(format!("{theme}-{width:.0}.png"));
-            cx.background_spawn(async move { pixels.save(&path) })
-                .await?;
+        if let Some(root) = capture.as_ref() {
+            capture_frame(handle, cx, root, width, light).await?;
         }
         for (command, expected) in [
             (Command::Keybinds, Page::Keybinds),
@@ -92,6 +104,58 @@ pub(super) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
         .await
     {
         bail!("native local-controls diagnostics did not flush");
+    }
+    Ok(())
+}
+
+async fn capture_frame(
+    handle: WindowHandle<SpaceportWindow>,
+    cx: &mut AsyncApp,
+    root: &std::ffi::OsStr,
+    width: f32,
+    light: bool,
+) -> Result<()> {
+    let pixels = with_root(handle, cx, |_, window, cx| {
+        draw(window, cx);
+        window.render_to_image()
+    })?;
+    let root = std::path::PathBuf::from(root);
+    if !root.is_absolute() {
+        bail!("local-controls capture root must be absolute");
+    }
+    let theme = if light { "light" } else { "dark" };
+    let path = root.join(format!("{theme}-{width:.0}.png"));
+    cx.background_spawn(async move { pixels.save(&path) })
+        .await?;
+    if width != 800. && width != 360. && std::env::var_os("SPACEPORT_REX_PREVIEW").is_none() {
+        let target = handle.update(cx, |view, window, cx| {
+            // Exercise the normal local catalog in this daemon-free fixture only.
+            let target = std::mem::replace(
+                &mut view.endpoints[0].connection.target,
+                spaceport_client::ConnectTarget::Local,
+            );
+            view.open_device_setup(window, cx);
+            target
+        })?;
+        cx.background_executor()
+            .timer(Duration::from_millis(260))
+            .await;
+        let form = with_root(handle, cx, |view, window, cx| -> Result<_> {
+            draw(window, cx);
+            let image = (view.read(cx).menu.page == Some(Page::AddDevice))
+                .then(|| window.render_to_image())
+                .transpose()?;
+            view.update(cx, |view, cx| {
+                view.dismiss_menu(window, cx);
+                view.endpoints[0].connection.target = target;
+            });
+            Ok(image)
+        })?;
+        if let Some(image) = form {
+            let path = root.join(format!("{theme}-add-{width:.0}.png"));
+            cx.background_spawn(async move { image.save(&path) })
+                .await?;
+        }
     }
     Ok(())
 }

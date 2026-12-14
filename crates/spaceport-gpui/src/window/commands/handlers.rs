@@ -580,7 +580,7 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Run {
-        self.step_sidebar(command, cx);
+        self.step_sidebar(command, window, cx);
         window.focus(&self.focus, cx);
         Run::Done
     }

@@ -1,4 +1,6 @@
-//! A herdr-core terminal drawn by the app: its own focus, keys, and IME
+// ABOUTME: Paint a backend terminal and deliver keyboard and pointer events to its worker.
+// ABOUTME: Keep the view and input handler bound to the same attachment.
+//! A backend terminal drawn by the app: its own focus, keys, and IME
 //! text, painted with the window's terminal painter. One per tab showing it;
 //! any number may show the same terminal, as observers.
 
@@ -76,6 +78,8 @@ pub(crate) struct CoreTerminalView {
     screen: Screen,
     sent_focus: Option<bool>,
     sent_size: Option<Size>,
+    #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+    pub(crate) wait_for_frame: bool,
     /// Wheel motion short of a whole row, kept for the next event.
     wheel_rest: f32,
 }
@@ -107,6 +111,8 @@ impl CoreTerminalView {
             screen: Screen::default(),
             sent_focus: None,
             sent_size: None,
+            #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+            wait_for_frame: false,
             wheel_rest: 0.,
         }
     }
@@ -185,7 +191,24 @@ impl CoreTerminalView {
         cx.notify();
     }
 
+    #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+    pub(crate) fn live_frame(&self) -> Option<&FrameData> {
+        if self.screen.failure.is_some() || self.ended() {
+            return None;
+        }
+        self.screen.frame.as_deref()
+    }
+
+    #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+    pub(crate) fn failure(&self) -> Option<&str> {
+        self.screen.failure.as_deref()
+    }
+
     fn send(&self, input: ClientPaneInputEvent) {
+        #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+        if self.wait_for_frame && (self.live_frame().is_none() || self.sent_focus == Some(false)) {
+            return;
+        }
         self.link.send(Command::Input(input));
     }
 
@@ -275,7 +298,7 @@ impl CoreTerminalView {
         }
     }
 
-    fn report_focus(&mut self, window: &Window) {
+    pub(crate) fn report_focus(&mut self, window: &Window) {
         let focused = self.focus.is_focused(window);
         if self.sent_focus != Some(focused) && self.link.send(Command::Focus(focused)) {
             self.sent_focus = Some(focused);

@@ -1,3 +1,5 @@
+// ABOUTME: Draw a shared SSH host form for the enabled runtimes.
+// ABOUTME: Return runtime choice and submission to the window.
 //! The Add Device form: the machine to reach, the name it takes in the
 //! catalog, and the Herdr session it opens, with what the request that was
 //! submitted is doing.
@@ -7,8 +9,17 @@ use gpui::prelude::*;
 use gpui::*;
 use spaceport_settings::Theme;
 
+/// A host is added to exactly one runtime.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Runtime {
+    Core,
+    Rex,
+}
+
 /// The form, as the app prepared it.
 pub struct Form {
+    /// Selected runtime and button labels when both are enabled.
+    pub runtimes: Option<(Runtime, String, String)>,
     /// The sentence above the fields.
     pub intro: String,
     /// The values the form asks for, top to bottom.
@@ -26,6 +37,7 @@ pub struct Form {
 
 /// What pressing the form's button asks the window to do.
 pub enum Action {
+    Select(Runtime),
     /// Add the machine the fields name.
     Submit,
 }
@@ -38,6 +50,7 @@ pub fn body(
     mut interact: impl FnMut(Action, Stateful<Div>) -> Stateful<Div>,
 ) -> Div {
     let Form {
+        runtimes,
         intro,
         fields,
         error,
@@ -45,7 +58,32 @@ pub fn body(
         submit,
         danger,
     } = values;
-    let mut body = form_body("device-setup-body").child(
+    let mut body = form_body("device-setup-body");
+    if let Some((current, core, rex)) = runtimes {
+        let mut row = div().flex().flex_none().gap(px(4.));
+        for (runtime, label, id) in [
+            (Runtime::Core, core, "device-setup-core"),
+            (Runtime::Rex, rex, "device-setup-rex"),
+        ] {
+            let choice = button(
+                theme,
+                &Submit {
+                    selector: id.into(),
+                    label: label.clone(),
+                    enabled: true,
+                },
+            )
+            .role(Role::Button)
+            .aria_label(label)
+            .when(runtime == current, |b| {
+                b.bg(rgb(theme.primary()))
+                    .text_color(rgb(theme.text_on(theme.primary())))
+            });
+            row = row.child(interact(Action::Select(runtime), choice));
+        }
+        body = body.child(row);
+    }
+    body = body.child(
         div()
             .flex_none()
             .text_color(rgb(theme.subtext()))

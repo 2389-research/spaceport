@@ -849,6 +849,338 @@
       ],
       "deliverable": "Optional outbound-only encrypted push publication from running GPUI per D76/SP-027: publisher seam crate, QR pairing and encrypted envelopes, minimal relay, generic-fallback alerts; remote widgets and Live Activities only behind their spike gates. Record G-PUSH-ACTIVITY evidence before any non-generic Live Activity claim.",
       "status": "blocked"
+    },
+    {
+      "id": "R0",
+      "title": "Verify Rex control, identity and terminal contracts",
+      "depends_on": [],
+      "requirements": [
+        "SP-028",
+        "SP-005",
+        "SP-004",
+        "SP-006"
+      ],
+      "acceptance": [
+        "RX01",
+        "RX02",
+        "RX03",
+        "RX26"
+      ],
+      "sources": [
+        "S13",
+        "S14",
+        "S15",
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-OBSERVE",
+        "G-REX-DATA",
+        "G-REX-TERMS",
+        "G-REX-MOBILE"
+      ],
+      "must_close_gaps": [],
+      "read": [
+        "docs/09-rex-contract.md"
+      ],
+      "deliverable": "[#547](https://github.com/2389-research/spaceport/issues/547) Pin a build and collect sanitized schemas in an isolated fixture. Check native control, authentication, the terminal codec and distribution terms. Record separate decisions for monitoring and interaction.",
+      "status": "blocked",
+      "evidence": [
+        "evidence/rex-r0.md"
+      ]
+    },
+    {
+      "id": "R1",
+      "title": "Observe Rex sessions and agent status in Rust",
+      "depends_on": [
+        "R0"
+      ],
+      "requirements": [
+        "SP-028",
+        "SP-018",
+        "SP-013",
+        "SP-020",
+        "SP-011"
+      ],
+      "acceptance": [
+        "RX04",
+        "RX05",
+        "RX06",
+        "RX07"
+      ],
+      "sources": [
+        "S13",
+        "S14",
+        "S15",
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-OBSERVE",
+        "G-REX-TERMS"
+      ],
+      "must_close_gaps": [
+        "G-REX-OBSERVE",
+        "G-REX-TERMS"
+      ],
+      "read": [
+        "docs/09-rex-contract.md"
+      ],
+      "deliverable": "[#548](https://github.com/2389-research/spaceport/issues/548) Require a verified observation contract. Bound the snapshot handoff and event queue. Test exact identities, replacement records, removals and loss of transport against a disposable server. Keep input disabled.",
+      "status": "blocked",
+      "evidence": [
+        "evidence/rex-r0.md"
+      ]
+    },
+    {
+      "id": "R2",
+      "title": "Show the Rex roster in the desktop sidebar and CLI",
+      "depends_on": [
+        "R1"
+      ],
+      "requirements": [
+        "SP-028",
+        "SP-011",
+        "SP-017"
+      ],
+      "acceptance": [
+        "RX08",
+        "RX27"
+      ],
+      "sources": [
+        "S13",
+        "S14",
+        "S15",
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-OBSERVE",
+        "G-REX-TERMS"
+      ],
+      "must_close_gaps": [
+        "G-REX-OBSERVE",
+        "G-REX-TERMS"
+      ],
+      "read": [
+        "docs/09-rex-contract.md"
+      ],
+      "deliverable": "[#549](https://github.com/2389-research/spaceport/issues/549) Add explicit opt-in, agent search, freshness, capability refusals and structured inspection. Verify passive observation beside an official client. Keep live previews behind the terminal gate.",
+      "status": "blocked",
+      "evidence": [
+        "evidence/rex-r0.md"
+      ]
+    },
+    {
+      "id": "R3",
+      "title": "Attach one native desktop terminal to Rex",
+      "depends_on": [
+        "R0",
+        "R2"
+      ],
+      "requirements": [
+        "SP-028",
+        "SP-008",
+        "SP-018",
+        "SP-019",
+        "SP-012",
+        "SP-013",
+        "SP-003",
+        "SP-020"
+      ],
+      "acceptance": [
+        "RX09",
+        "RX10",
+        "RX11",
+        "RX13",
+        "RX14",
+        "RX15",
+        "RX16",
+        "RX17",
+        "RX20"
+      ],
+      "sources": [
+        "S13",
+        "S14",
+        "S15",
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-OBSERVE",
+        "G-REX-DATA",
+        "G-REX-TERMS"
+      ],
+      "must_close_gaps": [
+        "G-REX-OBSERVE",
+        "G-REX-DATA",
+        "G-REX-TERMS"
+      ],
+      "read": [
+        "docs/09-rex-contract.md"
+      ],
+      "deliverable": "[#550](https://github.com/2389-research/spaceport/issues/550) Require the R0 terminal contract. Verify first paint, history, input, resize and ownership changes. Reject stale targets and tickets. Measure flood behavior and prove that detach leaves work running.",
+      "status": "blocked",
+      "evidence": [
+        "evidence/rex-r0.md"
+      ]
+    },
+    {
+      "id": "R4",
+      "title": "Map Rex layout and session actions to Spaceport",
+      "depends_on": [
+        "R3"
+      ],
+      "requirements": [
+        "SP-028",
+        "SP-018",
+        "SP-007"
+      ],
+      "acceptance": [
+        "RX12",
+        "RX18",
+        "RX19"
+      ],
+      "sources": [
+        "S13",
+        "S14",
+        "S15",
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-DATA"
+      ],
+      "must_close_gaps": [
+        "G-REX-DATA"
+      ],
+      "read": [
+        "docs/09-rex-contract.md"
+      ],
+      "deliverable": "[#551](https://github.com/2389-research/spaceport/issues/551) Reconcile external layout changes. Keep local view actions separate from confirmed server mutations. Report uncertain and partial outcomes in the UI and CLI. Keep running work discoverable.",
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "R5",
+      "title": "Qualify Rex on iOS and Android",
+      "depends_on": [
+        "R3"
+      ],
+      "requirements": [
+        "SP-028",
+        "SP-001",
+        "SP-013",
+        "SP-025"
+      ],
+      "acceptance": [
+        "RX21",
+        "RX22",
+        "RX23"
+      ],
+      "sources": [
+        "S13",
+        "S14",
+        "S15",
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-DATA",
+        "G-REX-MOBILE"
+      ],
+      "must_close_gaps": [
+        "G-REX-DATA",
+        "G-REX-MOBILE"
+      ],
+      "read": [
+        "docs/09-rex-contract.md"
+      ],
+      "deliverable": "[#552](https://github.com/2389-research/spaceport/issues/552) Share identity and observation logic. Prove native rendering, trust, draft targeting and recovery on each platform. Test upgrades and rollback with mixed hosts. Require R4 for lifecycle actions.",
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "R6",
+      "title": "Qualify Rex files, attachments and local services",
+      "depends_on": [
+        "R3"
+      ],
+      "requirements": [
+        "SP-028",
+        "SP-014",
+        "SP-010"
+      ],
+      "acceptance": [
+        "RX24",
+        "RX25"
+      ],
+      "sources": [
+        "S13",
+        "S14",
+        "S15",
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-DATA",
+        "G-REX-SERVICES"
+      ],
+      "must_close_gaps": [
+        "G-REX-DATA",
+        "G-REX-SERVICES"
+      ],
+      "read": [
+        "docs/09-rex-contract.md"
+      ],
+      "deliverable": "[#553](https://github.com/2389-research/spaceport/issues/553) Verify each action separately. Test hostile paths, interrupted transfers, cleanup and target changes. Refuse unsupported services and chat without fallback. Require R5 for mobile claims.",
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "R7",
+      "title": "Qualify opt-in Rex rollout and rollback",
+      "depends_on": [
+        "R4",
+        "R5",
+        "R6"
+      ],
+      "requirements": [
+        "SP-028",
+        "SP-025",
+        "SP-005",
+        "SP-012",
+        "SP-020",
+        "SP-017"
+      ],
+      "acceptance": [
+        "RX28",
+        "RX01",
+        "RX15",
+        "RX20",
+        "RX27"
+      ],
+      "sources": [
+        "S13",
+        "S14",
+        "S15",
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-OBSERVE",
+        "G-REX-DATA",
+        "G-REX-TERMS",
+        "G-REX-MOBILE",
+        "G-REX-SERVICES",
+        "G-REX-RELEASE"
+      ],
+      "must_close_gaps": [
+        "G-REX-OBSERVE",
+        "G-REX-DATA",
+        "G-REX-TERMS",
+        "G-REX-MOBILE",
+        "G-REX-SERVICES",
+        "G-REX-RELEASE"
+      ],
+      "read": [
+        "docs/09-rex-contract.md"
+      ],
+      "deliverable": "[#554](https://github.com/2389-research/spaceport/issues/554) Verify the claimed platforms and independent Herdr regressions. Record resource measurements, redacted diagnostics, rollback and two weeks of optional dogfood results. Keep runtime defaults unchanged.",
+      "status": "not_started",
+      "evidence": []
     }
   ]
 }

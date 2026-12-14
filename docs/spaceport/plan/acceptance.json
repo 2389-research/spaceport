@@ -1,7 +1,7 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "scope": "Application acceptance plan; recorded T00 results are a reference baseline, not Spaceport parity.",
-  "leg_schema": "Each scenario records two runtime legs, herdr1 and core, independently: D58 permits separately installed Herdr 1 and Herdr Core, and D71 records a Core leg only with Core enabled while the Herdr 1 leg must still pass on its own route. A leg is {status, evidence} with status not_run, passed, failed or blocked, and a passed or failed leg names at least one evidence file. A scenario without both legs is invalid: the flat per-scenario status/evidence that predates legs is refused rather than defaulted, because a guessed leg would attribute one runtime's outcome to the other. The migration onto legs moved each scenario's existing pair verbatim to the leg its record documents, herdr1 by default because a run recorded before legs existed ran on the default route, and core where every cited file was Core-only (A04, A13, A15, A27, A39, A41). Evidence naming the other runtime stays on the leg that was recorded; a later per-leg run cites its own file on that leg.",
+  "leg_schema": "Herdr scenarios require herdr1 and core under D58 and D71. RX scenarios require one rex.<platform> leg per applicable client under D81. The platforms group selects desktop, mobile or all. Each leg records status and evidence. Passed and failed legs require evidence files. Never copy an outcome across runtimes or platforms.",
   "scenarios": [
     {
       "id": "A01",
@@ -1382,6 +1382,886 @@
           "evidence": []
         },
         "core": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX01",
+      "requirements": [
+        "SP-028",
+        "SP-005"
+      ],
+      "title": "Herdr isolation",
+      "scenario": "Rex disabled, absent, unreachable or incompatible",
+      "expected": "Existing Herdr 1/Core workflows continue. Rex probing starts/installs no Rex runtime and causes no cross-backend fallback. Existing Herdr startup policy is preserved.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX02",
+      "requirements": [
+        "SP-028",
+        "SP-004"
+      ],
+      "title": "Endpoint negotiation",
+      "scenario": "Connect to a configured endpoint",
+      "expected": "Identity, version and supported features are recorded. Unsupported negotiation fails clearly.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX03",
+      "requirements": [
+        "SP-028",
+        "SP-006"
+      ],
+      "title": "Trust refusal",
+      "scenario": "Failed authentication, changed SSH host key, unexpected endpoint or principal",
+      "expected": "Refuse safely. No silent trust replacement, credential forwarding or anonymous downgrade.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX04",
+      "requirements": [
+        "SP-028",
+        "SP-018"
+      ],
+      "title": "Exact targets",
+      "scenario": "Reuse names and IDs across hosts and backends. Replace an endpoint.",
+      "expected": "Rows, saved views and commands remain separated. Stale targets cannot act on replacement work.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX05",
+      "requirements": [
+        "SP-028",
+        "SP-013"
+      ],
+      "title": "Observation handoff",
+      "scenario": "Events before snapshot response, old view revisions, duplicates and reconnect",
+      "expected": "Coherent state from the captured protocol. No duplicate agents, stale overwrite or invented replay.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX06",
+      "requirements": [
+        "SP-028",
+        "SP-020"
+      ],
+      "title": "Bounded frames",
+      "scenario": "Send fragmented, truncated, malformed and oversized frames. Include unknown optional fields in a valid frame.",
+      "expected": "Bounded handling and typed failure or documented compatibility behavior. No UI panic or stream desynchronization.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX07",
+      "requirements": [
+        "SP-028",
+        "SP-011"
+      ],
+      "title": "Agent hierarchy",
+      "scenario": "Report a blocked child under an idle root. Replace and remove records. Include error, done and unknown states.",
+      "expected": "Correct attention state and child attribution. Removal/exit does not fabricate idle or discard pending review.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX08",
+      "requirements": [
+        "SP-028",
+        "SP-011"
+      ],
+      "title": "Passive roster",
+      "scenario": "Read-only monitoring, search and peek beside an official Rex client",
+      "expected": "No input, resizing, focus movement, ownership claim, completion clearing or terminal-query replies.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX09",
+      "requirements": [
+        "SP-028",
+        "SP-008"
+      ],
+      "title": "First paint",
+      "scenario": "Attach to an already-busy terminal",
+      "expected": "Correct initial screen, modes, cursor and history followed by ordered live updates.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX10",
+      "requirements": [
+        "SP-028",
+        "SP-008"
+      ],
+      "title": "Native input",
+      "scenario": "Unicode, alternate screen, bracketed paste, modifiers, IME, mouse/wheel, resize",
+      "expected": "Native terminal behavior matches the documented supported feature matrix.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX11",
+      "requirements": [
+        "SP-028",
+        "SP-018"
+      ],
+      "title": "Destination change",
+      "scenario": "Paste+Enter, queued key, or upload handoff during pane switch",
+      "expected": "Exactly the confirmed destination receives the intended action. Stale work is rejected.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX12",
+      "requirements": [
+        "SP-028",
+        "SP-018"
+      ],
+      "title": "Unknown outcome",
+      "scenario": "Server executes an action but response is lost",
+      "expected": "Outcome is explicitly unknown/reconciled. No blind repeat, duplicate launch or input replay.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX13",
+      "requirements": [
+        "SP-028",
+        "SP-019"
+      ],
+      "title": "One-use tickets",
+      "scenario": "Data ticket expiry, consumption, rejected handshake or wrong subprotocol",
+      "expected": "Fresh negotiation as needed. No reuse, leakage or unauthorized data attachment.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX14",
+      "requirements": [
+        "SP-028",
+        "SP-008"
+      ],
+      "title": "Concurrent clients",
+      "scenario": "Desktop + phone + official Rex client use the same terminal",
+      "expected": "Verified size/ownership/focus behavior. Observers stay passive and control changes are visible.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX15",
+      "requirements": [
+        "SP-028",
+        "SP-012"
+      ],
+      "title": "Detach",
+      "scenario": "Close view, quit, disconnect or turn off Rex",
+      "expected": "Spaceport sends no terminate/restart operation. A still-running Rex fixture continues.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX16",
+      "requirements": [
+        "SP-028",
+        "SP-013"
+      ],
+      "title": "Connection loss",
+      "scenario": "Transport loss, event overflow or dropped data channel",
+      "expected": "Input gates close promptly. Recovery establishes fresh coherent state without old commands.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX17",
+      "requirements": [
+        "SP-028",
+        "SP-003"
+      ],
+      "title": "Resume identity",
+      "scenario": "Observe a Rex restart with both accepted and rejected program resumption.",
+      "expected": "Show the actual resulting program/shell and new observation. Never claim process continuity from restored labels.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX18",
+      "requirements": [
+        "SP-028",
+        "SP-007"
+      ],
+      "title": "External layout",
+      "scenario": "External rename, layout move, detached block, unsupported plugin block or deletion",
+      "expected": "Accurate projection or explicit unsupported state. No invisible lost work or wrong-target action.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX19",
+      "requirements": [
+        "SP-028",
+        "SP-007"
+      ],
+      "title": "Partial placement",
+      "scenario": "Creation succeeds but placement or acknowledgment fails",
+      "expected": "Running work remains discoverable. Partial outcome is visible. No destructive automatic rollback.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX20",
+      "requirements": [
+        "SP-028",
+        "SP-020"
+      ],
+      "title": "Load budgets",
+      "scenario": "Output flood, slow renderer and many observed idle sessions",
+      "expected": "Bounded memory/queues, responsive UI/input and recoverable overload. Measurements included.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX21",
+      "requirements": [
+        "SP-028",
+        "SP-001"
+      ],
+      "title": "Mobile interaction",
+      "scenario": "iOS/Android first connect, agent jump, typing and terminal navigation",
+      "expected": "Each platform independently demonstrates its native render and exact-target path.",
+      "platforms": "mobile",
+      "legs": {
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX22",
+      "requirements": [
+        "SP-028",
+        "SP-013"
+      ],
+      "title": "Mobile recovery",
+      "scenario": "Mobile lock/background/foreground, network change, rotation and activity recreation",
+      "expected": "Honest stale state, stable draft recipient, preserved trust and no queued-input replay.",
+      "platforms": "mobile",
+      "legs": {
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX23",
+      "requirements": [
+        "SP-028",
+        "SP-025"
+      ],
+      "title": "Saved connections",
+      "scenario": "Existing saved hosts and mixed-backend mobile roster",
+      "expected": "Backward-compatible load. No credential, pin/snooze, draft or deep-link identity collisions.",
+      "platforms": "mobile",
+      "legs": {
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX24",
+      "requirements": [
+        "SP-028",
+        "SP-014"
+      ],
+      "title": "Transfer integrity",
+      "scenario": "File transfer with binary data, hostile paths, symlinks, cancellation and interrupted staging",
+      "expected": "Verified bytes and defined cleanup/overwrite semantics. No premature/wrong-pane path paste.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX25",
+      "requirements": [
+        "SP-028",
+        "SP-010"
+      ],
+      "title": "Capability refusal",
+      "scenario": "Unsupported file/service/chat feature and malicious terminal metadata",
+      "expected": "Useful capability refusal. No extra daemon, hidden Herdr route, execution of content or secret-bearing diagnostics.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX26",
+      "requirements": [
+        "SP-028",
+        "SP-004"
+      ],
+      "title": "API compatibility",
+      "scenario": "Newer/missing API methods and advertised snapshot-only features",
+      "expected": "Compatible subset stays usable. Unavailable semantics fail explicitly rather than being guessed.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX27",
+      "requirements": [
+        "SP-028",
+        "SP-017"
+      ],
+      "title": "Desktop command parity",
+      "scenario": "UI/CLI equivalent actions, keyboard navigation and accessibility",
+      "expected": "Same targets/capabilities/outcomes. Native captures and platform checks support the claimed behavior.",
+      "platforms": "desktop",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        }
+      }
+    },
+    {
+      "id": "RX28",
+      "requirements": [
+        "SP-028",
+        "SP-025"
+      ],
+      "title": "Rollback",
+      "scenario": "Disable the feature or roll back the Spaceport release",
+      "expected": "No changed runtime defaults, deleted processes or migrated sessions. The previous supported build loads its Herdr configuration directly or through the tested restore path.",
+      "platforms": "all",
+      "legs": {
+        "rex.macos": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.linux": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.windows": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.ios": {
+          "status": "not_run",
+          "evidence": []
+        },
+        "rex.android": {
           "status": "not_run",
           "evidence": []
         }

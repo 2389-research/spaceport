@@ -42,7 +42,7 @@ impl SpaceportWindow {
     /// What the strip lists before it draws: the tabs in their places, the
     /// chosen one's breadth, and the row it remembers for the next frame.
     fn strip_measure(&mut self, slot: Slot, window: &Window, cx: &App) -> StripMeasure {
-        let pick = self.group_pick(slot.id);
+        let pick = self.group_pick(slot.id).filter(|_| !Self::rex_visible(cx));
         let indicators = Indicators::new(
             self.settings.shared.as_ref(),
             self.config.status_icons,
@@ -157,20 +157,24 @@ impl SpaceportWindow {
             .tab_body(slot, measured.pick.as_ref(), self.strip_side(), window)
             .unzip();
         let faces = self.tab_context(slot, measured.indicators);
-        let mut built = self.strip_tabs(slot, measured, &faces, cx);
-        // A page that another group shows paints into the chosen tab here.
-        let shown = match measured.pick.as_ref() {
-            Some(Pick::Page(id)) => Some(*id),
-            _ => None,
+        let rex = Self::rex_visible(cx);
+        let (built, mut places, mut leaving) = if rex {
+            (Vec::new(), Vec::new(), Vec::new())
+        } else {
+            let mut built = self.strip_tabs(slot, measured, &faces, cx);
+            // A page that another group shows paints into the chosen tab here.
+            let shown = match measured.pick.as_ref() {
+                Some(Pick::Page(id)) => Some(*id),
+                _ => None,
+            };
+            built.extend(
+                self.browser_tab_entries(slot, shown, &faces, cx)
+                    .into_iter()
+                    .map(|(id, tab)| (Pick::Page(id), tab)),
+            );
+            (built, measured.places.clone(), self.leaving_tabs(slot.id))
         };
-        built.extend(
-            self.browser_tab_entries(slot, shown, &faces, cx)
-                .into_iter()
-                .map(|(id, tab)| (Pick::Page(id), tab)),
-        );
-        let mut places = measured.places.clone();
         // Closed tabs go back where they stood, in the order they stood.
-        let mut leaving = self.leaving_tabs(slot.id);
         leaving.sort_by_key(|leaving| leaving.index);
         for leaving in &leaving {
             places.insert(leaving.index.min(places.len()), None);
@@ -195,6 +199,71 @@ impl SpaceportWindow {
             let index = leaving.index.min(entries.len());
             entries.insert(index, self.leaving_tab(slot, &leaving, measured.now));
         }
+        #[cfg(any(target_os = "macos", test))]
+        if let Some(space) = cx
+            .try_global::<crate::rex::Monitor>()
+            .and_then(|m| m.space())
+        {
+            if let Some(index) = space
+                .tabs
+                .iter()
+                .position(|tab| Some(tab.key()) == space.key())
+            {
+                let selected = &space.tabs[index];
+                let width = self.tab_width(
+                    &selected.label.clone().into(),
+                    TabShape {
+                        lead: Lead::Nothing,
+                        zoomed: false,
+                        muted: false,
+                        selected: true,
+                    },
+                    measured.indicators,
+                    window,
+                );
+                // The strip uses the pick only as a local reveal key. Never route it to Herdr.
+                let reveal = Pick::Herdr(format!("rex:{:?}:{}", selected.key(), index));
+                if self.reveal_tab(slot.id, &reveal, entries.len() + index, width) {
+                    window.request_animation_frame();
+                }
+            }
+            let faces = self.tab_context(slot, measured.indicators);
+            entries.extend(space.tabs.iter().enumerate().map(|(index, tab)| {
+                let key = tab.key().clone();
+                let selected = space.key() == Some(&key);
+                let id = format!("rex-{}", tab.id.as_deref().unwrap_or(&key.1));
+                let label = if tab.id.is_none() {
+                    format!("{} · {}", tab.label, fl!("sidebar-rex-detached"))
+                } else {
+                    tab.label.clone()
+                };
+                let base = faces.stop(
+                    div()
+                        .id(SharedString::from(id.clone()))
+                        .debug_selector(move || format!("rex-tab-{index}"))
+                        .role(Role::Tab)
+                        .aria_label(label.clone())
+                        .aria_selected(selected),
+                );
+                let face = TabFace {
+                    label: label.into(),
+                    mark: crate::tab_layout::Mark::Herdr {
+                        status: spaceport_client::protocol::AgentStatus::Unknown,
+                        agent: None,
+                    },
+                    muted: false,
+                    zoomed: false,
+                    probe: Probe::Herdr(id),
+                    close: None,
+                };
+                layout
+                    .tab(base, face, self.tab_state(selected, slot.id), &faces)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.select_rex_pane(&key, window, cx);
+                    }))
+                    .into_any_element()
+            }));
+        }
         let tabs = div()
             .id(SharedString::from(slot.selector("tabs")))
             .role(Role::TabList)
@@ -209,12 +278,14 @@ impl SpaceportWindow {
             .px(px(layout.padding()))
             .text_color(rgb(self.theme.foreground))
             .children(entries);
-        if let Some((index, pick)) = measured.pick.as_ref().and_then(|pick| {
-            let index = places
-                .iter()
-                .position(|place| place.as_ref() == Some(pick))?;
-            Some((index, pick))
-        }) && self.reveal_tab(slot.id, pick, index, measured.chosen_width)
+        if !rex
+            && let Some((index, pick)) = measured.pick.as_ref().and_then(|pick| {
+                let index = places
+                    .iter()
+                    .position(|place| place.as_ref() == Some(pick))?;
+                Some((index, pick))
+            })
+            && self.reveal_tab(slot.id, pick, index, measured.chosen_width)
         {
             window.request_animation_frame();
         }
@@ -315,9 +386,9 @@ impl SpaceportWindow {
                 zoomed: tab.zoomed,
                 muted,
                 probe: Probe::Herdr(id.clone()),
-                close: Box::new(cx.listener(move |this, _, window, cx| {
+                close: Some(Box::new(cx.listener(move |this, _, window, cx| {
                     this.close_strip_tab(Pick::Herdr(close_id.clone()), window, cx);
-                })),
+                }))),
             };
             built.push((
                 Pick::Herdr(id.clone()),
@@ -358,6 +429,7 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let layout = self.tab_layout();
+        let rex = Self::rex_visible(cx);
         div()
             .flex()
             .flex_none()
@@ -371,63 +443,72 @@ impl SpaceportWindow {
                 ends.filter(|ends| ends.leading)
                     .and_then(|_| self.strip_leading(window, cx)),
             )
-            .children(self.strip_launcher(slot, super::launcher::Spot::Leading, cx))
+            .when(!rex, |bar| {
+                bar.children(self.strip_launcher(slot, super::launcher::Spot::Leading, cx))
+            })
             // Tabs size to their content and shrink when the row is full, so
             // the button sits after the last tab instead of at the far right
             // of the window.
             .child(scroller)
-            .child(
-                self.strip_new_tab(
-                    slot,
-                    div()
-                        .id(SharedString::from(slot.selector("new-tab")))
-                        .debug_selector(move || slot.selector("new-tab"))
-                        .role(Role::Button)
-                        .aria_label(fl!("tab-strip-new-tab"))
-                        .map(|control| {
-                            self.chrome_stop(crate::window::chrome_focus::Region::TitleBar, control)
-                        })
-                        .map(|button| {
-                            layout.new_tab(
-                                button,
-                                svg()
-                                    .path("icons/plus.svg")
-                                    .debug_selector(move || slot.selector("new-tab-icon"))
-                                    .size(px(14.))
-                                    // Quiet like the unselected tabs beside it.
-                                    .text_color(rgb(self.theme.muted))
-                                    .into_any_element(),
-                                &self.theme,
-                            )
-                        })
-                        // A new Herdr tab opens in the group that asked for it;
-                        // other kinds of tab are behind "…".
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.expect_new_tab_in(slot.id);
-                            this.command(Command::Tab, window, cx);
-                        })),
-                    window,
-                    cx,
-                ),
-            )
+            .when(!rex, |bar| {
+                bar.child(
+                    self.strip_new_tab(
+                        slot,
+                        div()
+                            .id(SharedString::from(slot.selector("new-tab")))
+                            .debug_selector(move || slot.selector("new-tab"))
+                            .role(Role::Button)
+                            .aria_label(fl!("tab-strip-new-tab"))
+                            .map(|control| {
+                                self.chrome_stop(
+                                    crate::window::chrome_focus::Region::TitleBar,
+                                    control,
+                                )
+                            })
+                            .map(|button| {
+                                layout.new_tab(
+                                    button,
+                                    svg()
+                                        .path("icons/plus.svg")
+                                        .debug_selector(move || slot.selector("new-tab-icon"))
+                                        .size(px(14.))
+                                        // Quiet like the unselected tabs beside it.
+                                        .text_color(rgb(self.theme.muted))
+                                        .into_any_element(),
+                                    &self.theme,
+                                )
+                            })
+                            // A new Herdr tab opens in the group that asked for it;
+                            // other kinds of tab are behind "…".
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.expect_new_tab_in(slot.id);
+                                this.command(Command::Tab, window, cx);
+                            })),
+                        window,
+                        cx,
+                    ),
+                )
+            })
             .child(self.strip_room(ends, window))
-            .children(self.strip_launcher(slot, super::launcher::Spot::Trailing, cx))
-            .child(self.strip_button(
-                slot,
-                ("split-editor", fl!("tab-strip-split")),
-                "icons/split.svg",
-                cx,
-                move |this, _, window, cx| this.split_group(slot.id, window, cx),
-            ))
-            .child(self.strip_button(
-                slot,
-                ("tab-actions", fl!("tab-strip-actions")),
-                "icons/more.svg",
-                cx,
-                move |this, event, window, cx| {
-                    this.open_group_menu(slot.id, event.position(), window, cx);
-                },
-            ))
+            .when(!rex, |bar| {
+                bar.children(self.strip_launcher(slot, super::launcher::Spot::Trailing, cx))
+                    .child(self.strip_button(
+                        slot,
+                        ("split-editor", fl!("tab-strip-split")),
+                        "icons/split.svg",
+                        cx,
+                        move |this, _, window, cx| this.split_group(slot.id, window, cx),
+                    ))
+                    .child(self.strip_button(
+                        slot,
+                        ("tab-actions", fl!("tab-strip-actions")),
+                        "icons/more.svg",
+                        cx,
+                        move |this, event, window, cx| {
+                            this.open_group_menu(slot.id, event.position(), window, cx);
+                        },
+                    ))
+            })
             .when(ends.is_some_and(|ends| ends.trailing), |strip| {
                 strip.child(self.strip_trailing(window))
             })

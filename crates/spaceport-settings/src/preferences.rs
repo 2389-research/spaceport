@@ -37,6 +37,8 @@ pub enum Preference {
     Herdr2Terminals(bool),
     /// `herdr_core_enabled`: whether the next app session runs Core.
     HerdrCoreEnabled(bool),
+    /// `rex_enabled`: whether the next app session can use Rex on macOS.
+    RexEnabled(bool),
     ShowSidebarSearch(bool),
     ShowRepositoryIcons(bool),
     ShowWindowControls(bool),
@@ -155,6 +157,7 @@ impl Config {
                 Preference::HerdrCoreEnabled(value) => {
                     (None, "herdr_core_enabled", Some(value.into()))
                 }
+                Preference::RexEnabled(value) => (None, "rex_enabled", Some(value.into())),
                 Preference::ShowSidebarSearch(value) => {
                     (None, "show_sidebar_search", Some(value.into()))
                 }

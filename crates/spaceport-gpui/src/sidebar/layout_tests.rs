@@ -101,6 +101,8 @@ mod repository_icons;
 #[cfg(test)]
 mod resize_grip;
 #[cfg(test)]
+mod rex;
+#[cfg(test)]
 mod row_drag;
 #[cfg(test)]
 mod rtl_layouts;
@@ -786,6 +788,9 @@ pub(crate) fn fixture_window(
         _worktree_notes: SpaceportWindow::observe_worktree_notes(window, cx),
         prefix_armed: false,
         resize_mode: false,
+        rex_enabled: crate::rex_feature::enabled(cx),
+        #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+        rex_terminal: None,
         server_keys: None,
         shift_taps: Default::default(),
         _prefix_interceptor: SpaceportWindow::intercept_prefix(window, cx),

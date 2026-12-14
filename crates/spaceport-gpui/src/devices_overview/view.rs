@@ -275,7 +275,7 @@ impl SpaceportWindow {
                     .max_w(px(320.))
                     .child(page.search.clone()),
             )
-            .when(self.core_enabled(), |header| {
+            .when(self.device_setup_enabled(), |header| {
                 header.child(
                     div()
                         .id("devices-add")

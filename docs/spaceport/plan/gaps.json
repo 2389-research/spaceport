@@ -134,6 +134,83 @@
       "issue": "Whether ciphertext content-state can be decrypted and rendered locally by the widget extension while locked, with honest fallback, is unproved on real devices. Strict mode remains generic or disabled until closed. See GitHub issue 2389-research/spaceport#337.",
       "required_evidence": "Physical-device lock-screen and ActivityKit remote-update test proving strict mode never exposes sensitive plaintext; evidence/t13-activitykit-privacy-spike.md.",
       "forbidden_workaround": "Promising encrypted Live Activity rendering from a simulator or silently falling back to sensitive plaintext."
+    },
+    {
+      "id": "G-REX-OBSERVE",
+      "title": "Rex passive observation",
+      "status": "open",
+      "sources": [
+        "S13",
+        "S14",
+        "S16"
+      ],
+      "issue": "Native revision 31 observation worked locally and over SSH. One CLI startup capture lacked two reports. The fixture cannot exclude socket replacement after inspection.",
+      "required_evidence": "Verify handoff under load, bounded cancellation, explicit recovery, failed authentication and activation refusal in the client.",
+      "forbidden_workaround": "Never join sessions to poll status or infer identity from names."
+    },
+    {
+      "id": "G-REX-DATA",
+      "title": "Rex terminal protocol",
+      "status": "open",
+      "sources": [
+        "S13",
+        "S14",
+        "S16"
+      ],
+      "issue": "The Mac emulator restored one primary screen and applied live output. Rex answered two cursor queries. Alternate screens, full modes, other replies and overload recovery remain unverified.",
+      "required_evidence": "Prove rendered initial state, live updates, bounded recovery, one reply owner and exact input with concurrent clients.",
+      "forbidden_workaround": "Never treat a captured screen or an unverified payload as terminal bytes."
+    },
+    {
+      "id": "G-REX-TERMS",
+      "title": "Rex third-party support and distribution",
+      "status": "open",
+      "sources": [
+        "S13",
+        "S14",
+        "S16"
+      ],
+      "issue": "The server documents how to write a client. Public adoption guidance lists the EULA as pending. Distribution terms remain unresolved.",
+      "required_evidence": "Record the applicable terms and supported client boundary. Verify each dependency license before use.",
+      "forbidden_workaround": "Do not bundle Rex or assume third-party code grants vendor rights."
+    },
+    {
+      "id": "G-REX-MOBILE",
+      "title": "Rex native renderers and saved hosts",
+      "status": "open",
+      "sources": [
+        "S15",
+        "S16"
+      ],
+      "issue": "Desktop evidence cannot establish iOS or Android support.",
+      "required_evidence": "Prove both native paths, secure connection handling, saved drafts and a reversible upgrade on devices.",
+      "forbidden_workaround": "Never convert arbitrary cells to guessed VT or change legacy host identities."
+    },
+    {
+      "id": "G-REX-SERVICES",
+      "title": "Rex files, chat and forwarding",
+      "status": "open",
+      "sources": [
+        "S13",
+        "S14",
+        "S16"
+      ],
+      "issue": "An advertised operation does not prove safe handoff.",
+      "required_evidence": "Verify each retained action or document its explicit refusal, including partial transfers and cancellation.",
+      "forbidden_workaround": "Never route an unsupported action through another backend."
+    },
+    {
+      "id": "G-REX-RELEASE",
+      "title": "Rex qualification and rollback",
+      "status": "open",
+      "sources": [
+        "S13",
+        "S14",
+        "S16"
+      ],
+      "issue": "No Spaceport platform has qualified Rex.",
+      "required_evidence": "Record per-platform native and Herdr results, rollback, measured budgets and a two-week dogfood decision.",
+      "forbidden_workaround": "Never change the default or advertise parity from a CLI probe."
     }
   ]
 }

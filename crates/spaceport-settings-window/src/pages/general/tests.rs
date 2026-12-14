@@ -1,3 +1,5 @@
+// ABOUTME: Renders the General page with a GPUI test window.
+// ABOUTME: Checks how controls report edits and when the page hides rows.
 //! The General page drawn on its own: every control reports what it asks the
 //! window to do, the rows the window hands in sit among the page's own, and the
 //! rows this build cannot offer are left out.
@@ -152,6 +154,8 @@ fn values() -> Values<'static> {
         herdr_core_enabled: false,
         open: None,
         restart_required: false,
+        rex_enabled: false,
+        rex_restart_required: false,
         show_host_load: false,
         show_listening_ports: false,
         show_window_controls: false,

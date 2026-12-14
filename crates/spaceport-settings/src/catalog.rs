@@ -42,6 +42,8 @@ pub enum Availability {
     LimitedChatWidth,
     /// Only on Linux, where the app can draw its own window controls.
     Linux,
+    /// Only on macOS, where the app supports Rex.
+    Macos,
     /// Only on Windows, which has the only platform code for it.
     Windows,
 }
@@ -145,6 +147,7 @@ catalog! {
     GENERAL_SMOOTH_SCROLL = entry(Section::General, "general-smooth-scroll", "settings-general-smooth-scroll", "settings-general-smooth-scroll-description");
     GENERAL_WINDOW_CONTROLS = entry(Section::General, "general-window-controls", "settings-general-window-controls", "settings-general-window-controls-description").only(Availability::Linux);
     GENERAL_HERDR_CORE = entry(Section::General, "general-herdr-core", "settings-general-herdr-core", "settings-general-herdr-core-description");
+    GENERAL_REX = entry(Section::General, "general-rex", "settings-general-rex", "settings-general-rex-description").only(Availability::Macos);
     // One per `[features]` flag; a test checks none is missing.
     // keep-sorted start
     FEATURE_ACP_CHATS = feature(Feature::AcpChats);

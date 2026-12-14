@@ -1,3 +1,5 @@
+// ABOUTME: Check worker delivery, cancellation and bounds across terminal backends.
+// ABOUTME: Drive the worker with explicit channels instead of scheduling delays.
 //! The worker runs any `spaceport_backend::Backend`; a scripted one stands in
 //! for herdr-core here.
 
@@ -21,6 +23,7 @@ struct Scripted {
     /// Updates for the terminal to hand out, one batch per `next`.
     updates: Arc<Mutex<Vec<Vec<SurfaceUpdate>>>>,
     fail_attach: bool,
+    write: Option<std::sync::mpsc::SyncSender<()>>,
 }
 
 struct ScriptedTerminal(Scripted);
@@ -47,6 +50,9 @@ impl Terminal for ScriptedTerminal {
             .lock()
             .unwrap()
             .push(Command::Input(input.clone()));
+        if let Some(write) = &self.0.write {
+            write.send(()).map_err(|_| Failure)?;
+        }
         Ok(())
     }
 
@@ -150,6 +156,39 @@ fn a_terminal_that_cannot_attach_says_why() {
     .unwrap();
     let screen = until(|| link.mailbox.take());
     assert_eq!(screen.failure.as_deref(), Some("scripted failure"));
+    #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+    assert!(link.mailbox.stopped());
+}
+
+#[test]
+fn cancellation_discards_input_waiting_behind_a_blocked_write() {
+    let (write, started) = std::sync::mpsc::sync_channel(0);
+    let backend = Scripted {
+        write: Some(write),
+        ..Default::default()
+    };
+    let received = backend.received.clone();
+    let link = worker::spawn(
+        backend,
+        TerminalId::new("t1").unwrap(),
+        size(80, 24),
+        Role::Active,
+    )
+    .unwrap();
+    assert!(link.send(Command::Input(ClientPaneInputEvent::TextCommit(
+        "first".into()
+    ))));
+    until(|| (received.lock().unwrap().len() == 2).then_some(()));
+    assert!(link.send(Command::Input(ClientPaneInputEvent::TextCommit(
+        "late".into()
+    ))));
+    drop(link);
+    started.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(
+        started.recv_timeout(Duration::from_secs(5)),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
+    );
+    assert_eq!(received.lock().unwrap().len(), 2);
 }
 
 #[test]
@@ -191,6 +230,8 @@ fn an_ended_terminal_keeps_its_screen_and_stops_its_worker() {
         Some(spaceport_backend::Exit { code: Some(0) })
     );
     // The link is still held: the worker ended on its own.
+    #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+    assert!(link.mailbox.stopped());
     until(|| (Arc::strong_count(&backend.received) == 1).then_some(()));
     drop(link);
 }

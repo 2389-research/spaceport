@@ -64,6 +64,13 @@ impl SpaceportWindow {
             cx.notify();
             return;
         }
+        if Self::rex_visible(cx) && !matches!(action, Action::Native(_) | Action::Go { .. }) {
+            if let Some(palette) = &mut self.menu.palette {
+                palette.error = Some(crate::i18n::fl!("sidebar-rex-title"));
+            }
+            cx.notify();
+            return;
+        }
         if let Action::Native(command) = action {
             self.dismiss_menu(window, cx);
             self.command(command, window, cx);
@@ -88,7 +95,7 @@ impl SpaceportWindow {
                 Ok(selected) => {
                     remember(cx);
                     self.dismiss_menu(window, cx);
-                    if selected {
+                    if selected && !Self::rex_visible(cx) {
                         self.navigate(target.as_deref(), cx);
                     } else {
                         self.navigate_endpoint(endpoint, target.as_deref(), cx);
@@ -178,7 +185,8 @@ impl SpaceportWindow {
         action: ClientShellCommandAction,
         cx: &mut Context<Self>,
     ) {
-        if self.live.activation.fenced()
+        if Self::rex_visible(cx)
+            || self.live.activation.fenced()
             || !self.endpoints[self.selected_endpoint].surface_requested()
         {
             return;

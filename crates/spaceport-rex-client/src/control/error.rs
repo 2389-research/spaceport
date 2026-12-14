@@ -1,0 +1,38 @@
+// ABOUTME: Classify control failures without printing private replies or handshake data.
+// ABOUTME: Every failure ends this observation epoch.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("Rex event backlog reached the local limit")]
+    Backlog,
+    #[error("Rex control response did not match the pending request")]
+    Correlation,
+    #[error("Rex refused access")]
+    Denied,
+    #[error("Rex control handshake failed")]
+    Handshake,
+    #[error("invalid Rex control message")]
+    Invalid,
+    #[error("invalid Rex control JSON")]
+    Json(#[from] serde_json::Error),
+    #[error("Rex observation did not settle")]
+    Moving,
+    #[error("Rex request failed with status {0}")]
+    Refused(u16),
+    #[error("Rex event order lost, last observation is stale")]
+    Sequence,
+    #[error("Rex control stream failed, last observation is stale")]
+    Socket(#[source] Box<tungstenite::Error>),
+}
+
+impl From<tungstenite::Error> for Error {
+    fn from(source: tungstenite::Error) -> Self {
+        Self::Socket(Box::new(source))
+    }
+}
+
+impl Error {
+    pub(super) fn is_timeout(&self) -> bool {
+        use std::io::ErrorKind::{TimedOut, WouldBlock};
+        matches!(self,Self::Socket(source) if matches!(source.as_ref(),tungstenite::Error::Io(io) if matches!(io.kind(),TimedOut|WouldBlock)))
+    }
+}

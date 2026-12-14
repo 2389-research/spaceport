@@ -44,6 +44,13 @@ A Library search did not locate a Spaceport-specific design document to patch. T
 ### S12 — `herdrdev/herdr-core/schema/hc.openrpc.json`
 [Pinned source](https://github.com/herdrdev/herdr-core/blob/cd12ddd88bc11490228343291dc1096c9ed3bf77/schema/hc.openrpc.json) · Inspected lines 1–160: persistent core identity, attach flags and versioned document result types; not a full schema audit.
 
+### S13–S16 — Rex qualification, 13 December 2026
+
+The pinned [terminal interface](https://github.com/2389-research/spaceport/blob/dafe6084d75d5732bb5e0f40b7242a117449da42/crates/spaceport-backend/src/lib.rs) covers attachment.
+The [Core adapter](https://github.com/2389-research/spaceport/blob/dafe6084d75d5732bb5e0f40b7242a117449da42/crates/spaceport-core-client/src/backend.rs) separately owns discovery.
+The [mobile clients](https://github.com/2389-research/spaceport/blob/dafe6084d75d5732bb5e0f40b7242a117449da42/mobile/README.md) have distinct render paths.
+[R0](../evidence/rex-r0.md) records the Rex binary revision, vendor documentation and local server results.
+
 ## Interpretation rules
 
 Facts about existing software are limited to the inspected source scope. API shape is not proof of tested runtime behavior. Absence of a dedicated method in the inspected table is not proof that no supported route could ever exist; affected capabilities remain investigation gates.

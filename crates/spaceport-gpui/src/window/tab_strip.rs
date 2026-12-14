@@ -421,7 +421,16 @@ impl SpaceportWindow {
                 && !self.is_split()
                 && self.folding_groups().is_empty()
                 && !self.tab_drag_in(group)
-                && self.group_tabs(group, cx).len() <= 1
+                && {
+                    #[cfg(any(target_os = "macos", test))]
+                    if let Some(space) = cx
+                        .try_global::<crate::rex::Monitor>()
+                        .and_then(|m| m.space())
+                    {
+                        return space.tabs.len() <= 1;
+                    }
+                    self.group_tabs(group, cx).len() <= 1
+                }
     }
 
     /// One group: its strip above or below what it shows, as Herdr's
@@ -441,17 +450,18 @@ impl SpaceportWindow {
             .then(|| self.render_tab_strip(slot, ends, window, cx));
         let strip_side = strip.is_some().then(|| self.strip_side());
         let bottom = self.tab_bar_position() == TabBarPosition::Bottom;
-        let linked = self
-            .live
-            .snapshot
-            .as_deref()
-            .is_some_and(crate::worktree_identity::focused_is_linked);
+        let linked = !Self::rex_visible(cx)
+            && self
+                .live
+                .snapshot
+                .as_deref()
+                .is_some_and(crate::worktree_identity::focused_is_linked);
         let rule = crate::worktree_identity::rule(&self.config.worktrees, linked, &self.theme);
         let rule = rule.map(|rule| rule.debug_selector(move || slot.selector("worktree-rule")));
         let strip = crate::worktree_identity::place_rule(strip, rule, bottom);
         // Zen mode draws the one group in use across the whole row, at once
         // even while it is still opening.
-        let zen = self.zen_layout();
+        let zen = self.zen_layout() || Self::rex_visible(cx);
         let share = (!zen && (self.is_split() || !self.folding_groups().is_empty()))
             .then(|| self.group_share(slot.id));
         let opened = self.group_opened(slot.id).filter(|_| !zen);
@@ -484,7 +494,7 @@ impl SpaceportWindow {
                 None => column.w_full(),
             })
             .capture_any_mouse_down(cx.listener(move |this, _, window, cx| {
-                if this.menu.page.is_none() {
+                if !Self::rex_visible(cx) && this.menu.page.is_none() {
                     this.activate_group(slot.id, window, cx);
                 }
             }))

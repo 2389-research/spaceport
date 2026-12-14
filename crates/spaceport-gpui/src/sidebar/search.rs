@@ -1,3 +1,5 @@
+// ABOUTME: Find workspace and terminal matches in prepared sidebar data.
+// ABOUTME: Route search choices through the backend that supplied the result.
 //! The search field at the top of the spaces list. While it holds a query,
 //! the list gives way to flat results grouped by what matched: device names,
 //! worktrees, branches, then the notes kept on checkouts. Matching is a case-insensitive substring over
@@ -75,8 +77,18 @@ impl SidebarSearch {
 /// What a result opens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Target {
-    Device { endpoint: String },
-    Workspace { endpoint: String, workspace: String },
+    Device {
+        endpoint: String,
+    },
+    Workspace {
+        endpoint: String,
+        workspace: String,
+    },
+    #[cfg(any(target_os = "macos", test))]
+    Rex {
+        session: std::sync::Arc<str>,
+        block: Option<std::sync::Arc<str>>,
+    },
 }
 
 /// Which section a result is listed under, in display order.
@@ -274,7 +286,21 @@ impl SpaceportWindow {
                 notes,
             })
             .collect();
-        search(query, &devices)
+        let hits = search(query, &devices);
+        #[cfg(any(target_os = "macos", test))]
+        if let Some(monitor) = cx.try_global::<crate::rex::Monitor>() {
+            let mut hits = if monitor.standalone() {
+                Vec::new()
+            } else {
+                hits
+            };
+            if let Some(snapshot) = &monitor.observation {
+                hits.extend(rex_hits(snapshot, query));
+                hits.sort_by_key(|hit| hit.kind);
+            }
+            return hits;
+        }
+        hits
     }
 
     /// Opens a result, clears the search, and gives the keyboard back to the
@@ -286,6 +312,16 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         match target {
+            #[cfg(any(target_os = "macos", test))]
+            Target::Rex { session, block } => {
+                self.clear_heading_search(Heading::Spaces, window, cx);
+                if let Some(block) = block {
+                    self.select_rex_pane(&(session.clone(), block.clone()), window, cx);
+                } else {
+                    self.select_rex_space(session, window, cx);
+                }
+                return;
+            }
             Target::Device { endpoint } => {
                 // A refusal shows in the status bar; choosing a result
                 // has nothing else to say.
@@ -352,6 +388,48 @@ impl SpaceportWindow {
         cx.stop_propagation();
         cx.notify();
     }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn rex_hits(snapshot: &crate::rex::Observation, query: &str) -> Vec<Hit> {
+    let needle = query.to_lowercase();
+    snapshot
+        .spaces
+        .iter()
+        .filter_map(|space| {
+            let label = find(&space.label, query);
+            let matched = snapshot
+                .rows
+                .iter()
+                .find(|r| r.key.0 == space.id && r.matches(&needle));
+            let (text, range, block) = if let Some(range) = label {
+                (space.label.clone(), range, None)
+            } else {
+                let row = matched?;
+                (
+                    row.title.clone(),
+                    find(&row.title, query)?,
+                    Some(row.key.1.clone()),
+                )
+            };
+            Some(Hit {
+                kind: Kind::Worktree,
+                target: Target::Rex {
+                    session: space.id.clone(),
+                    block: block.clone(),
+                },
+                text,
+                range,
+                context: if block.is_some() {
+                    space.label.clone()
+                } else {
+                    matched.map_or_else(String::new, |r| r.title.clone())
+                },
+                status: Some(super::render::rex_status(matched.and_then(|r| r.state))),
+            })
+        })
+        .take(RESULT_LIMIT)
+        .collect()
 }
 
 #[cfg(test)]

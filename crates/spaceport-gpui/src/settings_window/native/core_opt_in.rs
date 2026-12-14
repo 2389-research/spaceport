@@ -1,4 +1,4 @@
-// ABOUTME: Verifies real Core preference writes and restart-only native Settings behavior.
+// ABOUTME: Verifies real Core and Rex preference writes and restart-only native Settings behavior.
 // ABOUTME: Captures private fixture windows without connecting to or starting Core.
 use super::*;
 use crate::config::preferences::Preference;
@@ -10,7 +10,7 @@ async fn settle(settings: WindowHandle<SettingsWindow>, cx: &mut AsyncApp) -> Re
             return settings.update(cx, |view, _, _| {
                 ensure!(
                     view.error.is_none(),
-                    "Core preference save failed: {:?}",
+                    "Runtime preference save failed: {:?}",
                     view.error
                 );
                 Ok(())
@@ -18,12 +18,41 @@ async fn settle(settings: WindowHandle<SettingsWindow>, cx: &mut AsyncApp) -> Re
         }
         ensure!(
             Instant::now() < deadline,
-            "Core preference write did not settle"
+            "Runtime preference write did not settle"
         );
         cx.background_executor()
             .timer(Duration::from_millis(10))
             .await;
     }
+}
+
+async fn verify_rex(settings: WindowHandle<SettingsWindow>, cx: &mut AsyncApp) -> Result<()> {
+    let frozen = cx.update(|cx| crate::rex_feature::enabled(cx));
+    for saved in [!frozen, frozen] {
+        settings.update(cx, |view, _, cx| {
+            view.save_preference(Preference::RexEnabled(saved), cx)
+        })?;
+        settle(settings, cx).await?;
+        let persisted = cx
+            .background_spawn(async { Config::load_startup() })
+            .await?;
+        ensure!(
+            persisted.rex_enabled == saved,
+            "Rex preference was not persisted"
+        );
+        settings.update(cx, |view, _, cx| -> Result<()> {
+            ensure!(
+                view.config.rex_enabled == saved,
+                "Settings did not reload Rex"
+            );
+            ensure!(
+                crate::rex_feature::enabled(cx) == frozen,
+                "Rex changed before restart"
+            );
+            Ok(())
+        })??;
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 107 lines")]
@@ -46,6 +75,7 @@ pub(crate) async fn verify(source: WindowHandle<SpaceportWindow>, cx: &mut Async
         .await
         .context("Core opt-in Settings window did not open")?;
     settings.update(cx, |view, _, _| view.section = Section::General)?;
+    verify_rex(settings, cx).await?;
     for saved in [false, true, false] {
         settings.update(cx, |view, _, cx| {
             view.save_preference(Preference::HerdrCoreEnabled(saved), cx)
@@ -84,11 +114,18 @@ pub(crate) async fn verify(source: WindowHandle<SpaceportWindow>, cx: &mut Async
             } else {
                 "dark"
             };
-            for width in [960., 680.] {
+            for width in [1280., 390., 960., 680.] {
                 settings.update(cx, |_, window, _| window.resize(size(px(width), px(780.))))?;
                 cx.background_executor()
                     .timer(Duration::from_millis(100))
                     .await;
+                settings.update(cx, |view, _, cx| {
+                    if width == 390. {
+                        view.scroll_to_row(catalog::GENERAL_HERDR_CORE.id, cx);
+                    } else {
+                        view.body_scroll.set_offset(Point::default());
+                    }
+                })?;
                 let image = AnyWindowHandle::from(settings).update(cx, |_, window, cx| {
                     window.refresh();
                     window.draw(cx).clear(cx);

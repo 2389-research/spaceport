@@ -59,6 +59,16 @@ impl SpaceportWindow {
         }
         let menu = menu::MenuState::new(cx);
         let sidebar_search = sidebar::SidebarSearch::new(cx);
+        #[cfg(any(target_os = "macos", test))]
+        if crate::rex_feature::enabled(cx) || cx.has_global::<crate::rex::Monitor>() {
+            cx.observe_global::<crate::rex::Monitor>(|_, cx| cx.notify())
+                .detach();
+        }
+        #[cfg(target_os = "macos")]
+        if crate::rex_feature::enabled(cx) {
+            cx.observe_global::<menu::devices::RexDevices>(|_, cx| cx.notify())
+                .detach();
+        }
         let surface_signal = cx.new(|_| SurfaceSignal);
         let browser = crate::browser::new_browser(cx);
         let device_tags = crate::device_tags::DeviceTags::current(cx);
@@ -163,6 +173,9 @@ impl SpaceportWindow {
             pressed_terminal_link: None,
             regions: Vec::new(),
             resize_mode: false,
+            rex_enabled: crate::rex_feature::enabled(cx),
+            #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+            rex_terminal: None,
             scrollbar_drag: None,
             selected_endpoint: 0,
             selected_generation: 0,
@@ -220,6 +233,10 @@ impl SpaceportWindow {
         // forwards and listening-port tunnels) are killed here rather than
         // left forwarding after the app is gone.
         cx.on_app_quit(|this, _| {
+            #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+            {
+                this.rex_terminal = None;
+            }
             this.port_forwards.stop_all();
             this.tunnels.close_all();
             async {}
@@ -238,6 +255,13 @@ impl SpaceportWindow {
                     *inbox = this.live.clone();
                 }
             }
+            return this;
+        }
+        #[cfg(target_os = "macos")]
+        if cx
+            .try_global::<crate::rex::Monitor>()
+            .is_some_and(crate::rex::Monitor::standalone)
+        {
             return this;
         }
         this.start(core_key, window, cx);

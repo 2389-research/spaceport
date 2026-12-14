@@ -52,6 +52,23 @@ impl SpaceportWindow {
                 || self.live.notices.is_some_at(now))
             .then(|| crate::state::status_text(&self.live, self.notices.text_at(now), now))
         };
+        let show_dot = !self.live.status.is_connected();
+        #[cfg(any(target_os = "macos", test))]
+        let (status, show_dot) = match cx
+            .try_global::<crate::rex::Monitor>()
+            .filter(|m| m.visible())
+        {
+            Some(m) => (
+                Some(format!("{} · {}", fl!("sidebar-rex-title"), m.status())),
+                false,
+            ),
+            None => (status, show_dot),
+        };
+        #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+        let (status, show_dot) = match &self.rex_terminal {
+            Some(pane) => (Some(pane.active.status(cx)), false),
+            None => (status, show_dot),
+        };
         let items = self.config.status_bar;
         let height = px(self.status_bar_height());
         div()
@@ -104,9 +121,7 @@ impl SpaceportWindow {
                         .child(fl!("status-bar-resize-keys")),
                 )
             })
-            .when(!self.live.status.is_connected(), |bar| {
-                bar.child(self.connection_dot())
-            })
+            .when(show_dot, |bar| bar.child(self.connection_dot()))
             .child(
                 div()
                     .flex_1()
@@ -124,8 +139,10 @@ impl SpaceportWindow {
                         )
                     }),
             )
-            .children(self.render_listening_ports(cx))
-            .children(self.render_network_quality(cx))
+            .when(!Self::rex_visible(cx), |bar| {
+                bar.children(self.render_listening_ports(cx))
+                    .children(self.render_network_quality(cx))
+            })
             .children(self.caffeine_button(items.keep_awake, cx))
             .when(items.theme.shown(), |bar| {
                 bar.child(
@@ -171,6 +188,9 @@ impl SpaceportWindow {
     /// integration reports. For Claude, clicking it opens Claude's own model
     /// picker; other agents show the model only.
     fn render_agent_model(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        if Self::rex_visible(cx) {
+            return None;
+        }
         let agent = self.focused_agent()?;
         let label = model_label(agent)?;
         let picker = has_model_picker(agent);
@@ -216,6 +236,9 @@ impl SpaceportWindow {
     /// Types `/model` into the focused agent and focuses its pane, so the
     /// agent's own picker, with its full list and effort control, takes over.
     fn open_agent_model_picker(&mut self, cx: &mut Context<Self>) {
+        if Self::rex_visible(cx) {
+            return;
+        }
         let Some(pane) = self
             .focused_agent()
             .filter(|agent| has_model_picker(agent))

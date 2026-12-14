@@ -224,6 +224,18 @@ $ host forward 3000
 error UnknownCommand { family: "host", command: "forward" }: Unknown host command: forward
 $ host usage
 error UnknownCommand { family: "host", command: "usage" }: Unknown host command: usage
+$ rex list
+json=false window=none {"method":"rex","op":{"op":"list"}}
+$ rex list --json --window 4
+json=true window=4 {"method":"rex","op":{"op":"list"}}
+$ rex focus s b --json --window 4
+json=true window=4 {"method":"rex","op":{"op":"focus","session_id":"s","block_id":"b"}}
+$ rex focus s
+error MissingArgument { command: "rex", what: "BLOCK_ID" }: rex requires BLOCK_ID
+$ rex attach
+error UnknownCommand { family: "rex", command: "attach" }: Unknown rex command: attach
+$ rex list extra
+error Unexpected { command: "rex", argument: "extra" }: rex: unexpected extra
 $ ports
 json=false window=none {"method":"host","op":{"op":"ports"}}
 $ ports list

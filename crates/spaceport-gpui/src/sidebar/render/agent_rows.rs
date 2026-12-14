@@ -39,7 +39,7 @@ impl SpaceportWindow {
                 continue;
             };
             let host = endpoint.view();
-            let selected = index == self.selected_endpoint;
+            let selected = !Self::rex_visible(cx) && index == self.selected_endpoint;
             let live = self.live_of(index);
             let Some(snapshot) = live.snapshot.as_deref() else {
                 continue;
@@ -178,7 +178,7 @@ impl SpaceportWindow {
     ) -> Stateful<Div> {
         let rows = layout_for(self.config.layout.mode);
         let multi = self.endpoints.len() > 1;
-        let selected = index == self.selected_endpoint;
+        let selected = !Self::rex_visible(cx) && index == self.selected_endpoint;
         let focused = selected && agent.focused;
         let endpoint_id = self
             .endpoints

@@ -53,7 +53,7 @@ Every command accepts, after its command word:
   window. A command this process answers from files alone, marked "no app
   needed" below, accepts the ID and ignores it, so it never refuses one. A
   command about the whole app rather than one window — `status`, `window
-  list`, `tab list`, `events`, `notes list`, `caffeine`, `font`, `language`,
+  list`, `tab list`, `rex list`, `events`, `notes list`, `caffeine`, `font`, `language`,
   `app hide`, and `app quit` — likewise changes nothing window by window, but
   the app still refuses an ID no window has.
 
@@ -172,6 +172,52 @@ not take it either.
 | `ports forward\|unforward PORT` | Forward a port of the SSH host to this machine |
 | `ports open PORT` | Open `localhost:PORT` with the system handler; forwards a remote port before opening |
 | `processes [--pane ID]` | The processes under a pane, with CPU and memory (no app needed) |
+
+### Rex
+
+On macOS, turn on **Settings → General → Use Rex** and restart Spaceport.
+Open **Devices → Add Device**. If Herdr 2 is also on, choose **Rex**.
+Enter a verified SSH host or alias and choose **Add device**.
+Use Control-Tab to switch runtimes without losing the target or label.
+Spaceport checks only the selected runtime. It never starts or installs Rex.
+See the [Linux requirements](../crates/spaceport-rex-client/README.md#connect-to-an-existing-linux-rex-from-macos).
+
+Choose a workspace to view its tabs and panes. Saved Rex devices appear below Core machines in Devices.
+Use **Disconnect** to leave the server running. Use **Connect** to return, including after a restart.
+This preview supports one connected Rex host in one main window. Its terminals are read only.
+Spaceport stores Rex targets separately from Herdr 1. Disabling Rex preserves those records.
+
+`rex list` reads the running app's last Rex observation. It never starts Rex,
+joins a session or requests a refresh. Rex is off by default. A disabled
+observer returns `unsupported` (exit 8).
+
+`spaceport rex list --json` reports `state` (`disconnected`, `connecting`, `live`, `stale`,
+`denied` or `error`), `observed_at` (Unix seconds) and `roster`. The time
+and roster may be null. Check for `live` before treating data as current.
+The roster includes sessions, blocks and terminal status records. Detached
+blocks have no window or layer ID. Spaceport refuses oversized reports
+instead of returning a partial roster.
+
+Connection health and terminal activity are independent. A live monitor can
+show a terminal with no reports. Check each block's `status.records` in JSON.
+An empty list means **No report** in the sidebar. An unrecognized state
+appears as **Unknown**. Neither implies that the terminal is idle.
+
+In the Mac workspace and interactive previews, `rex list --json` also reports `selected`.
+It contains the selected pane's `session_id`, `block_id` and connection `state`.
+It can be null while the window opens or while a Herdr workspace is visible.
+Check for `live` on both the roster and the pane.
+When Rex is visible, `window list` reports no selected Herdr host or workspace.
+Use `host select ID` to return to a connected Herdr host.
+
+Saved connections and the `--spaces` preview add `read_only`, `window_id`, `panes` and the sampled grid's `columns` and `rows`.
+With device setup enabled, `devices` lists each saved Rex label and target. The app never reconnects on a list request.
+The response excludes terminal contents.
+
+`spaceport rex focus SESSION_ID BLOCK_ID` selects a workspace, tab and pane in the target window.
+Pass both exact IDs from the same entry in the roster. The command never attaches, sends text or retries.
+For saved connections and `--spaces`, selection stays local. It never changes focus on the server or enables input.
+The metadata-only preview refuses focus. If the pane disconnects, choose another live pane explicitly.
 
 ### Settings and services
 
@@ -294,7 +340,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 41.
+instead, with no `op`. It reports the protocol version, currently 43.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.

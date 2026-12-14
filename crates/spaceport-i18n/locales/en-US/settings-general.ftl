@@ -12,6 +12,9 @@ settings-general-section-startup = Startup
 settings-general-herdr-core = Use Herdr 2
 settings-general-herdr-core-description = Core terminals and groups, with native split panes. On by default; changing it applies after a restart.
 settings-general-herdr-core-restart = Restart Spaceport to apply this change.
+settings-general-rex = Use Rex
+settings-general-rex-description = Show workspaces and read-only terminals. Off by default.
+settings-general-rex-restart = Restart Spaceport to apply this change.
 
 # The language picker's first choice. $language is the name, in itself, of
 # the language the system's preferences pick (English, עברית).

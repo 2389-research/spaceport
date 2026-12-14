@@ -1,0 +1,220 @@
+// ABOUTME: Read the revision 31 Rex control channel over a caller-verified stream.
+// ABOUTME: Own one WebSocket with one in-flight request and no reconnect token.
+#[cfg(all(target_os = "macos", feature = "terminal"))]
+mod attachment;
+#[cfg(all(target_os = "macos", feature = "terminal"))]
+pub use attachment::Terminal;
+mod error;
+mod inbox;
+mod projection;
+#[cfg(all(target_os = "macos", feature = "terminal"))]
+mod screens;
+#[cfg(all(target_os = "macos", feature = "terminal"))]
+pub use screens::Screens;
+#[cfg(all(test, target_os = "macos", feature = "terminal"))]
+mod tests;
+
+use crate::{MAX_ROSTER_BYTES, Object, Result, Roster, watch::History};
+pub use error::Error;
+use inbox::Reply;
+pub(crate) use inbox::{Inbox, Outcome};
+pub use projection::Pin;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::io::{Read, Write};
+use std::time::{Duration, Instant};
+use tungstenite::{
+    Message, WebSocket,
+    client::{IntoClientRequest, client_with_config},
+    http::header::SEC_WEBSOCKET_PROTOCOL,
+    protocol::WebSocketConfig,
+};
+
+const PROTOCOL: &str = "rex.control.v1";
+
+#[derive(Deserialize)]
+struct Welcome {
+    #[serde(rename = "type")]
+    kind: String,
+    protocol: String,
+    api_revision: u32,
+    limits: Object<Limits>,
+}
+#[derive(Deserialize)]
+struct Limits {
+    max_message_bytes: usize,
+}
+
+struct Control<S> {
+    inbox: Inbox,
+    limit: usize,
+    request: u64,
+    socket: WebSocket<S>,
+}
+
+/// Observe a caller-authenticated fixture on a blocking worker. Supply the independently
+/// obtained whoami identity. Return false from publish to close at a complete observation.
+/// Any error invalidates the last result. Never replay or reconnect this stream.
+pub fn observe<S: Read + Write>(
+    stream: S,
+    pin: &[u8],
+    mut publish: impl FnMut(&Roster) -> Result<bool>,
+) -> Result<()> {
+    let mut client = Control::open(stream)?;
+    let result = client.run(pin, &mut publish);
+    let closed = client.socket.close(None);
+    result?;
+    closed.map_err(Error::from)?;
+    Ok(())
+}
+
+fn upgrade<S: Read + Write>(
+    stream: S,
+    address: &'static str,
+    protocol: &'static str,
+    limit: usize,
+) -> Result<WebSocket<S>> {
+    let mut request = address.into_client_request().map_err(Error::from)?;
+    request.headers_mut().insert(
+        SEC_WEBSOCKET_PROTOCOL,
+        protocol.parse().map_err(|_| Error::Handshake)?,
+    );
+    let config = WebSocketConfig::default()
+        .max_frame_size(Some(limit))
+        .max_message_size(Some(limit));
+    let (socket, response) =
+        client_with_config(request, stream, Some(config)).map_err(|e| match e {
+            tungstenite::HandshakeError::Failure(tungstenite::Error::Http(reply))
+                if reply.status() == 403 =>
+            {
+                Error::Denied
+            }
+            _ => Error::Handshake,
+        })?;
+    if response
+        .headers()
+        .get(SEC_WEBSOCKET_PROTOCOL)
+        .is_none_or(|s| s != protocol)
+    {
+        return Err(Error::Handshake.into());
+    }
+    Ok(socket)
+}
+
+impl<S: Read + Write> Control<S> {
+    fn open(stream: S) -> Result<Self> {
+        let socket = upgrade(
+            stream,
+            "ws://localhost/api/control",
+            PROTOCOL,
+            MAX_ROSTER_BYTES,
+        )?;
+        let mut client = Self {
+            socket,
+            inbox: Inbox::default(),
+            limit: MAX_ROSTER_BYTES,
+            request: 0,
+        };
+        client.send(
+            json!({"type":"hello","api_revision":31,"api_min_revision":31,
+            "client":{"kind":"cli","name":"spaceport-roster"}}),
+        )?;
+        let Object(welcome): Object<Welcome> = serde_json::from_str(&client.text()?)?;
+        if welcome.kind != "welcome"
+            || welcome.protocol != PROTOCOL
+            || welcome.limits.0.max_message_bytes < 65536
+        {
+            return Err(Error::Handshake.into());
+        }
+        if welcome.api_revision != 31 {
+            return Err(crate::Error::Incompatible(welcome.api_revision));
+        }
+        client.limit = MAX_ROSTER_BYTES.min(welcome.limits.0.max_message_bytes);
+        let limit = client.limit;
+        client.socket.set_config(|cfg| {
+            cfg.max_message_size = Some(limit);
+            cfg.max_frame_size = Some(limit)
+        });
+        Ok(client)
+    }
+
+    fn send(&mut self, value: Value) -> Result<()> {
+        let text = value.to_string();
+        if text.len() > self.limit {
+            return Err(crate::Error::TooLarge);
+        }
+        self.socket
+            .send(Message::Text(text.into()))
+            .map_err(Error::from)?;
+        Ok(())
+    }
+
+    fn text(&mut self) -> Result<tungstenite::Utf8Bytes> {
+        loop {
+            match self.socket.read().map_err(Error::from)? {
+                Message::Text(t) => return Ok(t),
+                Message::Ping(_) => self.socket.flush().map_err(Error::from)?,
+                Message::Pong(_) => {}
+                Message::Close(_) => return Err(crate::Error::Disconnected),
+                _ => return Err(Error::Invalid.into()),
+            }
+        }
+    }
+
+    fn call(&mut self, method: &'static str, payload: Value) -> Result<Reply> {
+        self.request = self.request.checked_add(1).ok_or(Error::Correlation)?;
+        let id = self.request.to_string();
+        self.send(json!({"type":"request","id":id,"method":method,"payload":payload}))?;
+        loop {
+            let text = self.text()?;
+            if let Some(reply) = self.inbox.receive(&text, &id)? {
+                return Ok(reply);
+            }
+        }
+    }
+
+    fn run(&mut self, pin: &[u8], publish: &mut impl FnMut(&Roster) -> Result<bool>) -> Result<()> {
+        let mut roster = self.authenticate(pin)?;
+        let mut history = History::default();
+        let mut initial = true;
+        loop {
+            let previous = std::mem::take(&mut roster.sessions);
+            let (start, marks) = self.refresh(&mut roster, initial)?;
+            history.observe(&roster)?;
+            if (initial || previous != roster.sessions) && !publish_bounded(&roster, publish)? {
+                return Ok(());
+            }
+            drop(previous);
+            initial = false;
+            // A detached label can change silently even on a busy connection.
+            // Keep partial frames across idle timeouts. Request timeouts end the epoch.
+            let confirmed = Instant::now();
+            while confirmed.elapsed() < Duration::from_secs(3) {
+                let text = match self.text() {
+                    Err(crate::Error::Control(error)) if error.is_timeout() => break,
+                    result => result?,
+                };
+                self.inbox.receive(&text, "")?;
+                match self.inbox.reconcile(&mut roster, start, &marks)? {
+                    Outcome::Refresh => break,
+                    Outcome::Unchanged => continue,
+                    Outcome::Changed => {
+                        if !publish_bounded(&roster, publish)? {
+                            return Ok(());
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn publish_bounded(
+    roster: &Roster,
+    publish: &mut impl FnMut(&Roster) -> Result<bool>,
+) -> Result<bool> {
+    if serde_json::to_vec(roster)?.len() > MAX_ROSTER_BYTES {
+        return Err(crate::Error::TooLarge);
+    }
+    publish(roster)
+}

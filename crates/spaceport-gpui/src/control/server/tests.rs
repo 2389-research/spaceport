@@ -5,6 +5,7 @@ use super::*;
 mod core_status;
 #[cfg(windows)]
 mod pipe_status;
+mod rex;
 
 #[test]
 fn a_huge_wait_is_clamped_instead_of_overflowing() {

@@ -49,6 +49,13 @@ Each selected runtime owns its processes and lifecycle. Core owns machine regist
 
 Reuse and extend `spaceport-core-client` to call the methods the selected Core actually advertises. Implement local socket/named-pipe and framed stream correctness once. Core itself carries remote machine traffic. The adapter exposes typed facts, stream subscriptions and effect results, not GPUI entities. No provider-specific cloud adapters or a generalized plugin transport.
 
+### Rex boundary (D81)
+
+The [Rex contract](docs/09-rex-contract.md) governs explicit Rex endpoints. The diagram above shows Core only.
+Keep Rex observation independent of the Core hub and Herdr wire types.
+Share pure status and identity rules across native clients. Keep I/O on bounded workers.
+The desktop terminal trait covers attachment. It does not discover sessions or grant capabilities.
+
 ### Layer C — Session and view projection
 
 Reuse existing session infrastructure and retain `ClientShell*` snapshots for Herdr 1 views. Use Core projections for Core views. Produce immutable or coherently published view revisions without mixing runtime identities. A reducer applies backend facts and produces view changes; it does not launch processes.
@@ -69,13 +76,13 @@ Logical layers are responsibility boundaries, not a mandate for a new crate per 
 
 | Fact or operation | Authority | Spaceport role |
 |---|---|---|
-| Process/terminal existence and termination | Selected Herdr runtime | Inspect, render, send an explicit supported request |
+| Process/terminal existence and termination | Selected runtime | Inspect, render, send an explicit supported request |
 | Remote SSH catalog and retry policy | Core for Core routes; existing Herdr 1 connector for Herdr 1 routes | Use the selected runtime's established infrastructure; no new manager |
 | Agent conversation, queues, model and approval policy | Agent/verified host adapter | Render and forward supported user interaction |
-| Workspace grouping metadata | Native Herdr 1 workspace or Spaceport schema stored by Core `doc.*` | Keep runtime identity explicit; grouping changes do not implicitly terminate sessions |
+| Workspace grouping metadata | Native Herdr 1 workspace, Rex session layout or Spaceport schema stored by Core `doc.*` | Keep runtime identity explicit; grouping changes do not implicitly terminate sessions |
 | Window position, theme, selected view | Spaceport local preferences | Persist/restore presentation intent |
 | Event observation and notification deduplication | Reconstructable client projection | Bounded in-memory processing, no history warehouse |
-| Terminal cell state | Herdr 1 cell protocol or pure emulator from Core stream | Preserve the selected path and rebuild when appropriate |
+| Terminal cell state | Herdr 1 cell protocol, Core stream emulator or qualified Rex surface | Preserve the selected path and rebuild when appropriate |
 | Existing service forward | Backend-supported route | Show state and open externally; gate absent route |
 | User/provider credentials | Existing OS/runtime/agent owners | Do not import or create a new credential subsystem |
 | Spaceport release/update identity | Spaceport release configuration | Sign and update only Spaceport |

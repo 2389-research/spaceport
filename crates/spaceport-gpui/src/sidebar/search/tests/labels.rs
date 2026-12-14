@@ -1,3 +1,5 @@
+// ABOUTME: Check workspace labels in sidebar search.
+// ABOUTME: Keep worktree matches distinct from other navigation targets.
 use super::*;
 
 #[test]
@@ -44,7 +46,7 @@ fn matches_follow_sidebar_group_order_even_when_children_arrive_first() {
         .filter(|hit| hit.kind == Kind::Worktree)
         .filter_map(|hit| match &hit.target {
             Target::Workspace { workspace, .. } => Some(workspace.as_str()),
-            Target::Device { .. } => None,
+            Target::Device { .. } | Target::Rex { .. } => None,
         })
         .collect();
     assert_eq!(actual, expected);

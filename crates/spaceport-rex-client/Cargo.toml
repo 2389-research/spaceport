@@ -1,0 +1,29 @@
+[package]
+description            = "Observes Rex sessions and tests isolated terminal attachments on macOS"
+edition.workspace      = true
+license.workspace      = true
+name                   = "spaceport-rex-client"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+[lints]
+workspace = true
+
+[features]
+terminal = ["dep:base64", "dep:crc32c", "dep:spaceport-backend", "dep:spaceport-terminal", "dep:unicode-width"]
+
+[dependencies]
+base64 = { optional = true, workspace = true }
+crc32c = { optional = true, workspace = true }
+serde.workspace      = true
+serde_json = { features = ["raw_value"], workspace = true }
+spaceport-backend = { optional = true, workspace = true }
+spaceport-terminal = { optional = true, workspace = true }
+thiserror.workspace  = true
+tungstenite.workspace = true
+unicode-width = { optional = true, workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Child processes use the workspace's shared command constructor.
+spaceport-client.workspace = true

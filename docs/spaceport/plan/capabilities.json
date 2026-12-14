@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "note": "Names in methods are Core RPCs, not Spaceport endpoints. D58 also permits Herdr 1; Core evidence and gaps below do not prove or disprove Herdr 1 parity. Each runtime route needs its own evidence. T00 runtime evidence is scoped to one private macOS fixture; other paths remain unproved.",
+  "note": "CAP-REX entries name Rex methods. Other method names refer to Core RPCs, not Spaceport endpoints. D58 also permits Herdr 1; Core evidence and gaps below do not prove or disprove Herdr 1 parity. Each runtime route needs its own evidence. T00 runtime evidence is scoped to one private macOS fixture; other paths remain unproved.",
   "capabilities": [
     {
       "id": "CAP-CORE",
@@ -255,6 +255,103 @@
         "G-PUSH-ACTIVITY"
       ],
       "evidence_level": "integration_unproved",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "id": "CAP-REX-ROSTER",
+      "title": "Passive session and agent inspection",
+      "runtime_evidence": [
+        "evidence/rex-r0.md",
+        "evidence/rex-revision-31.json"
+      ],
+      "methods": [
+        "server.version",
+        "server.status",
+        "server.whoami",
+        "session.attach_all",
+        "session.list",
+        "session.view",
+        "session.list_clients",
+        "session.list_blocks",
+        "com.superlogical.terminal.program_status"
+      ],
+      "sources": [
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-OBSERVE",
+        "G-REX-TERMS"
+      ],
+      "evidence_level": "scenario_verified_local_subset",
+      "runtime_test_status": "private_macos_sampled_watch_passed_ordered_subscription_unproved"
+    },
+    {
+      "id": "CAP-REX-TERMINAL",
+      "title": "Native terminal, ownership and input",
+      "methods": [
+        "session.attach",
+        "data.connect",
+        "session.own_block",
+        "com.superlogical.terminal.write",
+        "com.superlogical.terminal.resize"
+      ],
+      "sources": [
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-DATA",
+        "G-REX-TERMS"
+      ],
+      "evidence_level": "runtime_advertised",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "id": "CAP-REX-LAYOUT",
+      "title": "Session and layout changes",
+      "methods": [
+        "session.create",
+        "session.new_split",
+        "session.set_label",
+        "session.close_window",
+        "session.destroy"
+      ],
+      "sources": [
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-DATA"
+      ],
+      "evidence_level": "runtime_advertised",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "id": "CAP-REX-MOBILE",
+      "title": "Native mobile clients",
+      "methods": [],
+      "sources": [
+        "S15",
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-MOBILE"
+      ],
+      "evidence_level": "integration_unproved",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "id": "CAP-REX-SERVICES",
+      "title": "File transfer, service access and chat",
+      "methods": [
+        "com.superlogical.terminal.upload_begin",
+        "com.superlogical.terminal.download_begin"
+      ],
+      "sources": [
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-SERVICES"
+      ],
+      "evidence_level": "runtime_advertised",
       "runtime_test_status": "not_run"
     }
   ]

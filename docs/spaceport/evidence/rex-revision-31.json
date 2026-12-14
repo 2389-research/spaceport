@@ -1,0 +1,516 @@
+{
+  "schemas": {
+    "data.connect": {
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string"
+          },
+          "block_id": {
+            "type": "string"
+          },
+          "data_ref_id": {
+            "type": "string"
+          },
+          "subprotocol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "block_id",
+          "data_ref_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "expires_in_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          }
+        },
+        "required": [
+          "ticket",
+          "expires_in_ms"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "server.version": {
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "rex_version": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "built_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dirty": {
+            "type": "boolean"
+          },
+          "api_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "api_min_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          }
+        },
+        "required": [
+          "rex_version",
+          "platform",
+          "dirty"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "session.attach_all": {
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "event_scope": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_scope"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "sessions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "session_id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "session_id",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "sessions"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "com.superlogical.terminal.program_status": {
+      "args_schema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "app": {
+                  "type": "string"
+                },
+                "effective_app": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "msg": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": [
+                    "null",
+                    "object"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "pid": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "pid",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                "progress": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ],
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "state": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "updated_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "state",
+                "updated_at"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "records"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "results": {
+    "server.version": {
+      "rex_version": "1.0.1",
+      "platform": "darwin_arm64",
+      "commit": "fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0",
+      "built_at": "2026-12-03T16:21:45Z",
+      "dirty": false,
+      "api_revision": 31
+    },
+    "session.attach_all": {
+      "sessions": [
+        {
+          "session_id": "session:fixture",
+          "label": "fixture"
+        },
+        {
+          "session_id": "session:second",
+          "label": "second"
+        }
+      ]
+    },
+    "com.superlogical.terminal.program_status": {
+      "records": [
+        {
+          "state": "idle",
+          "updated_at": "2026-12-13T15:44:32.173483-06:00"
+        },
+        {
+          "id": "build/test",
+          "state": "blocked",
+          "kind": "permission",
+          "updated_at": "2026-12-13T15:44:32.173664-06:00"
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "type": "session_event",
+      "payload": {
+        "session_id": "session:fixture",
+        "event": {
+          "type": "block_event",
+          "payload": {
+            "block_id": "block:fixture",
+            "creator_name": "com.superlogical.terminal",
+            "name": "program_status_changed",
+            "payload": {
+              "id": "",
+              "record": {
+                "state": "idle",
+                "updated_at": "2026-12-13T15:44:32.173483-06:00"
+              },
+              "reason": "report"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "session_event",
+      "payload": {
+        "session_id": "session:fixture",
+        "event": {
+          "type": "block_event",
+          "payload": {
+            "block_id": "block:fixture",
+            "creator_name": "com.superlogical.terminal",
+            "name": "program_status_changed",
+            "payload": {
+              "id": "build/test",
+              "record": {
+                "id": "build/test",
+                "state": "blocked",
+                "kind": "permission",
+                "updated_at": "2026-12-13T15:44:32.173664-06:00"
+              },
+              "reason": "report"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "session_event",
+      "payload": {
+        "session_id": "session:fixture",
+        "event": {
+          "type": "block_event",
+          "payload": {
+            "block_id": "block:fixture",
+            "creator_name": "com.superlogical.terminal",
+            "name": "program_status_changed",
+            "payload": {
+              "id": "build/test",
+              "record": {
+                "id": "build/test",
+                "state": "done",
+                "updated_at": "2026-12-13T15:44:34.296593-06:00"
+              },
+              "reason": "report"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "session_event",
+      "payload": {
+        "session_id": "session:fixture",
+        "event": {
+          "type": "block_event",
+          "payload": {
+            "block_id": "block:fixture",
+            "creator_name": "com.superlogical.terminal",
+            "name": "program_status_changed",
+            "payload": {
+              "id": "next",
+              "record": {
+                "id": "next",
+                "state": "working",
+                "updated_at": "2026-12-13T15:44:34.296601-06:00"
+              },
+              "reason": "report"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "session_event",
+      "payload": {
+        "session_id": "session:fixture",
+        "event": {
+          "type": "block_event",
+          "payload": {
+            "block_id": "block:fixture",
+            "creator_name": "com.superlogical.terminal",
+            "name": "program_status_changed",
+            "payload": {
+              "id": "check/a",
+              "record": {
+                "id": "check/a",
+                "state": "error",
+                "updated_at": "2026-12-13T15:44:35.150703-06:00"
+              },
+              "reason": "report"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "session_event",
+      "payload": {
+        "session_id": "session:fixture",
+        "event": {
+          "type": "block_event",
+          "payload": {
+            "block_id": "block:fixture",
+            "creator_name": "com.superlogical.terminal",
+            "name": "program_status_changed",
+            "payload": {
+              "id": "check/b",
+              "record": {
+                "id": "check/b",
+                "state": "blocked",
+                "kind": "permission",
+                "updated_at": "2026-12-13T15:44:35.150712-06:00"
+              },
+              "reason": "report"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "session_event",
+      "payload": {
+        "session_id": "session:fixture",
+        "event": {
+          "type": "block_event",
+          "payload": {
+            "block_id": "block:fixture",
+            "creator_name": "com.superlogical.terminal",
+            "name": "program_status_removed",
+            "payload": {
+              "ids": [
+                "check/b",
+                "next"
+              ],
+              "reason": "prompt"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "session_event",
+      "payload": {
+        "session_id": "session:fixture",
+        "event": {
+          "type": "block_event",
+          "payload": {
+            "block_id": "block:fixture",
+            "creator_name": "com.superlogical.terminal",
+            "name": "program_status_removed",
+            "payload": {
+              "ids": [
+                "check/a"
+              ],
+              "reason": "clear"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "after": {
+    "records": [
+      {
+        "state": "idle",
+        "updated_at": "2026-12-13T15:44:32.173483-06:00"
+      },
+      {
+        "id": "build/test",
+        "state": "done",
+        "updated_at": "2026-12-13T15:44:34.296593-06:00"
+      }
+    ]
+  },
+  "lua_empty": {
+    "records": {}
+  },
+  "api": {
+    "methods": [
+      {
+        "name": "server.status",
+        "invoke": {
+          "method": "server.status"
+        }
+      },
+      {
+        "name": "server.version",
+        "invoke": {
+          "method": "server.version"
+        }
+      },
+      {
+        "name": "server.whoami",
+        "invoke": {
+          "method": "server.whoami"
+        }
+      },
+      {
+        "name": "session.attach_all",
+        "invoke": {
+          "method": "session.attach_all"
+        }
+      },
+      {
+        "name": "session.list",
+        "invoke": {
+          "method": "session.list"
+        }
+      },
+      {
+        "name": "session.list_blocks",
+        "invoke": {
+          "method": "session.list_blocks"
+        }
+      },
+      {
+        "name": "session.list_clients",
+        "invoke": {
+          "method": "session.list_clients"
+        }
+      },
+      {
+        "name": "session.view",
+        "invoke": {
+          "method": "session.view"
+        }
+      }
+    ],
+    "block_types": [
+      {
+        "creator": "com.superlogical.terminal",
+        "methods": [
+          {
+            "name": "program_status",
+            "invoke": {
+              "method": "com.superlogical.terminal.program_status"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

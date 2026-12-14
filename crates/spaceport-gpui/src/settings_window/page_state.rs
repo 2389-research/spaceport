@@ -1,3 +1,5 @@
+// ABOUTME: Prepares the values and theme for a Settings page.
+// ABOUTME: Keeps search results limited to rows visible on this platform.
 //! What one page draws, prepared by the window.
 //!
 //! A page shows the settings being edited, the theme it paints with and
@@ -58,6 +60,7 @@ impl<'a> PageState<'a> {
                 self.config.features.acp_chats && self.config.chat.max_width != 0
             }
             catalog::Availability::Linux => cfg!(target_os = "linux"),
+            catalog::Availability::Macos => cfg!(target_os = "macos"),
             catalog::Availability::Windows => cfg!(windows),
         }
     }

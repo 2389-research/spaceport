@@ -1,0 +1,280 @@
+// ABOUTME: Exercise Rex through the regular workspace and agent lists.
+// ABOUTME: Verify grouping by session, row bounds and keyboard search.
+use super::*;
+
+fn sessions() -> crate::rex::Observation {
+    let bytes = serde_json::to_vec(&serde_json::json!({
+        "account":"guest","api_revision":31,"endpoint":"unix:///demo",
+        "host_id":"host","instance_id":"i","rex_version":"1.0.1",
+        "principal":{"uid":22,"gid":1,"kind":"peer","transport":"unix"},
+        "sessions":[
+            {"session_id":"s","label":"studio","member_count":1,"revision":3,"blocks":[
+                {"block_id":"a","label":"shell","creator_name":"com.superlogical.terminal",
+                    "window_id":"w","layer_id":"l",
+                    "status":{"records":[{"effective_app":"pi","state":"idle","updated_at":"now"}]}},
+                {"block_id":"b","label":"shell","creator_name":"com.superlogical.terminal",
+                    "window_id":"x","layer_id":"m","status":{"records":[]}}
+            ]},
+            {"session_id":"r","label":"orchard","member_count":1,"revision":2,"blocks":[
+                {"block_id":"c","label":"shell","creator_name":"com.superlogical.terminal",
+                    "window_id":"y","layer_id":"n","status":{"records":[]}}
+            ]}
+        ]
+    })).unwrap();
+    crate::rex::Observation::prepare(&spaceport_rex_client::Roster::decode(&bytes).unwrap())
+        .unwrap()
+}
+
+fn mixed_window(window: &mut Window, cx: &mut Context<SpaceportWindow>) -> SpaceportWindow {
+    let mut monitor = crate::rex::Monitor::alongside_herdr();
+    monitor.publish(sessions());
+    cx.set_global(monitor);
+    let mut view = fixture_window(window, cx);
+    let mut local = snapshot(1);
+    local.focused_workspace_id = Some("w0".into());
+    local.focused_tab_id = Some("t0".into());
+    local.agents[0].focused = true;
+    local.agents[0].tokens = vec![("model".into(), "local".into())];
+    view.live.snapshot = Some(Arc::new(local));
+    view
+}
+
+#[gpui::test]
+fn mixed_rex_switches_only_the_visible_workspace(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(mixed_window);
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    assert!(
+        cx.debug_bounds("name-herdr").is_some(),
+        "keep Herdr workspaces visible alongside Rex"
+    );
+    assert!(cx.debug_bounds("rex-tab-0").is_none());
+    assert!(cx.debug_bounds("tab-t0").is_some());
+    assert!(cx.debug_bounds("agent-model").is_some());
+    let click = |cx: &mut gpui::VisualTestContext, selector: &'static str| {
+        let point = cx.debug_bounds(selector).unwrap().center();
+        cx.simulate_click(point, Modifiers::default());
+        cx.run_until_parked();
+        cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    };
+    click(cx, "rex-row-0");
+    assert!(cx.debug_bounds("tab-t0").is_none());
+    assert!(cx.debug_bounds("agent-model").is_none());
+    click(cx, "rex-tab-1");
+    view.read_with(cx, |v, cx| {
+        assert_eq!(v.rex_pane_key(cx).unwrap().1.as_ref(), "b");
+        assert!(v.pending_navigation.is_none());
+    });
+    click(cx, "name-herdr");
+    assert!(cx.debug_bounds("agent-model").is_some());
+    assert!(cx.debug_bounds("tab-t0").is_some());
+    assert!(cx.debug_bounds("rex-tab-0").is_none());
+    view.read_with(cx, |v, cx| assert!(v.rex_space_id(cx).is_none()));
+    click(cx, "rex-row-0");
+    view.read_with(cx, |v, cx| {
+        assert_eq!(v.rex_pane_key(cx).unwrap().1.as_ref(), "b")
+    });
+}
+
+#[gpui::test]
+fn mixed_rex_search_routes_identical_labels_by_backend(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::bind_keys(cx);
+        let mut view = mixed_window(window, cx);
+        let local = Arc::make_mut(view.live.snapshot.as_mut().unwrap());
+        local.workspaces[0].label = "orchard".into();
+        view
+    });
+    cx.simulate_resize(size(px(1000.), px(720.)));
+    for (keys, expected) in [("down enter", Some("r")), ("enter", None)] {
+        cx.update(|window, cx| {
+            let focus = view.read(cx).sidebar_search.input.read(cx).focus.clone();
+            window.focus(&focus, cx);
+            full_draw(window, cx).clear(cx);
+        });
+        cx.simulate_input("orchard");
+        cx.run_until_parked();
+        cx.update(|window, cx| full_draw(window, cx).clear(cx));
+        assert!(cx.debug_bounds("sidebar-search-hit-1").is_some());
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        view.read_with(cx, |host, cx| {
+            assert_eq!(host.rex_space_id(cx), expected);
+            assert!(host.sidebar_search.query().is_none());
+            assert_eq!(host.pending_navigation.is_some(), expected.is_none());
+        });
+    }
+}
+
+#[gpui::test]
+fn mixed_rex_fills_the_window_without_retargeting_herdr_groups(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(mixed_window);
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let width = cx.debug_bounds("group").unwrap().size.width;
+    let group = cx.update(|window, cx| {
+        view.update(cx, |host, cx| {
+            host.command(crate::controls::Command::SplitEditor, window, cx);
+            assert!(host.is_split());
+            assert!(host.select_rex_space("s", window, cx));
+            host.active_group()
+        })
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    assert_eq!(cx.debug_bounds("group").unwrap().size.width, width);
+    let point = cx.debug_bounds("rex-pane-0").unwrap().center();
+    cx.simulate_click(point, Modifiers::default());
+    view.read_with(cx, |host, cx| {
+        assert_eq!(host.active_group(), group);
+        assert!(host.control_hosts(cx).iter().all(|h| !h.selected));
+    });
+}
+
+#[gpui::test]
+fn mixed_rex_keeps_remote_herdr_rows_even_when_rex_is_denied(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let mut view = mixed_window(window, cx);
+        let mut remote = layout_host("ssh:test", "Remote", ssh("unused"));
+        remote.live_mut().snapshot = Some(Arc::new(snapshot(1)));
+        view.endpoints.push(remote);
+        view
+    });
+    cx.simulate_resize(size(px(1280.), px(820.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    for selector in ["workspace-local-w0", "workspace-ssh:test-w0", "rex-row-0"] {
+        assert!(cx.debug_bounds(selector).is_some(), "{selector}");
+    }
+    cx.update(|window, cx| {
+        let monitor = cx.global_mut::<crate::rex::Monitor>();
+        monitor.observation = None;
+        monitor.health = crate::rex::Health::Denied;
+        view.update(cx, |_, cx| cx.notify());
+        full_draw(window, cx).clear(cx);
+    });
+    assert!(cx.debug_bounds("workspace-ssh:test-w0").is_some());
+    assert!(cx.debug_bounds("rex-availability").is_some());
+}
+
+#[gpui::test]
+fn mixed_rex_steps_across_backends_and_keeps_stale_selection_safe(cx: &mut gpui::TestAppContext) {
+    use crate::controls::Command;
+    let (view, cx) = cx.add_window_view(mixed_window);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.command(Command::NextWorkspace, window, cx);
+            assert_eq!(view.rex_space_id(cx), Some("s"));
+            view.command(Command::NextWorkspace, window, cx);
+            assert_eq!(view.rex_space_id(cx), Some("r"));
+            view.command(Command::NextWorkspace, window, cx);
+            assert_eq!(view.rex_space_id(cx), None);
+            view.command(Command::PreviousWorkspace, window, cx);
+            assert_eq!(view.rex_space_id(cx), Some("r"));
+            let monitor = cx.global_mut::<crate::rex::Monitor>();
+            monitor.health = crate::rex::Health::Stale;
+            monitor.observation = None;
+            assert!(view.step_tab(Command::NextTab, window, cx));
+            assert!(view.pending_navigation.is_none());
+            view.command(Command::ClosePane, window, cx);
+            assert!(view.menu.page.is_none());
+            assert!(SpaceportWindow::rex_visible(cx));
+        });
+    });
+}
+
+#[gpui::test]
+fn rex_workspace_labels_fit_the_standard_row_at_narrow_widths(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let mut monitor = crate::rex::Monitor::default();
+        let mut sample = sessions();
+        sample.spaces[1].label = "long title ".repeat(20);
+        monitor.publish(sample);
+        cx.set_global(monitor);
+        let mut view = fixture_window(window, cx);
+        view.sidebar_width = Some(232.);
+        view
+    });
+    cx.simulate_resize(size(px(800.), px(600.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    for (row, name) in [
+        ("rex-row-0", "name-rex-space-s"),
+        ("rex-row-1", "name-rex-space-r"),
+    ] {
+        let row = cx.debug_bounds(row).unwrap();
+        let name = cx.debug_bounds(name).unwrap();
+        assert!(name.left() > row.left());
+        assert!(name.right() <= row.right());
+    }
+}
+
+#[gpui::test]
+fn rex_sessions_use_one_workspace_each_and_reported_apps_use_agents(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(fixture_window);
+    cx.simulate_resize(size(px(1280.), px(600.)));
+    assert!(cx.debug_bounds("rex-roster").is_none());
+    cx.update(|window, cx| {
+        let mut monitor = crate::rex::Monitor::default();
+        monitor.publish(sessions());
+        cx.set_global(monitor);
+        view.update(cx, |_, cx| cx.notify());
+        window.refresh();
+        full_draw(window, cx).clear(cx);
+    });
+    assert!(
+        cx.debug_bounds("rex-roster").is_none(),
+        "Rex sessions belong to the workspace list"
+    );
+    let spaces = cx.debug_bounds("spaces-scroll").unwrap();
+    let workspace = cx.debug_bounds("rex-row-0").unwrap();
+    assert!(spaces.contains(&workspace.center()));
+    assert!(
+        cx.debug_bounds("rex-row-2").is_none(),
+        "One session must not render a row for every block"
+    );
+    assert!(cx.debug_bounds("core-workspaces").is_none());
+    let agent = cx.debug_bounds("rex-agent-0").unwrap();
+    assert!(
+        cx.debug_bounds("agents-scroll")
+            .unwrap()
+            .contains(&agent.center())
+    );
+    assert!(cx.debug_bounds("rex-agent-1").is_none());
+    for selector in ["agents-section", "spaces-section"] {
+        assert!(cx.debug_bounds(selector).is_some(), "{selector}");
+    }
+    let bounds = cx.debug_bounds("rex-row-1").unwrap();
+    cx.simulate_click(bounds.center(), Modifiers::default());
+    view.read_with(cx, |v, cx| assert_eq!(v.rex_space_id(cx), Some("r")));
+    cx.simulate_click(agent.center(), Modifiers::default());
+    view.read_with(cx, |v, cx| {
+        assert_eq!(v.rex_pane_key(cx).unwrap().1.as_ref(), "a")
+    });
+}
+
+#[gpui::test]
+fn search_opens_rex_workspace_without_navigating_herdr(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::bind_keys(cx);
+        let mut monitor = crate::rex::Monitor::default();
+        monitor.publish(sessions());
+        cx.set_global(monitor);
+        fixture_window(window, cx)
+    });
+    cx.simulate_resize(size(px(800.), px(600.)));
+    cx.update(|window, cx| {
+        let focus = view.read(cx).sidebar_search.input.read(cx).focus.clone();
+        window.focus(&focus, cx);
+        full_draw(window, cx).clear(cx);
+    });
+    cx.simulate_input("OrChArD");
+    cx.run_until_parked();
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    assert!(cx.debug_bounds("sidebar-search-hit-0").is_some());
+    assert!(cx.debug_bounds("sidebar-search-hit-1").is_none());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |v, cx| {
+        assert_eq!(v.rex_space_id(cx), Some("r"));
+        assert!(v.sidebar_search.query().is_none());
+        assert!(v.pending_navigation.is_none());
+    });
+}

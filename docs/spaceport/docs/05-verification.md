@@ -1,6 +1,6 @@
 # Verification and agent-ergonomic acceptance
 
-The canonical scenarios are `plan/acceptance.json`. Each scenario records a Herdr 1 leg and a Core leg independently, and both begin `not_run`; a passing leg never stands in for the other. The package validator checks links, references and shapes—not Spaceport's behavior.
+Record Herdr 1 and Core separately in `plan/acceptance.json`. Record each applicable Rex client separately for RX scenarios. Begin each leg at `not_run`. A pass covers only that leg. The package validator checks references and data shapes. It cannot certify Spaceport behavior.
 
 ## Evidence levels
 

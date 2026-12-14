@@ -1,5 +1,5 @@
 // ABOUTME: Presents device scope and shared entry points to device setup.
-// ABOUTME: Keeps Core-only setup unavailable until the running app has opted in.
+// ABOUTME: Keeps device setup available when either SSH runtime is enabled.
 // i18n: migrated
 //! The sidebar's device footer and the device picker that scopes the sidebar
 //! to one device, several, or all of them, or opens the Add Device dialog.
@@ -7,6 +7,8 @@
 //! `spaceport_sidebar::device_scope`; connection ownership stays in `endpoint`.
 mod activity_card;
 mod add_device;
+#[cfg(target_os = "macos")]
+pub(crate) use add_device::rex::Devices as RexDevices;
 mod core_catalog;
 pub(crate) use add_device::enter;
 mod host_menu;
@@ -343,9 +345,13 @@ impl SpaceportWindow {
             })
     }
 
+    pub(crate) fn device_setup_enabled(&self) -> bool {
+        self.core_enabled() || self.rex_enabled
+    }
+
     /// Shared by the picker and overview, including isolated-window guards.
     pub(crate) fn open_device_setup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.core_enabled() {
+        if !self.device_setup_enabled() {
             return;
         }
         if let Some(reason) = self.device_setup_unavailable() {

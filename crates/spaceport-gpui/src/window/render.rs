@@ -296,14 +296,24 @@ impl SpaceportWindow {
     fn prepare_groups(&mut self, areas: &mut Areas, window: &mut Window, cx: &mut Context<Self>) {
         self.ensure_layout();
         self.forget_gone_strips();
-        let slots = self.drawn_group_slots();
+        let mut slots = self.drawn_group_slots();
+        let rex = Self::rex_visible(cx);
+        if rex {
+            slots.truncate(1);
+        }
         let shown: Vec<Shown> = slots
             .iter()
-            .map(|slot| self.group_shown(slot.id, cx))
+            .map(|slot| {
+                if rex {
+                    Shown::Terminal
+                } else {
+                    self.group_shown(slot.id, cx)
+                }
+            })
             .collect();
         // The window's own terminal, with its input, goes to the group holding
         // its connection; other terminal groups paint parked connections.
-        let primary = self.primary_group();
+        let primary = self.primary_group().filter(|_| !rex);
         let terminal_slot = slots
             .iter()
             .zip(&shown)
@@ -494,6 +504,21 @@ impl SpaceportWindow {
             .child(self.terminal_cells(paint, window, cx))
     }
 
+    fn primary_terminal(&self, legacy: Stateful<Div>, _cx: &mut Context<Self>) -> AnyElement {
+        #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+        if let Some(pane) = &self.rex_terminal {
+            return pane.active.view.clone().into_any_element();
+        }
+        #[cfg(any(target_os = "macos", test))]
+        if Self::rex_visible(_cx) {
+            return self.rex_body(_cx);
+        }
+        // No Herdr 1 is installed: herdr-core's shell stands in.
+        self.core_fallback_view()
+            .map(IntoElement::into_any_element)
+            .unwrap_or_else(|| legacy.into_any_element())
+    }
+
     /// The terminal, every group's body behind it, and the content they make.
     fn render_body(
         &mut self,
@@ -543,17 +568,9 @@ impl SpaceportWindow {
                 _ => None,
             };
             let body = match (&shown, tab) {
-                // No Herdr 1 is installed: herdr-core's shell stands in.
-                (Shown::Terminal, _)
-                    if terminal_slot == Some(slot) && self.core_fallback_view().is_some() =>
-                {
-                    self.core_fallback_view()
-                        .map(IntoElement::into_any_element)
-                        .unwrap_or_else(|| div().into_any_element())
-                }
                 (Shown::Terminal, _) if terminal_slot == Some(slot) => terminal
                     .take()
-                    .map(IntoElement::into_any_element)
+                    .map(|legacy| self.primary_terminal(legacy, cx))
                     .unwrap_or_else(|| div().into_any_element()),
                 (Shown::Terminal, _) if self.shows_parked_terminal(slot.id, cx) => self
                     .render_parked_terminal(

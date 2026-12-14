@@ -1,0 +1,273 @@
+# Read or watch a Rex roster
+
+This diagnostic reads Rex 1.0.1 session and program metadata at API revision 31.
+Rust can read the control WebSocket directly. A separate mode checks samples from the official CLI.
+The opt-in macOS preview uses the control reader. Mobile clients do not use this crate.
+
+## Connect to an existing Linux Rex from macOS
+
+Use a trusted SSH host or `user@host` with a known host key and a noninteractive login.
+The host needs Bash, `/bin/socat`, `/bin/rex`, `ss`, and user systemd.
+Rex must already own `/run/user/UID/rex/server.sock` with its socket unit inactive.
+Spaceport checks both SSH logins and server identities before opening the control channels.
+It opens no local listener and starts no Rex service.
+
+To check both channels on an authorized test host, set `test_host` explicitly and run this command.
+
+```sh
+SPACEPORT_REX_TEST_HOST="${test_host:?}" cargo test --locked -p spaceport-rex-client --all-features --test ssh -- --ignored
+```
+
+This test reads one roster. It never requests terminal contents or sends input.
+
+## Open the isolated Rex workspace preview
+
+Use a trusted, disposable Linux endpoint meeting the [SSH requirements](#check-a-running-linux-fixture-from-macos).
+Set `test_host` and `test_socket` explicitly. This mode needs macOS, jq and an existing trusted SSH login.
+
+```sh
+cargo build --locked -p spaceport-gpui --features rex-terminal-preview
+bash docs/spaceport/tools/probe-rex-ssh.sh "$PWD/target/debug/spaceport" "$test_host" "$test_socket" --spaces
+```
+
+The launcher supplies an open Unix stream and a private identity file. Spaceport never opens a Rex listener.
+To include Herdr 1, append an absolute path to an existing Herdr client socket after `--spaces`.
+The shared preview opens on Herdr. Select a Rex workspace, then return to Herdr in the same list.
+The explicit socket stays attach-only. It selects one Herdr endpoint and skips the saved SSH catalog.
+For the automated Mac check, set `HERDR_TEST_BINARY` to an absolute Herdr executable path.
+Run `bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --mixed`.
+The check starts private test servers and verifies native clicks, keyboard isolation and the original Herdr shell.
+
+It uses a private profile. Select a session in Workspaces. Each Rex window occupies one tab.
+Spaceport paints the tab's terminal blocks in their server rectangles. Reported programs appear in Agents.
+The `--spaces` option samples the visible screens through a second authenticated stream.
+It never joins the session, takes size ownership, writes input or changes another client's focus.
+Keep the screen contents private. For metadata alone, use `--app` with the standard debug binary.
+Run the printed `rex list --json` command to inspect the roster. The response excludes terminal contents.
+If the connection fails, quit that copy and relaunch explicitly. Keep the printed directory private.
+The launcher leaves temporary files in place and ends its own SSH forward on quit.
+See the [preview evidence and limits](../../docs/spaceport/evidence/rex-r0.md#mac-sidebar-preview).
+
+## Try the disposable fixture
+
+From the repository root on macOS, run the following with the installed CLI, jq and ripgrep.
+
+```sh
+bash docs/spaceport/tools/probe-rex-macos.sh '/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex'
+```
+
+The probe builds the example and runs an isolated server twice at the same socket.
+The reader rejects the old identity after the restart. The probe stops only its own children.
+In the printed private directory, compare `empty.json`, `roster.json` and `updated.json`.
+Inspect `watch.ndjson` for the changes. A blocked child finishes and a sibling works.
+The next prompt clears working and blocked records. An error survives until the program clears its branch.
+The second terminal remains unknown when the driver moves it to the first session.
+The first terminal stays done when detached, split beside the second terminal and floated.
+The probe keeps a separate Rex CLI attached while it stops the watcher.
+Keep these files private. They include host and process identity or session metadata.
+
+Compare `native.ndjson` with `watch.ndjson`. The former follows native control events.
+The latter records Lua samples. Compare settled states only. Their connections have different event sequences.
+Use `--terminal` for a separate explicit attachment to a synthetic terminal.
+This test reads the binary snapshot and subsequent output into Spaceport's existing terminal emulator.
+It checks the scrollback, styled and wide cells, cursor, two modes and two server replies.
+It drops only its data connection. It resumes once at the last consumed byte and checks the missing output.
+It sends no keys and opens no window. The control connection remains open throughout the test.
+
+Run `cargo test --locked -p spaceport-rex-client --all-features` for offline decoder tests.
+The optional `terminal` feature targets revision 31 and Ghostty snapshot v1 on one primary screen.
+An error invalidates the stream. A fresh connection needs a fresh decoder.
+This diagnostic cannot restore arbitrary programs. See the [limits and results](../../docs/spaceport/evidence/rex-r0.md#terminal-stream).
+
+Append `--startup` to run a separate race test. The shell reports immediately.
+The test advances the real terminal between status calls. It checks that the reader replaces a stale permission request.
+If every pair of reads disagrees, the single read emits nothing and the watch ends stale.
+
+## Explicit Mac terminal attachment
+
+To type into a disposable Bash shell in Spaceport, run these commands from the repository root on an Apple silicon Mac.
+
+```sh
+cargo build --locked -p spaceport-gpui --features rex-terminal-preview
+bash docs/spaceport/tools/probe-rex-macos.sh '/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex' --interactive
+```
+
+The launcher creates one private Rex server and opens the Mac app on its only terminal.
+It never types, changes the prompt or takes screenshots. The shell cannot access personal files or the network.
+Keep both printed directories private. The app uses a separate home and control socket.
+Type `echo $$` in Spaceport. Close the window and answer `y` in the launching terminal.
+Check the same PID with `echo $$` after Spaceport reopens. To end the probe, close the window and answer `n`.
+The launcher stops its own Rex server when the probe ends. Use this shell only for disposable work.
+
+For the separate scripted desktop check, use Bash, Vim and jq.
+
+```sh
+cargo build --locked -p spaceport-gpui --features integration-test
+bash docs/spaceport/tools/probe-rex-macos.sh '/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex' --desktop
+```
+
+The check opens an isolated Spaceport window, types into a disposable shell and captures native frames under `shots/`.
+It checks two terminal sizes, opens Vim read-only, returns to the shell and confirms the child survives detach.
+The probe then stops its test server. Keep the printed directory private.
+Both paths require a fresh local fixture. The default build rejects interactive requests.
+
+With the `terminal` feature, a worker can call `control::Terminal::attach` on two verified fixture streams.
+Supply the independently checked identity and exact session and block IDs.
+The worker refuses occupied sessions and requests size ownership without taking another client's claim.
+Rex's ordered data channel supplies the initial screen, subsequent output, and resize boundaries.
+Only the dedicated control connection writes keys, requests size changes, and reports focus.
+The observer and SSH sidebar preview remain read-only.
+
+### Switch between disposable Linux shells over SSH
+
+Use an authorized test box with a verified SSH host key, Bash, jq and the installed Rex server.
+Set `test_host` to the SSH destination. Use a direct login without extra forwards or remote commands.
+
+```sh
+cargo build --locked -p spaceport-gpui --features rex-terminal-preview
+bash docs/spaceport/tools/probe-rex-ssh.sh "$PWD/target/debug/spaceport" "$test_host" --interactive
+```
+
+This mode starts a separate Rex server under a private temporary directory on the box.
+The two shells have the SSH account's permissions. They do not share an existing Rex session.
+Spaceport checks the remote server identity through the SSH forward before it sends terminal input.
+Select Build or Review in Workspaces to switch keyboard focus.
+Both stay connected. Type `echo $$` and `pwd` in each shell to compare process IDs and directories.
+Use the launcher’s printed command to inspect the selected terminal with `rex list --json`.
+With that same app and state directory, run `rex focus SESSION_ID BLOCK_ID` to select an open terminal.
+Close the window to detach. The launcher checks both process IDs and offers to reopen the shells.
+Ending the launcher or losing SSH stops this disposable server. Keep lasting work out of these shells.
+
+For a separate end-to-end check, build with `--features integration-test` and replace `--interactive` with `--check-terminal`.
+It clicks the native sidebar rows and checks that a variable in the first shell stays out of the second.
+It compares both Linux process IDs and the grid to independent observations.
+This check saves no screenshots.
+
+Use a disposable session with one client. The membership check and the write are separate server calls.
+Another client could join between them. A write acknowledgment records bytes queued by Rex.
+The program may still need to process them.
+On any error, drop the attachment on the worker. Never retry a key or reuse a ticket.
+Normal shutdown closes both channels and leaves the session running.
+
+## Repeat a read on an existing fixture
+
+To repeat a read against a **disposable, already running, non-activated Unix socket**, set
+`rex_binary` and `fixture_socket` to their absolute paths. Use an isolated account and config.
+Use a private working directory for the identity file. Set `identity_file` to its absolute path.
+Only capture this file from an independently trusted fixture. Never refresh it automatically after a refusal.
+Run in Bash from the repository root. Stop if any command fails.
+
+```bash
+set -euo pipefail
+umask 077
+rex_fixture() { "${rex_binary:?}" --autostart=false --server "${fixture_socket:?}" "$@"; }
+rex_fixture whoami --json >"${identity_file:?}"
+rex_fixture api list --json |
+  cargo run --quiet --locked -p spaceport-rex-client --example roster -- --check-api
+rex_fixture do --all --fail-fast --json --args "@$identity_file" - \
+  <crates/spaceport-rex-client/roster.lua |
+  cargo run --quiet --locked -p spaceport-rex-client --example roster
+```
+
+Never use a personal server for tests. Never use SSH, a host alias or a socket-activated listener here.
+The method check lists only the calls this reader needs. It cannot prove permission to invoke them.
+The script requires a single primary Unix listener using peer credentials.
+It checks the server version, API revision, socket, host, instance, account, peer user and group on every sample.
+These comparisons detect replacement in the fixture. They cannot authenticate a malicious server.
+
+## Read the control stream directly
+
+After the identity and API checks above, use the same verified Unix socket.
+
+```bash
+cargo run --quiet --locked -p spaceport-rex-client --example roster -- --native "$fixture_socket" <"$identity_file"
+cargo run --quiet --locked -p spaceport-rex-client --example roster -- --follow "$fixture_socket" <"$identity_file"
+```
+
+The first command closes after one complete roster. The second follows changes until interruption or failure.
+Treat every failure as stale. The example opens the supplied socket directly. Only use an isolated, already verified fixture.
+The client checks peer identity, correlates replies and applies status by connection sequence.
+It periodically rereads the catalog to recover silent changes. It never reconnects automatically.
+See the [ordering rules and bounds](../../docs/spaceport/evidence/rex-r0.md#native-control).
+
+## Watch changes
+
+Keep the same shell and identity file. Start one official CLI connection and stream complete reads to Rust.
+
+```bash
+jq '.watch=true' "$identity_file" >"$identity_file.watch"
+rex_fixture do --all --fail-fast --args "@$identity_file.watch" - \
+  <crates/spaceport-rex-client/roster.lua |
+  cargo run --quiet --locked -p spaceport-rex-client --example roster -- --watch
+```
+
+The watcher reads immediately and then once per second. It emits one JSON line per changed roster.
+It can miss changes between reads. Silence provides no proof of liveness.
+Use Ctrl-C to stop. If the stream ends, treat the last observation as stale.
+The reader fails closed on a changed host, instance or user, an older layout revision or incomplete input.
+Start a fresh watch explicitly. It never reconnects automatically.
+
+The watcher retains revision numbers for hidden sessions that may return under the same ID.
+It stops before exceeding 4,096 distinct session IDs or 1 MiB of ID bytes per connection.
+
+## Check a running Linux fixture from macOS
+
+Use a dedicated test host with a verified SSH host key, a running server and no socket activation.
+The remote login needs Bash, `/bin/rex`, `ss`, user systemd and permission to inspect its own listening socket.
+The probe requires the user Rex socket unit to be inactive.
+Use a direct SSH destination without configured forwards or remote commands.
+Set `test_host` and `test_socket` explicitly. The socket must be `/run/user/UID/rex/server.sock` for that login.
+
+```bash
+bash docs/spaceport/tools/probe-rex-ssh.sh "${rex_binary:?}" "${test_host:?}" "${test_socket:?}"
+```
+
+The default probe reads metadata only. It compares SSH-side identity with the Mac CLI through an OpenSSH Unix socket forward.
+It checks the login name and numeric IDs independently and tests both the native and Lua watches on tunnel loss.
+Append `--trust` to test unknown and changed host keys, altered identities and an isolated Linux activation listener.
+This mode requires an ED25519 host key and `systemd-socket-activate`. It never opens the forward.
+It checks the running process, disables autostart and tests a missing sibling socket.
+It closes the tunnel during a watch, checks stale state and verifies the same server still responds.
+Linux may advertise an additional Unix login listener. The probe uses only the primary peer listener.
+Keep the printed fixture directory private. The evidence describes the [scope and limits](../../docs/spaceport/evidence/rex-r0.md#macos-to-linux-over-ssh).
+
+Only on an authorized disposable server, append `--exercise` to create a synthetic session.
+If app clients are connected, use a fixture where those clients follow newly created sessions.
+The probe waits for their exact IDs before comparing membership and layout.
+The driver uses Linux `/bin/timeout` to bound its shell. It sends Enter to that terminal and destroys that session.
+The driver checks the session ID, label, sole block, membership and status before each mutation.
+These checks cannot make a later write atomic. Keep other writers off the fixture.
+If a write fails, inspect the private receipt and server state before cleanup. Never replay an uncertain write.
+
+## Replay one terminal's recorded status
+
+From the repository root, replay the sanitized capture without a running Rex server.
+
+```bash
+set -o pipefail
+jq -c '.events[]' docs/spaceport/evidence/rex-revision-31.json |
+  cargo run --quiet --locked -p spaceport-rex-client --example roster -- \
+    --trace-status session:fixture block:fixture
+```
+
+Each output line shows the current records and their aggregate attention after a change.
+The input must contain only complete status events from one terminal, starting empty on one connection.
+The reader rejects different targets, lines over 64 KiB and more than 256 simultaneous records.
+End of file ends the trace. It does not prove the capture contains every report.
+Never combine the trace with watch samples. Neither CLI stream carries the sequence needed for that handoff.
+
+## Reading the result
+
+Each block retains its session context and native ID. Duplicate labels are fine.
+The block's optional host ID describes where it runs. Never infer it from the server.
+Placed blocks carry both a window and a layer ID. Detached blocks carry neither.
+`attention` reports the most urgent child or root state. Blocked sorts first, then error, working, done, idle and unknown.
+The full list preserves simultaneous reports. A silent terminal shows unknown. Other creators have null attention.
+The reader accepts an empty Lua table for a list and refuses a nonempty object.
+It rejects responses over 1 MiB. This limit applies to Rust input only.
+
+After collecting all blocks, the script rereads terminal records, layout revisions and the ordered session IDs.
+If any disagree, it discards the entire read and starts over on the same connection.
+After three unsuccessful passes it stops. A bad identity, missing reply or invalid placement still fails immediately.
+Matching reads can miss changes between calls. They cannot authorize actions or establish a live event boundary.
+See the [qualification limits](../../docs/spaceport/evidence/rex-r0.md).

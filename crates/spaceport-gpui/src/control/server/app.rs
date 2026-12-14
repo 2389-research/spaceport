@@ -50,7 +50,7 @@ impl SpaceportWindow {
                     id: endpoint.id.clone(),
                     label: endpoint.label.clone(),
                     status: status.to_owned(),
-                    selected,
+                    selected: selected && !Self::rex_visible(cx),
                     muted: mutes.is_some_and(|mutes| mutes.host(&endpoint.id)),
                     tags: self.device_tags.of(&endpoint.id).to_vec(),
                 }
@@ -61,7 +61,7 @@ impl SpaceportWindow {
     fn control_info(&self, window: &Window, cx: &App) -> WindowInfo {
         let bounds = window.bounds();
         let core_group = self.selected_core_group();
-        let workspace = if core_group.is_some() {
+        let workspace = if core_group.is_some() || Self::rex_visible(cx) {
             None
         } else {
             self.live
@@ -373,6 +373,13 @@ pub(super) fn command(call: Call<CommandOp>, cx: &mut App) -> Response {
     let Some(info) = COMMANDS.iter().find(|info| info.name == name) else {
         return super::not_found(format!("No command is named {name}"));
     };
+    #[cfg(any(target_os = "macos", test))]
+    if SpaceportWindow::rex_visible(cx) && !crate::rex::allows(info.command) {
+        return Response::error(
+            ErrorCode::Unsupported,
+            crate::i18n::fl!("sidebar-rex-title"),
+        );
+    }
     if !crate::core_feature::enabled(cx) && crate::core_feature::command_requires_core(info.command)
     {
         return Response::error(

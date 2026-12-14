@@ -44,7 +44,9 @@ use serde::{Deserialize, Serialize};
 /// activity panels.
 /// 40: supports the Workspaces section toggle alongside the version 39 command set.
 /// 41: added the `host load` request and its reply.
-pub const PROTOCOL_VERSION: u32 = 41;
+/// 42: added the read-only `rex list` request and its reply.
+/// 43: focus an already attached Rex terminal by its native IDs.
+pub const PROTOCOL_VERSION: u32 = 43;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;
@@ -70,6 +72,8 @@ pub enum Request {
     Work(Call<work::WorkOp>),
     #[serde(rename = "host")]
     Host(Call<hosts::HostOp>),
+    #[serde(rename = "rex")]
+    Rex(Call<RexOp>),
     #[serde(rename = "settings")]
     Settings(Call<settings::SettingsOp>),
     #[serde(rename = "events")]
@@ -78,6 +82,17 @@ pub enum Request {
     Link(Call<LinkOp>),
     #[serde(rename = "chat")]
     Chat(Call<chat::ChatOp>),
+}
+
+/// Inspect the observation or focus an open pane. No endpoint or input can be supplied.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RexOp {
+    List {},
+    Focus {
+        session_id: String,
+        block_id: String,
+    },
 }
 
 /// A `herdr-gpui://` link the shell started a second copy of the app with.
@@ -109,6 +124,7 @@ impl Request {
             Self::Tab(call) => &call.caller,
             Self::Work(call) => &call.caller,
             Self::Host(call) => &call.caller,
+            Self::Rex(call) => &call.caller,
             Self::Settings(call) => &call.caller,
             Self::Events(call) => &call.caller,
             Self::Link(call) => &call.caller,
@@ -136,6 +152,7 @@ impl Request {
             | Self::Ui(_)
             | Self::Command(_)
             | Self::Work(_)
+            | Self::Rex(_)
             | Self::Link(_) => 0,
         };
         wait.min(MAX_WAIT_SECONDS)
@@ -202,6 +219,10 @@ pub enum Response {
     },
     Host {
         reply: hosts::Reply,
+    },
+    /// The app's observation, with the roster schema owned by the Rex client.
+    Rex {
+        reply: serde_json::Value,
     },
     Settings {
         reply: settings::Reply,

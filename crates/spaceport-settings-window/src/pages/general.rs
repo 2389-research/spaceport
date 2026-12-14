@@ -1,3 +1,5 @@
+// ABOUTME: Draws the General settings and reports edits to the owning window.
+// ABOUTME: Shows pending restart notes independently for Herdr 2 and Rex.
 //! General: the interface toggles (Core's among them), the optional
 //! `[features]` flags, clipboard feedback, the browser skill, and the rows the
 //! window draws itself.
@@ -34,9 +36,9 @@ const CLIPBOARD: &str = "settings-general-section-clipboard";
 const FEATURES: &str = "settings-general-section-features";
 const INTERFACE: &str = "settings-general-section-interface";
 const SKILL: &str = "settings-general-section-browser-skill";
-/// The note under the Core switch, while this session's Core mode differs from
-/// the saved one.
+/// The notes under switches whose saved values differ from this session.
 const RESTART: &str = "settings-general-herdr-core-restart";
+const REX_RESTART: &str = "settings-general-rex-restart";
 /// The skill row's description until the skill is installed.
 const SKILL_MISSING: &str = "settings-general-browser-skill-missing";
 /// The browser-skill button, by the state it offers: the control it is clicked
@@ -61,6 +63,7 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     FEATURES,
     INTERFACE,
     RESTART,
+    REX_RESTART,
     SKILL,
     SKILL_INSTALL.1,
     SKILL_MISSING,
@@ -99,12 +102,16 @@ pub struct Values<'a> {
     pub enabled: bool,
     /// The `[features]` table the feature rows read.
     pub features: Features,
-    /// Whether the app opted into Herdr Core for this session.
+    /// Whether the next app session runs Herdr Core.
     pub herdr_core_enabled: bool,
     /// The dropdown the window has open, if one is.
     pub open: Option<&'a Dropdown>,
     /// Whether the Core opt-in this session froze differs from the saved one.
     pub restart_required: bool,
+    /// Whether the next app session uses Rex.
+    pub rex_enabled: bool,
+    /// Whether the saved Rex preference differs from this session.
+    pub rex_restart_required: bool,
     pub show_host_load: bool,
     pub show_listening_ports: bool,
     pub show_window_controls: bool,
@@ -224,6 +231,7 @@ impl Drawn<'_> {
                 values.features.acp_chats && values.chat.max_width != 0
             }
             Availability::Linux => cfg!(target_os = "linux"),
+            Availability::Macos => cfg!(target_os = "macos"),
             // No row the page draws asks about the running app's Core opt-in,
             // the drafted theme or Windows: launch at login, the one Windows
             // row, is the window's own.
@@ -254,8 +262,7 @@ impl Drawn<'_> {
 }
 
 /// The Interface section: the Language row the window hands in, the toggles
-/// that change what the window shows, and the Core switch with the restart it
-/// waits for.
+/// that change what the window shows, and the switches that wait for restart.
 fn interface_section(theme: &Theme, language: AnyElement, drawn: &Drawn<'_>) -> Div {
     let values = drawn.values;
     div()
@@ -293,13 +300,36 @@ fn interface_section(theme: &Theme, language: AnyElement, drawn: &Drawn<'_>) -> 
             values.herdr_core_enabled,
             Preference::HerdrCoreEnabled(!values.herdr_core_enabled),
         ))
-        .children(values.restart_required.then(|| {
-            div()
-                .debug_selector(|| "general-herdr-core-restart".into())
-                .text_size(px(11.))
-                .text_color(rgb(theme.subtext()))
-                .child(message(RESTART, &[]))
-        }))
+        .children(
+            values
+                .restart_required
+                .then(|| restart_note(theme, "general-herdr-core-restart", RESTART)),
+        )
+        .when(
+            drawn.available(catalog::GENERAL_REX.availability),
+            |section| {
+                section
+                    .child(drawn.preference(
+                        &catalog::GENERAL_REX,
+                        "general-rex-toggle",
+                        values.rex_enabled,
+                        Preference::RexEnabled(!values.rex_enabled),
+                    ))
+                    .children(
+                        values
+                            .rex_restart_required
+                            .then(|| restart_note(theme, "general-rex-restart", REX_RESTART)),
+                    )
+            },
+        )
+}
+
+fn restart_note(theme: &Theme, selector: &'static str, key: &'static str) -> Div {
+    div()
+        .debug_selector(move || selector.into())
+        .text_size(px(11.))
+        .text_color(rgb(theme.subtext()))
+        .child(message(key, &[]))
 }
 
 /// The Features section: one row per `[features]` flag, generated from

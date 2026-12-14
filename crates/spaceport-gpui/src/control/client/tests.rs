@@ -6,6 +6,7 @@ mod chat_lines;
 mod core_catalog;
 mod documented_commands;
 mod family_help;
+mod rex_lines;
 mod tab_help;
 mod transport;
 mod wire;

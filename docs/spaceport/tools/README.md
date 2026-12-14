@@ -28,7 +28,13 @@ The application repository runs `just check-spec` in `just ci`, and CI runs the 
 
 `plan/tasks.json` is the sole task-status registry. `gaps` identifies issues the task must read/investigate. `must_close_gaps` identifies issues that must be resolved before that task can be marked `done`. An investigation can finish with an evidenced finding that a capability is still missing. A parity/release task cannot declare success while its required gate remains unresolved.
 
-`plan/acceptance.json` holds scenario outcomes separately from task progress. Each scenario records two runtime legs, `herdr1` and `core`, each with its own `status` and `evidence`: D58 permits both runtimes and D71 records a Core leg only with Core enabled, so one status cannot describe both. A leg is `not_run`, `passed`, `failed` or `blocked`, every `passed` or `failed` leg requires evidence, and a scenario without both legs is invalid. Initially every leg is `not_run`. `plan/gaps.json` records the substantive resolution and evidence before its status can become `resolved`.
+In `plan/acceptance.json` version 2, Herdr scenarios require both `herdr1` and `core` legs (D58/D71).
+RX scenarios declare `platforms` as `desktop` (macos, linux, windows), `mobile` (ios, android) or `all` (D81).
+Require exactly one `rex.<platform>` leg for each applicable client. Omit other platforms.
+Record the server OS and endpoint mode in the evidence.
+Every leg has `status` and `evidence`. Begin at `not_run`. Use `blocked` for an unresolved prerequisite.
+Both `passed` and `failed` require a file. Never count an unsupported action as successful.
+Record the resolution and evidence in `plan/gaps.json` before marking a gap resolved.
 
 These tools check structural consistency and that each evidence reference names a file in the package, **not the authenticity or sufficiency of a human's or agent's evidence**. Reviewers must inspect commands, exact code revisions, output and native runtime behavior independently. A forged evidence path or manually edited status is not verification.
 

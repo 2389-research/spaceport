@@ -1,3 +1,5 @@
+// ABOUTME: Prepare geometry and the active sidebar sections for one frame.
+// ABOUTME: Use the workspace layout for a dedicated Rex window.
 //! The sidebar's look and the choices that pick its sections, read once before
 //! any row is built.
 
@@ -33,6 +35,7 @@ pub(super) struct SidebarMeasure<'a> {
     pub(super) menu_target: Option<&'a str>,
     /// The spaces layout draws more than a label, with a gap between rows.
     pub(super) spaces_custom: bool,
+    pub(super) rex: bool,
     /// The Devices layout heads every device and lists its agents under it.
     pub(super) devices: bool,
     /// The spaces list stands in for by its search results.
@@ -86,12 +89,22 @@ impl SpaceportWindow {
         // its agents under it in place of its workspaces. Its own field
         // narrows that tree in place, so the sidebar's search, whose results
         // replace the list, gives way to it; one setting hides either.
-        let devices = !self.config.layout.mode.lists_workspaces();
+        #[cfg(any(target_os = "macos", test))]
+        let rex = cx
+            .try_global::<crate::rex::Monitor>()
+            .is_some_and(crate::rex::Monitor::standalone);
+        #[cfg(not(any(target_os = "macos", test)))]
+        let rex = false;
+        #[cfg(any(target_os = "macos", test))]
+        let has_rex = cx.has_global::<crate::rex::Monitor>();
+        #[cfg(not(any(target_os = "macos", test)))]
+        let has_rex = false;
+        let devices = !has_rex && !self.config.layout.mode.lists_workspaces();
         // A hidden field keeps whatever it held, but never filters the list.
         let workspaces_collapsed = !devices && !self.sidebar_workspaces_expanded;
         let searchable = self.config.show_sidebar_search && !devices && !workspaces_collapsed;
         let tree_search = self.config.show_sidebar_search && devices;
-        let multi = self.endpoints.len() > 1;
+        let multi = !rex && self.endpoints.len() > 1;
         let headed = multi || devices;
         let placement = self
             .config
@@ -128,6 +141,7 @@ impl SpaceportWindow {
             row_layout: layout_for(self.config.layout.mode),
             menu_target,
             spaces_custom,
+            rex,
             devices,
             searchable,
             workspaces_collapsed,

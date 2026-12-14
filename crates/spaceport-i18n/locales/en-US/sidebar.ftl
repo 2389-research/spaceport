@@ -7,6 +7,23 @@
 sidebar-header-spaces = workspaces
 sidebar-header-devices = devices
 sidebar-header-agents = agents
+sidebar-rex-title = Rex · read only
+sidebar-rex-live = Live
+sidebar-rex-stale = Stale
+sidebar-rex-denied = Access denied
+sidebar-rex-failed = Connection failed
+sidebar-rex-connecting = Connecting…
+sidebar-rex-empty = No terminals
+sidebar-rex-limit = Screen exceeds the preview limit
+sidebar-rex-blocked = Blocked
+sidebar-rex-working = Working
+sidebar-rex-error = Error
+sidebar-rex-done = Done
+sidebar-rex-idle = Idle
+sidebar-rex-no-report = No report
+sidebar-rex-unknown = Unknown
+sidebar-rex-unsupported = Unsupported
+sidebar-rex-detached = Detached
 # What a screen reader calls each list.
 sidebar-label = Sidebar
 sidebar-workspaces-label = Workspaces
