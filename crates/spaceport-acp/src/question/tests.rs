@@ -46,10 +46,16 @@ fn text(id: &str) -> QuestionField {
     field(id, QuestionKind::Text { max_length: None })
 }
 
-/// The form `elicitation` writes for `fields`, as the session reads it.
+/// The form `elicitation` writes for `fields`, which the session reads back
+/// as the same request.
 fn form(fields: &[QuestionField]) -> Value {
     let request = elicitation("s1", Some("call-1"), "Which one?".to_owned(), fields);
-    serde_json::to_value(&request).unwrap()
+    let asked = serde_json::to_value(&request).unwrap();
+    assert_eq!(
+        serde_json::from_value::<wire::CreateElicitationRequest>(asked.clone()).unwrap(),
+        request
+    );
+    asked
 }
 
 fn selected(answers: &[(&str, wire::ElicitationContentValue)]) -> Reply {
