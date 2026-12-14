@@ -19,7 +19,7 @@ use spaceport_chat_protocol::{
 const MAX_ACTIVITIES_TRACKED: usize = 2 * spaceport_chat_protocol::MAX_ACTIVITIES;
 
 /// The most text one entry keeps; later chunks are dropped.
-pub(crate) const MAX_ENTRY_TEXT: usize = 256 * 1024;
+pub(crate) use spaceport_chat_protocol::MAX_ENTRY_TEXT;
 const TRUNCATED: &str = "\n… (truncated)";
 /// The most steps of one sub-agent the transcript shows; later ones only
 /// update its activity's detail.
@@ -31,6 +31,7 @@ const MAX_SKIPPED: usize = 1024;
 const MAX_CLIPPED: usize = 256;
 
 pub(crate) mod activity;
+pub(crate) mod bounds;
 mod claude_code;
 mod payload;
 pub(crate) mod todos;
@@ -54,7 +55,10 @@ struct Open {
 /// update that follows still shows the call as it was.
 #[derive(Debug)]
 struct Clipped {
-    status: ToolStatus,
+    /// How the call settled, or `None` while it was still running: a card
+    /// that comes back to a transcript that no longer follows the call must
+    /// not claim it is still running.
+    status: Option<ToolStatus>,
     title: String,
 }
 
@@ -242,7 +246,7 @@ impl Projector {
         // by its id.
         let (title, status) = self.clipped.remove(call_id).map_or_else(
             || (call_id.to_owned(), ToolStatus::Pending),
-            |clipped| (clipped.title, clipped.status),
+            |clipped| (clipped.title, clipped.status.unwrap_or_default()),
         );
         let mut tool = Tool {
             call_id: call_id.to_owned(),
@@ -265,9 +269,9 @@ impl Projector {
     }
 
     /// Takes the transcript's cut: the calls in `dropped` lose their cards,
-    /// and the title and status each last reported is kept so an update that
-    /// follows the trim still shows the call, rather than a bare card named
-    /// by its id.
+    /// and the title each last reported, and whether it settled, is kept so
+    /// an update that follows the trim still shows the call, rather than a
+    /// bare card named by its id.
     pub(crate) fn trimmed(&mut self, dropped: &[Entry], before: EntryId) {
         self.tools.retain(|_, id| *id >= before);
         for entry in dropped {
@@ -278,7 +282,7 @@ impl Projector {
                 self.clipped.insert(
                     tool.call_id.clone(),
                     Clipped {
-                        status: tool.status,
+                        status: settled(tool.status),
                         title: tool.title.clone(),
                     },
                 );
@@ -480,6 +484,7 @@ impl Projector {
                 commands: update
                     .available_commands
                     .into_iter()
+                    .take(bounds::MAX_COMMANDS)
                     .map(slash_command)
                     .collect(),
             }),
@@ -546,10 +551,11 @@ pub(crate) fn modes(state: wire::SessionModeState) -> Modes {
         available: state
             .available_modes
             .into_iter()
+            .take(bounds::MAX_MODES)
             .map(|mode| Mode {
-                description: mode.description,
+                description: mode.description.map(bounds::label),
                 id: mode.id.0.to_string(),
-                name: mode.name,
+                name: bounds::label(mode.name),
             })
             .collect(),
         current: state.current_mode_id.0.to_string(),
@@ -579,10 +585,10 @@ fn config_option(option: wire::SessionConfigOption) -> Option<ConfigOption> {
     let kind = match option.kind {
         wire::SessionConfigKind::Select(select) => {
             let choice = |choice: wire::SessionConfigSelectOption, group: Option<&str>| Choice {
-                description: choice.description.map(bounded),
+                description: choice.description.map(bounds::label),
                 group: group.map(str::to_owned),
                 id: choice.value.0.to_string(),
-                name: bounded(choice.name),
+                name: bounds::label(choice.name),
             };
             let choices: Vec<Choice> = match select.options {
                 wire::SessionConfigSelectOptions::Ungrouped(choices) => {
@@ -619,10 +625,10 @@ fn config_option(option: wire::SessionConfigOption) -> Option<ConfigOption> {
             Some(wire::SessionConfigOptionCategory::ThoughtLevel) => OptionCategory::ThoughtLevel,
             _ => OptionCategory::Other,
         },
-        description: option.description.map(bounded),
+        description: option.description.map(bounds::label),
         id: option.id.0.to_string(),
         kind,
-        name: bounded(option.name),
+        name: bounds::label(option.name),
     })
 }
 
@@ -715,6 +721,14 @@ pub(crate) fn block_text(block: &wire::ContentBlock) -> String {
     }
 }
 
+/// How a call settled, or `None` while it is still running.
+fn settled(status: ToolStatus) -> Option<ToolStatus> {
+    match status {
+        ToolStatus::Completed | ToolStatus::Failed => Some(status),
+        ToolStatus::Pending | ToolStatus::InProgress => None,
+    }
+}
+
 pub(crate) fn apply_call(tool: &mut Tool, call: wire::ToolCall) {
     let name = call.name.as_deref().and_then(payload::one_line);
     tool.title = title(&tool.call_id, call.title, name.as_deref());
@@ -722,6 +736,7 @@ pub(crate) fn apply_call(tool: &mut Tool, call: wire::ToolCall) {
     tool.status = tool_status(call.status);
     tool.content = call.content.into_iter().map(tool_content).collect();
     tool.locations = locations(call.locations);
+    bounds::tool(tool);
     record(
         tool,
         name,
@@ -746,6 +761,7 @@ pub(crate) fn apply_fields(tool: &mut Tool, fields: wire::ToolCallUpdateFields) 
     if let Some(found) = fields.locations {
         tool.locations = locations(found);
     }
+    bounds::tool(tool);
     record(
         tool,
         fields.name.as_deref().and_then(payload::one_line),
@@ -866,13 +882,18 @@ fn tool_content(content: wire::ToolCallContent) -> ToolContent {
 
 fn plan_change(plan: wire::Plan) -> Change {
     Change::Plan {
-        plan: plan.entries.into_iter().map(plan_entry).collect(),
+        plan: plan
+            .entries
+            .into_iter()
+            .take(todos::MAX_PLAN)
+            .map(plan_entry)
+            .collect(),
     }
 }
 
 fn plan_entry(entry: wire::PlanEntry) -> PlanEntry {
     PlanEntry {
-        content: bounded(entry.content),
+        content: bounds::label(entry.content),
         priority: match entry.priority {
             wire::PlanEntryPriority::High => PlanPriority::High,
             wire::PlanEntryPriority::Low => PlanPriority::Low,
@@ -888,12 +909,12 @@ fn plan_entry(entry: wire::PlanEntry) -> PlanEntry {
 
 fn slash_command(command: wire::AvailableCommand) -> SlashCommand {
     SlashCommand {
-        description: command.description,
+        description: bounds::label(command.description),
         hint: command.input.and_then(|input| match input {
-            wire::AvailableCommandInput::Unstructured(input) => Some(input.hint),
+            wire::AvailableCommandInput::Unstructured(input) => Some(bounds::label(input.hint)),
             _ => None,
         }),
-        name: command.name,
+        name: bounds::label(command.name),
     }
 }
 

@@ -202,14 +202,19 @@ fn answer_count_and_source_limits_fall_back_to_bounded_user_text() {
         0,
     );
     assert!(matches!(&transcript.entries[1].kind, EntryKind::User { text, .. } if text == &source));
-    let source = envelope(vec![reply("call1", 0, "Question?", &"α".repeat(TEXT))]);
+    let source = envelope(vec![reply(
+        "call1",
+        0,
+        "Question?",
+        &"α".repeat(MAX_ENTRY_TEXT),
+    )]);
     let transcript = parse(
         TranscriptAgent::Codex,
         &lines(&[request("call1", &["Question?"]), message(&[&source])]),
         0,
     );
     assert!(
-        matches!(&transcript.entries[1].kind, EntryKind::User { text, .. } if text.len() <= TEXT)
+        matches!(&transcript.entries[1].kind, EntryKind::User { text, .. } if text.len() <= MAX_ENTRY_TEXT)
     );
     assert!(transcript.truncated);
 }

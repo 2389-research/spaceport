@@ -15,10 +15,12 @@ use std::{
 
 use acp::v1 as wire;
 use base64::Engine as _;
-use spaceport_chat_protocol::{Attachment, Image, ImageType, MAX_IMAGE_DATA};
+use spaceport_chat_protocol::{Attachment, Image, ImageType, MAX_IMAGE_DATA, MAX_PROMPT_SIZE};
 
-/// Bytes of a text file embedded in a prompt; a larger one is linked.
-const MAX_TEXT: u64 = 256 * 1024;
+/// Bytes of a text file embedded in a prompt; a larger one is linked. The
+/// file is sent as prompt text, so it takes the same bound as a prompt typed
+/// into the composer.
+const MAX_TEXT: u64 = MAX_PROMPT_SIZE as u64;
 /// Bytes of an image read, so its base64 fits [`MAX_IMAGE_DATA`].
 pub(crate) const MAX_IMAGE: u64 = (MAX_IMAGE_DATA / 4 * 3) as u64;
 
