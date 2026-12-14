@@ -201,9 +201,11 @@ class ProofTests(EvidenceTests):
         self.assertEqual(self.refused(document(records)), "duplicate-result")
 
     def test_a_control_character_in_a_device_name_is_refused(self) -> None:
-        self.assertEqual(
-            self.refused(self.one(device="invented\u202edevice")), "control-char"
-        )
+        for mark in ("\u202e", "\u061c", "\u200e", "\u200f", "\ufeff"):
+            with self.subTest(mark=repr(mark)):
+                self.assertEqual(
+                    self.refused(self.one(device=f"invented{mark}device")), "control-char"
+                )
 
 
 class DocumentTests(EvidenceTests):
@@ -272,6 +274,11 @@ class DocumentTests(EvidenceTests):
         bare = document()
         del bare["revision"]
         self.assertEqual(self.refused(bare), "missing-field")
+
+    def test_excessive_nesting_is_refused_without_a_traceback(self) -> None:
+        with self.assertRaises(vibes_evidence.EvidenceError) as raised:
+            vibes_evidence.loads("[" * 20_000 + "]" * 20_000)
+        self.assertEqual(raised.exception.code, "unparseable")
 
     def test_unreadable_documents_are_refused(self) -> None:
         with self.assertRaises(vibes_evidence.EvidenceError) as raised:

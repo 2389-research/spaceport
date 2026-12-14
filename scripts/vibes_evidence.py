@@ -74,7 +74,7 @@ RECORD_KEYS = frozenset(
 )
 # Controls and direction overrides would let a device name or a link read as
 # something other than what it is.
-CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\u2028\u2029]")
+CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\ufeff\u202a-\u202e\u2066-\u2069\u2028\u2029]")
 LOCAL_PATH = re.compile(
     r"(?:^file:|^~|^/(?!/)|^[A-Za-z]:[\\/]|^\\\\|/Users/|/home/|\$HOME)"
 )
@@ -119,7 +119,7 @@ def loads(text: str) -> object:
     """Parse JSON, refusing a repeated key that `json` would silently keep last."""
     try:
         return json.loads(text, object_pairs_hook=_unique_pairs)
-    except json.JSONDecodeError as error:
+    except (ValueError, RecursionError) as error:
         raise EvidenceError("unparseable", str(error)) from error
 
 
