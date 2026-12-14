@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Activity, ConfigOption, Entry, EntryId, EntryKind, Error, MAX_ACTIVITIES, Modes, Permission,
-    PermissionId, PlanEntry, Queued, Result, SessionInfo, SlashCommand, Status, Transcript, Turn,
-    Usage, valid_question_answers,
+    PermissionId, PlanEntry, QueueHold, Queued, Result, SessionInfo, SlashCommand, Status,
+    Transcript, Turn, Usage, valid_question_answers,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -56,6 +56,10 @@ pub enum Change {
     },
     Queue {
         queued: Vec<Queued>,
+        /// Why the queue waits, when it does; a program that never holds one
+        /// leaves it out, and a client reads that as a queue that flows.
+        #[serde(default)]
+        hold: Option<QueueHold>,
     },
     Clients {
         count: u32,
@@ -188,7 +192,10 @@ impl Transcript {
             }
             Change::Options { options } => self.options.clone_from(options),
             Change::Turn { turn } => self.turn = *turn,
-            Change::Queue { queued } => self.queued.clone_from(queued),
+            Change::Queue { queued, hold } => {
+                self.queued.clone_from(queued);
+                self.hold = *hold;
+            }
             Change::Clients { count } => self.clients = *count,
             Change::Session { session } => self.session.clone_from(session),
             Change::Commands { commands } => self.commands.clone_from(commands),

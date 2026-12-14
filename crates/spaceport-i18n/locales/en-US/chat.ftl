@@ -22,6 +22,7 @@ chat-launcher-off = Off
 chat-status-starting = Starting
 chat-status-idle = Idle
 chat-status-working = Working
+chat-status-stopping = Stopping
 chat-status-failed = Failed
 chat-status-exited = Exited
 # $status is one of the states above; $elapsed how long the turn has
@@ -76,6 +77,11 @@ chat-you = You
 chat-delivered = Delivered
 chat-typing = typing…
 chat-queued = Queued
+# A queue a stop, or a sign-in, holds until the user resumes it.
+chat-queue-paused = Paused
+chat-queue-needs-sign-in = Needs sign-in
+chat-queue-resume = Resume
+chat-queue-clear = Clear
 chat-working = Working
 chat-working-writing = Writing
 chat-working-thinking = Thinking

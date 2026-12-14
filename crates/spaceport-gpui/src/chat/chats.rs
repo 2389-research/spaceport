@@ -137,20 +137,27 @@ pub(crate) enum ChatInput {
     Terminal,
 }
 
-/// The composer's round button.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SendButton {
-    /// Nothing to send: shown, but does nothing.
-    Off,
-    /// Sends the prompt, queued behind a running turn.
-    Send,
-    /// Cancels the running turn.
-    Stop,
+/// What the composer's round buttons do: Stop while the agent works, and
+/// Send beside it once something is written, so neither hides the other.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ComposerButtons {
+    /// Whether the send button sends: a prompt is written and the agent
+    /// takes prompts.
+    pub(crate) can_send: bool,
+    /// Whether the send button shows. It shows while something is written,
+    /// and whenever the agent is not working.
+    pub(crate) show_send: bool,
+    /// Whether the stop button shows, which stops the running turn and
+    /// keeps both the draft and the queue.
+    pub(crate) show_stop: bool,
 }
 
 pub(crate) struct ChatPane {
     /// Files the next prompt carries, in the order they were added.
     pub(crate) attachments: Vec<std::path::PathBuf>,
+    /// What the composer's round buttons do; the poll keeps them current as
+    /// the composer changes, since typing does not redraw the window.
+    pub(crate) buttons: ComposerButtons,
     /// Which slash-command completion is selected.
     pub(crate) completion: usize,
     pub(crate) composer: Option<Entity<MultilineInput>>,
@@ -180,9 +187,6 @@ pub(crate) struct ChatPane {
     /// Whether the table of running sub-agents and shells is open.
     pub(crate) running: crate::motion::Toggle,
     pub(crate) selection: super::selection::Selection,
-    /// What the composer's round button does; the poll keeps it current as
-    /// the composer changes, since typing does not redraw the window.
-    pub(crate) send: SendButton,
     pub(crate) session: Session,
     /// Whether the steps running now show in full under the working row.
     pub(crate) steps: crate::motion::Toggle,
@@ -199,17 +203,18 @@ pub(crate) struct ChatPane {
 }
 
 impl ChatPane {
-    /// What the composer's round button does with `text` in the field: as in
-    /// the phone app, it stops a running turn while nothing is written or
-    /// attached, and sends only once something is.
-    pub(crate) fn send_button(&self, text: &str) -> SendButton {
+    /// What the composer's round buttons do with `text` in the field: Send
+    /// once something is written, and Stop for as long as the agent works,
+    /// whatever the field holds.
+    pub(crate) fn buttons(&self, text: &str) -> ComposerButtons {
         let drafted =
             !text.trim().is_empty() || !self.attachments.is_empty() || self.uploading() > 0;
         let status = &self.session.transcript().status;
-        match (drafted, status) {
-            (false, spaceport_chat_protocol::Status::Working) => SendButton::Stop,
-            (true, status) if status.accepts_prompts() => SendButton::Send,
-            _ => SendButton::Off,
+        let working = *status == spaceport_chat_protocol::Status::Working;
+        ComposerButtons {
+            can_send: drafted && status.accepts_prompts(),
+            show_send: drafted || !working,
+            show_stop: working,
         }
     }
 
@@ -314,7 +319,7 @@ impl ChatPane {
             read_only_focus: None,
             running: Default::default(),
             selection: Default::default(),
-            send: SendButton::Off,
+            buttons: ComposerButtons::default(),
             session: Session::default(),
             steps: Default::default(),
             target,

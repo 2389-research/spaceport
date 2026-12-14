@@ -5,7 +5,7 @@ use super::{super::chats::ChatPane, Hues};
 use crate::i18n::fl;
 use crate::{SpaceportWindow, config::corners, notifications::safe_text};
 use gpui::{prelude::*, *};
-use spaceport_chat_protocol::{Command, PermissionKind, assist};
+use spaceport_chat_protocol::{Command, PermissionKind, QueueHold, assist};
 
 /// Queued prompts in view at once; the list scrolls past them.
 const QUEUE_ROWS: f32 = 3.5;
@@ -88,8 +88,10 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
         let theme = &self.theme;
-        let queued = &chat.session.transcript().queued;
-        if queued.is_empty() {
+        let transcript = chat.session.transcript();
+        let queued = &transcript.queued;
+        let hold = transcript.hold;
+        if queued.is_empty() && hold.is_none() {
             return None;
         }
         let rows: Vec<Div> = queued
@@ -151,6 +153,7 @@ impl SpaceportWindow {
         // A height-limited list that scrolls, so a long queue keeps every
         // prompt's withdraw button and never pushes the composer out.
         let row = self.chat_text_size() * 1.5 + 10.;
+        let held = self.render_chat_queue_hold(chat, hold, cx);
         Some(
             div()
                 .id("chat-queue")
@@ -160,7 +163,68 @@ impl SpaceportWindow {
                 .flex_col()
                 .max_h(px(row * QUEUE_ROWS))
                 .overflow_y_scroll()
+                .children(held)
                 .children(rows),
+        )
+    }
+
+    /// Why the queue waits, with the buttons that resume it or drop it: a
+    /// stopped turn, or an agent that needs the user to sign in first.
+    fn render_chat_queue_hold(
+        &self,
+        chat: &ChatPane,
+        hold: Option<QueueHold>,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let hold = hold?;
+        let theme = &self.theme;
+        let hues = Hues::of(theme);
+        let pane_id = chat.target.pane_id.clone();
+        let (why, color) = match hold {
+            QueueHold::Stopped => (fl!("chat-queue-paused"), theme.muted),
+            QueueHold::SignIn => (fl!("chat-queue-needs-sign-in"), hues.yellow),
+        };
+        let action = |id: &'static str, command: Command| {
+            let pane = pane_id.clone();
+            div()
+                .id(id)
+                .debug_selector(move || id.into())
+                .flex_none()
+                .px(px(8.))
+                .py(px(2.))
+                .rounded(px(corners::SMALL))
+                .border_1()
+                .border_color(rgb(color))
+                .text_color(rgb(color))
+                .cursor_pointer()
+                .hover(|button| button.bg(rgb(theme.active)))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.chat_send(&pane, command.clone(), cx);
+                }))
+        };
+        Some(
+            div()
+                .debug_selector(|| "chat-queue-hold".into())
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .mx(px(12.))
+                .mb(px(4.))
+                .px(px(8.))
+                .py(px(2.))
+                .rounded(px(corners::SMALL))
+                .bg(rgb(theme.surface))
+                .child(div().flex_none().text_color(rgb(color)).child(why))
+                .child(
+                    action("chat-queue-resume", Command::ResumeQueue)
+                        .child(fl!("chat-queue-resume")),
+                )
+                .child(
+                    action("chat-queue-clear", Command::ClearQueue).child(fl!("chat-queue-clear")),
+                ),
         )
     }
 

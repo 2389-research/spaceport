@@ -46,6 +46,11 @@ pub struct Transcript {
     pub commands: Vec<SlashCommand>,
     #[serde(default)]
     pub entries: Vec<Entry>,
+    /// Why queued prompts wait instead of going to the agent, when they do.
+    /// Absent from a program that holds no queue, which a client reads as a
+    /// queue that flows.
+    #[serde(default)]
+    pub hold: Option<QueueHold>,
     #[serde(default)]
     pub modes: Option<Modes>,
     /// The session's settings the agent lets a client change, such as the
@@ -464,6 +469,19 @@ pub struct Queued {
     pub attachments: Vec<Attachment>,
     pub id: CommandId,
     pub text: String,
+}
+
+/// Why queued prompts wait instead of going to the agent. Only a client that
+/// asks for it holds a queue, so a program older than that never sends one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QueueHold {
+    /// A client stopped the running turn: the prompts behind it wait for the
+    /// user to resume them.
+    Stopped,
+    /// The agent's provider refused a turn for want of credentials: the
+    /// prompts behind it wait for a sign-in and a resume.
+    SignIn,
 }
 
 /// Starts each line the transcript adds after a prompt's text, one per file

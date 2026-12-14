@@ -24,6 +24,7 @@ mod linked_pictures;
 mod media;
 mod permissions;
 mod prompt_titles;
+mod queue_hold;
 mod reconnect;
 mod resets;
 mod restart;

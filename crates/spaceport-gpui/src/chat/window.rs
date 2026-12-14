@@ -190,9 +190,9 @@ impl SpaceportWindow {
             .then(|| pane.session.transcript().agent.clone());
             // The selected command shows as ghost text after the typed name.
             let text = composer.read(cx).text().to_owned();
-            let send = pane.send_button(&text);
-            if pane.send != send {
-                pane.send = send;
+            let buttons = pane.buttons(&text);
+            if pane.buttons != buttons {
+                pane.buttons = buttons;
                 changed = true;
             }
             let found = assist::completions(pane.session.transcript(), &text);
@@ -496,7 +496,7 @@ impl SpaceportWindow {
     }
 
     /// Enter sends the draft, Shift-Enter starts a new line of it, and
-    /// Escape cancels a running turn.
+    /// Escape stops a running turn without dropping the draft or the queue.
     pub(super) fn chat_key_down(
         &mut self,
         pane_id: &str,
@@ -549,7 +549,7 @@ impl SpaceportWindow {
             "escape"
                 if !modifiers.modified() && pane.session.transcript().status == Status::Working =>
             {
-                self.chat_send(pane_id, Command::Cancel, cx);
+                self.chat_send(pane_id, Command::Stop, cx);
             }
             _ => return,
         }

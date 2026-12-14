@@ -4,8 +4,8 @@
 use acp::v1 as wire;
 use serde_json::Value;
 use spaceport_chat_protocol::{
-    Change, NoticeLevel, Permission, PermissionId, PermissionKind, PermissionOption, Status,
-    TurnEnd, TurnSummary,
+    Change, NoticeLevel, Permission, PermissionId, PermissionKind, PermissionOption, QueueHold,
+    Status, TurnEnd, TurnSummary,
 };
 
 use super::{Asked, Pending, Phase, Session, Unsent, Update, now_ms};
@@ -319,6 +319,13 @@ impl<R: FnMut(Update)> Session<R> {
         self.resolve_all();
         self.projector.close();
         let tokens = result.as_ref().ok().and_then(project::tokens);
+        // A provider with no credentials left fails the turn: what waits
+        // behind it is held rather than sent at an agent that would refuse
+        // it as well.
+        let signed_out = result
+            .as_ref()
+            .err()
+            .is_some_and(|error| error.code == wire::Error::auth_required().code);
         let (end, tokens, error) = match result.map(serde_json::from_value::<wire::PromptResponse>)
         {
             Ok(Ok(response)) => {
@@ -363,6 +370,9 @@ impl<R: FnMut(Update)> Session<R> {
         });
         self.emit(summary);
         self.emit(Change::Turn { turn: None });
+        if signed_out {
+            self.hold_queue(Some(QueueHold::SignIn));
+        }
         if matches!(self.transcript.status, Status::Working) {
             self.status(Status::Idle);
         }

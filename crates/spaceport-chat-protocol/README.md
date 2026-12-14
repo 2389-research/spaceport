@@ -45,6 +45,14 @@ the prompt goes out: a picture as an image when the agent takes images, a
 text file as embedded text when it takes embedded context, and anything else
 as a link to the file.
 
+The prompts the program accepted and has not sent wait in `queued`, oldest
+first, and `hold` says why they wait instead of going to the agent: `stopped`
+when a client asked to stop the running turn, `sign_in` when the provider
+refused it for want of credentials. A held queue sends nothing, not even a
+prompt written after it, until a client asks to resume: `Command::Stop` holds
+the queue, where `Command::Cancel` drops it as it always has. Dropping a
+prompt names it in a warning, so its words are never lost in silence.
+
 Sub-agents and background shells the agent started are `Activity` records
 in `activities`, keyed by the tool call that started them: a label (the
 sub-agent's description or the shell's command), when it started and ended,

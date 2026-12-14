@@ -3,7 +3,7 @@
 use acp::v1 as wire;
 use spaceport_chat_protocol::{
     Attachment, Author, Change, Command, CommandId, MAX_ATTACHMENTS, MAX_PROMPT_SIZE, OptionValue,
-    PermissionId, Queued, Rejection, Status, Turn,
+    PermissionId, QueueHold, Queued, Rejection, Status, Turn,
 };
 
 use super::{ConnId, Pending, Phase, Session, Update};
@@ -25,6 +25,15 @@ impl<R: FnMut(Update)> Session<R> {
         let rejected = match command {
             Command::Prompt { text, attachments } => self.prompt(id, text, attachments),
             Command::Cancel => self.cancel(),
+            Command::Stop => self.stop(),
+            Command::ClearQueue => {
+                self.drop_queue();
+                Ok(())
+            }
+            Command::ResumeQueue => {
+                self.resume_queue();
+                Ok(())
+            }
             Command::Answer { option, permission } => self.answer(permission, &option),
             Command::SetMode { id } => self.set_mode(id),
             Command::SetOption { id, value } => self.set_option(id, &value),
@@ -66,7 +75,9 @@ impl<R: FnMut(Update)> Session<R> {
             }
             self.restart()?;
         }
-        if !self.phase.free() {
+        // A held queue stays held: a prompt written after a stop waits
+        // behind what the stop, or the sign-in, already holds there.
+        if !self.phase.free() || self.transcript.hold.is_some() {
             let waiting = &self.transcript.queued;
             let text_size: usize = waiting.iter().map(|queued| queued.text.len()).sum();
             if waiting.len() >= MAX_QUEUED || text_size + text.len() > MAX_QUEUED_TEXT {
@@ -131,9 +142,10 @@ impl<R: FnMut(Update)> Session<R> {
         }
     }
 
-    /// Sends the oldest queued prompt once the agent is free.
+    /// Sends the oldest queued prompt once the agent is free and the queue
+    /// flows.
     pub(super) fn next_queued(&mut self) {
-        if !self.phase.free() {
+        if !self.phase.free() || self.transcript.hold.is_some() {
             return;
         }
         let mut queued = self.transcript.queued.clone();
@@ -145,14 +157,45 @@ impl<R: FnMut(Update)> Session<R> {
         self.send_prompt(&next.text, &next.attachments);
     }
 
+    /// Ends the running turn and drops the prompts queued behind it, as it
+    /// always has: an older client that sends this expects the queue gone.
+    /// Nothing stays held either, so a chat it stopped takes prompts again.
     fn cancel(&mut self) -> Result<(), Rejection> {
         if self.phase.turn().is_none() && self.transcript.queued.is_empty() {
             return Err(Rejection::NotWorking);
         }
         self.clear_queue();
+        self.hold_queue(None);
         self.resolve_all();
-        if self.phase.turn().is_some()
-            && let Some(session) = self.phase.session().cloned()
+        self.interrupt()
+    }
+
+    /// Stops the running turn and holds the prompts behind it, which nothing
+    /// sends until [`Command::ResumeQueue`]: unlike `Cancel`, no queued
+    /// prompt is dropped. The requests the turn left open are declined, as
+    /// `Cancel` declines them.
+    fn stop(&mut self) -> Result<(), Rejection> {
+        if self.phase.turn().is_none() {
+            return Err(Rejection::NotWorking);
+        }
+        self.hold_queue(Some(QueueHold::Stopped));
+        self.resolve_all();
+        self.interrupt()
+    }
+
+    /// Lets the queue flow again and sends the oldest prompt it held back;
+    /// the turn that stopped is over, or its end sends it instead.
+    fn resume_queue(&mut self) {
+        self.hold_queue(None);
+        self.next_queued();
+    }
+
+    /// Asks the agent to end the running turn, which settles it later.
+    fn interrupt(&mut self) -> Result<(), Rejection> {
+        if self.phase.turn().is_none() {
+            return Ok(());
+        }
+        if let Some(session) = self.phase.session().cloned()
             && let Err(error) = self
                 .outbox
                 .notify("session/cancel", &wire::CancelNotification::new(session))
@@ -257,7 +300,7 @@ impl<R: FnMut(Update)> Session<R> {
             .position(|queued| queued.id == id)
             .ok_or(Rejection::UnknownQueued)?;
         queued.remove(index);
-        self.emit(Change::Queue { queued });
+        self.queue_changed(queued);
         Ok(())
     }
 }

@@ -137,9 +137,14 @@ fn status_label(status: &Status) -> String {
 }
 
 /// The status, with how long the running turn has taken once it passes a
-/// second.
+/// second. A turn a client stopped reads as stopping until the agent
+/// settles it.
 pub(super) fn status_text(transcript: &spaceport_chat_protocol::Transcript) -> String {
-    let label = status_label(&transcript.status);
+    let label = if transcript.hold.is_some() && transcript.status == Status::Working {
+        fl!("chat-status-stopping")
+    } else {
+        status_label(&transcript.status)
+    };
     match transcript.turn {
         Some(turn) if transcript.status == Status::Working => {
             let elapsed = super::now_ms().saturating_sub(turn.started_ms);
