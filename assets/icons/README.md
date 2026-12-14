@@ -45,10 +45,35 @@ rsvg-convert -w 1024 -h 1024 assets/icons/spaceport-avatar.svg \
 | `Spaceport{,-worktree}.car` | macOS 26+ Icon Composer catalogs |
 | `Spaceport{,-worktree}.ico` | Windows executable / installer icons |
 | `spaceport-worktree-1024.png`, `spaceport-square-worktree-1024.png` | Development About / square exports |
+| `app-icon-*.png` | Alternate app icons: the Settings picker's previews, and macOS's Dock icon |
 | `windows/wizard{-small,}-*.png` | Inno Setup page artwork |
 
 Worktree builds add a berry rim (`#df4b62`) to distinguish development builds.
 The approved image bytes and colors stay the same in both variants.
+
+## Alternate app icons
+
+Settings > General offers six app icons: the shipped saucer and five
+alternates. `app-icon-default.png` is a 512px export of `spaceport-icon.png`;
+the other five are the checked-in 512px copies of the 1024px masters under
+[`design/spaceport-icon/alternates`](../../design/spaceport-icon/alternates).
+Each is embedded in `spaceport-icons`, which serves the Settings picker's cards,
+and macOS decodes the same bytes into its Dock icon. The default choice keeps
+the bundled `.icns`, so its Dock representation is unchanged.
+Linux and Windows take their icon from the desktop entry and the executable, so
+a choice there changes nothing visible until those inputs catch up.
+
+Every alternate was drawn by the built-in image tool on an opaque white field.
+The generator clears that field, places the tile as the macOS template does
+(824px inside a 1024px canvas), writes the master, and quantizes the 512px copy
+the app embeds. Run it from the repository root:
+
+```sh
+python3 scripts/generate-app-icons.py PATH_TO_GENERATED_SOURCES
+```
+
+It needs Pillow and `pngquant`. `PATH_TO_GENERATED_SOURCES` holds the files the
+script's `SOURCES` table names; the generated originals are not checked in.
 
 ### Regeneration
 

@@ -147,6 +147,23 @@ pub fn status_icon(
     Some(STATUS_ICONS[set * 5 + status].0)
 }
 
+/// The asset that draws `icon`: the Settings picker shows it, and macOS
+/// renders it as the Dock icon.
+///
+/// Declares the file each choice draws once, so a choice this table misses
+/// does not compile and a name it gains needs its artwork embedded beside it.
+pub fn app_icon(icon: spaceport_settings::AppIcon) -> &'static str {
+    use spaceport_settings::AppIcon;
+    match icon {
+        AppIcon::Default => "icons/app-icon-default.png",
+        AppIcon::GreenAlien => "icons/app-icon-green-alien.png",
+        AppIcon::UfoSaucer => "icons/app-icon-ufo-saucer.png",
+        AppIcon::HolidayWinter => "icons/app-icon-holiday-winter.png",
+        AppIcon::HolidayHalloween => "icons/app-icon-holiday-halloween.png",
+        AppIcon::AstroCat => "icons/app-icon-astro-cat.png",
+    }
+}
+
 /// A checkout the user keeps a note on, beside the working-tree marker and
 /// in a hue of its own so the two never read as one.
 pub fn note(theme: &spaceport_settings::Theme, size: f32) -> gpui::Div {
@@ -231,6 +248,12 @@ macro_rules! embedded_icons {
 // on different lines.
 embedded_icons! {
     // keep-sorted start
+    "app-icon-astro-cat.png",
+    "app-icon-default.png",
+    "app-icon-green-alien.png",
+    "app-icon-holiday-halloween.png",
+    "app-icon-holiday-winter.png",
+    "app-icon-ufo-saucer.png",
     "arrow-left.svg",
     "arrow-right.svg",
     "arrow-up.svg",
