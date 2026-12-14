@@ -24,6 +24,7 @@ impl<R: FnMut(Update)> Session<R> {
             }
             Inbound::Notification { method, params } => match method.as_str() {
                 "session/update" => self.session_update(params),
+                crate::harness::omitted::METHOD => self.pictures_omitted(params),
                 crate::harness::reset::METHOD => self.conversation_reset(params),
                 _ => {}
             },
@@ -182,6 +183,32 @@ impl<R: FnMut(Update)> Session<R> {
         self.next_queued();
     }
 
+    /// The agent left pictures out of the request it was given, to keep that
+    /// request inside the bytes its provider takes: the transcript names
+    /// them, so the pictures it shows are not taken for ones the agent saw.
+    fn pictures_omitted(&mut self, params: Value) {
+        let Ok(omitted) = serde_json::from_value::<crate::harness::omitted::Omitted>(params) else {
+            return;
+        };
+        if self
+            .phase
+            .session()
+            .is_none_or(|ours| *ours.0 != *omitted.session_id)
+        {
+            return;
+        }
+        let unsent: Vec<(String, crate::files::Loss)> = std::mem::take(&mut self.sent_pictures)
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| omitted.pictures.contains(index))
+            .map(|(_, name)| (name, crate::files::Loss::Omitted))
+            .collect();
+        if unsent.is_empty() {
+            return;
+        }
+        self.notice(NoticeLevel::Warning, crate::files::unsent(&unsent));
+    }
+
     fn session_update(&mut self, params: Value) {
         let ours = params
             .get("sessionId")
@@ -328,6 +355,7 @@ impl<R: FnMut(Update)> Session<R> {
             return;
         }
         self.phase.set_turn(None);
+        self.sent_pictures.clear();
         self.resolve_all();
         self.projector.close();
         let tokens = result.as_ref().ok().and_then(project::tokens);

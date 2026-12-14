@@ -36,7 +36,7 @@ use super::*;
 use spaceport_chat_core::session::Refusal;
 use spaceport_chat_protocol::MAX_PROMPT_SIZE;
 
-use crate::session::commands::{MAX_QUEUED, MAX_QUEUED_TEXT};
+use crate::session::{MAX_QUEUED, MAX_QUEUED_TEXT};
 
 /// What the last command was answered with: `None` when it was accepted.
 fn last_ack(host: &Harness) -> Option<Rejection> {

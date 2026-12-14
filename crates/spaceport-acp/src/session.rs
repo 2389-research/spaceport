@@ -17,13 +17,13 @@ use std::{
 use acp::v1 as wire;
 use crossbeam_channel::{Sender, TrySendError};
 use spaceport_chat_protocol::{
-    ByeReason, Change, Command, CommandId, Cursor, PermissionId, Queued, Rejection, ServerMessage,
-    Status, Transcript, VERSION,
+    ByeReason, Change, Command, CommandId, Cursor, MAX_FRAME_SIZE, MAX_TOOL_TEXT, PermissionId,
+    Queued, Rejection, ServerMessage, Status, Transcript, VERSION,
 };
 use uuid::Uuid;
 
 use crate::{
-    project::{self, Projector},
+    project::{self, Projector, bounds::MAX_LOCATIONS_TEXT},
     rpc,
 };
 
@@ -41,6 +41,24 @@ pub(crate) const MAX_TRANSCRIPT_TEXT: usize = 2 * 1024 * 1024;
 /// The most image data a transcript keeps, apart from its text, so a
 /// snapshot with both still fits in one frame.
 pub(crate) const MAX_TRANSCRIPT_MEDIA: usize = 8 * 1024 * 1024;
+/// Prompts waiting behind a turn, and their text in bytes: the queue is
+/// copied into every change and snapshot, so it stays well inside a frame.
+const MAX_QUEUED: usize = 32;
+const MAX_QUEUED_TEXT: usize = 1024 * 1024;
+
+// A snapshot carries the transcript, the prompts waiting behind the turn, and
+// the one tool card the transcript keeps however big it is — its text and the
+// files it names — so their budgets together stay inside one frame.
+const _: () = assert!(
+    MAX_TRANSCRIPT_TEXT
+        + MAX_TOOL_TEXT
+        + MAX_LOCATIONS_TEXT
+        + MAX_TRANSCRIPT_MEDIA
+        + MAX_QUEUED_TEXT
+        < MAX_FRAME_SIZE,
+    "a snapshot must fit in one frame"
+);
+
 /// The most characters of a prompt a warning about it shows.
 const UNSENT_SHOWN: usize = 120;
 
@@ -229,6 +247,9 @@ pub(crate) struct Session<R: FnMut(Update)> {
     projector: Projector,
     relaunch: Relaunch,
     report: R,
+    /// The pictures the request in flight carries, by the name the
+    /// transcript shows, so the agent can name the ones it left out.
+    sent_pictures: Vec<String>,
     seq: u64,
     subscribers: Vec<Subscriber>,
     transcript: Transcript,
@@ -269,6 +290,7 @@ impl<R: FnMut(Update)> Session<R> {
             projector,
             relaunch,
             report,
+            sent_pictures: Vec::new(),
             seq: 0,
             subscribers: Vec::new(),
             transcript,
@@ -679,7 +701,7 @@ pub(crate) fn keep_from(entries: &[spaceport_chat_protocol::Entry]) -> usize {
 
 /// Roughly how many bytes an entry adds to a snapshot.
 pub(crate) fn entry_size(entry: &spaceport_chat_protocol::Entry) -> usize {
-    use spaceport_chat_protocol::{EntryKind, ToolContent};
+    use spaceport_chat_protocol::EntryKind;
     match &entry.kind {
         EntryKind::Notice {
             answers,
@@ -700,14 +722,7 @@ pub(crate) fn entry_size(entry: &spaceport_chat_protocol::Entry) -> usize {
                 + tool
                     .content
                     .iter()
-                    .map(|content| match content {
-                        ToolContent::Text { text } => text.len(),
-                        ToolContent::Diff { new, old, path } => {
-                            new.len() + old.as_ref().map_or(0, String::len) + path.len()
-                        }
-                        ToolContent::Terminal { id } => id.len(),
-                        ToolContent::Image { .. } => 0,
-                    })
+                    .map(|content| content_size(content).0)
                     .sum::<usize>()
         }
         EntryKind::Turn(_) => 32,
@@ -715,18 +730,30 @@ pub(crate) fn entry_size(entry: &spaceport_chat_protocol::Entry) -> usize {
     }
 }
 
+/// The bytes of text and of image data one item of tool content adds to a
+/// snapshot.
+pub(crate) fn content_size(content: &spaceport_chat_protocol::ToolContent) -> (usize, usize) {
+    use spaceport_chat_protocol::ToolContent;
+    match content {
+        ToolContent::Text { text } => (text.len(), 0),
+        ToolContent::Diff { new, old, path } => (
+            new.len() + old.as_ref().map_or(0, String::len) + path.len(),
+            0,
+        ),
+        ToolContent::Terminal { id } => (id.len(), 0),
+        ToolContent::Image { image } => (0, image.data.len()),
+    }
+}
+
 /// The image data an entry adds to a snapshot, counted apart from its text.
 fn entry_media(entry: &spaceport_chat_protocol::Entry) -> usize {
-    use spaceport_chat_protocol::{EntryKind, ToolContent};
+    use spaceport_chat_protocol::EntryKind;
     match &entry.kind {
         EntryKind::Image { image, .. } => image.data.len(),
         EntryKind::Tool(tool) => tool
             .content
             .iter()
-            .map(|content| match content {
-                ToolContent::Image { image } => image.data.len(),
-                _ => 0,
-            })
+            .map(|content| content_size(content).1)
             .sum(),
         _ => 0,
     }

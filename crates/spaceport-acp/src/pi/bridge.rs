@@ -294,8 +294,11 @@ impl Bridge {
             "streamingBehavior": "followUp",
         });
         // A prompt's oldest pictures go once the ones it sends pass the
-        // bytes pi's provider takes.
-        let images: Vec<Value> = pictures::bounded(&images)
+        // bytes pi's provider takes, and the session is told which, so the
+        // transcript does not show them as sent.
+        let trimmed = pictures::bounded(&images);
+        let images: Vec<Value> = trimmed
+            .kept
             .iter()
             .map(|image| {
                 json!({
@@ -306,7 +309,15 @@ impl Bridge {
         if !images.is_empty() {
             command["images"] = Value::Array(images);
         }
-        vec![self.command(command, Pending::Prompt(request_id))]
+        let mut outs = Vec::new();
+        if !trimmed.omitted.is_empty() {
+            outs.push(crate::harness::omitted::omitted(
+                self.session(),
+                &trimmed.omitted,
+            ));
+        }
+        outs.push(self.command(command, Pending::Prompt(request_id)));
+        outs
     }
 
     fn response(&mut self, message: &Value) -> Vec<Out> {
