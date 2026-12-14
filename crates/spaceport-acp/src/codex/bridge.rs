@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use acp::v1 as wire;
 use serde_json::{Value, json};
 
-use super::{approval, background::Background, items, settings::Settings};
+use super::{approval, background::Background, items, question, settings::Settings};
 use crate::{
     harness::{Out, Translator, out},
     project::{PromptUsage, Tag},
@@ -38,6 +38,8 @@ pub(super) struct Bridge {
     next_request: i64,
     opening: opening::State,
     pending: HashMap<i64, Pending>,
+    /// Questions waiting for their answers, by the request that shows them.
+    questions: HashMap<i64, question::Asked>,
     settings: Settings,
     /// Items whose text came in pieces, so their whole text is not shown
     /// again.
@@ -67,6 +69,9 @@ impl Translator for Bridge {
                 let wire::RequestId::Number(id) = id else {
                     return Vec::new();
                 };
+                if let Some(asked) = self.questions.remove(&id) {
+                    return vec![Out::Harness(asked.answer(&result))];
+                }
                 self.asks
                     .remove(&id)
                     .map(|ask| Out::Harness(ask.answer(&result)))
@@ -264,6 +269,9 @@ impl Bridge {
     }
 
     fn server_request(&mut self, method: &str, id: Value, params: &Value) -> Vec<Out> {
+        if method == question::METHOD {
+            return self.ask_question(id, params);
+        }
         let Some((call, options, ask)) = approval::ask(method, id.clone(), params) else {
             return vec![Out::Harness(json!({
                 "id": id,
@@ -278,6 +286,22 @@ impl Bridge {
             "session/request_permission",
             &request,
         )]
+    }
+
+    /// Codex's question, shown to the clients that show questions; its answer
+    /// comes back as the answers Codex reads. A question this chat cannot show
+    /// is refused with an error, never answered with an empty set of answers.
+    fn ask_question(&mut self, id: Value, params: &Value) -> Vec<Out> {
+        let (request, asked) = match question::ask(self.session(), id.clone(), params) {
+            Ok(asked) => asked,
+            Err(unread) => {
+                let error = json!({"code": question::UNANSWERED, "message": unread.refusal()});
+                return vec![Out::Harness(json!({"id": id, "error": error}))];
+            }
+        };
+        self.next_request += 1;
+        self.questions.insert(self.next_request, asked);
+        vec![out::elicit(self.next_request, &request)]
     }
 
     fn notification(&mut self, method: &str, params: &Value) -> Vec<Out> {

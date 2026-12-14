@@ -1291,8 +1291,8 @@ establishes the claim.
 
 | Capability | Claude (native `claude` stream-json) | Codex (native `codex app-server`) | pi (native `pi --mode rpc`) | Native ACP fixture |
 | --- | --- | --- | --- | --- |
-| Question types | `can_use_tool` control requests; a question tool's own choices | `item/commandExecution`, `item/fileChange`, `item/permissions` approval requests; `item/tool/requestUserInput` | Extension `select` and `confirm` dialogs; free-text dialog input is cancelled | Any `session/request_permission` |
-| Options offered | Yes / always (when Claude suggests a rule) / no; question answers per choice | Accept / accept-for-session / decline; question choices | Dialog options, or yes / no; unknown dialog methods are cancelled | Whatever the fixture sends |
+| Question types | `can_use_tool` control requests; a question tool's `questions[]`, each of its choices, several choices or text | `item/commandExecution`, `item/fileChange`, `item/permissions` approval requests; `item/tool/requestUserInput`, each of its `questions[]` choices | Extension `select` and `confirm` dialogs; free-text dialog input is cancelled | Any `session/request_permission` |
+| Options offered | Yes / always (when Claude suggests a rule) / no; a question is the shared model's form, not an option | Accept / accept-for-session / decline; a question is the shared model's form, not an option | Dialog options, or yes / no; unknown dialog methods are cancelled | Whatever the fixture sends |
 | Approvals beyond per-call | Permission modes `default`, `acceptEdits`, `plan`, `bypassPermissions` | Presets `read-only`, `auto`, `full-access` | None of its own: only extension questions | `Command::SetAutoAccept` |
 | Attachments | Text, image, embedded text file, `@path` link | Text, image (data URL), embedded text file, `mention` link | Text, image (bounded by the program's own extension), embedded text file, `@path` link | Text, image, embedded text, link |
 | Models and settings | Models and effort levels from the `initialize` handshake | Models and reasoning efforts from `model/list` | Models from `get_available_models`, plus thinking level | Whatever the fixture advertises |
@@ -1301,6 +1301,13 @@ establishes the claim.
 | Resume | `--resume <id>` | `thread/resume` | `--session <id>` | `session/load` |
 | History when resumed | Read from Claude's own log | Read from Codex's own log | Not read here: unknown | Replayed by the agent on `session/load` |
 | Replay of streamed text after reconnect | Client-side: cached changes or a snapshot | Same | Same | Same |
+
+A question is answered only on the Anthropic SDK control pipe and OpenAI's
+experimental app-server request, in each provider's own response shape: Claude's
+`answers` keyed by question text, and Codex's `answers` keyed by question id. A
+question of a kind the shared model does not carry (`number`, a secret, a
+free-form answer beside Codex's choices) is refused rather than shown as
+something else.
 
 Not claimed: parity between the three native adapters and the ACP path, any
 approval option a provider does not send, and any resume behavior the provider

@@ -20,6 +20,7 @@ mod pi;
 mod pictures;
 mod process;
 mod project;
+mod question;
 mod relay;
 mod rpc;
 mod session;

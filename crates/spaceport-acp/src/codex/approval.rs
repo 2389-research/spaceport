@@ -6,18 +6,18 @@ use serde_json::{Value, json};
 
 use crate::harness::out;
 
-/// A question waiting for its answer: what each option tells Codex.
+/// A permission waiting for its answer: what each option tells Codex.
 #[derive(Debug)]
 pub(super) struct Ask {
     /// Codex's request id, answered with the reply.
     pub request: Value,
     choices: Vec<(String, Value)>,
-    /// What a dropped question tells Codex.
+    /// What a dropped permission tells Codex.
     dropped: Value,
 }
 
 /// The tool call and options to offer for a server request, and the
-/// question that keeps them; `None` for a request this program does not
+/// permission that keeps them; `None` for a request this program does not
 /// answer.
 pub(super) fn ask(
     method: &str,
@@ -106,7 +106,6 @@ pub(super) fn ask(
             because(&mut content);
             ("Codex asks for more access".to_owned(), options, refused)
         }
-        "item/tool/requestUserInput" => question(params)?,
         _ => return None,
     };
     let (options, choices) = options.into_iter().unzip();
@@ -186,48 +185,4 @@ fn choice(id: &str, name: &str, kind: wire::PermissionOptionKind, reply: Value) 
 fn manual(id: &str, name: &str, kind: wire::PermissionOptionKind, reply: Value) -> Offered {
     let (option, reply) = choice(id, name, kind, reply);
     (out::manual(option), reply)
-}
-
-/// One question with choices becomes the options; anything else is left to
-/// the chat, answered with nothing.
-fn question(params: &Value) -> Option<(String, Vec<Offered>, Value)> {
-    let unanswered = json!({"answers": {}});
-    let questions = params.get("questions")?.as_array()?;
-    let [only] = questions.as_slice() else {
-        let options = vec![choice(
-            "decline",
-            "Answer in the chat",
-            wire::PermissionOptionKind::RejectOnce,
-            unanswered.clone(),
-        )];
-        return Some(("Codex has questions".to_owned(), options, unanswered));
-    };
-    let id = only.get("id")?.as_str()?;
-    let asked = only
-        .get("question")
-        .and_then(Value::as_str)
-        .unwrap_or("Codex asks");
-    let mut options: Vec<Offered> = only
-        .get("options")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|option| option.get("label").and_then(Value::as_str))
-        .enumerate()
-        .map(|(index, label)| {
-            manual(
-                &format!("answer-{index}"),
-                label,
-                wire::PermissionOptionKind::AllowOnce,
-                json!({"answers": {id: {"answers": [label]}}}),
-            )
-        })
-        .collect();
-    options.push(choice(
-        "decline",
-        "Answer in the chat",
-        wire::PermissionOptionKind::RejectOnce,
-        unanswered.clone(),
-    ));
-    Some((asked.to_owned(), options, unanswered))
 }
