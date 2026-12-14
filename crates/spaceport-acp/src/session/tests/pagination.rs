@@ -11,6 +11,7 @@ fn wide_client(harness: &mut Harness, conn: u64, since: Option<Cursor>) -> Recei
         conn: ConnId(conn),
         local: false,
         outbox,
+        questions: false,
         since,
     }));
     receiver

@@ -568,6 +568,13 @@
       "decision": "Allow a separately installed Rex endpoint for explicit, attach-only use. Qualify monitoring independently from terminal interaction. Preserve Herdr defaults, endpoints, startup and session ownership. Qualify the standalone iOS and Android clients separately. Exclude push, runtime provisioning, fallback and session migration.",
       "status": "active",
       "source": "Doctor Biz approved the staged scope of 2389-research/spaceport#546 on 2026-12-13 and linked work packages #547–#554."
+    },
+    {
+      "id": "D82",
+      "title": "One shared, versioned structured-question model owned by the chat protocol",
+      "decision": "Structured elicitation is a shared, versioned model in spaceport-chat-protocol and stays distinct from tool permission. It follows ACP v1 form elicitation (elicitation/create, as published by agent-client-protocol-schema 1.24.0) narrowed to what Spaceport shows: a question is a message and one or more fields, each single-select, multi-select, free text or editor, each required or optional, answered by submit, decline or cancel; validation lives in the model and names the field that does not fit. spaceport-chat-protocol owns the schema and QUESTIONS names the revision it implements; spaceport-acp translates ACP into it, provider adapters translate their own question schema into it (#565, #566) and the native renderer draws it (#567), so no adapter or window keeps a second model. One authoritative result per question: the program settles a question once, every client drops it, and a duplicate, stale or cancelled answer gets a typed refusal. A reconnecting client sees a question still waiting, in the replayed changes or the snapshot. Negotiation is per client (Hello.questions, Welcome.questions): a client that does not declare questions is never sent one, and an agent's request is refused as an unsupported method while no attached client shows questions. Auto-accept never answers a question and never widens authorization. The program advertises no elicitation capability to agents until the native renderer lands, so no live agent is sent a form no attached window can show.",
+      "status": "active",
+      "source": "Owner-approved slice 2389-research/spaceport#561 (ACP C4a) of epic #556; no elicitation capability is advertised to agents until #567 ships the native form."
     }
   ]
 }
