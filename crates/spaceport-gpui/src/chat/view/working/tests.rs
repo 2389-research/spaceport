@@ -27,6 +27,7 @@ fn step(title: &str, status: ToolStatus) -> EntryKind {
         started_ms: None,
         status,
         title: title.into(),
+        detail: None,
     })
 }
 
@@ -106,6 +107,7 @@ fn tool(kind: ToolKind, title: &str, status: ToolStatus) -> Tool {
     Tool {
         call_id: title.into(),
         content: Vec::new(),
+        detail: None,
         kind,
         locations: Vec::new(),
         parent: None,

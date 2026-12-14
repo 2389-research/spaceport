@@ -410,6 +410,7 @@ fn folded_thoughts_and_tools_never_leak_hidden_text_across_messages() {
                 content: vec![ToolContent::Text {
                     text: "hidden tool source".into(),
                 }],
+                detail: None,
             }),
         },
         agent(1, "after"),

@@ -85,6 +85,7 @@ fn running_steps(count: u64) -> ServerMessage {
                 started_ms: None,
                 status: ToolStatus::InProgress,
                 title: "sed -i one\nsed -i two".into(),
+                detail: None,
             }),
         })
         .collect();

@@ -23,6 +23,9 @@ const KEY: &str = "herdr";
 pub(crate) struct Tag {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) activity: Option<Report>,
+    /// How the call's process ended, when the bridge ran it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) exit_code: Option<i32>,
     /// The sub-agent call this call is a step of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) parent: Option<String>,
@@ -57,7 +60,15 @@ impl Tag {
     pub(crate) fn activity(report: Report) -> Self {
         Self {
             activity: Some(report),
-            parent: None,
+            ..Self::default()
+        }
+    }
+
+    /// How the call's process ended.
+    pub(crate) fn exit(code: i32) -> Self {
+        Self {
+            exit_code: Some(code),
+            ..Self::default()
         }
     }
 
@@ -86,7 +97,8 @@ impl Tag {
         meta
     }
 
-    /// Marks the call itself: a sub-agent's kind, a step's parent.
+    /// Marks the call itself: a sub-agent's kind, a step's parent, and its
+    /// process's exit status.
     pub(crate) fn mark(&self, tool: &mut Tool) {
         if self
             .activity
@@ -97,6 +109,12 @@ impl Tag {
         }
         if let Some(parent) = &self.parent {
             tool.parent = Some(clip(parent));
+        }
+        if let Some(code) = self.exit_code {
+            let detail = tool
+                .detail
+                .get_or_insert_with(|| Box::new(spaceport_chat_protocol::ToolDetail::default()));
+            detail.exit_code = Some(code);
         }
     }
 }
