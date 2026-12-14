@@ -53,7 +53,7 @@ impl MobileRosterRequest {
             }
             let client =
                 spaceport_client::observe_embedded_bridge(&session, move |command, stop| {
-                    open_bridge(host, auth, command.to_owned(), stop, None, None)
+                    open_bridge(host, auth, command.to_owned(), stop, None, None, None)
                         .map_err(|error| spaceport_client::Error::from(io::Error::other(error)))
                 })?;
             *state = State::Reading(client.handle.clone());

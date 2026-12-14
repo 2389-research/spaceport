@@ -11,6 +11,13 @@ use std::{
 /// How many finished attempts the report keeps; older entries are evicted.
 const TIMELINE_CAPACITY: usize = 4;
 
+/// Identifies the attempt a caller may add a stage or an outcome to.
+///
+/// A roster refresh, a host check and file transfer belong to no recorded
+/// attempt, so they carry `None` and cannot disturb a session's attempt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct AttemptId(u64);
+
 /// Why a connection attempt started.
 // 2026-12-14: #340 step 2 adds the platform network and scene monitors that
 // report `AppResume`, `NetworkChange` and `KeepaliveExpired`. Until then the
@@ -183,6 +190,7 @@ impl ReconnectRecord {
 }
 
 struct ActiveAttempt {
+    id: AttemptId,
     trigger: ReconnectTrigger,
     /// The clock reading the attempt began at.
     started: Duration,
@@ -193,11 +201,12 @@ struct ActiveAttempt {
 }
 
 impl ActiveAttempt {
-    /// The stage the attempt is inside, named as the stage that failed.
+    /// The stage the attempt is inside, named as the stage that failed. A dial
+    /// that never connected failed in TCP, not after the first snapshot.
     fn failing(&self) -> ReconnectStage {
-        match self.last.and_then(ReconnectStage::next) {
-            Some(stage) => stage,
-            None => ReconnectStage::FirstSnapshot,
+        match self.last {
+            None => ReconnectStage::TcpConnect,
+            Some(stage) => stage.next().unwrap_or(ReconnectStage::FirstSnapshot),
         }
     }
 }
@@ -232,6 +241,7 @@ pub(crate) struct ReconnectTimeline {
     records: VecDeque<ReconnectRecord>,
     active: Option<ActiveAttempt>,
     capacity: usize,
+    issued: u64,
 }
 
 impl ReconnectTimeline {
@@ -241,26 +251,34 @@ impl ReconnectTimeline {
             records: VecDeque::new(),
             active: None,
             capacity,
+            issued: 0,
         }
     }
 
     /// Starts an attempt. A still-active one from an earlier generation is
     /// kept as `Abandoned` rather than silently overwriting its evidence.
-    pub(crate) fn begin(&mut self) {
+    pub(crate) fn begin(&mut self) -> AttemptId {
         self.abandon();
         let trigger = self.derived_trigger();
         let started = self.clock.now();
+        self.issued += 1;
+        let id = AttemptId(self.issued);
         self.active = Some(ActiveAttempt {
+            id,
             trigger,
             started,
             since: Duration::ZERO,
             last: None,
             stages: Vec::new(),
         });
+        id
     }
 
     /// Closes the stage in progress. Every stage before it must already be marked.
-    pub(crate) fn mark(&mut self, stage: ReconnectStage) {
+    pub(crate) fn mark(&mut self, attempt: Option<AttemptId>, stage: ReconnectStage) {
+        if !self.owns(attempt) {
+            return;
+        }
         let now = self.clock.now();
         let Some(attempt) = self.active.as_mut() else {
             return;
@@ -273,14 +291,20 @@ impl ReconnectTimeline {
     }
 
     /// The first snapshot closes a successful attempt; nothing is left to time.
-    pub(crate) fn succeeded(&mut self) {
-        self.mark(ReconnectStage::FirstSnapshot);
+    pub(crate) fn succeeded(&mut self, attempt: Option<AttemptId>) {
+        if !self.owns(attempt) {
+            return;
+        }
+        self.mark(attempt, ReconnectStage::FirstSnapshot);
         self.finish(ReconnectOutcome::Succeeded);
     }
 
     /// Records a failure at the stage the attempt is inside. Harmless once the
     /// attempt has a verdict, so a late bridge exit cannot overwrite it.
-    pub(crate) fn failed(&mut self, reason: ReconnectFailure) {
+    pub(crate) fn failed(&mut self, attempt: Option<AttemptId>, reason: ReconnectFailure) {
+        if !self.owns(attempt) {
+            return;
+        }
         let Some(attempt) = self.active.as_ref() else {
             return;
         };
@@ -311,6 +335,15 @@ impl ReconnectTimeline {
             lines.push(format!("   {}", record.stages_line()));
         }
         lines.join("\n")
+    }
+
+    /// Only the holder of the active attempt adds to it; every other caller,
+    /// including one still holding a superseded attempt, adds nothing.
+    fn owns(&self, attempt: Option<AttemptId>) -> bool {
+        match (attempt, self.active.as_ref()) {
+            (Some(id), Some(active)) => active.id == id,
+            _ => false,
+        }
     }
 
     /// A first attempt is the only one that is not a reconnect.
@@ -359,24 +392,24 @@ fn timeline() -> MutexGuard<'static, ReconnectTimeline> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(crate) fn begin_attempt() {
-    timeline().begin();
+pub(crate) fn begin_attempt() -> AttemptId {
+    timeline().begin()
 }
 
-pub(crate) fn stage_complete(stage: ReconnectStage) {
-    timeline().mark(stage);
+pub(crate) fn stage_complete(attempt: Option<AttemptId>, stage: ReconnectStage) {
+    timeline().mark(attempt, stage);
 }
 
-pub(crate) fn attempt_succeeded() {
-    timeline().succeeded();
+pub(crate) fn attempt_succeeded(attempt: Option<AttemptId>) {
+    timeline().succeeded(attempt);
 }
 
-pub(crate) fn attempt_failed(reason: ReconnectFailure) {
-    timeline().failed(reason);
+pub(crate) fn attempt_failed(attempt: Option<AttemptId>, reason: ReconnectFailure) {
+    timeline().failed(attempt, reason);
 }
 
-pub(crate) fn attempt_failed_with(error: &SshError) {
-    timeline().failed(ReconnectFailure::from(error));
+pub(crate) fn attempt_failed_with(attempt: Option<AttemptId>, error: &SshError) {
+    timeline().failed(attempt, ReconnectFailure::from(error));
 }
 
 /// Stage timings of the recent connection attempts, for Copy connection diagnostics.
