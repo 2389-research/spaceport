@@ -265,7 +265,27 @@ session's earlier prompts, whichever client sent them.
   instead.
 - The agent runs in its own process group and stops with the program.
 - The program advertises no file system, terminal, or elicitation support, so
-  agents use their own tools; it answers only permission requests.
+  agents use their own tools; it answers only permission requests. A structured
+  question (`elicitation/create`) that reaches it anyway is shown to the
+  attached clients that declared they show questions, and is otherwise refused
+  as a method this chat does not support: never answered with a guess or an
+  empty submission, and never answered by auto-accept. A question that is shown
+  settles once — the agent hears one outcome, a second answer from any client is
+  refused, a reconnect still sees it, and its turn ending or the conversation
+  resetting cancels it. No window declares questions yet, so nor does the
+  program advertise them to an agent; see the chat protocol's README for the
+  model and `spaceport-chat-protocol`'s `QUESTIONS` for its revision.
+- The question schema each agent actually uses, recorded for the shared model:
+
+  | Reached | The agent's own schema | Today |
+  | --- | --- | --- |
+  | Claude Code | an `AskUserQuestion` tool call: `questions[]` of `question`, `options[].label`, `multiSelect` | one single-select question becomes the choices; anything else is handed back to the chat |
+  | Codex | `item/tool/requestUserInput`: `questions[]` of `id`, `question`, `options[].label` | one question with options becomes the choices; several are handed back to the chat |
+  | Pi | an extension dialog: `method` one of `confirm`, `select`, `input`, `editor`, `notify` | `confirm` and `select` become the choices; `input` and `editor` are cancelled; `notify` becomes a notice |
+  | An ACP agent | `elicitation/create`, form mode, with a JSON Schema of properties and a `required` list | a string choice or free text becomes a field; any other kind refuses the question |
+
+  Each row is translated into the one shared question model rather than its own;
+  the entries above the ACP row are the fidelity work still to do.
 - The transcript keeps at most 2,000 entries and 2 MiB of text, dropping the
   oldest, so a snapshot always fits one frame.
 - Sub-agents and background shells are listed as activities beside the

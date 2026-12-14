@@ -24,6 +24,7 @@ mod linked_pictures;
 mod media;
 mod permissions;
 mod prompt_titles;
+mod questions;
 mod reconnect;
 mod resets;
 mod restart;
@@ -146,11 +147,23 @@ impl Harness {
         local: bool,
         since: Option<Cursor>,
     ) -> Receiver<ServerMessage> {
+        self.subscribe_with(conn, local, since, false)
+    }
+
+    /// Attaches a client that declares whether it shows structured questions.
+    fn subscribe_with(
+        &mut self,
+        conn: u64,
+        local: bool,
+        since: Option<Cursor>,
+        questions: bool,
+    ) -> Receiver<ServerMessage> {
         let (outbox, receiver) = bounded(64);
         self.input(Input::Attach(Attach {
             conn: ConnId(conn),
             local,
             outbox,
+            questions,
             since,
         }));
         receiver

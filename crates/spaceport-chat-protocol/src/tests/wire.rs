@@ -6,6 +6,7 @@ use super::*;
 fn messages_use_stable_tagged_json() {
     let hello = ClientMessage::Hello {
         client: ClientKind::Gui,
+        questions: true,
         revision: REVISION,
         since: None,
         version: VERSION,
@@ -13,8 +14,8 @@ fn messages_use_stable_tagged_json() {
     assert_eq!(
         serde_json::to_value(&hello).unwrap(),
         json!({
-            "type": "hello", "client": "gui", "revision": REVISION, "since": null,
-            "version": VERSION,
+            "type": "hello", "client": "gui", "questions": true, "revision": REVISION,
+            "since": null, "version": VERSION,
         })
     );
     let answer = Command::Answer {

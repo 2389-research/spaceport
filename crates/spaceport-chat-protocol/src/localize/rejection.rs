@@ -14,9 +14,11 @@ impl Localize for Rejection {
             Self::NotWorking => fl!("error-chat-rejection-not-working"),
             Self::UnknownPermission => fl!("error-chat-rejection-unknown-permission"),
             Self::UnknownOption => fl!("error-chat-rejection-unknown-option"),
+            Self::InvalidAnswer => fl!("error-chat-rejection-invalid-answer"),
             Self::UnknownMode => fl!("error-chat-rejection-unknown-mode"),
             Self::UnknownSetting => fl!("error-chat-rejection-unknown-setting"),
             Self::UnknownQueued => fl!("error-chat-rejection-unknown-queued"),
+            Self::UnknownQuestion => fl!("error-chat-rejection-unknown-question"),
             Self::AgentUnavailable => fl!("error-chat-rejection-agent-unavailable"),
             Self::TooManyAttachments => fl!(
                 "error-chat-rejection-too-many-attachments",

@@ -72,9 +72,11 @@ error-chat-rejection-not-ready = the agent cannot take prompts
 error-chat-rejection-not-working = no turn is running
 error-chat-rejection-unknown-permission = that permission request was already answered
 error-chat-rejection-unknown-option = that is not one of the request's options
+error-chat-rejection-invalid-answer = that answer does not fit the question
 error-chat-rejection-unknown-mode = the agent has no such mode
 error-chat-rejection-unknown-setting = the agent has no such setting, or it does not take that value
 error-chat-rejection-unknown-queued = that prompt is no longer queued
+error-chat-rejection-unknown-question = that question was already answered or withdrawn
 error-chat-rejection-agent-unavailable = the program could not deliver the command to the agent
 # $count is the most files one prompt takes.
 error-chat-rejection-too-many-attachments = a prompt takes at most { $count } files
