@@ -29,8 +29,9 @@ The suite is `crates/spaceport-acp/src/session/tests/performance.rs`. It runs on
 the harness `crates/spaceport-acp/src/session/tests.rs` describes: a bounded
 `crossbeam_channel` in place of the agent's pipes, and the real
 `spaceport_chat_core::session::Session` as the client half. No socket, process,
-daemon, personal session or clock wait is involved, so the numbers repeat on any
-machine and the tests are safe in CI.
+daemon, personal session or clock wait is involved, so the tests hold on any
+machine and are safe in CI; the numbers are this machine's, not a portable
+constant.
 
 Fixture sizes: one turn of 2000 streamed updates, 512 changes while the client is
 away, a flood of 400 changes past a client given room for 4, and 32 composed
