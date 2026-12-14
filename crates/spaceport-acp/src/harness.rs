@@ -9,6 +9,7 @@ pub(crate) mod signed_out;
 
 use std::{
     io::{Read, Write},
+    sync::Arc,
     thread,
 };
 
@@ -31,14 +32,25 @@ pub(crate) struct Pipes {
     pub output: Box<dyn Read + Send>,
 }
 
-/// Hands the session what the harness says, as ACP; `false` once nobody
-/// listens.
-pub(crate) type Deliver = Box<dyn FnMut(Inbound) -> bool + Send>;
+/// How a harness reaches the session: what it says, and where a line it will
+/// not take is reported.
+pub(crate) struct Deliver {
+    /// Hands the session what the harness says, as ACP; `false` once nobody
+    /// listens.
+    pub inbound: Box<dyn FnMut(Inbound) -> bool + Send>,
+    /// Reports a line the harness would not take, as [`crate::Error`].
+    pub failed: WriteFailed,
+}
+
+/// Reports a line that could not be written to the harness. Shared, since both
+/// the writer's thread and a translator may need to say so.
+pub(crate) type WriteFailed = Arc<dyn Fn(Error) + Send + Sync>;
 
 /// A way to reach a started harness.
 pub(crate) trait Reach {
     /// Wires the harness's pipes to the session: the session writes ACP lines
-    /// to the returned outbox and hears the harness through `deliver`.
+    /// to the returned outbox, hears the harness through `deliver`'s inbound
+    /// side, and through its failed side hears of a line it would not take.
     fn connect(self: Box<Self>, pipes: Pipes, deliver: Deliver) -> std::io::Result<rpc::Outbox>;
 }
 
@@ -47,8 +59,9 @@ pub(crate) struct Acp;
 
 impl Reach for Acp {
     fn connect(self: Box<Self>, pipes: Pipes, deliver: Deliver) -> std::io::Result<rpc::Outbox> {
-        rpc::spawn_reader(pipes.output, deliver)?;
-        Ok(rpc::spawn_writer(pipes.input)?.0)
+        let Deliver { inbound, failed } = deliver;
+        rpc::spawn_reader(pipes.output, inbound)?;
+        Ok(rpc::spawn_writer(pipes.input, move |error| failed(error))?.0)
     }
 }
 
@@ -89,7 +102,9 @@ impl<T: Translator> Reach for Translated<T> {
         pipes: Pipes,
         mut deliver: Deliver,
     ) -> std::io::Result<rpc::Outbox> {
-        let (to_harness, _writer) = rpc::spawn_writer(pipes.input)?;
+        let writer_failed = Arc::clone(&deliver.failed);
+        let (to_harness, _writer) =
+            rpc::spawn_writer(pipes.input, move |error| writer_failed(error))?;
         let (harness_sender, from_harness) = bounded(FROM_HARNESS);
         rpc::spawn_lines(pipes.output, "harness-reader", move |read| {
             let message = match read {
@@ -143,10 +158,13 @@ fn run(
     loop {
         for out in outs.drain(..) {
             let delivered = match out {
-                Out::Session(inbound) => deliver(inbound),
+                Out::Session(inbound) => (deliver.inbound)(inbound),
                 Out::Harness(message) => match to_harness.send(&message) {
                     Ok(()) => true,
-                    Err(error) => deliver(Inbound::Closed(Some(error))),
+                    Err(error) => {
+                        (deliver.failed)(error);
+                        false
+                    }
                 },
             };
             if !delivered {
@@ -166,7 +184,7 @@ fn run(
             recv(from_harness) -> message => match message {
                 Ok(FromHarness::Message(message)) => outs.extend(translator.on_harness(&message)),
                 Ok(FromHarness::Closed(error)) => {
-                    deliver(Inbound::Closed(error));
+                    (deliver.inbound)(Inbound::Closed(error));
                     return;
                 }
                 Err(_) => return,

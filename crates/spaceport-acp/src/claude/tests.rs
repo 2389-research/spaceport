@@ -90,13 +90,19 @@ fn a_whole_turn_reaches_the_transcript_through_the_bridge() {
     let (stdin_reader, stdin_writer) = std::io::pipe().unwrap();
     let (stdout_reader, stdout_writer) = std::io::pipe().unwrap();
     let (deliver, delivered) = unbounded();
+    let failed = deliver.clone();
     let outbox = reach("s-1".to_owned())
         .connect(
             Pipes {
                 input: Box::new(stdin_writer),
                 output: Box::new(stdout_reader),
             },
-            Box::new(move |inbound| deliver.send(inbound).is_ok()),
+            crate::harness::Deliver {
+                inbound: Box::new(move |inbound| deliver.send(inbound).is_ok()),
+                failed: std::sync::Arc::new(move |error| {
+                    let _ = failed.send(Inbound::Closed(Some(error)));
+                }),
+            },
         )
         .unwrap();
     let mut claude = FakeClaude {

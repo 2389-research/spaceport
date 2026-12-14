@@ -34,6 +34,7 @@ mod resume;
 mod settings;
 mod slash_commands;
 mod trims;
+mod writer;
 
 type Reports = Rc<RefCell<Vec<Activity>>>;
 type Prompts = Rc<RefCell<Vec<String>>>;
