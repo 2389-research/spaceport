@@ -327,7 +327,7 @@ fn a_client_that_shows_no_questions_cannot_answer_one() {
     let id = ask(&mut harness, 47);
     assert_eq!(
         answer(&mut harness, 2, id, chosen("staging")),
-        Some(Rejection::Unsupported)
+        Some(Rejection::NoQuestions)
     );
     assert_eq!(harness.transcript().questions.len(), 1);
     assert!(answered(&mut harness, 47).is_empty());

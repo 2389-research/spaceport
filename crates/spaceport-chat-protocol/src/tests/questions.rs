@@ -547,4 +547,8 @@ fn the_losing_answer_is_refused_by_name() {
         Rejection::InvalidAnswer
     );
     assert_ne!(Rejection::UnknownQuestion, Rejection::UnknownPermission);
+    assert_eq!(
+        serde_json::from_value::<Rejection>(json!("no_questions")).unwrap(),
+        Rejection::NoQuestions
+    );
 }

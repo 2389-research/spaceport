@@ -52,6 +52,7 @@ fn every_chat_rejection_has_a_message() {
         Rejection::UnknownSetting,
         Rejection::UnknownQueued,
         Rejection::UnknownQuestion,
+        Rejection::NoQuestions,
         Rejection::AgentUnavailable,
         Rejection::TooManyAttachments,
         Rejection::QueueFull,

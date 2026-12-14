@@ -77,6 +77,7 @@ error-chat-rejection-unknown-mode = the agent has no such mode
 error-chat-rejection-unknown-setting = the agent has no such setting, or it does not take that value
 error-chat-rejection-unknown-queued = that prompt is no longer queued
 error-chat-rejection-unknown-question = that question was already answered or withdrawn
+error-chat-rejection-no-questions = this window does not show questions
 error-chat-rejection-agent-unavailable = the program could not deliver the command to the agent
 # $count is the most files one prompt takes.
 error-chat-rejection-too-many-attachments = a prompt takes at most { $count } files

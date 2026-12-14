@@ -92,7 +92,7 @@ impl<R: FnMut(Update)> Session<R> {
             .any(|subscriber| subscriber.conn == conn && subscriber.questions)
         {
             // The question was never offered to a client that cannot show it.
-            return Err(Rejection::Unsupported);
+            return Err(Rejection::NoQuestions);
         }
         if !self.questions.contains_key(&id) {
             return Err(Rejection::UnknownQuestion);

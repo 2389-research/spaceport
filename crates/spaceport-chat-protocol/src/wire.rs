@@ -194,6 +194,8 @@ pub enum Rejection {
     UnknownQueued,
     #[error("that question was already answered or withdrawn")]
     UnknownQuestion,
+    #[error("this window does not show questions")]
+    NoQuestions,
     #[error("the program could not deliver the command to the agent")]
     AgentUnavailable,
     #[error("a prompt takes at most {MAX_ATTACHMENTS} files")]
