@@ -6,9 +6,10 @@ fill in a new questionnaire here. [Card controls](../crates/spaceport-gpui/src/c
 prepare prompts. Sending a prompt does not answer a particular request.
 
 This is a proposal for [#567](https://github.com/2389-research/spaceport/issues/567), not a description of shipped controls.
-The model names and limits below come from the [proposed #561 changes](https://github.com/2389-research/spaceport/pull/606/files)
-at `dad681597`. Check the merged version before implementing. Only offer answers when the client and
-server agree on a supported question revision. The proposed client still sends `questions: false`.
+The [question model](https://github.com/2389-research/spaceport/blob/e961cd17825df55e5ae42984f95709080644b024/crates/spaceport-chat-protocol/src/model/question.rs)
+landed in [#606](https://github.com/2389-research/spaceport/pull/606). At `e961cd178`, the
+[desktop client](https://github.com/2389-research/spaceport/blob/e961cd17825df55e5ae42984f95709080644b024/crates/spaceport-chat-core/src/link.rs#L348)
+still sends `questions: false`. Only offer answers when the client and server agree on a supported question revision.
 
 ## What to use for each field
 
@@ -24,12 +25,12 @@ name and put any explanation in `aria_description`. Let people read the explanat
 | Missing or invalid value | Read the reason beside the field, correct it and try again. | Focus the first error and announce it. Translate `AnswerError` through Fluent. The general message above the composer cannot identify a field by itself. |
 | `Submit` | Send the entire form once. | Use the [shared button](../crates/spaceport-widgets/src/controls.rs). Do not submit while an input method is composing text or a reply is pending. |
 | `Decline` | Explicitly say no. | Send `Answer::Decline` without draft text. |
-| `Cancel` | Dismiss without answering. | Send `Answer::Cancel` without text. The proposed server can also cancel when a turn ends. |
+| `Cancel` | Dismiss without answering. | Send `Answer::Cancel` without text. The server can also cancel when a turn ends. |
 | `Unsupported` | Learn why the form is unavailable. | Never offer partial submission. Explain the refusal if the client receives a field it cannot display. |
 
 Validate the whole `Answer::Submit` against the current `Question` before sending. Reject unknown choices,
 duplicate fields and excess selections. Check both text fields against their byte limits and the overall
-answer limit. Keep overlong text editable rather than silently cutting it off. In the reviewed proposal,
+answer limit. Keep overlong text editable rather than silently cutting it off. At `e961cd178`,
 `Question::validate` checks that required fields are present. An empty list or string can still be present.
 For a question that requires a selection or text, reject those empty values too.
 
