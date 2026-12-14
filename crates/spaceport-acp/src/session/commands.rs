@@ -2,8 +2,8 @@
 
 use acp::v1 as wire;
 use spaceport_chat_protocol::{
-    Attachment, Author, Change, Command, CommandId, MAX_ATTACHMENTS, MAX_PROMPT_SIZE, OptionValue,
-    PermissionId, Queued, Rejection, Status, Turn,
+    Attachment, Author, Change, Command, CommandId, MAX_ATTACHMENTS, MAX_PROMPT_SIZE, NoticeLevel,
+    OptionValue, PermissionId, Queued, Rejection, Status, Turn,
 };
 
 use super::{ConnId, Pending, Phase, Session, Update};
@@ -94,7 +94,7 @@ impl<R: FnMut(Update)> Session<R> {
         let session = session.clone();
         let prepared: Vec<_> = attachments
             .iter()
-            .map(|attachment| crate::files::prepare(attachment, self.accepts))
+            .map(|attachment| (attachment, crate::files::prepare(attachment, self.accepts)))
             .collect();
         let mut shown = text.to_owned();
         for attachment in attachments {
@@ -110,12 +110,23 @@ impl<R: FnMut(Update)> Session<R> {
         if !text.trim().is_empty() {
             blocks.push(wire::ContentBlock::Text(wire::TextContent::new(text)));
         }
-        for item in prepared {
+        self.sent_pictures.clear();
+        let mut losses: Vec<(String, crate::files::Loss)> = Vec::new();
+        for (attachment, item) in prepared {
             if let Some(image) = item.image {
+                self.sent_pictures.push(attachment.name().to_owned());
                 let change = self.projector.image(Author::User, image);
                 self.emit(change);
             }
+            if let Some(loss) = item.loss {
+                losses.push((attachment.name().to_owned(), loss));
+            }
             blocks.push(item.block);
+        }
+        // Said where it happened, so what the transcript shows of the files
+        // and what the agent was given do not disagree.
+        if !losses.is_empty() {
+            self.notice(NoticeLevel::Warning, crate::files::unsent(&losses));
         }
         let request = wire::PromptRequest::new(session, blocks);
         if self.request("session/prompt", &request, Pending::Prompt) {

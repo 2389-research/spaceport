@@ -3,6 +3,7 @@
 //! with a protocol of its own gets a [`Translator`] in between, on a thread
 //! of its own, so the session cannot tell the two apart.
 
+pub(crate) mod omitted;
 pub(crate) mod out;
 pub(crate) mod reset;
 pub(crate) mod signed_out;

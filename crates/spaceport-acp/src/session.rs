@@ -229,6 +229,9 @@ pub(crate) struct Session<R: FnMut(Update)> {
     projector: Projector,
     relaunch: Relaunch,
     report: R,
+    /// The pictures the request in flight carries, by the name the
+    /// transcript shows, so the agent can name the ones it left out.
+    sent_pictures: Vec<String>,
     seq: u64,
     subscribers: Vec<Subscriber>,
     transcript: Transcript,
@@ -269,6 +272,7 @@ impl<R: FnMut(Update)> Session<R> {
             projector,
             relaunch,
             report,
+            sent_pictures: Vec::new(),
             seq: 0,
             subscribers: Vec::new(),
             transcript,
