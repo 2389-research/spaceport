@@ -7,6 +7,8 @@ use serde_json::Value;
 
 use super::*;
 
+mod writer;
+
 #[test]
 fn lines_are_classified_by_their_shape() {
     assert!(matches!(
@@ -141,7 +143,10 @@ fn a_real_child_round_trips_through_reader_and_writer() {
         .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    let (outbox, _writer) = spawn_writer(child.stdin.take().unwrap()).unwrap();
+    let (outbox, _writer) = spawn_writer(child.stdin.take().unwrap(), |error| {
+        panic!("the child's input failed: {error}")
+    })
+    .unwrap();
     let (sender, receiver) = bounded(8);
     spawn_reader(child.stdout.take().unwrap(), move |inbound| {
         sender.send(inbound).is_ok()
