@@ -7438,7 +7438,6 @@ dependencies = [
  "spaceport-icons",
  "spaceport-motion",
  "spaceport-settings",
- "spaceport-sidebar",
 ]
 
 [[package]]

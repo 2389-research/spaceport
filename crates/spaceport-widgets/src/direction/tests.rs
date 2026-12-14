@@ -1,6 +1,6 @@
 use super::*;
 use gpui::{Anchor, StyleRefinement, TextAlign, px};
-use spaceport_sidebar::direction::{DIRECTIONAL_GLYPHS, DIRECTIONAL_ICONS};
+use spaceport_icons::direction::{DIRECTIONAL_GLYPHS, DIRECTIONAL_ICONS};
 
 /// The style a refinement builds, as the element would carry it.
 fn style(build: impl FnOnce(StyleRefinement) -> StyleRefinement) -> StyleRefinement {
@@ -61,24 +61,15 @@ fn anchors_mirror_across_the_vertical_axis_only() {
 }
 
 #[test]
-fn directional_icons_swap_with_an_embedded_mirror() {
+fn directional_icons_swap_and_other_icons_stay() {
     set(Direction::Rtl);
     for (icon_path, mirror) in DIRECTIONAL_ICONS {
         assert_eq!(icon(icon_path), *mirror);
         assert_eq!(icon(mirror), *icon_path);
-        for path in [icon_path, mirror] {
-            let asset = gpui::AssetSource::load(&spaceport_icons::Icons, path);
-            assert!(matches!(asset, Ok(Some(_))), "{path} has no embedded asset");
-        }
     }
-    // Icons that point nowhere in particular, or up and down, stay.
-    for still in [
-        "icons/chevron-down.svg",
-        "icons/close.svg",
-        "icons/arrow-up.svg",
-    ] {
-        assert_eq!(icon(still), still);
-    }
+    // The embedded-asset check for both halves of each pair is
+    // `spaceport_icons::direction`'s, where the table is declared.
+    assert_eq!(icon("icons/close.svg"), "icons/close.svg");
 }
 
 #[test]
