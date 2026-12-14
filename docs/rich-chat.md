@@ -96,9 +96,10 @@ the host and the input owner stay.
 The tab strip's New Chat buttons and the group menu's **New Chat** rows state the
 same host and folder before the first send, along with **You type here**. When no
 chat can start, the group menu keeps one **New Chat** row whose dimmed text names
-the reason — ACP chats off, `sheprd-acp` missing, an endpoint that is not a local
-or SSH Herdr, no focused workspace, or a Core group without a terminal tab — and
-pressing it repeats that reason as a warning.
+the reason — `sheprd-acp` missing, the daemon not connected, no installed agent
+on the host, an endpoint that is not a local or SSH Herdr, no focused workspace,
+or a Core group without a terminal tab — and pressing it repeats that reason as
+a warning. When ACP chats are turned off in settings, the row stays hidden.
 
 ## Where a native chat does not start
 
