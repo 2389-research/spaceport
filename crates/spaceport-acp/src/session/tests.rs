@@ -25,6 +25,7 @@ mod flow;
 mod history;
 mod linked_pictures;
 mod media;
+mod pagination;
 mod permissions;
 mod prompt_titles;
 mod queue_hold;
@@ -35,6 +36,7 @@ mod resume;
 mod settings;
 mod slash_commands;
 mod trims;
+mod unsent;
 mod writer;
 
 type Reports = Rc<RefCell<Vec<Activity>>>;

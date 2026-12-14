@@ -79,7 +79,7 @@ fn listening_ports_follow_the_tab_kinds(cx: &mut TestAppContext) {
     // Hidden ports are not offered either.
     cx.simulate_keystrokes("escape");
     cx.update(|_, cx| view.update(cx, |view, _| view.config.show_listening_ports = false));
-    assert_eq!(actions(&view, cx, group), [Action::Split]);
+    assert_eq!(without_chat(actions(&view, cx, group)), [Action::Split]);
 }
 
 #[gpui::test]

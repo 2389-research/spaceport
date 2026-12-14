@@ -2,8 +2,11 @@
 // ABOUTME: The Herdr worker owns the socket and cancels the SSH pump through its guard.
 
 use super::*;
-use crate::MobileError;
-use crate::reconnect::{self, AttemptId, ReconnectStage};
+use crate::{
+    MobileError,
+    liveness::{self, Link, Proof},
+    reconnect::{self, AttemptId, ReconnectStage},
+};
 use russh::{
     Channel, ChannelMsg, client,
     keys::{HashAlg, PublicKeyOrCertificate},
@@ -86,7 +89,9 @@ pub(super) async fn verified_transport(
     attempt: Option<AttemptId>,
 ) -> Result<client::Handle<HostKey>, SshError> {
     let config = Arc::new(client::Config {
-        keepalive_interval: Some(Duration::from_secs(30)),
+        // The quiet cadence is russh's own backstop; the bridge worker proves
+        // the link faster while the app can show the screen.
+        keepalive_interval: Some(liveness::BACKGROUND_INTERVAL),
         ..Default::default()
     });
     // Connecting the socket here rather than through `client::connect` is what
@@ -151,6 +156,30 @@ async fn cancelled(stop: &AtomicBool) {
     }
 }
 
+/// Proves the SSH path while the bridge is open. A probe that misses its
+/// deadline disconnects the session so the worker reports a lost transport and
+/// the app starts a fresh handshake instead of waiting out one TCP retransmit.
+async fn verified_link(link: Arc<Link>, session: Arc<client::Handle<HostKey>>) {
+    loop {
+        link.proof_due().await;
+        let answer = async { session.send_ping().await.is_ok() };
+        match liveness::prove(answer, std::future::pending()).await {
+            Proof::Answered => {}
+            Proof::Refused | Proof::TimedOut => {
+                let _ = session
+                    .disconnect(
+                        russh::Disconnect::ByApplication,
+                        "link stopped answering",
+                        "en",
+                    )
+                    .await;
+                return;
+            }
+            Proof::Cancelled => return,
+        }
+    }
+}
+
 /// Dropping the sender wakes the pump even when neither stream can make progress.
 #[derive(Debug)]
 pub(crate) struct BridgeGuard {
@@ -203,6 +232,9 @@ fn open_attempt(
             return Err(error);
         }
     };
+    let link = terminals
+        .as_ref()
+        .map(|(routes, _)| Arc::clone(&routes.link));
     let (worker, peer) = UnixStream::pair().map_err(|_| SshError::Connection)?;
     peer.set_nonblocking(true)
         .map_err(|_| SshError::Connection)?;
@@ -241,7 +273,14 @@ fn open_attempt(
                 let extras = async {
                     tokio::join!(authorize, attach);
                 };
-                tokio::select! { biased; _ = &mut pump => {}, _ = extras => {} }
+                // A bridge without interactive routes has no app to reconnect for.
+                let watch = async {
+                    match link {
+                        Some(link) => verified_link(link, session.clone()).await,
+                        None => std::future::pending().await,
+                    }
+                };
+                tokio::select! { biased; _ = &mut pump => {}, _ = watch => {}, _ = extras => {} }
             });
             runtime.shutdown_background();
         })

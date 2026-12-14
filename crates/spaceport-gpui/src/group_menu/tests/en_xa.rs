@@ -24,7 +24,7 @@ fn the_group_menu_shows_only_messages_under_en_xa() {
                 .group_actions(group, cx)
                 .into_iter()
                 .flat_map(|action| match action {
-                    Action::Chat(_) => vec![action.label().into()],
+                    Action::Chat { .. } => vec![action.label().into()],
                     Action::Port { process, link, .. } => vec![link.label(), process],
                     _ => Vec::new(),
                 });

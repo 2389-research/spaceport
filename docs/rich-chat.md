@@ -83,6 +83,40 @@ view. Mirror tabs only watch, so they show the terminal rather than a chat.
 A `sheprd-acp` started by hand in a Herdr 2 pane has no label, so it also
 keeps its terminal view.
 
+## What a chat states about itself
+
+The header names the agent and the runtime status first. Under it, the identity
+row names where the agent runs (**this machine** or the SSH host), the session's
+working directory and model once it reports them, and who owns input:
+**You type here** for an ACP chat with a composer, **Input stays in the agent's
+terminal** for an observed CLI session, and **Read-only transcript** for a
+transcript that refuses prompts. A narrow pane cuts the folder and model first;
+the host and the input owner stay.
+
+The tab strip's New Chat buttons and the group menu's **New Chat** rows state the
+same host and folder before the first send, along with **You type here**. When no
+chat can start, the group menu keeps one **New Chat** row whose dimmed text names
+the reason — `sheprd-acp` missing, the daemon not connected, no installed agent
+on the host, an endpoint that is not a local or SSH Herdr, no focused workspace,
+or a Core group without a terminal tab — and pressing it repeats that reason as
+a warning. When ACP chats are turned off in settings, the row stays hidden.
+
+## Where a native chat does not start
+
+The native chat entry covers ACP chats on this machine's Herdr 1 or herdr-core
+and on an SSH host's Herdr. It does not offer:
+
+- a daemon reached by an explicit socket path, over plain TCP, or through the
+  cloud, because its chat endpoints are not this user's own;
+- WSL distributions, or a herdr-core terminal of another machine;
+- a herdr-core group with no terminal tab to split;
+- a static `chat.mirrors` pane the runtime does not list as an agent;
+- an observed CLI session whose host is not Linux, or whose process and Herdr
+  metadata cannot be verified.
+
+Those panes keep their terminal. Existing Codex and Claude CLI sessions that are
+observable keep their terminal input; their transcript is read-only.
+
 ## Chat views after reconnecting
 
 Spaceport attaches to a chat whose adapter still runs in the selected runtime.

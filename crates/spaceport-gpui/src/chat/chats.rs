@@ -558,6 +558,12 @@ impl ChatPane {
         }
     }
 
+    /// Who this chat talks to and what owns its input, as the header states
+    /// it.
+    pub(crate) fn identity(&self) -> super::identity::Identity {
+        super::identity::Identity::of(&self.target, self.session.transcript(), self.input())
+    }
+
     /// What takes the user's typing for this chat. Everything that asks,
     /// `chat status` included, asks here.
     pub(crate) fn input(&self) -> ChatInput {
