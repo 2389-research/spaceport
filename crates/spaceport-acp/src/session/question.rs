@@ -192,6 +192,11 @@ fn field(name: &str, property: &wire::ElicitationPropertySchema, required: bool)
                 (None, Some(values)) => QuestionKind::Select {
                     options: named(values),
                 },
+                // A harness marks the field it shows over several lines, which
+                // a form schema has no kind of its own to say.
+                (None, None) if editor(&schema.meta) => QuestionKind::Editor {
+                    max_length: count(schema.max_length.map(u64::from)),
+                },
                 (None, None) => QuestionKind::Text {
                     max_length: count(schema.max_length.map(u64::from)),
                 },
@@ -246,6 +251,14 @@ fn unsupported(kind: &str) -> QuestionKind {
     QuestionKind::Unsupported {
         kind: kind.to_owned(),
     }
+}
+
+/// Whether the harness that wrote this field marked it as text over several
+/// lines.
+fn editor(meta: &Option<wire::Meta>) -> bool {
+    meta.as_ref()
+        .and_then(|meta| meta.get(crate::harness::out::EDITOR))
+        == Some(&Value::Bool(true))
 }
 
 /// The field's own words, or the name the agent gave it.

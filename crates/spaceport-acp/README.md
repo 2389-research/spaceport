@@ -220,8 +220,9 @@ The same holds for two more agents, each through a translator of its own
 - **pi** (`@earendil-works/pi-coding-agent`) runs as `pi --mode rpc`, the JSON
   lines its `docs/rpc.md` documents. pi asks no tool approvals of its own; an
   extension's `select` and `confirm` dialogs become permission requests, and
-  its models and thinking levels are the session's settings. `--load` passes
-  pi's `--session`; earlier messages are not shown again.
+  its `input` and `editor` dialogs become structured questions, and its models
+  and thinking levels are the session's settings. `--load` passes pi's
+  `--session`; earlier messages are not shown again.
 
 ### Enterprise endpoints
 
@@ -283,13 +284,12 @@ session's earlier prompts, whichever client sent them.
   | --- | --- | --- |
   | Claude Code | an `AskUserQuestion` tool call: `questions[]` of `question`, `options[].label`, `multiSelect`, and `kind` (`choice` or `text`; `number` only in its extended schema), read from `claude` 2.1.333 | every question becomes one field — a choice, several choices, or free text — and the answer goes back in Claude's own `answers` object keyed by question text, several choices joined as Claude joins them. A `number` question, and a call whose questions cannot be read, are refused and Claude asks in its reply |
   | Codex | `item/tool/requestUserInput`: `questions[]` of `id`, `question`, `options[].label`, `isOther`, `isSecret`, as published in openai/codex `9548fd7` (the 0.76.0 package predates the method) | every question becomes one field of its choices, answered by its id in Codex's own `{"answers": {"<id>": {"answers": [..]}}}`. A secret question, and the free-form answer Codex offers beside its choices, are not shown; a question with no answer returns an error rather than an empty answer |
-  | Pi | an extension dialog: `method` one of `confirm`, `select`, `input`, `editor`, `notify` | `confirm` and `select` become the choices; `input` and `editor` are cancelled; `notify` becomes a notice |
+  | Pi | an extension dialog: `method` one of `confirm`, `select`, `input`, `editor`, `notify` | `confirm` and `select` become the choices; `input` becomes one line of text and `editor` several, marked in its schema's `_meta` because a form has no kind of its own for a multi-line field; `notify` becomes a notice |
   | An ACP agent | `elicitation/create`, form mode, with a JSON Schema of properties and a `required` list | a string choice or free text becomes a field; any other kind refuses the question |
 
   Each row is translated into the one shared question model rather than its own.
-  Claude and Codex translate their whole request, several questions and several
-  choices included, and submit only what the user answered; the Pi row is the
-  fidelity work still to do.
+  Claude, Codex, and Pi translate their whole request, several questions and
+  several choices included, and submit only what the user answered.
 - The transcript keeps at most 2,000 entries and 2 MiB of text, dropping the
   oldest, so a snapshot always fits one frame.
 - Sub-agents and background shells are listed as activities beside the
