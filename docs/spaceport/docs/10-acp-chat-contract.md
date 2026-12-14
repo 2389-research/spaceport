@@ -176,8 +176,9 @@ and are dropped with a warning naming each one if the session cannot send them
   an image as an image block, a text file as embedded text, a file the agent
   cannot embed as a resource link. A file that cannot be read at send time
   becomes a link rather than failing the turn.
-- The transcript shows the text with one `ATTACHED <name>` line per file and
-  then the pictures, so a client that only sees changes never needs the file.
+- The transcript shows the text, then one line per file marked `ATTACHED`
+  (`"📎 "` in `model.rs`) with the file's name, then the pictures, so a client
+  that only sees changes never needs the file itself.
 
 ## 9. Reconnection and history
 
