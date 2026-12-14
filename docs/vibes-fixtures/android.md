@@ -256,11 +256,12 @@ The only device-free way to assert a real `AccessibilityNodeInfo` is Robolectric
 does not depend on — `build.gradle.kts:125-127` lists `junit` alone for unit tests — so using it
 would add a dependency, which this audit does not do. On a device, one test file
 modelled on `AgentListSearchTest.kt` can drive `AgentPicker` with a synthetic `MobileView` per
-case — no fixture server, no clock wait:
+case. Once that test exists, run it on an isolated emulator with the Android
+instrumentation runner’s class filter:
 
 ```sh
 ./mobile/android/gradlew -p mobile/android :app:connectedDebugAndroidTest \
-  --tests 'ai.spaceport.mobile.AgentRowStateTextTest'
+  -Pandroid.testInstrumentationRunnerArguments.class=ai.spaceport.mobile.AgentRowStateTextTest
 ```
 
 Assertions, one per named case, all on framework nodes:
