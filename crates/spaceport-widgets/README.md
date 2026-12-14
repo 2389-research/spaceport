@@ -25,6 +25,7 @@ Open that file in a browser. It works offline except for GitHub links. The catal
 - The [command palette](../spaceport-gpui/src/palette.rs) and [theme picker](../spaceport-gpui/src/theme_picker.rs) both create `SearchInput` entities. Use that path for filter fields rather than copying the editing model.
 - The [Settings scrollbar](../spaceport-settings-window/src/scrollbar.rs) owns the scroll handle and delegates thumb geometry to `Thumb::of`. Keep pointer capture and drag state with the host.
 - [Chat card controls](../spaceport-gpui/src/chat/view/widgets/components.rs) mix general marks with card-specific actions. Share the mark, not the submission path. Do not lift chart or table renderers until another surface needs them.
+- [Choice notes](CHOICES.md) compare the settings strip, the menu rows, a card choice and an ACP answer. Settings and cards both let you pick one value. Menu actions and ACP answers stay separate.
 - [Direction tests](src/direction/tests.rs) cover mirroring. [Toggle tests](src/toggles/tests.rs) exercise contrast, not visual placement. Check switch position and focus with native fixtures before changing geometry. Accessibility helpers still need direct coverage for disabled and expanded state. The catalog checks declarations, not behavior.
 
 ## Audit
@@ -61,7 +62,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Dropdown | Specialized | settings-window | ui/popover.rs | Dropdown | Keep open state and focus together. Test Escape, commit and restored focus. |
 | Color swatches | Specialized | settings-window | ui/swatches.rs | swatch_row | Choose a host color. Check invalid hex and non-color selection cues. |
 | Scroll area | Specialized | settings-window | scrollbar.rs | scroll_area | Attach settings scrolling to its handle. Test short panes and dragging after resize. |
-| Card choice | Local | gpui | chat/view/widgets/components.rs | widget_choice | Choose a card value. Preserve the card key and prevent read-only mutation. |
+| Card choice | Local | gpui | chat/view/widgets/components.rs | widget_choice | Choose a value locally. Keep the card key. A read-only mirror can change its choice but cannot send it. |
 | Card toggle | Local | gpui | chat/view/widgets/components.rs | widget_toggle | Change a local boolean. Avoid sending a message on edit. |
 | Card slider | Local | gpui | chat/view/widgets/components.rs | widget_slider | Adjust a bounded value. Check keyboard increments and endpoints. |
 | Card input | Local | gpui | chat/view/widgets/components.rs | widget_input | Edit a card field. Check length limits and isolation between cards. |
