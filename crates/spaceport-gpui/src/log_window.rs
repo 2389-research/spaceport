@@ -457,27 +457,19 @@ impl LogWindow {
     }
 }
 
+/// The console's own metrics on the kit's button: flat, and tight enough that
+/// four sit in one header row without taking the room the entries need.
 fn button(
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let active = theme.active;
-    let label = label.into();
-    let id = id.into();
-    let selector = id.clone();
-    div()
-        .id(id)
-        .debug_selector(move || selector.to_string())
-        .role(Role::Button)
-        .aria_label(label.clone())
+    spaceport_widgets::controls::button(theme, id, label, true)
+        .flex_initial()
+        .whitespace_normal()
         .px_2()
         .py_1()
-        .rounded(px(crate::config::corners::CONTROL))
-        .bg(rgb(theme.surface))
-        .cursor_pointer()
-        .hover(move |style| style.bg(rgb(active)))
-        .child(label)
+        .border_0()
 }
 
 fn styled_body(record: &Record, theme: &Theme) -> StyledText {
