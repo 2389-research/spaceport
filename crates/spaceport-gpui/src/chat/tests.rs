@@ -64,6 +64,7 @@ mod stop;
 mod subagents;
 mod terminal_input;
 mod timeline;
+mod tool_detail;
 mod tool_glance;
 mod tool_indent;
 mod tool_liveness;

@@ -132,6 +132,7 @@ fn tool(id: u64, title: &str, locations: &[&str], content: Vec<ToolContent>) -> 
             started_ms: None,
             status: ToolStatus::Completed,
             title: title.into(),
+            detail: None,
         }),
     )
 }

@@ -36,6 +36,7 @@ fn the_terminal_names_a_picture_instead_of_drawing_it() {
             started_ms: None,
             status: ToolStatus::Completed,
             title: "Read shot.png".to_owned(),
+            detail: None,
         }),
     };
     assert_eq!(plain(&entry(&item, 40, true))[1], "  │ [image]");

@@ -46,6 +46,7 @@ fn state(activity: Option<ActivityState>, status: ToolStatus) -> ToolState {
         started_ms: Some(1),
         status,
         title: "fixture".into(),
+        detail: None,
     };
     let transcript = Transcript {
         status: Status::Working,

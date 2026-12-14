@@ -17,6 +17,7 @@ fn diff(index: u64, size: usize) -> Entry {
             started_ms: None,
             status: ToolStatus::Completed,
             title: "Edit".into(),
+            detail: None,
         }),
     }
 }

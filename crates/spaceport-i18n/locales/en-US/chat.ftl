@@ -137,6 +137,15 @@ chat-tool-more-lines = { $count ->
 chat-tool-terminal-elsewhere = Terminal output shows in the program's own view
 # $id is the terminal's identifier.
 chat-tool-terminal = Terminal { $id }: output is available in the program's terminal view.
+# What an opened call says about the agent's own record of it.
+chat-tool-name = Program: { $name }
+chat-tool-command = Command: { $command }
+# $code is a process's exit status.
+chat-tool-exit = Exit { $code }
+# The agent sent more input or output than the transcript keeps.
+chat-tool-payload-cut = … (more was sent than this card keeps)
+chat-tool-input = Input
+chat-tool-output = Output
 # Labels on their own lines around a file's text before and after a change.
 chat-diff-before = Before:
 chat-diff-after = After:
