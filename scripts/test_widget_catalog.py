@@ -40,6 +40,13 @@ def excluding(*lines, text=index):
 
 
 class CatalogTests(unittest.TestCase):
+    def test_markdown_only_changes_still_check_the_inventory(self):
+        workflow = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
+        jobs = workflow.read_text(encoding="utf-8").split("\n  commits:\n", 1)[1]
+        commits = jobs.split("\n  checks:\n", 1)[0]
+        self.assertIn("python3 scripts/widget-catalog.py --check", commits)
+        self.assertNotIn("needs.commits.outputs.code", commits)
+
     def test_source_links(self):
         page = render(index, "main")
         rows = list(catalog["entries"](catalog["inventory"](index)))
