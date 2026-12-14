@@ -116,7 +116,7 @@ fn apply_delivered(client: &mut Client, samples: &mut Samples) -> bool {
 fn catch_up(host: &mut Harness, client: &mut Client, since: Option<Cursor>) -> (Duration, bool) {
     client.session.begin();
     let start = Instant::now();
-    client.inbox = Some(host.subscribe_bounded(client.conn, false, since, CATCH_UP));
+    client.inbox = Some(host.subscribe_bounded(client.conn, false, since, false, CATCH_UP));
     let delivered = drain(client.inbox.as_ref().expect("a connection carries it"));
     let mut snapshot = false;
     for message in delivered {
