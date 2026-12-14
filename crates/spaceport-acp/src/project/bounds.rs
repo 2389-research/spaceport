@@ -16,6 +16,9 @@ pub(crate) const MAX_TOOL_CONTENT: usize = 32;
 pub(crate) const MAX_LOCATIONS: usize = 32;
 /// Bytes of one location kept: a path and the line in it.
 pub(crate) const MAX_LOCATION_TEXT: usize = 4096;
+/// The most bytes a tool card's files add: what a card cut to [`MAX_LOCATIONS`]
+/// files of [`MAX_LOCATION_TEXT`] bytes weighs, counted with its text.
+pub(crate) const MAX_LOCATIONS_TEXT: usize = MAX_LOCATIONS * MAX_LOCATION_TEXT;
 /// Modes a session offers.
 pub(crate) const MAX_MODES: usize = 32;
 /// Commands an agent offers.
@@ -36,7 +39,7 @@ pub(crate) fn label(text: String) -> String {
 /// Keeps `tool` inside one entry's budget: at most [`MAX_TOOL_CONTENT`]
 /// items, [`MAX_TOOL_TEXT`] bytes of text and [`MAX_TRANSCRIPT_MEDIA`] bytes
 /// of pictures, with a marker where content was cut, and at most
-/// [`MAX_LOCATIONS`] files, the rest left out.
+/// [`MAX_LOCATIONS`] files of [`MAX_LOCATION_TEXT`] bytes, the rest left out.
 pub(crate) fn tool(tool: &mut Tool) {
     // Room for the marker a cut ends the card with.
     let room = MAX_TOOL_TEXT.saturating_sub(TRUNCATED.len());
@@ -67,4 +70,7 @@ pub(crate) fn tool(tool: &mut Tool) {
     }
     tool.content = kept;
     tool.locations.truncate(MAX_LOCATIONS);
+    for location in &mut tool.locations {
+        *location = limited(location, MAX_LOCATION_TEXT);
+    }
 }

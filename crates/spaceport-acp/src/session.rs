@@ -23,7 +23,7 @@ use spaceport_chat_protocol::{
 use uuid::Uuid;
 
 use crate::{
-    project::{self, Projector},
+    project::{self, Projector, bounds::MAX_LOCATIONS_TEXT},
     rpc,
 };
 
@@ -47,10 +47,15 @@ const MAX_QUEUED: usize = 32;
 const MAX_QUEUED_TEXT: usize = 1024 * 1024;
 
 // A snapshot carries the transcript, the prompts waiting behind the turn, and
-// the one tool card the transcript keeps however big it is, so their budgets
-// together stay inside one frame.
+// the one tool card the transcript keeps however big it is — its text and the
+// files it names — so their budgets together stay inside one frame.
 const _: () = assert!(
-    MAX_TRANSCRIPT_TEXT + MAX_TOOL_TEXT + MAX_TRANSCRIPT_MEDIA + MAX_QUEUED_TEXT < MAX_FRAME_SIZE,
+    MAX_TRANSCRIPT_TEXT
+        + MAX_TOOL_TEXT
+        + MAX_LOCATIONS_TEXT
+        + MAX_TRANSCRIPT_MEDIA
+        + MAX_QUEUED_TEXT
+        < MAX_FRAME_SIZE,
     "a snapshot must fit in one frame"
 );
 

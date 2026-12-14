@@ -757,12 +757,9 @@ pub(crate) fn apply_fields(tool: &mut Tool, fields: wire::ToolCallUpdateFields) 
 fn locations(locations: Vec<wire::ToolCallLocation>) -> Vec<String> {
     locations
         .into_iter()
-        .map(|location| {
-            let text = match location.line {
-                Some(line) => format!("{}:{line}", location.path.display()),
-                None => location.path.display().to_string(),
-            };
-            bounds::limited(&text, bounds::MAX_LOCATION_TEXT)
+        .map(|location| match location.line {
+            Some(line) => format!("{}:{line}", location.path.display()),
+            None => location.path.display().to_string(),
         })
         .collect()
 }
