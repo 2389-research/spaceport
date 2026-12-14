@@ -299,7 +299,23 @@ impl SpaceportWindow {
             },
             content,
         };
-        layout_for(self.config.chat.layout).row(row, &self.chat_look())
+        let row = layout_for(self.config.chat.layout).row(row, &self.chat_look());
+        // The oldest entry kept, when the program dropped earlier ones, is
+        // drawn under the boundary that says so: it scrolls with the
+        // conversation, where the history it ends began.
+        if index != 0 {
+            return row;
+        }
+        match self.render_chat_history(chat) {
+            Some(history) => div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .child(history)
+                .child(row)
+                .into_any_element(),
+            None => row,
+        }
     }
 
     fn render_chat_thought(

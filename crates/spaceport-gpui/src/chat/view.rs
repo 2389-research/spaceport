@@ -9,6 +9,7 @@ mod copy;
 mod disclosure;
 mod embeds;
 mod entries;
+mod history;
 mod jump;
 mod layout;
 mod panels;
@@ -444,6 +445,10 @@ impl SpaceportWindow {
                             .flex_col()
                             .child(
                                 div()
+                                    .id(SharedString::from(format!("chat-transcript-{pane_id}")))
+                                    .debug_selector(|| "chat-transcript".into())
+                                    .role(Role::List)
+                                    .aria_label(fl!("chat-transcript"))
                                     .flex()
                                     .flex_col()
                                     .flex_1()
@@ -571,6 +576,7 @@ impl SpaceportWindow {
             div()
                 .id(id)
                 .debug_selector(move || id.into())
+                .role(Role::Button)
                 .flex_none()
                 .flex()
                 .items_center()
@@ -599,6 +605,7 @@ impl SpaceportWindow {
             let current = self.config.chat.layout;
             button("chat-layout")
                 .text_color(rgb(theme.subtext()))
+                .aria_label(fl!("chat-layout-switch", layout = current.label()))
                 .child(current.label())
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     cx.stop_propagation();
@@ -609,6 +616,7 @@ impl SpaceportWindow {
         let terminal = {
             let pane_id = pane_id.clone();
             button("chat-terminal")
+                .aria_label(fl!("chat-show-terminal"))
                 .child(
                     svg()
                         .path("icons/terminal.svg")

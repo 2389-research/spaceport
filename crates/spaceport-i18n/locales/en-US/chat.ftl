@@ -35,6 +35,16 @@ chat-status-elapsed = { $status } { $elapsed }
 chat-watching = { $count } watching
 chat-reconnecting = Reconnecting…
 chat-show-chat = Chat
+chat-show-terminal = Show the agent's terminal
+# The transcript's region for a screen reader.
+chat-transcript = Conversation
+# The control that changes how the transcript's rows read.
+chat-layout-switch = Chat layout: { $layout }
+# The header control that shows or hides the plan and the files a turn changed.
+chat-rail-controls = Plan and changed files
+# The boundary above the oldest message kept: the transcript is bounded, and
+# the messages that were dropped before it are named rather than missed.
+chat-history-dropped = Earlier messages are not shown. This conversation keeps its most recent ones.
 chat-jump-to-end = Scroll to the latest message
 chat-jump-waiting = New output below
 chat-pinned-prompt = Go to this prompt
