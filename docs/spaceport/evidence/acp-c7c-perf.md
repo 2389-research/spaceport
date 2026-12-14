@@ -13,12 +13,10 @@ estimated.
 | Input | Value |
 | --- | --- |
 | Spaceport commit | `835db8f523061091842a679c71fab471d8550a21` (the suite and this note are the only additions on top of it, so every measured path is that commit's code) |
-| Branch | `pi-subagents/task-2-515ee17-2ef8-s0-t0` |
 | Date | 2026-12-14 |
 | Machine | Apple M4 Max, 16 cores, 128 GiB, arm64 |
 | OS | macOS 15.7.1 (Darwin 24.6.0, build 24G231) |
 | Toolchain | `rustc 1.100.0 (0ef1bc386 2026-11-09)`, `cargo 1.100.0 (3acc79c0c 2026-11-05)` |
-| Target directory | `CARGO_TARGET_DIR=/Users/clint/code/spaceport/target` |
 | Profiles | `--release` (optimized) and the default `test` profile (unoptimized); both are reported because the debug cost is not the shipped cost |
 | ACP wire types | `agent-client-protocol-schema` declared `1.12`, locked `1.24.0` |
 | Attach wire | `spaceport-chat-protocol` `VERSION = 1`, `REVISION = 1` |
@@ -40,18 +38,11 @@ prompts.
 ## Commands
 
 ```sh
-# the checkout root
-CARGO_TARGET_DIR=/Users/clint/code/spaceport/target \
-  cargo test --locked --release -p spaceport-acp --bins performance -- \
+cargo test --locked --release -p spaceport-acp --bins performance -- \
   --nocapture --test-threads=1
-CARGO_TARGET_DIR=/Users/clint/code/spaceport/target \
-  cargo test --locked -p spaceport-acp --bins performance -- \
+cargo test --locked -p spaceport-acp --bins performance -- \
   --nocapture --test-threads=1
 ```
-
-Logs: `target/acp-c7c/release.log`, `target/acp-c7c/debug.log`,
-`target/acp-c7c/budget-pass.log`, `target/acp-c7c/budget-fail.log` in this
-worktree (gitignored).
 
 ## Measured cells
 
