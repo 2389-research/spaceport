@@ -50,7 +50,7 @@ fn standing(
 #[gpui::test]
 fn the_opened_grid_starts_on_a_row_its_keys_can_take(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(fixture);
-    open_page(&view, &mut cx);
+    open_page(&view, cx);
     let columns = view.read_with(cx, |view, _| {
         assert_eq!(view.themes.selected, Some(0));
         view.themes.grid.columns
@@ -85,7 +85,7 @@ fn a_step_stops_at_the_edges_of_the_listing(cx: &mut TestAppContext) {
 #[gpui::test]
 fn escape_dismisses_the_query_without_taking_a_theme(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(fixture);
-    open_page(&view, &mut cx);
+    open_page(&view, cx);
     view.update(cx, |view, cx| {
         view.themes
             .search
@@ -93,7 +93,7 @@ fn escape_dismisses_the_query_without_taking_a_theme(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     cx.update(|window, cx| view.update(cx, |view, cx| press_key(view, window, cx, "enter")));
-    let before = standing(&view, &mut cx);
+    let before = standing(&view, cx);
     assert!(before.0.is_some(), "a picked row leaves a draft to keep");
     cx.simulate_keystrokes("escape");
     view.read_with(cx, |view, cx| {
@@ -116,7 +116,7 @@ fn escape_dismisses_the_query_without_taking_a_theme(cx: &mut TestAppContext) {
 #[gpui::test]
 fn enter_takes_the_row_shown_and_leaves_the_keys_in_the_field(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(fixture);
-    open_page(&view, &mut cx);
+    open_page(&view, cx);
     view.update(cx, |view, _| {
         view.themes.sources.herdr = false;
         view.themes.filter(None);
@@ -140,7 +140,7 @@ fn enter_takes_the_row_shown_and_leaves_the_keys_in_the_field(cx: &mut TestAppCo
 #[gpui::test]
 fn a_narrower_query_leaves_the_keys_on_its_own_rows(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(fixture);
-    open_page(&view, &mut cx);
+    open_page(&view, cx);
     view.update(cx, |view, cx| {
         view.themes
             .search
