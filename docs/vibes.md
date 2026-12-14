@@ -15,7 +15,7 @@ These are existing implementations, not three new packages. Before extracting mo
 
 ## Design roles
 
-This source audit names candidate roles, not literal constants to ship. See [desktop themes](../crates/spaceport-settings/src/theme.rs), [status paint](../crates/spaceport-sidebar/src/agents.rs), [Apple session chrome](../mobile/apple/Sources/AgentRail.swift) and [Android PhoneUi](../mobile/android/app/src/main/java/ai/spaceport/mobile/PhoneUi.kt). The examples describe these surfaces, not every screen.
+This source audit names candidate roles, not literal constants to ship. See [desktop themes](../crates/spaceport-settings/src/theme.rs), [status paint](../crates/spaceport-sidebar/src/agents.rs), [Apple session chrome](../mobile/apple/Sources/AgentRail.swift) and [Android PhoneUi](../mobile/android/app/src/main/java/ai/spaceport/mobile/PhoneUi.kt). The examples describe these surfaces, not every screen. See [what each role means on screen](vibes-roles.md) for examples, including how to check a blocked agent without relying on color.
 
 | Role | Desktop | iPhone and iPad | Android | Decision or gap |
 |---|---|---|---|---|
