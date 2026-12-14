@@ -44,10 +44,12 @@ pub(super) fn style(bytes: &[u8]) -> Result<String> {
     Ok(seq)
 }
 
-pub(super) fn paint(page: &[u8], term: &mut Emulator) -> Result<()> {
+// A soft wrap may cross a page boundary. Only the first retained row can
+// have a continuation whose preceding row is outside the snapshot.
+pub(super) fn paint(page: &[u8], term: &mut Emulator, mut wrapped: Option<bool>) -> Result<bool> {
     let cols = word(page, 0)?;
     let rows = word(page, 2)?;
-    if cols != term.size().cols() || word(page, 6)? != 0 {
+    if rows == 0 || cols != term.size().cols() || word(page, 6)? != 0 {
         return Err(Error::Unsupported);
     }
     let mut rest = page.get(20..).ok_or(Error::Invalid)?;
@@ -62,23 +64,30 @@ pub(super) fn paint(page: &[u8], term: &mut Emulator) -> Result<()> {
         }
         rest = tail;
     }
-    for row in 0..rows {
+    for _ in 0..rows {
         let count = word(rest, 1)?;
         if count > cols {
             return Err(Error::Invalid);
         }
         let flags = rest[0];
-        if flags & 0xc3 != 0 {
+        let wraps = flags & 1 != 0;
+        let continuation = flags & 2 != 0;
+        if flags & 0xc0 != 0
+            || (wraps && count != cols)
+            || (continuation && count == 0)
+            || wrapped.is_some_and(|prior| prior != continuation)
+        {
             return Err(Error::Unsupported);
         }
         let width = 1 << ((flags >> 4) & 3);
         let (cells, tail) = rest[3..]
             .split_at_checked(usize::from(count) * width)
             .ok_or(Error::Invalid)?;
-        if row > 0 {
+        if wrapped == Some(false) {
             term.feed(b"\r\n")
         }
         paint_row(cells, width, &styles, term)?;
+        wrapped = Some(wraps);
         rest = tail;
     }
     if number(rest, 0)? != 0 {
@@ -87,7 +96,7 @@ pub(super) fn paint(page: &[u8], term: &mut Emulator) -> Result<()> {
     if rest.len() != 4 {
         return Err(Error::Invalid);
     }
-    Ok(())
+    wrapped.ok_or(Error::Invalid)
 }
 
 fn paint_row(

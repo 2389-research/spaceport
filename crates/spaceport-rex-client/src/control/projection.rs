@@ -243,8 +243,8 @@ impl<S: Read + Write> Control<S> {
         Err(Error::Moving.into())
     }
 
-    #[cfg(all(target_os = "macos", feature = "terminal"))]
-    pub(super) fn verify_target(&mut self, session: &str, block: &str) -> Result<()> {
+    #[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+    pub(super) fn verify_target(&mut self, session: &str, block: &str) -> Result<Session> {
         if !crate::valid_id(session) || !crate::valid_id(block) {
             return Err(crate::Error::Identity);
         }
@@ -252,17 +252,15 @@ impl<S: Read + Write> Control<S> {
         self.call("session.attach_all", json!({"event_scope":"session"}))?;
         let view = self.session(session.to_owned(), &mut Scan::default())?;
         view.validate()?;
-        if view.member_count != 0 {
-            return Err(Error::Denied.into());
-        }
-        if !view
-            .blocks
-            .iter()
-            .any(|b| b.block_id == block && b.status.is_some())
-        {
+        if !view.blocks.iter().any(|b| {
+            b.block_id == block
+                && b.status.is_some()
+                && b.window_id.is_some()
+                && b.layer_id.is_some()
+        }) {
             return Err(crate::Error::Identity);
         }
-        Ok(())
+        Ok(view)
     }
 
     fn session(&mut self, session_id: String, scan: &mut Scan) -> Result<Session> {
@@ -341,7 +339,7 @@ impl<S: Read + Write> Control<S> {
     }
 }
 
-#[cfg(all(target_os = "macos", feature = "terminal"))]
+#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
 pub(super) fn check_screen(reply: &Reply, session: &str, block: &str, revision: u64) -> Result<()> {
     let view: View = reply.decode()?;
     if view.session_id != session {

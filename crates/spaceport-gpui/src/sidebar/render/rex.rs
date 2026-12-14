@@ -36,20 +36,12 @@ impl SpaceportWindow {
         cx: &Context<Self>,
     ) -> (SpacesRows, Stateful<Div>, usize, Option<usize>) {
         let monitor = cx.global::<Monitor>();
-        if !m.rex && !m.workspaces_collapsed && monitor.health != crate::rex::Health::Live {
-            spaces.list = spaces.list.child(
-                div()
-                    .debug_selector(|| "rex-availability".into())
-                    .px(px(m.content_x))
-                    .text_color(rgb(self.theme.muted))
-                    .child(format!(
-                        "{} · {}",
-                        fl!("sidebar-rex-title"),
-                        monitor.status()
-                    )),
-            );
-            spaces.rows += 1;
-        }
+        let device = monitor
+            .device
+            .as_deref()
+            .map(spaceport_sidebar::origin::host_name);
+        let show_spaces = !m.workspaces_collapsed && !monitor.collapsed;
+        spaces = self.rex_header(spaces, monitor, device.as_deref(), m, cx);
         let Some(snapshot) = monitor.observation.as_ref() else {
             return (spaces, agents, 0, None);
         };
@@ -60,16 +52,20 @@ impl SpaceportWindow {
             theme: &self.theme,
             look: m.look,
             width: m.width,
-            nest: 0.,
+            nest: if device.is_some() {
+                m.look.nest_indent()
+            } else {
+                0.
+            },
             mark: Default::default(),
-            host: (!m.rex).then_some("Rex"), // i18n: data
+            host: device.as_deref().or_else(|| (!m.rex).then_some("Rex")), // i18n: data
             right_to_left: crate::direction::is_rtl(),
             painters: crate::sidebar::paint::PAINTERS,
         };
         let mut apps = Vec::new();
         for (index, space) in snapshot.spaces.iter().enumerate() {
             let blocks = snapshot.rows.iter().filter(|r| r.key.0 == space.id);
-            if !m.workspaces_collapsed {
+            if show_spaces {
                 let selected = self.rex_space_id(cx) == Some(&space.id);
                 if selected {
                     spaces.highlighted = Some(spaces.rows);
@@ -88,9 +84,9 @@ impl SpaceportWindow {
             for block in blocks.filter(|r| r.agent.is_some()) {
                 if m.agents_panel {
                     apps.push((space, block));
-                } else if m.nested_agents && !m.workspaces_collapsed {
+                } else if m.nested_agents && show_spaces {
                     let nested = RowContext {
-                        nest: m.look.nest_indent(),
+                        nest: row_cx.nest + m.look.nest_indent(),
                         ..row_cx
                     };
                     spaces.list = spaces.list.child(self.rex_agent(
@@ -105,7 +101,7 @@ impl SpaceportWindow {
                 }
             }
         }
-        if snapshot.spaces.is_empty() {
+        if show_spaces && snapshot.spaces.is_empty() {
             spaces.list = spaces.list.child(
                 div()
                     .px(px(m.content_x))
@@ -124,6 +120,44 @@ impl SpaceportWindow {
             agents = agents.child(self.rex_agent(index, space, block, &row_cx, m, cx));
         }
         (spaces, agents, apps.len(), focused)
+    }
+
+    fn rex_header(
+        &self,
+        mut spaces: SpacesRows,
+        monitor: &Monitor,
+        device: Option<&str>,
+        m: &SidebarMeasure<'_>,
+        cx: &Context<Self>,
+    ) -> SpacesRows {
+        if !m.workspaces_collapsed
+            && let Some(name) = device
+        {
+            spaces.list = spaces
+                .list
+                .child(self.rex_device_header(name, monitor, m.look, cx));
+            spaces.rows += 1;
+        }
+        if !m.rex
+            && !m.workspaces_collapsed
+            && device.is_none()
+            && monitor.health != crate::rex::Health::Live
+        {
+            spaces.list = spaces.list.child(
+                div()
+                    .debug_selector(|| "rex-availability".into())
+                    .px(px(m.content_x))
+                    .text_color(rgb(self.theme.muted))
+                    .child(format!(
+                        "{} · {}",
+                        fl!("sidebar-rex-title"),
+                        monitor.status()
+                    )),
+            );
+            spaces.rows += 1;
+        }
+
+        spaces
     }
 
     fn rex_workspace(

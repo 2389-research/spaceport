@@ -1,6 +1,6 @@
 // ABOUTME: Verify passive Rex access to an explicitly authorized Linux test host.
 // ABOUTME: Open two real channels, observe once and close without exporting terminal data.
-#![cfg(all(target_os = "macos", feature = "terminal"))]
+#![cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
 
 use spaceport_rex_client::{control, ssh};
 use std::sync::Arc;

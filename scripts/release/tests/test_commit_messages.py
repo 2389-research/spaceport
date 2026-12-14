@@ -117,6 +117,10 @@ class RuleTests(unittest.TestCase):
         # An 83-character subject from a GitHub squash merge, which runs no
         # commit-msg hook; merged 2026-12-06.
         "306784dd04763e8c10fdd382d4fbf5b6a661c9b8",
+        # Two long subjects (#516, #534) and a missing type (#538) from 2026-12-11.
+        "90815ab7ecefc4e9780bbc9da3ada2a5a79a0232",
+        "6e8add1760ef5f6fe8885d3f2beba039fdbc26b2",
+        "e4afbb261795d5c6e30370d36627b94db58d228e",
     }
 
     def test_this_repository_already_obeys_every_rule(self):

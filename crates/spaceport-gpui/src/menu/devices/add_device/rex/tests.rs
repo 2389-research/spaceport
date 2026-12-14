@@ -14,10 +14,13 @@ fn dismissing_before_verification_invalidates_the_request(cx: &mut TestAppContex
     view.update_in(cx, |view, window, cx| {
         view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
         view.open_device_setup(window, cx);
+        assert!(!Devices::reserves_window(cx));
         let request = view.begin_rex(true, window, cx);
         assert!(request.upgrade().is_some());
+        assert!(Devices::reserves_window(cx));
         view.dismiss_menu(window, cx);
         assert!(request.upgrade().is_none());
+        assert!(!Devices::reserves_window(cx));
     });
 }
 
@@ -102,5 +105,27 @@ fn closing_main_window_disconnects_while_settings_stays_open(cx: &mut TestAppCon
     cx.update(|cx| {
         assert_eq!(cx.windows().len(), 1);
         assert!(!cx.has_global::<Monitor>());
+    });
+}
+
+#[gpui::test]
+fn add_request_survives_local_retry_and_expires_on_detach(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        crate::rex_feature::install(true, cx);
+        cx.set_global(Devices::default());
+    });
+    let (view, cx) = cx.add_window_view(fixture_window);
+    view.update_in(cx, |view, window, cx| {
+        let socket = std::mem::replace(
+            &mut view.endpoints[0].connection.target,
+            spaceport_client::ConnectTarget::Local,
+        );
+        view.open_device_setup(window, cx);
+        let request = view.begin_rex(true, window, cx);
+        view.endpoints[0].connection.target = socket;
+        view.reconnect(cx);
+        assert!(request.upgrade().is_some());
+        view.detach_endpoint(cx);
+        assert!(request.upgrade().is_none());
     });
 }

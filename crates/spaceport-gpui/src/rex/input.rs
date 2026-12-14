@@ -1,0 +1,355 @@
+// ABOUTME: Attach only the selected terminal on the observed SSH device and server instance.
+// ABOUTME: Reuse idle streams on the same device without keeping hidden input enabled.
+use super::{Health, Key, Monitor};
+use crate::{
+    SpaceportWindow,
+    core_terminals::{CoreTerminalView, worker},
+    i18n::fl,
+};
+use gpui::{App, Context, Entity, Window, prelude::*};
+use spaceport_backend::{Backend, Role, Size, TerminalId};
+use spaceport_rex_client::{
+    Error,
+    control::{Pin, Terminal},
+    ssh,
+};
+use std::sync::{Arc, OnceLock, Weak};
+
+#[cfg(test)]
+mod tests;
+
+struct Device {
+    key: Key,
+    target: String,
+    pin: Arc<Pin>,
+    pending: Weak<()>,
+    guard: OnceLock<ssh::Guard>,
+    _finished: futures_channel::oneshot::Sender<()>,
+}
+
+impl Backend for Device {
+    type Error = Error;
+    type Terminal = Terminal;
+    fn attach(&self, id: &TerminalId, _size: Size, role: Role) -> Result<Terminal, Error> {
+        if role != Role::Active || id.as_str() != self.key.1.as_ref() {
+            return Err(Error::Identity);
+        }
+        let ssh::Connection {
+            guard,
+            observer,
+            screens,
+            pin,
+        } = ssh::connect_pending(&self.target, self.pending.clone())?;
+        if Pin::decode(&pin)? != *self.pin {
+            return Err(Error::Identity);
+        }
+        // Keep SSH alive on this worker through the terminal's session.detach.
+        guard.activate()?;
+        self.guard.set(guard).map_err(|_| Error::Disconnected)?;
+        Terminal::attach_shared(
+            observer,
+            screens,
+            &pin,
+            &self.key.0,
+            id.as_str(),
+            self.pending.clone(),
+        )
+    }
+}
+
+pub(super) fn terminal_view(
+    host: &SpaceportWindow,
+    id: TerminalId,
+    link: worker::Link,
+    cx: &mut Context<SpaceportWindow>,
+) -> Entity<CoreTerminalView> {
+    let look = host.core_look();
+    let painter = host.painter.clone();
+    cx.new(|cx| {
+        let mut view = CoreTerminalView::new(id, link, look, painter, false, cx);
+        view.wait_for_frame = true;
+        view
+    })
+}
+
+pub(super) struct Active {
+    key: Key,
+    window: Arc<str>,
+    mailbox: Arc<worker::Mailbox>,
+    pub(crate) view: Entity<CoreTerminalView>,
+    _pending: Arc<()>,
+}
+
+impl Drop for Active {
+    fn drop(&mut self) {
+        self.mailbox.stop();
+    }
+}
+
+#[derive(Default)]
+pub(super) enum Input {
+    #[default]
+    Off,
+    Attached(Active),
+    Failed,
+}
+
+impl Input {
+    pub(super) fn release(&mut self) {
+        *self = Self::Off;
+    }
+    pub(super) fn view(&self, key: &Key) -> Option<&Entity<CoreTerminalView>> {
+        match self {
+            Self::Attached(active) if &active.key == key && !active.mailbox.stopped() => {
+                Some(&active.view)
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn describe(&self, report: &mut serde_json::Value, cx: &App) {
+        let Some(pane) = report.get_mut("selected").filter(|v| v.is_object()) else {
+            return;
+        };
+        let state = match self {
+            Self::Off => return,
+            Self::Failed => Health::Error,
+            Self::Attached(active) if active.mailbox.stopped() => Health::Stale,
+            Self::Attached(active) => {
+                let view = active.view.read(cx);
+                if let Some(frame) = view.live_frame() {
+                    pane["read_only"] = false.into();
+                    pane["columns"] = frame.width.into();
+                    pane["rows"] = frame.height.into();
+                    Health::Live
+                } else {
+                    Health::Connecting
+                }
+            }
+        };
+        pane["state"] = serde_json::json!(state);
+    }
+}
+
+// Bound resident SSH pairs and emulator memory per connected device.
+pub(crate) const OPEN_PANES: usize = 4;
+
+impl Monitor {
+    fn activate(&mut self, active: Active) {
+        // Never fall back to a passive export from before this attachment.
+        self.screens.frames.remove(&active.key);
+        self.screens.blank.remove(&active.key);
+        self.screens.unavailable.remove(&active.key);
+        self.input = Input::Attached(active);
+    }
+
+    pub(super) fn park_input(&mut self) {
+        if let Input::Attached(active) = std::mem::take(&mut self.input)
+            && active.mailbox.park()
+        {
+            self.parked.push_back(active);
+        }
+    }
+
+    fn take_parked(&mut self, key: &Key, window: &Arc<str>) -> Option<Active> {
+        self.parked.retain(|a| !a.mailbox.stopped());
+        let index = self
+            .parked
+            .iter()
+            .position(|a| &a.key == key && &a.window == window)?;
+        self.parked.remove(index)
+    }
+
+    pub(crate) fn sibling_view(&self, key: &Key) -> Option<&Entity<CoreTerminalView>> {
+        let parked = self
+            .parked
+            .iter()
+            .find(|a| &a.key == key && !a.mailbox.stopped())?;
+        // An explicit passive selection must show the export reported by the CLI.
+        (self.space()?.key()? != key).then_some(&parked.view)
+    }
+
+    pub(crate) fn input_view(&self) -> Option<&Entity<CoreTerminalView>> {
+        match &self.input {
+            Input::Attached(active) if !active.mailbox.stopped() => Some(&active.view),
+            _ => None,
+        }
+    }
+    pub(super) fn check_input(&mut self) {
+        // Never reuse a worker after the block moved or left the session.
+        self.parked.retain(|active| {
+            !active.mailbox.stopped()
+                && self.observation.as_ref().is_some_and(|o| {
+                    o.spaces.iter().any(|s| {
+                        s.id == active.key.0
+                            && s.tabs.iter().any(|t| {
+                                t.id.as_ref() == Some(&active.window)
+                                    && t.panes.iter().any(|p| p.key == active.key && p.supported)
+                            })
+                    })
+                })
+        });
+        if let Input::Attached(active) = &self.input
+            && !self.space().is_some_and(|s| {
+                s.tab().is_some_and(|t| {
+                    t.id.as_ref() == Some(&active.window)
+                        && t.key() == &active.key
+                        && t.current().supported
+                })
+            })
+        {
+            self.input.release();
+        }
+    }
+
+    pub(super) fn input_status(&self, cx: &App) -> Option<String> {
+        self.pin.as_ref()?;
+        if self.health != Health::Live {
+            return None;
+        }
+        let space = self.space()?;
+        let tab = space.tab()?;
+        if !tab.current().supported {
+            return None;
+        }
+        Some(match &self.input {
+            Input::Attached(active) if !active.mailbox.stopped() => {
+                if active.view.read(cx).live_frame().is_some() {
+                    fl!("sidebar-rex-input-live")
+                } else {
+                    fl!("sidebar-rex-input-start")
+                }
+            }
+            Input::Off => return None,
+            _ => fl!("sidebar-rex-input-failed"),
+        })
+    }
+}
+
+impl SpaceportWindow {
+    pub(super) fn request_rex_input(&self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
+        let monitor = cx.global::<Monitor>();
+        let Some((pin, target)) = monitor.pin.clone().zip(monitor.device.clone()) else {
+            return;
+        };
+        let Some(space) = monitor.space() else { return };
+        let Some(tab) = space.tab() else { return };
+        let Some(window_id) = tab.id.clone() else {
+            return;
+        };
+        if monitor.health != Health::Live || !tab.current().supported || tab.key() != key {
+            return;
+        }
+        let monitor = cx.global_mut::<Monitor>();
+        if let Some(active) = monitor.take_parked(key, &window_id) {
+            active.view.update(cx, |view, cx| view.resume_shared(cx));
+            window.focus(&active.view.read(cx).focus_handle().clone(), cx);
+            cx.global_mut::<Monitor>().activate(active);
+            cx.notify();
+            return;
+        }
+        if monitor.parked.len() >= OPEN_PANES {
+            monitor.parked.pop_front();
+        }
+        // Backend requires an initial size. Shared Rex always uses the server grid.
+        let (Ok(id), Ok(size)) = (TerminalId::new(key.1.as_ref()), Size::new(80, 24)) else {
+            return;
+        };
+        let pending = Arc::new(());
+        let Some(finished) = cx
+            .global_mut::<crate::menu::devices::RexDevices>()
+            .track_input()
+        else {
+            cx.global_mut::<Monitor>().input = Input::Failed;
+            return;
+        };
+        let backend = Device {
+            key: key.clone(),
+            target,
+            pin,
+            pending: Arc::downgrade(&pending),
+            guard: OnceLock::new(),
+            _finished: finished,
+        };
+        let Ok(link) = worker::spawn_with(
+            backend,
+            id.clone(),
+            size,
+            Role::Active,
+            worker::Writes::GroupText,
+        ) else {
+            cx.global_mut::<Monitor>().input = Input::Failed;
+            return;
+        };
+        let mailbox = link.mailbox.clone();
+        let view = terminal_view(self, id, link, cx);
+        view.update(cx, |view, _| {
+            view.shared_grid = Some((self.config.terminal.size, self.terminal_theme().clone()))
+        });
+        window.focus(&view.read(cx).focus_handle().clone(), cx);
+        cx.global_mut::<Monitor>().activate(Active {
+            key: key.clone(),
+            window: window_id,
+            mailbox,
+            view,
+            _pending: pending,
+        });
+        cx.notify();
+    }
+}
+
+pub(crate) fn poll(host: &SpaceportWindow, cx: &mut Context<SpaceportWindow>) {
+    let Some(monitor) = cx.try_global::<Monitor>() else {
+        return;
+    };
+    let siblings = monitor
+        .space()
+        .and_then(|s| s.tab())
+        .into_iter()
+        .flat_map(|tab| &tab.panes)
+        .filter_map(|p| monitor.sibling_view(&p.key))
+        .filter(|v| v.read(cx).changed())
+        .cloned()
+        .collect::<Vec<_>>();
+    for view in siblings {
+        view.update(cx, |view, cx| view.poll(cx));
+        cx.notify();
+    }
+    let monitor = cx.global::<Monitor>();
+    let Input::Attached(active) = &monitor.input else {
+        return;
+    };
+    if active.mailbox.stopped() {
+        cx.global_mut::<Monitor>().input = Input::Failed;
+        cx.notify();
+        return;
+    }
+    let view = active.view.clone();
+    let look = host.core_look();
+    let size = host.config.terminal.size;
+    let theme = host.terminal_theme();
+    if !view.read(cx).shared_look_matches(&look, size, theme) {
+        view.update(cx, |view, cx| {
+            view.shared_grid = Some((size, theme.clone()));
+            view.set_look(look, cx);
+        });
+    }
+    poll_frame(cx);
+}
+
+// Take output at display refresh as well as on the idle timer. The terminal
+// redraws itself. Only the first frame changes the window's connection label.
+pub(crate) fn poll_frame(cx: &mut Context<SpaceportWindow>) {
+    let Some(view) = cx
+        .try_global::<Monitor>()
+        .and_then(Monitor::input_view)
+        .filter(|v| v.read(cx).changed())
+        .cloned()
+    else {
+        return;
+    };
+    let starting = view.read(cx).live_frame().is_none();
+    if view.update(cx, |view, cx| view.poll(cx)) && starting {
+        cx.notify();
+    }
+}

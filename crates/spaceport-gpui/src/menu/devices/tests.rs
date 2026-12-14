@@ -14,7 +14,7 @@ mod en_xa;
 mod fold;
 mod manual_entry;
 mod rail;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod rex;
 mod selection;
 

@@ -33,11 +33,13 @@ mod document_text;
 mod embeds;
 mod en_xa;
 mod ended_focus;
+mod entry;
 mod feature;
 mod file_links;
 mod glide;
 mod history;
 mod ia;
+mod identity;
 mod imessage;
 mod jump;
 mod layouts;
@@ -99,6 +101,7 @@ fn welcome() -> ServerMessage {
     ServerMessage::Welcome {
         agent: "Claude".into(),
         pane: Some("p1".into()),
+        questions: None,
         version: VERSION,
     }
 }
@@ -267,6 +270,7 @@ fn send(stream: &mut Peer, message: &ServerMessage) {
 fn hello(since: Option<Cursor>) -> ClientMessage {
     ClientMessage::Hello {
         client: spaceport_chat_protocol::ClientKind::Gui,
+        questions: false,
         revision: spaceport_chat_protocol::REVISION,
         since,
         version: VERSION,

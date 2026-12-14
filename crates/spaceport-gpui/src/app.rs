@@ -155,8 +155,8 @@ fn open_window_placed(
     cx: &mut App,
     #[cfg(feature = "integration-test")] fixture: bool,
 ) -> Task<Result<WindowHandle<SpaceportWindow>>> {
-    #[cfg(target_os = "macos")]
-    if cx.has_global::<crate::rex::Monitor>()
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    if crate::menu::devices::RexDevices::reserves_window(cx)
         && cx
             .windows()
             .iter()
@@ -629,7 +629,7 @@ pub(crate) fn run() -> std::process::ExitCode {
             }
             if mode == LaunchMode::Normal {
                 crate::control::install(cx);
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", target_os = "linux"))]
                 crate::menu::devices::RexDevices::install(cx);
                 #[cfg(target_os = "macos")]
                 crate::rex::install(&target, cx);

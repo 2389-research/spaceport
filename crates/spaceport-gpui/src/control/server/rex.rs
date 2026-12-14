@@ -30,14 +30,14 @@ pub(super) fn serve(call: Call<RexOp>, cx: &mut App) -> Response {
                     }
                 });
             }
-            #[cfg(any(target_os = "macos", test))]
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
             if cx
                 .try_global::<crate::rex::Monitor>()
                 .is_some_and(|m| m.samples_screens())
             {
                 return in_free_window(&call.caller, cx, move |host, window, cx| {
                     let key = (session_id.into(), block_id.into());
-                    if !host.select_rex_pane(&key, window, cx) {
+                    if !host.preview_rex_pane(&key, window, cx) {
                         return not_found("No matching live Rex pane");
                     }
                     Response::Done {
@@ -52,7 +52,7 @@ pub(super) fn serve(call: Call<RexOp>, cx: &mut App) -> Response {
 }
 
 fn list(_cx: &mut App) -> Response {
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
     if let Some(reply) = crate::rex::report(_cx) {
         #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
         if _cx.has_global::<crate::rex::desktop::Fixture>() {

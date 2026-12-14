@@ -62,6 +62,9 @@ fn attach(inputs: &Sender<Input>, since: Option<Cursor>) -> Receiver<ServerMessa
         conn: LOCAL,
         local: true,
         outbox,
+        // The in-pane view draws no question form yet, so the session never
+        // asks it one.
+        questions: false,
         since,
     }));
     receiver

@@ -1,5 +1,5 @@
 use std::{
-    io::Write,
+    io::{self, Write},
     sync::{Arc, Mutex},
     thread,
     time::Duration,
@@ -25,20 +25,20 @@ struct FakeInput {
 }
 
 impl Write for FakeInput {
-    fn write(&mut self, out: &[u8]) -> std::io::Result<usize> {
+    fn write(&mut self, out: &[u8]) -> io::Result<usize> {
         self.tried.lock().unwrap().push(out.to_vec());
         let taken = self.taken.lock().unwrap().len();
         if taken >= self.limit {
-            return Err(std::io::ErrorKind::BrokenPipe.into());
+            return Err(io::ErrorKind::BrokenPipe.into());
         }
         let take = (self.limit - taken).min(out.len());
         self.taken.lock().unwrap().extend_from_slice(&out[..take]);
         Ok(take)
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
+    fn flush(&mut self) -> io::Result<()> {
         match self.flush_fails {
-            true => Err(std::io::ErrorKind::BrokenPipe.into()),
+            true => Err(io::ErrorKind::BrokenPipe.into()),
             false => Ok(()),
         }
     }

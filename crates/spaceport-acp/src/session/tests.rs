@@ -25,8 +25,11 @@ mod flow;
 mod history;
 mod linked_pictures;
 mod media;
+mod pagination;
+mod performance;
 mod permissions;
 mod prompt_titles;
+mod questions;
 mod reconnect;
 mod resets;
 mod restart;
@@ -34,6 +37,7 @@ mod resume;
 mod settings;
 mod slash_commands;
 mod trims;
+mod unsent;
 mod writer;
 
 type Reports = Rc<RefCell<Vec<Activity>>>;
@@ -171,7 +175,18 @@ impl Harness {
         local: bool,
         since: Option<Cursor>,
     ) -> Receiver<ServerMessage> {
-        self.subscribe_bounded(conn, local, since, UNDELIVERED)
+        self.subscribe_with(conn, local, since, false)
+    }
+
+    /// Attaches a client that declares whether it shows structured questions.
+    fn subscribe_with(
+        &mut self,
+        conn: u64,
+        local: bool,
+        since: Option<Cursor>,
+        questions: bool,
+    ) -> Receiver<ServerMessage> {
+        self.subscribe_bounded(conn, local, since, questions, UNDELIVERED)
     }
 
     /// Subscribes a client with room for `capacity` undelivered messages: a
@@ -181,6 +196,7 @@ impl Harness {
         conn: u64,
         local: bool,
         since: Option<Cursor>,
+        questions: bool,
         capacity: usize,
     ) -> Receiver<ServerMessage> {
         let (outbox, receiver) = bounded(capacity);
@@ -188,6 +204,7 @@ impl Harness {
             conn: ConnId(conn),
             local,
             outbox,
+            questions,
             since,
         }));
         receiver
@@ -361,7 +378,7 @@ impl Client {
 
     fn reconnect_with(&mut self, host: &mut Harness, since: Option<Cursor>, capacity: usize) {
         self.session.begin();
-        self.inbox = Some(host.subscribe_bounded(self.conn, false, since, capacity));
+        self.inbox = Some(host.subscribe_bounded(self.conn, false, since, false, capacity));
         self.pump();
     }
 }
