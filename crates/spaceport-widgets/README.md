@@ -41,8 +41,8 @@ The last column lists what to check at a new call site, not a claim that native 
 | Switch track | Shared | widgets | toggles.rs | switch | Paint on or off. Ensure the interactive parent has one switch role, not two. |
 | Disabled state | Shared | widgets | accessibility.rs | disabled | Expose a disabled element to AccessKit. Also prevent activation by pointer and keyboard. |
 | Expandable item | Shared | widgets | accessibility.rs | expandable | Expose disclosure state. Verify the accessible state changes as the panel opens. |
-| Logical edges | Shared | widgets | direction.rs | Logical | Use start and end spacing. Inspect an RTL layout before shipping. |
-| Popup anchor | Shared | widgets | direction.rs | anchor | Mirror a logical anchor once. Check placement at both window edges. |
+| Right-to-left layout | Shared | widgets | direction.rs | Logical | Put padding at the start of a row: on the left in English, on the right in Arabic. Check both directions. |
+| Popup anchor | Shared | widgets | direction.rs | anchor | Flip the popup’s attachment point for right-to-left text. Check placement at both window edges. |
 | Configured font | Shared | widgets | fonts.rs | font_for | Resolve the configured face. Check fallback and non-Latin labels. |
 | Entrance motion | Shared | widgets | motion.rs | pop_in | Animate a styled element with a stable ID. Check QA slow animations and dismissal. |
 | Scroll thumb | Shared | widgets | thumb.rs | Thumb | Compute geometry with Thumb::of. Check empty content and drag to both limits. |

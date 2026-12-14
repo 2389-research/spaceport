@@ -26,7 +26,7 @@ This source audit names candidate roles, not literal constants to ship. See [des
 | agent.attention | AgentStatus via status_style | SessionChrome.waiting | blocked maps to accent | Pair with a readable state. Never infer approval or urgency from a color. |
 | agent.working | status_indicator | PaneActivity.working.color | PhoneUi.row working color | Check nonanimated and screen-reader alternatives. |
 | type.body | configured font | SwiftUI text styles and explicit keycap sizes | PhoneUi.text with scaled text size | Share intent, not a fixed point or pixel size. Inspect clipping at large text sizes. |
-| spacing.control | GPUI logical geometry | native padding and hit regions | PhoneUi.dp | Measure hit area separately from icon size. Check RTL and keyboard focus. |
+| spacing.control | GPUI padding and hit areas | native padding and hit regions | PhoneUi.dp | Measure hit area separately from icon size. Check RTL and keyboard focus. |
 | icon.agent | AgentIcon | AgentBadge | agentBrand | Keep native assets and text fallbacks. Verify accessible names on the containing row. |
 | motion.feedback | spaceport-motion | native transitions | native View behavior | No cross-platform duration contract. Verify reduced motion on each platform. |
 
