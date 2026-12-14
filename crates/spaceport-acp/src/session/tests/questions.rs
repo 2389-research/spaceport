@@ -2,7 +2,7 @@
 //! clients answering the same question.
 
 use super::*;
-use spaceport_chat_protocol::{Answer, FieldAnswer, QuestionId, QuestionValue};
+use spaceport_chat_protocol::{Answer, FieldAnswer, QuestionId, QuestionKind, QuestionValue};
 
 /// A form the agent asks for, as ACP's `elicitation/create` writes it: one
 /// required choice and one optional line of text.
@@ -488,4 +488,66 @@ fn a_request_outside_this_session_or_its_form_is_refused() {
         assert_eq!(response[0]["error"]["code"], -32602, "{response:?}");
     }
     assert!(harness.transcript().questions.is_empty());
+}
+
+#[test]
+fn a_harness_marks_the_field_it_shows_over_several_lines() {
+    let mut harness = ready();
+    let _answering = harness.subscribe_with(1, false, None, true);
+    harness.input(Input::Agent(Inbound::Request {
+        id: wire::RequestId::Number(56),
+        method: "elicitation/create".to_owned(),
+        params: json!({
+            "mode": "form",
+            "sessionId": "s1",
+            "message": "Edit the note",
+            "requestedSchema": {
+                "type": "object",
+                "properties": {
+                    "note": {"type": "string", "title": "Note"},
+                    "draft": {
+                        "type": "string",
+                        "title": "Draft",
+                        "maxLength": 64,
+                        "_meta": {crate::harness::out::EDITOR: true},
+                    },
+                },
+                "required": ["draft"],
+            },
+        }),
+    }));
+    let question = harness.transcript().questions[0].clone();
+    let draft = question.field("draft").unwrap();
+    assert_eq!(
+        draft.kind,
+        QuestionKind::Editor {
+            max_length: Some(64)
+        }
+    );
+    assert!(draft.required);
+    assert_eq!(
+        question.field("note").unwrap().kind,
+        QuestionKind::Text { max_length: None },
+        "a string field with no marker asks one line"
+    );
+    assert_eq!(
+        answer(
+            &mut harness,
+            1,
+            question.id,
+            Answer::Submit {
+                answers: vec![FieldAnswer {
+                    field: "draft".to_owned(),
+                    value: QuestionValue::Text {
+                        text: "one\ntwo".to_owned(),
+                    },
+                }],
+            },
+        ),
+        None
+    );
+    assert_eq!(
+        answered(&mut harness, 56)[0]["result"],
+        json!({"action": "accept", "content": {"draft": "one\ntwo"}})
+    );
 }

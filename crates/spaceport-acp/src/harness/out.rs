@@ -230,6 +230,11 @@ pub(crate) fn command_title(command: &str) -> String {
     }
 }
 
+/// The `_meta` key that marks a form's string field as text over several
+/// lines. A form schema has no kind of its own for a multi-line field, and the
+/// shared question model does, so the harness that writes one says so here.
+pub(crate) const EDITOR: &str = "herdr.editor";
+
 /// The `_meta` key that marks an option only a person may choose.
 pub(crate) const MANUAL: &str = "herdr.manual";
 
