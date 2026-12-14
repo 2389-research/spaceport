@@ -35,7 +35,7 @@ The last column lists what to check at a new call site, not a claim that native 
 
 | Control | Scope | Owner | Source | Symbol | Use and verification |
 |---|---|---|---|---|---|
-| Bordered button | Shared | widgets | controls.rs | button | Provide a stable ID and localized label. Attach the click handler only when enabled. |
+| Bordered button | Shared | widgets | controls.rs | button | Use a stable ID and a translated label. A disabled button must do nothing when pressed. Log overrides the default padding and removes the border. |
 | Switch control | Shared | widgets | controls.rs | switch_track | Give the switch a label in its row. Check that only the track activates it. |
 | Switch row | Shared | widgets | controls.rs | switch_row | Use one whole-row hit target. Never add a second handler on the mark. |
 | Checkbox | Shared | widgets | toggles.rs | checkbox | Draw an independent choice. Check both states and announce the checked value. |

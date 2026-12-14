@@ -1,6 +1,7 @@
 use super::*;
 use core::prelude::v1::test;
 
+mod buttons;
 mod en_xa;
 #[cfg(unix)]
 mod export_mode;
