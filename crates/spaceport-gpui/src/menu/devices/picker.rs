@@ -254,7 +254,7 @@ impl SpaceportWindow {
         }
         view = self.unfolded_sessions(view, &mut unfolded);
         view = view.children(self.render_core_machine_catalog(cx));
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
             view = view.children(self.render_rex_devices(cx));
         }

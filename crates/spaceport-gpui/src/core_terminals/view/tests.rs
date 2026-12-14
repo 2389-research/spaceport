@@ -44,3 +44,50 @@ fn a_full_worker_retries_focus_and_size_after_room_returns(cx: &mut TestAppConte
     })
     .unwrap();
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn lost_rex_input_cannot_be_followed_by_enter(cx: &mut TestAppContext) {
+    let root = cx.add_window(crate::sidebar::layout_tests::fixture_window);
+    root.update(cx, |view, _, cx| {
+        let (link, queue) = Link::test_queue(1);
+        let pane = cx.new(|cx| {
+            CoreTerminalView::new(
+                TerminalId::new("term").unwrap(),
+                link,
+                view.core_look(),
+                view.painter.clone(),
+                false,
+                cx,
+            )
+        });
+        pane.update(cx, |pane, _| {
+            pane.wait_for_frame = true;
+            pane.screen.frame = Some(std::sync::Arc::new(spaceport_backend::FrameData {
+                width: 0,
+                height: 0,
+                cells: vec![],
+                cursor: None,
+                graphics: vec![],
+                hyperlinks: vec![],
+            }));
+            let key = ClientPaneInputEvent::TextCommit("x".into());
+            pane.send(key.clone());
+            pane.send(key.clone());
+            assert_eq!(queue.try_recv().unwrap(), Command::Input(key));
+            pane.send(ClientPaneInputEvent::TextCommit("\r".into()));
+            assert!(queue.try_recv().is_err());
+            assert!(pane.link.mailbox.stopped());
+        });
+    })
+    .unwrap();
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn shared_grid_fits_both_dimensions_without_magnifying() {
+    use super::shared_scale;
+    assert_eq!(shared_scale(400., 600., 800., 500.), 0.5);
+    assert_eq!(shared_scale(800., 250., 800., 500.), 0.5);
+    assert_eq!(shared_scale(900., 600., 800., 500.), 1.);
+}

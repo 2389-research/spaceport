@@ -16,6 +16,7 @@ pub(crate) enum Outcome {
 #[derive(Default)]
 pub(crate) struct Inbox {
     bytes: usize,
+    discard: bool,
     events: Vec<(u64, Box<RawValue>)>,
     pub(super) last: u64,
     watermark: u64,
@@ -62,6 +63,10 @@ impl Inbox {
                 if kind.name == "event_dropped" {
                     return Err(Error::Sequence);
                 }
+                if self.discard {
+                    self.last = seq;
+                    return Ok(None);
+                }
                 if self.events.len() >= 256 || self.bytes + body.get().len() > MAX_ROSTER_BYTES {
                     return Err(Error::Backlog);
                 }
@@ -105,8 +110,9 @@ impl Inbox {
 
     // The terminal stream owns paint and resizes, and the separate observer
     // owns the roster. The attachment checks event order but keeps no copy.
-    #[cfg(all(target_os = "macos", feature = "terminal"))]
+    #[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
     pub(super) fn discard_observations(&mut self) {
+        self.discard = true;
         self.events.clear();
         self.bytes = 0;
     }

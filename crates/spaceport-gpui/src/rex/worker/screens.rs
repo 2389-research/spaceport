@@ -9,7 +9,7 @@ mod tests;
 
 type Target = (u64, Vec<Key>);
 
-#[cfg(feature = "rex-terminal-preview")]
+#[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
 fn open(pin: &Path) -> Result<Screens> {
     let dir = pin.parent().ok_or(Error::Untrusted)?;
     if pin.file_name() != Some(std::ffi::OsStr::new("identity.json"))
@@ -50,6 +50,10 @@ fn collect(
         match read(key, *revision) {
             Ok(frame) if cells + frame.cells.len() <= spaceport_backend::MAX_CELLS as usize => {
                 cells += frame.cells.len();
+                // The VT export of an image-only terminal contains just spaces.
+                if frame.cells.iter().all(|cell| cell.symbol.trim().is_empty()) {
+                    samples.blank.insert(key.clone());
+                }
                 samples.frames.insert(key.clone(), Arc::new(frame));
             }
             Ok(_) | Err(Error::Truncated | Error::TooLarge) => {
@@ -67,7 +71,15 @@ fn sample(
     requests: mpsc::Receiver<Arc<Target>>,
     results: SyncSender<(Arc<Target>, Option<Samples>)>,
 ) -> Result<()> {
-    while let Ok(target) = requests.recv() {
+    loop {
+        let target = match requests.recv_timeout(Duration::from_millis(250)) {
+            Ok(target) => target,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                client.service()?;
+                continue;
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        };
         let result = collect(&target, |key, revision| {
             client.read(&key.0, &key.1, revision)
         })?;
@@ -78,7 +90,7 @@ fn sample(
     Ok(())
 }
 
-#[cfg(feature = "rex-terminal-preview")]
+#[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
 pub(super) fn install(pin: PathBuf, cx: &mut App) {
     match Channel::launch(move || open(&pin)) {
         Ok(channel) => channel.install(cx),
@@ -167,8 +179,10 @@ impl Channel {
 
 fn failed(cx: &mut App) {
     let monitor = cx.global_mut::<Monitor>();
-    monitor.screens.health = Some(Health::Error);
-    if monitor.device.is_some() {
-        monitor.fail(false);
-    }
+    // Only the passive exporter failed. Drop its stale cells. The independent
+    // roster still verifies destinations and owns the device connection.
+    monitor.screens = Samples {
+        health: Some(Health::Error),
+        ..Samples::default()
+    };
 }

@@ -37,7 +37,7 @@ pub enum Preference {
     Herdr2Terminals(bool),
     /// `herdr_core_enabled`: whether the next app session runs Core.
     HerdrCoreEnabled(bool),
-    /// `rex_enabled`: whether the next app session can use Rex on macOS.
+    /// `rex_enabled`: whether the next app session can use Rex on macOS or Linux.
     RexEnabled(bool),
     ShowSidebarSearch(bool),
     ShowRepositoryIcons(bool),

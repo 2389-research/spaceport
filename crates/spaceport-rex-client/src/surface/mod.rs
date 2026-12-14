@@ -31,8 +31,10 @@ enum Stage {
 }
 
 pub struct Stream {
+    clear_graphics: bool,
     control: Option<Vec<u8>>,
     escape: bool,
+    canvas: Option<snapshot::Canvas>,
     pub(crate) exit_code: Option<i32>,
     prefix: Vec<u8>,
     stage: Stage,
@@ -58,8 +60,10 @@ impl Stream {
             return Err(Error::Invalid);
         }
         Ok(Self {
+            clear_graphics: false,
             control: None,
             escape: false,
+            canvas: None,
             exit_code: None,
             prefix: format!("rex1;{nonce};").into_bytes(),
             stage: Stage::Initial(snapshot::Decoder::default()),
@@ -89,9 +93,10 @@ impl Stream {
             return Err(Error::Closed);
         }
         if let Stage::Initial(decoder) = &mut self.stage {
-            let Some((term, tail)) = decoder.push(bytes)? else {
+            let Some((term, canvas, tail)) = decoder.push(bytes)? else {
                 return Ok(());
             };
+            self.canvas = canvas;
             self.stage = Stage::AwaitResize(term);
             bytes = tail;
         }
@@ -129,11 +134,26 @@ impl Stream {
                 term.feed(&bytes[..len]);
                 bytes = &bytes[len..];
             }
+            if self.canvas.is_some()
+                && let Stage::Live(term) = &self.stage
+                && !term.modes().alt_screen
+            {
+                self.canvas = None;
+                self.clear_graphics = true;
+            }
         }
         Ok(())
     }
 
     fn command(&mut self, body: &[u8]) -> Result<()> {
+        if let Some(command) = body.strip_prefix(b"G")
+            && let Some(canvas) = &mut self.canvas
+        {
+            let Stage::Live(term) = &self.stage else {
+                return Err(Error::Invalid);
+            };
+            return canvas.direct(term, command);
+        }
         let Some(payload) = body.strip_prefix(self.prefix.as_slice()) else {
             return Ok(());
         };
@@ -151,14 +171,38 @@ impl Stream {
                 Stage::Live(term) => term,
                 _ => return Err(Error::Invalid),
             };
+            if size != term.size() && self.canvas.take().is_some() {
+                self.clear_graphics = true;
+            }
             term.resize(size);
             self.stage = Stage::Live(term);
         }
         Ok(())
     }
 
+    pub(crate) fn take_graphics(&mut self) -> Option<spaceport_backend::SurfaceUpdate> {
+        if !matches!(self.stage, Stage::Live(_)) {
+            return None;
+        }
+        if std::mem::take(&mut self.clear_graphics) {
+            return Some(spaceport_backend::SurfaceUpdate::Graphics {
+                width: 0,
+                height: 0,
+                rgba: Vec::new(),
+            });
+        }
+        self.canvas.as_mut()?.take()
+    }
+
     pub fn finish(self) -> Result<()> {
-        if self.escape || self.control.is_some() || !matches!(self.stage, Stage::Live(_)) {
+        if self
+            .canvas
+            .as_ref()
+            .is_some_and(snapshot::Canvas::incomplete)
+            || self.escape
+            || self.control.is_some()
+            || !matches!(self.stage, Stage::Live(_))
+        {
             return Err(Error::Truncated);
         }
         Ok(())

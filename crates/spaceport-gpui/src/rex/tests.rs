@@ -5,7 +5,7 @@
     reason = "2026-12-13: fixture setup and assertions must fail on unexpected errors"
 )]
 use super::*;
-mod spaces;
+pub(super) mod spaces;
 use serde_json::json;
 
 #[gpui::test]
@@ -114,13 +114,35 @@ fn session_keys_share_their_storage_across_blocks() {
 #[cfg(target_os = "macos")]
 #[test]
 fn invalid_identity_closes_the_stream_even_with_a_retained_descriptor() {
-    use std::{io::Read, os::unix::net::UnixStream, sync::mpsc::sync_channel, time::Duration};
+    use std::{io::Read, os::unix::net::UnixStream, time::Duration};
     let (socket, mut peer) = UnixStream::pair().unwrap();
     let _retained = socket.try_clone().unwrap();
-    let (send, _receive) = sync_channel(1);
+    let (send, _receive) = worker::feed();
     let dir = tempfile::tempdir().unwrap();
     assert!(worker::observe(&dir.path().join("missing"), socket, &send).is_err());
     peer.set_read_timeout(Some(Duration::from_millis(250)))
         .unwrap();
     assert_eq!(peer.read(&mut [0]).unwrap(), 0);
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn delayed_ui_takes_latest_complete_roster_and_still_sees_disconnect() {
+    let (send, receive) = worker::feed();
+    for n in 0..20 {
+        let mut observation = sample();
+        observation.spaces[0].label = n.to_string();
+        send.publish(Ok(observation)).unwrap();
+    }
+    assert_eq!(receive.latest().unwrap().unwrap().spaces[0].label, "19");
+    assert!(receive.latest().is_none());
+    send.publish(Ok(sample())).unwrap();
+    send.publish(Err(spaceport_rex_client::Error::Disconnected))
+        .unwrap();
+    assert!(matches!(
+        receive.latest(),
+        Some(Err(spaceport_rex_client::Error::Disconnected))
+    ));
+    drop(receive);
+    assert!(send.publish(Ok(sample())).is_err());
 }

@@ -4,7 +4,6 @@
 //! deterministic API. It never writes to the PTY, opens links, or touches the
 //! clipboard; herdr-core answers terminal queries itself.
 
-#[cfg(test)]
 use crate::cells;
 use crate::{
     MAX_SCROLLBACK_CELLS, MAX_SCROLLBACK_LINES, Size,
@@ -184,6 +183,22 @@ impl Emulator {
 
     pub fn size(&self) -> Size {
         self.size
+    }
+
+    /// The visible grid location, including when the program hid the cursor.
+    pub fn cursor_position(&self) -> Option<(u16, u16)> {
+        cells::cursor(&self.term).map(|c| (c.x, c.y))
+    }
+
+    /// Restore a snapshot taken after printing in the last column. A cursor
+    /// move alone would overwrite that cell on the next printable character.
+    pub fn restore_pending_wrap(&mut self) -> bool {
+        let cursor = &mut self.term.grid_mut().cursor;
+        if cursor.point.column.0 + 1 != usize::from(self.size.cols()) {
+            return false;
+        }
+        cursor.input_needs_wrap = true;
+        true
     }
 
     pub fn resize(&mut self, size: Size) {

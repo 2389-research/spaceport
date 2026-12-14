@@ -11,15 +11,16 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use std::sync::{Arc, Weak};
-#[cfg(feature = "integration-test")]
+#[cfg(all(target_os = "macos", feature = "integration-test"))]
 mod native;
 #[cfg(test)]
 mod tests;
 
 #[derive(Default)]
 pub(crate) struct Devices {
-    hosts: Vec<Host>,
     error: Option<String>,
+    hosts: Vec<Host>,
+    input_workers: Vec<futures_channel::oneshot::Receiver<()>>,
     pending: Option<Pending>,
 }
 
@@ -65,6 +66,19 @@ impl Devices {
         Self::observe_windows(cx);
     }
 
+    // Bound simultaneous SSH setups while a user moves quickly between panes.
+    pub(crate) fn track_input(&mut self) -> Option<futures_channel::oneshot::Sender<()>> {
+        self.input_workers
+            .retain_mut(|done| matches!(done.try_recv(), Ok(None)));
+        // Allow two evicted workers to finish detaching off the UI thread.
+        if self.input_workers.len() >= crate::rex::input::OPEN_PANES + 2 {
+            return None;
+        }
+        let (finished, done) = futures_channel::oneshot::channel();
+        self.input_workers.push(done);
+        Some(finished)
+    }
+
     fn observe_windows(cx: &mut App) {
         cx.on_window_closed(|cx, _| {
             if !cx
@@ -78,9 +92,19 @@ impl Devices {
         .detach();
         cx.on_app_quit(|cx| {
             Self::shutdown(cx);
-            async {}
+            // GPUI bounds the wait for quit observers with its shutdown timeout.
+            Self::finish_input(cx)
         })
         .detach();
+    }
+
+    fn finish_input(cx: &mut App) -> impl Future<Output = ()> + use<> {
+        let workers = std::mem::take(&mut cx.global_mut::<Self>().input_workers);
+        async move {
+            for done in workers {
+                let _ = done.await;
+            }
+        }
     }
 
     fn shutdown(cx: &mut App) {
@@ -116,6 +140,13 @@ impl Devices {
         if !self.hosts.iter().any(|h| h.target == host.target) {
             self.hosts.push(host);
         }
+    }
+}
+
+fn can_install(ready: &Ready, reconnecting: bool, cx: &App) -> bool {
+    match cx.try_global::<Monitor>() {
+        None => !reconnecting,
+        Some(m) => reconnecting && m.stale_device() == Some(&ready.host.target),
     }
 }
 
@@ -158,6 +189,67 @@ impl SpaceportWindow {
         }
     }
 
+    pub(crate) fn reconnect_rex(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(target) = cx.try_global::<Monitor>().and_then(Monitor::stale_device) else {
+            return;
+        };
+        let Some(saved) = cx
+            .global::<Devices>()
+            .hosts
+            .iter()
+            .find(|h| h.target == target)
+            .cloned()
+        else {
+            return;
+        };
+        self.join_rex(
+            saved.target.clone(),
+            saved.label.clone(),
+            Some(saved),
+            window,
+            cx,
+        );
+    }
+
+    pub(crate) fn rex_recovery(&self, cx: &Context<Self>) -> AnyElement {
+        let devices = cx.global::<Devices>();
+        let message = devices
+            .error
+            .clone()
+            .unwrap_or_else(|| fl!("sidebar-rex-lost"));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_2()
+            .text_color(rgb(self.theme.muted))
+            .child(message)
+            .when(devices.pending.is_some(), |d| {
+                d.child(fl!("add-device-submit-checking"))
+            })
+            .when(devices.pending.is_none(), |d| {
+                d.child(
+                    div()
+                        .id("rex-reconnect")
+                        .debug_selector(|| "rex-reconnect".into())
+                        .role(Role::Button)
+                        .aria_label(fl!("sidebar-rex-reconnect"))
+                        .cursor_pointer()
+                        .px_2()
+                        .py_1()
+                        .text_color(rgb(self.theme.primary()))
+                        .child(fl!("sidebar-rex-reconnect"))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.reconnect_rex(window, cx)
+                        })),
+                )
+            })
+            .into_any_element()
+    }
+
     fn join_rex(
         &mut self,
         target: String,
@@ -173,7 +265,10 @@ impl SpaceportWindow {
             return;
         };
         let add = saved.is_none();
-        let refusal = if cx.has_global::<Monitor>() || devices.pending.is_some() {
+        let busy = cx
+            .try_global::<Monitor>()
+            .is_some_and(|m| add || m.stale_device() != Some(&target));
+        let refusal = if busy || devices.pending.is_some() {
             Some(fl!("add-device-rex-busy"))
         } else if !single_window(cx) {
             Some(fl!("add-device-rex-window"))
@@ -221,6 +316,11 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         let add = saved.is_none();
+        let reconnecting = cx
+            .try_global::<Monitor>()
+            .and_then(|m| m.stale_device())
+            .is_some();
+        let restore = self.rex_pane_key(cx).filter(|_| reconnecting);
         let request = ticket.clone();
         let app = cx.to_async();
         let job = cx.background_spawn(async move {
@@ -236,8 +336,13 @@ impl SpaceportWindow {
                     fl!("add-device-rex-failed")
                 });
             }
-            let ready = Ready::connect(&target, &label, saved.as_ref(), request.clone())
-                .map_err(|_| fl!("add-device-rex-failed"))?;
+            let ready = Ready::connect(&target, &label, saved.as_ref(), request.clone());
+            #[cfg(feature = "integration-test")]
+            if let Err(error) = &ready {
+                // i18n: data
+                eprintln!("Rex connection failed: {error}");
+            }
+            let ready = ready.map_err(|_| fl!("add-device-rex-failed"))?;
             if add {
                 let _approved = request
                     .upgrade()
@@ -274,8 +379,16 @@ impl SpaceportWindow {
                     return;
                 }
                 match result {
-                    Ok(ready) if single_window(cx) && !cx.has_global::<Monitor>() => {
+                    Ok(ready) if single_window(cx) && can_install(&ready, reconnecting, cx) => {
+                        let shown = this.rex_pane_key(cx);
+                        let visible = cx.try_global::<Monitor>().is_some_and(Monitor::visible);
+                        if reconnecting {
+                            cx.remove_global::<Monitor>();
+                        }
                         ready.install(cx);
+                        if visible {
+                            this.restore_rex_pane(shown.as_ref(), restore == shown, window, cx);
+                        }
                         if add || this.menu.page == Some(super::Page::Devices) {
                             this.dismiss_menu(window, cx);
                         }

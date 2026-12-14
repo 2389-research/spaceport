@@ -128,6 +128,12 @@ impl Monitor {
             .iter()
             .find(|s| Some(&s.id) == self.selected.as_ref())
     }
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn stale_device(&self) -> Option<&str> {
+        self.device
+            .as_deref()
+            .filter(|_| self.health == Health::Stale)
+    }
     fn show_rex(&mut self) {
         if self.view == View::Herdr {
             self.view = View::Rex;
@@ -138,6 +144,10 @@ impl Monitor {
         if self.health != Health::Live {
             return false;
         }
+        self.select_known(key)
+    }
+
+    fn select_known(&mut self, key: &Key) -> bool {
         let Some(space) = self
             .observation
             .as_mut()
@@ -149,6 +159,8 @@ impl Monitor {
             return false;
         }
         self.selected = Some(space.id.clone());
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        self.park_input();
         self.show_rex();
         true
     }
@@ -189,6 +201,8 @@ impl SpaceportWindow {
         }
         let id = space.id.clone();
         let monitor = cx.global_mut::<Monitor>();
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        monitor.park_input();
         monitor.selected = Some(id);
         monitor.show_rex();
         self.focus_rex(window, cx);
@@ -207,6 +221,60 @@ impl SpaceportWindow {
         if let Some(shells) = &mut self.rex_terminal {
             return shells.focus(key, window, cx);
         }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if cx.global::<Monitor>().stale_device().is_some() {
+            if !cx.global_mut::<Monitor>().select_known(key) {
+                return false;
+            }
+            self.focus_rex(window, cx);
+            return true;
+        }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if self.rex_pane_key(cx).as_ref() == Some(key)
+            && let Some(view) = cx.global::<Monitor>().input_view()
+        {
+            window.focus(&view.read(cx).focus_handle().clone(), cx);
+            return true;
+        }
+        if !self.preview_rex_pane(key, window, cx) {
+            return false;
+        }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        self.request_rex_input(key, window, cx);
+        true
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn restore_rex_pane(
+        &mut self,
+        key: Option<&Key>,
+        interactive: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let found = key.is_some_and(|key| {
+            if interactive {
+                self.select_rex_pane(key, window, cx)
+            } else {
+                self.preview_rex_pane(key, window, cx)
+            }
+        });
+        if !found {
+            // The target disappeared while reconnecting. Leave keyboard focus off all terminals.
+            let monitor = cx.global_mut::<Monitor>();
+            monitor.selected = None;
+            monitor.show_rex();
+            self.focus_rex(window, cx);
+        }
+    }
+
+    // CLI selection and passive checks must not create a data attachment.
+    pub(crate) fn preview_rex_pane(
+        &mut self,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if !cx.global_mut::<Monitor>().select(key) {
             return false;
         }
