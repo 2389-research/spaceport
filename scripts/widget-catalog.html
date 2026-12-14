@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2389 Vibes · Spaceport design system</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;background:#10151b;color:#eef3f7;font:16px/1.5 system-ui,sans-serif;color-scheme:dark}
+main {max-width:1280px;margin:auto;padding:clamp(18px,4vw,65px)}
+header {border-top:3px solid #86e2c7;padding-top:1rem}
+header b,small,span,code,a,output {font:14px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+header b,span,a {color:#86e2c7}
+h1 {font-size:clamp(32px,5vw,62px);letter-spacing:-.045em;margin:12px 0 0}
+h2 {font-size:22px;margin:20px 0 0;letter-spacing:-.02em}
+p {color:#c2ced9;max-width:72ch;margin:.5em 0 1.3em}
+nav {display:flex;gap:8px;flex-wrap:wrap;margin:30px 0 12px}
+.roles {overflow:auto} table {border-collapse:collapse;text-align:left;min-width:780px} td,th {border-bottom:1px solid #344250;padding:10px;vertical-align:top} th {color:#86e2c7}
+input,select,button {font:inherit;border:1px solid #536475;background:#19212b;border-radius:8px;padding:10px 14px}
+input {flex:1;min-width:min(100%,280px)}
+button,summary {cursor:pointer}
+button[aria-pressed=true] {background:#86e2c7;color:#091815;border-color:transparent}
+:focus-visible {outline:3px solid #ffd588;outline-offset:3px}
+output,small {color:#afbfcd}
+section {display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));margin:16px 0}
+article {display:flex;flex-direction:column;background:#1a232d;border:1px solid #344250;border-radius:12px;padding:22px;min-width:0}
+article[hidden] {display:none}
+[data-scope=Specialized] span {color:#b4caff}
+[data-scope=Local] span {color:#ffd588}
+details {margin:auto 0 14px}
+code {display:block;background:#10151b;border-radius:6px;padding:12px;margin:10px 0}
+a {text-underline-offset:4px}
+</style>
+<main>
+<header><b>SPACEPORT / DESIGN SYSTEM &nbsp; · &nbsp; <!-- revision --></b>
+<h1>2389 Vibes</h1>
+<p>One design language, native controls on each platform. <a href="https://github.com/2389-research/spaceport/issues/633">Roadmap ↗</a> · <a href="https://github.com/2389-research/spaceport/issues/612">Desktop kit ↗</a></p>
+<p>Shared means reusable within a client. Specialized controls belong to a particular task. Local controls are examples, not public APIs. Apple entries share a source between iPhone and iPad, not a claim of tested layout parity.</p>
+<details><summary>Compare design roles across platforms</summary>
+<p>These are source observations, not universal constants. The first pilot is agent status: does “Waiting for you” remain clear without color, animation or a known brand?</p>
+<div class="roles" tabindex="0" role="region" aria-label="Design role comparison"><table><!-- roles --></table></div></details>
+<details><summary>Desktop usage examples and audit gaps</summary>
+<p>For a palette filter, create <code>let search = cx.new(SearchInput::new);</code> Keep the query in that entity. For independent choices, paint <code>toggles::checkbox(theme, 16., checked)</code> inside a named control that handles keyboard activation. Contrast tests do not establish accessible focus or correct mark placement.</p>
+<p>Chat card actions go through the composer. Reuse their field controls, not the submission path, for requests that need an explicit answer.</p>
+</details>
+</header>
+<nav aria-label="Filter controls">
+<input type="search" aria-label="Search controls or symbols" placeholder="Search controls or symbols">
+<select aria-label="Platform"><option value="">All platforms</option><option>Desktop</option><option>iPhone + iPad</option><option>Android</option></select>
+<button aria-pressed="true">All</button><button aria-pressed="false">Shared</button><button aria-pressed="false">Specialized</button><button aria-pressed="false">Local</button>
+</nav>
+<output aria-live="polite"></output>
+<section aria-label="Control inventory"><!-- cards --></section>
+<footer>Source audit only. Verify focus, labels, contrast and keyboard behavior in the native client.</footer>
+</main>
+<script>
+const search = document.querySelector('input');
+const platform = document.querySelector('nav select');
+const buttons = document.querySelectorAll('nav button');
+const cards = document.querySelectorAll('article[data-scope]');
+function update() {
+  const scope = document.querySelector('button[aria-pressed=true]').textContent;
+  const terms = search.value.toLowerCase().trim().split(/\s+/);
+  let count = 0;
+  for (const card of cards) {
+    const text = card.textContent.toLowerCase();
+    card.hidden = (platform.value && platform.value !== card.dataset.platform) || (scope !== 'All' && scope !== card.dataset.scope) || !terms.every(term => text.includes(term));
+    if (!card.hidden) count++;
+  }
+  document.querySelector('output').textContent = count ? `${count} of ${cards.length} controls` : 'No matches. Clear the search and reset both filters.';
+}
+for (const button of buttons) button.addEventListener('click', () => {
+  for (const other of buttons) other.setAttribute('aria-pressed', String(button === other));
+  update();
+});
+platform.addEventListener('change', update);
+search.addEventListener('input', update);
+update();
+</script>
+</html>

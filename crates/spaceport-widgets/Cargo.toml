@@ -25,4 +25,5 @@ spaceport-settings.workspace = true
 spaceport-sidebar.workspace  = true
 
 [dev-dependencies]
+gpui                  = { features = ["test-support"], workspace = true }
 spaceport-icons.workspace = true

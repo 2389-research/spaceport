@@ -9,8 +9,8 @@ use gpui::{prelude::*, *};
 use spaceport_i18n::{fl, message};
 use spaceport_settings::catalog::Entry;
 use spaceport_settings::{Theme, corners};
+use spaceport_widgets::accessibility;
 use spaceport_widgets::direction::Logical;
-use spaceport_widgets::{accessibility, toggles};
 use std::rc::Rc;
 
 pub mod number;
@@ -21,7 +21,12 @@ pub use number::{Editing, Look, Number, NumberChange, Unit, number, parse_number
 pub use popover::{Dropdown, DropdownReport, Override, VALUE_MARK, dropdown, override_dropdown};
 pub use swatches::{HostColorChange, parse_hex_input, swatch_row};
 
-pub const ROW_HEIGHT: f32 = 38.;
+/// The height a settings row keeps, so rows with and without a control line up.
+pub use spaceport_widgets::controls::ROW_HEIGHT;
+/// The kit's bordered button; the page adds `.on_click` when it is enabled.
+pub use spaceport_widgets::controls::button;
+/// The kit's switch track; the row carries the label.
+pub use spaceport_widgets::controls::switch_track as toggle;
 
 /// Where a setting is stored: Herdr's own config, which its terminal client
 /// reads too, or Spaceport's file, which only this app reads. The tags name
@@ -232,60 +237,6 @@ impl Row {
                     .children(self.controls),
             )
     }
-}
-
-/// The switch track alone; the row carries the label.
-pub fn toggle(
-    theme: &Theme,
-    id: impl Into<SharedString>,
-    checked: bool,
-    enabled: bool,
-) -> Stateful<Div> {
-    let id = id.into();
-    let track = toggles::switch(theme, 20., checked)
-        .id(ElementId::Name(id.clone()))
-        .debug_selector(move || id.to_string())
-        .role(Role::Switch)
-        .aria_toggled(if checked {
-            Toggled::True
-        } else {
-            Toggled::False
-        });
-    accessibility::disabled(track, !enabled)
-        .when(enabled, |track| track.cursor_pointer())
-        .when(!enabled, |track| track.opacity(0.5))
-}
-
-/// A bordered text button; the caller adds `.on_click` when it is enabled.
-pub fn button(
-    theme: &Theme,
-    id: impl Into<SharedString>,
-    label: impl Into<SharedString>,
-    enabled: bool,
-) -> Stateful<Div> {
-    let id = id.into();
-    let label = label.into();
-    let button = div()
-        .id(ElementId::Name(id.clone()))
-        .debug_selector(move || id.to_string())
-        .role(Role::Button)
-        .aria_label(label.clone());
-    accessibility::disabled(button, !enabled)
-        .flex_none()
-        .whitespace_nowrap()
-        .px(px(10.))
-        .py(px(3.))
-        .rounded(px(corners::CONTROL))
-        .border_1()
-        .border_color(rgb(theme.active))
-        .bg(rgb(theme.surface))
-        .when(enabled, |button| {
-            button
-                .cursor_pointer()
-                .hover(|style| style.bg(rgb(theme.active)))
-        })
-        .when(!enabled, |button| button.opacity(0.5))
-        .child(label)
 }
 
 pub fn segmented<T: Copy + PartialEq + 'static>(
