@@ -18,16 +18,19 @@ chat-launcher-button = One button
 chat-launcher-off = Off
 
 # A chat pane's header: the agent's state, the clients watching it, and the
-# button back to the chat from the agent's own terminal.
+# button back to the chat from the agent's own terminal. The states are in the
+# order the header shows them, what needs the user first.
+# The agent waits on the user: an approval, or a question it asked.
+chat-needs-input = Needs input
+chat-status-stopping = Stopping
+chat-status-working = Working
 chat-status-starting = Starting
 chat-status-idle = Idle
-chat-status-working = Working
 chat-status-failed = Failed
 chat-status-exited = Exited
 # $status is one of the states above; $elapsed how long the turn has
 # taken, such as "12s".
 chat-status-elapsed = { $status } { $elapsed }
-chat-needs-input = Needs input
 # $count is how many windows show this chat.
 chat-watching = { $count } watching
 chat-reconnecting = Reconnecting…

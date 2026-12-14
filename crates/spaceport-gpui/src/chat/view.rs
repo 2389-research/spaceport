@@ -35,7 +35,8 @@ use crate::{
     fonts::StyledFont,
 };
 use gpui::{prelude::*, *};
-use spaceport_chat_protocol::Status;
+use spaceport_chat_core::status::Primary;
+use spaceport_chat_protocol::{Status, Turn};
 use spaceport_client::protocol::PaneSurfaceFrame;
 
 /// Where a chat view goes: over a Herdr pane's cells, at their place on the
@@ -126,22 +127,49 @@ impl Hues {
     }
 }
 
-fn status_label(status: &Status) -> String {
+fn settled_label(status: &Status) -> String {
     match status {
         Status::Starting => fl!("chat-status-starting"),
         Status::Idle => fl!("chat-status-idle"),
+        // A settled status is never a running turn; [`Primary::of`] reports
+        // that case itself.
         Status::Working => fl!("chat-status-working"),
         Status::Failed { .. } => fl!("chat-status-failed"),
         Status::Exited { .. } => fl!("chat-status-exited"),
     }
 }
 
+/// The status's own label: what needs the user, what the turn is doing, or how
+/// the program settled.
+fn primary_label(primary: &Primary) -> String {
+    match primary {
+        Primary::NeedsAnswer => fl!("chat-needs-input"),
+        Primary::Stopping => fl!("chat-status-stopping"),
+        Primary::Working => fl!("chat-status-working"),
+        Primary::Settled(status) => settled_label(status),
+    }
+}
+
+/// The header's dot: attention and a running turn share the working yellow, a
+/// turn being ended is muted, and the program's settled states keep theirs.
+fn primary_dot(primary: &Primary, theme: &Theme, hues: &Hues) -> u32 {
+    match primary {
+        Primary::NeedsAnswer | Primary::Working => hues.yellow,
+        Primary::Stopping | Primary::Settled(Status::Starting) => theme.muted,
+        Primary::Settled(Status::Idle) => hues.green,
+        Primary::Settled(Status::Failed { .. } | Status::Exited { .. }) => hues.red,
+        // A settled status is never a running turn; [`Primary::of`] reports
+        // that case itself.
+        Primary::Settled(Status::Working) => hues.yellow,
+    }
+}
+
 /// The status, with how long the running turn has taken once it passes a
 /// second.
-pub(super) fn status_text(transcript: &spaceport_chat_protocol::Transcript) -> String {
-    let label = status_label(&transcript.status);
-    match transcript.turn {
-        Some(turn) if transcript.status == Status::Working => {
+pub(super) fn status_text(primary: &Primary, turn: Option<Turn>) -> String {
+    let label = primary_label(primary);
+    match turn {
+        Some(turn) if primary.is_working() => {
             let elapsed = super::now_ms().saturating_sub(turn.started_ms);
             if elapsed < 1000 {
                 return label;
@@ -468,11 +496,17 @@ impl SpaceportWindow {
     }
 
     /// The layout's sign that the agent is working on a turn, with what it
-    /// left running said after it.
+    /// left running said after it. A turn that waits on the user, or one being
+    /// ended, is not working: the header and what it waits on say what it
+    /// needs instead.
     fn render_chat_working(&self, chat: &ChatPane, cx: &mut Context<Self>) -> Option<Div> {
         let open = chat.steps.is_open();
-        let working = working::Working::of(chat.session.transcript(), super::now_ms())
-            .map(|working| working::Working { open, ..working });
+        let working = working::Working::of(
+            chat.session.transcript(),
+            &self.chat_primary(chat),
+            super::now_ms(),
+        )
+        .map(|working| working::Working { open, ..working });
         let row = layout::layout_for(self.config.chat.layout)
             .working(working.as_ref(), &self.chat_look())
             .map(|row| {
@@ -530,16 +564,8 @@ impl SpaceportWindow {
         let theme = &self.theme;
         let hues = Hues::of(theme);
         let transcript = chat.session.transcript();
-        let status = &transcript.status;
-        let needs_input = chat.input() == ChatInput::Terminal
-            && self.live.agent_status(&chat.target.pane_id)
-                == Some(spaceport_client::protocol::AgentStatus::Blocked);
-        let dot = match status {
-            Status::Starting => theme.muted,
-            Status::Idle => hues.green,
-            Status::Working => hues.yellow,
-            Status::Failed { .. } | Status::Exited { .. } => hues.red,
-        };
+        let primary = self.chat_primary(chat);
+        let dot = primary_dot(&primary, theme, &hues);
         let pane_id = chat.target.pane_id.clone();
         let button = |id: &'static str| {
             div()
@@ -564,6 +590,7 @@ impl SpaceportWindow {
         });
         let reconnecting = (!chat.attached()).then(|| {
             div()
+                .debug_selector(|| "chat-reconnecting".into())
                 .flex_none()
                 .text_color(rgb(hues.yellow))
                 .child(fl!("chat-reconnecting"))
@@ -593,7 +620,7 @@ impl SpaceportWindow {
                     this.set_chat_raw(&pane_id, true, window, cx);
                 }))
         };
-        let message = match status {
+        let message = match &transcript.status {
             Status::Failed { message } | Status::Exited { message, .. } if !message.is_empty() => {
                 Some(crate::notifications::safe_text(message, 400))
             }
@@ -637,11 +664,7 @@ impl SpaceportWindow {
                             .debug_selector(|| "chat-status".into())
                             .flex_none()
                             .text_color(rgb(theme.subtext()))
-                            .child(if needs_input {
-                                fl!("chat-needs-input")
-                            } else {
-                                status_text(transcript)
-                            }),
+                            .child(status_text(&primary, transcript.turn)),
                     )
                     .child(div().flex_1())
                     .children(reconnecting)
