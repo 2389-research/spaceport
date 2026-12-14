@@ -1,17 +1,20 @@
 //! The status sets drawn rather than loaded from assets: Superset's wave
-//! grid, the braille cells, and Orca's marks. Every animation runs on the
-//! app's synced clock under one id per kind, so all busy rows move in step,
-//! and caps its repaints because a sidebar can show many at once. GPUI draws
-//! the first frame under reduced motion, so each first frame is a complete,
-//! readable mark.
+//! grid, the braille cells, Orca's marks, and the 2389 sets. Every animation
+//! runs on the app's synced clock under one id per kind, so all busy rows move
+//! in step, and caps its repaints because a sidebar can show many at once. GPUI
+//! draws the first frame under reduced motion, so each first frame is a
+//! complete, readable mark.
 
 mod grid;
 mod orca;
+mod radar;
+mod saucer;
+mod warp;
 
 use crate::metrics::unknown_dot;
 use gpui::{prelude::*, *};
 use spaceport_client::protocol::AgentStatus;
-use spaceport_motion::duration;
+use spaceport_motion::{MARK_MAX_FPS, duration};
 use spaceport_settings::StatusIcons;
 use std::time::Duration;
 
@@ -31,9 +34,67 @@ pub fn mark(set: StatusIcons, status: AgentStatus, size: f32, color: u32) -> Any
         StatusIcons::Wave => grid::mark(status, size, color),
         StatusIcons::Orca => orca::mark(status, size, color),
         StatusIcons::Braille => braille_set(status, size, color),
+        StatusIcons::Warp => warp::mark(status, size, color),
+        StatusIcons::Radar => radar::mark(status, size, color),
+        StatusIcons::Saucer => saucer::mark(status, size, color),
         // The other sets load assets; only Dots' settled marks land here.
         _ => herdr_dot(status, size, color),
     }
+}
+
+/// One of the 2389 sets' marks: an asset `size` across in `color`, named by
+/// `selector` so a test can find it. The marks are assets rather than drawn
+/// boxes because a saucer or a reticle needs the silhouettes divs cannot cut;
+/// the sets stay apart from the asset sets because each animates its own
+/// statuses.
+fn asset(selector: &'static str, path: &'static str, size: f32, color: u32) -> Svg {
+    svg()
+        .debug_selector(move || selector.into())
+        .path(path)
+        .size(px(size))
+        .flex_none()
+        .text_color(rgb(color))
+}
+
+/// `mark` moved by `frame`, a function of how far through a `period_ms` loop it
+/// is. One id per kind means every mark of that kind moves in step, and the
+/// repaints are capped because a sidebar can show many at once.
+fn moving(
+    mark: Svg,
+    selector: &'static str,
+    period_ms: u64,
+    frame: impl Fn(f32) -> Transformation + 'static,
+) -> impl IntoElement {
+    mark.with_animation(
+        selector,
+        Animation::new(duration(Duration::from_millis(period_ms)))
+            .repeat_synced()
+            .with_max_fps(MARK_MAX_FPS),
+        move |mark, delta| mark.with_transformation(frame(delta)),
+    )
+}
+
+/// The smallest and dimmest a pulsing mark gets: never gone, so a blocked row
+/// still reads as blocked while it breathes.
+pub(super) const PULSE_MIN: f32 = 0.82;
+pub(super) const PULSE_DIM: f32 = 0.55;
+
+/// How far a pulsing mark is `delta` of the way through its loop, from 0 at
+/// its smallest to 1 when whole. It is whole at the start and smallest half
+/// way, so the one frame GPUI holds under reduced motion is the whole mark.
+pub(super) fn swell(delta: f32) -> f32 {
+    (1. + (delta * std::f32::consts::TAU).cos()) / 2.
+}
+
+/// A pulsing mark: full size and opacity when whole, and never below
+/// [`PULSE_MIN`] or [`PULSE_DIM`], so it stays legible as it breathes. Every
+/// blocked mark of the 2389 sets pulses this way, so the three sets read
+/// alike where they must.
+pub(super) fn pulse(delta: f32) -> Transformation {
+    let swell = swell(delta);
+    let side = PULSE_MIN + (1. - PULSE_MIN) * swell;
+    let alpha = PULSE_DIM + (1. - PULSE_DIM) * swell;
+    Transformation::scale(size(side, side)).with_alpha(alpha)
 }
 
 /// The braille set: every status a braille cell, so the set reads as one
