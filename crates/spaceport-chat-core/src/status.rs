@@ -12,14 +12,15 @@ use spaceport_chat_protocol::{QueueHold, Status, Transcript};
 /// this client's stop, then a running turn, then whatever else the program
 /// reported.
 ///
-/// A structured question (#561) is the one state still missing from this
-/// order; it adds one arm above [`Self::Working`] when the program reports it,
-/// and nothing else changes.
+/// A permission request and a structured question are both an answer the
+/// agent waits on, so the header says so before anything else. A program that
+/// stopped a turn holds what queued behind it while the turn settles, which
+/// reads as stopping.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Primary {
-    /// The agent waits on the user: a permission request its transcript
-    /// carries, or the daemon reporting an observed agent blocked in its own
-    /// terminal.
+    /// The agent waits on the user: a permission request or a structured
+    /// question its transcript carries, or the daemon reporting an observed
+    /// agent blocked in its own terminal.
     NeedsAnswer,
     /// This client asked the program to end the turn, which it has not said it
     /// heard yet, or the program has ended it and holds what queued behind it
@@ -40,7 +41,7 @@ impl Primary {
     /// is never read for it. `stopping` is this client's request to end the
     /// turn, which the program has not acknowledged.
     pub fn of(transcript: &Transcript, blocked: bool, stopping: bool) -> Self {
-        if blocked || !transcript.permissions.is_empty() {
+        if blocked || !transcript.permissions.is_empty() || !transcript.questions.is_empty() {
             return Self::NeedsAnswer;
         }
         // A stop asked of a turn already over has nothing left to say, and the

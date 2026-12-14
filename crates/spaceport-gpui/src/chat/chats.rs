@@ -13,7 +13,7 @@ use super::{
 use crate::multiline_input::MultilineInput;
 use crate::search_input::SearchInput;
 use gpui::{App, Entity, FocusHandle, ListAlignment, ListState, Window, px};
-use spaceport_chat_protocol::{Command, Cursor, EntryId};
+use spaceport_chat_protocol::{Change, Command, Cursor, EntryId, ServerMessage};
 use std::{
     collections::HashSet,
     time::{Duration, Instant},
@@ -180,6 +180,8 @@ pub(crate) struct ChatPane {
     menu: Option<OpenMenu>,
     phase: Phase,
     pub(crate) prepared: Prepared,
+    /// Drafts of the structured questions the agent is waiting on.
+    pub(crate) questions: super::question_form::Forms,
     /// Whether the plan and changed files show beside the entries.
     pub(crate) rail: bool,
     /// A read-only overlay owns the keyboard without installing an input handler.
@@ -284,6 +286,14 @@ impl ChatPane {
             .chain(self.viewer.iter().map(|viewer| viewer.focus().clone()))
     }
 
+    /// Whether a control of the pane's question form holds the keyboard.
+    pub(crate) fn questions_focused(&self, window: &Window, cx: &App) -> bool {
+        self.questions
+            .cards()
+            .iter()
+            .any(|card| card.focused(cx, window))
+    }
+
     /// Whether the user is reading, with the keyboard on the chat's text.
     pub(crate) fn reading(&self, window: &Window) -> bool {
         self.text_focus
@@ -315,6 +325,7 @@ impl ChatPane {
             menu: None,
             phase: Phase::Due,
             prepared,
+            questions: Default::default(),
             rail: true,
             read_only_focus: None,
             running: Default::default(),
@@ -410,6 +421,9 @@ impl ChatPane {
         if let Error::Attach(error) = error {
             self.session.lost(error);
         }
+        // An answer waiting on this connection was never acknowledged, so the
+        // form is editable again rather than wedged on a pending submission.
+        self.questions.stop_sending();
         // No window here: `poll_chats_with` gives the keyboard back to the
         // composer when the closed menu's search field held it.
         self.close_menu();
@@ -450,12 +464,32 @@ impl ChatPane {
         // connection was live until then.
         let mut live = self.session.live();
         for message in polled.messages {
+            let resolved = match &message {
+                ServerMessage::Change {
+                    change: Change::QuestionResolved { id },
+                    ..
+                } => Some(*id),
+                _ => None,
+            };
+            let refused = matches!(
+                &message,
+                ServerMessage::Ack {
+                    rejected: Some(_),
+                    ..
+                }
+            );
             let received = self.session.receive(message);
             self.file_work
                 .synchronize(&self.target, self.session.since());
             match received {
                 Ok(shown) => {
                     changed |= shown;
+                    if let Some(id) = resolved {
+                        changed |= self.questions.resolve(id);
+                    }
+                    if refused {
+                        changed |= self.questions.stop_sending();
+                    }
                     live = self.session.live();
                 }
                 Err(error) => {
@@ -660,18 +694,16 @@ impl Chats {
         let mut pane = ChatPane::new(target);
         pane.phase = Phase::Preview;
         pane.session.begin();
-        pane.session
-            .receive(spaceport_chat_protocol::ServerMessage::Welcome {
-                agent: transcript.agent.clone(),
-                pane: Some(pane.target.pane_id.clone()),
-                questions: None,
-                version: spaceport_chat_protocol::VERSION,
-            })?;
-        pane.session
-            .receive(spaceport_chat_protocol::ServerMessage::Snapshot {
-                cursor: Cursor::new_epoch(),
-                transcript: Box::new(transcript),
-            })?;
+        pane.session.receive(ServerMessage::Welcome {
+            agent: transcript.agent.clone(),
+            pane: Some(pane.target.pane_id.clone()),
+            questions: None,
+            version: spaceport_chat_protocol::VERSION,
+        })?;
+        pane.session.receive(ServerMessage::Snapshot {
+            cursor: Cursor::new_epoch(),
+            transcript: Box::new(transcript),
+        })?;
         pane.sync_view();
         pane.list.set_follow_mode(gpui::FollowMode::Normal);
         pane.list.scroll_to(gpui::ListOffset {

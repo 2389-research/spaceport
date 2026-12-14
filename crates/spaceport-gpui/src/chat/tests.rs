@@ -52,6 +52,7 @@ mod opencode;
 mod overlay;
 mod pasted;
 mod pinned;
+mod question_forms;
 mod questions;
 mod queue_hold;
 mod rail_close;
@@ -271,7 +272,7 @@ fn send(stream: &mut Peer, message: &ServerMessage) {
 fn hello(since: Option<Cursor>) -> ClientMessage {
     ClientMessage::Hello {
         client: spaceport_chat_protocol::ClientKind::Gui,
-        questions: false,
+        questions: true,
         revision: spaceport_chat_protocol::REVISION,
         since,
         version: VERSION,

@@ -274,10 +274,10 @@ session's earlier prompts, whichever client sent them.
   empty submission, and never answered by auto-accept. A question that is shown
   settles once — the agent hears one outcome, a second answer from any client is
   refused, a reconnect still sees it, and its turn ending or the conversation
-  resetting cancels it. No window declares questions yet, so nor does the
-  program advertise them to an agent: a bridge's question is refused today, and
-  its agent is told to ask in its reply. See the chat protocol's README for the
-  model and `spaceport-chat-protocol`'s `QUESTIONS` for its revision.
+  resetting cancels it. The native chat window declares questions and draws a
+  form for each; the in-pane TUI declares that it does not, so the program
+  never asks it one. See the chat protocol's README for the model and
+  `spaceport-chat-protocol`'s `QUESTIONS` for its revision.
 - The question schema each agent actually uses, recorded for the shared model:
 
   | Reached | The agent's own schema | Today |
