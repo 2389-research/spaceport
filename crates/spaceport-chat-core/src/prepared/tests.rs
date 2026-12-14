@@ -1,5 +1,5 @@
 use super::*;
-use spaceport_chat_protocol::{Entry, Image, Tool, ToolKind, ToolStatus};
+use spaceport_chat_protocol::{Entry, Image, Tool, ToolDetail, ToolKind, ToolPayload, ToolStatus};
 
 /// No link in these tests names a destination the window may act on.
 fn no_destination(_: &str) -> Option<String> {
@@ -120,6 +120,7 @@ fn bodies_are_prepared_once_per_revision() {
                 started_ms: None,
                 status: ToolStatus::Completed,
                 title: "Read".into(),
+                detail: None,
             }),
         },
         Entry {
@@ -264,4 +265,67 @@ fn widget_closers_allow_up_to_three_spaces_and_longer_matching_runs() {
             assert!(matches!(&parts[..], [Part::Widget(_)]), "{text:?}");
         }
     }
+}
+
+#[test]
+fn an_opened_call_records_its_name_its_command_and_its_exit_status() {
+    let tool = Tool {
+        call_id: "c".into(),
+        content: Vec::new(),
+        detail: Some(Box::new(ToolDetail {
+            command: Some("cargo test".into()),
+            exit_code: Some(2),
+            name: Some("mcp__notes__search".into()),
+            ..ToolDetail::default()
+        })),
+        kind: ToolKind::Other,
+        locations: Vec::new(),
+        parent: None,
+        started_ms: None,
+        status: ToolStatus::Failed,
+        title: "teleport".into(),
+    };
+    assert_eq!(
+        tool_record(&tool),
+        [
+            "teleport".to_owned(),
+            fl!("chat-tool-name", name = "mcp__notes__search"),
+            fl!("chat-tool-command", command = "cargo test"),
+            fl!("chat-tool-exit", code = 2),
+        ]
+        .join("\n")
+    );
+}
+
+#[test]
+fn a_call_that_says_nothing_beyond_its_card_records_only_its_title() {
+    let tool = Tool {
+        call_id: "c".into(),
+        content: Vec::new(),
+        detail: None,
+        kind: ToolKind::Read,
+        locations: Vec::new(),
+        parent: None,
+        started_ms: None,
+        status: ToolStatus::Completed,
+        title: "Read src/lib.rs".into(),
+    };
+    assert_eq!(tool_record(&tool), "Read src/lib.rs");
+}
+
+#[test]
+fn a_payload_past_what_is_kept_is_drawn_with_its_mark() {
+    let kept = ToolPayload {
+        cut: false,
+        text: "{\"query\": \"x\"}".into(),
+    };
+    assert_eq!(payload_text(&kept), "{\"query\": \"x\"}");
+    let cut = ToolPayload {
+        cut: true,
+        text: "pressed".into(),
+    };
+    assert_eq!(
+        payload_text(&cut),
+        format!("pressed\n{}", fl!("chat-tool-payload-cut"))
+    );
 }

@@ -154,6 +154,15 @@ impl Session {
         self.rejection
     }
 
+    /// Whether this client asked the program to end the turn and has not been
+    /// told it heard that. A receipt of the write is not an answer, so this
+    /// lasts until the acknowledgement.
+    pub fn stopping(&self) -> bool {
+        self.pending
+            .iter()
+            .any(|pending| pending.command == Command::Cancel)
+    }
+
     pub fn snapshots(&self) -> u64 {
         self.snapshots
     }

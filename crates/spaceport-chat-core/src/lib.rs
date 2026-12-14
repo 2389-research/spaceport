@@ -9,7 +9,8 @@
 //! parsed into with the parse that asks for the visuals a message draws, the
 //! entries a view draws out of that — their parts, the pictures they ask for,
 //! and the words written into them, which this crate reads from
-//! `spaceport-i18n` — the selectable text of a transcript and
+//! `spaceport-i18n` — the one status a chat shows by precedence,
+//! the selectable text of a transcript and
 //! the selection over it, and the catalog agent JSON is read into.
 //! The transcript's own wire types are [`spaceport_chat_protocol`]'s.
 //!
@@ -32,6 +33,7 @@ pub mod prepared;
 pub mod rich;
 pub mod selection;
 pub mod session;
+pub mod status;
 pub mod summary;
 pub mod text;
 pub mod visual;

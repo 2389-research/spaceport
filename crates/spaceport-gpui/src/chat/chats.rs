@@ -499,8 +499,17 @@ impl ChatPane {
                     if self.list_keys.last() != keys.last() {
                         self.glide.note_output();
                     }
+                    let dropped_front = splices
+                        .iter()
+                        .any(|Splice { range, count }| *count == 0 && range.start == 0);
                     for Splice { range, count } in splices {
                         super::glide::splice_in_place(&self.list, range, count);
+                    }
+                    if dropped_front {
+                        // The oldest entries left, so the boundary above the
+                        // first row kept is drawn there now: measure that row
+                        // again rather than trust the height it had without it.
+                        self.list.remeasure_items(0..1);
                     }
                 }
                 None => self.restart_list(&keys),

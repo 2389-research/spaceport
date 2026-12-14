@@ -76,6 +76,15 @@ sub-agent's call as its `parent`, and the sub-agent's own call has the
 state as `finished`, so a newer program never leaves an older client showing
 something as running forever.
 
+A tool call's `detail`, when its agent said more than ACP's title, kind and
+status, holds what it was given and what it returned, the command its input
+named, how its process ended, and the program's own name for the call. Its
+input and output are `ToolPayload`s: a string's own text, or indented JSON,
+with `cut` marking one past the bytes the program keeps. A client draws a
+detail as text, never something it acts on: no path in it is followed and no
+command in it is run. A call whose agent said nothing beyond the card has no
+`detail`.
+
 `assist` holds what every client does the same way with that model:
 completing the agent's slash commands, recalling earlier prompts, and stepping
 a setting. `display` formats durations, token counts, costs, and turn

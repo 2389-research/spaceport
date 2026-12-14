@@ -308,6 +308,13 @@ pub struct Tool {
     pub call_id: String,
     #[serde(default)]
     pub content: Vec<ToolContent>,
+    /// What the agent said about the call beyond the card ACP asks for.
+    /// Absent for a call that said only a title, a kind and a status.
+    ///
+    /// Boxed so a message carrying an entry keeps its size: most calls have
+    /// no record, and one that does is read once, when the card is opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<Box<ToolDetail>>,
     #[serde(default)]
     pub kind: ToolKind,
     /// Files the call touches.
@@ -323,6 +330,50 @@ pub struct Tool {
     #[serde(default)]
     pub status: ToolStatus,
     pub title: String,
+}
+
+/// A call's own record of what it ran and what came back, as the agent sent
+/// it: its structured input and output, the command it named, the program it
+/// called, and how its process ended.
+///
+/// Every part is bounded when it is projected, and none of it is
+/// interpreted: a client draws it, and never opens a path, runs a command or
+/// repeats a value it holds.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ToolDetail {
+    /// The command the call's input named, when it named one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// How the call's process ended, when the agent reported it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    /// What the call was given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<ToolPayload>,
+    /// The program's own name for the call, when the agent named one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// What the call returned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<ToolPayload>,
+}
+
+impl ToolDetail {
+    /// Whether it says nothing at all, which is not worth keeping.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// A call's structured input or output as text to inspect: a string's own
+/// text, or indented JSON so its shape can be followed.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ToolPayload {
+    /// Whether the agent sent more than this text holds; the text ends
+    /// where the rest began, and the client marks the cut.
+    #[serde(default)]
+    pub cut: bool,
+    pub text: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]

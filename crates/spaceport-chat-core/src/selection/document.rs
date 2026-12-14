@@ -2,10 +2,13 @@
 
 use super::{Caret, Cell, Key, Position, Region};
 use crate::{
-    prepared::{Body, Part, folded_thought, notice_label, shown_text, tool_header, tool_text},
+    prepared::{
+        Body, Part, folded_thought, notice_label, payload_text, shown_text, tool_header,
+        tool_record, tool_text,
+    },
     rich::{Block, CodeText, Inline, Kind, MAX_CODE_LINES, remote_content},
 };
-use spaceport_chat_protocol::{Entry, EntryId, EntryKind, Transcript};
+use spaceport_chat_protocol::{Entry, EntryId, EntryKind, Tool, Transcript};
 use spaceport_release_notes::Line;
 use std::{
     borrow::Cow,
@@ -278,6 +281,40 @@ impl Document {
     }
 }
 
+/// A call's card: its header always, and when it is opened, its full title
+/// with what the agent said about the call, its files, its output, and what
+/// it was given and returned.
+fn tool_entry(builder: &mut Builder, tool: &Tool, expanded: bool) {
+    builder.plain(Region::Label, Cell::default(), tool_header(&tool.title));
+    if !expanded {
+        return;
+    }
+    builder.plain(Region::ToolTitle, Cell::default(), tool_record(tool));
+    for (row, location) in tool.locations.iter().enumerate() {
+        builder.plain(Region::ToolLocations, Cell::row(row), location.clone());
+    }
+    for (block, content) in tool.content.iter().enumerate() {
+        if let Some(text) = tool_text(content) {
+            builder.plain(Region::ToolContent, Cell::block(block), text);
+        }
+    }
+    let detail = tool.detail.as_deref();
+    for (region, payload) in [
+        (
+            Region::ToolInput,
+            detail.and_then(|detail| detail.input.as_ref()),
+        ),
+        (
+            Region::ToolOutput,
+            detail.and_then(|detail| detail.output.as_ref()),
+        ),
+    ] {
+        if let Some(payload) = payload {
+            builder.plain(region, Cell::default(), payload_text(payload));
+        }
+    }
+}
+
 fn project(
     entry: &Entry,
     revision: u64,
@@ -309,18 +346,7 @@ fn project(
         }
         Some(Body::Tool(_)) => {
             if let EntryKind::Tool(tool) = &entry.kind {
-                builder.plain(Region::Label, Cell::default(), tool_header(&tool.title));
-                if expanded {
-                    builder.plain(Region::ToolTitle, Cell::default(), tool.title.clone());
-                    for (row, location) in tool.locations.iter().enumerate() {
-                        builder.plain(Region::ToolLocations, Cell::row(row), location.clone());
-                    }
-                    for (block, content) in tool.content.iter().enumerate() {
-                        if let Some(text) = tool_text(content) {
-                            builder.plain(Region::ToolContent, Cell::block(block), text);
-                        }
-                    }
-                }
+                tool_entry(&mut builder, tool, expanded);
             }
         }
         Some(Body::Image(_)) => {}

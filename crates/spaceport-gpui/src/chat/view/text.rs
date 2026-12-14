@@ -58,7 +58,14 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         self.render_chat_segment(pane_id, entry, region, cell, cx)
-            .unwrap_or_else(|| div().child(fallback()))
+            .unwrap_or_else(|| {
+                // Nothing prepared yet: the plain text keeps the rhythm the
+                // prepared prose is set in, so the row does not shift when
+                // its parts land.
+                div()
+                    .line_height(relative(super::rich::rhythm::LINE_HEIGHT))
+                    .child(fallback())
+            })
     }
 
     pub(super) fn render_chat_lines(

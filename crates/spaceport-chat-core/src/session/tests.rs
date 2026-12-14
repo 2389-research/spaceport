@@ -5,6 +5,7 @@ use crate::link::WriteOutcome;
 use spaceport_chat_protocol::{ByeReason, Change, Command, Entry, EntryKind, Status, Transcript};
 
 mod delivery;
+mod stopping;
 mod stream;
 
 fn epoch(n: u128) -> uuid::Uuid {

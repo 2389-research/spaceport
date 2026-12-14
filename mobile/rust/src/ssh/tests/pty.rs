@@ -16,6 +16,7 @@ fn direct_attach_uses_one_authenticated_session_and_pins_each_write() {
         &AtomicBool::new(false),
         None,
         Some((routes.clone(), "studio".into())),
+        None,
     )
     .unwrap();
     bridge

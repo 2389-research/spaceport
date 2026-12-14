@@ -9,6 +9,7 @@ use std::sync::{
 };
 
 mod activity_bar_windows;
+mod app_icon;
 mod appearance_messages;
 mod catalog_rows;
 mod config_watch;
@@ -46,6 +47,7 @@ mod theme_source_search;
 mod theme_sources;
 mod window_commands;
 mod window_lifecycle;
+mod window_options;
 
 fn fixture_load() -> crate::Result<Loaded> {
     Ok(fixture())

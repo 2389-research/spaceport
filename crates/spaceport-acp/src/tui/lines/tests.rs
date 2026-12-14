@@ -2,7 +2,7 @@
 // ABOUTME: Keeps lifecycle and rendering expectations explicit at the test boundary.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use spaceport_chat_protocol::{EntryId, ToolKind};
+use spaceport_chat_protocol::{EntryId, ToolDetail, ToolKind, ToolPayload};
 
 use super::*;
 
@@ -71,6 +71,7 @@ fn a_tool_entry_shows_status_title_and_diff_summary() {
             started_ms: None,
             status: ToolStatus::Completed,
             title: "Edit x".to_owned(),
+            detail: None,
         }),
     };
     let lines = plain(&entry(&item, 40, true));

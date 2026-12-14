@@ -48,6 +48,7 @@ fn tool(id: u64, status: ToolStatus) -> Entry {
             started_ms: None,
             status,
             title: "cargo test".to_owned(),
+            detail: None,
         }),
     }
 }

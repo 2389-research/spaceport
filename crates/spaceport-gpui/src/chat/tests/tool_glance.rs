@@ -38,6 +38,7 @@ fn folded_tools_keep_diff_counts_and_an_output_preview(cx: &mut TestAppContext) 
                     started_ms: None,
                     status: ToolStatus::Completed,
                     title: "Edit".into(),
+                    detail: None,
                 }),
             }],
         ),

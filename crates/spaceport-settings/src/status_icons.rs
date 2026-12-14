@@ -54,6 +54,16 @@ status_icons! {
     /// After Orca: a stepping ring while working, a question bubble when
     /// blocked, a ringed check when done.
     Orca => "orca",
+    /// The unhinged future of the 2389 sets, drawn in `spaceport-sidebar`: a
+    /// plasma ring turning round its core while working, and a hazard prism
+    /// pulsing when blocked.
+    Warp => "warp",
+    /// The same future from a lookout: a phosphor sweep round a blip while
+    /// working, and a reticle pulsing on its target when blocked.
+    Radar => "radar",
+    /// The same future from the other side: a saucer wobbling over its tractor
+    /// beam while working, and a beacon pulsing when it wants you.
+    Saucer => "saucer",
 }
 
 /// `status_icons` as a file may hold it: a set, or the retired `rail`, which

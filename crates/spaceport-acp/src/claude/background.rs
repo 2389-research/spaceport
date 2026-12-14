@@ -78,6 +78,7 @@ impl Background {
         Tag {
             activity,
             parent: parent.map(str::to_owned),
+            ..Tag::default()
         }
     }
 

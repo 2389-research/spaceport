@@ -28,6 +28,7 @@ fn tools_start_folded_and_toggle_their_complete_output(cx: &mut TestAppContext) 
                     started_ms: None,
                     status: ToolStatus::Completed,
                     title: "Read complete output".into(),
+                    detail: None,
                 }),
             }],
         ),

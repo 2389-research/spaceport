@@ -217,15 +217,20 @@ impl<R: FnMut(Update)> Session<R> {
             // The session advertises no file system, terminal or elicitation
             // support: a question reaches it only from an agent that sends one
             // anyway, and is refused when no attached client shows questions.
-            let _ = self
+            if let Err(error) = self
                 .outbox
-                .respond(&id, Err(wire::Error::method_not_found()));
+                .respond(&id, Err(wire::Error::method_not_found()))
+            {
+                self.fail(&error.to_string());
+            }
             return;
         }
         let request = match serde_json::from_value::<wire::RequestPermissionRequest>(params) {
             Ok(request) if self.phase.session() == Some(&request.session_id) => request,
             _ => {
-                let _ = self.outbox.respond(&id, Err(wire::Error::invalid_params()));
+                if let Err(error) = self.outbox.respond(&id, Err(wire::Error::invalid_params())) {
+                    self.fail(&error.to_string());
+                }
                 return;
             }
         };
@@ -288,10 +293,12 @@ impl<R: FnMut(Update)> Session<R> {
         self.auto_answer(permission);
     }
 
-    /// Answers one permission request, with an option or as cancelled.
-    pub(super) fn resolve(&mut self, permission: PermissionId, option: Option<&str>) {
+    /// Answers one permission request, with an option or as cancelled. Says
+    /// whether the agent was told: a response it never got fails the session,
+    /// and the question is closed either way.
+    pub(super) fn resolve(&mut self, permission: PermissionId, option: Option<&str>) -> bool {
         let Some(asked) = self.asked.remove(&permission) else {
-            return;
+            return true;
         };
         let outcome = match option {
             Some(option) => wire::RequestPermissionOutcome::Selected(
@@ -301,10 +308,15 @@ impl<R: FnMut(Update)> Session<R> {
         };
         let response = wire::RequestPermissionResponse::new(outcome);
         let result = serde_json::to_value(response).map_err(|_| wire::Error::internal_error());
-        if let Err(error) = self.outbox.respond(&asked.request, result) {
-            self.fail(&error.to_string());
-        }
+        let told = match self.outbox.respond(&asked.request, result) {
+            Ok(()) => true,
+            Err(error) => {
+                self.fail(&error.to_string());
+                false
+            }
+        };
         self.emit(Change::PermissionResolved { id: permission });
+        told
     }
 
     pub(super) fn resolve_all(&mut self) {
