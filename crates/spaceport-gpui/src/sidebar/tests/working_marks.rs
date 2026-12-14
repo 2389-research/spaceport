@@ -4,7 +4,7 @@ use gpui::{IntoElement, ParentElement, Render, TestAppContext, div};
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 /// Every element that moves, by the selector its mark carries.
-const MOVING: [&str; 7] = [
+const MOVING: [&str; 13] = [
     "status-orbit",
     "status-spin",
     "status-wave",
@@ -12,6 +12,12 @@ const MOVING: [&str; 7] = [
     "status-braille",
     "status-braille-fill",
     "status-orca-ring",
+    "status-warp",
+    "status-warp-prism",
+    "status-radar",
+    "status-radar-lock",
+    "status-saucer",
+    "status-saucer-beacon",
 ];
 
 struct Slot {
@@ -49,14 +55,20 @@ fn expected(icons: StatusIcons, status: AgentStatus) -> Option<&'static str> {
         (AgentStatus::Working, StatusIcons::Wave) => Some("status-wave"),
         (AgentStatus::Working, StatusIcons::Braille) => Some("status-braille"),
         (AgentStatus::Working, StatusIcons::Orca) => Some("status-orca-ring"),
+        (AgentStatus::Working, StatusIcons::Warp) => Some("status-warp"),
+        (AgentStatus::Working, StatusIcons::Radar) => Some("status-radar"),
+        (AgentStatus::Working, StatusIcons::Saucer) => Some("status-saucer"),
         (AgentStatus::Blocked, StatusIcons::Wave) => Some("status-chase"),
         (AgentStatus::Blocked, StatusIcons::Braille) => Some("status-braille-fill"),
+        (AgentStatus::Blocked, StatusIcons::Warp) => Some("status-warp-prism"),
+        (AgentStatus::Blocked, StatusIcons::Radar) => Some("status-radar-lock"),
+        (AgentStatus::Blocked, StatusIcons::Saucer) => Some("status-saucer-beacon"),
         _ => None,
     }
 }
 
 /// Every set's working mark moves, and the settled statuses stay still but
-/// for a blocked agent in the Superset-style sets. Each mark stays in the
+/// for a blocked agent in the sets that draw one. Each mark stays in the
 /// slot the set reserves, so rows keep their geometry.
 #[gpui::test]
 fn every_set_moves_while_working_and_rests_when_settled(cx: &mut TestAppContext) {

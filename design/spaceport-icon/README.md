@@ -1,5 +1,25 @@
 # Spaceport icon exploration
 
+## Alternate app icons (#575)
+
+Issue #575 asked for swappable alternate app icons in Settings. Five were drawn
+by the built-in image tool on an opaque white field, in the shipped icon's own
+style: a rounded square tile with a transparent margin.
+
+| File under `alternates/` | Settings name | Subject |
+| --- | --- | --- |
+| `green-alien.png` | Green Alien | A close-up green head under a green glow, on a starfield |
+| `ufo-saucer.png` | UFO Saucer | A silver saucer above a green beam, between the stars |
+| `holiday-winter.png` | Winter Holiday | The rocket in a Santa hat, among snowflakes |
+| `holiday-halloween.png` | Halloween | A lit pumpkin in space, a ringed planet near it |
+| `astro-cat.png` | Astro-Cat | A black cat in a space helmet, against a neon grid |
+
+`scripts/generate-app-icons.py` cleared each white field to transparency,
+placed the tile as the macOS template does, wrote the 1024px master here, and
+wrote the 512px copy the app embeds. The generated originals are not checked
+in; the masters are, so the embedded copies can be re-derived without them.
+The shipped saucer stays the default and keeps its bundled `.icns`.
+
 ## Selected nebula saucer
 
 Doctor Biz requested 🛸 instead of the rocket on November 13, 2026.

@@ -12,6 +12,7 @@ mod branding;
 mod opening;
 mod reopening;
 mod signed_out;
+mod tool_records;
 mod turn_ended;
 mod turn_state;
 

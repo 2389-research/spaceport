@@ -86,6 +86,12 @@ pub(super) fn finished(name: &str, result: &Value, failed: bool) -> wire::ToolCa
         wire::ToolCallStatus::Completed
     };
     let fields = wire::ToolCallUpdateFields::new().status(Some(status));
+    // Pi's own record of what the call returned, which says more than the
+    // text the card shows.
+    let fields = match result {
+        Value::Null => fields,
+        result => fields.raw_output(Some(result.clone())),
+    };
     if !failed && matches!(name, "edit" | "write" | "read") {
         return fields;
     }

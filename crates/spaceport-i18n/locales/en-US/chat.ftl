@@ -18,20 +18,33 @@ chat-launcher-button = One button
 chat-launcher-off = Off
 
 # A chat pane's header: the agent's state, the clients watching it, and the
-# button back to the chat from the agent's own terminal.
+# button back to the chat from the agent's own terminal. The states are in the
+# order the header shows them, what needs the user first.
+# The agent waits on the user: an approval, or a question it asked.
+chat-needs-input = Needs input
+chat-status-stopping = Stopping
+chat-status-working = Working
 chat-status-starting = Starting
 chat-status-idle = Idle
-chat-status-working = Working
 chat-status-failed = Failed
 chat-status-exited = Exited
 # $status is one of the states above; $elapsed how long the turn has
 # taken, such as "12s".
 chat-status-elapsed = { $status } { $elapsed }
-chat-needs-input = Needs input
 # $count is how many windows show this chat.
 chat-watching = { $count } watching
 chat-reconnecting = Reconnecting…
 chat-show-chat = Chat
+chat-show-terminal = Show the agent's terminal
+# The transcript's region for a screen reader.
+chat-transcript = Conversation
+# The control that changes how the transcript's rows read.
+chat-layout-switch = Chat layout: { $layout }
+# The header control that shows or hides the plan and the files a turn changed.
+chat-rail-controls = Plan and changed files
+# The boundary above the oldest message kept: the transcript is bounded, and
+# the messages that were dropped before it are named rather than missed.
+chat-history-dropped = Earlier messages are not shown. This conversation keeps its most recent ones.
 chat-jump-to-end = Scroll to the latest message
 chat-jump-waiting = New output below
 chat-pinned-prompt = Go to this prompt
@@ -155,6 +168,15 @@ chat-tool-more-lines = { $count ->
 chat-tool-terminal-elsewhere = Terminal output shows in the program's own view
 # $id is the terminal's identifier.
 chat-tool-terminal = Terminal { $id }: output is available in the program's terminal view.
+# What an opened call says about the agent's own record of it.
+chat-tool-name = Program: { $name }
+chat-tool-command = Command: { $command }
+# $code is a process's exit status.
+chat-tool-exit = Exit { $code }
+# The agent sent more input or output than the transcript keeps.
+chat-tool-payload-cut = … (more was sent than this card keeps)
+chat-tool-input = Input
+chat-tool-output = Output
 # Labels on their own lines around a file's text before and after a change.
 chat-diff-before = Before:
 chat-diff-after = After:

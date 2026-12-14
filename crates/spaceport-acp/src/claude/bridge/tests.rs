@@ -12,6 +12,7 @@ mod resets;
 mod settings;
 mod signed_out;
 mod tasks;
+mod tool_records;
 mod turn_ended;
 mod turn_state;
 mod turns;

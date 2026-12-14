@@ -66,6 +66,7 @@ fn a_finished_tool_call_shows_the_pictures_it_names() {
         started_ms: None,
         status: ToolStatus::InProgress,
         title: "Read shot.png".into(),
+        detail: None,
     };
     assert!(of_tool(&tool, dir.path()).is_empty(), "not finished yet");
     tool.status = ToolStatus::Completed;

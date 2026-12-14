@@ -85,6 +85,19 @@ fn every_herdr_agent_label_has_its_own_embedded_mark() {
 }
 
 #[test]
+fn every_app_icon_choice_has_its_artwork_embedded() {
+    let mut seen = Vec::new();
+    for &icon in spaceport_settings::AppIcon::ALL {
+        let path = app_icon(icon);
+        assert!(path.ends_with(".png"), "{path}");
+        assert!(Icons.load(path).unwrap().is_some(), "{path}");
+        assert!(!seen.contains(&path), "{path}");
+        seen.push(path);
+    }
+    assert_eq!(seen.len(), spaceport_settings::AppIcon::ALL.len());
+}
+
+#[test]
 fn unknown_or_display_identities_use_the_generic_mark() {
     for identity in [
         Some("future-agent"),

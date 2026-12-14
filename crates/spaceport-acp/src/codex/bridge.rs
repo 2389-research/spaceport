@@ -377,8 +377,14 @@ impl Bridge {
                 let (own, others) = self.background.completed(item);
                 let mut outs: Vec<Out> = items::completed(item)
                     .map(|update| {
+                        // The item's own tag says how its process ended; the
+                        // background report joins it rather than replacing it.
                         let update = match own {
-                            Some(report) => update.meta(Tag::activity(report).meta()),
+                            Some(report) => {
+                                let mut tag = Tag::read(update.meta.as_ref());
+                                tag.activity = Some(report);
+                                update.meta(tag.meta())
+                            }
                             None => update,
                         };
                         out::update(&session, wire::SessionUpdate::ToolCallUpdate(update))

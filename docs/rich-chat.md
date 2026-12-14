@@ -201,7 +201,10 @@ selectable conversation text.
 
 ACP chats retain their native composer, permissions, tools, plans, context
 information and file attachments. Tool and thinking cards start collapsed and
-expand to show retained text and diffs.
+expand to show retained text and diffs, and a call's own record of what it was
+given and what it returned. That record is bounded text the card draws and
+never acts on: a path in it is not opened and a command in it is not run. A
+tool the program does not know still shows what it was given.
 
 Native chats support permission buttons and the single-choice questions exposed
 by their agent bridge. Multi-question, multi-select and free-text prompts are
