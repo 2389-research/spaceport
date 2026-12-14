@@ -180,6 +180,7 @@ impl Stream {
         Ok(())
     }
 
+    #[cfg(any(test, target_os = "macos", target_os = "linux"))]
     pub(crate) fn take_graphics(&mut self) -> Option<spaceport_backend::SurfaceUpdate> {
         if !matches!(self.stage, Stage::Live(_)) {
             return None;

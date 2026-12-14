@@ -104,16 +104,14 @@ impl SpaceportWindow {
             let selected = tab.key() == &key;
             let [x, y, w, h] = pane.rect;
 
+            let preview = || (false, self.rex_preview(monitor, space, tab, pane, cx));
             #[cfg(any(target_os = "macos", target_os = "linux"))]
-            let active = monitor
-                .input
-                .view(&key)
-                .cloned()
-                .map(IntoElement::into_any_element);
+            let (interactive, content) = match monitor.input.view(&key) {
+                Some(view) => (true, view.clone().into_any_element()),
+                None => preview(),
+            };
             #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-            let active: Option<AnyElement> = None;
-            let interactive = active.is_some();
-            let content = active.unwrap_or_else(|| self.rex_preview(monitor, space, tab, pane, cx));
+            let (interactive, content) = preview();
             body = body.child(
                 div()
                     .id(SharedString::from(format!("rex-pane-{}", key.1)))

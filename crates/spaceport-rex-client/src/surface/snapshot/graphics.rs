@@ -16,6 +16,7 @@ impl Canvas {
     pub(in crate::surface) fn incomplete(&self) -> bool {
         self.pending.is_some()
     }
+    #[cfg(any(test, target_os = "macos", target_os = "linux"))]
     pub(in crate::surface) fn take(&mut self) -> Option<spaceport_backend::SurfaceUpdate> {
         std::mem::take(&mut self.dirty).then(|| spaceport_backend::SurfaceUpdate::Graphics {
             width: self.width,
