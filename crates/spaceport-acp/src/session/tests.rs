@@ -26,6 +26,7 @@ mod history;
 mod linked_pictures;
 mod media;
 mod pagination;
+mod performance;
 mod permissions;
 mod prompt_titles;
 mod questions;
