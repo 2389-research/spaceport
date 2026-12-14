@@ -16,6 +16,7 @@ use spaceport_client::ConnectTarget;
 use spaceport_menu::host::rename::Form;
 use spaceport_menu::host::{Action, LOCAL_ACTIONS, SSH_ACTIONS};
 use spaceport_remote::setup;
+use spaceport_widgets::controls::checkbox_row;
 
 /// The saved entry the menu acts on.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -518,23 +519,25 @@ impl SpaceportWindow {
                     Action::ServerKeybindings => Some(server_keys),
                     _ => None,
                 };
+                let row = div()
+                    .id(("host-menu-action", index))
+                    .debug_selector(move || format!("host-menu-{index}"));
+                // The two options a mark sets are the menu's checkboxes; every
+                // other row only acts.
+                let row = match toggle {
+                    Some(checked) => checkbox_row(
+                        theme,
+                        row,
+                        label.clone(),
+                        checked,
+                        self.config.ui.size + 2.,
+                        Role::MenuItemCheckBox,
+                    ),
+                    None => row.flex().items_center().gap(px(8.)).cursor_pointer(),
+                };
                 body = body.child(
-                    div()
-                        .id(("host-menu-action", index))
-                        .debug_selector(move || format!("host-menu-{index}"))
-                        .min_h(px(self.config.ui.line_height() + 12.))
+                    row.min_h(px(self.config.ui.line_height() + 12.))
                         .px(px(8.))
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .cursor_pointer()
-                        .when_some(toggle, |row, checked| {
-                            row.child(crate::toggles::checkbox(
-                                theme,
-                                self.config.ui.size + 2.,
-                                checked,
-                            ))
-                        })
                         .when(action == Action::Remove, |row| {
                             row.text_color(crate::menu::danger(theme))
                         })

@@ -1,5 +1,6 @@
 //! The controls draw where a caller puts them, and the switch keeps the
-//! shared mark's scale and the row's height.
+//! shared mark's scale and the row's height. The checkbox row announces the
+//! state it was given with the role its surface names.
 
 use super::*;
 use core::prelude::v1::test;
@@ -12,6 +13,7 @@ struct Harness {
     flipped: Rc<Cell<u8>>,
     labelled: Rc<Cell<u8>>,
     pressed: Rc<Cell<u8>>,
+    ticked: Rc<Cell<u8>>,
 }
 
 impl Render for Harness {
@@ -20,6 +22,7 @@ impl Render for Harness {
         let pressed = self.pressed.clone();
         let flipped = self.flipped.clone();
         let labelled = self.labelled.clone();
+        let ticked = self.ticked.clone();
         div()
             .size_full()
             .child(
@@ -35,6 +38,20 @@ impl Render for Harness {
             .child(
                 switch_row(&theme, "controls-row", "Copy on select", true, true)
                     .on_click(move |_, _, _| labelled.set(labelled.get() + 1)),
+            )
+            .child(
+                checkbox_row(
+                    &theme,
+                    div()
+                        .id("controls-checkbox")
+                        .debug_selector(|| "controls-checkbox".into()),
+                    "Do not ask again",
+                    true,
+                    16.,
+                    Role::CheckBox,
+                )
+                .child("Do not ask again")
+                .on_click(move |_, _, _| ticked.set(ticked.get() + 1)),
             )
     }
 }
@@ -108,4 +125,66 @@ fn a_switch_row_keeps_the_row_height_and_puts_the_switch_at_its_end(cx: &mut Tes
     cx.simulate_click(row.center(), Default::default());
     cx.run_until_parked();
     assert_eq!(view.read_with(cx, |harness, _| harness.labelled.get()), 1);
+}
+
+#[test]
+fn a_checkbox_row_announces_its_name_and_checked_state_with_the_role_it_is_given() {
+    use gpui::{
+        Element, IntoElement,
+        accesskit::{Node, Toggled},
+    };
+    let theme = Theme::default();
+    for (checked, toggled) in [(true, Toggled::True), (false, Toggled::False)] {
+        let element = checkbox_row(
+            &theme,
+            div().id("controls-checkbox"),
+            "Do not ask again",
+            checked,
+            16.,
+            Role::CheckBox,
+        )
+        .into_element();
+        let role = element
+            .a11y_role()
+            .unwrap_or_else(|| panic!("the checkbox row has a role"));
+        let mut node = Node::new(role);
+        element.write_a11y_info(&mut node);
+        assert_eq!(node.role(), Role::CheckBox);
+        assert_eq!(node.label(), Some("Do not ask again"));
+        assert_eq!(node.toggled(), Some(toggled));
+    }
+
+    // A menu keeps the menu item's role, so the same row is not read out as a
+    // dialog's checkbox.
+    let element = checkbox_row(
+        &theme,
+        div().id("controls-menu-checkbox"),
+        "Mute device",
+        true,
+        16.,
+        Role::MenuItemCheckBox,
+    )
+    .into_element();
+    let role = element
+        .a11y_role()
+        .unwrap_or_else(|| panic!("the checkbox row has a role"));
+    let mut node = Node::new(role);
+    element.write_a11y_info(&mut node);
+    assert_eq!(node.role(), Role::MenuItemCheckBox);
+    assert_eq!(node.toggled(), Some(Toggled::True));
+}
+
+#[gpui::test]
+fn a_checkbox_row_is_one_whole_row_target_around_the_mark(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(|_, _| Harness::default());
+    draw(cx);
+    draw(cx);
+
+    // Room for the mark, and the click is the caller's, taken anywhere in the
+    // row rather than only on the mark.
+    let row = bounds(cx, "controls-checkbox");
+    assert!(row.size.height >= px(16.), "{row:?}");
+    cx.simulate_click(row.center(), Default::default());
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |harness, _| harness.ticked.get()), 1);
 }

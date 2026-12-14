@@ -1,4 +1,4 @@
-//! Shared desktop buttons and switches ([`controls`]), selection marks
+//! Shared desktop buttons, switches and checkbox rows ([`controls`]), selection marks
 //! ([`toggles`]), the metric a chat card and the Devices totals both draw
 //! ([`metric`]), scroll thumbs ([`thumb`]), fonts ([`fonts`]), animations
 //! ([`motion`]) and AccessKit helpers ([`accessibility`]).

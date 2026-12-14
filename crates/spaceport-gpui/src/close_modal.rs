@@ -12,6 +12,7 @@ use spaceport_client::{
     Method,
     protocol::{AgentStatus, ClientShellSnapshot},
 };
+use spaceport_widgets::controls::checkbox_row;
 
 mod sequence;
 
@@ -411,22 +412,21 @@ impl SpaceportWindow {
                 panel.child(div().bg(rgb(theme.active)).p(px(8.)).child(error))
             })
             .when(self.offers_do_not_ask_again(), |panel| {
+                let do_not_ask = fl!("close-modal-do-not-ask");
                 panel.child(
-                    div()
-                        .id("close-do-not-ask")
-                        .debug_selector(|| "close-do-not-ask".into())
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .cursor_pointer()
-                        .text_color(rgb(theme.muted))
-                        .child(crate::toggles::checkbox(
-                            theme,
-                            self.config.ui.size + 2.,
-                            close.do_not_ask_again,
-                        ))
-                        .child(fl!("close-modal-do-not-ask"))
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_do_not_ask_again(cx))),
+                    checkbox_row(
+                        theme,
+                        div()
+                            .id("close-do-not-ask")
+                            .debug_selector(|| "close-do-not-ask".into()),
+                        do_not_ask.clone(),
+                        close.do_not_ask_again,
+                        self.config.ui.size + 2.,
+                        Role::CheckBox,
+                    )
+                    .text_color(rgb(theme.muted))
+                    .child(do_not_ask)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_do_not_ask_again(cx))),
                 )
             })
             .child(
