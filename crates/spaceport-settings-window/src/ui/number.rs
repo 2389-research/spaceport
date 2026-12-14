@@ -94,6 +94,45 @@ pub fn parse_number(text: &str, range: &RangeInclusive<f32>) -> Option<f32> {
     range.contains(&value).then_some(value)
 }
 
+/// What leaving a number field does with the text typed into it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NumberFinish {
+    /// An input method is mid-composition: keep the field open, write nothing.
+    Composing,
+    /// The text is not a number in the band: keep the field open and mark it
+    /// invalid.
+    Invalid,
+    /// The one value to write before the field closes.
+    Commit(f32),
+    /// Escape: close the field and show the saved value again.
+    Revert,
+}
+
+/// The text a number field opens with.
+pub fn seed_text(value: f32) -> String {
+    format!("{}", value as i64)
+}
+
+/// What finishing `text` does. `save` is false when the person left the field
+/// without asking to keep the number, and then the text is never read.
+pub fn finish_typed(
+    text: &str,
+    composing: bool,
+    save: bool,
+    range: &RangeInclusive<f32>,
+) -> NumberFinish {
+    if !save {
+        return NumberFinish::Revert;
+    }
+    if composing {
+        return NumberFinish::Composing;
+    }
+    match parse_number(text, range) {
+        Some(value) => NumberFinish::Commit(value),
+        None => NumberFinish::Invalid,
+    }
+}
+
 pub fn slider_value(x: Pixels, bounds: Bounds<Pixels>, range: &RangeInclusive<f32>) -> f32 {
     let fraction = slider::pointer_fraction(x, bounds);
     (range.start() + fraction * (range.end() - range.start())).round()

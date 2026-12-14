@@ -21,6 +21,76 @@ fn parse_number_accepts_integers_inside_the_band_only() {
 }
 
 #[test]
+fn seed_text_shows_the_whole_number_to_type_over() {
+    assert_eq!(seed_text(13.), "13");
+    assert_eq!(seed_text(0.), "0");
+    assert_eq!(seed_text(48.), "48");
+    // A fractional stored value is shown, and written, as its whole part.
+    assert_eq!(seed_text(13.7), "13");
+}
+
+#[test]
+fn finish_typed_commits_one_whole_number_inside_the_band() {
+    let band = 0.0..=48.0;
+    for (text, expected) in [("14", 14.), (" 14 ", 14.), ("0", 0.), ("48", 48.)] {
+        assert_eq!(
+            finish_typed(text, false, true, &band),
+            NumberFinish::Commit(expected),
+            "{text:?}"
+        );
+    }
+    for text in ["", "   ", "49", "65536", "-1", "1.5", "abc", "2 4", "+24"] {
+        assert_eq!(
+            finish_typed(text, false, true, &band),
+            NumberFinish::Invalid,
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn finish_typed_carries_a_pasted_line_no_further_than_one_number() {
+    let band = 0.0..=48.0;
+    // A pasted line can bring the padding of the line it came from.
+    assert_eq!(
+        finish_typed(" 24\n", false, true, &band),
+        NumberFinish::Commit(24.)
+    );
+    // Two lines are two numbers, and this field holds one.
+    assert_eq!(
+        finish_typed("24\n48", false, true, &band),
+        NumberFinish::Invalid
+    );
+    assert_eq!(
+        finish_typed("24px", false, true, &band),
+        NumberFinish::Invalid
+    );
+}
+
+#[test]
+fn finish_typed_waits_for_an_input_method_and_escape_reads_nothing() {
+    let band = 0.0..=48.0;
+    assert_eq!(finish_typed("", true, true, &band), NumberFinish::Composing);
+    assert_eq!(
+        finish_typed("二十四", true, true, &band),
+        NumberFinish::Composing
+    );
+    // Escape drops the text, whatever it holds and whether or not it composes.
+    for text in ["", "abc", "99", "24"] {
+        assert_eq!(
+            finish_typed(text, false, false, &band),
+            NumberFinish::Revert,
+            "{text:?}"
+        );
+        assert_eq!(
+            finish_typed(text, true, false, &band),
+            NumberFinish::Revert,
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
 fn slider_value_maps_pointer_to_the_band_and_rounds() {
     let bounds = Bounds::new(point(px(100.), px(0.)), size(px(200.), px(16.)));
     let band = 0.0..=48.0;

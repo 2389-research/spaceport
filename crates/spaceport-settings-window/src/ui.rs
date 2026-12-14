@@ -17,7 +17,10 @@ pub mod number;
 pub mod popover;
 pub mod swatches;
 
-pub use number::{Editing, Look, Number, NumberChange, Unit, number, parse_number};
+pub use number::{
+    Editing, Look, Number, NumberChange, NumberFinish, Unit, finish_typed, number, parse_number,
+    seed_text,
+};
 pub use popover::{Dropdown, DropdownReport, Override, VALUE_MARK, dropdown, override_dropdown};
 pub use swatches::{HostColorChange, parse_hex_input, swatch_row};
 
