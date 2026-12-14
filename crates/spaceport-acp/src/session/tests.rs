@@ -25,6 +25,7 @@ mod flow;
 mod history;
 mod linked_pictures;
 mod media;
+mod performance;
 mod permissions;
 mod prompt_titles;
 mod reconnect;
