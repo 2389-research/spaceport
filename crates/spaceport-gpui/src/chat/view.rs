@@ -569,6 +569,7 @@ impl SpaceportWindow {
         let theme = &self.theme;
         let hues = Hues::of(theme);
         let transcript = chat.session.transcript();
+        let identity = chat.identity();
         let primary = self.chat_primary(chat);
         let dot = primary_dot(&primary, theme, &hues);
         let pane_id = chat.target.pane_id.clone();
@@ -654,7 +655,7 @@ impl SpaceportWindow {
                     .child(
                         svg()
                             .flex_none()
-                            .path(agent_icon(chat.session.agent()))
+                            .path(agent_icon(&identity.agent))
                             .size(px(15.))
                             .text_color(rgb(theme.foreground)),
                     )
@@ -664,7 +665,7 @@ impl SpaceportWindow {
                             .min_w_0()
                             .truncate()
                             .font_weight(FontWeight::MEDIUM)
-                            .child(crate::notifications::safe_text(chat.session.agent(), 80)),
+                            .child(crate::notifications::safe_text(&identity.agent, 80)),
                     )
                     .child(div().flex_none().size(px(7.)).rounded_full().bg(rgb(dot)))
                     .child(
@@ -681,6 +682,7 @@ impl SpaceportWindow {
                     .children(rail)
                     .child(terminal),
             )
+            .child(self.render_chat_identity(&identity))
             .children(message.map(|message| {
                 div()
                     .px(px(10.))
@@ -688,5 +690,50 @@ impl SpaceportWindow {
                     .text_color(rgb(hues.red))
                     .child(message)
             }))
+    }
+
+    /// Where the agent runs, its folder and model once reported, and which
+    /// side takes its typing. The host and the input owner always show; a
+    /// narrow pane cuts the folder and model first.
+    fn render_chat_identity(&self, identity: &super::identity::Identity) -> Div {
+        let theme = &self.theme;
+        div()
+            .debug_selector(|| "chat-identity".into())
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .px(px(12.))
+            .pb(px(5.))
+            .overflow_hidden()
+            .text_size(px((self.config.ui.size - 1.).max(10.)))
+            .text_color(rgb(theme.subtext()))
+            .child(
+                div()
+                    .debug_selector(|| "chat-identity-host".into())
+                    .flex_none()
+                    .child(identity.host.label()),
+            )
+            .children(identity.folder.as_ref().map(|folder| {
+                div()
+                    .debug_selector(|| "chat-identity-folder".into())
+                    .min_w_0()
+                    .flex_shrink_1()
+                    .truncate()
+                    .child(crate::notifications::safe_text(folder, 200))
+            }))
+            .children(identity.model.as_ref().map(|model| {
+                div()
+                    .debug_selector(|| "chat-identity-model".into())
+                    .min_w_0()
+                    .flex_shrink_1()
+                    .truncate()
+                    .child(crate::notifications::safe_text(model, 40))
+            }))
+            .child(
+                div()
+                    .debug_selector(|| "chat-identity-input".into())
+                    .flex_none()
+                    .child(identity.input_label()),
+            )
     }
 }

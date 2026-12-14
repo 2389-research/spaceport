@@ -59,7 +59,7 @@ fn a_clipped_call_that_reports_a_status_keeps_the_title_it_was_cut_with() {
 }
 
 #[test]
-fn a_clipped_call_that_reports_a_title_keeps_the_status_it_was_cut_with() {
+fn a_clipped_call_that_reports_a_title_does_not_keep_a_running_status() {
     let (mut projector, mut transcript) = (Projector::default(), Transcript::default());
     clip(&mut projector, &mut transcript, "call-1", "in_progress");
     apply(
@@ -69,7 +69,23 @@ fn a_clipped_call_that_reports_a_title_keeps_the_status_it_was_cut_with() {
     );
     let shown = shown(&transcript, "call-1").expect("the update shows the call");
     assert_eq!(shown.title, "Run cargo build");
-    assert_eq!(shown.status, ToolStatus::InProgress);
+    // The trim dropped the card, so nothing still follows the call: a card
+    // that comes back does not claim it is running.
+    assert_eq!(shown.status, ToolStatus::Pending);
+}
+
+#[test]
+fn a_clipped_call_that_settled_keeps_how_it_settled() {
+    let (mut projector, mut transcript) = (Projector::default(), Transcript::default());
+    clip(&mut projector, &mut transcript, "call-1", "completed");
+    apply(
+        &mut projector,
+        &mut transcript,
+        json!({"sessionUpdate": "tool_call_update", "toolCallId": "call-1", "title": "Run cargo build"}),
+    );
+    let shown = shown(&transcript, "call-1").expect("the update shows the call");
+    assert_eq!(shown.title, "Run cargo build");
+    assert_eq!(shown.status, ToolStatus::Completed);
 }
 
 #[test]

@@ -2,6 +2,10 @@
 //! accepts: a picture as an image, a text file as embedded text, anything
 //! else (or anything too large) as a link to the file. Reads are bounded,
 //! and a file that cannot be read when the prompt goes out becomes a link.
+//!
+//! Every attachment that does not go the way it was attached comes back with
+//! the reason, so the transcript can say what the request did not carry
+//! rather than showing the file as sent.
 
 use std::{
     fs::File,
@@ -11,10 +15,12 @@ use std::{
 
 use acp::v1 as wire;
 use base64::Engine as _;
-use spaceport_chat_protocol::{Attachment, Image, ImageType, MAX_IMAGE_DATA};
+use spaceport_chat_protocol::{Attachment, Image, ImageType, MAX_IMAGE_DATA, MAX_PROMPT_SIZE};
 
-/// Bytes of a text file embedded in a prompt; a larger one is linked.
-const MAX_TEXT: u64 = 256 * 1024;
+/// Bytes of a text file embedded in a prompt; a larger one is linked. The
+/// file is sent as prompt text, so it takes the same bound as a prompt typed
+/// into the composer.
+const MAX_TEXT: u64 = MAX_PROMPT_SIZE as u64;
 /// Bytes of an image read, so its base64 fits [`MAX_IMAGE_DATA`].
 pub(crate) const MAX_IMAGE: u64 = (MAX_IMAGE_DATA / 4 * 3) as u64;
 
@@ -25,11 +31,54 @@ pub(crate) struct Accepts {
     pub(crate) image: bool,
 }
 
+/// What a request does not carry of an attachment, as the transcript says
+/// it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Loss {
+    /// A picture the agent's handshake says it cannot take.
+    PictureUnsupported,
+    /// A file the agent's handshake says it does not read embedded.
+    EmbeddedUnsupported,
+    /// Past the bytes a prompt reads of a file.
+    TooLarge,
+    /// Gone or unreadable when the prompt went out.
+    Unreadable,
+    /// A picture the agent left out to keep its request inside the bytes
+    /// its provider takes.
+    Omitted,
+}
+
+impl Loss {
+    /// Why the attachment did not go the way it was attached, in the words
+    /// the transcript shows.
+    pub(crate) fn reason(self) -> &'static str {
+        match self {
+            Self::PictureUnsupported => "this agent takes no images",
+            Self::EmbeddedUnsupported => "this agent reads no embedded files",
+            Self::TooLarge => "larger than a prompt carries",
+            Self::Unreadable => "unreadable when the prompt went out",
+            Self::Omitted => "past the pictures one request carries",
+        }
+    }
+}
+
+/// What the transcript says of the files a prompt did not carry the way
+/// they were attached, each with its reason.
+pub(crate) fn unsent(losses: &[(String, Loss)]) -> String {
+    let listed: Vec<String> = losses
+        .iter()
+        .map(|(name, loss)| format!("{name} ({})", loss.reason()))
+        .collect();
+    format!("Not sent as attached: {}.", listed.join(", "))
+}
+
 /// An attachment as it goes to the agent, with the picture the transcript
-/// shows when it went as one.
+/// shows when it went as one, and what it lost when it went as something
+/// else.
 pub(crate) struct Prepared {
     pub(crate) block: wire::ContentBlock,
     pub(crate) image: Option<Image>,
+    pub(crate) loss: Option<Loss>,
 }
 
 /// Whether `attachment` names a file this program can send: an absolute
@@ -41,38 +90,71 @@ pub(crate) fn readable(attachment: &Attachment) -> bool {
 
 pub(crate) fn prepare(attachment: &Attachment, accepts: Accepts) -> Prepared {
     let path = PathBuf::from(&attachment.path);
-    if accepts.image
-        && let Some(kind) = image_type(&path)
-        && let Some(bytes) = read(&path, MAX_IMAGE)
-        && let Some(image) = Image::new(
-            kind.mime(),
-            base64::engine::general_purpose::STANDARD.encode(bytes),
-        )
-    {
-        let block =
-            wire::ContentBlock::Image(wire::ImageContent::new(image.data.clone(), kind.mime()));
-        return Prepared {
-            block,
-            image: Some(image),
-        };
+    let loss = match image_type(&path) {
+        // A picture the agent takes goes as itself.
+        Some(kind) => match picture(&path, kind, accepts.image) {
+            Ok(image) => {
+                let block = wire::ContentBlock::Image(wire::ImageContent::new(
+                    image.data.clone(),
+                    kind.mime(),
+                ));
+                return Prepared {
+                    block,
+                    image: Some(image),
+                    loss: None,
+                };
+            }
+            Err(loss) => loss,
+        },
+        None => match text(&path) {
+            // A file the agent reads embedded goes as its own text.
+            Ok(Some(text)) if accepts.embedded => {
+                let contents = wire::TextResourceContents::new(text, uri(&path));
+                return Prepared {
+                    block: wire::ContentBlock::Resource(wire::EmbeddedResource::new(
+                        wire::EmbeddedResourceResource::TextResourceContents(contents),
+                    )),
+                    image: None,
+                    loss: None,
+                };
+            }
+            Ok(Some(_)) => Loss::EmbeddedUnsupported,
+            // A link is the only way a file that is not text can go.
+            Ok(None) => return linked(attachment, &path, None),
+            Err(loss) => loss,
+        },
+    };
+    linked(attachment, &path, Some(loss))
+}
+
+/// The picture at `path`, when the agent takes pictures and the file fills
+/// a prompt's bytes.
+fn picture(path: &Path, kind: ImageType, wanted: bool) -> Result<Image, Loss> {
+    if !wanted {
+        return Err(Loss::PictureUnsupported);
     }
-    let uri = uri(&path);
-    if accepts.embedded
-        && let Some(text) = read(&path, MAX_TEXT)
-            .and_then(|bytes| String::from_utf8(bytes).ok())
-            .filter(|text| !text.contains('\0'))
-    {
-        let contents = wire::TextResourceContents::new(text, uri);
-        return Prepared {
-            block: wire::ContentBlock::Resource(wire::EmbeddedResource::new(
-                wire::EmbeddedResourceResource::TextResourceContents(contents),
-            )),
-            image: None,
-        };
+    let bytes = read(path, MAX_IMAGE)?;
+    // A file of no bytes is no picture, whatever its name says.
+    if bytes.is_empty() {
+        return Err(Loss::Unreadable);
     }
+    Image::new(
+        kind.mime(),
+        base64::engine::general_purpose::STANDARD.encode(bytes),
+    )
+    .ok_or(Loss::Unreadable)
+}
+
+/// `attachment` as a link the agent opens itself, saying what it lost when
+/// `loss` names it.
+fn linked(attachment: &Attachment, path: &Path, loss: Option<Loss>) -> Prepared {
     Prepared {
-        block: wire::ContentBlock::ResourceLink(wire::ResourceLink::new(attachment.name(), uri)),
+        block: wire::ContentBlock::ResourceLink(wire::ResourceLink::new(
+            attachment.name(),
+            uri(path),
+        )),
         image: None,
+        loss,
     }
 }
 
@@ -81,15 +163,27 @@ pub(crate) fn image_type(path: &Path) -> Option<ImageType> {
     ImageType::from_mime(&format!("image/{extension}"))
 }
 
-/// The whole file, when it is at most `limit` bytes.
-pub(crate) fn read(path: &Path, limit: u64) -> Option<Vec<u8>> {
+/// The whole file, when it is at most `limit` bytes; otherwise the reason a
+/// prompt cannot carry it.
+pub(crate) fn read(path: &Path, limit: u64) -> Result<Vec<u8>, Loss> {
     let mut bytes = Vec::new();
     File::open(path)
-        .ok()?
+        .map_err(|_| Loss::Unreadable)?
         .take(limit + 1)
         .read_to_end(&mut bytes)
-        .ok()?;
-    (bytes.len() as u64 <= limit).then_some(bytes)
+        .map_err(|_| Loss::Unreadable)?;
+    if bytes.len() as u64 > limit {
+        return Err(Loss::TooLarge);
+    }
+    Ok(bytes)
+}
+
+/// The file's own text, `None` when its bytes are not text.
+fn text(path: &Path) -> Result<Option<String>, Loss> {
+    let bytes = read(path, MAX_TEXT)?;
+    Ok(String::from_utf8(bytes)
+        .ok()
+        .filter(|text| !text.contains('\0')))
 }
 
 fn uri(path: &Path) -> String {

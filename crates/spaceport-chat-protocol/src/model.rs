@@ -548,6 +548,17 @@ fn is_zero(count: &usize) -> bool {
 /// The most files one prompt carries.
 pub const MAX_ATTACHMENTS: usize = 10;
 
+/// The most text one entry keeps. The program caps what it projects into an
+/// entry at this, and a client draws no more of one answer: one bound, so a
+/// view never holds text the program would not send.
+pub const MAX_ENTRY_TEXT: usize = 256 * 1024;
+
+/// The most text one tool card keeps: twice an entry's, for its own output
+/// and the diff or output beside it. A transcript's text budget is measured
+/// against [`MAX_ENTRY_TEXT`], so a snapshot holds one card of this size
+/// beyond it.
+pub const MAX_TOOL_TEXT: usize = 2 * MAX_ENTRY_TEXT;
+
 /// A file sent with a prompt, by its absolute path on the machine the
 /// program runs on; the program reads it when the prompt goes out.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

@@ -269,6 +269,8 @@ mod direct_terminal;
 
 mod cell_fields;
 mod key_names;
+mod last_screen;
+mod liveness;
 mod new_terminal;
 mod pane_tools;
 mod reconnect;

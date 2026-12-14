@@ -9,7 +9,9 @@ use spaceport_chat_protocol::{
     EntryKind, MAX_QUESTION_ANSWERS, QuestionAnswer, ToolContent, valid_question_answers,
 };
 
-use super::{MAX_ENTRIES, MAX_ID, MAX_TRANSCRIPT_TEXT, Projection, TEXT, notices, string};
+use super::{
+    MAX_ENTRIES, MAX_ENTRY_TEXT, MAX_ID, MAX_TRANSCRIPT_TEXT, Projection, notices, string,
+};
 
 const TOOL: &str = "request_user_input_async";
 
@@ -34,7 +36,7 @@ impl Projection {
     /// their original tool request has fallen outside the bounded read window.
     pub(super) fn retained_answer(&mut self, value: &Value, order: &str) -> Option<EntryKind> {
         let source = value.to_string();
-        self.transcript.truncated |= source.len() > TEXT;
+        self.transcript.truncated |= source.len() > MAX_ENTRY_TEXT;
         let fallback = || notices::source("Retained question context".into(), &source);
         let Some((call, rows)) = retained_rows(value, order) else {
             return Some(fallback());
@@ -59,7 +61,9 @@ impl Projection {
     }
 
     pub(super) fn question_reply(&mut self, record: &Value, content: &str) -> Option<EntryKind> {
-        if content.len() > TEXT || record["metadata"]["client_authored"].as_bool() != Some(false) {
+        if content.len() > MAX_ENTRY_TEXT
+            || record["metadata"]["client_authored"].as_bool() != Some(false)
+        {
             return None;
         }
         let body = content
