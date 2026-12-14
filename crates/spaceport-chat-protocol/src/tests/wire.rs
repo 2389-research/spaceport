@@ -29,6 +29,20 @@ fn messages_use_stable_tagged_json() {
 }
 
 #[test]
+fn stopping_and_the_queue_commands_use_stable_tagged_json() {
+    for (command, name) in [
+        (Command::Stop, "stop"),
+        (Command::ResumeQueue, "resume_queue"),
+        (Command::ClearQueue, "clear_queue"),
+    ] {
+        assert_eq!(
+            serde_json::to_value(&command).unwrap(),
+            json!({"command": name})
+        );
+    }
+}
+
+#[test]
 fn unknown_enum_values_from_a_newer_peer_fall_back() {
     let kind: ToolKind = serde_json::from_value(json!("teleport")).unwrap();
     assert_eq!(kind, ToolKind::Other);

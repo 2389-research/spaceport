@@ -19,7 +19,8 @@ use acp::v1 as wire;
 use crossbeam_channel::{Sender, TrySendError};
 use spaceport_chat_protocol::{
     ByeReason, Change, Command, CommandId, Cursor, MAX_FRAME_SIZE, MAX_TOOL_TEXT, PermissionId,
-    QUESTIONS, QuestionId, Queued, Rejection, ServerMessage, Status, Transcript, VERSION,
+    QUESTIONS, QuestionId, QueueHold, Queued, Rejection, ServerMessage, Status, Transcript,
+    VERSION,
 };
 use uuid::Uuid;
 
@@ -498,7 +499,19 @@ impl<R: FnMut(Update)> Session<R> {
     }
 
     fn queue_changed(&mut self, queued: Vec<Queued>) {
-        self.emit(Change::Queue { queued });
+        let hold = self.transcript.hold;
+        self.emit(Change::Queue { hold, queued });
+    }
+
+    /// Holds the queue for `hold`, or lets it flow again, telling every
+    /// client why the prompts behind a turn wait.
+    fn hold_queue(&mut self, hold: Option<QueueHold>) {
+        if self.transcript.hold != hold {
+            self.emit(Change::Queue {
+                hold,
+                queued: self.transcript.queued.clone(),
+            });
+        }
     }
 
     fn attach(&mut self, attach: Attach) {
@@ -654,6 +667,9 @@ impl<R: FnMut(Update)> Session<R> {
             Unsent::Keep => {}
             Unsent::Drop => self.drop_queue(),
         }
+        // A closed session holds nothing for anyone; prompts sent to the
+        // agent that starts again flow once it is open.
+        self.hold_queue(None);
         let gone = project::kill_all(&self.transcript, now_ms());
         self.emit_all(gone);
     }

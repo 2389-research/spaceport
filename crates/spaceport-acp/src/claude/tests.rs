@@ -14,6 +14,8 @@ use super::*;
 use crate::session::{Config, ConnId, Input, Session};
 use crate::{harness::Pipes, rpc::Inbound};
 
+mod questions;
+
 const WAIT: Duration = Duration::from_secs(10);
 
 #[test]

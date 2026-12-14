@@ -39,6 +39,19 @@ fn only_a_stop_counts() {
 }
 
 #[test]
+fn a_stop_that_keeps_the_queue_counts_too() {
+    let mut session = live(cursor(1, 0), vec![agent(1, "Working.")]);
+    let ClientMessage::Command { id, .. } = session.submit(Command::Stop).unwrap() else {
+        panic!("a command");
+    };
+    assert!(session.stopping(), "a queued stop counts");
+    session
+        .receive(ServerMessage::Ack { id, rejected: None })
+        .unwrap();
+    assert!(!session.stopping(), "the answer ends it");
+}
+
+#[test]
 fn a_stop_still_counts_across_a_lost_connection() {
     let mut session = live(cursor(1, 0), vec![agent(1, "Working.")]);
     let ClientMessage::Command { id, .. } = session.submit(Command::Cancel).unwrap() else {

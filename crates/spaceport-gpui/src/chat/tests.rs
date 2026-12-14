@@ -53,6 +53,7 @@ mod overlay;
 mod pasted;
 mod pinned;
 mod questions;
+mod queue_hold;
 mod rail_close;
 mod reading;
 mod recall;

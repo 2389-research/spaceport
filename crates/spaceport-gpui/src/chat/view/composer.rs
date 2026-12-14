@@ -3,7 +3,7 @@
 //! chat's layout arranges. The settings' menus open above them.
 
 use super::{
-    super::chats::{ChatPane, SendButton},
+    super::chats::ChatPane,
     Hues,
     layout::{ComposerParts, layout_for},
 };
@@ -101,7 +101,7 @@ impl SpaceportWindow {
     ) -> ComposerParts {
         let theme = &self.theme;
         let small = px((self.chat_text_size() - 2.).max(10.));
-        let send = self.chat_send_button(chat, cx);
+        let send = self.chat_send_buttons(chat, cx);
         let settings = self
             .render_chat_settings_buttons(chat, cx)
             .into_iter()
@@ -295,46 +295,63 @@ impl SpaceportWindow {
         })
     }
 
-    /// As in the phone app: Stop while the agent works and nothing is
-    /// written, Send once something is, and Send greyed out otherwise.
-    fn chat_send_button(&self, chat: &ChatPane, cx: &mut Context<Self>) -> Stateful<Div> {
+    /// The round buttons: Stop while the agent works, Send once something is
+    /// written, and Send greyed out otherwise. A written prompt keeps both,
+    /// so stopping never costs the draft and sending never costs the stop.
+    fn chat_send_buttons(&self, chat: &ChatPane, cx: &mut Context<Self>) -> Stateful<Div> {
+        let buttons = chat.buttons;
+        div()
+            .id("chat-buttons")
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .when(buttons.show_stop, |row| {
+                row.child(self.chat_stop_button(chat, cx))
+            })
+            .when(buttons.show_send, |row| {
+                row.child(self.chat_send_button(buttons.can_send, chat, cx))
+            })
+    }
+
+    /// Stops the running turn, keeping what is written and what is queued.
+    fn chat_stop_button(&self, chat: &ChatPane, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = &self.theme;
         let pane_id = chat.target.pane_id.clone();
-        match chat.send {
-            SendButton::Stop => {
-                let fill = Hues::of(theme).red;
-                Self::chat_round_button("chat-stop")
-                    .bg(rgb(fill))
-                    .child(
-                        div()
-                            .size(px(10.))
-                            .rounded(px(2.))
-                            .bg(rgb(theme.text_on(fill))),
-                    )
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        cx.stop_propagation();
-                        this.chat_send(&pane_id, Command::Cancel, cx);
-                    }))
-            }
-            SendButton::Send | SendButton::Off => {
-                let on = chat.send == SendButton::Send;
-                let fill = if on { theme.primary() } else { theme.active };
-                Self::chat_round_button("chat-send")
-                    .bg(rgb(fill))
-                    .when(!on, |button| button.cursor_default())
-                    .child(
-                        svg()
-                            .path("icons/arrow-up.svg")
-                            .size(px(12.))
-                            .text_color(rgb(if on { theme.text_on(fill) } else { theme.muted })),
-                    )
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        cx.stop_propagation();
-                        if on {
-                            this.send_chat_composer(&pane_id, cx);
-                        }
-                    }))
-            }
-        }
+        let fill = Hues::of(theme).red;
+        Self::chat_round_button("chat-stop")
+            .bg(rgb(fill))
+            .child(
+                div()
+                    .size(px(10.))
+                    .rounded(px(2.))
+                    .bg(rgb(theme.text_on(fill))),
+            )
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                this.chat_send(&pane_id, Command::Stop, cx);
+            }))
+    }
+
+    /// Sends what is written, queued behind the turn the agent runs.
+    fn chat_send_button(&self, on: bool, chat: &ChatPane, cx: &mut Context<Self>) -> Stateful<Div> {
+        let theme = &self.theme;
+        let pane_id = chat.target.pane_id.clone();
+        let fill = if on { theme.primary() } else { theme.active };
+        Self::chat_round_button("chat-send")
+            .bg(rgb(fill))
+            .when(!on, |button| button.cursor_default())
+            .child(
+                svg()
+                    .path("icons/arrow-up.svg")
+                    .size(px(12.))
+                    .text_color(rgb(if on { theme.text_on(fill) } else { theme.muted })),
+            )
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                if on {
+                    this.send_chat_composer(&pane_id, cx);
+                }
+            }))
     }
 }
