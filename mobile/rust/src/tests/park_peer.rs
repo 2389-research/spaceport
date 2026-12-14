@@ -63,6 +63,7 @@ fn peer_with_surface(frame: PaneSurfaceFrame) -> (Arc<MobileSession>, Stream) {
         Arc::new(Mutex::new(Projection::new(options))),
         None,
         Arc::default(),
+        None,
     )
     .unwrap();
     assert!(matches!(

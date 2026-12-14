@@ -11,6 +11,7 @@ mod opening;
 mod pictures;
 mod settle;
 mod signed_out;
+mod tool_records;
 mod turn_ended;
 mod turn_state;
 

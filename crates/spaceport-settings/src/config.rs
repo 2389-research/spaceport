@@ -13,9 +13,9 @@ use crate::daemon::view_settings_path;
 use crate::keys::{Binding, PaneKeys};
 use crate::notifications::{ClipboardToastSettings, NotificationSettings as SavedNotifications};
 use crate::{
-    Accent, AgentSkillConfig, AgentsPlacement, Backdrop, BellConfig, ClipboardToast, Error,
-    Features, FontConfig, FontSettings, Layout, NotificationConfig, OptionAsAlt, Padding, Result,
-    SidebarLayout, SidebarStyle, SoundConfig, SshConfig, StatusBar, StatusIcons, TabLabels,
+    Accent, AgentSkillConfig, AgentsPlacement, AppIcon, Backdrop, BellConfig, ClipboardToast,
+    Error, Features, FontConfig, FontSettings, Layout, NotificationConfig, OptionAsAlt, Padding,
+    Result, SidebarLayout, SidebarStyle, SoundConfig, SshConfig, StatusBar, StatusIcons, TabLabels,
     TabLayoutMode, ThemeName, Weight, Worktrees, Zen, chat, daemon, devices, font_weight, fonts,
     palette, sidebar_style, status_icons, worktrees, zen,
 };
@@ -52,6 +52,8 @@ pub struct Config {
     pub agent_skill: AgentSkillConfig,
     /// Where the sidebar lists agents while `show_agents` is on.
     pub agents_placement: AgentsPlacement,
+    /// The artwork the Dock and the About box show.
+    pub app_icon: AppIcon,
     /// What shows behind the main window's terminals and chrome.
     pub backdrop: Backdrop,
     pub bell: BellConfig,
@@ -192,6 +194,7 @@ impl Default for Config {
             accent: Accent::default(),
             agent_skill: AgentSkillConfig::default(),
             agents_placement: AgentsPlacement::default(),
+            app_icon: AppIcon::default(),
             backdrop: Backdrop::default(),
             bell: BellConfig::default(),
             chat: chat::ChatConfig::default(),
@@ -264,6 +267,7 @@ struct Settings {
     accent: Accent,
     agent_skill: AgentSkillConfig,
     agents_placement: AgentsPlacement,
+    app_icon: AppIcon,
     backdrop: Backdrop,
     bell: BellConfig,
     chat: chat::ChatConfig,
@@ -583,6 +587,7 @@ impl Config {
         config.contrast = settings.contrast;
         config.usage = settings.usage;
         config.agents_placement = settings.agents_placement;
+        config.app_icon = settings.app_icon;
         config.quiet_after = settings.quiet_after;
         config.agent_skill = settings.agent_skill;
         config.option_as_alt = settings.option_as_alt;

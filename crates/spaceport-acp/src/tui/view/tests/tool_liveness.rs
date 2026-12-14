@@ -17,6 +17,7 @@ fn working() -> Transcript {
                 started_ms: Some(1),
                 status: ToolStatus::InProgress,
                 title: "fixture tool".into(),
+                detail: None,
             }),
         }],
         ..Transcript::new("fixture")

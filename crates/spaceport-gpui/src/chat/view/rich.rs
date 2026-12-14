@@ -11,7 +11,9 @@ use std::ops::Range;
 
 mod code;
 mod links;
-mod rhythm;
+// The rhythm the chat's other reading surfaces read, so fallback text and
+// prepared prose are set the same way.
+pub(super) mod rhythm;
 
 use super::{
     copy,
@@ -61,7 +63,7 @@ impl SpaceportWindow {
             .when(!layout.mono_prose(), |view| view.text_font(&self.config.ui))
             .text_size(px(size))
             .when_some(layout.prose(&look), |view, ink| view.text_color(rgb(ink)))
-            .line_height(relative(1.6))
+            .line_height(relative(rhythm::LINE_HEIGHT))
             .children(blocks.iter().enumerate().map(|(index, block)| {
                 let element = match block {
                     Block::Paragraph {
@@ -117,7 +119,9 @@ impl SpaceportWindow {
         block: usize,
         context: &mut RichContext<'_, '_, '_>,
     ) -> Div {
-        let row = div().min_w_0().pl(px(indent.min(6) as f32 * 20.));
+        let row = div()
+            .min_w_0()
+            .pl(px(indent.min(6) as f32 * context.size * rhythm::INDENT));
         if kind == Kind::Rule {
             return row.h(px(1.)).bg(rgb(self.theme.active));
         }
@@ -125,10 +129,10 @@ impl SpaceportWindow {
             .when_some(heading(kind), |row, level| {
                 row.font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(context.size * rhythm::heading_scale(level)))
-                    .line_height(relative(1.3))
+                    .line_height(relative(rhythm::HEADING_LINE_HEIGHT))
             })
             .when(kind == Kind::Quote, |row| {
-                row.pl(px(10.))
+                row.pl(px(context.size * rhythm::QUOTE_INSET))
                     .border_l_2()
                     .border_color(rgb(self.theme.active))
             });
@@ -139,7 +143,7 @@ impl SpaceportWindow {
         };
         if let Some(marker) = marker {
             row.flex()
-                .gap(px(8.))
+                .gap(px(context.size * rhythm::MARKER_GAP))
                 .child(div().flex_none().child(marker))
                 .child(
                     self.rich_inline(

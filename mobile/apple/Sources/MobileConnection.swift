@@ -56,9 +56,12 @@ final class MobileConnection: ObservableObject {
         let catalog = try? ProfileStore().catalog()
         let cached = catalog?.sessions.first { catalog?.profile($0) == profile }?.lastStatus?.seenAt
         let observed = (observedRoster ?? cached)?.ISO8601Format() ?? "unknown"
-        return ["Spaceport iOS build " + build, "Stage: " + connectionStage.rawValue,
-                "Last failure: " + (lastFailure?.rawValue ?? "none"),
-                "Last negotiated capabilities: " + caps, "Last roster observation: " + observed].joined(separator: "\n")
+        var lines = ["Spaceport iOS build " + build, "Stage: " + connectionStage.rawValue,
+                     "Last failure: " + (lastFailure?.rawValue ?? "none"),
+                     "Last negotiated capabilities: " + caps, "Last roster observation: " + observed]
+        let timeline = diagnosticReconnectTimeline()
+        if !timeline.isEmpty { lines.append(timeline) }
+        return lines.joined(separator: "\n")
     }
 
     enum Phase { case credentials, connecting, trust, locatingAgent, ready, closed }

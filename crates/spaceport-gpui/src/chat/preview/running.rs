@@ -27,6 +27,7 @@ fn tool(
             started_ms: None,
             status,
             title: title.into(),
+            detail: None,
         }),
     }
 }

@@ -90,6 +90,37 @@ fn a_tool_call_with_more_than_one_frame_holds_is_cut_and_marked() {
 }
 
 #[test]
+fn a_card_cut_to_one_frame_still_records_what_the_call_was_given() {
+    let content: Vec<Value> = (0..40).map(|_| words(MAX_ENTRY_TEXT)).collect();
+    let update = json!({"sessionUpdate": "tool_call", "toolCallId": "big", "title": "Big",
+        "kind": "execute", "status": "in_progress", "content": content,
+        "rawInput": {"command": "cargo test"},
+        "rawOutput": "x".repeat(2 * payload::MAX_PAYLOAD)});
+    let (mut projector, mut transcript) = (Projector::default(), Transcript::default());
+    let change = only(&mut projector, &mut transcript, update);
+    let Some(EntryKind::Tool(tool)) = transcript.entries.first().map(|entry| &entry.kind) else {
+        panic!("the call shows");
+    };
+    let text: usize = tool
+        .content
+        .iter()
+        .map(|content| match content {
+            ToolContent::Text { text } => text.len(),
+            _ => 0,
+        })
+        .sum();
+    assert!(text <= MAX_TOOL_TEXT, "{text}");
+    let detail = tool.detail.as_ref().unwrap_or_else(|| panic!("no detail"));
+    assert_eq!(detail.command.as_deref(), Some("cargo test"));
+    let output = detail
+        .output
+        .as_ref()
+        .unwrap_or_else(|| panic!("no output"));
+    assert!(output.cut, "the record is cut where its room ends");
+    assert!(frame(&change) < MAX_FRAME_SIZE, "{} bytes", frame(&change));
+}
+
+#[test]
 fn a_plan_with_more_than_one_frame_holds_is_cut() {
     let steps: Vec<Value> = (0..(MAX_PLAN * 4))
         .map(|index| {

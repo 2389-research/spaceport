@@ -10,8 +10,8 @@ use acp::v1 as wire;
 use spaceport_chat_protocol::{
     Author, Change, Choice, ConfigOption, Cost, Entry, EntryId, EntryKind, Image, Mode, Modes,
     NoticeLevel, OptionCategory, OptionKind, OptionValue, PlanEntry, PlanPriority, PlanStatus,
-    SessionInfo, SlashCommand, Tokens, Tool, ToolContent, ToolKind, ToolStatus, Transcript,
-    TurnSummary, Usage,
+    SessionInfo, SlashCommand, Tokens, Tool, ToolContent, ToolDetail, ToolKind, ToolStatus,
+    Transcript, TurnSummary, Usage,
 };
 
 /// Sub-agents whose step counts are kept before forgetting those that left
@@ -33,6 +33,7 @@ const MAX_CLIPPED: usize = 256;
 pub(crate) mod activity;
 pub(crate) mod bounds;
 mod claude_code;
+mod payload;
 pub(crate) mod todos;
 pub(crate) use activity::{Report, Tag, kill_all};
 
@@ -250,6 +251,7 @@ impl Projector {
         let mut tool = Tool {
             call_id: call_id.to_owned(),
             content: Vec::new(),
+            detail: None,
             kind: ToolKind::Other,
             locations: Vec::new(),
             parent: None,
@@ -326,6 +328,7 @@ impl Projector {
             let mut found = Tool {
                 call_id: call_id.to_owned(),
                 content: Vec::new(),
+                detail: None,
                 kind: ToolKind::Other,
                 locations: Vec::new(),
                 parent: None,
@@ -727,12 +730,19 @@ fn settled(status: ToolStatus) -> Option<ToolStatus> {
 }
 
 pub(crate) fn apply_call(tool: &mut Tool, call: wire::ToolCall) {
-    tool.title = call.title;
+    let name = call.name.as_deref().and_then(payload::one_line);
+    tool.title = title(&tool.call_id, call.title, name.as_deref());
     tool.kind = tool_kind(call.kind);
     tool.status = tool_status(call.status);
     tool.content = call.content.into_iter().map(tool_content).collect();
     tool.locations = locations(call.locations);
     bounds::tool(tool);
+    record(
+        tool,
+        name,
+        call.raw_input.as_ref(),
+        call.raw_output.as_ref(),
+    );
 }
 
 pub(crate) fn apply_fields(tool: &mut Tool, fields: wire::ToolCallUpdateFields) {
@@ -752,6 +762,66 @@ pub(crate) fn apply_fields(tool: &mut Tool, fields: wire::ToolCallUpdateFields) 
         tool.locations = locations(found);
     }
     bounds::tool(tool);
+    record(
+        tool,
+        fields.name.as_deref().and_then(payload::one_line),
+        fields.raw_input.as_ref(),
+        fields.raw_output.as_ref(),
+    );
+    // A call is never left nameless: the program's name for it, or its id,
+    // stands in for a title an agent left empty.
+    if tool.title.trim().is_empty() {
+        tool.title = tool
+            .detail
+            .as_ref()
+            .and_then(|detail| detail.name.clone())
+            .unwrap_or_else(|| tool.call_id.clone());
+    }
+}
+
+/// The title a call shows: the agent's own, or the program's name for it, or
+/// its id rather than nothing.
+fn title(call_id: &str, title: String, name: Option<&str>) -> String {
+    match title.trim().is_empty() {
+        false => title,
+        true => name.map_or_else(|| call_id.to_owned(), str::to_owned),
+    }
+}
+
+/// Records what an update says beyond the card: what the call was given,
+/// what it returned, and the program the agent named. Nothing is cleared by
+/// an update that leaves a part out.
+fn record(
+    tool: &mut Tool,
+    name: Option<String>,
+    input: Option<&serde_json::Value>,
+    output: Option<&serde_json::Value>,
+) {
+    let mut said = ToolDetail {
+        name,
+        ..ToolDetail::default()
+    };
+    if let Some(input) = input {
+        said.command = payload::command(input);
+        said.input = payload::of(Some(input));
+    }
+    said.output = payload::of(output);
+    if said.is_empty() {
+        return;
+    }
+    let detail = tool
+        .detail
+        .get_or_insert_with(|| Box::new(ToolDetail::default()));
+    if said.name.is_some() {
+        detail.name = said.name;
+    }
+    if said.input.is_some() || said.command.is_some() {
+        detail.command = said.command;
+        detail.input = said.input;
+    }
+    if said.output.is_some() {
+        detail.output = said.output;
+    }
 }
 
 fn locations(locations: Vec<wire::ToolCallLocation>) -> Vec<String> {

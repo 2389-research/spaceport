@@ -268,8 +268,9 @@ mod idle_evidence;
 mod direct_terminal;
 
 mod cell_fields;
+mod key_names;
 mod new_terminal;
 mod pane_tools;
-mod key_names;
+mod reconnect;
 mod roster_observation;
 mod workspace_creation;

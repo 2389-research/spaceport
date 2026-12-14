@@ -15,6 +15,7 @@ import uniffi.spaceport_mobile.SshAuth
 import uniffi.spaceport_mobile.SshException
 import uniffi.spaceport_mobile.SshHost
 import uniffi.spaceport_mobile.checkSshHost
+import uniffi.spaceport_mobile.diagnosticReconnectTimeline
 import uniffi.spaceport_mobile.enclavePublicKey
 
 enum class ConnectionPhase { Disconnected, Connecting, Trust, Password, Connected, Parked, Failed }
@@ -90,9 +91,10 @@ class SessionController(context: Context) {
     fun diagnosticReport(build: Long, cachedObservation: Long?): String {
         val caps = native?.diagnosticCapabilities() ?: lastCapabilities ?: "unavailable"
         val observed = (lastRoster ?: cachedObservation)?.let(java.time.Instant::ofEpochMilli)?.toString() ?: "unknown"
-        return listOf("Spaceport Android build $build", "Stage: ${connectionStage().label}",
+        val timeline = diagnosticReconnectTimeline()
+        return (listOf("Spaceport Android build $build", "Stage: ${connectionStage().label}",
             "Last failure: ${lastFailure?.label ?: "none"}", "Last negotiated capabilities: $caps",
-            "Last roster observation: $observed").joinToString("\n")
+            "Last roster observation: $observed") + listOfNotNull(timeline.ifEmpty { null })).joinToString("\n")
     }
 
     var phase = ConnectionPhase.Disconnected

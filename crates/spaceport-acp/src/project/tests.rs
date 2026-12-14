@@ -8,6 +8,7 @@ mod activities;
 mod frames;
 mod images;
 mod todos;
+mod tool_payload;
 mod tool_start;
 mod trims;
 

@@ -7331,6 +7331,7 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "spaceport-i18n",
+ "spaceport-icons",
  "spaceport-settings",
  "spaceport-widgets",
 ]

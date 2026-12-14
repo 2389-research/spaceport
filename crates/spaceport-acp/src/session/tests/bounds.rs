@@ -20,6 +20,7 @@ fn diff(index: u64, size: usize) -> Entry {
             started_ms: None,
             status: ToolStatus::Completed,
             title: "Edit".into(),
+            detail: None,
         }),
     }
 }
@@ -40,6 +41,7 @@ fn location_card(index: u64, locations: usize) -> Entry {
             started_ms: None,
             status: ToolStatus::Completed,
             title: "Read".into(),
+            detail: None,
         }),
     }
 }

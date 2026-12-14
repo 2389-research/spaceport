@@ -17,7 +17,7 @@ use crate::{
 };
 use spaceport_chat_protocol::{
     Author, EntryId, EntryKind, MAX_ENTRY_TEXT, MAX_QUESTION_ANSWERS, MAX_QUESTION_TEXT,
-    QuestionAnswer, ToolContent, Transcript,
+    QuestionAnswer, Tool, ToolContent, ToolPayload, Transcript,
 };
 use spaceport_client::text::safe_text;
 use spaceport_i18n::fl;
@@ -111,6 +111,35 @@ pub fn tool_header(title: &str) -> String {
 /// A notice's folded line, or the label above its answers.
 pub fn notice_label(text: &str) -> String {
     safe_text(text, NOTICE_LABEL)
+}
+
+/// What an opened call says above its locations and output: its full title,
+/// then the program's name for it, the command it named and how its process
+/// ended, each when the agent said so.
+pub fn tool_record(tool: &Tool) -> String {
+    let Some(detail) = &tool.detail else {
+        return tool.title.clone();
+    };
+    let mut lines = vec![tool.title.clone()];
+    if let Some(name) = detail.name.as_ref().filter(|name| **name != tool.title) {
+        lines.push(fl!("chat-tool-name", name = name.clone()));
+    }
+    if let Some(command) = &detail.command {
+        lines.push(fl!("chat-tool-command", command = command.clone()));
+    }
+    if let Some(code) = detail.exit_code {
+        lines.push(fl!("chat-tool-exit", code = code));
+    }
+    lines.join("\n")
+}
+
+/// A call's structured input or output as drawn: its text, and a note where
+/// the agent sent more than the transcript keeps.
+pub fn payload_text(payload: &ToolPayload) -> String {
+    match payload.cut {
+        false => payload.text.clone(),
+        true => format!("{}\n{}", payload.text, fl!("chat-tool-payload-cut")),
+    }
 }
 
 /// The first line of a folded thought with any text on it.
