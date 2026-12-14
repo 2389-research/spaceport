@@ -3,6 +3,7 @@
 mod controller;
 pub(crate) use controller::history;
 mod idle;
+mod liveness;
 mod projection;
 mod roster;
 mod ssh;
