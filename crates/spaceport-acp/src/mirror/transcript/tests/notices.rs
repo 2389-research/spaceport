@@ -122,7 +122,7 @@ fn notices_keep_stable_ids_and_ignore_duplicate_sidechain_and_partial_records() 
 
 #[test]
 fn notice_details_obey_field_and_transcript_limits_with_an_explicit_cut_marker() {
-    let raw = "α".repeat(TEXT);
+    let raw = "α".repeat(MAX_ENTRY_TEXT);
     let transcript = parse(TranscriptAgent::Claude, &lines(&[task(&raw)]), 0);
     let EntryKind::Notice {
         details: Some(details),
@@ -131,11 +131,11 @@ fn notice_details_obey_field_and_transcript_limits_with_an_explicit_cut_marker()
     else {
         panic!("notice details");
     };
-    assert!(details.len() <= TEXT);
+    assert!(details.len() <= MAX_ENTRY_TEXT);
     assert!(details.ends_with("… (source details truncated)"));
     assert!(transcript.truncated);
 
-    let records = (0..MAX_TRANSCRIPT_TEXT / TEXT + 2)
+    let records = (0..MAX_TRANSCRIPT_TEXT / MAX_ENTRY_TEXT + 2)
         .map(|index| {
             let mut record = task(&raw);
             record["uuid"] = json!(format!("record-{index}"));

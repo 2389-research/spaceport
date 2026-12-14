@@ -18,6 +18,7 @@ use spaceport_chat_protocol::{
 use super::{Error, Result};
 use crate::{
     agents::Agent,
+    project::{MAX_ENTRY_TEXT, bounds::limited},
     session::{MAX_ENTRIES, MAX_TRANSCRIPT_TEXT, keep_from},
 };
 
@@ -30,7 +31,6 @@ use question_replies::QuestionKey;
 
 const TAIL: u64 = 8 * 1024 * 1024;
 const RECORD: usize = 1024 * 1024;
-const TEXT: usize = 128 * 1024;
 const BLOCKS: usize = 1024;
 /// The longest session, record, or tool call id kept.
 const MAX_ID: usize = 512;
@@ -204,11 +204,6 @@ pub(crate) fn codex_session(payload: &Value) -> Option<&str> {
         .and_then(Value::as_str)
 }
 
-fn limited(text: &str, limit: usize) -> String {
-    let end = text.floor_char_boundary(limit.min(text.len()));
-    text[..end].to_owned()
-}
-
 fn string<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
 }
@@ -247,10 +242,10 @@ impl Projection {
     }
 
     /// A record's words, a string or its text blocks one per line, within
-    /// [`TEXT`].
+    /// [`MAX_ENTRY_TEXT`].
     fn text(&mut self, value: &Value) -> String {
         if let Some(value) = value.as_str() {
-            return self.clip(value, TEXT);
+            return self.clip(value, MAX_ENTRY_TEXT);
         }
         let Some(blocks) = value.as_array() else {
             return String::new();
@@ -258,14 +253,14 @@ impl Projection {
         self.transcript.truncated |= blocks.len() > BLOCKS;
         let mut out = String::new();
         for block in blocks.iter().take(BLOCKS).filter(|block| text_block(block)) {
-            if out.len() >= TEXT {
+            if out.len() >= MAX_ENTRY_TEXT {
                 self.transcript.truncated = true;
                 break;
             }
             if !out.is_empty() {
                 out.push('\n');
             }
-            let room = TEXT.saturating_sub(out.len());
+            let room = MAX_ENTRY_TEXT.saturating_sub(out.len());
             out.push_str(&self.clip(string(block, "text"), room));
         }
         out
@@ -297,7 +292,7 @@ impl Projection {
         let tool = Tool {
             call_id: call.to_owned(),
             content: vec![ToolContent::Text {
-                text: self.clip(&input, TEXT),
+                text: self.clip(&input, MAX_ENTRY_TEXT),
             }],
             kind: ToolKind::Other,
             locations: Vec::new(),
@@ -342,7 +337,7 @@ impl Projection {
             }
             "compacted" => {
                 let message = string(payload, "message");
-                self.transcript.truncated |= message.len() > TEXT;
+                self.transcript.truncated |= message.len() > MAX_ENTRY_TEXT;
                 self.push(id, notices::compacted(message));
                 if let Some(answers) = payload["retained_context"]["verified_answers"].as_array() {
                     self.transcript.truncated |= answers.len() >= BLOCKS;
@@ -473,7 +468,7 @@ impl Projection {
             match string(block, "type") {
                 "text" => self.claude_message(id, role, record, string(block, "text")),
                 "thinking" if role == Role::Agent => {
-                    let thought = self.clip(string(block, "thinking"), TEXT);
+                    let thought = self.clip(string(block, "thinking"), MAX_ENTRY_TEXT);
                     self.message(id, Role::Thought, thought);
                 }
                 "tool_use" if role == Role::Agent => {
@@ -507,10 +502,10 @@ impl Projection {
         if role == Role::User
             && let Some(notice) = notices::project(record, content)
         {
-            self.transcript.truncated |= content.len() > TEXT;
+            self.transcript.truncated |= content.len() > MAX_ENTRY_TEXT;
             self.push(id, notice);
         } else {
-            let content = self.clip(content, TEXT);
+            let content = self.clip(content, MAX_ENTRY_TEXT);
             self.message(id, role, content);
         }
     }

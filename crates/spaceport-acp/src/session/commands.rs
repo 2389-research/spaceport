@@ -6,12 +6,14 @@ use spaceport_chat_protocol::{
     PermissionId, Queued, Rejection, Status, Turn,
 };
 
-use super::{ConnId, Pending, Phase, Session, Update};
+use super::{ConnId, MAX_QUEUED, MAX_QUEUED_TEXT, Pending, Phase, Session, Update};
 
-/// Prompts waiting behind a turn, and their text in bytes: the queue is
-/// copied into every change and snapshot, so it stays well inside a frame.
-const MAX_QUEUED: usize = 32;
-const MAX_QUEUED_TEXT: usize = 1024 * 1024;
+/// Whether the prompts `waiting` behind a turn have room for one more of
+/// `text` bytes: the bound on what the queue holds, by count and by text.
+fn queue_room(waiting: &[Queued], text: usize) -> bool {
+    let held: usize = waiting.iter().map(|queued| queued.text.len()).sum();
+    waiting.len() < MAX_QUEUED && held.saturating_add(text) <= MAX_QUEUED_TEXT
+}
 
 impl<R: FnMut(Update)> Session<R> {
     pub(super) fn command(&mut self, conn: ConnId, id: CommandId, command: Command) {
@@ -68,8 +70,7 @@ impl<R: FnMut(Update)> Session<R> {
         }
         if !self.phase.free() {
             let waiting = &self.transcript.queued;
-            let text_size: usize = waiting.iter().map(|queued| queued.text.len()).sum();
-            if waiting.len() >= MAX_QUEUED || text_size + text.len() > MAX_QUEUED_TEXT {
+            if !queue_room(waiting, text.len()) {
                 return Err(Rejection::QueueFull);
             }
             let mut queued = self.transcript.queued.clone();

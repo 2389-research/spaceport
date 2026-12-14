@@ -114,9 +114,7 @@ pub(crate) fn spawn_lines(
         let mut line = Vec::new();
         let error = loop {
             line.clear();
-            let read = (&mut reader)
-                .take(BUFFERED_LINE as u64 + 1)
-                .read_until(b'\n', &mut line);
+            let read = read_line(&mut reader, &mut line);
             let handled = match read {
                 Ok(0) => break None,
                 Ok(_) if line.len() > BUFFERED_LINE && line.last() != Some(&b'\n') => {
@@ -139,6 +137,33 @@ pub(crate) fn spawn_lines(
         };
         handle(Lines::End(error));
     })
+}
+
+/// Reads one line into `line`, which keeps what it read before a read timed
+/// out: a reader that bounds each read, such as a socket one, hands the rest
+/// of the line on its next read rather than losing the line mid-way. Only a
+/// read that fails for another reason, or the end of the output, ends it.
+fn read_line(reader: &mut impl BufRead, line: &mut Vec<u8>) -> std::io::Result<usize> {
+    loop {
+        let room = (BUFFERED_LINE as u64 + 1).saturating_sub(line.len() as u64);
+        match (&mut *reader).take(room).read_until(b'\n', line) {
+            // The output ended, or the room the line has left did.
+            Ok(read) => return Ok(read),
+            Err(error) if paused(&error) => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// Whether `error` only says no bytes were ready yet, so the line it was
+/// reading is still coming.
+fn paused(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::Interrupted
+            | std::io::ErrorKind::WouldBlock
+            | std::io::ErrorKind::TimedOut
+    )
 }
 
 /// The rest of a line, up to and including its newline, which is consumed

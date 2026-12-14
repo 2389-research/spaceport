@@ -16,8 +16,8 @@ use crate::{
     widgets::{Document, Key, MAX_SOURCE},
 };
 use spaceport_chat_protocol::{
-    Author, EntryId, EntryKind, MAX_QUESTION_ANSWERS, MAX_QUESTION_TEXT, QuestionAnswer,
-    ToolContent, Transcript,
+    Author, EntryId, EntryKind, MAX_ENTRY_TEXT, MAX_QUESTION_ANSWERS, MAX_QUESTION_TEXT,
+    QuestionAnswer, ToolContent, Transcript,
 };
 use spaceport_client::text::safe_text;
 use spaceport_i18n::fl;
@@ -38,7 +38,7 @@ const DIFF_BYTES: usize = 512 * 1024;
 /// How much of one answer is drawn: as much text as the program keeps for
 /// an entry, with room for long code. A longer answer ends with a note.
 pub const MESSAGE: release_notes::Limits = release_notes::Limits {
-    body: 256 * 1024,
+    body: MAX_ENTRY_TEXT,
     lines: 2_000,
     line: 4_000,
 };

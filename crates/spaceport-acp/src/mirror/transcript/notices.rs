@@ -3,7 +3,7 @@
 use serde_json::Value;
 use spaceport_chat_protocol::{EntryKind, NoticeLevel, QuestionAnswer};
 
-use super::{TEXT, limited, string};
+use super::{MAX_ENTRY_TEXT, limited, string};
 
 const SUMMARY: usize = 160;
 const CUT: &str = "\n… (source details truncated)";
@@ -66,8 +66,8 @@ fn notice(text: String, content: Option<&str>, answers: Vec<QuestionAnswer>) -> 
 }
 
 fn details(content: &str) -> String {
-    if content.len() > TEXT {
-        format!("{}{CUT}", limited(content, TEXT - CUT.len()))
+    if content.len() > MAX_ENTRY_TEXT {
+        format!("{}{CUT}", limited(content, MAX_ENTRY_TEXT - CUT.len()))
     } else {
         content.to_owned()
     }
