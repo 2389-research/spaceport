@@ -49,7 +49,8 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let entries = &chat.session.transcript().entries;
-        let index = pinned(entries, chat.glide.top(), !chat.glide.stopped())?;
+        // Both are the last layout's, so the pin goes with the top it picked.
+        let index = pinned(entries, chat.glide.top(), chat.glide.following())?;
         let entry = entries.get(index)?;
         let EntryKind::User { text, files } = &entry.kind else {
             return None;
