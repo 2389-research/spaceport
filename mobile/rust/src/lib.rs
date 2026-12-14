@@ -4,6 +4,7 @@ mod controller;
 pub(crate) use controller::history;
 mod idle;
 mod projection;
+mod reconnect;
 mod roster;
 mod ssh;
 
