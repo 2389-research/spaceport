@@ -14,6 +14,7 @@ mod app;
 #[cfg(any(target_os = "macos", windows, test))]
 mod app_badge;
 mod app_icon;
+mod aux_window;
 mod backdrop;
 mod bell;
 mod browser;

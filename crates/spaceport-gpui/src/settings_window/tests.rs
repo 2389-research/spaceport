@@ -46,6 +46,7 @@ mod theme_source_search;
 mod theme_sources;
 mod window_commands;
 mod window_lifecycle;
+mod window_options;
 
 fn fixture_load() -> crate::Result<Loaded> {
     Ok(fixture())
