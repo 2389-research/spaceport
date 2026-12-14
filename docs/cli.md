@@ -442,5 +442,7 @@ Set `chat.render_existing = true`, with `features.acp_chats` left on, to
 render existing Linux Codex/Claude conversations automatically. The original
 terminal input remains interactive in the same pane. `chat status --json`
 reports `input_mode` (`chat`, `terminal`, or `read_only`) and `session_id`;
-`blocked` status means the running agent needs input. `chat show/hide/toggle`
+`blocked` status means the running agent needs the user's answer, and
+`stopping` means the user ended the turn and the program has not finished
+doing so. `chat show/hide/toggle`
 still switches the pane presentation, without starting or stopping its agent.

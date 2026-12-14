@@ -92,15 +92,19 @@ impl<R: FnMut(Update)> Session<R> {
             self.queue_changed(queued);
             return Ok(());
         }
-        self.send_prompt(&text, &attachments);
+        if !self.send_prompt(&text, &attachments) {
+            return Err(Rejection::AgentUnavailable);
+        }
         Ok(())
     }
 
     /// Sends a prompt with its files, read now, and shows it in the
-    /// transcript: the text with a line per file, then the pictures.
-    fn send_prompt(&mut self, text: &str, attachments: &[Attachment]) {
+    /// transcript: the text with a line per file, then the pictures. Says
+    /// whether the agent took it: a prompt that could not be queued leaves the
+    /// transcript as it was, so nothing shows what never happened.
+    fn send_prompt(&mut self, text: &str, attachments: &[Attachment]) -> bool {
         let Phase::Ready { session, .. } = &self.phase else {
-            return;
+            return false;
         };
         let session = session.clone();
         let prepared: Vec<_> = attachments
@@ -115,46 +119,56 @@ impl<R: FnMut(Update)> Session<R> {
             shown.push_str(spaceport_chat_protocol::ATTACHED);
             shown.push_str(attachment.name());
         }
-        let prompt = self.projector.prompt(&shown, attachments.len());
-        self.emit(prompt);
         let mut blocks = Vec::with_capacity(prepared.len() + 1);
         if !text.trim().is_empty() {
             blocks.push(wire::ContentBlock::Text(wire::TextContent::new(text)));
         }
+        let mut pictures = Vec::new();
         for item in prepared {
             if let Some(image) = item.image {
-                let change = self.projector.image(Author::User, image);
-                self.emit(change);
+                pictures.push(image);
             }
             blocks.push(item.block);
         }
         let request = wire::PromptRequest::new(session, blocks);
-        if self.request("session/prompt", &request, Pending::Prompt) {
-            // Only a prompt the agent received names the chat.
-            (self.report)(Update::Prompt(shown));
-            self.phase.set_turn(Some(self.next_request));
-            self.emit(Change::Turn {
-                turn: Some(Turn {
-                    started_ms: super::now_ms(),
-                }),
-            });
-            self.status(Status::Working);
+        if !self.request("session/prompt", &request, Pending::Prompt) {
+            return false;
         }
+        let prompt = self.projector.prompt(&shown, attachments.len());
+        self.emit(prompt);
+        let pictures: Vec<Change> = pictures
+            .into_iter()
+            .map(|image| self.projector.image(Author::User, image))
+            .collect();
+        self.emit_all(pictures);
+        // Only a prompt the agent received names the chat.
+        (self.report)(Update::Prompt(shown));
+        self.phase.set_turn(Some(self.next_request));
+        self.emit(Change::Turn {
+            turn: Some(Turn {
+                started_ms: super::now_ms(),
+            }),
+        });
+        self.status(Status::Working);
+        true
     }
 
     /// Sends the oldest queued prompt once the agent is free and the queue
-    /// flows.
+    /// flows. It leaves the queue only once the agent has it, so one it
+    /// cannot take is still named in a warning rather than lost.
     pub(super) fn next_queued(&mut self) {
         if !self.phase.free() || self.transcript.hold.is_some() {
             return;
         }
-        let mut queued = self.transcript.queued.clone();
-        if queued.is_empty() {
+        let Some(next) = self.transcript.queued.first().cloned() else {
+            return;
+        };
+        if !self.send_prompt(&next.text, &next.attachments) {
             return;
         }
-        let next = queued.remove(0);
+        let mut queued = self.transcript.queued.clone();
+        queued.remove(0);
         self.queue_changed(queued);
-        self.send_prompt(&next.text, &next.attachments);
     }
 
     /// Ends the running turn and drops the prompts queued behind it, as it
@@ -214,7 +228,9 @@ impl<R: FnMut(Update)> Session<R> {
         if !asked.options.iter().any(|known| known == option) {
             return Err(Rejection::UnknownOption);
         }
-        self.resolve(permission, Some(option));
+        if !self.resolve(permission, Some(option)) {
+            return Err(Rejection::AgentUnavailable);
+        }
         Ok(())
     }
 

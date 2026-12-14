@@ -3,6 +3,8 @@ use super::*;
 use core::prelude::v1::test;
 use gpui::{Render, TestAppContext};
 
+mod futuristic;
+
 /// The wave's still frame lights the whole grid, so a held animation under
 /// reduced motion still reads as working; the loop then empties every cell,
 /// as Superset's does, before it starts again.

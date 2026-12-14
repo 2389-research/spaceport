@@ -5,6 +5,7 @@
 //! as Herdr's focus moves, and sending what the user asks.
 
 use super::{
+    Source,
     chats::{self, ChatInput, Connect},
     discovery,
     visual::{DiagramStyle, Output, VisualId},
@@ -16,6 +17,7 @@ use crate::{
     search_input::SearchInput,
 };
 use gpui::{prelude::*, *};
+use spaceport_chat_core::status::Primary;
 use spaceport_chat_protocol::{Attachment, Command, MAX_PROMPT_SIZE, Status, assist};
 use std::time::Instant;
 
@@ -30,6 +32,21 @@ impl SpaceportWindow {
             window,
             cx,
         );
+    }
+
+    /// The one status `chat` shows: what needs the user, then this client's
+    /// stop, then the turn, then how the program settled. Every surface draws
+    /// this rather than reading the transcript's status itself, so a turn
+    /// waiting on a decision is never shown working.
+    ///
+    /// An observed agent's own question or approval stays in its terminal, and
+    /// so does the answer: the daemon's blocked report is the attention there,
+    /// never the mirrored transcript, which cannot carry it.
+    pub(crate) fn chat_primary(&self, chat: &chats::ChatPane) -> Primary {
+        let blocked = matches!(chat.target.source, Source::Observed(_))
+            && self.live.agent_status(&chat.target.pane_id)
+                == Some(spaceport_client::protocol::AgentStatus::Blocked);
+        Primary::of(chat.session.transcript(), blocked, chat.session.stopping())
     }
 
     /// [`Self::poll_chats`], connecting through `connect`.

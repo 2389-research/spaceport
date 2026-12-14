@@ -94,6 +94,14 @@ rows! {
             "agents_placement = \"panel\"\n", Root("agents_placement = \"panel\"\n"),
             |c| c.agents_placement == AgentsPlacement::Panel;
     }
+    AppIcon {
+        Preference::AppIcon(AppIcon::GreenAlien) =>
+            "app_icon = \"green-alien\"\n", Root("app_icon = \"green-alien\"\n"),
+            |c| c.app_icon == AppIcon::GreenAlien;
+        Preference::AppIcon(AppIcon::Default) =>
+            "app_icon = \"default\"\n", Root("app_icon = \"default\"\n"),
+            |c| c.app_icon == AppIcon::Default;
+    }
     ChatGlide {
         Preference::ChatGlide(true) =>
             "[chat]\nglide = true\n", Tail("\n[chat]\nglide = true\n"), |c| c.chat.glide;

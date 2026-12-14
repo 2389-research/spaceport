@@ -6,6 +6,7 @@ use super::{
     view, *,
 };
 use gpui::{Modifiers, TestAppContext};
+use spaceport_chat_core::status::Primary;
 use spaceport_chat_protocol::{Command, CommandId, QueueHold, Queued};
 use spaceport_client::ConnectTarget;
 
@@ -65,7 +66,9 @@ fn a_turn_a_client_stopped_reads_as_stopping_until_it_settles() {
     let mut transcript = Transcript::new("Claude");
     transcript.status = Status::Working;
     transcript.hold = Some(QueueHold::Stopped);
-    assert_eq!(view::status_text(&transcript), "Stopping");
+    let primary = Primary::of(&transcript, false, false);
+    assert_eq!(view::status_text(&primary, transcript.turn), "Stopping");
     transcript.status = Status::Idle;
-    assert_eq!(view::status_text(&transcript), "Idle");
+    let primary = Primary::of(&transcript, false, false);
+    assert_eq!(view::status_text(&primary, transcript.turn), "Idle");
 }

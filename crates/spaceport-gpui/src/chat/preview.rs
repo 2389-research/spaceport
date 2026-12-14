@@ -809,6 +809,7 @@ fn tool_entries() -> Vec<Entry> {
             started_ms: None,
             status,
             title: title.into(),
+            detail: None,
         }),
     };
     let text = |text: &str| vec![ToolContent::Text { text: text.into() }];

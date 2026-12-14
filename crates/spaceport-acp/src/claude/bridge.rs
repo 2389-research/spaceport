@@ -653,13 +653,18 @@ impl Bridge {
             let (report, elsewhere) = self
                 .background
                 .result(id, &name, failed, output, structured);
-            let fields = wire::ToolCallUpdateFields::new()
+            let mut fields = wire::ToolCallUpdateFields::new()
                 .status(Some(if failed {
                     wire::ToolCallStatus::Failed
                 } else {
                     wire::ToolCallStatus::Completed
                 }))
                 .content(tools::result(&name, output, failed));
+            // Claude Code's own record of the result, which says more than
+            // the text the card shows.
+            if let Some(structured) = structured {
+                fields = fields.raw_output(Some(structured.clone()));
+            }
             let mut update = wire::ToolCallUpdate::new(id.to_owned(), fields);
             if let Some(report) = report {
                 update = update.meta(Tag::activity(report).meta());

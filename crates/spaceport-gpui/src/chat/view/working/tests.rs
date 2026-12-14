@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
-use spaceport_chat_protocol::{Entry, EntryId, Turn, TurnEnd, TurnSummary};
+use spaceport_chat_protocol::{Entry, EntryId, Status, Turn, TurnEnd, TurnSummary};
 
 fn working(entries: Vec<EntryKind>) -> Transcript {
     let mut transcript = Transcript::new("Claude");
@@ -27,20 +27,33 @@ fn step(title: &str, status: ToolStatus) -> EntryKind {
         started_ms: None,
         status,
         title: title.into(),
+        detail: None,
     })
 }
 
 fn doing(transcript: &Transcript) -> String {
-    Working::of(transcript, 0)
+    Working::of(transcript, &Primary::Working, 0)
         .map(|working| working.doing)
         .unwrap_or_default()
 }
 
+/// A turn the program still reports running is not shown working while it
+/// waits on the user, nor while the stop this client asked for is in flight.
 #[core::prelude::v1::test]
 fn nothing_shows_unless_a_turn_runs() {
-    let mut transcript = working(Vec::new());
-    transcript.status = Status::Idle;
-    assert_eq!(Working::of(&transcript, 0), None);
+    let transcript = working(Vec::new());
+    for primary in [
+        Primary::NeedsAnswer,
+        Primary::Stopping,
+        Primary::Settled(Status::Idle),
+        Primary::Settled(Status::Starting),
+        Primary::Settled(Status::Failed {
+            message: "gone".into(),
+        }),
+    ] {
+        assert_eq!(Working::of(&transcript, &primary, 0), None, "{primary:?}");
+    }
+    assert!(Working::of(&transcript, &Primary::Working, 0).is_some());
 }
 
 #[core::prelude::v1::test]
@@ -92,11 +105,11 @@ fn the_elapsed_time_shows_from_the_first_second() {
     let mut transcript = working(Vec::new());
     transcript.turn = Some(Turn { started_ms: 10_000 });
     assert_eq!(
-        Working::of(&transcript, 10_500).and_then(|w| w.elapsed),
+        Working::of(&transcript, &Primary::Working, 10_500).and_then(|w| w.elapsed),
         None
     );
     assert!(
-        Working::of(&transcript, 22_000)
+        Working::of(&transcript, &Primary::Working, 22_000)
             .and_then(|w| w.elapsed)
             .is_some_and(|elapsed| elapsed.contains("12"))
     );
@@ -106,6 +119,7 @@ fn tool(kind: ToolKind, title: &str, status: ToolStatus) -> Tool {
     Tool {
         call_id: title.into(),
         content: Vec::new(),
+        detail: None,
         kind,
         locations: Vec::new(),
         parent: None,
@@ -170,7 +184,7 @@ fn steps_beside_the_newest_are_counted_and_listed() {
         step("second", ToolStatus::Pending),
         step("third", ToolStatus::InProgress),
     ]);
-    let shown = Working::of(&transcript, 0).unwrap();
+    let shown = Working::of(&transcript, &Primary::Working, 0).unwrap();
     assert_eq!(shown.doing, "third");
     assert_eq!(shown.more, 2);
     let steps = Steps::of(&transcript, 0).list;
@@ -181,14 +195,19 @@ fn steps_beside_the_newest_are_counted_and_listed() {
 #[core::prelude::v1::test]
 fn a_sub_agent_gives_way_to_a_step_and_is_not_counted() {
     let agent = EntryKind::Tool(tool(ToolKind::Subagent, "Review", ToolStatus::InProgress));
-    let waiting = Working::of(&working(vec![prompt(), agent.clone()]), 0).unwrap();
+    let waiting = Working::of(
+        &working(vec![prompt(), agent.clone()]),
+        &Primary::Working,
+        0,
+    )
+    .unwrap();
     assert_eq!((waiting.doing.as_str(), waiting.more), ("Review", 0));
     let transcript = working(vec![
         prompt(),
         step("cargo test", ToolStatus::InProgress),
         agent,
     ]);
-    let stepping = Working::of(&transcript, 0).unwrap();
+    let stepping = Working::of(&transcript, &Primary::Working, 0).unwrap();
     assert_eq!((stepping.doing.as_str(), stepping.more), ("cargo test", 0));
     assert_eq!(Steps::of(&transcript, 0).list.len(), 2);
 }
@@ -218,7 +237,7 @@ fn each_step_keeps_its_own_time_from_the_first_second() {
         EntryKind::Tool(slow),
         EntryKind::Tool(fresh),
     ]);
-    let shown = Working::of(&transcript, 42_000).unwrap();
+    let shown = Working::of(&transcript, &Primary::Working, 42_000).unwrap();
     assert_eq!(shown.step, None, "the newest has not run a second yet");
     let steps = Steps::of(&transcript, 42_000).list;
     assert_eq!(steps[0].elapsed, None);
@@ -256,7 +275,10 @@ fn the_list_is_bounded_and_says_what_it_left_out() {
     assert_eq!(steps.list.len(), MAX_STEPS);
     assert_eq!(steps.hidden, 4);
     assert_eq!(steps.list[0].text, format!("step {}", MAX_STEPS + 3));
-    assert_eq!(Working::of(&transcript, 0).unwrap().more, MAX_STEPS + 3);
+    assert_eq!(
+        Working::of(&transcript, &Primary::Working, 0).unwrap().more,
+        MAX_STEPS + 3
+    );
 }
 
 #[core::prelude::v1::test]

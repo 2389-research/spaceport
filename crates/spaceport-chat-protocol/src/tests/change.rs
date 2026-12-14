@@ -216,7 +216,7 @@ fn a_queue_change_carries_why_it_holds() {
             queued: vec![prompt.clone()],
         })
         .unwrap();
-    assert_eq!(transcript.queued, [prompt.clone()]);
+    assert_eq!(transcript.queued, std::slice::from_ref(&prompt));
     assert_eq!(transcript.hold, Some(QueueHold::Stopped));
     // A program that never holds a queue leaves the field out, and a client
     // reads that as a queue that flows.
