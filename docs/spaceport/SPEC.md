@@ -6,7 +6,7 @@
 
 ## Product contract
 
-Spaceport is a native desktop workspace for interacting with agents and terminals running in Herdr 1 or Herdr Core. Preserve the approved desktop experience while removing excluded features. Decision D58 permits Herdr 1 and supersedes the earlier Core-only requirement.
+Spaceport is a native desktop workspace for interacting with agents and terminals running in Herdr 1 or Herdr Core. Preserve the approved desktop experience while removing excluded features. Decision D58 permits Herdr 1 and supersedes the earlier Core-only requirement. D81 permits explicit Rex endpoints under SP-028.
 
 ### SP-001 — Product and platform boundary
 
@@ -18,7 +18,7 @@ Retain workspaces-first navigation, chat and terminal as equal first-class views
 
 ### SP-003 — Runtime ownership
 
-The selected Herdr runtime owns terminal processes and execution lifecycle. Core owns machine connections for Core routes; existing Herdr 1 connection infrastructure may serve Herdr 1 routes. Host-side agents/adapters own their conversation execution. Spaceport may display state and invoke supported operations, not schedule agents, coordinate teams, migrate execution, configure providers or infer runtime state from screen text. User-requested launches go through the selected runtime. Do not add another transport manager. [D11, D13, D23, D27, D32, D48, D56, D58]
+The selected runtime owns terminal processes and execution lifecycle. Core owns machine connections for Core routes; existing Herdr 1 connection infrastructure may serve Herdr 1 routes. Host-side agents/adapters own their conversation execution. Spaceport may display state and invoke supported operations, not schedule agents, coordinate teams, migrate execution, configure providers or infer runtime state from screen text. User-requested launches go through the selected runtime. Do not add another transport manager. [D11, D13, D23, D27, D32, D48, D56, D58]
 
 ### SP-004 — Runtime compatibility
 
@@ -26,7 +26,7 @@ Retain Herdr 1 and Core adapters where they preserve approved behavior. Pin and 
 
 ### SP-005 — Installation and startup
 
-Use separately installed Herdr 1 or `hc`/Herdr Core. Connect first; start the installed local runtime with its documented startup command only when necessary. Existing Herdr 1 plain startup is allowed. Explicit sockets remain attach-only. Do not bundle/download/install/update either runtime locally or remotely, run installation scripts, or select an unverified executable from a project directory. Guided onboarding explains missing/incompatible software and supports manual machine setup. [D24–D25, D37, D58]
+For Herdr routes, use separately installed Herdr 1 or `hc`/Herdr Core. Connect first; start the installed local runtime with its documented startup command only when necessary. Existing Herdr 1 plain startup is allowed. Explicit sockets remain attach-only. Do not bundle/download/install/update either runtime locally or remotely, run installation scripts, or select an unverified executable from a project directory. Guided onboarding explains missing/incompatible software and supports manual machine setup. [D24–D25, D37, D58]
 
 ### SP-006 — Host connections and Tailscale
 
@@ -116,6 +116,12 @@ Record all retained-feature/backend gaps and distinguish specification checks fr
 
 Publishing mobile push notifications, widget snapshots and Live Activity updates is optional, outbound-only and default-off. The running GPUI client is the only publisher; no host-side daemon, background tray service or Herdr-side integration is added, and publishing stops when GPUI is closed or asleep, which the UI states. The relay stores only ciphertext and never receives decryption keys; strict mode shows generic fallback content only, and no silent fallback to sensitive plaintext exists. Pairing is an explicit, revocable, QR-based exchange binding desktop and phone identities to the pairing transcript; freshness is enforced on-device with per-stream monotonic sequence and epoch rejection. One publisher serves one paired phone; multiple desktop windows arbitrate through one app-level publisher, not per-window delivery. v1 publishes only validated Herdr 1 connection state and semantic notification facts; Core sessions are excluded from v1 publishing and never reported as zero agents. Navigation from a push re-verifies daemon boot and agent/pane identity on the phone before selecting anything, and unknown or mismatched destinations fall back to the agent list. No remote execution originates from a push. [D33, D57, D58, D76]
 
+### SP-028 — Optional Rex backend
+
+Allow explicitly configured Rex endpoints only after [independent qualification](docs/09-rex-contract.md). Keep Rex disabled by default. Never start, install, update or stop Rex. Never reinterpret a saved Herdr host. Rex owns processes, layout and resume policy. Detach without termination. Reject fallback, input replay and stale destinations.
+
+Qualify passive agent monitoring before interactive terminals. Show status and freshness separately. Require proof for each command, transfer and service on each platform. Keep desktop UI and CLI targets equivalent. Qualify the standalone mobile clients separately from desktop releases. Exclude mobile push and default changes. [D81]
+
 ## Definition of done
 
-The retained feature matrix is demonstrated on the supported desktop platforms; excluded behavior/dependencies are absent; Herdr 1 or Core owns each session's execution through its verified route; agent and human control paths agree; lifecycle and adverse scenarios pass; release identity and updates are verified; docs/task/capability evidence reflect the shipping commit. Every exception is visible and approved, not silently reclassified as optional.
+The retained feature matrix is demonstrated on the supported desktop platforms; excluded behavior/dependencies are absent; the selected runtime owns each session's execution through its verified route; agent and human control paths agree; lifecycle and adverse scenarios pass; release identity and updates are verified; docs/task/capability evidence reflect the shipping commit. Every exception is visible and approved, not silently reclassified as optional.

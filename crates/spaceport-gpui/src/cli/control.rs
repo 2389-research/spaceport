@@ -18,6 +18,7 @@ pub use settings::{
     SoundCommand, ThemeCommand,
 };
 pub use spaceport_control_protocol::protocol::{
+    RexOp,
     app::{AppOp, UiOp, WindowOp},
     chat::ChatOp,
     hosts::HostOp,
@@ -56,6 +57,7 @@ pub enum ControlCommand {
     Notes(WorkOp),
     Worktree(WorkOp),
     Host(HostOp),
+    Rex(RexOp),
     Ports(HostOp),
     Processes {
         pane: Option<String>,
@@ -173,6 +175,20 @@ pub(crate) const FAMILIES: &[Family] = &[
         summary: "List the window's hosts, show one, or mute one",
         usage: hosts::HOST_USAGE,
         parse: |args| hosts::host(args).map(ControlCommand::Host),
+    },
+    Family {
+        name: "rex",
+        summary: "Inspect Rex sessions or focus an open Rex terminal",
+        usage: "spaceport rex list\n    Read the app's last Rex observation without starting or joining Rex.\n    Check the state before using the roster. Exits 8 when Rex is disabled.\nspaceport rex focus SESSION_ID BLOCK_ID\n    Select an existing pane locally in the Rex workspace preview.",
+        parse: |args| match args.verb() {
+            Some(verb) if verb == "list" => Ok(ControlCommand::Rex(RexOp::List {})),
+            Some(verb) if verb == "focus" => Ok(ControlCommand::Rex(RexOp::Focus {
+                session_id: args.required_text("SESSION_ID")?,
+                block_id: args.required_text("BLOCK_ID")?,
+            })),
+            Some(verb) => Err(unknown("rex", verb)),
+            None => Err(CliError::InvalidValue("list|focus")),
+        },
     },
     Family {
         name: "ports",

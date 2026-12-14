@@ -1,0 +1,165 @@
+// ABOUTME: Exercise the existing native SSH form, restart and saved device against Linux Rex.
+// ABOUTME: Inspect live screen geometry only and leave remote terminals untouched.
+use super::*;
+use crate::smoke::{draw, key, with_root};
+use anyhow::{Context as _, Result, ensure};
+use std::time::{Duration, Instant};
+
+type Handle = WindowHandle<SpaceportWindow>;
+
+async fn until(handle: Handle, cx: &mut AsyncApp, ready: impl Fn(&App) -> bool) -> Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(55);
+    loop {
+        let done = handle.update(cx, |view, _, cx| -> Result<bool> {
+            ensure!(
+                cx.global::<Devices>().error.is_none(),
+                "device catalog or reconnect failed"
+            );
+            if let Some(message) = view
+                .menu
+                .device_setup
+                .as_ref()
+                .and_then(|f| f.error.as_ref())
+            {
+                anyhow::bail!("Add Device failed: {message}");
+            }
+            Ok(ready(cx))
+        })??;
+        if done {
+            return Ok(());
+        }
+        ensure!(
+            Instant::now() < deadline,
+            "Rex did not reach the expected state"
+        );
+        cx.background_executor()
+            .timer(Duration::from_millis(50))
+            .await;
+    }
+}
+
+async fn add(handle: Handle, cx: &mut AsyncApp, target: String) -> Result<()> {
+    handle.update(cx, |view, window, cx| view.open_device_setup(window, cx))?;
+    with_root(handle, cx, |_, window, cx| {
+        draw(window, cx);
+        key("ctrl-tab", window, cx)
+    })?;
+    if let Some(root) = std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_CAPTURE") {
+        let root = std::path::PathBuf::from(root);
+        ensure!(root.is_absolute(), "capture directory must be absolute");
+        for width in [1280., 390.] {
+            handle.update(cx, |_, window, _| window.resize(size(px(width), px(600.))))?;
+            cx.background_executor()
+                .timer(Duration::from_millis(260))
+                .await;
+            let image = with_root(handle, cx, |_, window, cx| {
+                draw(window, cx);
+                window.render_to_image()
+            })?;
+            let path = root.join(format!("rex-add-{width:.0}.png"));
+            cx.background_spawn(async move { image.save(path) }).await?;
+        }
+    }
+    with_root(handle, cx, |view, window, cx| {
+        let form = view
+            .read(cx)
+            .menu
+            .device_setup
+            .as_ref()
+            .context("no Add Device form")?;
+        ensure!(form.runtime == Runtime::Rex, "Rex choice missing");
+        let fields = form.fields.clone();
+        fields[0].update(cx, |f, cx| f.set_text_at(&target, target.len(), cx));
+        // i18n: data
+        fields[1].update(cx, |f, cx| f.set_text_at("Fixture", 7, cx));
+        draw(window, cx);
+        key("enter", window, cx)
+    })
+}
+
+impl Devices {
+    pub(crate) async fn verify(handle: Handle, cx: &mut AsyncApp, target: String) -> Result<()> {
+        handle.update(cx, |view, _, cx| -> Result<()> {
+            ensure!(
+                view.rex_enabled && view.core_enabled(),
+                "both startup flags must be on (Rex {}, Core {})",
+                view.rex_enabled,
+                view.core_enabled()
+            );
+            ensure!(
+                !cx.has_global::<Monitor>(),
+                "unexpected implicit connection"
+            );
+            view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
+            Ok(())
+        })??;
+        if std::env::var("SPACEPORT_REX_TEST_STEP")? == "add" {
+            add(handle, cx, target.clone()).await?;
+        } else {
+            until(handle, cx, |cx| !cx.global::<Devices>().hosts.is_empty()).await?;
+            handle.update(cx, |view, window, cx| -> Result<()> {
+                let host = cx.global::<Devices>().hosts[0].clone();
+                ensure!(
+                    host.target == target && host.label == "Fixture",
+                    "wrong saved device"
+                );
+                view.join_rex(
+                    host.target.clone(),
+                    host.label.clone(),
+                    Some(host),
+                    window,
+                    cx,
+                );
+                Ok(())
+            })??;
+        }
+        until(handle, cx, |cx| cx.has_global::<Monitor>()).await?;
+        handle.update(cx, |view, window, cx| -> Result<()> {
+            let monitor = cx.global::<Monitor>();
+            ensure!(
+                monitor.device.as_deref() == Some(target.as_str()),
+                "unexpected host"
+            );
+            let id = monitor
+                .observation
+                .as_ref()
+                .and_then(|o| o.spaces.first())
+                .context("no workspace")?
+                .id
+                .clone();
+            ensure!(
+                view.select_rex_space(&id, window, cx),
+                "workspace not selectable"
+            );
+            Ok(())
+        })??;
+        until(handle, cx, |cx| {
+            crate::rex::report(cx).is_some_and(|r| {
+                r["selected"]["state"] == "live"
+                    && r["selected"]["read_only"] == true
+                    && r["selected"]["columns"].as_u64().is_some_and(|n| n > 0)
+            })
+        })
+        .await?;
+        handle.update(cx, |view, _, cx| view.disconnect_rex(&target, cx))?;
+        ensure!(
+            cx.update(|cx| !cx.has_global::<Monitor>()
+                && cx
+                    .global::<Devices>()
+                    .hosts
+                    .iter()
+                    .any(|h| h.target == target)),
+            "disconnect lost saved device"
+        );
+        let report = cx
+            .update(|cx| crate::rex::report(cx))
+            .context("missing saved device report")?;
+        ensure!(
+            report["state"] == "disconnected" && report["devices"][0]["target"] == target,
+            "disconnect lost the saved CLI target"
+        );
+        // i18n: data
+        eprintln!("Rex device PASS");
+        Ok(())
+    }
+}

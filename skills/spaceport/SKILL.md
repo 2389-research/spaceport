@@ -24,6 +24,8 @@ for what only Spaceport shows or keeps.
 | Silence this worktree's notifications | `spaceport worktree mute` |
 | Silence a whole host's notifications | `spaceport host mute studio` |
 | See how busy each host is before starting heavy work there | `spaceport host load` |
+| Inspect the optional Rex roster without joining a session. Check for `state` equal to `live` first | `spaceport rex list --json` |
+| Select a local Rex pane in the Mac workspace or interactive preview using both roster IDs | `spaceport rex focus SESSION_ID BLOCK_ID` |
 | Collapse or expand the sidebar’s workspace list | `spaceport ui workspaces off` or `spaceport ui workspaces on` |
 | Open a dev server in your system browser, forwarding a remote port to this machine first | `spaceport ports open 3000` |
 | See the processes under a pane, with CPU and memory | `spaceport processes` |

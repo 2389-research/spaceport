@@ -1,3 +1,5 @@
+// ABOUTME: Fill the measured lists with rows from the selected backend.
+// ABOUTME: Record positions used for scroll reveal and drag gestures.
 //! The sidebar's rows, built from measured state: the spaces list with its tag
 //! sections, host headers and workspace rows, and the agents panel.
 
@@ -121,8 +123,9 @@ impl SpaceportWindow {
         let mut nested_focus = None;
         // A plugin view hid every agent, rather than there being none.
         let filtered = self.config.show_agents && self.filtered_agent_view();
-        for (endpoint_index, endpoint, live) in
-            self.listed_hosts().take_while(|_| !m.workspaces_collapsed)
+        for (endpoint_index, endpoint, live) in self
+            .listed_hosts()
+            .take_while(|_| !m.rex && !m.workspaces_collapsed)
         {
             if m.devices && !self.device_listed(endpoint_index, &m.query) {
                 continue;
@@ -143,7 +146,7 @@ impl SpaceportWindow {
                     continue;
                 }
             }
-            let selected = endpoint_index == self.selected_endpoint;
+            let selected = !Self::rex_visible(cx) && endpoint_index == self.selected_endpoint;
             let mark =
                 wash::HostMark::resolve(&self.config.sidebar_style, view.label, selected, theme);
             if m.headed {
@@ -210,12 +213,17 @@ impl SpaceportWindow {
             spaces = next;
             nested_focus = nested_focus.or(focused);
         }
-        if self.core_enabled() && !m.devices && !m.workspaces_collapsed && search.is_none() {
+        if !m.rex
+            && self.core_enabled()
+            && !m.devices
+            && !m.workspaces_collapsed
+            && search.is_none()
+        {
             spaces.list = spaces.list.child(self.core_workspace_rows(cx));
         }
         let mut agent_count = 0;
         let mut agent_highlighted = None;
-        if m.agents_panel {
+        if !m.rex && m.agents_panel {
             (agents, agent_count, agent_highlighted) = self.append_agent_rows(
                 agents,
                 indicators,
@@ -224,6 +232,15 @@ impl SpaceportWindow {
                 self.shows_agent_sections(filtered),
                 cx,
             );
+        }
+        #[cfg(any(target_os = "macos", test))]
+        if cx.has_global::<crate::rex::Monitor>() {
+            let (all_spaces, all_agents, count, selected) =
+                self.rex_rows(spaces, agents, m, indicators, cx);
+            spaces = all_spaces;
+            agents = all_agents;
+            agent_highlighted = selected.map(|row| agent_count + row).or(agent_highlighted);
+            agent_count += count;
         }
         if agent_count == 0 {
             agents = agents.child(

@@ -159,7 +159,7 @@ pub(crate) struct TabFace {
     /// The user muted the tab's notifications, or its workspace's.
     pub(crate) muted: bool,
     pub(crate) probe: Probe,
-    pub(crate) close: Box<ClickHandler>,
+    pub(crate) close: Option<Box<ClickHandler>>,
 }
 
 /// How a tab is marked.
@@ -440,12 +440,15 @@ fn hint(label: SharedString, muted: bool) -> SharedString {
 
 /// The close button, `size` square, whose press never reaches the tab.
 fn close_button(
-    close: Box<ClickHandler>,
+    close: Option<Box<ClickHandler>>,
     probe: &Probe,
     size: f32,
     text: u32,
     cx: &TabContext<'_>,
 ) -> Stateful<Div> {
+    let Some(close) = close else {
+        return div().id("tab-spacer").w(px(size)).flex_none();
+    };
     let (id, probe, icon_probe) = probe.close(cx.slot);
     cx.stop(
         div()

@@ -1,3 +1,5 @@
+// ABOUTME: Draw sidebar search results in the active workspace list.
+// ABOUTME: Name groups according to the results they contain.
 //! Drawing the grouped results that replace the spaces list while the search
 //! holds a query.
 
@@ -60,6 +62,10 @@ impl SpaceportWindow {
                         .text_color(rgb(theme.muted))
                         .child(label_text(&match hit.kind {
                             Kind::Device => fl!("sidebar-search-devices"),
+                            #[cfg(any(target_os = "macos", test))]
+                            Kind::Worktree if matches!(hit.target, super::Target::Rex { .. }) => {
+                                fl!("sidebar-header-spaces")
+                            }
                             Kind::Worktree => fl!("sidebar-search-worktrees"),
                             Kind::Branch => fl!("sidebar-search-branches"),
                             Kind::Note => fl!("sidebar-search-notes"),

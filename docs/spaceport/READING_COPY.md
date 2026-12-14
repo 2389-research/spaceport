@@ -40,7 +40,7 @@ Keep this package intact under `docs/spaceport/` in the new fork, or at one expl
 | `SPEC.md` | Product requirements, identified by `SP-xxx` |
 | `SYSTEM.md`, `docs/01-*`, `docs/02-*`, `docs/06-*` | System boundaries and implementation contracts |
 | `plan/tasks.json` | Work graph and task status; no parallel handwritten progress tracker |
-| `plan/acceptance.json` | Planned scenarios with independent Herdr 1 and Core leg outcomes; every leg begins `not_run` |
+| `plan/acceptance.json` | Independent Herdr 1 and Core results plus applicable Rex platform results for RX scenarios |
 | `plan/capabilities.json` | Source-observed backing mechanisms and unresolved compatibility gates |
 | `plan/removals.json` | Feature disposition and candidate code/dependency roots |
 | `plan/sources.json` | Exact upstream evidence revisions; not deployment pins |
@@ -51,6 +51,8 @@ User decisions outrank implementation convenience. Source establishes what exist
 ## Current runtime policy
 
 D58 permits Herdr 1 alongside Core and supersedes D55. Preserve the working desktop UX and exact runtime ownership. The Core-specific corrections below still apply to Core routes; they do not require removal of Herdr 1. See [decision reconciliation](docs/07-reconciliation.md).
+
+D81 adds [opt-in Rex qualification](docs/09-rex-contract.md). See [R0 findings](evidence/rex-r0.md) before starting client work. No Rex client has passed acceptance.
 
 Terminal links open read-only (D72). Spaceport reads the target itself — a URL to the browser, a file to the default app — and no Herdr `[[link_handlers]]` plugin runs from a click. The inherited plugin link handler stays removed as deliberate fork scope, not as an incidental simplification.
 
@@ -73,7 +75,7 @@ Sources are linked in [SOURCES.md](docs/SOURCES.md). The engineering resolutions
 
 ## Mission
 
-Fork the pinned Sheprd baseline into Spaceport. Preserve the approved desktop experience. Delete excluded behavior completely. Herdr 1 and Herdr Core are allowed independently installed runtimes under decision D58. Do not edit Herdr itself or reinterpret this task as building an agent platform.
+Fork the pinned Sheprd baseline into Spaceport. Preserve the approved desktop experience. Delete excluded behavior completely. Herdr 1 and Herdr Core are allowed independently installed runtimes under decision D58. D81 permits explicit, attach-only Rex endpoints under SP-028. Do not edit Herdr itself or reinterpret this task as building an agent platform.
 
 Read `SPEC.md` and `SYSTEM.md` once. For each task, use `python tools/spec.py context TASK_ID` to obtain its specific requirements, sources, gaps and tests. Re-read changed authoritative inputs; do not trust a stale task capsule.
 
@@ -81,8 +83,8 @@ Read `SPEC.md` and `SYSTEM.md` once. For each task, use `python tools/spec.py co
 
 - User work and unrelated changes are untouchable. Inspect repository status before writing. Use a separate branch/worktree for this engineering task; removing the product's worktree UI does not prohibit developer Git workflows.
 - Never use a live personal daemon, actual agent transcript, real tailnet credentials or upstream production updater as a test fixture. Use isolated state directories and explicit fixture endpoints.
-- The selected Herdr runtime owns its processes and lifecycle. Core owns connections for Core routes; the existing Herdr 1 connector may serve Herdr 1 routes. Spaceport may start an installed local runtime but may not install/update it, migrate sessions between runtimes, or add another transport manager.
-- Keep GPUI, the current terminal engine and the existing desktop interaction design. No mobile/UniFFI/Ghostty work, framework migration, plugin engine or new service.
+- The selected runtime owns its processes and lifecycle. Core owns connections for Core routes; the existing Herdr 1 connector may serve Herdr 1 routes. Spaceport may start an installed local Herdr runtime but may not install/update it, migrate sessions between runtimes, or add another transport manager.
+- Keep GPUI, the current terminal engine and the existing desktop interaction design. Keep standalone mobile work under SP-028 separate from desktop. Do not add UniFFI or Ghostty to desktop. No framework migration, plugin engine or new service.
 - **Do not delete by name.** Herdr 2 currently calls its wire protocol generation 1. Shared `spaceport-protocol` types may still support the renderer. Extract needed pure types before deleting legacy behavior.
 - Use source-observed methods, their generated schemas and actual runtime capabilities. Do not invent endpoint names, workspace APIs, replay support, delivery receipts or idempotency guarantees.
 - A timeout after submission may mean the action happened. Never blindly retry terminal creation, input, approval, file writes or destructive operations.
@@ -129,7 +131,7 @@ Start at **T00**. Confirm the source revisions, generate a dependency/feature in
 
 ## Product contract
 
-Spaceport is a native desktop workspace for interacting with agents and terminals running in Herdr 1 or Herdr Core. Preserve the approved desktop experience while removing excluded features. Decision D58 permits Herdr 1 and supersedes the earlier Core-only requirement.
+Spaceport is a native desktop workspace for interacting with agents and terminals running in Herdr 1 or Herdr Core. Preserve the approved desktop experience while removing excluded features. Decision D58 permits Herdr 1 and supersedes the earlier Core-only requirement. D81 permits explicit Rex endpoints under SP-028.
 
 ### SP-001 — Product and platform boundary
 
@@ -141,7 +143,7 @@ Retain workspaces-first navigation, chat and terminal as equal first-class views
 
 ### SP-003 — Runtime ownership
 
-The selected Herdr runtime owns terminal processes and execution lifecycle. Core owns machine connections for Core routes; existing Herdr 1 connection infrastructure may serve Herdr 1 routes. Host-side agents/adapters own their conversation execution. Spaceport may display state and invoke supported operations, not schedule agents, coordinate teams, migrate execution, configure providers or infer runtime state from screen text. User-requested launches go through the selected runtime. Do not add another transport manager. [D11, D13, D23, D27, D32, D48, D56, D58]
+The selected runtime owns terminal processes and execution lifecycle. Core owns machine connections for Core routes; existing Herdr 1 connection infrastructure may serve Herdr 1 routes. Host-side agents/adapters own their conversation execution. Spaceport may display state and invoke supported operations, not schedule agents, coordinate teams, migrate execution, configure providers or infer runtime state from screen text. User-requested launches go through the selected runtime. Do not add another transport manager. [D11, D13, D23, D27, D32, D48, D56, D58]
 
 ### SP-004 — Runtime compatibility
 
@@ -149,7 +151,7 @@ Retain Herdr 1 and Core adapters where they preserve approved behavior. Pin and 
 
 ### SP-005 — Installation and startup
 
-Use separately installed Herdr 1 or `hc`/Herdr Core. Connect first; start the installed local runtime with its documented startup command only when necessary. Existing Herdr 1 plain startup is allowed. Explicit sockets remain attach-only. Do not bundle/download/install/update either runtime locally or remotely, run installation scripts, or select an unverified executable from a project directory. Guided onboarding explains missing/incompatible software and supports manual machine setup. [D24–D25, D37, D58]
+For Herdr routes, use separately installed Herdr 1 or `hc`/Herdr Core. Connect first; start the installed local runtime with its documented startup command only when necessary. Existing Herdr 1 plain startup is allowed. Explicit sockets remain attach-only. Do not bundle/download/install/update either runtime locally or remotely, run installation scripts, or select an unverified executable from a project directory. Guided onboarding explains missing/incompatible software and supports manual machine setup. [D24–D25, D37, D58]
 
 ### SP-006 — Host connections and Tailscale
 
@@ -239,9 +241,15 @@ Record all retained-feature/backend gaps and distinguish specification checks fr
 
 Publishing mobile push notifications, widget snapshots and Live Activity updates is optional, outbound-only and default-off. The running GPUI client is the only publisher; no host-side daemon, background tray service or Herdr-side integration is added, and publishing stops when GPUI is closed or asleep, which the UI states. The relay stores only ciphertext and never receives decryption keys; strict mode shows generic fallback content only, and no silent fallback to sensitive plaintext exists. Pairing is an explicit, revocable, QR-based exchange binding desktop and phone identities to the pairing transcript; freshness is enforced on-device with per-stream monotonic sequence and epoch rejection. One publisher serves one paired phone; multiple desktop windows arbitrate through one app-level publisher, not per-window delivery. v1 publishes only validated Herdr 1 connection state and semantic notification facts; Core sessions are excluded from v1 publishing and never reported as zero agents. Navigation from a push re-verifies daemon boot and agent/pane identity on the phone before selecting anything, and unknown or mismatched destinations fall back to the agent list. No remote execution originates from a push. [D33, D57, D58, D76]
 
+### SP-028 — Optional Rex backend
+
+Allow explicitly configured Rex endpoints only after [independent qualification](docs/09-rex-contract.md). Keep Rex disabled by default. Never start, install, update or stop Rex. Never reinterpret a saved Herdr host. Rex owns processes, layout and resume policy. Detach without termination. Reject fallback, input replay and stale destinations.
+
+Qualify passive agent monitoring before interactive terminals. Show status and freshness separately. Require proof for each command, transfer and service on each platform. Keep desktop UI and CLI targets equivalent. Qualify the standalone mobile clients separately from desktop releases. Exclude mobile push and default changes. [D81]
+
 ## Definition of done
 
-The retained feature matrix is demonstrated on the supported desktop platforms; excluded behavior/dependencies are absent; Herdr 1 or Core owns each session's execution through its verified route; agent and human control paths agree; lifecycle and adverse scenarios pass; release identity and updates are verified; docs/task/capability evidence reflect the shipping commit. Every exception is visible and approved, not silently reclassified as optional.
+The retained feature matrix is demonstrated on the supported desktop platforms; excluded behavior/dependencies are absent; the selected runtime owns each session's execution through its verified route; agent and human control paths agree; lifecycle and adverse scenarios pass; release identity and updates are verified; docs/task/capability evidence reflect the shipping commit. Every exception is visible and approved, not silently reclassified as optional.
 
 
 ---
@@ -299,6 +307,13 @@ Each selected runtime owns its processes and lifecycle. Core owns machine regist
 
 Reuse and extend `spaceport-core-client` to call the methods the selected Core actually advertises. Implement local socket/named-pipe and framed stream correctness once. Core itself carries remote machine traffic. The adapter exposes typed facts, stream subscriptions and effect results, not GPUI entities. No provider-specific cloud adapters or a generalized plugin transport.
 
+### Rex boundary (D81)
+
+The [Rex contract](docs/09-rex-contract.md) governs explicit Rex endpoints. The diagram above shows Core only.
+Keep Rex observation independent of the Core hub and Herdr wire types.
+Share pure status and identity rules across native clients. Keep I/O on bounded workers.
+The desktop terminal trait covers attachment. It does not discover sessions or grant capabilities.
+
 ### Layer C — Session and view projection
 
 Reuse existing session infrastructure and retain `ClientShell*` snapshots for Herdr 1 views. Use Core projections for Core views. Produce immutable or coherently published view revisions without mixing runtime identities. A reducer applies backend facts and produces view changes; it does not launch processes.
@@ -319,13 +334,13 @@ Logical layers are responsibility boundaries, not a mandate for a new crate per 
 
 | Fact or operation | Authority | Spaceport role |
 |---|---|---|
-| Process/terminal existence and termination | Selected Herdr runtime | Inspect, render, send an explicit supported request |
+| Process/terminal existence and termination | Selected runtime | Inspect, render, send an explicit supported request |
 | Remote SSH catalog and retry policy | Core for Core routes; existing Herdr 1 connector for Herdr 1 routes | Use the selected runtime's established infrastructure; no new manager |
 | Agent conversation, queues, model and approval policy | Agent/verified host adapter | Render and forward supported user interaction |
-| Workspace grouping metadata | Native Herdr 1 workspace or Spaceport schema stored by Core `doc.*` | Keep runtime identity explicit; grouping changes do not implicitly terminate sessions |
+| Workspace grouping metadata | Native Herdr 1 workspace, Rex session layout or Spaceport schema stored by Core `doc.*` | Keep runtime identity explicit; grouping changes do not implicitly terminate sessions |
 | Window position, theme, selected view | Spaceport local preferences | Persist/restore presentation intent |
 | Event observation and notification deduplication | Reconstructable client projection | Bounded in-memory processing, no history warehouse |
-| Terminal cell state | Herdr 1 cell protocol or pure emulator from Core stream | Preserve the selected path and rebuild when appropriate |
+| Terminal cell state | Herdr 1 cell protocol, Core stream emulator or qualified Rex surface | Preserve the selected path and rebuild when appropriate |
 | Existing service forward | Backend-supported route | Show state and open externally; gate absent route |
 | User/provider credentials | Existing OS/runtime/agent owners | Do not import or create a new credential subsystem |
 | Spaceport release/update identity | Spaceport release configuration | Sign and update only Spaceport |
@@ -391,7 +406,7 @@ Scope changes require explicit user authority. Engineering fixes may improve leg
 
 # Herdr integration contract
 
-Under D58, Herdr 1 is also allowed. This document's method map and machine-hub rules describe Core routes. Preserve the existing Herdr 1 adapter for Herdr 1 sessions and verify its capabilities separately. Do not route a Core session through Herdr 1 to hide an unsupported operation, or claim Core parity from a Herdr 1 test.
+Under D58, Herdr 1 is also allowed. This document's method map and machine-hub rules describe Core routes. Preserve the existing Herdr 1 adapter for Herdr 1 sessions and verify its capabilities separately. Do not route a Core session through Herdr 1 to hide an unsupported operation, or claim Core parity from a Herdr 1 test. See the separate [Rex contract](docs/09-rex-contract.md) for D81.
 
 Implements SP-003–SP-010, SP-013–SP-014 and SP-018–SP-019. Sources: [S01–S06, S10–S12](docs/SOURCES.md).
 
@@ -691,7 +706,7 @@ A releasable build requires all mandatory acceptance gates or explicit owner-app
 
 # Verification and agent-ergonomic acceptance
 
-The canonical scenarios are `plan/acceptance.json`. Each scenario records a Herdr 1 leg and a Core leg independently, and both begin `not_run`; a passing leg never stands in for the other. The package validator checks links, references and shapes—not Spaceport's behavior.
+Record Herdr 1 and Core separately in `plan/acceptance.json`. Record each applicable Rex client separately for RX scenarios. Begin each leg at `not_run`. A pass covers only that leg. The package validator checks references and data shapes. It cannot certify Spaceport behavior.
 
 ## Evidence levels
 
@@ -921,6 +936,115 @@ It does not resurrect the phone server, add a custom tunnel manager, expose loop
 
 ---
 
+<!-- Source: docs/09-rex-contract.md -->
+
+# Rex qualification under D81
+
+[Scope and stages](https://github.com/2389-research/spaceport/issues/546) · [R0 findings](docs/../evidence/rex-r0.md) · [Tasks](docs/IMPLEMENTATION_TASKS.md#r0--verify-rex-control-identity-and-terminal-contracts)
+
+Keep Rex off by default. The [Mac sidebar preview](docs/../evidence/rex-r0.md#mac-sidebar-preview) supports private qualification.
+No client currently qualifies for release. Preserve D58 and D71 for Herdr.
+The standalone mobile clients keep their own build, trust and release requirements. D76 push stays separate.
+
+## Client boundary
+
+| Concern | Contract |
+| --- | --- |
+| Endpoint | Require an explicit Rex endpoint and authenticated account. Refuse unverified SSH hosts, socket activation and implicit startup. Never fall back. |
+| Catalog | Map sessions to workspaces, windows to tabs and terminal blocks to panes. Preserve layer IDs and detached blocks. Show unsupported creators explicitly. |
+| Target | Bind the backend, endpoint, verified account, host, server instance, native session and block IDs, and observation epoch. Never route by name or PID. |
+| Surface | Qualify first paint, history, modes, deltas and recovery before choosing emulation or cells. Assign one owner for encoding and terminal replies. |
+| Layout | Rex owns layout and focus. Retain native revisions. Local selection, geometry, favorites, snooze and review stay local. Show running unplaced work. |
+| Commands | Start with passive roster inspection. Add equivalent typed desktop UI and CLI actions together. Require a capability, target and observable outcome. Never proxy arbitrary requests. |
+
+Keep observation independent of the Core hub. Share pure types and reducers below GPUI and mobile I/O.
+Use bounded workers with one request in flight, correlated replies and partial frame retention.
+Return typed failures for missing methods, incompatible builds, denied access, lost connections and malformed replies.
+Keep event handling off UI threads. Bound frames, handoff buffers and write batches.
+On loss or overflow, invalidate the epoch and input immediately. Require explicit reconnection through the connection worker.
+Reverify identity and capabilities before replacing the entire projection. Never replay input or retry uncertain mutations.
+
+## Observation
+
+The [native diagnostic](docs/../evidence/rex-r0.md#native-control) uses one WebSocket over a verified fixture stream.
+The probes also use a separate CLI connection, locally or via a [test SSH forward](docs/../evidence/rex-r0.md#macos-to-linux-over-ssh).
+Before collection, verify the [fixture identity and method list](docs/../evidence/rex-r0.md#local-identity-and-discovery).
+Bind each placed block to its window and layer. Keep detached blocks visible without either ID.
+The Lua reader [confirms status twice](docs/../evidence/rex-r0.md#changes-during-a-read) before publishing each sample.
+Matching reads can miss intermediate reports. Keep them outside the application and notification paths.
+On revision 31, Lua event handlers joined sessions during the fixture. See the [watch findings](docs/../evidence/rex-r0.md#sampled-watch).
+
+One [startup capture](docs/../evidence/rex-r0.md#status-event-replay) lacked both initial status reports.
+The controlled replay starts with an empty terminal on one disposable server.
+It tests changes and explicit removals in capture order. It cannot detect dropped events or establish a snapshot boundary.
+
+Use the installed server's revision 31 control contract from `/llms.txt`.
+Subscribe with `session.attach_all` and scope `all` for block events.
+Buffer early events. Apply the snapshot, then apply events above its response sequence in order.
+Keep each session's view revision separate from the connection sequence. Refetch newer views and list detached blocks separately.
+Use each terminal's own status response sequence. End the epoch on gaps, overflow or `event_dropped`.
+Never merge two unrelated CLI streams by arrival time.
+
+Keep the latest complete record per target and hierarchical ID. Apply explicit removals. Retain children under idle parents.
+Rank blocked and error above working, unreviewed done, idle and unknown. Preserve the reason and distinguish errors from requests.
+Missing reports remain unknown. Keep last observation time separate from process state and reachability.
+Reopen reviewed or snoozed items on new working, blocked or error reports.
+Deduplicate by target and observation. Rate-limit notifications and suppress historical notifications on reconnect.
+
+## Interaction
+
+Use the Herdr 1 workspace list, Agents, tab strip and terminal painter for Rex.
+Each session occupies one workspace. Each window occupies a tab. Preserve block rectangles within their layers.
+Keep local selection separate from server focus. Use session and block IDs when restoring a selection.
+The explicit Mac `--spaces` preview samples only the selected tab through a second verified control channel.
+An optional Herdr client socket opens both backends in one window. Start on Herdr and keep its connection alive.
+Select by backend and native ID. Keep Herdr commands and input away from a visible Rex workspace.
+If Rex goes stale, require an explicit choice before showing Herdr. Never switch because a session disappeared.
+Check the view revision and grid size across the export. Discard late or incomplete samples.
+Each sample starts with a blank emulator. Discard its replies and never combine it with streaming output.
+This preview has no input, resize or ownership rights. The metadata-only `--app` launch never requests a screen.
+
+The [native Mac test](docs/../evidence/rex-r0.md#native-mac-terminal) uses Spaceport's existing backend worker and terminal painter.
+It runs a local shell, verifies terminal dimensions and enters and leaves Vim. Keep interactive attachment fixture-only.
+The separate Mac preview uses the same attachment without the test driver. Require an explicit launch for each attachment.
+Isolate the app's executable, home and control socket from the disposable shell.
+The [interactive SSH launcher](docs/../evidence/rex-r0.md#interactive-ssh-window) opens two disposable Linux shells.
+Allow the sidebar and `rex focus` to select only live session and block pairs from that launch.
+If a shell exits, refuse input to it. Never redirect input to the survivor.
+Check both original processes again before reopening. Skip exited shells.
+
+The [isolated stream test](docs/../evidence/rex-r0.md#terminal-stream) restores one synthetic primary screen into the desktop emulator.
+Rex answered both cursor queries. Keep the client silent. Never graft a separate text export onto live bytes.
+Qualify all required screen states, query types, recovery and native rendering before enabling any client.
+
+Observers never join, claim ownership, resize, answer queries, clear completion, send input or change focus.
+Require an explicit interactive attachment before requesting a fresh ticket. Bind its destination to the authenticated server.
+Discard each attempted ticket even on failure. Request size ownership explicitly. Ownership grants no input authority.
+Reject input or drafts when selection, observed process, surface or connection changes. Reconfirm the exact destination.
+Local checks offer no atomic server precondition. Require an indivisible paste and submit operation when sending both.
+Detach on close, disable or quit. Confirm termination separately. Only Rex may resume work after a restart.
+Treat metadata and terminal output as untrusted. Never execute a reported command or log tickets, transcripts or resume arguments.
+
+## Capability and platform gates
+
+Every entry below stays disabled by default. The standard Mac build supports only the explicit passive preview.
+The separate `rex-terminal-preview` feature enables passive screen checks and confines interactive checks to the disposable fixtures.
+[Acceptance](docs/../plan/acceptance.json) records independent results. Qualify macOS against remote Linux first.
+Preserve the separate Herdr regression matrix. Do not infer a pass from another backend or device.
+
+| Retained actions | Evidence needed before enabling |
+| --- | --- |
+| Discover, inspect, search and monitor | R1–R2. Prove passive initial state, freshness, event recovery, trust and no startup. |
+| Attach, input, resize, focus, copy and history | R3. Prove terminal fidelity, exact targeting, concurrent clients and measured overload recovery. |
+| Create, rename, split, move, close and terminate | R4. Verify partial outcomes and explicit confirmation. Separate view closure from destruction. |
+| Mobile operations | R5. Prove Ghostty and Android rendering separately. Verify foreground recovery, saved hosts, drafts and rollback. |
+| Attachments, uploads, downloads and loopback access | R6. Qualify each route separately. Test binary integrity, paths, overwrite policy, cancellation and staging lifetime. |
+| Native chat, browser and plugin blocks | No qualified route. Keep chat tied to a verified host adapter. Exclude browser and plugin rendering. |
+| Release | R7. Require rollback, budgets, native results and two weeks of opt-in dogfood evidence. Leave defaults unchanged. |
+
+
+---
+
 <!-- Source: docs/DECISIONS.md -->
 
 # User decision ledger
@@ -1009,6 +1133,7 @@ It does not resurrect the phone server, add a custom tunnel manager, expose loop
 | D78 | **Per-host system load in the sidebar, sampled by Spaceport** — Amend SP-011 narrowly: Spaceport may sample and show per-host CPU and memory load for hosts it already connects to, as a small sidebar indicator, reversing the resource-dashboard removal for this one surface only. The shape is fixed: a background sampler worker per Host following the listening_ports pattern (one thread per host, Stop plus a bounded channel whose full sample is dropped and whose answers are drained per UI tick, started and stopped with the app's host set, HOST_LIMIT retained, no UI-thread I/O); no gauges, no Overview meters, no Devices metrics columns, no GPU, no disk or uptime unless separately decided; CPU as percent and memory on macOS as memory pressure (normal, warn, critical) with percent elsewhere; colouring at thresholds only. Nothing rides on the Herdr wire and Herdr stays unmodified: the snapshot protocol gains no field, and daemon-reported tokens ($cpu/$mem via workspace report-metadata rendered through ui.sidebar rows) remain the supported feed for daemon-sourced values - SP-011's keep clause for daemon-reported indicators is unchanged. The delete clause of SP-011 keeps everything else removed: no provider polling or sign-in subsystems, no automation view, no repository indexing, and no usage or automation view of Spaceport's own. Windows has no supported local sampling path today; the sampler reports unsupported there and must not fake values. Unavailable information is still not zero. Owner choice in session 2026-12-09, on spaceport issue #475 (Joi's per-host load report): route A (doc fix plus workspace-token regression test) first, this amendment as the gate for route B (the sampler). | active |
 | D79 | **Herdr Core ships enabled by default** — Flip D69's setting: herdr_core_enabled defaults to true for new and existing installs, so Core runs, connects and shows its UI unless the user turns it off. The saved preference and its app-session freeze stay exactly as D69 left them: an explicit herdr_core_enabled = false still disables Core, and saving either value still takes effect only after Spaceport restarts, which the Settings row says. Drop the Experimental framing: the switch reads Use Herdr 2 under Settings > General, no longer in an Experimental group, and Core is no longer called experimental. D69's remaining clauses stand unchanged: while off, hide Core UI, prevent Core connections and startup, refuse Core-only CLI actions explicitly, preserve saved Core preferences, groups and terminal references, and never stop Core or its terminals. The flip rests on the three minimum conditions #327 set, all met and recorded: the wx17 re-audit was clean against Core 0.1.23 on 2026-12-07 (docs/spaceport/evidence/wx17-core-schema-reaudit-20261207.md and wx17-core-live-20261207.md), the installed-Core lifecycle is proven (PR #445, crates/spaceport-core-client), and a missing or too-old Core is refused with an explicit answer (PR #445, the spaceport-gpui core_unavailable suite). D71's four Core route gaps (G-CHAT, G-MACHINE, G-PORT, G-FILE) stay open and unchanged: this flip claims none of those routes, and a Core leg still counts only as Core evidence. | active |
 | D80 | **Release only on accumulated work, one per day, behind a mechanical gate** — A release is what users are asked to update to, so it must carry enough work to be worth an update. The rule is mechanical rather than a judgment call, and scripts/release/release-gate.py enforces it inside both preview workflows' validate job before anything builds or signs: at least 8 user-visible commits (feat, fix, perf, revert) since the previous release tag; at least 2 of those new or faster (feat, perf), or one breaking change; and no other release tag on the release's own UTC day, so one release ships per day. Conventional commit messages and existing tags are the only inputs, so the answer is deterministic and checkable before tagging with just release-gate VERSION. Chore, ci, docs, test, refactor, style and build commits never count toward a release unless they are breaking: a breaking change (type! or a BREAKING CHANGE footer) is user-visible whatever its type. The single deliberate way past the gate is a stated reason, recorded on the annotated tag as a Release-Gate-Override trailer or passed as a manual run's gate_override input, and printed in the job summary so a thin release always carries its excuse. This narrows D66 and D75's naming rules to one release per day and replaces the practice of cutting a preview for each merge: previews v20261209.4 through v20261209.11 carried one or three user-visible commits each and ten of them shared one day. Nothing else about version naming, signing, feeds or publication changes. | active |
+| D81 | **Qualify Rex as a separate opt-in backend** — Allow a separately installed Rex endpoint for explicit, attach-only use. Qualify monitoring independently from terminal interaction. Preserve Herdr defaults, endpoints, startup and session ownership. Qualify the standalone iOS and Android clients separately. Exclude push, runtime provisioning, fallback and session migration. | active |
 
 
 ---
@@ -1215,6 +1340,118 @@ Gates to investigate: G-PUSH-TRANSPORT, G-PUSH-CRYPTO, G-PUSH-ACTIVITY
 
 Gates this task must close: G-PUSH-TRANSPORT, G-PUSH-CRYPTO
 
+## R0 — Verify Rex control, identity and terminal contracts
+
+Status: **blocked** · Prerequisites: none
+
+[#547](https://github.com/2389-research/spaceport/issues/547) Pin a build and collect sanitized schemas in an isolated fixture. Check native control, authentication, the terminal codec and distribution terms. Record separate decisions for monitoring and interaction.
+
+Requirements: SP-028, SP-005, SP-004, SP-006
+
+Acceptance: RX01, RX02, RX03, RX26
+
+Gates to investigate: G-REX-OBSERVE, G-REX-DATA, G-REX-TERMS, G-REX-MOBILE
+
+Gates this task must close: none; record findings without claiming full parity
+
+## R1 — Observe Rex sessions and agent status in Rust
+
+Status: **blocked** · Prerequisites: R0
+
+[#548](https://github.com/2389-research/spaceport/issues/548) Require a verified observation contract. Bound the snapshot handoff and event queue. Test exact identities, replacement records, removals and loss of transport against a disposable server. Keep input disabled.
+
+Requirements: SP-028, SP-018, SP-013, SP-020, SP-011
+
+Acceptance: RX04, RX05, RX06, RX07
+
+Gates to investigate: G-REX-OBSERVE, G-REX-TERMS
+
+Gates this task must close: G-REX-OBSERVE, G-REX-TERMS
+
+## R2 — Show the Rex roster in the desktop sidebar and CLI
+
+Status: **blocked** · Prerequisites: R1
+
+[#549](https://github.com/2389-research/spaceport/issues/549) Add explicit opt-in, agent search, freshness, capability refusals and structured inspection. Verify passive observation beside an official client. Keep live previews behind the terminal gate.
+
+Requirements: SP-028, SP-011, SP-017
+
+Acceptance: RX08, RX27
+
+Gates to investigate: G-REX-OBSERVE, G-REX-TERMS
+
+Gates this task must close: G-REX-OBSERVE, G-REX-TERMS
+
+## R3 — Attach one native desktop terminal to Rex
+
+Status: **blocked** · Prerequisites: R0, R2
+
+[#550](https://github.com/2389-research/spaceport/issues/550) Require the R0 terminal contract. Verify first paint, history, input, resize and ownership changes. Reject stale targets and tickets. Measure flood behavior and prove that detach leaves work running.
+
+Requirements: SP-028, SP-008, SP-018, SP-019, SP-012, SP-013, SP-003, SP-020
+
+Acceptance: RX09, RX10, RX11, RX13, RX14, RX15, RX16, RX17, RX20
+
+Gates to investigate: G-REX-OBSERVE, G-REX-DATA, G-REX-TERMS
+
+Gates this task must close: G-REX-OBSERVE, G-REX-DATA, G-REX-TERMS
+
+## R4 — Map Rex layout and session actions to Spaceport
+
+Status: **not_started** · Prerequisites: R3
+
+[#551](https://github.com/2389-research/spaceport/issues/551) Reconcile external layout changes. Keep local view actions separate from confirmed server mutations. Report uncertain and partial outcomes in the UI and CLI. Keep running work discoverable.
+
+Requirements: SP-028, SP-018, SP-007
+
+Acceptance: RX12, RX18, RX19
+
+Gates to investigate: G-REX-DATA
+
+Gates this task must close: G-REX-DATA
+
+## R5 — Qualify Rex on iOS and Android
+
+Status: **not_started** · Prerequisites: R3
+
+[#552](https://github.com/2389-research/spaceport/issues/552) Share identity and observation logic. Prove native rendering, trust, draft targeting and recovery on each platform. Test upgrades and rollback with mixed hosts. Require R4 for lifecycle actions.
+
+Requirements: SP-028, SP-001, SP-013, SP-025
+
+Acceptance: RX21, RX22, RX23
+
+Gates to investigate: G-REX-DATA, G-REX-MOBILE
+
+Gates this task must close: G-REX-DATA, G-REX-MOBILE
+
+## R6 — Qualify Rex files, attachments and local services
+
+Status: **not_started** · Prerequisites: R3
+
+[#553](https://github.com/2389-research/spaceport/issues/553) Verify each action separately. Test hostile paths, interrupted transfers, cleanup and target changes. Refuse unsupported services and chat without fallback. Require R5 for mobile claims.
+
+Requirements: SP-028, SP-014, SP-010
+
+Acceptance: RX24, RX25
+
+Gates to investigate: G-REX-DATA, G-REX-SERVICES
+
+Gates this task must close: G-REX-DATA, G-REX-SERVICES
+
+## R7 — Qualify opt-in Rex rollout and rollback
+
+Status: **not_started** · Prerequisites: R4, R5, R6
+
+[#554](https://github.com/2389-research/spaceport/issues/554) Verify the claimed platforms and independent Herdr regressions. Record resource measurements, redacted diagnostics, rollback and two weeks of optional dogfood results. Keep runtime defaults unchanged.
+
+Requirements: SP-028, SP-025, SP-005, SP-012, SP-020, SP-017
+
+Acceptance: RX28, RX01, RX15, RX20, RX27
+
+Gates to investigate: G-REX-OBSERVE, G-REX-DATA, G-REX-TERMS, G-REX-MOBILE, G-REX-SERVICES, G-REX-RELEASE
+
+Gates this task must close: G-REX-OBSERVE, G-REX-DATA, G-REX-TERMS, G-REX-MOBILE, G-REX-SERVICES, G-REX-RELEASE
+
 
 ---
 
@@ -1265,6 +1502,13 @@ A Library search did not locate a Spaceport-specific design document to patch. T
 
 ### S12 — `herdrdev/herdr-core/schema/hc.openrpc.json`
 [Pinned source](https://github.com/herdrdev/herdr-core/blob/cd12ddd88bc11490228343291dc1096c9ed3bf77/schema/hc.openrpc.json) · Inspected lines 1–160: persistent core identity, attach flags and versioned document result types; not a full schema audit.
+
+### S13–S16 — Rex qualification, 13 December 2026
+
+The pinned [terminal interface](https://github.com/2389-research/spaceport/blob/dafe6084d75d5732bb5e0f40b7242a117449da42/crates/spaceport-backend/src/lib.rs) covers attachment.
+The [Core adapter](https://github.com/2389-research/spaceport/blob/dafe6084d75d5732bb5e0f40b7242a117449da42/crates/spaceport-core-client/src/backend.rs) separately owns discovery.
+The [mobile clients](https://github.com/2389-research/spaceport/blob/dafe6084d75d5732bb5e0f40b7242a117449da42/mobile/README.md) have distinct render paths.
+[R0](docs/../evidence/rex-r0.md) records the Rex binary revision, vendor documentation and local server results.
 
 ## Interpretation rules
 

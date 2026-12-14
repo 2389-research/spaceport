@@ -48,6 +48,7 @@ spaceport-panes.workspace         = true
 spaceport-release-notes.workspace = true
 spaceport-remote.workspace        = true
 spaceport-reorder.workspace      = true
+spaceport-rex-client.workspace   = true
 spaceport-settings.workspace     = true
 spaceport-settings-window.workspace = true
 spaceport-sidebar.workspace      = true
@@ -123,6 +124,7 @@ interprocess.workspace = true
 [features]
 default = []
 macos-updater = ["dep:sparkle-updater"]
+rex-terminal-preview = ["spaceport-rex-client/terminal"]
 integration-test = [
   "gpui_platform/test-support",
   "objc2-app-kit/NSPasteboardItem",
@@ -133,6 +135,7 @@ integration-test = [
   "dep:foreign-types",
   "dep:objc",
   "spaceport-live/test-support",
+  "rex-terminal-preview",
   "spaceport-settings-window/integration-test",
 ]
 
@@ -178,6 +181,7 @@ nix.workspace          = true
 oo7.workspace          = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+spaceport-rex-client = { workspace = true, features = ["terminal"] }
 sparkle-updater = { optional = true, workspace = true }
 font-kit.workspace              = true
 block2.workspace                = true

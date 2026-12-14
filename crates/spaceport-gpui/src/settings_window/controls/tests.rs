@@ -18,6 +18,7 @@ mod font_aliases;
 mod indicators;
 mod quiet_after;
 mod repository_icons;
+mod rex_flag;
 mod session_restore;
 mod sidebar_search;
 mod sound_volume;

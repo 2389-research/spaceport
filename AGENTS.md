@@ -9,6 +9,11 @@ Run `just crates` for the architecture map (each crate's manifest
 before changing it. The fork's scope and task graph live in
 [`docs/spaceport/`](docs/spaceport/START_HERE.md); run its tools from there.
 
+Rex remains an opt-in qualification project under D81. Read the
+[Rex contract](docs/spaceport/docs/09-rex-contract.md) before client work.
+Never start Rex during discovery or route Rex work through Herdr.
+Only explicit disposable test fixtures may launch a test server.
+
 ## Machine-checked rules
 
 `just ci` runs these; CI runs them on code pull requests, though the checks job
@@ -17,6 +22,55 @@ fail one, as removing a recipe from `docs/just-operations.md` fails
 `just check-just-operations`. Read the failure and fix the cause. Never bypass
 a hook or widen an allowance to get past one.
 
+- `just check-spec` covers the planning graph, acceptance legs and captured
+  Rex schemas under `docs/spaceport/`. Run `cargo test --locked -p spaceport-rex-client`
+  for method discovery, identity, block placement, control ordering and status replay in `crates/spaceport-rex-client/`.
+  Add `--all-features` to check snapshot framing, cell restoration and resize controls in `src/surface/`.
+  Run `tools/probe-rex-macos.sh` from `docs/spaceport/` with an explicit Rex binary
+  to verify passive observation, concurrent clients and refusal after an isolated server restart.
+  Append `--startup` to test immediate reports and changes during Lua and native reads.
+  Append `--terminal` to check emulator frames, cursor replies and explicit resume in `src/control/tests/terminal.rs`.
+  Use `tools/probe-rex-ssh.sh` only with an authorized Linux fixture to check forwarded reads and tunnel loss.
+  Its `--trust` mode checks changed keys, Linux login identity and an isolated activation listener.
+  Its optional `--exercise` creates and destroys a synthetic session. See the Rex client README first.
+- Run `cargo test --locked -p spaceport-settings -p spaceport-settings-window -p spaceport-i18n --lib`
+  for the Rex switch, persisted preferences and translations.
+  Run `cargo test --locked -p spaceport-gpui --bin spaceport -- menu::devices:: rex:: settings_window::controls::tests::rex_flag`
+  for Add Device, the saved catalog, cancellation, window ownership and Settings.
+  On macOS, run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui native_local_controls -- --ignored`
+  for the real Settings window and restart boundary in `src/settings_window/native/core_opt_in.rs`.
+  Set `SPACEPORT_REX_TEST_HOST` only for the next two checks on a verified Linux fixture.
+  Run `cargo test --locked -p spaceport-rex-client --all-features --test ssh -- --ignored`
+  for the two SSH channels in `crates/spaceport-rex-client/src/ssh/`.
+  Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored`
+  for `src/menu/devices/add_device/rex/native.rs` and `tests/live_gui/rex_device.rs`.
+  This requires a running Rex server with a terminal. It verifies Add Device, passive screens and reconnect across launches.
+- Run `cargo test --locked -p spaceport-control-protocol` for the Rex request and response.
+  Run `cargo test --locked -p spaceport-gpui --bin spaceport -- rex:: sidebar::layout_tests:: control::client::tests:: control::server::tests::`
+  for the observer, sidebar and control commands. Run `cargo test --locked -p spaceport-gpui --test cli` for the executable.
+  From `docs/spaceport`, run `bash tools/test-rex-app.sh` to check the launcher's stream handoff.
+  Build the GPUI debug binary with `--features integration-test` before running `probe-rex-macos.sh` with `--app`.
+  That mode checks native captures, passive status changes and quit with an isolated real server.
+  Use `--desktop` instead for the isolated Mac shell, Vim, keyboard, resize and detach check.
+  It covers `src/rex/desktop/`, `src/rex/desktop.rs`, the shared terminal view and the Rex attachment.
+  Build with `--features rex-terminal-preview` for `--interactive` on a Mac.
+  Use `probe-rex-ssh.sh /absolute/path/to/spaceport verified-host /run/user/UID/rex/server.sock --spaces` for passive screens.
+  Verify Workspaces, tab changes and split geometry in `rex/spaces.rs`, `rex/panes.rs` and `window/tab_strip/strip.rs`.
+  The GPUI `rex::tests::spaces` cases cover selection and late frames. The client projection tests cover layout.
+  The `sidebar::layout_tests::rex::mixed_rex` tests cover shared rows, tabs, command routing and Herdr group isolation.
+  Set `HERDR_TEST_BINARY` and run `probe-rex-macos.sh /absolute/path/to/rex --mixed` to check both live servers.
+  This covers `src/smoke_live/rex_workspaces.rs`, `tests/live_gui/rex_workspaces.rs` and Herdr keyboard isolation.
+  The SSH launcher's `--spaces` accepts a final explicit Herdr client socket. Use only a private sandbox for tests.
+  The Mac `--terminal` probe checks the passive screen reader in `control/screens.rs` before testing input.
+  Check keyboard input, sidebar resize, close and reopen with the same shell PID in the running app.
+  Use `probe-rex-ssh.sh /absolute/path/to/spaceport verified-host --interactive` on an approved Linux fixture.
+  Check both shell PIDs, `rex focus` and detach across launches. This covers `rex-linux-terminal.sh` and `rex-mac-bundle.sh`.
+  For the automated SSH check, build with `--features integration-test` and use `--check-terminal` instead of `--interactive`.
+  This clicks both rows in `src/sidebar/render/rex.rs` and checks input isolation in `src/rex/desktop.rs`.
+  The server tests cover `src/control/server/rex.rs`. The command wire tests cover the client and CLI parser.
+  Run the CLI tests with and without that feature to check launch refusal in `src/app.rs`.
+  Run `cargo test --locked -p spaceport-gpui --bin spaceport -- core_terminals::tests::worker`
+  for cancellation while a write is in flight.
 - Formatting, clippy with `-D warnings` (no `unwrap`/`expect` in production,
   no `Command::new`, function complexity and length ceilings), no `unsafe`.
 - `just check-file-size`: no source file past 1,000 lines. Split by

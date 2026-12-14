@@ -1,3 +1,5 @@
+// ABOUTME: Publish one terminal's prepared frames to its window.
+// ABOUTME: Bound command batches and discard queued work on cancellation.
 //! One thread per shown terminal. It owns the attached `Terminal`, whatever
 //! backend made it, applies the view's commands between waits for output,
 //! and keeps the latest screen in a mailbox the window reads on its tick.
@@ -38,6 +40,15 @@ pub(crate) struct Mailbox {
 }
 
 impl Mailbox {
+    #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+    pub(crate) fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn stop(&self) {
+        self.stop.store(true, Ordering::Release);
+    }
+
     fn update(&self, change: impl FnOnce(&mut Screen)) {
         change(&mut self.screen.lock().unwrap_or_else(PoisonError::into_inner));
         self.changed.store(true, Ordering::Release);
@@ -89,7 +100,7 @@ impl Link {
         match self.commands.try_send(command) {
             Ok(()) => true,
             Err(TrySendError::Full(_)) => {
-                tracing::warn!("Command queue full for a herdr-core terminal");
+                tracing::warn!("Terminal command queue full");
                 false
             }
             Err(TrySendError::Disconnected(_)) => false,
@@ -99,7 +110,7 @@ impl Link {
 
 impl Drop for Link {
     fn drop(&mut self) {
-        self.mailbox.stop.store(true, Ordering::Release);
+        self.mailbox.stop();
     }
 }
 
@@ -112,7 +123,7 @@ where
     let mailbox = Arc::new(Mailbox::default());
     let shared = Arc::clone(&mailbox);
     std::thread::Builder::new()
-        .name("herdr-core-terminal".into())
+        .name("spaceport-terminal".into())
         .spawn(move || run(&backend, &id, size, role, &queue, &shared))?;
     Ok(Link { commands, mailbox })
 }
@@ -126,7 +137,8 @@ fn run<B: Backend>(
     mailbox: &Mailbox,
 ) {
     let fail = |error: &dyn std::error::Error| {
-        tracing::info!(%error, terminal = %id, "herdr-core terminal stopped");
+        mailbox.stop();
+        tracing::info!(%error, terminal = %id, "terminal stopped");
         mailbox.update(|screen| screen.failure = Some(error.to_string()));
     };
     let mut terminal = match backend.attach(id, size, role) {
@@ -134,7 +146,10 @@ fn run<B: Backend>(
         Err(error) => return fail(&error),
     };
     while !mailbox.stop.load(Ordering::Acquire) {
-        for command in queue.try_iter() {
+        for command in queue.try_iter().take(MAX_COMMANDS) {
+            if mailbox.stop.load(Ordering::Acquire) {
+                return;
+            }
             let applied = match command {
                 Command::Focus(focused) => terminal.focus(focused),
                 Command::Input(input) => terminal.input(&input),
@@ -144,12 +159,19 @@ fn run<B: Backend>(
                 return fail(&error);
             }
         }
+        if mailbox.stop.load(Ordering::Acquire) {
+            return;
+        }
         match terminal.next(POLL) {
             Ok(updates) if updates.is_empty() => {}
             Ok(updates) => {
                 let ended = updates
                     .iter()
                     .any(|update| matches!(update, SurfaceUpdate::Ended(_)));
+                // Focus requests can arrive before the next UI tick takes the final screen.
+                if ended {
+                    mailbox.stop();
+                }
                 mailbox
                     .update(|screen| updates.into_iter().for_each(|update| screen.apply(update)));
                 // An ended terminal's last screen stays shown; its stream

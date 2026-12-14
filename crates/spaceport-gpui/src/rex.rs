@@ -1,0 +1,243 @@
+// ABOUTME: Provide the running app's read-only Rex observation to the sidebar and CLI.
+// ABOUTME: Leave ordinary Spaceport windows alone without explicit opt-in.
+use gpui::{App, Global};
+use serde::Serialize;
+use serde_json::{Value, json};
+use spaceport_rex_client::State;
+#[cfg(target_os = "macos")]
+pub(crate) mod hosts;
+mod navigation;
+pub(crate) use navigation::allows;
+mod spaces;
+pub(crate) use spaces::Space;
+mod panes;
+use std::sync::Arc;
+
+#[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+pub(crate) mod desktop;
+#[cfg(target_os = "macos")]
+mod worker;
+#[cfg(target_os = "macos")]
+pub(crate) use worker::{Ready, install};
+
+#[derive(Clone, Copy, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Health {
+    #[default]
+    Connecting,
+    Live,
+    Stale,
+    Denied,
+    Error,
+}
+
+/// Fixture launches have no Herdr endpoint. A shared window starts on Herdr.
+/// Losing a Rex session must never hand the keyboard to the hidden shell.
+#[derive(Default, PartialEq, Eq)]
+enum View {
+    #[default]
+    Standalone,
+    Herdr,
+    Rex,
+}
+
+#[derive(Default)]
+pub(crate) struct Monitor {
+    pub(crate) health: Health,
+    pub(crate) observation: Option<Observation>,
+    #[cfg(target_os = "macos")]
+    pub(crate) device: Option<String>,
+    #[cfg(target_os = "macos")]
+    guard: Option<spaceport_rex_client::ssh::Guard>,
+    #[cfg(target_os = "macos")]
+    tasks: Vec<gpui::Task<()>>,
+    selected: Option<Arc<str>>,
+    screens: panes::Samples,
+    view: View,
+}
+impl Global for Monitor {}
+
+pub(crate) struct Observation {
+    observed_at: u64,
+    roster: Value,
+    pub(crate) rows: Vec<Row>,
+    pub(crate) spaces: Vec<Space>,
+}
+pub(crate) type Key = (Arc<str>, Arc<str>);
+pub(crate) struct Row {
+    pub(crate) agent: Option<String>,
+    pub(crate) detached: bool,
+    pub(crate) key: Key,
+    pub(crate) reported: bool,
+    pub(crate) state: Option<State>,
+    pub(crate) title: String,
+}
+
+impl Row {
+    pub(crate) fn matches(&self, query: &str) -> bool {
+        query.is_empty() || self.title.to_lowercase().contains(query)
+    }
+}
+
+pub(crate) fn report(cx: &App) -> Option<Value> {
+    let report = observation_report(cx);
+    #[cfg(target_os = "macos")]
+    if let Some(devices) = cx.try_global::<crate::menu::devices::RexDevices>() {
+        return Some(devices.report(report));
+    }
+    report
+}
+
+fn observation_report(cx: &App) -> Option<Value> {
+    let monitor = cx.try_global::<Monitor>()?;
+    let observation = monitor.observation.as_ref();
+    let mut reply = json!({
+        "state":monitor.health,
+        "observed_at":observation.map(|o|o.observed_at),
+        "roster":observation.map(|o|&o.roster)
+    });
+    if let Some(health) = monitor.screens.health {
+        reply["selected"]=monitor.space().and_then(|s|{
+            let tab=s.tab()?;
+            let key=tab.key();
+            let frame=monitor.screen(key,s.revision);
+            let state=match (monitor.health,health,frame){
+                (Health::Live,_,_) if !tab.current().supported || monitor.unavailable(key,s.revision)=>Health::Error,
+                (Health::Live,Health::Live,None)=>Health::Connecting,
+                (Health::Live,state,_)=>state,
+                (state,_,_)=>state,
+            };
+            Some(json!({"session_id":key.0.as_ref(),"window_id":tab.id.as_deref(),"block_id":key.1.as_ref(),"state":state,"read_only":true,"panes":tab.panes.len(),"columns":frame.map(|f|f.width),"rows":frame.map(|f|f.height)}))
+        }).unwrap_or_default();
+    }
+    Some(reply)
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl Monitor {
+    pub(crate) fn alongside_herdr() -> Self {
+        Self {
+            view: View::Herdr,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn standalone(&self) -> bool {
+        self.view == View::Standalone
+    }
+
+    pub(crate) fn visible(&self) -> bool {
+        self.view != View::Herdr
+    }
+
+    pub(crate) fn show_herdr(cx: &mut gpui::Context<crate::SpaceportWindow>) {
+        if cx.try_global::<Self>().is_some_and(|m| m.view == View::Rex) {
+            cx.global_mut::<Self>().view = View::Herdr;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn samples_screens(&self) -> bool {
+        self.screens.health.is_some()
+    }
+    pub(crate) fn publish(&mut self, mut observation: Observation) {
+        if self.selected.is_none() {
+            self.selected = observation.spaces.first().map(|s| s.id.clone());
+        }
+        if let Some(old) = &self.observation {
+            for space in &mut observation.spaces {
+                if let Some(key) = old
+                    .spaces
+                    .iter()
+                    .find(|s| s.id == space.id)
+                    .and_then(Space::key)
+                {
+                    space.select(key);
+                }
+            }
+        }
+        self.health = Health::Live;
+        self.observation = Some(observation);
+    }
+    fn fail(&mut self, denied: bool) {
+        #[cfg(target_os = "macos")]
+        self.guard.take();
+        self.health = if self.observation.is_some() {
+            Health::Stale
+        } else if denied {
+            Health::Denied
+        } else {
+            Health::Error
+        };
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl Observation {
+    pub(crate) fn prepare(
+        roster: &spaceport_rex_client::Roster,
+    ) -> spaceport_rex_client::Result<Self> {
+        use crate::notifications::safe_text;
+        let mut rows = Vec::new();
+        let mut spaces = Vec::new();
+        for session in &roster.sessions {
+            let session_key: Arc<str> = session.session_id.as_str().into();
+            let name = safe_text(
+                if session.label.is_empty() {
+                    &session.session_id
+                } else {
+                    &session.label
+                },
+                256,
+            );
+            let start = rows.len();
+            for block in &session.blocks {
+                if rows.len() >= 512 {
+                    return Err(spaceport_rex_client::Error::TooLarge);
+                }
+                let label = safe_text(
+                    if block.label.is_empty() {
+                        &block.block_id
+                    } else {
+                        &block.label
+                    },
+                    256,
+                );
+                let state = block.attention();
+                let agent = block
+                    .status
+                    .as_ref()
+                    .and_then(|s| s.records.iter().find(|record| Some(record.state) == state))
+                    .and_then(|record| record.effective_app.as_deref())
+                    .or(block.creator_name.as_deref().filter(|_| state.is_none()))
+                    .map(|s| safe_text(s, 128))
+                    .unwrap_or_default();
+                // Truncation must preserve the part that distinguishes sibling blocks.
+                let title = if agent.is_empty() || agent == label {
+                    format!("{label} · {name}")
+                } else {
+                    format!("{agent} · {label} · {name}")
+                };
+                rows.push(Row {
+                    agent: (state.is_some() && !agent.is_empty()).then_some(agent),
+                    detached: block.window_id.is_none(),
+                    key: (session_key.clone(), block.block_id.as_str().into()),
+                    reported: block.status.as_ref().is_some_and(|s| !s.records.is_empty()),
+                    state,
+                    title,
+                });
+            }
+            spaces.push(Space::prepare(session, session_key, name, &rows[start..]));
+        }
+        rows.sort_by_key(|r| r.state.unwrap_or(State::Unknown));
+        Ok(Self {
+            observed_at: chrono::Utc::now().timestamp().max(0) as u64,
+            roster: serde_json::to_value(roster)?,
+            rows,
+            spaces,
+        })
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

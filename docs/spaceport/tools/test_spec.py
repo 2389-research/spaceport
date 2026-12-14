@@ -1,3 +1,5 @@
+# ABOUTME: Exercise the plan validator and command-line reports.
+# ABOUTME: Check independent runtime evidence and captured protocol shapes.
 """Specification-tool tests only. These do not run Spaceport or Herdr."""
 from __future__ import annotations
 import copy
@@ -129,6 +131,79 @@ class SpecificationToolsTests(unittest.TestCase):
         spec.validate_acceptance_record(spec.ROOT,scenario)
         self.assertEqual(spec.executed_legs(scenario),['herdr1'])
 
+    def test_rex_mobile_results_are_independent(self):
+        scenario = {'id': 'RX21', 'platforms': 'mobile', 'legs': {
+            'rex.ios': self.leg('passed', ['evidence/rex-r0.md']),
+            'rex.android': self.leg('not_run')}}
+        spec.validate_acceptance_record(spec.ROOT, scenario)
+        self.assertEqual(spec.executed_legs(scenario), ['rex.ios'])
+        self.assertTrue(spec.scenario_matches(scenario, {'not_run'}))
+        for platforms, legs in [
+            ('mobile', {'rex.ios': self.leg('not_run')}),
+            ('mobile', {**scenario['legs'], 'rex.macos': self.leg('not_run')}),
+            ('mobile', {**scenario['legs'], 'rex.android': self.leg('passed')}),
+            ('mobile', {**scenario['legs'], 'rex.android': self.leg('unsupported')}),
+            ('desktop', scenario['legs']), ('watch', scenario['legs']),
+            (None, self.scenario(self.leg('not_run'), self.leg('not_run'))['legs']),
+        ]:
+            with self.subTest(platforms=platforms, legs=legs), self.assertRaises(ValueError):
+                spec.validate_acceptance_record(spec.ROOT, dict(scenario, platforms=platforms, legs=legs))
+
+    def test_rex_cannot_replace_a_herdr_scenario(self):
+        with self.assertRaises(ValueError):
+            spec.validate_acceptance_record(spec.ROOT, {'id': 'A01', 'platforms': 'mobile',
+                'legs': {'rex.ios': self.leg('not_run'), 'rex.android': self.leg('not_run')}})
+
+    def test_rex_report_lists_only_applicable_platforms(self):
+        result = subprocess.run([sys.executable, str(spec.ROOT/'tools/spec.py'), 'scenarios'],
+                                capture_output=True, text=True, check=True)
+        mobile = [line for line in result.stdout.splitlines() if 'RX21 ' in line]
+        self.assertTrue(mobile)
+        self.assertIn('rex.ios=', mobile[0])
+        self.assertIn('rex.android=', mobile[0])
+        self.assertNotIn('rex.macos=', mobile[0])
+        self.assertIn('rex.macos:', result.stdout)
+
+    def test_rex_snapshot_and_events_match_the_captured_status_schema(self):
+        from jsonschema import Draft202012Validator
+        capture = spec.load(spec.ROOT/'evidence/rex-revision-31.json')
+        schemas = capture['schemas']
+        for method in schemas.values():
+            for schema in method.values():
+                Draft202012Validator.check_schema(schema)
+        for name, reply in capture['results'].items():
+            Draft202012Validator(schemas[name]['output_schema']).validate(reply)
+        status = schemas['com.superlogical.terminal.program_status']['output_schema']
+        records = Draft202012Validator(status)
+        records.validate(capture['after'])
+        self.assertFalse(records.is_valid(capture['lua_empty']))
+        current = {}
+        for event in capture['events']:
+            block = event['payload']['event']['payload']
+            update = block['payload']
+            if block['name'] == 'program_status_changed':
+                current[update['id']] = update['record']
+                records.validate({'records': [update['record']]})
+            else:
+                self.assertEqual(block['name'], 'program_status_removed')
+                for key in update['ids']:
+                    del current[key]
+        self.assertEqual(current, {r.get('id', ''): r for r in capture['after']['records']})
+
+    def test_scenario_report_finds_missing_platform_evidence(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (root/'plan').mkdir()
+            for source in (spec.ROOT/'plan').glob('*.json'):
+                (root/'plan'/source.name).write_bytes(source.read_bytes())
+            (root/'SPEC.md').write_bytes((spec.ROOT/'SPEC.md').read_bytes())
+            registry = root/'plan/acceptance.json'
+            data = spec.load(registry)
+            scenario = next(s for s in data['scenarios'] if s['id'] == 'RX21')
+            scenario['legs']['rex.ios'] = self.leg('failed', ['evidence/missing.md'])
+            registry.write_text(json.dumps(data))
+            self.assertIn('rex.ios: evidence/missing.md', spec.scenario_view(root)['broken']['RX21'])
+
     def test_unknown_outcome_cannot_be_retry_safe(self):
         from jsonschema import Draft202012Validator
         schema=spec.load(spec.ROOT/'contracts/control.schema.json')
@@ -187,7 +262,8 @@ class SpecificationToolsTests(unittest.TestCase):
         self.assertEqual(report['application_legs_executed'],
                          sum(len(spec.executed_legs(item)) for item in scenarios))
         for item in scenarios:
-            self.assertEqual(set(item['legs']),set(spec.LEG_NAMES))
+            if not item['id'].startswith('RX'):
+                self.assertEqual(set(item['legs']), {'herdr1', 'core'})
 
     def test_runnable_task_needs_started_prerequisites(self):
         tasks={'A':{'id':'A','status':'done','depends_on':[]},
@@ -217,10 +293,10 @@ class SpecificationToolsTests(unittest.TestCase):
         listed+=[s['id'] for s in view['unassigned']]
         self.assertEqual(sorted(listed),sorted(acceptance))
         self.assertEqual(view['total'],len(acceptance))
-        self.assertEqual(sum(view['counts'].values()),2*view['total'])
-        for name in spec.LEG_NAMES:
+        self.assertEqual(sum(view['counts'].values()),sum(len(s['legs']) for s in acceptance.values()))
+        for name in {leg for s in acceptance.values() for leg in s['legs']}:
             self.assertEqual(sum(v for k,v in view['counts'].items() if k.startswith(f'{name}:')),
-                             len(acceptance))
+                             sum(name in s['legs'] for s in acceptance.values()))
 
     def scenario_report_view(self,runnable=True):
         task={'id':'T01','title':'Task one','status':'in_progress'}

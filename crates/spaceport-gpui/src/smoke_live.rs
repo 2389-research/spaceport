@@ -13,6 +13,10 @@ use std::{
 #[path = "smoke_live/second_window.rs"]
 mod second_window;
 
+#[cfg(target_os = "macos")]
+#[path = "smoke_live/rex_workspaces.rs"]
+mod rex_workspaces;
+
 const STEPS: &[&str] = &[
     "initial painted surface",
     "Cmd-T new tab",
@@ -112,6 +116,10 @@ fn create_external_workspace(
 /// Entry: the live daemon fixture behind `--integration-test`.
 #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 266 lines")]
 pub(crate) fn start(handle: WindowHandle<SpaceportWindow>, cx: &mut App) {
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("SPACEPORT_REX_PREVIEW").is_some() {
+        return rex_workspaces::start(handle, cx);
+    }
     let timer = cx.background_executor().clone();
     cx.spawn(async move |cx| {
         let mut step = 0;

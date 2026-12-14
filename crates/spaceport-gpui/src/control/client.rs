@@ -7,6 +7,7 @@ mod events;
 mod help;
 mod hosts;
 mod local;
+mod rex;
 mod settings;
 mod tabs;
 mod work;
@@ -316,12 +317,31 @@ fn for_terminal(text: &str, terminal: bool) -> std::borrow::Cow<'_, str> {
     }
 }
 
+/// JSON already escapes ASCII C0 controls. Escape C1 controls and direction
+/// overrides too, so a terminal cannot interpret them and a reader loses no data.
+fn json_line(value: &serde_json::Value) -> String {
+    use std::fmt::Write as _;
+    let line = value.to_string();
+    if !line.contains(crate::notifications::unsafe_char) {
+        return line;
+    }
+    let mut escaped = String::with_capacity(line.len());
+    for ch in line.chars() {
+        if crate::notifications::unsafe_char(ch) {
+            let _ = write!(escaped, "\\u{:04x}", u32::from(ch));
+        } else {
+            escaped.push(ch);
+        }
+    }
+    escaped
+}
+
 /// Prints the result and gives the exit status. Text that came from the
 /// app or the terminal is made safe before it reaches the caller's terminal.
 fn finish(result: crate::Result<Output>, json: bool) -> ExitCode {
     match result {
         Ok(output) if json => {
-            println!("{}", output.json);
+            println!("{}", json_line(&output.json));
             ExitCode::from(output.status)
         }
         Ok(output) => {
@@ -394,6 +414,7 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
         ControlCommand::Notes(command) => work::notes(command, &context),
         ControlCommand::Worktree(command) => work::worktree(command, &context),
         ControlCommand::Host(command) => hosts::host(command, &context),
+        ControlCommand::Rex(op) => rex::run(&context, op),
         ControlCommand::Ports(command) => hosts::ports(command, &context),
         ControlCommand::Processes { pane } => local::processes(pane.as_deref()),
         ControlCommand::Config(command) => settings::config(command, &context),

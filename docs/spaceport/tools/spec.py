@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# ABOUTME: Validate the Spaceport plan and render its derived documents.
+# ABOUTME: Report task dependencies and acceptance evidence for each applicable client.
 """Validate and navigate the Spaceport specification, never the application runtime.
 
 Commands are local-only. Generated views have one canonical input; task packets
@@ -26,7 +28,7 @@ READ_ORDER = [
     'docs/01-herdr-contract.md', 'docs/02-agent-interface.md',
     'docs/03-fork-and-deletion.md', 'docs/04-delivery-plan.md',
     'docs/05-verification.md', 'docs/06-security-and-resources.md',
-    'docs/07-reconciliation.md', 'docs/08-agent-journeys.md',
+    'docs/07-reconciliation.md', 'docs/08-agent-journeys.md', 'docs/09-rex-contract.md',
     'docs/DECISIONS.md', 'docs/IMPLEMENTATION_TASKS.md',
     'docs/SOURCES.md', 'docs/VALIDATION.md', 'BOOTSTRAP_PROMPT.md',
 ]
@@ -35,9 +37,10 @@ TASK_STATUSES = ('not_started', 'in_progress', 'blocked', 'done')
 SCENARIO_STATUSES = ('not_run', 'passed', 'failed', 'blocked')
 STARTED_STATUSES = {'done', 'in_progress'}
 
-# D58 permits separately installed Herdr 1 and Core, and D71 records a Core leg
-# only with Core enabled, so each acceptance scenario carries both legs.
-LEG_NAMES = ('herdr1', 'core')
+HERDR_LEGS = ('herdr1', 'core')
+DESKTOP_LEGS = ('rex.macos', 'rex.linux', 'rex.windows')
+MOBILE_LEGS = ('rex.ios', 'rex.android')
+REX_LEGS = {'desktop': DESKTOP_LEGS, 'mobile': MOBILE_LEGS, 'all': DESKTOP_LEGS + MOBILE_LEGS}
 LEG_KEYS = {'status', 'evidence'}
 ACCEPTANCE_STATUSES = {'not_run', 'passed', 'failed', 'blocked'}
 EXECUTED_STATUSES = {'passed', 'failed'}
@@ -88,6 +91,18 @@ def validate_evidence(root: Path, item: dict[str, Any]) -> None:
         raise ValueError(f"{item['id']}: evidence is not a file in the specification: {broken[0]}")
 
 
+def required_legs(scenario: dict[str, Any]) -> tuple[str, ...]:
+    """Keep D58/D71 evidence intact. D81 qualifies each Rex client separately."""
+    if scenario['id'].startswith('RX'):
+        platforms = scenario.get('platforms')
+        if not isinstance(platforms, str) or platforms not in REX_LEGS:
+            raise ValueError(f"Invalid Rex platforms for {scenario['id']}: {platforms!r}")
+        return REX_LEGS[platforms]
+    if 'platforms' in scenario:
+        raise ValueError(f"Unexpected Rex platforms for {scenario['id']}")
+    return HERDR_LEGS
+
+
 def validate_acceptance_record(root: Path, scenario: dict[str, Any]) -> None:
     """Each runtime leg is recorded on its own; no leg inherits the other's record.
 
@@ -100,13 +115,14 @@ def validate_acceptance_record(root: Path, scenario: dict[str, Any]) -> None:
     legs = scenario.get('legs')
     if not isinstance(legs, dict):
         raise ValueError(f"Acceptance scenario records no runtime legs: {scenario['id']}")
-    missing = [name for name in LEG_NAMES if name not in legs]
+    required = required_legs(scenario)
+    missing = [name for name in required if name not in legs]
     if missing:
         raise ValueError(f"Acceptance scenario lacks leg(s) {missing}: {scenario['id']}")
-    unknown = sorted(set(legs) - set(LEG_NAMES))
+    unknown = sorted(set(legs) - set(required))
     if unknown:
         raise ValueError(f"Unknown acceptance leg(s) {unknown}: {scenario['id']}")
-    for name in LEG_NAMES:
+    for name in required:
         leg = legs[name]
         where = f'{scenario["id"]}.{name}'
         if not isinstance(leg, dict) or set(leg) != LEG_KEYS:
@@ -122,8 +138,8 @@ def validate_acceptance_record(root: Path, scenario: dict[str, Any]) -> None:
 
 
 def scenario_legs(scenario: dict[str, Any]) -> list[tuple[str, str]]:
-    """(leg, status) pairs in fixed order, for reporting that predates legs."""
-    return [(name, scenario['legs'][name]['status']) for name in LEG_NAMES]
+    """Return only applicable legs in stable report order."""
+    return [(name, scenario['legs'][name]['status']) for name in required_legs(scenario)]
 
 
 def scenario_matches(scenario: dict[str, Any], statuses: set[str]) -> bool:
@@ -132,8 +148,8 @@ def scenario_matches(scenario: dict[str, Any], statuses: set[str]) -> bool:
 
 
 def executed_legs(scenario: dict[str, Any]) -> list[str]:
-    """A passing Herdr 1 leg never stands in for the Core leg, or the reverse."""
-    return [name for name in LEG_NAMES if scenario['legs'][name]['status'] in EXECUTED_STATUSES]
+    """No runtime or platform inherits another's result."""
+    return [name for name, status in scenario_legs(scenario) if status in EXECUTED_STATUSES]
 
 
 def index(items: list[dict[str, Any]], kind: str) -> dict[str, dict[str, Any]]:
@@ -447,12 +463,13 @@ def scenario_view(root: Path, next_only: bool = False) -> dict[str, Any]:
     r = registries(root)
     broken: dict[str, list[str]] = {}
     for key, scenario in r['acceptance'].items():
-        if missing := broken_evidence(root, scenario):
+        if missing := [f'{name}: {path}' for name, leg in scenario['legs'].items()
+                       for path in broken_evidence(root, leg)]:
             broken[key] = missing
     legs = [leg for s in r['acceptance'].values() for leg in scenario_legs(s)]
     counts = {f'{name}:{status}': sum(1 for leg, leg_status in legs
                                       if leg == name and leg_status == status)
-              for name in LEG_NAMES for status in SCENARIO_STATUSES}
+              for name in dict.fromkeys(name for name, _ in legs) for status in SCENARIO_STATUSES}
     owners = scenario_owners(r['tasks'])
     runnable = runnable_tasks(r['tasks'])
 
@@ -515,8 +532,7 @@ def scenario_report(view: dict[str, Any], statuses: set[str] | None = None,
     """Print recorded statuses only; a scenario line is never a claim that a command ran."""
     counts = view['counts']
     lines = [f"Acceptance scenarios: {view['total']} in plan/acceptance.json",
-             '  ' + ' · '.join(f'{name}:{status} {counts[f"{name}:{status}"]}'
-                               for name in LEG_NAMES for status in SCENARIO_STATUSES),
+             '  ' + ' · '.join(f'{key} {count}' for key, count in counts.items()),
              f"Runnable tasks: {view['runnable']} of {view['tasks']}",
              f"Evidence references that are not files here: {sum(len(v) for v in view['broken'].values())}"]
     for key, missing in view['broken'].items():

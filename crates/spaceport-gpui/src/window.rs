@@ -1,3 +1,5 @@
+// ABOUTME: Hold the presentation state and workers for one Spaceport window.
+// ABOUTME: Poll only the active backend when a terminal fixture owns the window.
 //! The window entity: the state one GPUI window owns for one client of one
 //! daemon, and the poll task that folds worker results into it. Behavior is
 //! split by responsibility across the submodules below; the fields live here
@@ -265,6 +267,9 @@ pub(crate) struct SpaceportWindow {
     /// Herdr's resize mode: direction keys resize the focused pane until
     /// Escape, Enter, or the mode's own shortcut ends it.
     pub(crate) resize_mode: bool,
+    pub(crate) rex_enabled: bool,
+    #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+    pub(crate) rex_terminal: Option<crate::rex::desktop::Terminals>,
     pub(crate) scrollbar_drag: Option<mouse::ScrollbarDrag>,
     pub(crate) selected_endpoint: usize,
     pub(crate) selected_generation: u64,
@@ -363,6 +368,15 @@ pub(crate) struct SpaceportWindow {
 pub(crate) struct SurfaceSignal;
 
 impl SpaceportWindow {
+    pub(crate) fn rex_visible(_cx: &App) -> bool {
+        #[cfg(any(target_os = "macos", test))]
+        return _cx
+            .try_global::<crate::rex::Monitor>()
+            .is_some_and(crate::rex::Monitor::visible);
+        #[cfg(not(any(target_os = "macos", test)))]
+        false
+    }
+
     /// Redraws for a surface-only update. Notifying this view instead would
     /// also invalidate the cached sidebar, rebuilding every row for a frame
     /// whose rows did not change.
@@ -474,6 +488,20 @@ impl SpaceportWindow {
 
     #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 116 lines")]
     fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+        if cx.has_global::<crate::rex::desktop::Fixture>() {
+            if let Some(pane) = &self.rex_terminal {
+                pane.poll(cx);
+            }
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if cx
+            .try_global::<crate::rex::Monitor>()
+            .is_some_and(crate::rex::Monitor::standalone)
+        {
+            return;
+        }
         if let Some(chrome) = self.sidebar_preferences.as_mut().and_then(|p| p.loaded()) {
             self.apply_stored_chrome(chrome);
             cx.notify();

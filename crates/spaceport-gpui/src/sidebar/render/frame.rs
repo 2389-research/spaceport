@@ -1,3 +1,5 @@
+// ABOUTME: Paint the active backend's workspace and agent sections.
+// ABOUTME: Share search, selection, scrolling and resizing across backends.
 //! Painting the sidebar from measured, built and settled state: its sections,
 //! their headings, the two lists, the footer, and the edges dragged to resize.
 
@@ -39,6 +41,7 @@ impl SpaceportWindow {
             ..
         } = rows;
         let view = cx.entity().downgrade();
+        let rex = m.rex;
         // The pointer handler outlives this frame, so it takes the drop it
         // resolves against rather than borrowing the plan's.
         let device_drop = m.device_plan.as_ref().map(|plan| plan.drop.clone());
@@ -130,7 +133,7 @@ impl SpaceportWindow {
                                 }),
                         )
                     })
-                    .child(
+                    .children((!m.rex).then(|| {
                         div()
                             .flex_none()
                             .h(px(line_height(font) + 2. * m.look.density.footer_padding()))
@@ -170,8 +173,8 @@ impl SpaceportWindow {
                                             this.open_menu(window, cx);
                                         },
                                     )),
-                            ),
-                    ),
+                            )
+                    })),
             )
             .when(m.agents_panel, |sidebar| {
                 sidebar
@@ -210,10 +213,12 @@ impl SpaceportWindow {
                                 )
                             })
                             .child(agents)
-                            .children(self.core_sidebar_rows(cx)),
+                            .when(!m.rex, |section| {
+                                section.children(self.core_sidebar_rows(cx))
+                            }),
                     )
             })
-            .map(|sidebar| {
+            .when(!m.rex, |sidebar| {
                 if self.device_footer_shown() {
                     sidebar.child(self.render_device_footer(cx))
                 } else {
@@ -267,7 +272,7 @@ impl SpaceportWindow {
                                                 ));
                                             }
                                             SidebarDrag::Split => {
-                                                let footer = if this.device_footer_shown() {
+                                                let footer = if !rex && this.device_footer_shown() {
                                                     DEVICE_FOOTER_HEIGHT
                                                 } else {
                                                     0.

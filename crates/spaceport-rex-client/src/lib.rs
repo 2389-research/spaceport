@@ -1,0 +1,277 @@
+// ABOUTME: Decode passive Rex observations and connect through SSH on macOS.
+// ABOUTME: Keep terminal status independent from process and connection state.
+//! Passive Rex control observations and independent Lua samples.
+//! The observer never joins a session. The optional Mac terminal worker
+//! attaches to one explicitly selected fixture and accepts input there.
+
+mod api;
+pub mod control;
+mod error;
+mod events;
+mod object;
+#[cfg(target_os = "macos")]
+pub mod ssh;
+#[cfg(feature = "terminal")]
+pub mod surface;
+mod watch;
+
+use std::collections::HashSet;
+
+pub use api::RosterApi;
+pub use error::{Error, Result};
+pub use events::trace_status;
+pub use object::Object;
+use object::{object, optional_object};
+use serde::{Deserialize, Deserializer, Serialize, de::IntoDeserializer};
+pub use watch::watch;
+
+/// Limit one diagnostic read, independently of the server's event buffering.
+pub const MAX_ROSTER_BYTES: usize = 1024 * 1024;
+const MAX_RECORDS: usize = 256;
+const TERMINAL: &str = "com.superlogical.terminal";
+
+#[derive(Deserialize, PartialEq, Serialize)]
+pub struct Roster {
+    pub account: String,
+    pub api_revision: u32,
+    pub endpoint: String,
+    pub host_id: String,
+    pub instance_id: String,
+    #[serde(deserialize_with = "object")]
+    pub principal: Principal,
+    pub rex_version: String,
+    #[serde(deserialize_with = "lua_list")]
+    pub sessions: Vec<Session>,
+}
+
+#[derive(Deserialize, PartialEq, Serialize)]
+pub struct Principal {
+    pub gid: u32,
+    pub kind: String,
+    pub transport: String,
+    pub uid: u32,
+}
+
+#[derive(Deserialize, PartialEq, Serialize)]
+pub struct Session {
+    #[serde(deserialize_with = "lua_list")]
+    pub blocks: Vec<Block>,
+    pub label: String,
+    pub member_count: usize,
+    pub revision: u64,
+    pub session_id: String,
+}
+
+#[derive(Deserialize, PartialEq, Serialize)]
+pub struct Block {
+    pub block_id: String,
+    pub creator_name: Option<String>,
+    pub host_id: Option<String>,
+    pub label: String,
+    pub layer_id: Option<String>,
+    /// Only native views include the split tree. Diagnostic rosters keep their wire format.
+    #[serde(skip)]
+    pub placement: Option<Placement>,
+    #[serde(default, deserialize_with = "optional_object")]
+    pub status: Option<Status>,
+    pub window_id: Option<String>,
+}
+
+/// Window order and window-relative geometry from the same revision as the block.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placement {
+    pub active_window: bool,
+    pub focused: bool,
+    pub layer_index: usize,
+    /// Left, top, width and height, each as a fraction of the full window.
+    pub rect: [f32; 4],
+    pub window_index: usize,
+    pub window_label: String,
+}
+
+#[derive(Deserialize, PartialEq, Serialize)]
+pub struct Status {
+    #[serde(deserialize_with = "lua_list")]
+    pub records: Vec<Record>,
+}
+
+#[derive(Deserialize, PartialEq, Serialize)]
+pub struct Record {
+    pub effective_app: Option<String>,
+    #[serde(default)]
+    pub id: String,
+    pub kind: Option<String>,
+    #[serde(deserialize_with = "state_name")]
+    pub state: State,
+    pub updated_at: String,
+}
+
+/// Most urgent first. Keep each child for attribution.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    Blocked,
+    Error,
+    Working,
+    Done,
+    Idle,
+    #[serde(other)]
+    Unknown,
+}
+
+impl Roster {
+    /// Reject the whole observation on ambiguity. This read grants no authority to act.
+    pub fn decode(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() > MAX_ROSTER_BYTES {
+            return Err(Error::TooLarge);
+        }
+        let Object(roster): Object<Self> = serde_json::from_slice(bytes)?;
+        roster.validate()?;
+        Ok(roster)
+    }
+
+    fn validate(&self) -> Result<()> {
+        self.principal.validate(
+            &self.account,
+            self.api_revision,
+            &self.endpoint,
+            &self.host_id,
+            &self.instance_id,
+            &self.rex_version,
+        )?;
+        let mut ids = HashSet::new();
+        for session in &self.sessions {
+            if !valid_id(&session.session_id) || !ids.insert(&session.session_id) {
+                return Err(Error::Identity);
+            }
+            session.validate()?;
+        }
+        Ok(())
+    }
+}
+
+impl Principal {
+    fn validate(
+        &self,
+        account: &str,
+        revision: u32,
+        endpoint: &str,
+        host: &str,
+        instance: &str,
+        version: &str,
+    ) -> Result<()> {
+        if revision != 31 {
+            return Err(Error::Incompatible(revision));
+        }
+        if version != "1.0.1" {
+            return Err(Error::Version);
+        }
+        if self.kind != "peer"
+            || self.transport != "unix"
+            || !endpoint.strip_prefix("unix:///").is_some_and(valid_id)
+        {
+            return Err(Error::Untrusted);
+        }
+        if !valid_id(account) || !valid_id(host) || !valid_id(instance) {
+            return Err(Error::Identity);
+        }
+        Ok(())
+    }
+}
+
+impl Session {
+    fn validate(&self) -> Result<()> {
+        let mut ids = HashSet::new();
+        for block in &self.blocks {
+            if !valid_id(&block.block_id)
+                || !ids.insert(&block.block_id)
+                || block.host_id.as_deref().is_some_and(|id| !valid_id(id))
+                || block.window_id.is_some() != block.layer_id.is_some()
+                || block.layer_id.as_deref().is_some_and(|id| !valid_id(id))
+                || block.window_id.as_deref().is_some_and(|id| !valid_id(id))
+            {
+                return Err(Error::Identity);
+            }
+            if (block.creator_name.as_deref() == Some(TERMINAL)) != block.status.is_some() {
+                return Err(Error::Status);
+            }
+            if let Some(status) = &block.status {
+                if status.records.len() > MAX_RECORDS {
+                    return Err(Error::Status);
+                }
+                let mut records = HashSet::new();
+                for record in &status.records {
+                    if !records.insert(&record.id) || !record.valid() {
+                        return Err(Error::Status);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Block {
+    /// A nonterminal has no attention state. A silent terminal has unknown status.
+    pub fn attention(&self) -> Option<State> {
+        self.status.as_ref().map(Status::attention)
+    }
+}
+
+impl Status {
+    pub fn attention(&self) -> State {
+        self.records
+            .iter()
+            .map(|record| record.state)
+            .min()
+            .unwrap_or(State::Unknown)
+    }
+}
+
+impl Record {
+    fn valid(&self) -> bool {
+        valid_record_id(&self.id) && !self.updated_at.is_empty()
+    }
+}
+
+// OSC 7501 allows an unnamed root and up to eight nonempty ASCII segments.
+fn valid_record_id(id: &str) -> bool {
+    id.is_empty()
+        || (id.len() <= 128
+            && id.split('/').count() <= 8
+            && id.split('/').all(|part| {
+                (1..=32).contains(&part.len())
+                    && part
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_.+-".contains(&b))
+            }))
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.trim().is_empty() && !id.chars().any(char::is_control)
+}
+
+// The method schema accepts only strings. Serde also accepts tagged objects for enums.
+fn state_name<'de, D: Deserializer<'de>>(input: D) -> std::result::Result<State, D::Error> {
+    State::deserialize(String::deserialize(input)?.into_deserializer())
+}
+
+/// Rex Lua serializes an empty table as {} even for list-valued fields.
+fn lua_list<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    input: D,
+) -> std::result::Result<Vec<T>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged, deny_unknown_fields)]
+    enum List<T> {
+        Items(Vec<Object<T>>),
+        Empty {},
+    }
+    Ok(match List::deserialize(input)? {
+        List::Items(items) => items.into_iter().map(|Object(value)| value).collect(),
+        List::Empty {} => Vec::new(),
+    })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)] // 2026-12-13: invalid test fixtures should fail the test.
+mod tests;

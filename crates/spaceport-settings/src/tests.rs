@@ -53,6 +53,7 @@ mod preference_round_trip;
 mod preferences;
 mod quiet_after;
 mod repository_icons;
+mod rex_opt_in;
 mod save_queue;
 mod settings_catalog;
 mod settings_drafts;

@@ -6,6 +6,9 @@
 mod clipboard;
 #[path = "cli/draining.rs"]
 mod draining;
+#[cfg(target_os = "macos")]
+#[path = "cli/rex.rs"]
+mod rex;
 #[cfg(unix)]
 #[path = "cli/transport.rs"]
 mod transport;
@@ -349,11 +352,13 @@ fn control_commands_report_a_missing_app_by_status_and_in_json() {
     assert_eq!(output.status.code(), Some(status), "{output:?}");
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert!(stderr.contains(message), "{stderr}");
-    let output = cli_in(&["window", "list", "--json"], Some(state.path()));
-    assert_eq!(output.status.code(), Some(status), "{output:?}");
-    let error: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(error["error"]["code"], code, "{error}");
-    assert!(output.stderr.is_empty(), "{output:?}");
+    for family in ["window", "rex"] {
+        let output = cli_in(&[family, "list", "--json"], Some(state.path()));
+        assert_eq!(output.status.code(), Some(status), "{output:?}");
+        let error: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(error["error"]["code"], code, "{error}");
+        assert!(output.stderr.is_empty(), "{output:?}");
+    }
 }
 
 #[test]

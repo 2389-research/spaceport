@@ -9,7 +9,7 @@ use super::{PageState, SettingsWindow};
 use crate::{
     agent_skill::{AgentSkill, Choice},
     config::ClipboardToast,
-    core_feature,
+    core_feature, rex_feature,
     settings_window::inputs::NumberField,
 };
 use gpui::{prelude::*, *};
@@ -50,6 +50,8 @@ impl SettingsWindow {
             herdr_core_enabled: page.config.herdr_core_enabled,
             open: self.dropdown.as_ref(),
             restart_required: core_feature::restart_required(page.config.herdr_core_enabled, cx),
+            rex_enabled: page.config.rex_enabled,
+            rex_restart_required: rex_feature::restart_required(page.config.rex_enabled, cx),
             show_host_load: page.config.show_host_load,
             show_listening_ports: page.config.show_listening_ports,
             show_window_controls: page.config.show_window_controls,

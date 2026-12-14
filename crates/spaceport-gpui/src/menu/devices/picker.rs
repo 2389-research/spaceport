@@ -1,5 +1,5 @@
 // ABOUTME: Builds device picker rows and maintains their keyboard selection.
-// ABOUTME: Shows Core setup only when the running session enables Core.
+// ABOUTME: Offers SSH setup for the runtimes enabled at launch.
 // i18n: migrated
 //! The device picker's list: All Devices, each device with the session it is
 //! on, the sessions of the one device unfolded beneath it, and Add Device.
@@ -29,7 +29,7 @@ impl SpaceportWindow {
             self.endpoints.len(),
             unfolded,
             &sessions,
-            self.core_enabled(),
+            self.device_setup_enabled(),
         )
     }
 
@@ -254,6 +254,10 @@ impl SpaceportWindow {
         }
         view = self.unfolded_sessions(view, &mut unfolded);
         view = view.children(self.render_core_machine_catalog(cx));
+        #[cfg(target_os = "macos")]
+        {
+            view = view.children(self.render_rex_devices(cx));
+        }
         // The card stays put above the list, which scrolls on its own.
         div()
             .flex()

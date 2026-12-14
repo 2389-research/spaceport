@@ -152,6 +152,13 @@ const ROWS: &[&[&str]] = &[
     &["host", "ports"],
     &["host", "forward", "3000"],
     &["host", "usage"],
+    // rex
+    &["rex", "list"],
+    &["rex", "list", "--json", "--window", "4"],
+    &["rex", "focus", "s", "b", "--json", "--window", "4"],
+    &["rex", "focus", "s"],
+    &["rex", "attach"],
+    &["rex", "list", "extra"],
     // ports
     &["ports"],
     &["ports", "list"],
@@ -245,6 +252,7 @@ fn exchange(command: ControlCommand, context: &Context) {
         ControlCommand::Ui(command) => app::ui(command, context),
         ControlCommand::Tab(command) => tabs::tab(command, context),
         ControlCommand::Host(command) => hosts::host(command, context),
+        ControlCommand::Rex(op) => rex::run(context, op),
         ControlCommand::Ports(command) => hosts::ports(command, context),
         ControlCommand::Chat(command) => chat::chat(command, context),
         ControlCommand::Notes(command) => work::notes(command, context),

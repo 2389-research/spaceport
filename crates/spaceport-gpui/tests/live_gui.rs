@@ -51,6 +51,14 @@ mod preview_branding;
 mod saved_state;
 
 #[cfg(target_os = "macos")]
+#[path = "live_gui/rex_device.rs"]
+mod rex_device;
+
+#[cfg(target_os = "macos")]
+#[path = "live_gui/rex_workspaces.rs"]
+mod rex_workspaces;
+
+#[cfg(target_os = "macos")]
 #[path = "live_gui/sidebar_routing.rs"]
 mod sidebar_routing;
 
@@ -448,7 +456,7 @@ fn native_gui_live() {
     let binary = daemon_binary();
     #[cfg(target_os = "macos")]
     let _clipboard = clipboard_guard::ClipboardGuard::acquire();
-    let (mut isolated, status) = retry_timeouts("native GUI", || launch_gui_live(&binary));
+    let (mut isolated, status) = retry_timeouts("native GUI", || launch_gui_live(&binary, |_| {}));
     let log = fs::read_to_string(isolated.sandbox.dir.join("gui.log")).unwrap();
     assert_gui_success(status, &log);
     assert!(
@@ -495,7 +503,10 @@ fn native_gui_live() {
     );
 }
 
-fn launch_gui_live(binary: &Path) -> Option<(Isolated, ExitStatus)> {
+fn launch_gui_live(
+    binary: &Path,
+    configure: impl FnOnce(&mut Command),
+) -> Option<(Isolated, ExitStatus)> {
     let mut isolated = Isolated {
         sandbox: Sandbox::new(),
         daemon: None,
@@ -530,6 +541,7 @@ fn launch_gui_live(binary: &Path) -> Option<(Isolated, ExitStatus)> {
         fs::write(&ssh, include_str!("support/clipboard_ssh.py")).unwrap();
         fs::set_permissions(&ssh, fs::Permissions::from_mode(0o700)).unwrap();
     }
+    configure(&mut gui_command);
     isolated.gui = Some(
         gui_command
             .arg("--socket")

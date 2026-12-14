@@ -197,3 +197,115 @@ Acceptance: A56, A57, A58, A59
 Gates to investigate: G-PUSH-TRANSPORT, G-PUSH-CRYPTO, G-PUSH-ACTIVITY
 
 Gates this task must close: G-PUSH-TRANSPORT, G-PUSH-CRYPTO
+
+## R0 — Verify Rex control, identity and terminal contracts
+
+Status: **blocked** · Prerequisites: none
+
+[#547](https://github.com/2389-research/spaceport/issues/547) Pin a build and collect sanitized schemas in an isolated fixture. Check native control, authentication, the terminal codec and distribution terms. Record separate decisions for monitoring and interaction.
+
+Requirements: SP-028, SP-005, SP-004, SP-006
+
+Acceptance: RX01, RX02, RX03, RX26
+
+Gates to investigate: G-REX-OBSERVE, G-REX-DATA, G-REX-TERMS, G-REX-MOBILE
+
+Gates this task must close: none; record findings without claiming full parity
+
+## R1 — Observe Rex sessions and agent status in Rust
+
+Status: **blocked** · Prerequisites: R0
+
+[#548](https://github.com/2389-research/spaceport/issues/548) Require a verified observation contract. Bound the snapshot handoff and event queue. Test exact identities, replacement records, removals and loss of transport against a disposable server. Keep input disabled.
+
+Requirements: SP-028, SP-018, SP-013, SP-020, SP-011
+
+Acceptance: RX04, RX05, RX06, RX07
+
+Gates to investigate: G-REX-OBSERVE, G-REX-TERMS
+
+Gates this task must close: G-REX-OBSERVE, G-REX-TERMS
+
+## R2 — Show the Rex roster in the desktop sidebar and CLI
+
+Status: **blocked** · Prerequisites: R1
+
+[#549](https://github.com/2389-research/spaceport/issues/549) Add explicit opt-in, agent search, freshness, capability refusals and structured inspection. Verify passive observation beside an official client. Keep live previews behind the terminal gate.
+
+Requirements: SP-028, SP-011, SP-017
+
+Acceptance: RX08, RX27
+
+Gates to investigate: G-REX-OBSERVE, G-REX-TERMS
+
+Gates this task must close: G-REX-OBSERVE, G-REX-TERMS
+
+## R3 — Attach one native desktop terminal to Rex
+
+Status: **blocked** · Prerequisites: R0, R2
+
+[#550](https://github.com/2389-research/spaceport/issues/550) Require the R0 terminal contract. Verify first paint, history, input, resize and ownership changes. Reject stale targets and tickets. Measure flood behavior and prove that detach leaves work running.
+
+Requirements: SP-028, SP-008, SP-018, SP-019, SP-012, SP-013, SP-003, SP-020
+
+Acceptance: RX09, RX10, RX11, RX13, RX14, RX15, RX16, RX17, RX20
+
+Gates to investigate: G-REX-OBSERVE, G-REX-DATA, G-REX-TERMS
+
+Gates this task must close: G-REX-OBSERVE, G-REX-DATA, G-REX-TERMS
+
+## R4 — Map Rex layout and session actions to Spaceport
+
+Status: **not_started** · Prerequisites: R3
+
+[#551](https://github.com/2389-research/spaceport/issues/551) Reconcile external layout changes. Keep local view actions separate from confirmed server mutations. Report uncertain and partial outcomes in the UI and CLI. Keep running work discoverable.
+
+Requirements: SP-028, SP-018, SP-007
+
+Acceptance: RX12, RX18, RX19
+
+Gates to investigate: G-REX-DATA
+
+Gates this task must close: G-REX-DATA
+
+## R5 — Qualify Rex on iOS and Android
+
+Status: **not_started** · Prerequisites: R3
+
+[#552](https://github.com/2389-research/spaceport/issues/552) Share identity and observation logic. Prove native rendering, trust, draft targeting and recovery on each platform. Test upgrades and rollback with mixed hosts. Require R4 for lifecycle actions.
+
+Requirements: SP-028, SP-001, SP-013, SP-025
+
+Acceptance: RX21, RX22, RX23
+
+Gates to investigate: G-REX-DATA, G-REX-MOBILE
+
+Gates this task must close: G-REX-DATA, G-REX-MOBILE
+
+## R6 — Qualify Rex files, attachments and local services
+
+Status: **not_started** · Prerequisites: R3
+
+[#553](https://github.com/2389-research/spaceport/issues/553) Verify each action separately. Test hostile paths, interrupted transfers, cleanup and target changes. Refuse unsupported services and chat without fallback. Require R5 for mobile claims.
+
+Requirements: SP-028, SP-014, SP-010
+
+Acceptance: RX24, RX25
+
+Gates to investigate: G-REX-DATA, G-REX-SERVICES
+
+Gates this task must close: G-REX-DATA, G-REX-SERVICES
+
+## R7 — Qualify opt-in Rex rollout and rollback
+
+Status: **not_started** · Prerequisites: R4, R5, R6
+
+[#554](https://github.com/2389-research/spaceport/issues/554) Verify the claimed platforms and independent Herdr regressions. Record resource measurements, redacted diagnostics, rollback and two weeks of optional dogfood results. Keep runtime defaults unchanged.
+
+Requirements: SP-028, SP-025, SP-005, SP-012, SP-020, SP-017
+
+Acceptance: RX28, RX01, RX15, RX20, RX27
+
+Gates to investigate: G-REX-OBSERVE, G-REX-DATA, G-REX-TERMS, G-REX-MOBILE, G-REX-SERVICES, G-REX-RELEASE
+
+Gates this task must close: G-REX-OBSERVE, G-REX-DATA, G-REX-TERMS, G-REX-MOBILE, G-REX-SERVICES, G-REX-RELEASE

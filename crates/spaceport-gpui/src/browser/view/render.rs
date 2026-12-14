@@ -54,9 +54,9 @@ impl SpaceportWindow {
                     muted: false,
                     probe: Probe::Page(id),
                     // Split, the page closes in its group alone.
-                    close: Box::new(cx.listener(move |this, _, window, cx| {
+                    close: Some(Box::new(cx.listener(move |this, _, window, cx| {
                         this.close_strip_tab(Pick::Page(id), window, cx);
-                    })),
+                    }))),
                 };
                 // A herdr-core tab has the menu a Herdr tab has.
                 let core = matches!(tab.location, Some(Location::CoreTerminal { .. }));

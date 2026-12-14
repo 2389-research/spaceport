@@ -14,10 +14,13 @@ mod en_xa;
 mod fold;
 mod manual_entry;
 mod rail;
+#[cfg(target_os = "macos")]
+mod rex;
 mod selection;
 
 fn open_form(view: &mut SpaceportWindow, step: Step, cx: &mut Context<SpaceportWindow>) {
     view.menu.device_setup = Some(Setup {
+        runtime: super::add_device::Runtime::Core,
         fields: std::array::from_fn(|_| cx.new(SearchInput::new)),
         step,
         error: None,

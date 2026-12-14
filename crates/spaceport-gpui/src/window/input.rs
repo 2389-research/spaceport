@@ -1,3 +1,5 @@
+// ABOUTME: Route keyboard and text input to the focused surface.
+// ABOUTME: Keep pane input separate from search, dialogs and other terminal views.
 //! Semantic input on its way to a pane or popup: keystrokes, paste, and wheel
 //! deltas. Nothing here synthesizes terminal keys for an operation that has an
 //! endpoint API method, and nothing is sent while a menu page holds input.
@@ -294,6 +296,9 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if Self::rex_visible(cx) {
+            return;
+        }
         // A remapped function key has its name from here on, so the pane key
         // looked up, the key sent, and the key held for its release agree.
         let named =
@@ -313,6 +318,16 @@ impl SpaceportWindow {
             return;
         }
         if self.chat_focused(window, cx) {
+            return;
+        }
+        #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+        if self.rex_terminal.as_ref().is_some_and(|pane| {
+            pane.active
+                .view
+                .read(cx)
+                .focus_handle()
+                .contains_focused(window, cx)
+        }) {
             return;
         }
         // A herdr-core terminal takes its own keys; none reach a Herdr pane.

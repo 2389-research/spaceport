@@ -30,7 +30,7 @@ Keep this package intact under `docs/spaceport/` in the new fork, or at one expl
 | `SPEC.md` | Product requirements, identified by `SP-xxx` |
 | `SYSTEM.md`, `docs/01-*`, `docs/02-*`, `docs/06-*` | System boundaries and implementation contracts |
 | `plan/tasks.json` | Work graph and task status; no parallel handwritten progress tracker |
-| `plan/acceptance.json` | Planned scenarios with independent Herdr 1 and Core leg outcomes; every leg begins `not_run` |
+| `plan/acceptance.json` | Independent Herdr 1 and Core results plus applicable Rex platform results for RX scenarios |
 | `plan/capabilities.json` | Source-observed backing mechanisms and unresolved compatibility gates |
 | `plan/removals.json` | Feature disposition and candidate code/dependency roots |
 | `plan/sources.json` | Exact upstream evidence revisions; not deployment pins |
@@ -41,6 +41,8 @@ User decisions outrank implementation convenience. Source establishes what exist
 ## Current runtime policy
 
 D58 permits Herdr 1 alongside Core and supersedes D55. Preserve the working desktop UX and exact runtime ownership. The Core-specific corrections below still apply to Core routes; they do not require removal of Herdr 1. See [decision reconciliation](docs/07-reconciliation.md).
+
+D81 adds [opt-in Rex qualification](docs/09-rex-contract.md). See [R0 findings](evidence/rex-r0.md) before starting client work. No Rex client has passed acceptance.
 
 Terminal links open read-only (D72). Spaceport reads the target itself — a URL to the browser, a file to the default app — and no Herdr `[[link_handlers]]` plugin runs from a click. The inherited plugin link handler stays removed as deliberate fork scope, not as an incidental simplification.
 

@@ -1,12 +1,15 @@
 // ABOUTME: Owns the device setup form and its confirmed background work.
-// ABOUTME: Keeps the Core host form closed when the running app has Core disabled.
+// ABOUTME: Route the same SSH fields to the explicitly selected runtime.
 //! The Add Device dialog: its form's state, the words it says, and the Core
 //! request that adds the machine off the UI thread (see `core`). The paint is
 //! `spaceport_menu::devices`'s.
 
 use super::Page;
+pub(super) use spaceport_menu::devices::add_device::Runtime;
 
 pub(super) mod core;
+#[cfg(target_os = "macos")]
+pub(super) mod rex;
 
 use crate::i18n::fl;
 use crate::{SpaceportWindow, search_input::SearchInput};
@@ -18,6 +21,7 @@ use spaceport_menu::devices::{Field, Submit, Value};
 pub(in crate::menu) struct Setup {
     pub(super) fields: [Entity<SearchInput>; 3],
     pub(super) step: Step,
+    pub(super) runtime: Runtime,
     /// Why the last add failed. Each source of Add Device keeps its own, so
     /// a job finishing while another source shows stays here.
     pub(super) error: Option<String>,
@@ -27,6 +31,8 @@ pub(in crate::menu) struct Setup {
 /// that was submitted, not to whatever the fields hold now.
 pub(super) enum Step {
     Form,
+    #[cfg(target_os = "macos")]
+    RexConnecting(std::sync::Arc<()>),
     CoreConnecting(core::Request),
     CoreAdding {
         request: core::Request,
@@ -36,6 +42,15 @@ pub(super) enum Step {
     CoreUnknown,
     /// Saved; the next frame closes the dialog (see `poll_device_setup`).
     Saved,
+}
+
+impl Setup {
+    fn field_count(&self) -> usize {
+        match self.runtime {
+            Runtime::Core => 3,
+            Runtime::Rex => 2,
+        }
+    }
 }
 
 impl Step {
@@ -56,7 +71,7 @@ impl SpaceportWindow {
 
     /// Show an empty Add Device form with the target field focused.
     pub(in crate::menu) fn open_add_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.core_enabled() {
+        if !self.device_setup_enabled() {
             return;
         }
         core::Gate::install(cx);
@@ -86,6 +101,11 @@ impl SpaceportWindow {
             }
         };
         self.menu.device_setup = Some(Setup {
+            runtime: if self.core_enabled() {
+                Runtime::Core
+            } else {
+                Runtime::Rex
+            },
             fields,
             step,
             error,
@@ -120,20 +140,58 @@ impl SpaceportWindow {
         let key = event.keystroke.key.as_str();
         let modifiers = event.keystroke.modifiers;
         match key {
+            "tab" if modifiers.control && self.rex_enabled && self.core_enabled() => {
+                let other = match form.runtime {
+                    Runtime::Core => Runtime::Rex,
+                    Runtime::Rex => Runtime::Core,
+                };
+                self.select_runtime(other, window, cx);
+            }
             "tab" => {
                 let index = form
                     .fields
                     .iter()
                     .position(|field| field.read(cx).focus.is_focused(window))
                     .unwrap_or(0);
-                let next = (index + if modifiers.shift { 2 } else { 1 }) % 3;
+                let count = form.field_count();
+                let next = (index + if modifiers.shift { count - 1 } else { 1 }) % count;
                 window.focus(&form.fields[next].read(cx).focus.clone(), cx);
             }
-            "enter" => self.submit_core_device(window, cx),
+            "enter" => self.submit_device(window, cx),
             "escape" => self.dismiss_menu(window, cx),
             _ => return false,
         }
         true
+    }
+
+    fn select_runtime(&mut self, runtime: Runtime, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rex_enabled
+            && self.core_enabled()
+            && let Some(form) = &mut self.menu.device_setup
+            && matches!(form.step, Step::Form)
+            && form.runtime != runtime
+        {
+            form.runtime = runtime;
+            form.error = None;
+            window.focus(&form.fields[0].read(cx).focus.clone(), cx);
+            cx.notify();
+        }
+    }
+
+    fn submit_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = &self.menu.device_setup else {
+            return;
+        };
+        if !matches!(form.step, Step::Form) {
+            return;
+        }
+        match form.runtime {
+            Runtime::Core => self.submit_core_device(window, cx),
+            Runtime::Rex => {
+                #[cfg(target_os = "macos")]
+                self.submit_rex_device(window, cx);
+            }
+        }
     }
 
     /// The form, as `spaceport_menu` paints it.
@@ -156,13 +214,24 @@ impl SpaceportWindow {
             _ => None,
         };
         Form {
-            intro: fl!("add-device-core-intro"),
+            runtimes: (self.rex_enabled && self.core_enabled() && ready).then(|| {
+                (
+                    setup.runtime,
+                    fl!("add-device-herdr"),
+                    fl!("add-device-rex"),
+                )
+            }),
+            intro: match setup.runtime {
+                Runtime::Core => fl!("add-device-core-intro"),
+                Runtime::Rex => fl!("add-device-rex-intro"),
+            },
             fields: [
                 fl!("add-device-target"),
                 fl!("add-device-label"),
                 fl!("add-device-session"),
             ]
             .into_iter()
+            .take(setup.field_count())
             .zip(&setup.fields)
             .map(|(label, field)| Field {
                 label,
@@ -199,9 +268,13 @@ impl SpaceportWindow {
             .map(|setup| self.device_form(setup, cx))
         {
             Some(form) => add_device::body(&self.theme, form, |action, submit| match action {
-                Action::Submit => submit.on_click(
-                    cx.listener(|this, _, window, cx| this.submit_core_device(window, cx)),
-                ),
+                Action::Select(runtime) => {
+                    submit.on_click(cx.listener(move |this, _, window, cx| {
+                        this.select_runtime(runtime, window, cx)
+                    }))
+                }
+                Action::Submit => submit
+                    .on_click(cx.listener(|this, _, window, cx| this.submit_device(window, cx))),
             }),
             None => div(),
         };

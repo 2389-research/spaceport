@@ -32,7 +32,7 @@ mod spawning;
 mod split;
 mod tabs;
 mod view;
-mod worker;
+pub(crate) mod worker;
 pub(crate) mod workspace_document;
 mod workspace_ui;
 

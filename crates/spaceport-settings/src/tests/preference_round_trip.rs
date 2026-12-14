@@ -1,3 +1,5 @@
+// ABOUTME: Checks how Settings writes and reads each preference.
+// ABOUTME: Verifies that targeted writes preserve the rest of a populated file.
 //! What the Settings window writes for every `Preference`, pinned as exact
 //! text, and read back through the parser loading uses. The text is the
 //! compatibility contract of the settings writer: a change here changes
@@ -275,6 +277,12 @@ rows! {
         Preference::QuietAfter(QuietAfter::TwoDays) =>
             "quiet_after = \"48h\"\n", Root("quiet_after = \"48h\"\n"),
             |c| c.quiet_after == QuietAfter::TwoDays;
+    }
+    RexEnabled {
+        Preference::RexEnabled(true) =>
+            "rex_enabled = true\n", Root("rex_enabled = true\n"), |c| c.rex_enabled;
+        Preference::RexEnabled(false) =>
+            "rex_enabled = false\n", Root("rex_enabled = false\n"), |c| !c.rex_enabled;
     }
     ShowAgentsHeader {
         Preference::ShowAgentsHeader(false) =>

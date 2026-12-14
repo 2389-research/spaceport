@@ -11,6 +11,7 @@ spaceport COMMAND ... [--json] [--window ID]
   notes         Notes kept on worktrees
   worktree      Mute or unmute the caller's worktree
   host          List the window's hosts, show one, or mute one
+  rex           Inspect Rex sessions or focus an open Rex terminal
   ports         Listening ports, and forwarding them to this machine
   processes     The processes running under a pane
   config        Spaceport settings: path, get, set, reload, check
@@ -144,6 +145,13 @@ spaceport host select ID
 spaceport host tag ID [TAG...]
     Replace the local tags that group that host in the sidebar; with no
     tags, clear them.
+
+=== rex ===
+spaceport rex list
+    Read the app's last Rex observation without starting or joining Rex.
+    Check the state before using the roster. Exits 8 when Rex is disabled.
+spaceport rex focus SESSION_ID BLOCK_ID
+    Select an existing pane locally in the Rex workspace preview.
 
 === ports ===
 spaceport ports [list]

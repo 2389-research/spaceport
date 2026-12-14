@@ -23,7 +23,11 @@ fn neighbour(tabs: &[Pick], pick: &Pick, near: impl Fn(&Pick) -> bool) -> Option
 /// The tab Next Tab, Previous Tab, or a tab by number lands on among `tabs`
 /// from `current`. Next and Previous wrap around, and a number counts from
 /// one, as Herdr's `switch_tab` does.
-fn stepped<'a>(tabs: &'a [Pick], current: Option<&Pick>, command: Command) -> Option<&'a Pick> {
+fn stepped<'a, T: PartialEq>(
+    tabs: &'a [T],
+    current: Option<&T>,
+    command: Command,
+) -> Option<&'a T> {
     let index = match command {
         Command::TabNumber(number) => usize::from(number).checked_sub(1)?,
         Command::NextTab | Command::PreviousTab => {
@@ -222,6 +226,17 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        #[cfg(any(target_os = "macos", test))]
+        if Self::rex_visible(cx) {
+            let Some(space) = cx.global::<crate::rex::Monitor>().space() else {
+                return true;
+            };
+            let keys: Vec<_> = space.tabs.iter().map(|t| t.key().clone()).collect();
+            if let Some(key) = stepped(&keys, space.key(), command) {
+                self.select_rex_pane(key, window, cx);
+            }
+            return true;
+        }
         let Some(active) = self.ensure_layout().map(|layout| layout.active()) else {
             return false;
         };

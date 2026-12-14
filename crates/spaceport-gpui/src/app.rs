@@ -155,6 +155,15 @@ fn open_window_placed(
     cx: &mut App,
     #[cfg(feature = "integration-test")] fixture: bool,
 ) -> Task<Result<WindowHandle<SpaceportWindow>>> {
+    #[cfg(target_os = "macos")]
+    if cx.has_global::<crate::rex::Monitor>()
+        && cx
+            .windows()
+            .iter()
+            .any(|w| w.downcast::<SpaceportWindow>().is_some())
+    {
+        return Task::ready(Err(anyhow::anyhow!("Rex preview already open")));
+    }
     let expected_group = match &launch {
         WindowLaunch::Core(key) => Some(key.clone()),
         WindowLaunch::Legacy(_) => None,
@@ -369,6 +378,13 @@ pub(crate) fn open_additional_core_window_then(
 )]
 pub(crate) fn run() -> std::process::ExitCode {
     use cli::{LaunchMode, LaunchOptions};
+    // Protect the preconnected preview stream before launching any helpers.
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("SPACEPORT_REX_PREVIEW").is_some()
+        && rustix::io::fcntl_setfd(std::io::stdin(), rustix::io::FdFlags::CLOEXEC).is_err()
+    {
+        return std::process::ExitCode::FAILURE;
+    }
     let mut args: Vec<_> = std::env::args_os().skip(1).collect();
     #[cfg(target_os = "macos")]
     if let Some(exit) = crate::window::run_clipboard_helper(&args) {
@@ -461,6 +477,23 @@ pub(crate) fn run() -> std::process::ExitCode {
     if mode != LaunchMode::Normal {
         smoke::EXIT_CODE.store(1, std::sync::atomic::Ordering::SeqCst);
     }
+    #[cfg(not(all(target_os = "macos", feature = "rex-terminal-preview")))]
+    if std::env::var_os("SPACEPORT_REX_TERMINAL").is_some()
+        || std::env::var_os("SPACEPORT_REX_SCREENS").is_some()
+    {
+        // i18n: data
+        eprintln!("Rex terminal launch requires rex-terminal-preview on macOS");
+        return std::process::ExitCode::FAILURE;
+    }
+    #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+    let rex_fixture = match crate::rex::desktop::Fixture::from_launch(&target, &mode) {
+        Ok(fixture) => fixture,
+        Err(error) => {
+            // i18n: data
+            eprintln!("Rex terminal launch refused: {error}");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
     let startup_failed = std::rc::Rc::new(std::cell::Cell::new(false));
     if let Err(error) = diagnostics::init(crate::log_targets::LOG_TARGETS) {
         // i18n: data
@@ -495,6 +528,12 @@ pub(crate) fn run() -> std::process::ExitCode {
         appearance
     } else {
         StartupAppearance::default()
+    };
+    #[cfg(all(target_os = "macos", feature = "integration-test"))]
+    let appearance = if sidebar_test && std::env::var_os("SPACEPORT_REX_TEST_HOST").is_some() {
+        StartupAppearance::load(load_startup_settings)
+    } else {
+        appearance
     };
     let failed = startup_failed.clone();
     let window_state = (mode == LaunchMode::Normal).then(crate::window_state::WindowState::load);
@@ -549,6 +588,7 @@ pub(crate) fn run() -> std::process::ExitCode {
         .with_assets(spaceport_icons::Icons)
         .run(move |cx| {
             crate::core_feature::install(appearance.sides.dark().config.herdr_core_enabled, cx);
+            crate::rex_feature::install(appearance.sides.dark().config.rex_enabled, cx);
             let window_count = window_state.as_ref().map_or(1, |state| state.count());
             if let Some(state) = window_state {
                 state.install(cx);
@@ -570,8 +610,29 @@ pub(crate) fn run() -> std::process::ExitCode {
                 crate::link::follow::defer(link, cx);
             }
             // Only the user's own app answers agents; native test modes stay private.
+            #[cfg(all(target_os = "macos", feature = "integration-test"))]
+            if integration_test
+                || (sidebar_test && std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_ONLY").is_some())
+            {
+                crate::rex::install(&target, cx);
+            }
+            #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+            if let Some(fixture) = rex_fixture {
+                cx.set_global(fixture);
+                if mode != LaunchMode::Normal {
+                    crate::rex::install(&target, cx);
+                }
+            }
+            #[cfg(all(target_os = "macos", feature = "integration-test"))]
+            if sidebar_test && std::env::var_os("SPACEPORT_REX_TEST_HOST").is_some() {
+                crate::menu::devices::RexDevices::install(cx);
+            }
             if mode == LaunchMode::Normal {
                 crate::control::install(cx);
+                #[cfg(target_os = "macos")]
+                crate::menu::devices::RexDevices::install(cx);
+                #[cfg(target_os = "macos")]
+                crate::rex::install(&target, cx);
                 crate::window::system_notifications::install(cx);
                 crate::device_tags::DeviceTags::install(cx);
             }
@@ -634,6 +695,11 @@ pub(crate) fn run() -> std::process::ExitCode {
                 let outcome = opened.await;
                 cx.update(move |cx| match outcome {
                     Ok(window) => {
+                        #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+                        if cx.has_global::<crate::rex::desktop::Fixture>() {
+                            crate::rex::desktop::start(window, mode, failed.clone(), cx);
+                            return;
+                        }
                         if mode == LaunchMode::Normal {
                             let sound = shared_sound(cx);
                             let _ = window.update(cx, |view, _, _| {

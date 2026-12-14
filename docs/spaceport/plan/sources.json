@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "review_date": "2026-11-07",
-  "scope": "Source inspection only; no application build or live compatibility test was run.",
+  "scope": "The original review covers source inspection only. S13–S16 cover the 2026-12-13 Spaceport baseline and a disposable Rex server. No Spaceport client qualified through that probe.",
   "repositories": {
     "sheprd": {
       "repository": "sheprd-labs/sheprd",
@@ -110,6 +110,38 @@
       "path": "schema/hc.openrpc.json",
       "url": "https://github.com/herdrdev/herdr-core/blob/cd12ddd88bc11490228343291dc1096c9ed3bf77/schema/hc.openrpc.json",
       "supports": "Inspected lines 1–160: persistent core identity, attach flags and versioned document result types; not a full schema audit."
+    },
+    {
+      "id": "S13",
+      "repository": "2389-research/spaceport",
+      "commit": "dafe6084d75d5732bb5e0f40b7242a117449da42",
+      "path": "crates/spaceport-backend/src/lib.rs",
+      "url": "https://github.com/2389-research/spaceport/blob/dafe6084d75d5732bb5e0f40b7242a117449da42/crates/spaceport-backend/src/lib.rs",
+      "supports": "Desktop terminal attachment and semantic input."
+    },
+    {
+      "id": "S14",
+      "repository": "2389-research/spaceport",
+      "commit": "dafe6084d75d5732bb5e0f40b7242a117449da42",
+      "path": "crates/spaceport-core-client/src/backend.rs",
+      "url": "https://github.com/2389-research/spaceport/blob/dafe6084d75d5732bb5e0f40b7242a117449da42/crates/spaceport-core-client/src/backend.rs",
+      "supports": "Core owns its catalog and watch operations."
+    },
+    {
+      "id": "S15",
+      "repository": "2389-research/spaceport",
+      "commit": "dafe6084d75d5732bb5e0f40b7242a117449da42",
+      "path": "mobile/README.md",
+      "url": "https://github.com/2389-research/spaceport/blob/dafe6084d75d5732bb5e0f40b7242a117449da42/mobile/README.md",
+      "supports": "Separate native clients and render paths."
+    },
+    {
+      "id": "S16",
+      "repository": "Superlogical Rex server binary",
+      "commit": "fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0",
+      "path": "evidence/rex-r0.md",
+      "url": "https://www.superlogical.com/rex/docs/automate/server-api",
+      "supports": "Stable 1.0.1 reports this commit. The disposable server supplied revision 31 schemas. The public reference can change."
     }
   ]
 }

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Run the Spaceport specification gate: the tool tests and `spec.py check
-# --skip-schema`. `just check-spec` and CI both call this script.
+# ABOUTME: Run the specification tool tests and graph checks for local and CI use.
+# ABOUTME: Keep the Python dependencies isolated from the system interpreter.
 #
-# Three tool tests import jsonschema. They run in a private virtual
+# The schema tests import jsonschema. They run in a private virtual
 # environment at target/spec-venv holding exactly the pinned
 # docs/spaceport/tools/requirements.txt, so the result never depends on what
 # the system Python happens to have. The pinned jsonschema needs `python3`

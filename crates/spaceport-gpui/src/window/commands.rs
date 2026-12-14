@@ -360,6 +360,10 @@ impl SpaceportWindow {
         if self.menu.page.is_some() {
             return;
         }
+        #[cfg(any(target_os = "macos", test))]
+        if Self::rex_visible(cx) && !crate::rex::allows(command) {
+            return;
+        }
         if !self.core_enabled() && crate::core_feature::command_requires_core(command) {
             self.show_flash(Flash::warning(crate::core_feature::disabled_message()), cx);
             return;
@@ -373,13 +377,14 @@ impl SpaceportWindow {
         }
         match self.dispatch(command, window, cx) {
             Run::Done => {}
+            Run::FallsThrough if Self::rex_visible(cx) => {}
             Run::FallsThrough => self.request_daemon_command(command, window, cx),
         }
     }
 
     /// Focuses the workspace or agent a sidebar step lands on, selecting its
     /// host first when that is another one.
-    fn step_sidebar(&mut self, command: Command, cx: &mut Context<Self>) {
+    fn step_sidebar(&mut self, command: Command, _window: &mut Window, cx: &mut Context<Self>) {
         let agents = matches!(
             command,
             Command::PreviousAgent | Command::NextAgent | Command::AgentNumber(_)
@@ -389,6 +394,14 @@ impl SpaceportWindow {
         } else {
             self.sidebar_workspaces()
         };
+        #[cfg(any(target_os = "macos", test))]
+        if let Some(monitor) = cx.try_global::<crate::rex::Monitor>() {
+            let step = monitor.step(self, rows, agents, command);
+            if let Some(step) = step {
+                step.open(self, _window, cx);
+            }
+            return;
+        }
         let selected = self.selected_endpoint;
         let focused = self.live.snapshot.as_ref().and_then(|snapshot| {
             if agents {
