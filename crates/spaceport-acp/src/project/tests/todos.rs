@@ -156,7 +156,9 @@ fn a_sub_agents_list_and_other_tools_stay_cards() {
         json!({
             "sessionUpdate": "tool_call", "toolCallId": "call_2", "title": "todowrite",
             "status": "pending", "rawInput": {"todos": [{"content": "y", "status": "pending"}]},
-            "_meta": Tag { activity: None, parent: Some("agent".to_owned()) }.meta(),
+            "_meta": Tag {
+                activity: None, parent: Some("agent".to_owned()), ..Tag::default()
+            }.meta(),
         }),
     );
     assert!(transcript.plan.is_empty());
@@ -260,6 +262,7 @@ fn a_call_with_an_activity_is_never_hidden() {
     let tag = Tag {
         activity: Some(report),
         parent: None,
+        ..Tag::default()
     };
     assert_eq!(
         seen(&[json!({

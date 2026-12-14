@@ -299,6 +299,7 @@ impl Projection {
             content: vec![ToolContent::Text {
                 text: self.clip(&input, TEXT),
             }],
+            detail: None,
             kind: ToolKind::Other,
             locations: Vec::new(),
             parent: None,

@@ -93,6 +93,12 @@ pub(crate) fn open(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
     });
 }
 
+/// The size and title of the singleton Settings window, with the app id that
+/// lets a hidden one be raised on Wayland.
+fn window_options(bounds: Bounds<Pixels>) -> WindowOptions {
+    crate::aux_window::options(bounds, size(px(680.), px(560.)), &fl!("settings-title"))
+}
+
 fn open_with(
     source: WeakEntity<SpaceportWindow>,
     cx: &mut App,
@@ -124,42 +130,33 @@ fn open_with(
         .as_ref()
         .and_then(WeakEntity::upgrade);
     let bounds = Bounds::centered(None, size(px(960.), px(780.)), cx);
-    let opened = cx.open_window(
-        WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(px(680.), px(560.))),
-            titlebar: Some(crate::titlebar::options(&fl!("settings-title"))),
-            app_owns_titlebar_drag: cfg!(target_os = "macos"),
-            ..Default::default()
-        },
-        move |window, cx| {
-            crate::taskbar::mark(window, cx);
-            let model = retained.unwrap_or_else(|| {
-                cx.new(|cx| {
-                    let mut view = SettingsWindow::new(source.clone(), cx);
-                    initialize(&mut view, window, cx);
-                    view
-                })
-            });
-            model.update(cx, |view, cx| {
-                view.retarget_source(source, cx);
-                #[cfg(windows)]
-                view.watch_launch_at_login(window, cx);
-                view._appearance = Some(cx.observe_window_appearance(window, |view, _, cx| {
-                    view.apply_window_appearance(cx);
-                }));
-            });
-            let weak = model.downgrade();
-            window.on_window_should_close(cx, move |window, cx| {
-                weak.update(cx, |view, cx| view.should_close(window, cx))
-                    .unwrap_or(true)
-            });
-            let focus = model.read(cx).focus.clone();
-            window.focus(&focus, cx);
-            cx.default_global::<SettingsWindowHandle>().model = Some(model.downgrade());
-            model
-        },
-    );
+    let opened = cx.open_window(window_options(bounds), move |window, cx| {
+        crate::taskbar::mark(window, cx);
+        let model = retained.unwrap_or_else(|| {
+            cx.new(|cx| {
+                let mut view = SettingsWindow::new(source.clone(), cx);
+                initialize(&mut view, window, cx);
+                view
+            })
+        });
+        model.update(cx, |view, cx| {
+            view.retarget_source(source, cx);
+            #[cfg(windows)]
+            view.watch_launch_at_login(window, cx);
+            view._appearance = Some(cx.observe_window_appearance(window, |view, _, cx| {
+                view.apply_window_appearance(cx);
+            }));
+        });
+        let weak = model.downgrade();
+        window.on_window_should_close(cx, move |window, cx| {
+            weak.update(cx, |view, cx| view.should_close(window, cx))
+                .unwrap_or(true)
+        });
+        let focus = model.read(cx).focus.clone();
+        window.focus(&focus, cx);
+        cx.default_global::<SettingsWindowHandle>().model = Some(model.downgrade());
+        model
+    });
     cx.spawn(async move |cx| {
         let outcome = opened.await;
         cx.update(move |cx| {

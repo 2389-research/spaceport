@@ -17,6 +17,7 @@ fn call(title: &str, parent: Option<&str>) -> Entry {
             started_ms: None,
             status: ToolStatus::Completed,
             title: title.to_owned(),
+            detail: None,
         }),
     }
 }

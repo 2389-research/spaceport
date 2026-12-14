@@ -652,7 +652,7 @@ pub(crate) fn run() -> std::process::ExitCode {
             if mode == LaunchMode::Normal {
                 crate::updates::install(cx);
             }
-            app_icon::install();
+            app_icon::install(cx.global::<InitialAppearance>().shown.config.app_icon);
             crate::caffeine::install(cx);
             crate::endpoint::watch_network();
             #[cfg(any(target_os = "macos", windows))]

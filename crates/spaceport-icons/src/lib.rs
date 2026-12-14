@@ -16,5 +16,6 @@ mod brand;
 mod icons;
 
 pub use icons::{
-    AgentIcon, Icons, MUTED, STARRED, UNSTARRED, icon, muted, note, spoken_muted, status_icon,
+    AgentIcon, Icons, MUTED, STARRED, UNSTARRED, app_icon, icon, muted, note, spoken_muted,
+    status_icon,
 };

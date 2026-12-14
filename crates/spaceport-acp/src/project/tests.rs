@@ -7,6 +7,7 @@ use super::*;
 mod activities;
 mod images;
 mod todos;
+mod tool_payload;
 mod tool_start;
 mod trims;
 

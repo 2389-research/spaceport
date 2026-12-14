@@ -650,6 +650,12 @@ impl SpaceportWindow {
             let next = stepped(self.menu.selected, count, key == "up");
             self.menu.selected = next;
             if let Some(next) = next {
+                // A key targets a specific row. Finish opening the block so it
+                // cannot clip that row or scroll back to the whole block next
+                // frame.
+                if self.menu.devices_reveal.take().is_some() {
+                    self.menu.unfold_from = 1.;
+                }
                 self.reveal_picker_line(&lines, next);
             }
             cx.notify();

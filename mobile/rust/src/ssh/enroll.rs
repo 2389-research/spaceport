@@ -44,7 +44,8 @@ pub fn authorize_enclave_phone(
 
     let runtime = runtime().map_err(|_| SshError::Connection)?;
     let result = runtime.block_on(async {
-        let password_session = bounded(authenticate(&host, SshAuth::Password { password })).await?;
+        let password_session =
+            bounded(authenticate(&host, SshAuth::Password { password }, None)).await?;
         install_and_verify(&host, &password_session, public_key, signer).await
     });
     runtime.shutdown_background();
@@ -87,7 +88,7 @@ async fn install_and_verify(
     signer: Arc<dyn EnclaveSigner>,
 ) -> Result<(), SshError> {
     let public = enclave_public_key(public_key.clone())?;
-    let mut channel = bounded(exec(password_session, INSTALL.into())).await?;
+    let mut channel = bounded(exec(password_session, INSTALL.into(), None)).await?;
     // An interrupted write may already have authorized the key. Verify without repeating it.
     let install = bounded(async {
         channel.data_bytes(format!("{public}\n")).await?;
@@ -111,6 +112,7 @@ async fn install_and_verify(
     match bounded(authenticate(
         host,
         SshAuth::SecureEnclave { public_key, signer },
+        None,
     ))
     .await
     {
