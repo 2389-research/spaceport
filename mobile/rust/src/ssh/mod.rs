@@ -80,7 +80,7 @@ pub fn check_ssh_host(host: SshHost) -> Result<(), SshError> {
     transport::validate_host(&host)?;
     let runtime = runtime().map_err(|_| SshError::Connection)?;
     let result = runtime.block_on(transport::bounded(async {
-        transport::verified_transport(&host).await?;
+        transport::verified_transport(&host, None).await?;
         Ok(())
     }));
     runtime.shutdown_background();

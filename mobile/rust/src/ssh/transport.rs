@@ -5,6 +5,7 @@ use super::*;
 use crate::{
     MobileError,
     liveness::{self, Link, Proof},
+    reconnect::{self, AttemptId, ReconnectStage},
 };
 use russh::{
     Channel, ChannelMsg, client,
@@ -85,27 +86,32 @@ pub(super) fn validate_host(host: &SshHost) -> Result<(), SshError> {
 
 pub(super) async fn verified_transport(
     host: &SshHost,
+    attempt: Option<AttemptId>,
 ) -> Result<client::Handle<HostKey>, SshError> {
     let config = Arc::new(client::Config {
-        nodelay: true,
         // The quiet cadence is russh's own backstop; the bridge worker proves
         // the link faster while the app can show the screen.
         keepalive_interval: Some(liveness::BACKGROUND_INTERVAL),
         ..Default::default()
     });
-    client::connect(
-        config,
-        (host.hostname.as_str(), host.port),
-        HostKey(host.fingerprint.clone()),
-    )
-    .await
+    // Connecting the socket here rather than through `client::connect` is what
+    // separates the network path from the key exchange in the timeline.
+    let socket = tokio::net::TcpStream::connect((host.hostname.as_str(), host.port))
+        .await
+        .map_err(|_| SshError::Connection)?;
+    socket.set_nodelay(true).map_err(|_| SshError::Connection)?;
+    reconnect::stage_complete(attempt, ReconnectStage::TcpConnect);
+    let session = client::connect_stream(config, socket, HostKey(host.fingerprint.clone())).await?;
+    reconnect::stage_complete(attempt, ReconnectStage::Handshake);
+    Ok(session)
 }
 
 pub(super) async fn authenticate(
     host: &SshHost,
     auth: SshAuth,
+    attempt: Option<AttemptId>,
 ) -> Result<client::Handle<HostKey>, SshError> {
-    let mut session = verified_transport(host).await?;
+    let mut session = verified_transport(host, attempt).await?;
     let authenticated = match auth {
         SshAuth::Password { password } => session
             .authenticate_password(&host.username, password)
@@ -122,22 +128,26 @@ pub(super) async fn authenticate(
     if !authenticated {
         return Err(SshError::Authentication);
     }
+    reconnect::stage_complete(attempt, ReconnectStage::Authentication);
     Ok(session)
 }
 
 pub(super) async fn exec(
     handle: &client::Handle<HostKey>,
     command: String,
+    attempt: Option<AttemptId>,
 ) -> Result<Channel<client::Msg>, SshError> {
     let mut channel = handle.channel_open_session().await?;
     channel.exec(true, command).await?;
     loop {
         match channel.wait().await {
-            Some(ChannelMsg::Success) => return Ok(channel),
+            Some(ChannelMsg::Success) => break,
             Some(ChannelMsg::WindowAdjusted { .. }) => continue,
             _ => return Err(SshError::Channel),
         }
     }
+    reconnect::stage_complete(attempt, ReconnectStage::Exec);
+    Ok(channel)
 }
 
 async fn cancelled(stop: &AtomicBool) {
@@ -183,6 +193,22 @@ pub(crate) fn open_bridge(
     stop: &AtomicBool,
     enrollment: Option<tokio::sync::oneshot::Receiver<EnrollmentRequest>>,
     terminals: Option<(Arc<PtyRoutes>, String)>,
+    attempt: Option<AttemptId>,
+) -> Result<(UnixStream, BridgeGuard), SshError> {
+    // Every setup failure closes the attempt here, so the timeline never keeps
+    // an attempt that returned without a verdict.
+    open_attempt(host, auth, command, stop, enrollment, terminals, attempt)
+        .inspect_err(|error| reconnect::attempt_failed_with(attempt, error))
+}
+
+fn open_attempt(
+    host: SshHost,
+    auth: SshAuth,
+    command: String,
+    stop: &AtomicBool,
+    enrollment: Option<tokio::sync::oneshot::Receiver<EnrollmentRequest>>,
+    terminals: Option<(Arc<PtyRoutes>, String)>,
+    attempt: Option<AttemptId>,
 ) -> Result<(UnixStream, BridgeGuard), SshError> {
     validate_host(&host)?;
     let enrollment = enrollment.filter(|_| matches!(auth, SshAuth::Password { .. }));
@@ -192,8 +218,8 @@ pub(crate) fn open_bridge(
             biased;
             _ = cancelled(stop) => Err(SshError::Cancelled),
             result = bounded(async {
-                let session = authenticate(&host, auth).await?;
-                let channel = exec(&session, command).await?;
+                let session = authenticate(&host, auth, attempt).await?;
+                let channel = exec(&session, command, attempt).await?;
                 Ok((session, channel))
             }) => result,
         }

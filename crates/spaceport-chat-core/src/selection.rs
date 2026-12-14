@@ -29,9 +29,14 @@ pub enum Region {
     Label,
     /// An expanded tool call's output, one block per content item.
     ToolContent,
+    /// An expanded tool call's structured input, as the agent sent it.
+    ToolInput,
     /// An expanded tool call's locations, one row each.
     ToolLocations,
-    /// An expanded tool call's full title.
+    /// An expanded tool call's structured output, as the agent sent it.
+    ToolOutput,
+    /// An expanded tool call's full title, and what else the agent said
+    /// about the call.
     ToolTitle,
 }
 

@@ -14,6 +14,7 @@ fn bridge(server: &peer::Server) -> (UnixStream, transport::BridgeGuard, Arc<Pty
         &AtomicBool::new(false),
         None,
         Some((routes.clone(), "studio".into())),
+        None,
     )
     .unwrap();
     (stream, guard, routes)

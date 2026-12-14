@@ -44,13 +44,19 @@ fn wire(reach: Box<dyn Reach>) -> Wired {
     let (harness_input, input) = std::io::pipe().unwrap();
     let (output, harness_output) = std::io::pipe().unwrap();
     let (deliver, delivered) = unbounded();
+    let failed = deliver.clone();
     let outbox = reach
         .connect(
             Pipes {
                 input: Box::new(input),
                 output: Box::new(output),
             },
-            Box::new(move |inbound| deliver.send(inbound).is_ok()),
+            Deliver {
+                inbound: Box::new(move |inbound| deliver.send(inbound).is_ok()),
+                failed: Arc::new(move |error| {
+                    let _ = failed.send(Inbound::Closed(Some(error)));
+                }),
+            },
         )
         .unwrap();
     Wired {
@@ -99,6 +105,39 @@ fn an_acp_harness_is_wired_straight_to_the_session() {
         wired.delivered.recv_timeout(WAIT).unwrap(),
         Inbound::Closed(None)
     ));
+}
+
+#[test]
+fn a_line_the_harness_will_not_take_reaches_the_session_as_a_failure() {
+    let (harness_input, input) = std::io::pipe().unwrap();
+    let (output, _harness_output) = std::io::pipe().unwrap();
+    // Nothing reads the harness's input, so the first line fails outright.
+    drop(harness_input);
+    let (deliver, delivered) = unbounded();
+    let failed = deliver.clone();
+    let outbox = Box::new(Acp)
+        .connect(
+            Pipes {
+                input: Box::new(input),
+                output: Box::new(output),
+            },
+            Deliver {
+                inbound: Box::new(move |inbound| deliver.send(inbound).is_ok()),
+                failed: Arc::new(move |error| {
+                    let _ = failed.send(Inbound::Closed(Some(error)));
+                }),
+            },
+        )
+        .unwrap();
+
+    outbox.request(1, "session/new", &json!({})).unwrap();
+
+    match delivered.recv_timeout(WAIT).unwrap() {
+        Inbound::Closed(Some(Error::AgentWrite { partial, .. })) => {
+            assert!(!partial, "nothing of the line was written");
+        }
+        other => panic!("{other:?}"),
+    }
 }
 
 /// Answers every session request with what the harness says next, and says

@@ -26,6 +26,7 @@ fn enrollment_keeps_the_terminal_and_uses_the_original_password_session() {
             &AtomicBool::new(false),
             Some(request),
             None,
+            None,
         )
         .unwrap();
         let result = EnrollmentRequest::submit(sender, key.point(), key);
@@ -89,6 +90,7 @@ fn disconnect_during_a_key_challenge_releases_the_pending_enrollment() {
         "cat".into(),
         &AtomicBool::new(false),
         Some(request),
+        None,
         None,
     )
     .unwrap();

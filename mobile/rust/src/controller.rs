@@ -8,6 +8,7 @@ use crate::{
     projection::{
         FocusAction, HostChallenge, InputTarget, MobileView, OwnedNavigationTarget, Projection,
     },
+    reconnect::{self, ReconnectFailure},
     ssh::{
         EnclaveSigner, EnrollmentRequest, MobilePty, PtyRoutes, SshAuth, SshError, SshHost,
         open_bridge,
@@ -154,6 +155,7 @@ impl MobileSession {
         let worker_routes = routes.clone();
         let path_routes = routes.clone();
         let named_session = session.clone();
+        let attempt = Some(reconnect::begin_attempt());
         let client = spaceport_client::connect_embedded_bridge_with_path(
             &session,
             options,
@@ -165,12 +167,14 @@ impl MobileSession {
                     stop,
                     Some(request),
                     Some((worker_routes, named_session)),
+                    attempt,
                 )
                 .map_err(|error| connection_error(&connecting, error))
             },
             move |path| path_routes.accept_path(path),
-        )?;
-        Self::from_client(client, projection, sender, routes)
+        )
+        .inspect_err(|_| reconnect::attempt_failed(attempt, ReconnectFailure::Bridge))?;
+        Self::from_client(client, projection, sender, routes, attempt)
     }
 
     /// Install once over this password login, then independently verify key-only SSH access.
@@ -507,6 +511,7 @@ impl MobileSession {
         projection: Arc<Mutex<Projection>>,
         enrollment: Option<tokio::sync::oneshot::Sender<EnrollmentRequest>>,
         routes: Arc<PtyRoutes>,
+        attempt: Option<reconnect::AttemptId>,
     ) -> Result<Arc<Self>, MobileError> {
         let frames = Arc::new(Condvar::new());
         let session = Arc::new(Self {
@@ -518,7 +523,7 @@ impl MobileSession {
         });
         thread::Builder::new()
             .name("spaceport-mobile-state".into())
-            .spawn(move || drain(client, projection, routes, frames))
+            .spawn(move || drain(client, projection, routes, frames, attempt))
             .map_err(|e| MobileError::Client {
                 message: e.to_string(),
             })?;
@@ -777,11 +782,13 @@ fn drain(
     projection: Arc<Mutex<Projection>>,
     routes: Arc<PtyRoutes>,
     frames: Arc<Condvar>,
+    attempt: Option<reconnect::AttemptId>,
 ) {
     loop {
         let event = client.events.recv_timeout(Duration::from_millis(250));
         let mut state = lock(&projection);
         if state.disconnected {
+            reconnect::attempt_failed(attempt, ReconnectFailure::Bridge);
             return;
         }
         // Process incoming snapshots before claiming their tab. A queued focus
@@ -812,7 +819,13 @@ fn drain(
                         .collect();
                     state.diagnostic_capabilities = Some(accepted.join(", "));
                 }
-                Ok(ClientEvent::Snapshot(s)) => state.snapshot(s),
+                Ok(ClientEvent::Snapshot(s)) => {
+                    let unobserved = state.snapshot.is_none();
+                    state.snapshot(s);
+                    if unobserved && state.snapshot.is_some() {
+                        reconnect::attempt_succeeded(attempt);
+                    }
+                }
                 Ok(ClientEvent::Surface(s)) => state.surface(s),
                 Ok(ClientEvent::Response {
                     request_id,
@@ -889,6 +902,7 @@ fn drain(
         }
         if state.disconnected {
             client.handle.disconnect();
+            reconnect::attempt_failed(attempt, ReconnectFailure::Bridge);
             return;
         }
     }

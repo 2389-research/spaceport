@@ -308,6 +308,11 @@ impl SettingsWindow {
                 crate::caffeine::set_scope(loaded.config.status_bar.keep_awake_scope, cx);
                 // Settings may outlive every main window, whose reload also follows it.
                 crate::i18n::follow_config(&loaded.config.language, cx);
+                // This window also owns the Dock icon, so a pick shows at once
+                // even when no main window is open.
+                if loaded.config.app_icon != self.config.app_icon {
+                    crate::app_icon::apply(loaded.config.app_icon);
+                }
                 // The language list's choices follow the setting (a tag
                 // without messages is listed), so a list opened before the
                 // setting changed would pick by stale positions.

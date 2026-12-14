@@ -50,6 +50,7 @@ fn working() -> ServerMessage {
                 started_ms: None,
                 status: ToolStatus::Completed,
                 title: TITLE.into(),
+                detail: None,
             }),
         },
     ];

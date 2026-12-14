@@ -16,6 +16,7 @@ fn step(id: u64, kind: ToolKind, location: &str, started_ms: u64, title: &str) -
             started_ms: Some(started_ms),
             status: ToolStatus::InProgress,
             title: title.into(),
+            detail: None,
         }),
     }
 }

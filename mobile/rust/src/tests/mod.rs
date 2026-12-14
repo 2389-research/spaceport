@@ -273,5 +273,6 @@ mod last_screen;
 mod liveness;
 mod new_terminal;
 mod pane_tools;
+mod reconnect;
 mod roster_observation;
 mod workspace_creation;

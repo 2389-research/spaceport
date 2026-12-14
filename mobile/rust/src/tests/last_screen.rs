@@ -1,7 +1,6 @@
 // ABOUTME: Exercises what a link that stopped answering leaves on the screen.
 // ABOUTME: The last frame stays readable while its input target is refused, never replayed.
-use crate::MobileError;
-use crate::MobileView;
+use super::*;
 use crate::tests::park_peer::peer;
 
 fn screen(view: &MobileView) -> Option<String> {
