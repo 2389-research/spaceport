@@ -38,7 +38,7 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
             .and_then(|v| v.read(cx).live_frame())
             .context("missing live sibling frame")?;
         ensure!(
-            crate::smoke::screen_text(prior).contains(&(operand * 7).to_string()),
+            crate::smoke::has_output(prior, &(operand * 7).to_string()),
             "the unfocused split lost its shell output"
         );
         ensure!(
@@ -143,8 +143,7 @@ async fn type_and_verify(
             "missing input focus"
         );
         ensure!(
-            !crate::smoke::screen_text(view.live_frame().context("missing frame")?)
-                .contains(&expected),
+            !crate::smoke::has_output(view.live_frame().context("missing frame")?, &expected),
             "stale test output"
         );
         for c in format!("echo $(({operand}*7))").chars() {
@@ -172,7 +171,7 @@ async fn type_and_verify(
         cx.global::<Monitor>()
             .input_view()
             .and_then(|v| v.read(cx).live_frame())
-            .is_some_and(|frame| crate::smoke::screen_text(frame).contains(&expected))
+            .is_some_and(|frame| crate::smoke::has_output(frame, &expected))
     })
     .await
     .context("missing Bash result")?;
