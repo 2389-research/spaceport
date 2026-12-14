@@ -273,6 +273,17 @@ impl MobileSession {
         lock(&self.projection).focus_interrupted()
     }
 
+    /// Declares whether the app can show this screen. Returning to the
+    /// foreground proves the link at once; the background keeps the quiet pace.
+    pub fn set_foreground(&self, foreground: bool) {
+        self.routes.link.set_presence(foreground);
+    }
+
+    /// A new network path makes the retained one suspect, so prove it now.
+    pub fn link_path_changed(&self) {
+        self.routes.link.path_changed();
+    }
+
     pub fn start_service_preview(&self, remote_port: u16) -> Result<u16, MobileError> {
         let state = lock(&self.projection);
         if self.handle.is_disconnected() || state.disconnected || state.snapshot.is_none() {
