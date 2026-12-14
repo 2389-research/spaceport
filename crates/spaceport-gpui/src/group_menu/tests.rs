@@ -51,6 +51,14 @@ fn actions(
     cx.update(|_, cx| view.read(cx).group_actions(group, cx))
 }
 
+/// The rows other than the chat entry, which these fixtures cannot start.
+fn without_chat(actions: Vec<Action>) -> Vec<Action> {
+    actions
+        .into_iter()
+        .filter(|action| !matches!(action, Action::Chat { .. } | Action::ChatUnavailable(_)))
+        .collect()
+}
+
 fn run(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext, group: GroupId, action: Action) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
@@ -109,7 +117,7 @@ fn a_lone_group_offers_no_close(cx: &mut TestAppContext) {
     let [group] = groups(&view, cx)[..] else {
         panic!("one group")
     };
-    assert_eq!(actions(&view, cx, group), [Action::Split]);
+    assert_eq!(without_chat(actions(&view, cx, group)), [Action::Split]);
 }
 
 /// Moves page `id` to `group` and shows it there.
@@ -146,7 +154,7 @@ fn a_split_group_closes_its_tab_for_good_and_itself_without_closing_any(cx: &mut
     assert_eq!(tabs(&view, cx, left).len(), herdr + pages.len());
     assert_eq!(tabs(&view, cx, right), []);
     assert_eq!(
-        actions(&view, cx, right),
+        without_chat(actions(&view, cx, right)),
         [Action::CloseGroup, Action::Split]
     );
     assert!(actions(&view, cx, left).contains(&Action::Close));

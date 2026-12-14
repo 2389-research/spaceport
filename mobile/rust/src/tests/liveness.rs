@@ -1,0 +1,105 @@
+// ABOUTME: Exercises the foreground link pace and its bounded liveness proof.
+// ABOUTME: Paused time keeps every deadline deterministic without a wall-clock wait.
+use crate::liveness::{
+    AppPresence, BACKGROUND_INTERVAL, FOREGROUND_INTERVAL, Link, PROBE_BUDGET, Proof, prove,
+};
+use std::future::pending;
+use std::time::Duration;
+use tokio::time::Instant;
+
+fn paused() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .start_paused(true)
+        .build()
+        .expect("a paused current-thread runtime")
+}
+
+#[test]
+fn foreground_proves_the_link_sooner_than_the_quiet_background_pace() {
+    assert_eq!(
+        AppPresence::Foreground.keepalive_interval(),
+        FOREGROUND_INTERVAL
+    );
+    assert_eq!(
+        AppPresence::Background.keepalive_interval(),
+        BACKGROUND_INTERVAL
+    );
+    assert!(FOREGROUND_INTERVAL < BACKGROUND_INTERVAL);
+    assert_eq!(BACKGROUND_INTERVAL, Duration::from_secs(30));
+}
+
+#[test]
+fn a_foreground_link_is_probed_on_its_short_interval() {
+    paused().block_on(async {
+        let link = Link::default();
+        let before = Instant::now();
+        link.proof_due().await;
+        assert_eq!(Instant::now() - before, FOREGROUND_INTERVAL);
+    });
+}
+
+#[test]
+fn a_background_link_waits_for_the_quiet_interval() {
+    paused().block_on(async {
+        let link = Link::default();
+        link.set_presence(false);
+        assert_eq!(link.presence(), AppPresence::Background);
+        let before = Instant::now();
+        link.proof_due().await;
+        assert_eq!(Instant::now() - before, BACKGROUND_INTERVAL);
+    });
+}
+
+#[test]
+fn a_foreground_return_or_a_new_path_proves_at_once() {
+    paused().block_on(async {
+        let link = Link::default();
+        link.set_presence(false);
+        link.set_presence(true);
+        let before = Instant::now();
+        link.proof_due().await;
+        assert_eq!(Instant::now(), before, "a foreground return never waits");
+
+        link.set_presence(false);
+        link.path_changed();
+        let before = Instant::now();
+        link.proof_due().await;
+        assert_eq!(Instant::now(), before, "a network change never waits");
+    });
+}
+
+#[test]
+fn an_answer_inside_the_budget_keeps_the_link() {
+    paused().block_on(async {
+        let before = Instant::now();
+        assert_eq!(prove(async { true }, pending()).await, Proof::Answered);
+        assert_eq!(Instant::now(), before);
+    });
+}
+
+#[test]
+fn a_refused_probe_does_not_report_the_link_alive() {
+    paused().block_on(async {
+        assert_eq!(prove(async { false }, pending()).await, Proof::Refused);
+    });
+}
+
+#[test]
+fn a_probe_that_never_answers_times_out_and_asks_for_a_fresh_link() {
+    paused().block_on(async {
+        let before = Instant::now();
+        assert_eq!(prove(pending(), pending()).await, Proof::TimedOut);
+        assert_eq!(Instant::now() - before, PROBE_BUDGET);
+        assert!(PROBE_BUDGET < BACKGROUND_INTERVAL);
+    });
+}
+
+#[test]
+fn a_cancelled_probe_stops_before_its_deadline() {
+    paused().block_on(async {
+        let before = Instant::now();
+        assert_eq!(prove(pending(), async {}).await, Proof::Cancelled);
+        assert_eq!(Instant::now(), before);
+    });
+}
