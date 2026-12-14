@@ -2,8 +2,8 @@
 
 use acp::v1 as wire;
 use spaceport_chat_protocol::{
-    Attachment, Author, Change, Command, CommandId, MAX_ATTACHMENTS, MAX_PROMPT_SIZE, OptionValue,
-    PermissionId, Queued, Rejection, Status, Turn,
+    Attachment, Author, Change, Command, CommandId, MAX_ATTACHMENTS, MAX_PROMPT_SIZE, NoticeLevel,
+    OptionValue, PermissionId, Queued, Rejection, Status, Turn,
 };
 
 use super::{ConnId, Pending, Phase, Session, Update};
@@ -98,7 +98,7 @@ impl<R: FnMut(Update)> Session<R> {
         let session = session.clone();
         let prepared: Vec<_> = attachments
             .iter()
-            .map(|attachment| crate::files::prepare(attachment, self.accepts))
+            .map(|attachment| (attachment, crate::files::prepare(attachment, self.accepts)))
             .collect();
         let mut shown = text.to_owned();
         for attachment in attachments {
@@ -113,16 +113,26 @@ impl<R: FnMut(Update)> Session<R> {
             blocks.push(wire::ContentBlock::Text(wire::TextContent::new(text)));
         }
         let mut pictures = Vec::new();
-        for item in prepared {
+        // The names of the pictures the request carries, in the order it
+        // carries them: a report of ones left out names them by that order.
+        let mut sent = Vec::new();
+        let mut losses: Vec<(String, crate::files::Loss)> = Vec::new();
+        for (attachment, item) in prepared {
             if let Some(image) = item.image {
                 pictures.push(image);
+                sent.push(attachment.name().to_owned());
+            }
+            if let Some(loss) = item.loss {
+                losses.push((attachment.name().to_owned(), loss));
             }
             blocks.push(item.block);
         }
         let request = wire::PromptRequest::new(session, blocks);
         if !self.request("session/prompt", &request, Pending::Prompt) {
+            self.sent_pictures.clear();
             return false;
         }
+        self.sent_pictures = sent;
         let prompt = self.projector.prompt(&shown, attachments.len());
         self.emit(prompt);
         let pictures: Vec<Change> = pictures
@@ -130,6 +140,11 @@ impl<R: FnMut(Update)> Session<R> {
             .map(|image| self.projector.image(Author::User, image))
             .collect();
         self.emit_all(pictures);
+        // Said where it happened, so what the transcript shows of the files
+        // and what the agent was given do not disagree.
+        if !losses.is_empty() {
+            self.notice(NoticeLevel::Warning, crate::files::unsent(&losses));
+        }
         // Only a prompt the agent received names the chat.
         (self.report)(Update::Prompt(shown));
         self.phase.set_turn(Some(self.next_request));

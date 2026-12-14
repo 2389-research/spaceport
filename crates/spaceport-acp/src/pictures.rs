@@ -17,7 +17,7 @@ pub(crate) const MAX_PICTURES: usize = 4;
 /// clients decode and its bytes match that type.
 pub(crate) fn read(path: &Path) -> Option<Image> {
     let kind = crate::files::image_type(path)?;
-    let bytes = crate::files::read(path, crate::files::MAX_IMAGE)?;
+    let bytes = crate::files::read(path, crate::files::MAX_IMAGE).ok()?;
     if sniff(&bytes)? != kind {
         return None;
     }
