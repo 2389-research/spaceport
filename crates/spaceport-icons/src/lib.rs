@@ -1,5 +1,6 @@
 //! The artwork the app draws: each agent's mark, each status set and the UI
-//! glyphs.
+//! glyphs. [`direction`] also places rows and mirrors arrows for right-to-left
+//! languages. The caller supplies the direction; this crate stores no locale.
 //!
 //! Every file is embedded at build time from `assets/icons` at the repository
 //! root, so nothing is read from disk at run time and no asset has to be
@@ -13,6 +14,7 @@
 //! when.
 
 mod brand;
+pub mod direction;
 mod icons;
 
 pub use icons::{
