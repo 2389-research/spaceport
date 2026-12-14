@@ -14,10 +14,13 @@ fn dismissing_before_verification_invalidates_the_request(cx: &mut TestAppContex
     view.update_in(cx, |view, window, cx| {
         view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
         view.open_device_setup(window, cx);
+        assert!(!Devices::reserves_window(cx));
         let request = view.begin_rex(true, window, cx);
         assert!(request.upgrade().is_some());
+        assert!(Devices::reserves_window(cx));
         view.dismiss_menu(window, cx);
         assert!(request.upgrade().is_none());
+        assert!(!Devices::reserves_window(cx));
     });
 }
 

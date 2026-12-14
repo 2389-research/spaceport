@@ -194,6 +194,7 @@ It never replays keystrokes.
 Saved Rex devices appear below Core machines in Devices.
 Use **Disconnect** to leave the server running. Use **Connect** to return, including after a restart.
 This preview supports one connected Rex host in one main window.
+Switching back to Herdr keeps Rex connected. Disconnect Rex before opening another main window.
 Spaceport stores Rex targets separately from Herdr 1. Disabling Rex preserves those records.
 
 `rex list` reads the running app's last Rex observation. It never starts Rex,

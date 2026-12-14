@@ -260,13 +260,13 @@ impl CoreTerminalView {
 
     fn send(&self, input: ClientPaneInputEvent) {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        if self.wait_for_frame && (self.live_frame().is_none() || self.sent_focus == Some(false)) {
-            return;
-        }
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
         if self.wait_for_frame {
-            if !self.link.mailbox.stopped() && !self.link.send(Command::Input(input)) {
-                // A later Enter must not submit a line missing an earlier key.
+            // A later Enter must not submit a line missing an earlier key.
+            if self.live_frame().is_none() || self.sent_focus == Some(false) {
+                if !matches!(input, ClientPaneInputEvent::Mouse { .. }) {
+                    self.link.mailbox.stop();
+                }
+            } else if !self.link.mailbox.stopped() && !self.link.send(Command::Input(input)) {
                 self.link.mailbox.stop();
             }
             return;
@@ -608,7 +608,12 @@ impl EntityInputHandler for CoreTerminalView {
     ) -> Option<Bounds<Pixels>> {
         let bounds = self.bounds?;
         let cursor = self.screen.frame.as_ref()?.cursor.as_ref()?;
-        let metrics = CellMetrics::new(self.look.cell_width, self.look.cell_height);
+        let look = self
+            .look
+            .clone()
+            .with_graphics(self.screen.graphics.as_deref());
+        let scale = self.cell_scale();
+        let metrics = CellMetrics::new(look.cell_width * scale, look.cell_height * scale);
         Some(Bounds::new(
             bounds.origin + metrics.origin(cursor.x, cursor.y),
             metrics.cell(),

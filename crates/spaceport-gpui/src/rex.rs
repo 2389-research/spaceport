@@ -49,20 +49,20 @@ enum View {
 pub(crate) struct Monitor {
     pub(crate) collapsed: bool,
     pub(crate) device: Option<String>,
-    pub(crate) health: Health,
-    pub(crate) observation: Option<Observation>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     guard: Option<spaceport_rex_client::ssh::Guard>,
+    pub(crate) health: Health,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    input: input::Input,
+    pub(crate) observation: Option<Observation>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     parked: std::collections::VecDeque<input::Active>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    input: input::Input,
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pin: Option<Arc<spaceport_rex_client::control::Pin>>,
+    screens: panes::Samples,
+    selected: Option<Arc<str>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     tasks: Vec<gpui::Task<()>>,
-    selected: Option<Arc<str>>,
-    screens: panes::Samples,
     view: View,
 }
 impl Global for Monitor {}

@@ -42,6 +42,15 @@ impl Pending {
 impl Global for Devices {}
 
 impl Devices {
+    pub(crate) fn reserves_window(cx: &App) -> bool {
+        cx.has_global::<Monitor>()
+            || match cx.try_global::<Self>().and_then(|d| d.pending.as_ref()) {
+                Some(Pending::Add(ticket)) => ticket.strong_count() > 0,
+                Some(Pending::Reconnect(_)) => true,
+                None => false,
+            }
+    }
+
     pub(crate) fn install(cx: &mut App) {
         if !crate::rex_feature::enabled(cx) || cx.has_global::<Self>() {
             return;

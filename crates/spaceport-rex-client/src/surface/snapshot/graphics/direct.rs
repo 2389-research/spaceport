@@ -52,6 +52,11 @@ impl Canvas {
     pub(in crate::surface) fn direct(&mut self, term: &Emulator, command: &[u8]) -> Result<()> {
         let command = std::str::from_utf8(command).map_err(|_| Error::Invalid)?;
         let (options, payload) = command.split_once(';').unwrap_or((command, ""));
+        // Queries belong to the server. Leave even a partial tile untouched.
+        let mut actions = options.split(',').filter_map(|s| s.strip_prefix("a="));
+        if actions.next() == Some("q") && actions.next().is_none() {
+            return Ok(());
+        }
         let mut more = false;
         let mut transmit = false;
         let mut compressed = false;

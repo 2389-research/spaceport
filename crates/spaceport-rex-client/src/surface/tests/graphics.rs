@@ -109,8 +109,12 @@ fn direct_tile_updates_are_atomic_and_follow_the_hidden_cursor() -> Result<()> {
     let mut stream = Stream::new(42)?;
     stream.feed(&tiles())?;
     stream.take_graphics();
+    let query = b"\x1b_Gi=31,a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\";
+    stream.feed(query)?;
+    assert!(stream.take_graphics().is_none());
     stream
         .feed(b"\x1b[2;2H\x1b_Ga=T,f=32,t=d,i=7,s=1,v=1,X=1,Y=1,o=z,z=1,C=1,m=1;eJxjZWP/\x1b\\")?;
+    stream.feed(query)?;
     assert!(stream.take_graphics().is_none());
     stream.feed(b"\x1b_Gm=0;DwABNwES\x1b\\")?;
     let Some(spaceport_backend::SurfaceUpdate::Graphics { rgba, .. }) = stream.take_graphics()
@@ -129,6 +133,7 @@ fn direct_tile_updates_are_atomic_and_follow_the_hidden_cursor() -> Result<()> {
 fn unsupported_sources_or_bad_sizes_never_reach_the_canvas() -> Result<()> {
     for command in [
         "a=T,t=f,f=32,s=1,v=1;AAAA",
+        "a=T,a=q,t=f,f=32,s=1,v=1;AAAA",
         "a=T,t=s,f=32,s=1,v=1;AAAA",
         "a=T,t=d,f=32,s=1,v=1;AAAA",
         "a=T,t=d,f=32,s=4096,v=4096;AAAA",

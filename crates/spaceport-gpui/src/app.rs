@@ -156,7 +156,7 @@ fn open_window_placed(
     #[cfg(feature = "integration-test")] fixture: bool,
 ) -> Task<Result<WindowHandle<SpaceportWindow>>> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    if cx.has_global::<crate::rex::Monitor>()
+    if crate::menu::devices::RexDevices::reserves_window(cx)
         && cx
             .windows()
             .iter()
