@@ -21,6 +21,7 @@ mod commands;
 mod contract;
 mod detach;
 mod exited_prompt;
+mod fault_matrix;
 mod flow;
 mod history;
 mod linked_pictures;
