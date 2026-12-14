@@ -10,8 +10,8 @@ use super::{ConnId, Pending, Phase, Session, Update};
 
 /// Prompts waiting behind a turn, and their text in bytes: the queue is
 /// copied into every change and snapshot, so it stays well inside a frame.
-const MAX_QUEUED: usize = 32;
-const MAX_QUEUED_TEXT: usize = 1024 * 1024;
+pub(super) const MAX_QUEUED: usize = 32;
+pub(super) const MAX_QUEUED_TEXT: usize = 1024 * 1024;
 
 impl<R: FnMut(Update)> Session<R> {
     pub(super) fn command(&mut self, conn: ConnId, id: CommandId, command: Command) {
