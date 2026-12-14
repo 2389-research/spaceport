@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::MobileError;
+use crate::reconnect::{self, ReconnectStage};
 use russh::{
     Channel, ChannelMsg, client,
     keys::{HashAlg, PublicKeyOrCertificate},
@@ -84,16 +85,19 @@ pub(super) async fn verified_transport(
     host: &SshHost,
 ) -> Result<client::Handle<HostKey>, SshError> {
     let config = Arc::new(client::Config {
-        nodelay: true,
         keepalive_interval: Some(Duration::from_secs(30)),
         ..Default::default()
     });
-    client::connect(
-        config,
-        (host.hostname.as_str(), host.port),
-        HostKey(host.fingerprint.clone()),
-    )
-    .await
+    // Connecting the socket here rather than through `client::connect` is what
+    // separates the network path from the key exchange in the timeline.
+    let socket = tokio::net::TcpStream::connect((host.hostname.as_str(), host.port))
+        .await
+        .map_err(|_| SshError::Connection)?;
+    socket.set_nodelay(true).map_err(|_| SshError::Connection)?;
+    reconnect::stage_complete(ReconnectStage::TcpConnect);
+    let session = client::connect_stream(config, socket, HostKey(host.fingerprint.clone())).await?;
+    reconnect::stage_complete(ReconnectStage::Handshake);
+    Ok(session)
 }
 
 pub(super) async fn authenticate(
@@ -117,6 +121,7 @@ pub(super) async fn authenticate(
     if !authenticated {
         return Err(SshError::Authentication);
     }
+    reconnect::stage_complete(ReconnectStage::Authentication);
     Ok(session)
 }
 
@@ -128,11 +133,13 @@ pub(super) async fn exec(
     channel.exec(true, command).await?;
     loop {
         match channel.wait().await {
-            Some(ChannelMsg::Success) => return Ok(channel),
+            Some(ChannelMsg::Success) => break,
             Some(ChannelMsg::WindowAdjusted { .. }) => continue,
             _ => return Err(SshError::Channel),
         }
     }
+    reconnect::stage_complete(ReconnectStage::Exec);
+    Ok(channel)
 }
 
 async fn cancelled(stop: &AtomicBool) {
@@ -148,6 +155,21 @@ pub(crate) struct BridgeGuard {
 }
 
 pub(crate) fn open_bridge(
+    host: SshHost,
+    auth: SshAuth,
+    command: String,
+    stop: &AtomicBool,
+    enrollment: Option<tokio::sync::oneshot::Receiver<EnrollmentRequest>>,
+    terminals: Option<(Arc<PtyRoutes>, String)>,
+) -> Result<(UnixStream, BridgeGuard), SshError> {
+    reconnect::begin_attempt();
+    // Every setup failure closes the attempt here, so the timeline never keeps
+    // an attempt that returned without a verdict.
+    open_attempt(host, auth, command, stop, enrollment, terminals)
+        .inspect_err(reconnect::attempt_failed_with)
+}
+
+fn open_attempt(
     host: SshHost,
     auth: SshAuth,
     command: String,

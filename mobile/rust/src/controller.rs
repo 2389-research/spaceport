@@ -8,6 +8,7 @@ use crate::{
     projection::{
         FocusAction, HostChallenge, InputTarget, MobileView, OwnedNavigationTarget, Projection,
     },
+    reconnect::{self, ReconnectFailure},
     ssh::{
         EnclaveSigner, EnrollmentRequest, MobilePty, PtyRoutes, SshAuth, SshError, SshHost,
         open_bridge,
@@ -771,6 +772,7 @@ fn drain(
         let event = client.events.recv_timeout(Duration::from_millis(250));
         let mut state = lock(&projection);
         if state.disconnected {
+            reconnect::attempt_failed(ReconnectFailure::Bridge);
             return;
         }
         // Process incoming snapshots before claiming their tab. A queued focus
@@ -801,7 +803,13 @@ fn drain(
                         .collect();
                     state.diagnostic_capabilities = Some(accepted.join(", "));
                 }
-                Ok(ClientEvent::Snapshot(s)) => state.snapshot(s),
+                Ok(ClientEvent::Snapshot(s)) => {
+                    let unobserved = state.snapshot.is_none();
+                    state.snapshot(s);
+                    if unobserved && state.snapshot.is_some() {
+                        reconnect::attempt_succeeded();
+                    }
+                }
                 Ok(ClientEvent::Surface(s)) => state.surface(s),
                 Ok(ClientEvent::Response {
                     request_id,
@@ -878,6 +886,7 @@ fn drain(
         }
         if state.disconnected {
             client.handle.disconnect();
+            reconnect::attempt_failed(ReconnectFailure::Bridge);
             return;
         }
     }

@@ -1,0 +1,388 @@
+// ABOUTME: Times each stage of the phone's connection attempts for connection diagnostics.
+// ABOUTME: Stage durations come from a monotonic clock; the report holds no credential.
+
+use crate::ssh::SshError;
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+    time::{Duration, Instant},
+};
+
+/// How many finished attempts the report keeps; older entries are evicted.
+const TIMELINE_CAPACITY: usize = 4;
+
+/// Why a connection attempt started.
+// 2026-12-14: #340 step 2 adds the platform network and scene monitors that
+// report `AppResume`, `NetworkChange` and `KeepaliveExpired`. Until then the
+// timeline derives the trigger from the attempt before it.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReconnectTrigger {
+    /// Nothing earlier in the retained window: the phone's first attempt.
+    InitialConnect,
+    /// An earlier attempt exists and its transport or bridge ended.
+    TransportError,
+    /// The app came back to the foreground and started a fresh handshake.
+    AppResume,
+    /// The platform reported a different network path.
+    NetworkChange,
+    /// The session's keepalive found the link dead.
+    KeepaliveExpired,
+}
+
+impl ReconnectTrigger {
+    fn label(self) -> &'static str {
+        match self {
+            Self::InitialConnect => "initial connect",
+            Self::TransportError => "transport error",
+            Self::AppResume => "app resumed",
+            Self::NetworkChange => "network changed",
+            Self::KeepaliveExpired => "keepalive expired",
+        }
+    }
+}
+
+/// The stages a fresh connection passes, in the order it passes them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReconnectStage {
+    TcpConnect,
+    Handshake,
+    Authentication,
+    Exec,
+    FirstSnapshot,
+}
+
+impl ReconnectStage {
+    fn label(self) -> &'static str {
+        match self {
+            Self::TcpConnect => "tcp",
+            Self::Handshake => "handshake",
+            Self::Authentication => "auth",
+            Self::Exec => "exec",
+            Self::FirstSnapshot => "first snapshot",
+        }
+    }
+
+    /// The stage after this one, which is the stage still in progress.
+    fn next(self) -> Option<Self> {
+        match self {
+            Self::TcpConnect => Some(Self::Handshake),
+            Self::Handshake => Some(Self::Authentication),
+            Self::Authentication => Some(Self::Exec),
+            Self::Exec => Some(Self::FirstSnapshot),
+            Self::FirstSnapshot => None,
+        }
+    }
+}
+
+/// How an attempt failed, in the report's own words rather than an error's.
+///
+/// This is a projection, not a copy: an unknown or changed host key reads the
+/// same, and a failed enrollment with it. Nothing here can carry a fingerprint,
+/// a host name, a user name or a password into the report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReconnectFailure {
+    HostKey,
+    Authentication,
+    Timeout,
+    Cancelled,
+    Transport,
+    Command,
+    Key,
+    Enrollment,
+    InvalidHost,
+    Bridge,
+}
+
+impl ReconnectFailure {
+    fn label(self) -> &'static str {
+        match self {
+            Self::HostKey => "host key refused",
+            Self::Authentication => "authentication failed",
+            Self::Timeout => "timed out",
+            Self::Cancelled => "cancelled",
+            Self::Transport => "transport error",
+            Self::Command => "command refused",
+            Self::Key => "invalid phone key",
+            Self::Enrollment => "enrollment failed",
+            Self::InvalidHost => "invalid host",
+            Self::Bridge => "no first snapshot",
+        }
+    }
+}
+
+impl From<&SshError> for ReconnectFailure {
+    fn from(error: &SshError) -> Self {
+        match error {
+            SshError::UnknownHost { .. } | SshError::ChangedHost { .. } => Self::HostKey,
+            SshError::Authentication => Self::Authentication,
+            SshError::Timeout => Self::Timeout,
+            SshError::Cancelled => Self::Cancelled,
+            SshError::Connection => Self::Transport,
+            SshError::Channel => Self::Command,
+            SshError::Key => Self::Key,
+            SshError::Enrollment | SshError::UnverifiedEnrollment => Self::Enrollment,
+            SshError::InvalidHost => Self::InvalidHost,
+        }
+    }
+}
+
+/// How an attempt ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReconnectOutcome {
+    Succeeded,
+    Failed {
+        stage: ReconnectStage,
+        reason: ReconnectFailure,
+    },
+    /// The client replaced the attempt before it reached either verdict.
+    Abandoned,
+}
+
+/// One finished connection attempt.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ReconnectRecord {
+    trigger: ReconnectTrigger,
+    /// Each completed stage with its own duration.
+    stages: Vec<(ReconnectStage, Duration)>,
+    outcome: ReconnectOutcome,
+    total: Duration,
+}
+
+impl ReconnectRecord {
+    fn headline(&self) -> String {
+        match self.outcome {
+            ReconnectOutcome::Succeeded => format!(
+                "{}: connected in {}",
+                self.trigger.label(),
+                millis(self.total)
+            ),
+            ReconnectOutcome::Failed { stage, reason } => format!(
+                "{}: failed at {} after {} ({})",
+                self.trigger.label(),
+                stage.label(),
+                millis(self.total),
+                reason.label()
+            ),
+            ReconnectOutcome::Abandoned => {
+                format!("{}: replaced before it reported", self.trigger.label())
+            }
+        }
+    }
+
+    fn stages_line(&self) -> String {
+        if self.stages.is_empty() {
+            return "no stage completed".into();
+        }
+        self.stages
+            .iter()
+            .map(|(stage, duration)| format!("{} {}", stage.label(), millis(*duration)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+}
+
+struct ActiveAttempt {
+    trigger: ReconnectTrigger,
+    /// The clock reading the attempt began at.
+    started: Duration,
+    /// How long ago the last stage finished, which is where the next one starts.
+    since: Duration,
+    last: Option<ReconnectStage>,
+    stages: Vec<(ReconnectStage, Duration)>,
+}
+
+impl ActiveAttempt {
+    /// The stage the attempt is inside, named as the stage that failed.
+    fn failing(&self) -> ReconnectStage {
+        match self.last.and_then(ReconnectStage::next) {
+            Some(stage) => stage,
+            None => ReconnectStage::FirstSnapshot,
+        }
+    }
+}
+
+/// Monotonic source of stage durations. Tests advance it by hand.
+pub(crate) trait Clock: Send + Sync {
+    fn now(&self) -> Duration;
+}
+
+/// Reads a fixed origin, so a report cannot be moved by a wall-clock jump.
+struct Monotonic {
+    origin: Instant,
+}
+
+impl Monotonic {
+    fn new() -> Self {
+        Self {
+            origin: Instant::now(),
+        }
+    }
+}
+
+impl Clock for Monotonic {
+    fn now(&self) -> Duration {
+        self.origin.elapsed()
+    }
+}
+
+/// A bounded window of finished attempts, plus the attempt in progress.
+pub(crate) struct ReconnectTimeline {
+    clock: Arc<dyn Clock>,
+    records: VecDeque<ReconnectRecord>,
+    active: Option<ActiveAttempt>,
+    capacity: usize,
+}
+
+impl ReconnectTimeline {
+    pub(crate) fn new(capacity: usize, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            clock,
+            records: VecDeque::new(),
+            active: None,
+            capacity,
+        }
+    }
+
+    /// Starts an attempt. A still-active one from an earlier generation is
+    /// kept as `Abandoned` rather than silently overwriting its evidence.
+    pub(crate) fn begin(&mut self) {
+        self.abandon();
+        let trigger = self.derived_trigger();
+        let started = self.clock.now();
+        self.active = Some(ActiveAttempt {
+            trigger,
+            started,
+            since: Duration::ZERO,
+            last: None,
+            stages: Vec::new(),
+        });
+    }
+
+    /// Closes the stage in progress. Every stage before it must already be marked.
+    pub(crate) fn mark(&mut self, stage: ReconnectStage) {
+        let now = self.clock.now();
+        let Some(attempt) = self.active.as_mut() else {
+            return;
+        };
+        let ended = now.saturating_sub(attempt.started);
+        let duration = ended.saturating_sub(attempt.since);
+        attempt.since = ended;
+        attempt.last = Some(stage);
+        attempt.stages.push((stage, duration));
+    }
+
+    /// The first snapshot closes a successful attempt; nothing is left to time.
+    pub(crate) fn succeeded(&mut self) {
+        self.mark(ReconnectStage::FirstSnapshot);
+        self.finish(ReconnectOutcome::Succeeded);
+    }
+
+    /// Records a failure at the stage the attempt is inside. Harmless once the
+    /// attempt has a verdict, so a late bridge exit cannot overwrite it.
+    pub(crate) fn failed(&mut self, reason: ReconnectFailure) {
+        let Some(attempt) = self.active.as_ref() else {
+            return;
+        };
+        let outcome = ReconnectOutcome::Failed {
+            stage: attempt.failing(),
+            reason,
+        };
+        self.finish(outcome);
+    }
+
+    /// Ends an attempt that reached neither verdict, such as a retired generation.
+    fn abandon(&mut self) {
+        self.finish(ReconnectOutcome::Abandoned);
+    }
+
+    /// The recent attempts, oldest first. Empty until one finishes.
+    pub(crate) fn report(&self) -> String {
+        if self.records.is_empty() {
+            return String::new();
+        }
+        let mut lines = vec![format!(
+            "Reconnect timeline ({} recent attempt{}, oldest first):",
+            self.records.len(),
+            if self.records.len() == 1 { "" } else { "s" }
+        )];
+        for (index, record) in self.records.iter().enumerate() {
+            lines.push(format!("{}. {}", index + 1, record.headline()));
+            lines.push(format!("   {}", record.stages_line()));
+        }
+        lines.join("\n")
+    }
+
+    /// A first attempt is the only one that is not a reconnect.
+    fn derived_trigger(&self) -> ReconnectTrigger {
+        if self.records.is_empty() {
+            ReconnectTrigger::InitialConnect
+        } else {
+            ReconnectTrigger::TransportError
+        }
+    }
+
+    fn finish(&mut self, outcome: ReconnectOutcome) {
+        let now = self.clock.now();
+        let Some(active) = self.active.take() else {
+            return;
+        };
+        let record = ReconnectRecord {
+            trigger: active.trigger,
+            stages: active.stages,
+            outcome,
+            total: now.saturating_sub(active.started),
+        };
+        let capacity = self.capacity.max(1);
+        while self.records.len() >= capacity {
+            self.records.pop_front();
+        }
+        self.records.push_back(record);
+    }
+}
+
+fn millis(duration: Duration) -> String {
+    format!("{} ms", duration.as_millis())
+}
+
+/// The process keeps one window: a phone holds one session at a time.
+fn timeline() -> MutexGuard<'static, ReconnectTimeline> {
+    static TIMELINE: OnceLock<Mutex<ReconnectTimeline>> = OnceLock::new();
+    TIMELINE
+        .get_or_init(|| {
+            Mutex::new(ReconnectTimeline::new(
+                TIMELINE_CAPACITY,
+                Arc::new(Monotonic::new()),
+            ))
+        })
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(crate) fn begin_attempt() {
+    timeline().begin();
+}
+
+pub(crate) fn stage_complete(stage: ReconnectStage) {
+    timeline().mark(stage);
+}
+
+pub(crate) fn attempt_succeeded() {
+    timeline().succeeded();
+}
+
+pub(crate) fn attempt_failed(reason: ReconnectFailure) {
+    timeline().failed(reason);
+}
+
+pub(crate) fn attempt_failed_with(error: &SshError) {
+    timeline().failed(ReconnectFailure::from(error));
+}
+
+/// Stage timings of the recent connection attempts, for Copy connection diagnostics.
+///
+/// Empty until one attempt finishes, and never includes a host, user, key or password.
+#[uniffi::export]
+pub fn diagnostic_reconnect_timeline() -> String {
+    timeline().report()
+}
