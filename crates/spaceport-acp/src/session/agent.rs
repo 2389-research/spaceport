@@ -237,9 +237,13 @@ impl<R: FnMut(Update)> Session<R> {
     }
 
     fn agent_request(&mut self, id: wire::RequestId, method: &str, params: Value) {
+        if method == "elicitation/create" {
+            return self.elicitation(id, params);
+        }
         if method != "session/request_permission" {
-            // The session advertises no file system, terminal, or elicitation
-            // support, so the agent has nothing else to ask for.
+            // The session advertises no file system, terminal or elicitation
+            // support: a question reaches it only from an agent that sends one
+            // anyway, and is refused when no attached client shows questions.
             if let Err(error) = self
                 .outbox
                 .respond(&id, Err(wire::Error::method_not_found()))
@@ -348,6 +352,7 @@ impl<R: FnMut(Update)> Session<R> {
         for permission in asked {
             self.resolve(permission, None);
         }
+        self.withdraw_questions();
     }
 
     fn turn_ended(&mut self, id: i64, result: Result<Value, wire::Error>) {

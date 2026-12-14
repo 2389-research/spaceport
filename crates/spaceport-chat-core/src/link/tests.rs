@@ -34,6 +34,7 @@ impl Write for &mut FailingWriter {
 fn hello() -> ClientMessage {
     ClientMessage::Hello {
         client: ClientKind::Gui,
+        questions: false,
         revision: REVISION,
         since: None,
         version: VERSION,
@@ -78,6 +79,7 @@ fn draining_a_stalled_writer_ends_without_waiting_for_its_peer() {
     let welcome = ServerMessage::Welcome {
         agent: "Fixture".into(),
         pane: None,
+        questions: None,
         version: VERSION,
     };
     let snapshot = ServerMessage::Snapshot {

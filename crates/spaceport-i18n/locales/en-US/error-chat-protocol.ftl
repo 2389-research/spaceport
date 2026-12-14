@@ -7,6 +7,7 @@ error-chat-protocol-activity-limit = { $count } activities already run
 # $bytes is the most bytes an activity's text may take.
 error-chat-protocol-activity-text = an activity's text exceeds { $bytes } bytes
 error-chat-protocol-duplicate-permission = permission request { $id } is already pending
+error-chat-protocol-duplicate-question = question { $id } is already pending
 error-chat-protocol-empty-frame = chat frame is empty
 error-chat-protocol-entry-order = pushed entry { $id } does not follow the last entry { $last }
 # $bytes is the frame's size in bytes.
@@ -17,7 +18,11 @@ error-chat-protocol-json = chat message is not valid JSON for this protocol
 error-chat-protocol-no-modes = the session has no modes
 error-chat-protocol-not-text = entry { $id } has no text to append to
 error-chat-protocol-question-answers-limit = question answers in entry { $id } exceed their count or text limit
+# $count is how many questions a chat may hold waiting for an answer.
+error-chat-protocol-question-limit = { $count } questions are already waiting for an answer
+error-chat-protocol-question-size = question { $id } exceeds its field or text limit
 # $got and $after are positions in the chat program's stream of changes.
 error-chat-protocol-stream-gap = chat change { $got } does not follow { $after }
 error-chat-protocol-unknown-entry = no entry { $id }
 error-chat-protocol-unknown-permission = no pending permission request { $id }
+error-chat-protocol-unknown-question = no pending question { $id }
