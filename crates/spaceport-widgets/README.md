@@ -45,7 +45,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Popup anchor | Shared | widgets | direction.rs | anchor | Flip the popup’s attachment point for right-to-left text. Check placement at both window edges. |
 | Font selection | Shared | widgets | fonts.rs | font_for | Choose a font without Japanese characters and set a fallback font that includes them. Check that “Tokyo 東京” shows both scripts instead of empty boxes. |
 | Entrance motion | Shared | widgets | motion.rs | pop_in | Animate a styled element with a stable ID. Check QA slow animations and dismissal. |
-| Scroll thumb | Shared | widgets | thumb.rs | Thumb | Compute geometry with Thumb::of. Check empty content and drag to both limits. |
+| Scroll thumb | Shared | widgets | thumb.rs | Thumb | Grab near either end of the scrollbar in tabs or Settings. The same spot stays under the pointer until you reach the start or end. When everything fits, no scrollbar appears. |
 | Icon | Shared | icons | icons.rs | icon | Draw an embedded asset. Supply a name for icon-only actions and check contrast. |
 | Agent identity | Shared | icons | icons.rs | AgentIcon | Map a known identity to artwork. Do not infer permissions from an icon. |
 | Search field | Specialized | textfield | search_input.rs | SearchInput | Filter a list. Check keyboard focus, composition and clearing the query. |
