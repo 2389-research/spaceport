@@ -2,6 +2,7 @@
 // ABOUTME: Connects native controls to Settings state and persistence.
 //! Prepared controls for the standalone window; persistence belongs to its serial save path.
 // i18n: migrated
+pub(super) mod app_icon;
 pub(super) mod backdrop;
 pub(super) mod chat_env;
 mod fonts;
@@ -29,6 +30,8 @@ pub(super) struct Controls {
     search: Entity<SearchInput>,
     integration_search: Entity<SearchInput>,
     _integration_changed: Subscription,
+    /// The app icon picker's own focus, so its arrow keys reach it.
+    pub(in crate::settings_window) app_icon_focus: FocusHandle,
     picker: Option<FontTarget>,
     active_face: FontFace,
     selected: usize,
@@ -82,6 +85,7 @@ impl Controls {
             preference_io: None,
             integration_search,
             _integration_changed: integration_changed,
+            app_icon_focus: cx.focus_handle(),
             search,
             picker: None,
             active_face: FontFace::Terminal,

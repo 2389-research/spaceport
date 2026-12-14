@@ -43,6 +43,14 @@ impl SpaceportWindow {
         cx.notify();
     }
 
+    /// Draws `config`'s app icon as the Dock's own when it differs from the
+    /// one in use; a reload that leaves the choice alone draws nothing.
+    fn follow_app_icon(&self, config: &Config) {
+        if config.app_icon != self.config.app_icon {
+            crate::app_icon::apply(config.app_icon);
+        }
+    }
+
     /// Reloads when the GUI overrides or the private view settings change.
     /// The latter still holds `[keys]`, clipboard toast, and `[ui.sidebar]`.
     /// Reads the theme again when a theme file changes in place.
@@ -166,6 +174,10 @@ impl SpaceportWindow {
         );
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "2026-12-05: 101 lines; the Dock icon follows the loaded choice"
+    )]
     pub(crate) fn load_gui_config_with(
         &mut self,
         load: impl FnOnce() -> crate::Result<(Config, spaceport_keymap::Keymap, crate::config::Theme)>
@@ -212,6 +224,7 @@ impl SpaceportWindow {
                         });
                         crate::caffeine::set_scope(config.status_bar.keep_awake_scope, cx);
                         crate::i18n::follow_config(&config.language, cx);
+                        this.follow_app_icon(&config);
                         let menus_changed = crate::menus::changed(&this.config, &config);
                         if keymap != this.keymap {
                             crate::actions::rebind_keys(cx);

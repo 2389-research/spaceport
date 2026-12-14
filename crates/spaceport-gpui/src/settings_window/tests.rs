@@ -9,6 +9,7 @@ use std::sync::{
 };
 
 mod activity_bar_windows;
+mod app_icon;
 mod appearance_messages;
 mod catalog_rows;
 mod config_watch;
