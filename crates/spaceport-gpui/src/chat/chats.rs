@@ -694,18 +694,16 @@ impl Chats {
         let mut pane = ChatPane::new(target);
         pane.phase = Phase::Preview;
         pane.session.begin();
-        pane.session
-            .receive(spaceport_chat_protocol::ServerMessage::Welcome {
-                agent: transcript.agent.clone(),
-                pane: Some(pane.target.pane_id.clone()),
-                questions: None,
-                version: spaceport_chat_protocol::VERSION,
-            })?;
-        pane.session
-            .receive(spaceport_chat_protocol::ServerMessage::Snapshot {
-                cursor: Cursor::new_epoch(),
-                transcript: Box::new(transcript),
-            })?;
+        pane.session.receive(ServerMessage::Welcome {
+            agent: transcript.agent.clone(),
+            pane: Some(pane.target.pane_id.clone()),
+            questions: None,
+            version: spaceport_chat_protocol::VERSION,
+        })?;
+        pane.session.receive(ServerMessage::Snapshot {
+            cursor: Cursor::new_epoch(),
+            transcript: Box::new(transcript),
+        })?;
         pane.sync_view();
         pane.list.set_follow_mode(gpui::FollowMode::Normal);
         pane.list.scroll_to(gpui::ListOffset {
