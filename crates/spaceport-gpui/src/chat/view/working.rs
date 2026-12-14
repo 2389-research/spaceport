@@ -9,7 +9,8 @@
 use super::{layout::Look, rail::short_path};
 use crate::{SpaceportWindow, chat::chats::ChatPane, i18n::fl, motion, notifications::safe_text};
 use gpui::{prelude::*, *};
-use spaceport_chat_protocol::{EntryKind, Status, Tool, ToolKind, ToolStatus, Transcript};
+use spaceport_chat_core::status::Primary;
+use spaceport_chat_protocol::{EntryKind, Tool, ToolKind, ToolStatus, Transcript};
 use std::time::Duration;
 
 /// One beat of the dot's pulse.
@@ -92,10 +93,11 @@ fn since(started_ms: u64, now_ms: u64) -> Option<String> {
 }
 
 impl Working {
-    /// What `transcript` shows the agent doing, or `None` while it is not
-    /// on a turn.
-    pub(super) fn of(transcript: &Transcript, now_ms: u64) -> Option<Self> {
-        if transcript.status != Status::Working {
+    /// What `transcript` shows the agent doing, or `None` while `primary` is
+    /// not a running turn: a turn waiting on the user, or one being ended, has
+    /// nothing to say it is still working on.
+    pub(super) fn of(transcript: &Transcript, primary: &Primary, now_ms: u64) -> Option<Self> {
+        if !primary.is_working() {
             return None;
         }
         let running = running_steps(transcript);
@@ -312,7 +314,7 @@ impl SpaceportWindow {
         }
         let transcript = chat.session.transcript();
         let now_ms = crate::chat::now_ms();
-        let working = Working::of(transcript, now_ms)?;
+        let working = Working::of(transcript, &self.chat_primary(chat), now_ms)?;
         let look = self.chat_look();
         let theme = look.theme;
         let size = (look.text - 1.).max(10.);
