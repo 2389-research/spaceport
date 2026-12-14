@@ -664,6 +664,7 @@ impl Chats {
             .receive(spaceport_chat_protocol::ServerMessage::Welcome {
                 agent: transcript.agent.clone(),
                 pane: Some(pane.target.pane_id.clone()),
+                questions: None,
                 version: spaceport_chat_protocol::VERSION,
             })?;
         pane.session

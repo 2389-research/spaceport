@@ -140,6 +140,7 @@ fn live(status: Status) -> Session {
         .receive(ServerMessage::Welcome {
             agent: "Claude".into(),
             pane: Some("p1".into()),
+            questions: None,
             version: VERSION,
         })
         .unwrap();

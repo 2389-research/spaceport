@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Attachment, Change, MAX_ATTACHMENTS, OptionValue, PermissionId, Transcript};
+use crate::{
+    Answer, Attachment, Change, MAX_ATTACHMENTS, OptionValue, PermissionId, QuestionId, Transcript,
+};
 
 /// The attach protocol version; a client and program must agree exactly.
 pub const VERSION: u32 = 1;
@@ -12,6 +14,13 @@ pub const VERSION: u32 = 1;
 /// 1 is `Change::Activity`. A program sends a client of an earlier revision
 /// only what that client can decode.
 pub const REVISION: u32 = 1;
+
+/// The structured-question spec revision this program implements: ACP v1
+/// form elicitation (`elicitation/create`), as published by
+/// `agent-client-protocol-schema` 1.24.0, narrowed to the shared model in
+/// [`crate::Question`]. A client and program trade it in their greeting, and
+/// a program never asks a client that did not declare it.
+pub const QUESTIONS: u32 = 1;
 
 /// The longest prompt a client may send, in bytes.
 pub const MAX_PROMPT_SIZE: usize = 256 * 1024;
@@ -65,6 +74,10 @@ pub enum ClientMessage {
     /// The first message on a connection.
     Hello {
         client: ClientKind,
+        /// Whether this client shows structured questions and answers them.
+        /// Absent from a client that cannot, which is then never asked one.
+        #[serde(default)]
+        questions: bool,
         /// The [`REVISION`] this client reads; 0 from clients that predate
         /// revisions.
         #[serde(default)]
@@ -98,9 +111,15 @@ pub enum Command {
     /// and no prompt is sent meanwhile. Declines the requests the turn left
     /// open, as `Cancel` does.
     Stop,
+    /// Answers one permission request, with one of its options.
     Answer {
         option: String,
         permission: PermissionId,
+    },
+    /// Answers one structured question: submitted, declined, or cancelled.
+    AnswerQuestion {
+        answer: Answer,
+        question: QuestionId,
     },
     SetMode {
         id: String,
@@ -135,6 +154,11 @@ pub enum ServerMessage {
         /// The Herdr pane the program runs in, when it runs in one.
         #[serde(default)]
         pane: Option<String>,
+        /// The [`QUESTIONS`] revision the program offers this client, which is
+        /// absent when the program asks it nothing: it says nothing, or it
+        /// cannot show questions.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        questions: Option<u32>,
         version: u32,
     },
     /// The whole transcript as of `cursor`; replaces whatever the client had.
@@ -170,12 +194,18 @@ pub enum Rejection {
     UnknownPermission,
     #[error("that is not one of the request's options")]
     UnknownOption,
+    #[error("that answer does not fit the question")]
+    InvalidAnswer,
     #[error("the agent has no such mode")]
     UnknownMode,
     #[error("the agent has no such setting, or it does not take that value")]
     UnknownSetting,
     #[error("that prompt is no longer queued")]
     UnknownQueued,
+    #[error("that question was already answered or withdrawn")]
+    UnknownQuestion,
+    #[error("this window does not show questions")]
+    NoQuestions,
     #[error("the program could not deliver the command to the agent")]
     AgentUnavailable,
     #[error("a prompt takes at most {MAX_ATTACHMENTS} files")]

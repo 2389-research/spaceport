@@ -10,9 +10,15 @@ use serde::{Deserialize, Serialize};
 use crate::{Author, CommandId, Image};
 
 mod activity;
+mod question;
 mod question_answers;
 pub use activity::{
     Activity, ActivityKind, ActivityState, MAX_ACTIVITIES, MAX_ACTIVITY_TEXT, Running,
+};
+pub use question::{
+    Answer, AnswerError, FieldAnswer, MAX_ANSWER_SIZE, MAX_PENDING_QUESTIONS, MAX_QUESTION_FIELDS,
+    MAX_QUESTION_OPTIONS, MAX_QUESTION_SIZE, Question, QuestionField, QuestionId, QuestionKind,
+    QuestionOption, QuestionValue,
 };
 pub use question_answers::{MAX_QUESTION_ANSWERS, MAX_QUESTION_TEXT, valid_question_answers};
 
@@ -66,6 +72,10 @@ pub struct Transcript {
     /// for the running turn to end, or for the agent to start again.
     #[serde(default)]
     pub queued: Vec<Queued>,
+    /// Structured questions waiting for an answer, oldest first. A question is
+    /// not a permission request: nothing answers it without a person.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub questions: Vec<Question>,
     /// A transcript viewer: prompts, permissions, and settings stay in the
     /// original agent terminal. The server refuses every command as well.
     #[serde(default)]
@@ -127,9 +137,15 @@ impl Transcript {
         self.entries.last().map(|entry| entry.id)
     }
 
-    /// The agent is waiting on the user to answer a permission request.
+    /// The agent is waiting on the user to answer a permission request or a
+    /// structured question.
     pub fn is_blocked(&self) -> bool {
-        !self.permissions.is_empty()
+        !self.permissions.is_empty() || !self.questions.is_empty()
+    }
+
+    /// The question with this id, while it waits for an answer.
+    pub fn question(&self, id: QuestionId) -> Option<&Question> {
+        self.questions.iter().find(|question| question.id == id)
     }
 
     /// The first setting of `category`, such as the model.

@@ -60,6 +60,7 @@ fn greet(writer: &mut Writer, version: u32, revision: u32, since: Option<Cursor>
         writer,
         &ClientMessage::Hello {
             client: ClientKind::Gui,
+            questions: false,
             revision,
             since,
             version,

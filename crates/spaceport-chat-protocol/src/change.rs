@@ -3,9 +3,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Activity, ConfigOption, Entry, EntryId, EntryKind, Error, MAX_ACTIVITIES, Modes, Permission,
-    PermissionId, PlanEntry, QueueHold, Queued, Result, SessionInfo, SlashCommand, Status,
-    Transcript, Turn, Usage, valid_question_answers,
+    Activity, ConfigOption, Entry, EntryId, EntryKind, Error, MAX_ACTIVITIES,
+    MAX_PENDING_QUESTIONS, Modes, Permission, PermissionId, PlanEntry, Question, QuestionId,
+    QueueHold, Queued, Result, SessionInfo, SlashCommand, Status, Transcript, Turn, Usage,
+    valid_question_answers,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -37,6 +38,14 @@ pub enum Change {
     /// The request was answered or withdrawn, from whichever client.
     PermissionResolved {
         id: PermissionId,
+    },
+    /// The agent asked a structured question, which a client answers.
+    QuestionAsked {
+        question: Question,
+    },
+    /// The question was answered, declined, cancelled, or ended with its turn.
+    QuestionResolved {
+        id: QuestionId,
     },
     Plan {
         plan: Vec<PlanEntry>,
@@ -106,6 +115,8 @@ impl Change {
             Self::Status { .. }
             | Self::PermissionAsked { .. }
             | Self::PermissionResolved { .. }
+            | Self::QuestionAsked { .. }
+            | Self::QuestionResolved { .. }
             | Self::Plan { .. }
             | Self::Modes { .. }
             | Self::CurrentMode { .. }
@@ -180,6 +191,26 @@ impl Transcript {
                     .position(|permission| permission.id == *id)
                     .ok_or(Error::UnknownPermission(*id))?;
                 self.permissions.remove(index);
+            }
+            Change::QuestionAsked { question } => {
+                if self.question(question.id).is_some() {
+                    return Err(Error::DuplicateQuestion(question.id));
+                }
+                if !question.fits() {
+                    return Err(Error::QuestionSize(question.id));
+                }
+                if self.questions.len() >= MAX_PENDING_QUESTIONS {
+                    return Err(Error::QuestionLimit);
+                }
+                self.questions.push(question.clone());
+            }
+            Change::QuestionResolved { id } => {
+                let index = self
+                    .questions
+                    .iter()
+                    .position(|question| question.id == *id)
+                    .ok_or(Error::UnknownQuestion(*id))?;
+                self.questions.remove(index);
             }
             Change::Plan { plan } => self.plan.clone_from(plan),
             Change::Modes { modes } => self.modes.clone_from(modes),

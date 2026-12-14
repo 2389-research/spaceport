@@ -39,6 +39,22 @@ or part of a tool call's content. The program keeps other media as a named
 placeholder such as `[image]`, and so does its own terminal view for every
 image; a graphical client decodes the bytes itself, with its own bounds.
 
+`questions` holds the structured questions the agent asked and no client has
+answered yet. A question is not a permission request: it is a message and one
+or more fields, each one choice, several choices, free text, or free text over
+several lines, and each required or optional. A client answers it by
+submitting its fields, declining, or cancelling; `Question::validate` is the
+one place that says whether a submitted answer fits, naming the field that does
+not. The model follows ACP v1 form elicitation (`elicitation/create`, as
+published by `agent-client-protocol-schema` 1.24.0), narrowed to what this
+program shows; `QUESTIONS` names the revision this program implements, and this
+crate owns the model. An adapter translates its provider's own question schema
+into it rather than inventing a second one, and a field of a kind the model
+does not carry is `QuestionKind::Unsupported`, so the program refuses the whole
+question instead of showing part of it. Nothing answers a question without a
+person: not auto-accept, which answers permission requests only, and not a
+program whose attached clients do not show questions.
+
 A prompt may carry files as `Attachment`s, by absolute path on the machine
 the program runs on, at most `MAX_ATTACHMENTS`. The program reads them when
 the prompt goes out: a picture as an image when the agent takes images, a
@@ -96,6 +112,18 @@ protocol version that an older client could not decode. Revision 1 adds
 `Change::Activity`. A client that sends no revision always starts from a
 snapshot, and each change it could not read reaches it as `Change::Clients`
 with the count it already holds, so its cursor still moves one step at a time.
+
+`Hello` says whether the client shows structured questions, and `Welcome`
+answers with the `QUESTIONS` revision the program offers that client, or says
+nothing when it asks it nothing. A question is sent only to a client that
+declared it, and a client that did not is never sent one, in a snapshot either:
+a question change reaches it as the status it already has, so its stream still
+moves one step at a time. `Command::AnswerQuestion` answers one question, and
+the first answer settles it: the agent hears one outcome, every client drops
+the question, and a second answer — from another client, after a cancel, or
+after the conversation reset — is refused as `Rejection::UnknownQuestion`. A
+client that did not declare questions is refused as `Rejection::Unsupported`,
+and an answer that does not fit the question as `Rejection::InvalidAnswer`.
 
 Clients send `Command`s with a client-chosen `CommandId`; the program answers
 each once with `Ack`, and remembers recent command IDs in a bounded cache.

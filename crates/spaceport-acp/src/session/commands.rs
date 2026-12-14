@@ -37,6 +37,9 @@ impl<R: FnMut(Update)> Session<R> {
                 Ok(())
             }
             Command::Answer { option, permission } => self.answer(permission, &option),
+            Command::AnswerQuestion { answer, question } => {
+                self.answer_question(conn, question, answer)
+            }
             Command::SetMode { id } => self.set_mode(id),
             Command::SetOption { id, value } => self.set_option(id, &value),
             Command::Unqueue { id } => self.unqueue(id),
