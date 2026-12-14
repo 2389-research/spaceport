@@ -200,6 +200,13 @@ jobs:
         run: |
           python3 scripts/test_check_i18n.py
           python3 scripts/check-i18n.py
+      - name: Check the Vibes control catalog
+        if: matrix.features == 'default'
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python3 scripts/test_widget_catalog.py
+          python3 scripts/widget-catalog.py --check
       - name: Lint every target and feature
         if: matrix.features == 'all'
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
