@@ -41,9 +41,10 @@ with “Build time” and “last run”. The number's contrast is covered by
 [the contrast test](../crates/spaceport-gpui/src/chat/view/widgets/tests.rs#L4).
 
 [Devices totals](../crates/spaceport-gpui/src/devices_overview/view.rs#L315) draws the same three
-parts, "Working", "3", "2 of 5", so the paint is worth sharing. What stays with each caller: the
-number size, whether the detail wraps or is cut short, the status dot and the cell
-borders. A shared metric would take the theme, the three strings, a number size and that choice.
+parts, "Working", "3", "2 of 5". Share the arrangement, not the styling. Chat uses 12 px
+medium-weight subtext for the label and detail and sets the number’s color explicitly.
+Devices uses a different detail color and inherits the number’s color. Each caller also
+chooses the number size, whether the detail wraps or is cut short, the status dot and borders.
 
 ## Table: a grid of words
 
@@ -64,15 +65,15 @@ narrow width and one to cell content, so this grid stays local.
 
 [`widget_chart`](../crates/spaceport-gpui/src/chat/view/widgets/components.rs#L308) draws "Scores"
 over rows of "A 0.98" with a bar under each. It takes 1 to 32 points; a label is 160 bytes and a
-number must be finite, from 0 to 1,000,000,000. Bars scale to the largest point, and an all-zero
-chart still lists every number above an empty track. A long label competes with the number for space.
+number must be finite, from 0 to 1,000,000,000. Each bar’s fraction is its value divided by the larger of 1 and the
+highest value. A maximum of 0.5 fills half a track. All-zero charts show numbers and empty tracks. A long label competes with the number for space.
 The printed numbers let sighted readers compare values without judging bar length. Check whether
 a screen reader announces “A, 0.98”. Nothing can be focused or clicked.
 
 The [activity chart](../crates/spaceport-gpui/src/devices_overview/chart.rs#L53) and its
 [sparkline](../crates/spaceport-gpui/src/devices_overview/chart.rs#L216) paint quads on a canvas
-over a two-hour axis with a lane per device; they read a history of counts, not a list of labels and
-values. Sharing would invent a model for one caller, so it stays local.
+over a two-hour axis. The sparkline shows totals. Only the activity chart can show a lane per
+device, and only when lanes are enabled. Both read a history of counts, not a list of labels and values. Sharing would invent a model for one caller, so it stays local.
 
 ## What is not the drawing's job
 
@@ -83,8 +84,8 @@ values. Sharing would invent a model for one caller, so it stays local.
 - Only [`widget_action_button`](../crates/spaceport-gpui/src/chat/view/widgets/components.rs#L352)
   can act: a click puts its prompt in the composer or sends it, disabled in a read-only transcript.
   None of the four can approve anything.
-- Card text is agent data, not markdown, so it cannot name code, a URL, a tool or a command: a note
-  cannot become a link.
+- A note can contain a URL or command. The card displays it as plain text. It does not make
+  the URL clickable or run the command.
 
 ## What was checked
 
