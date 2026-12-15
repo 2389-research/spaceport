@@ -85,7 +85,7 @@ impl SettingsWindow {
         }
         let input = cx.new(SearchInput::new);
         input.update(cx, |input, cx| {
-            input.set_text_selected(&format!("{}", value as i64), cx);
+            input.set_text_selected(&ui::seed_text(value), cx);
             // The number's field already draws the frame.
             input.set_frameless(cx);
             input.set_appearance(self.config.ui.clone(), self.theme.clone(), cx);
@@ -112,19 +112,17 @@ impl SettingsWindow {
         let Some(edit) = &mut self.number_edit else {
             return true;
         };
-        let value = if save {
-            if edit.input.read(cx).is_composing() {
-                return false;
-            }
-            let range = edit.field.range();
-            let Some(value) = ui::parse_number(edit.input.read(cx).text(), &range) else {
-                edit.invalid = true;
-                cx.notify();
-                return false;
-            };
-            Some(value)
-        } else {
-            None
+        let range = edit.field.range();
+        let composing = edit.input.read(cx).is_composing();
+        let finished = ui::finish_typed(edit.input.read(cx).text(), composing, save, &range);
+        if finished == ui::NumberFinish::Invalid {
+            edit.invalid = true;
+            cx.notify();
+        }
+        let value = match finished {
+            ui::NumberFinish::Composing | ui::NumberFinish::Invalid => return false,
+            ui::NumberFinish::Commit(value) => Some(value),
+            ui::NumberFinish::Revert => None,
         };
         let field = edit.field;
         self.number_edit = None;
