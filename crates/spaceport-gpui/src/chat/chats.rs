@@ -28,7 +28,7 @@ const LAST_RETRY: Duration = Duration::from_secs(5);
 /// Chats whose left-behind drafts and payloads a window keeps. No window shows
 /// more panes than [`super::MAX_CHATS`] at once, so a shelf this deep only
 /// overflows after chats left the window one after another.
-const MAX_RETAINED: usize = super::MAX_CHATS;
+pub(crate) const MAX_RETAINED: usize = super::MAX_CHATS;
 
 /// Starts a connection to `target`'s program; tests connect elsewhere.
 pub(crate) type Connect<'a> = dyn FnMut(&Target, Option<Cursor>) -> Result<Link> + 'a;
@@ -720,13 +720,11 @@ impl Retained {
 }
 
 /// Keeps what a chat left behind, bounded. A chat that left with nothing to
-/// lose goes before one with a draft or a payload to keep, and the oldest
-/// after that.
+/// lose is not kept at all: a place on the shelf belongs to a chat that holds
+/// something a person can still use. Past the bound, the oldest entry goes.
 fn shelve(shelf: &mut Vec<Retained>, leaving: Retained) {
-    if shelf.len() >= MAX_RETAINED
-        && let Some(index) = shelf.iter().position(Retained::empty)
-    {
-        shelf.remove(index);
+    if leaving.empty() {
+        return;
     }
     if shelf.len() >= MAX_RETAINED {
         shelf.remove(0);

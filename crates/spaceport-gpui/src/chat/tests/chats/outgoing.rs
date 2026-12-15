@@ -1,7 +1,11 @@
 // ABOUTME: Exercises the payloads a chat keeps for the prompts it submitted.
 // ABOUTME: Covers delivery evidence, the retention bound, and pane reconciliation.
 use super::*;
-use crate::chat::{outgoing::MAX_UNANSWERED, session::Delivery};
+use crate::chat::{
+    chats::MAX_RETAINED,
+    outgoing::{MAX_UNANSWERED, Outbox},
+    session::Delivery,
+};
 use spaceport_chat_protocol::{Attachment, CommandId, Rejection};
 
 fn prompt(text: &str, files: &[&str]) -> Command {
@@ -127,16 +131,16 @@ fn two_refused_prompts_are_taken_back_one_at_a_time() {
     let pane = harness.chats.pane_mut("p1").unwrap();
     // Recalling one prompt's words takes back only the files it carried.
     assert_eq!(
-        pane.outbox.recover_recalled("second"),
+        pane.outbox.recover_recalled(&pane.target, "second"),
         Some(vec![PathBuf::from("/work/two.png")])
     );
     assert_eq!(
-        pane.outbox.recover_recalled("first"),
+        pane.outbox.recover_recalled(&pane.target, "first"),
         Some(vec![PathBuf::from("/work/one.md")])
     );
     assert!(pane.outbox.submissions.is_empty());
     // A payload is taken once, and a prompt that never failed has none.
-    assert_eq!(pane.outbox.recover_recalled("first"), None);
+    assert_eq!(pane.outbox.recover_recalled(&pane.target, "first"), None);
 }
 
 #[test]
@@ -172,7 +176,10 @@ fn a_payload_is_discarded_only_when_it_is_asked_for() {
     assert!(!pane.outbox.discard(CommandId::random()));
     assert!(pane.outbox.discard(id));
     assert!(pane.outbox.submissions.is_empty());
-    assert_eq!(pane.outbox.recover_recalled("Let this go"), None);
+    assert_eq!(
+        pane.outbox.recover_recalled(&pane.target, "Let this go"),
+        None
+    );
 }
 
 #[test]
@@ -247,4 +254,62 @@ fn a_replacement_program_in_the_same_pane_never_receives_a_left_draft() {
     let pane = harness.chats.pane("p1").unwrap();
     assert_eq!(pane.attachments, [PathBuf::from("/work/draft.md")]);
     assert_eq!(held(&harness.chats), [kept("Keep me", Delivery::Uncertain)]);
+}
+
+#[test]
+fn a_payload_is_never_taken_back_for_another_target() {
+    let mut outbox = Outbox::default();
+    let id = CommandId::random();
+    let sent = target("p1", A);
+    outbox.hold(
+        &sent,
+        Some(epoch(1)),
+        id,
+        "Keep me".into(),
+        vec![Attachment {
+            path: "/work/notes.md".into(),
+        }],
+    );
+    outbox.apply(vec![(id, Delivery::Uncertain)]);
+    // Another program in the same pane counts as another target, however
+    // exactly the words match.
+    let replacement = target("p1", B);
+    assert_eq!(outbox.recover_recalled(&replacement, "Keep me"), None);
+    assert_eq!(outbox.submissions.len(), 1);
+    assert_eq!(
+        outbox.recover_recalled(&sent, "Keep me"),
+        Some(vec![PathBuf::from("/work/notes.md")])
+    );
+    assert!(outbox.submissions.is_empty());
+}
+
+#[test]
+fn an_untouched_pane_leaving_never_takes_a_retained_draft_with_it() {
+    let mut chats = Chats::default();
+    let now = Instant::now();
+    let mut refusing =
+        |_: &Target, _: Option<Cursor>| Err(Error::Attach(spaceport_chat_core::Error::Closed));
+    let targets: Vec<Target> = (0..=MAX_RETAINED)
+        .map(|index| target(&format!("p{index}"), A))
+        .collect();
+    chats.reconcile(targets.clone(), now, &mut refusing);
+    // Every chat but the last holds a draft file its person had not sent.
+    for target in &targets[..MAX_RETAINED] {
+        chats
+            .pane_mut(&target.pane_id)
+            .unwrap()
+            .attachments
+            .push(PathBuf::from("/work/draft.md"));
+    }
+    // They all leave the window, the untouched chat last, so the shelf is
+    // full by the time it goes.
+    chats.reconcile(Vec::new(), now, &mut refusing);
+    assert!(chats.pane("p0").is_none());
+    // The chat holding a draft comes back with it, so the untouched chat took
+    // no place of its own and evicted nothing.
+    chats.reconcile(vec![targets[0].clone()], now, &mut refusing);
+    assert_eq!(
+        chats.pane("p0").unwrap().attachments,
+        [PathBuf::from("/work/draft.md")]
+    );
 }

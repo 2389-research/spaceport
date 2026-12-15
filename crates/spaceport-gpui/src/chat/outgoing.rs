@@ -21,7 +21,13 @@ pub(crate) struct Submission {
     pub(crate) attachments: Vec<Attachment>,
     /// How far its delivery got, from the evidence this window has.
     pub(crate) delivery: Delivery,
-    /// The conversation epoch the program had when it was submitted.
+    /// The conversation epoch the program had when it was submitted. Nothing
+    /// reads it yet: it completes the record's identity at a glance and is
+    /// what #582's persistence and the inspect surface name.
+    #[allow(
+        dead_code,
+        reason = "2026-12-15: read by #582's persistence and its inspect surface, not by recovery"
+    )]
     pub(crate) epoch: Option<uuid::Uuid>,
     pub(crate) id: CommandId,
     /// Every part of where the prompt was addressed: surface, route, pane, and
@@ -108,15 +114,17 @@ impl Outbox {
         }
     }
 
-    /// Takes back the newest prompt whose delivery was not confirmed and whose
-    /// words are `text`, returning the files it carried. Recalling those words
-    /// is how the whole prompt comes back: its words through the history, and
-    /// its files here.
-    pub(crate) fn recover_recalled(&mut self, text: &str) -> Option<Vec<PathBuf>> {
+    /// Takes back the newest prompt addressed to `target` whose delivery was
+    /// not confirmed and whose words are `text`, returning the files it
+    /// carried. Recalling those words is how the whole prompt comes back: its
+    /// words through the history, and its files here. A payload made for
+    /// another surface, route, pane, or program is never taken, whatever the
+    /// words are.
+    pub(crate) fn recover_recalled(&mut self, target: &Target, text: &str) -> Option<Vec<PathBuf>> {
         let index = self
             .submissions
             .iter()
-            .rposition(|held| held.unanswered() && held.text == text)?;
+            .rposition(|held| held.target == *target && held.unanswered() && held.text == text)?;
         let held = self.submissions.remove(index)?;
         Some(held.files())
     }

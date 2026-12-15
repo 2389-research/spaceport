@@ -693,7 +693,7 @@ impl SpaceportWindow {
                 // out with from the record the submit left. A draft holding
                 // files of its own keeps them.
                 let files = if pane.attachments.is_empty() {
-                    pane.outbox.recover_recalled(&recalled)
+                    pane.outbox.recover_recalled(&pane.target, &recalled)
                 } else {
                     None
                 };
