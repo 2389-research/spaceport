@@ -38,7 +38,7 @@ jobs:
         run: brew install xcodegen
       - name: Build the optimized Rust libraries and the Xcode project
         run: ./mobile/build-apple --release
-      # Run the TestFlight unit suites plus the offline Vibes status cases.
+      # Run TestFlight, offline Vibes and Live Activity freshness tests.
       # Live suites still need the separate fixtures in mobile/README.md.
       - name: Run the hermetic unit tests on a simulator
         run: |
