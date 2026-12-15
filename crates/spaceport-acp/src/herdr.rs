@@ -307,9 +307,9 @@ impl Sequence {
 /// may replace, and, with `alone`, only while the chat is its one pane;
 /// whether the tab has `label` afterwards.
 ///
-/// Herdr's API has no conditional rename, so a name the user saves between
-/// `tab.get` and `tab.rename` is replaced; reading the label right before
-/// the write keeps that gap to one round trip.
+/// Herdr has no conditional rename, so `tab.rename` can overwrite a name
+/// the user saves after `tab.get`. For a numeric label we also call
+/// `tab.list` between the two to check the tab's position.
 fn rename_tab(
     target: &Target,
     display: &str,
