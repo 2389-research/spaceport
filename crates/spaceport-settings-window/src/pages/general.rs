@@ -1,14 +1,16 @@
 // ABOUTME: Draws the General settings and reports edits to the owning window.
 // ABOUTME: Shows pending restart notes independently for Herdr 2 and Rex.
-//! General: the interface toggles (Core's among them), the optional
-//! `[features]` flags, clipboard feedback, the browser skill, and the rows the
-//! window draws itself.
+//! General: the interface toggles (Core's among them), the app icon picker,
+//! the optional `[features]` flags, clipboard feedback, the browser skill, and
+//! the rows the window draws itself.
 //!
 //! The page draws the values it is handed and reports what a control asks for
 //! through `on_report`; only the window that owns the settings saves it. Three
 //! rows are the window's and arrive as elements: General > Language, which the
 //! language page draws, the `[chat.env]` field, which the window keeps and the
 //! page draws its card around, and launch at login, which is platform code.
+//! The icon picker's keyboard is the window's too, and arrives as the focus it
+//! takes and the handler that answers it.
 
 use crate::forms;
 use crate::inputs::{NumberPreview, number_value};
@@ -22,8 +24,10 @@ use spaceport_settings::fields::{CLIPBOARD_POSITIONS, DropdownField, NumberField
 use spaceport_settings::herdr_settings::Edit as SharedEdit;
 use spaceport_settings::notifications::{ClipboardToast, ClipboardToastSettings};
 use spaceport_settings::preferences::Preference;
-use spaceport_settings::{ChatLauncher, ChatLayoutMode, Feature, Features, Theme, chat};
+use spaceport_settings::{AppIcon, ChatLauncher, ChatLayoutMode, Feature, Features, Theme, chat};
 use std::rc::Rc;
+
+pub mod app_icon;
 
 /// The `[chat.env]` card: its heading, the note under the field, the note a
 /// refused text shows, and the button that applies it.
@@ -73,6 +77,8 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
 /// What a control on the General page asks the window to do.
 #[derive(Clone, Debug)]
 pub enum Report {
+    /// The app icon picker chose this artwork.
+    AppIcon(AppIcon),
     /// Apply the `[chat.env]` field's text: parse it and save it.
     ChatEnv,
     /// The dropdown the window has open asks for this.
@@ -92,6 +98,8 @@ pub enum Report {
 /// The values one render of the General page draws.
 #[derive(Clone, Copy)]
 pub struct Values<'a> {
+    /// The artwork the Dock shows, and the card the picker rings.
+    pub app_icon: AppIcon,
     /// How chats draw, and where a tab strip offers them.
     pub chat: Chat,
     /// Herdr's clipboard settings, Spaceport's overrides and whether they can
@@ -165,6 +173,9 @@ pub struct ChatEnv {
 
 /// The rows the window draws itself, which the page places among its own.
 pub struct Supplied {
+    /// The focus and key handler of the app icon picker, which the page draws
+    /// and the window answers.
+    pub app_icon_keys: app_icon::Keys,
     /// The `[chat.env]` card's field and the state around it.
     pub chat_env: ChatEnv,
     /// General > Language, which the language page draws.
@@ -187,6 +198,12 @@ pub fn general(
     on_report: impl Fn(Report, &mut Window, &mut App) + 'static,
 ) -> Div {
     let on_report: Rc<OnReport> = Rc::new(on_report);
+    let Supplied {
+        app_icon_keys,
+        chat_env,
+        language,
+        startup,
+    } = supplied;
     let drawn = Drawn {
         theme,
         values: &values,
@@ -195,7 +212,7 @@ pub fn general(
     div()
         .flex()
         .flex_col()
-        .child(interface_section(theme, supplied.language, &drawn))
+        .child(interface_section(theme, language, app_icon_keys, &drawn))
         .child(features_section(theme, &drawn))
         .children(
             drawn
@@ -205,11 +222,11 @@ pub fn general(
         .children(
             drawn
                 .available(Availability::AcpChats)
-                .then(|| chat_env_card(theme, supplied.chat_env, &drawn)),
+                .then(|| chat_env_card(theme, chat_env, &drawn)),
         )
         .child(clipboard_section(theme, &drawn))
         .child(skill_section(theme, &drawn))
-        .children(supplied.startup)
+        .children(startup)
 }
 
 /// One render of the page's values, with the theme and the report they answer
@@ -231,7 +248,7 @@ impl Drawn<'_> {
                 values.features.acp_chats && values.chat.max_width != 0
             }
             Availability::Linux => cfg!(target_os = "linux"),
-            Availability::Macos => cfg!(target_os = "macos"),
+            Availability::Rex => catalog::REX_SUPPORTED,
             // No row the page draws asks about the running app's Core opt-in,
             // the drafted theme or Windows: launch at login, the one Windows
             // row, is the window's own.
@@ -261,13 +278,28 @@ impl Drawn<'_> {
     }
 }
 
-/// The Interface section: the Language row the window hands in, the toggles
-/// that change what the window shows, and the switches that wait for restart.
-fn interface_section(theme: &Theme, language: AnyElement, drawn: &Drawn<'_>) -> Div {
+/// The Interface section: the Language row the window hands in, the app icon
+/// picker, the toggles that change what the window shows, and the switches
+/// that wait for restart.
+fn interface_section(
+    theme: &Theme,
+    language: AnyElement,
+    app_icon_keys: app_icon::Keys,
+    drawn: &Drawn<'_>,
+) -> Div {
     let values = drawn.values;
+    let on_report = drawn.on_report.clone();
     div()
         .child(ui::section(theme, &message(INTERFACE, &[]), None))
         .child(language)
+        .child(ui::row(theme, &catalog::GENERAL_APP_ICON))
+        .child(app_icon::picker(
+            theme,
+            values.app_icon,
+            values.enabled,
+            app_icon_keys,
+            move |icon, window, cx| on_report(Report::AppIcon(icon), window, cx),
+        ))
         .child(drawn.preference(
             &catalog::GENERAL_PORTS,
             "general-ports-toggle",

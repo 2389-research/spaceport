@@ -1,25 +1,32 @@
-// ABOUTME: Observe one preconnected Mac Unix stream on a background thread.
+// ABOUTME: Observe verified SSH devices and the Mac fixture on background threads.
 // ABOUTME: End the epoch on loss or backlog and shut down the socket on quit.
 use super::{Monitor, Observation};
 use gpui::App;
-use spaceport_rex_client::{Error, MAX_ROSTER_BYTES, Result, control};
+#[cfg(target_os = "macos")]
+use spaceport_rex_client::MAX_ROSTER_BYTES;
+use spaceport_rex_client::{Error, Result, control};
+#[cfg(target_os = "macos")]
 use std::{
     fs::{self, File},
     io::Read,
     net::Shutdown,
-    os::{
-        fd::AsFd,
-        unix::{fs::MetadataExt, net::UnixStream},
-    },
+    os::{fd::AsFd, unix::fs::MetadataExt},
     path::{Path, PathBuf},
+};
+use std::{
+    os::unix::net::UnixStream,
     sync::mpsc::{self, SyncSender, TryRecvError},
     time::Duration,
 };
 
+mod feed;
+pub(super) use feed::feed;
+use feed::{Feed, Publisher};
 mod device;
 mod screens;
 pub(crate) use device::Ready;
 
+#[cfg(target_os = "macos")]
 pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
     // Only dedicated qualification builds accept the launcher without the preference.
     if !cfg!(feature = "rex-terminal-preview") && !crate::rex_feature::enabled(cx) {
@@ -43,7 +50,7 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
     if std::env::var_os("SPACEPORT_REX_SCREENS").is_some() {
         screens::install(PathBuf::from(&path), cx);
     }
-    let (send, receive) = mpsc::sync_channel(4);
+    let (send, receive) = feed();
     let socket = std::io::stdin()
         .as_fd()
         .try_clone_to_owned()
@@ -62,7 +69,7 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
         .spawn(move || {
             let result = observe(&PathBuf::from(path), reader, &send);
             if let Err(error) = result {
-                let _ = send.try_send(Err(error));
+                let _ = send.publish(Err(error));
             }
         });
     if worker.is_err() {
@@ -81,48 +88,34 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
     receive_observations(receive, cx);
 }
 
-fn receive_observations(receive: mpsc::Receiver<Result<Observation>>, cx: &mut App) {
+fn receive_observations(receive: Feed, cx: &mut App) {
     let timer = cx.background_executor().clone();
     let task = cx.spawn(async move |cx| {
         loop {
             timer.timer(Duration::from_millis(80)).await;
-            let mut latest = None;
-            let mut failure = None;
-            for _ in 0..=4 {
-                match receive.try_recv() {
-                    Ok(Ok(frame)) => latest = Some(frame),
-                    Ok(Err(error)) => {
-                        failure = Some(error);
-                        break;
-                    }
-                    Err(TryRecvError::Empty) => break,
-                    Err(TryRecvError::Disconnected) => {
-                        failure = Some(Error::Disconnected);
-                        break;
-                    }
-                }
-            }
-            let ended = failure.is_some();
-            if latest.is_some() || ended {
+            if let Some(result) = receive.latest() {
+                let ended = result.is_err();
                 cx.update(|cx| {
                     let monitor = cx.global_mut::<Monitor>();
-                    if let Some(frame) = latest {
-                        monitor.publish(frame)
-                    }
-                    if let Some(error) = failure {
-                        monitor.fail(matches!(
-                            error,
-                            Error::Untrusted
-                                | Error::Identity
-                                | Error::Control(
-                                    control::Error::Denied | control::Error::Refused(401 | 403)
-                                )
-                        ));
+                    match result {
+                        Ok(frame) => monitor.publish(frame),
+                        Err(error) => {
+                            #[cfg(feature = "integration-test")]
+                            eprintln!("Rex observer stopped: {error}");
+                            monitor.fail(matches!(
+                                error,
+                                Error::Untrusted
+                                    | Error::Identity
+                                    | Error::Control(
+                                        control::Error::Denied | control::Error::Refused(401 | 403)
+                                    )
+                            ));
+                        }
                     }
                 });
-            }
-            if ended {
-                break;
+                if ended {
+                    break;
+                }
             }
         }
     });
@@ -131,35 +124,29 @@ fn receive_observations(receive: mpsc::Receiver<Result<Observation>>, cx: &mut A
 
 // The launcher verifies the remote login, running process and listener before
 // opening the forward. No path supplied here is ever used to open a socket.
-pub(super) fn observe(
-    path: &Path,
-    socket: UnixStream,
-    send: &SyncSender<Result<Observation>>,
-) -> Result<()> {
+#[cfg(target_os = "macos")]
+pub(super) fn observe(path: &Path, socket: UnixStream, send: &Publisher) -> Result<()> {
     let result = read_verified(path, &socket, send);
     // The launcher also owns descriptor zero, so a drop alone cannot end a failed setup.
     let _ = socket.shutdown(Shutdown::Both);
     result
 }
 
-fn read_verified(
-    path: &Path,
-    socket: &UnixStream,
-    send: &SyncSender<Result<Observation>>,
-) -> Result<()> {
+#[cfg(target_os = "macos")]
+fn read_verified(path: &Path, socket: &UnixStream, send: &Publisher) -> Result<()> {
     let pin = verified_pin(path, socket)?;
     watch(socket, &pin, send)
 }
 
-fn watch(socket: &UnixStream, pin: &[u8], send: &SyncSender<Result<Observation>>) -> Result<()> {
+fn watch(socket: &UnixStream, pin: &[u8], send: &Publisher) -> Result<()> {
     control::observe(socket, pin, |roster| {
         let next = Observation::prepare(roster)?;
-        send.try_send(Ok(next))
-            .map_err(|_| control::Error::Backlog)?;
+        send.publish(Ok(next))?;
         Ok(true)
     })
 }
 
+#[cfg(target_os = "macos")]
 pub(super) fn verified_pin(path: &Path, socket: &UnixStream) -> Result<Vec<u8>> {
     let parent = path.parent().ok_or(Error::Untrusted)?;
     let dir = fs::symlink_metadata(parent)?;

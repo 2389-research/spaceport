@@ -15,6 +15,7 @@ mod frame;
 mod media;
 mod notices;
 mod product_identity;
+mod questions;
 mod replica;
 mod revisions;
 mod tool_liveness;
@@ -47,6 +48,7 @@ fn tool(id: u64, status: ToolStatus) -> Entry {
             started_ms: None,
             status,
             title: "cargo test".to_owned(),
+            detail: None,
         }),
     }
 }

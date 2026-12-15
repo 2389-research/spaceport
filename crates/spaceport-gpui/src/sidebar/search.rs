@@ -84,7 +84,7 @@ pub(super) enum Target {
         endpoint: String,
         workspace: String,
     },
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
     Rex {
         session: std::sync::Arc<str>,
         block: Option<std::sync::Arc<str>>,
@@ -287,7 +287,7 @@ impl SpaceportWindow {
             })
             .collect();
         let hits = search(query, &devices);
-        #[cfg(any(target_os = "macos", test))]
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if let Some(monitor) = cx.try_global::<crate::rex::Monitor>() {
             let mut hits = if monitor.standalone() {
                 Vec::new()
@@ -312,7 +312,7 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         match target {
-            #[cfg(any(target_os = "macos", test))]
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
             Target::Rex { session, block } => {
                 self.clear_heading_search(Heading::Spaces, window, cx);
                 if let Some(block) = block {
@@ -390,7 +390,7 @@ impl SpaceportWindow {
     }
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn rex_hits(snapshot: &crate::rex::Observation, query: &str) -> Vec<Hit> {
     let needle = query.to_lowercase();
     snapshot

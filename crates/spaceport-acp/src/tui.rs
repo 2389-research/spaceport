@@ -62,6 +62,11 @@ fn attach(inputs: &Sender<Input>, since: Option<Cursor>) -> Receiver<ServerMessa
         conn: LOCAL,
         local: true,
         outbox,
+        // Refused on purpose: the in-pane view draws no question form, so
+        // asking it one would offer a partial answer. The native chat window
+        // declares questions and answers them; a question sent here instead
+        // reaches the terminal's own view.
+        questions: false,
         since,
     }));
     receiver

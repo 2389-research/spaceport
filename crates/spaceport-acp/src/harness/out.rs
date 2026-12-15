@@ -84,6 +84,12 @@ pub(crate) fn ask(id: i64, method: &str, params: &impl serde::Serialize) -> Out 
     })
 }
 
+/// The form the harness asks the user to fill in: a question, as ACP's
+/// `elicitation/create` writes it.
+pub(crate) fn elicit(id: i64, request: &wire::CreateElicitationRequest) -> Out {
+    ask(id, "elicitation/create", request)
+}
+
 /// A piece of the agent's answer, or of its reasoning when `thought`.
 pub(crate) fn chunk(session: &str, thought: bool, text: &str, message: Option<&str>) -> Out {
     let chunk = wire::ContentChunk::new(wire::ContentBlock::Text(wire::TextContent::new(text)))
@@ -229,6 +235,11 @@ pub(crate) fn command_title(command: &str) -> String {
         more => format!("`{first}` (+{more} more lines)"),
     }
 }
+
+/// The `_meta` key that marks a form's string field as text over several
+/// lines. A form schema has no kind of its own for a multi-line field, and the
+/// shared question model does, so the harness that writes one says so here.
+pub(crate) const EDITOR: &str = "herdr.editor";
 
 /// The `_meta` key that marks an option only a person may choose.
 pub(crate) const MANUAL: &str = "herdr.manual";

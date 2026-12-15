@@ -6,6 +6,8 @@ use core::prelude::v1::test;
 use spaceport_settings::Theme;
 use spaceport_settings::theme::FOLLOW_HERDR;
 
+mod keyboard;
+
 fn app_names() -> Vec<String> {
     ["Dracula", "Nord", "Nord Light"]
         .into_iter()

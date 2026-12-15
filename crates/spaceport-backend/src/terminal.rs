@@ -190,6 +190,12 @@ pub enum SurfaceUpdate {
     Ended(Exit),
     /// The whole visible screen.
     Frame(FrameData),
+    /// A complete, top-down RGBA overlay for the current grid. Empty bytes clear it.
+    Graphics {
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    },
     /// Which key events the program asked for beyond typed text.
     KeyReporting(KeyReporting),
     /// Whether the program reads the mouse: presses and drags go to it,

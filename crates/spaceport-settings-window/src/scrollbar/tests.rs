@@ -1,5 +1,5 @@
 //! A pane whose content runs past it shows a thumb that follows its scroll and
-//! drags it; one that fits shows none.
+//! drags it, no further than its foot; one that fits shows none.
 use super::*;
 use core::prelude::v1::test;
 use spaceport_settings::Theme;
@@ -93,6 +93,35 @@ fn overflowing_panes_show_a_thumb_that_drags_them(cx: &mut TestAppContext) {
     assert!(scrolled < px(0.), "the pane scrolled: {scrolled:?}");
     let moved = cx.debug_bounds("settings-body-thumb").unwrap();
     assert!(moved.top() > thumb.top(), "{moved:?} after {thumb:?}");
+}
+
+#[gpui::test]
+fn a_thumb_held_at_its_foot_and_dragged_past_the_pane_scrolls_to_the_bottom(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx) = cx.add_window_view(|_, _| Harness::default());
+    let dragging = Dragging(view.clone());
+    cx.simulate_resize(size(px(600.), px(420.)));
+    draw(cx);
+    draw(cx);
+    let thumb = cx.debug_bounds("settings-body-thumb").unwrap();
+    let area = cx.debug_bounds("harness-content").unwrap();
+
+    // Taking hold just above the thumb's foot and holding on well past the
+    // pane's foot scrolls as far as the pane goes, and stops there.
+    dragging.begin(cx, thumb.bottom() - px(2.));
+    dragging.moved(cx, area.bottom() + px(200.));
+    draw(cx);
+    let (offset, max) = view.read_with(cx, |harness, _| {
+        (harness.scroll.offset().y, harness.scroll.max_offset().y)
+    });
+    assert!(max > px(0.), "the pane has somewhere to scroll: {max:?}");
+    assert!(
+        (offset + max).abs() < px(1.),
+        "the pane sits at its foot: {offset:?} of {max:?}"
+    );
+    let held = cx.debug_bounds("settings-body-thumb").unwrap();
+    assert!((held.bottom() - area.bottom()).abs() < px(1.), "{held:?}");
 }
 
 #[gpui::test]

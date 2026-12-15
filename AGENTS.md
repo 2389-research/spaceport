@@ -36,7 +36,7 @@ a hook or widen an allowance to get past one.
 - Run `cargo test --locked -p spaceport-settings -p spaceport-settings-window -p spaceport-i18n --lib`
   for the Rex switch, persisted preferences and translations.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- menu::devices:: rex:: settings_window::controls::tests::rex_flag`
-  for Add Device, the saved catalog, cancellation, window ownership and Settings.
+  on macOS and Linux for Add Device, the saved catalog, cancellation, window ownership and Settings.
   On macOS, run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui native_local_controls -- --ignored`
   for the real Settings window and restart boundary in `src/settings_window/native/core_opt_in.rs`.
   Set `SPACEPORT_REX_TEST_HOST` only for the next two checks on a verified Linux fixture.
@@ -45,6 +45,22 @@ a hook or widen an allowance to get past one.
   Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored`
   for `src/menu/devices/add_device/rex/native.rs` and `tests/live_gui/rex_device.rs`.
   This requires a running Rex server with a terminal. It verifies Add Device, passive screens and reconnect across launches.
+  For keyboard checks, use a dedicated workspace with two disposable Bash panes. Set `HERDR_TEST_TMPDIR=/tmp` on macOS.
+  Set `SPACEPORT_REX_TEST_HOST` and `SPACEPORT_REX_TEST_SESSION` to that verified host and session ID.
+  Set `SPACEPORT_REX_TEST_BLOCK` and `SPACEPORT_REX_TEST_SECOND` to the left and right block IDs.
+  Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_input -- --ignored --exact`.
+  This types into both shells through `src/rex/input.rs` and `src/menu/devices/add_device/rex/native/input.rs` across two launches.
+  The same GPUI suite covers `src/rex/worker/feed.rs` and the shared terminal mailbox in `core_terminals/worker.rs`.
+  Run `cargo test --locked -p spaceport-rex-client --all-features --lib` for snapshot, graphics and control tests.
+  The snapshot tests cover bounded history in `surface/snapshot.rs` and pending wrap in `spaceport-terminal/src/emulator.rs`.
+  They also check row continuations and resizing in `surface/grid.rs`.
+  The attachment tests cover bounded output batches and exit ordering in `control/attachment.rs`.
+  Run `cargo test --locked -p spaceport-gpui --bin spaceport -- core_terminals:: rex::` for mailbox, painting and recovery.
+  This covers text grouping and cancellation in `core_terminals/worker.rs` and passive pane selection in `rex/panes.rs`.
+  For a verified split with a shell and Pixel, set `SPACEPORT_REX_TEST_HOST`, `SPACEPORT_REX_TEST_SESSION` and `SPACEPORT_REX_TEST_GRAPHICS`.
+  Use the right block ID for graphics. Optionally set `SPACEPORT_REX_TEST_OTHER_SESSION` to check a second workspace.
+  Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_graphics -- --ignored --exact`.
+  This checks `src/menu/devices/add_device/rex/native/graphics.rs`, the shared painter and the parked split without typing.
 - Run `cargo test --locked -p spaceport-control-protocol` for the Rex request and response.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- rex:: sidebar::layout_tests:: control::client::tests:: control::server::tests::`
   for the observer, sidebar and control commands. Run `cargo test --locked -p spaceport-gpui --test cli` for the executable.

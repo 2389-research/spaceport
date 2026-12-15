@@ -3,7 +3,7 @@
 use acp::v1 as wire;
 use serde_json::Value;
 
-use crate::harness::out;
+use crate::{harness::out, project::Tag};
 
 /// How a started item shows, or `None` for one that is not a call (a
 /// message, reasoning, the user's own prompt).
@@ -32,14 +32,33 @@ pub(crate) fn completed(item: &Value) -> Option<wire::ToolCallUpdate> {
         _ => wire::ToolCallStatus::Completed,
     };
     let mut content = content;
-    if let Some(output) = output(item) {
-        content.push(out::text(&output));
+    let output = output(item);
+    if let Some(output) = &output {
+        content.push(out::text(output));
     }
-    let fields = wire::ToolCallUpdateFields::new()
+    let mut fields = wire::ToolCallUpdateFields::new()
         .title(Some(title))
         .status(Some(status))
         .content(Some(content));
-    Some(wire::ToolCallUpdate::new(id.to_owned(), fields))
+    if let Some(output) = &output {
+        fields = fields.raw_output(Some(Value::String(output.clone())));
+    }
+    let update = wire::ToolCallUpdate::new(id.to_owned(), fields);
+    // The process's exit status rides the bridge's own tag: ACP has no
+    // field for it.
+    Some(match exit_code(item) {
+        Some(code) => update.meta(Tag::exit(code).meta()),
+        None => update,
+    })
+}
+
+/// The exit status a finished command reported, when it reported one.
+fn exit_code(item: &Value) -> Option<i32> {
+    match item.get("type").and_then(Value::as_str) {
+        Some("commandExecution") => {}
+        _ => return None,
+    }
+    i32::try_from(item.get("exitCode")?.as_i64()?).ok()
 }
 
 fn describe(item: &Value) -> Option<(String, wire::ToolKind, Vec<wire::ToolCallContent>)> {

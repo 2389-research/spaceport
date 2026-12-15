@@ -14,6 +14,7 @@ mod app;
 #[cfg(any(target_os = "macos", windows, test))]
 mod app_badge;
 mod app_icon;
+mod aux_window;
 mod backdrop;
 mod bell;
 mod browser;
@@ -86,7 +87,7 @@ mod processes;
 mod progress;
 mod release_notes;
 mod restart_manager;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 mod rex;
 mod rex_feature;
 mod scrollback;

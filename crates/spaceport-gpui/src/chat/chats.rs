@@ -13,7 +13,7 @@ use super::{
 use crate::multiline_input::MultilineInput;
 use crate::search_input::SearchInput;
 use gpui::{App, Entity, FocusHandle, ListAlignment, ListState, Window, px};
-use spaceport_chat_protocol::{Command, Cursor, EntryId};
+use spaceport_chat_protocol::{Change, Command, Cursor, EntryId, ServerMessage};
 use std::{
     collections::HashSet,
     time::{Duration, Instant},
@@ -137,20 +137,27 @@ pub(crate) enum ChatInput {
     Terminal,
 }
 
-/// The composer's round button.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SendButton {
-    /// Nothing to send: shown, but does nothing.
-    Off,
-    /// Sends the prompt, queued behind a running turn.
-    Send,
-    /// Cancels the running turn.
-    Stop,
+/// What the composer's round buttons do: Stop while the agent works, and
+/// Send beside it once something is written, so neither hides the other.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ComposerButtons {
+    /// Whether the send button sends: a prompt is written and the agent
+    /// takes prompts.
+    pub(crate) can_send: bool,
+    /// Whether the send button shows. It shows while something is written,
+    /// and whenever the agent is not working.
+    pub(crate) show_send: bool,
+    /// Whether the stop button shows, which stops the running turn and
+    /// keeps both the draft and the queue.
+    pub(crate) show_stop: bool,
 }
 
 pub(crate) struct ChatPane {
     /// Files the next prompt carries, in the order they were added.
     pub(crate) attachments: Vec<std::path::PathBuf>,
+    /// What the composer's round buttons do; the poll keeps them current as
+    /// the composer changes, since typing does not redraw the window.
+    pub(crate) buttons: ComposerButtons,
     /// Which slash-command completion is selected.
     pub(crate) completion: usize,
     pub(crate) composer: Option<Entity<MultilineInput>>,
@@ -173,6 +180,8 @@ pub(crate) struct ChatPane {
     menu: Option<OpenMenu>,
     phase: Phase,
     pub(crate) prepared: Prepared,
+    /// Drafts of the structured questions the agent is waiting on.
+    pub(crate) questions: super::question_form::Forms,
     /// Whether the plan and changed files show beside the entries.
     pub(crate) rail: bool,
     /// A read-only overlay owns the keyboard without installing an input handler.
@@ -180,9 +189,6 @@ pub(crate) struct ChatPane {
     /// Whether the table of running sub-agents and shells is open.
     pub(crate) running: crate::motion::Toggle,
     pub(crate) selection: super::selection::Selection,
-    /// What the composer's round button does; the poll keeps it current as
-    /// the composer changes, since typing does not redraw the window.
-    pub(crate) send: SendButton,
     pub(crate) session: Session,
     /// Whether the steps running now show in full under the working row.
     pub(crate) steps: crate::motion::Toggle,
@@ -199,17 +205,18 @@ pub(crate) struct ChatPane {
 }
 
 impl ChatPane {
-    /// What the composer's round button does with `text` in the field: as in
-    /// the phone app, it stops a running turn while nothing is written or
-    /// attached, and sends only once something is.
-    pub(crate) fn send_button(&self, text: &str) -> SendButton {
+    /// What the composer's round buttons do with `text` in the field: Send
+    /// once something is written, and Stop for as long as the agent works,
+    /// whatever the field holds.
+    pub(crate) fn buttons(&self, text: &str) -> ComposerButtons {
         let drafted =
             !text.trim().is_empty() || !self.attachments.is_empty() || self.uploading() > 0;
         let status = &self.session.transcript().status;
-        match (drafted, status) {
-            (false, spaceport_chat_protocol::Status::Working) => SendButton::Stop,
-            (true, status) if status.accepts_prompts() => SendButton::Send,
-            _ => SendButton::Off,
+        let working = *status == spaceport_chat_protocol::Status::Working;
+        ComposerButtons {
+            can_send: drafted && status.accepts_prompts(),
+            show_send: drafted || !working,
+            show_stop: working,
         }
     }
 
@@ -279,6 +286,14 @@ impl ChatPane {
             .chain(self.viewer.iter().map(|viewer| viewer.focus().clone()))
     }
 
+    /// Whether a control of the pane's question form holds the keyboard.
+    pub(crate) fn questions_focused(&self, window: &Window, cx: &App) -> bool {
+        self.questions
+            .cards()
+            .iter()
+            .any(|card| card.focused(cx, window))
+    }
+
     /// Whether the user is reading, with the keyboard on the chat's text.
     pub(crate) fn reading(&self, window: &Window) -> bool {
         self.text_focus
@@ -310,11 +325,12 @@ impl ChatPane {
             menu: None,
             phase: Phase::Due,
             prepared,
+            questions: Default::default(),
             rail: true,
             read_only_focus: None,
             running: Default::default(),
             selection: Default::default(),
-            send: SendButton::Off,
+            buttons: ComposerButtons::default(),
             session: Session::default(),
             steps: Default::default(),
             target,
@@ -405,6 +421,9 @@ impl ChatPane {
         if let Error::Attach(error) = error {
             self.session.lost(error);
         }
+        // An answer waiting on this connection was never acknowledged, so the
+        // form is editable again rather than wedged on a pending submission.
+        self.questions.stop_sending();
         // No window here: `poll_chats_with` gives the keyboard back to the
         // composer when the closed menu's search field held it.
         self.close_menu();
@@ -445,12 +464,32 @@ impl ChatPane {
         // connection was live until then.
         let mut live = self.session.live();
         for message in polled.messages {
+            let resolved = match &message {
+                ServerMessage::Change {
+                    change: Change::QuestionResolved { id },
+                    ..
+                } => Some(*id),
+                _ => None,
+            };
+            let refused = matches!(
+                &message,
+                ServerMessage::Ack {
+                    rejected: Some(_),
+                    ..
+                }
+            );
             let received = self.session.receive(message);
             self.file_work
                 .synchronize(&self.target, self.session.since());
             match received {
                 Ok(shown) => {
                     changed |= shown;
+                    if let Some(id) = resolved {
+                        changed |= self.questions.resolve(id);
+                    }
+                    if refused {
+                        changed |= self.questions.stop_sending();
+                    }
                     live = self.session.live();
                 }
                 Err(error) => {
@@ -499,8 +538,17 @@ impl ChatPane {
                     if self.list_keys.last() != keys.last() {
                         self.glide.note_output();
                     }
+                    let dropped_front = splices
+                        .iter()
+                        .any(|Splice { range, count }| *count == 0 && range.start == 0);
                     for Splice { range, count } in splices {
                         super::glide::splice_in_place(&self.list, range, count);
+                    }
+                    if dropped_front {
+                        // The oldest entries left, so the boundary above the
+                        // first row kept is drawn there now: measure that row
+                        // again rather than trust the height it had without it.
+                        self.list.remeasure_items(0..1);
                     }
                 }
                 None => self.restart_list(&keys),
@@ -542,6 +590,12 @@ impl ChatPane {
         if let Some(index) = self.list_keys.iter().position(|(entry, _)| *entry == id) {
             super::glide::splice_in_place(&self.list, index..index + 1, 1);
         }
+    }
+
+    /// Who this chat talks to and what owns its input, as the header states
+    /// it.
+    pub(crate) fn identity(&self) -> super::identity::Identity {
+        super::identity::Identity::of(&self.target, self.session.transcript(), self.input())
     }
 
     /// What takes the user's typing for this chat. Everything that asks,
@@ -640,17 +694,16 @@ impl Chats {
         let mut pane = ChatPane::new(target);
         pane.phase = Phase::Preview;
         pane.session.begin();
-        pane.session
-            .receive(spaceport_chat_protocol::ServerMessage::Welcome {
-                agent: transcript.agent.clone(),
-                pane: Some(pane.target.pane_id.clone()),
-                version: spaceport_chat_protocol::VERSION,
-            })?;
-        pane.session
-            .receive(spaceport_chat_protocol::ServerMessage::Snapshot {
-                cursor: Cursor::new_epoch(),
-                transcript: Box::new(transcript),
-            })?;
+        pane.session.receive(ServerMessage::Welcome {
+            agent: transcript.agent.clone(),
+            pane: Some(pane.target.pane_id.clone()),
+            questions: None,
+            version: spaceport_chat_protocol::VERSION,
+        })?;
+        pane.session.receive(ServerMessage::Snapshot {
+            cursor: Cursor::new_epoch(),
+            transcript: Box::new(transcript),
+        })?;
         pane.sync_view();
         pane.list.set_follow_mode(gpui::FollowMode::Normal);
         pane.list.scroll_to(gpui::ListOffset {

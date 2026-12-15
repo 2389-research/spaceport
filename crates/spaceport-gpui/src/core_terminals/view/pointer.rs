@@ -46,8 +46,14 @@ impl CoreTerminalView {
         if frame.width == 0 || frame.height == 0 {
             return None;
         }
-        let x = f32::from(position.x - bounds.origin.x) / self.look.cell_width.max(1.);
-        let y = f32::from(position.y - bounds.origin.y) / self.look.cell_height.max(1.);
+        let look = self
+            .look
+            .clone()
+            .with_graphics(self.screen.graphics.as_deref());
+        let x = f32::from(position.x - bounds.origin.x)
+            / (look.cell_width * self.cell_scale()).max(f32::EPSILON);
+        let y = f32::from(position.y - bounds.origin.y)
+            / (self.look.cell_height * self.cell_scale()).max(f32::EPSILON);
         // Clamped to the screen first, so the casts cannot truncate.
         let column = x.clamp(0., f32::from(frame.width - 1)) as u16;
         let row = y.clamp(0., f32::from(frame.height - 1)) as u16;
@@ -154,7 +160,11 @@ impl CoreTerminalView {
             return;
         };
         let notch = NonZeroU16::new(PLATFORM_NOTCH_LINES).unwrap_or(NonZeroU16::MIN);
-        self.wheel_rest += wheel_rows(event, self.look.cell_height, notch);
+        self.wheel_rest += wheel_rows(
+            event,
+            (self.look.cell_height * self.cell_scale()).max(1.),
+            notch,
+        );
         let steps = self.wheel_rest.trunc();
         self.wheel_rest -= steps;
         if steps == 0. {

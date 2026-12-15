@@ -1,0 +1,1050 @@
+{
+  "schema": "spaceport.vibes-fixtures/1",
+  "subject": "agent status",
+  "desktop_layout": "configured-flat-single-host",
+  "projections": {
+    "daemon snapshot": [
+      "crates/spaceport-protocol/src/wire.rs",
+      "struct ClientShellSnapshot"
+    ],
+    "mobile view": [
+      "mobile/rust/src/projection.rs",
+      "struct MobileView"
+    ],
+    "desktop row names": [
+      "crates/spaceport-gpui/src/sidebar/accessibility.rs",
+      "fn agent_name"
+    ],
+    "status words": [
+      "crates/spaceport-i18n/locales/en-US/sidebar.ftl",
+      "sidebar-status-working"
+    ],
+    "idle bands": [
+      "crates/spaceport-client/src/agent_idle.rs",
+      "impl IdleObservation"
+    ]
+  },
+  "limits": {
+    "cases": 12,
+    "label_chars": 160,
+    "accessible_name_chars": 320,
+    "meaning_chars": 260,
+    "roster_agents": 2,
+    "state_labels_per_agent": 2
+  },
+  "cases": [
+    {
+      "id": "working",
+      "status": "working",
+      "state_source": "agents[].agent_status",
+      "view": {
+        "boot_id": "fixture-boot-1",
+        "focused_pane": "fixture-pane-1",
+        "roster_observed_at_ms": 1750000000000,
+        "disconnected": false,
+        "workspaces": [
+          {
+            "id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "status": "working"
+          }
+        ],
+        "tabs": [
+          {
+            "id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "status": "working"
+          }
+        ],
+        "panes": [
+          {
+            "id": "fixture-pane-1",
+            "tab_id": "fixture-tab-1",
+            "label": "Fixture Builder",
+            "status": "working",
+            "agent_name": "Fixture Builder",
+            "agent_identity": "claude",
+            "state_change_seq": 7
+          }
+        ]
+      },
+      "snapshot": {
+        "boot_id": "fixture-boot-1",
+        "revision": 3,
+        "focused_pane_id": "fixture-pane-1",
+        "agents": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "display_agent": "Fixture Builder",
+            "name": null,
+            "agent": "claude",
+            "title": null,
+            "agent_status": "working",
+            "state_change_seq": 7,
+            "state_labels": [],
+            "focused": true
+          }
+        ],
+        "panes": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "label": null,
+            "cwd": "/tmp/vibes-fixture/work",
+            "foreground_cwd": null,
+            "focused": true
+          }
+        ],
+        "workspaces": [
+          {
+            "workspace_id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "agent_status": "working"
+          }
+        ],
+        "tabs": [
+          {
+            "tab_id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "number": 1,
+            "custom_label": false,
+            "agent_status": "working"
+          }
+        ]
+      },
+      "observe": {
+        "evaluated_at_ms": 1750000010000
+      },
+      "expect": {
+        "meaning": "The daemon reports this agent at work. The row says the agent is working and keeps its terminal available to the person who owns it.",
+        "agent_name": "Fixture Builder",
+        "state_word": "working",
+        "desktop_accessible_name": [
+          "Fixture Builder",
+          "working",
+          "Fixture Workspace"
+        ],
+        "apple_group": "Working",
+        "android_state_text": "Working",
+        "status_shown": true,
+        "agent_rows": 1,
+        "freshness": "live",
+        "freshness_source": "roster_observed_at_ms",
+        "terminal_owner": "daemon",
+        "allowed_interactions": [
+          "focus_pane",
+          "open_pane_menu"
+        ],
+        "approval": false
+      }
+    },
+    {
+      "id": "blocked",
+      "status": "blocked",
+      "state_source": "agents[].agent_status",
+      "view": {
+        "boot_id": "fixture-boot-1",
+        "focused_pane": "fixture-pane-1",
+        "roster_observed_at_ms": 1750000000000,
+        "disconnected": false,
+        "workspaces": [
+          {
+            "id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "status": "blocked"
+          }
+        ],
+        "tabs": [
+          {
+            "id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "status": "blocked"
+          }
+        ],
+        "panes": [
+          {
+            "id": "fixture-pane-1",
+            "tab_id": "fixture-tab-1",
+            "label": "Fixture Reviewer",
+            "status": "blocked",
+            "agent_name": "Fixture Reviewer",
+            "agent_identity": "claude",
+            "state_change_seq": 11
+          }
+        ]
+      },
+      "snapshot": {
+        "boot_id": "fixture-boot-1",
+        "revision": 4,
+        "focused_pane_id": "fixture-pane-1",
+        "agents": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "display_agent": null,
+            "name": "Fixture Reviewer",
+            "agent": "claude",
+            "title": null,
+            "agent_status": "blocked",
+            "state_change_seq": 11,
+            "state_labels": [
+              [
+                "blocked",
+                "Waiting on a review answer"
+              ]
+            ],
+            "focused": true
+          }
+        ],
+        "panes": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "label": null,
+            "cwd": "/tmp/vibes-fixture/review",
+            "foreground_cwd": null,
+            "focused": true
+          }
+        ],
+        "workspaces": [
+          {
+            "workspace_id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "agent_status": "blocked"
+          }
+        ],
+        "tabs": [
+          {
+            "tab_id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "number": 1,
+            "custom_label": false,
+            "agent_status": "blocked"
+          }
+        ]
+      },
+      "observe": {
+        "evaluated_at_ms": 1750000002000
+      },
+      "expect": {
+        "meaning": "The agent stopped and wants a person. The row names the agent's own words for it and offers inspecting its terminal; it never presents the stop as an approval the person may grant from the list.",
+        "agent_name": "Fixture Reviewer",
+        "state_word": "Waiting on a review answer",
+        "desktop_accessible_name": [
+          "Fixture Reviewer",
+          "Waiting on a review answer",
+          "Fixture Workspace"
+        ],
+        "apple_group": "Waiting for you",
+        "android_state_text": "Waiting for you",
+        "status_shown": true,
+        "agent_rows": 1,
+        "freshness": "live",
+        "freshness_source": "roster_observed_at_ms",
+        "terminal_owner": "daemon",
+        "allowed_interactions": [
+          "focus_pane",
+          "open_pane_menu"
+        ],
+        "approval": false
+      }
+    },
+    {
+      "id": "done",
+      "status": "done",
+      "state_source": "agents[].agent_status",
+      "view": {
+        "boot_id": "fixture-boot-1",
+        "focused_pane": "fixture-pane-1",
+        "roster_observed_at_ms": 1750000000000,
+        "disconnected": false,
+        "workspaces": [
+          {
+            "id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "status": "done"
+          }
+        ],
+        "tabs": [
+          {
+            "id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "status": "done"
+          }
+        ],
+        "panes": [
+          {
+            "id": "fixture-pane-1",
+            "tab_id": "fixture-tab-1",
+            "label": "Fixture Packager",
+            "status": "done",
+            "agent_name": "Fixture Packager",
+            "agent_identity": "codex",
+            "state_change_seq": 19
+          }
+        ]
+      },
+      "snapshot": {
+        "boot_id": "fixture-boot-1",
+        "revision": 5,
+        "focused_pane_id": "fixture-pane-1",
+        "agents": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "display_agent": "Fixture Packager",
+            "name": null,
+            "agent": "codex",
+            "title": null,
+            "agent_status": "done",
+            "state_change_seq": 19,
+            "state_labels": [],
+            "focused": true
+          }
+        ],
+        "panes": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "label": null,
+            "cwd": "/tmp/vibes-fixture/packaging",
+            "foreground_cwd": null,
+            "focused": true
+          }
+        ],
+        "workspaces": [
+          {
+            "workspace_id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "agent_status": "done"
+          }
+        ],
+        "tabs": [
+          {
+            "tab_id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "number": 1,
+            "custom_label": false,
+            "agent_status": "done"
+          }
+        ]
+      },
+      "observe": {
+        "evaluated_at_ms": 1750000030000
+      },
+      "expect": {
+        "meaning": "The agent finished the turn it was given. The row says so; it does not claim the work is reviewed or accepted.",
+        "agent_name": "Fixture Packager",
+        "state_word": "done",
+        "desktop_accessible_name": [
+          "Fixture Packager",
+          "done",
+          "Fixture Workspace"
+        ],
+        "apple_group": "Finished for review",
+        "android_state_text": "Done",
+        "status_shown": true,
+        "agent_rows": 1,
+        "freshness": "live",
+        "freshness_source": "roster_observed_at_ms",
+        "terminal_owner": "daemon",
+        "allowed_interactions": [
+          "focus_pane",
+          "open_pane_menu"
+        ],
+        "approval": false
+      }
+    },
+    {
+      "id": "idle",
+      "status": "idle",
+      "state_source": "agents[].agent_status",
+      "view": {
+        "boot_id": "fixture-boot-1",
+        "focused_pane": "fixture-pane-1",
+        "roster_observed_at_ms": 1750000000000,
+        "disconnected": false,
+        "workspaces": [
+          {
+            "id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "status": "idle"
+          }
+        ],
+        "tabs": [
+          {
+            "id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "status": "idle"
+          }
+        ],
+        "panes": [
+          {
+            "id": "fixture-pane-1",
+            "tab_id": "fixture-tab-1",
+            "label": "Fixture Scribe",
+            "status": "idle",
+            "agent_name": "Fixture Scribe",
+            "agent_identity": "claude",
+            "state_change_seq": 23,
+            "idle_first_observed_ms": 1749999600000,
+            "idle_onset_observed": true
+          }
+        ]
+      },
+      "snapshot": {
+        "boot_id": "fixture-boot-1",
+        "revision": 6,
+        "focused_pane_id": "fixture-pane-1",
+        "agents": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "display_agent": "Fixture Scribe",
+            "name": null,
+            "agent": "claude",
+            "title": null,
+            "agent_status": "idle",
+            "state_change_seq": 23,
+            "state_labels": [],
+            "focused": true
+          }
+        ],
+        "panes": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "label": null,
+            "cwd": "/tmp/vibes-fixture/notes",
+            "foreground_cwd": null,
+            "focused": true
+          }
+        ],
+        "workspaces": [
+          {
+            "workspace_id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "agent_status": "idle"
+          }
+        ],
+        "tabs": [
+          {
+            "tab_id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "number": 1,
+            "custom_label": false,
+            "agent_status": "idle"
+          }
+        ]
+      },
+      "observe": {
+        "evaluated_at_ms": 1750000000000
+      },
+      "expect": {
+        "meaning": "The daemon reports the agent idle and witnessed the change of state. The row says idle; the age beside it is the span since idle_first_observed_ms, never a countdown that changes the state.",
+        "agent_name": "Fixture Scribe",
+        "state_word": "idle",
+        "desktop_accessible_name": [
+          "Fixture Scribe",
+          "idle",
+          "Fixture Workspace"
+        ],
+        "apple_group": "Idle · under 1 hour",
+        "android_state_text": "Idle",
+        "status_shown": true,
+        "agent_rows": 1,
+        "freshness": "live",
+        "freshness_source": "roster_observed_at_ms",
+        "terminal_owner": "daemon",
+        "allowed_interactions": [
+          "focus_pane",
+          "open_pane_menu"
+        ],
+        "approval": false
+      }
+    },
+    {
+      "id": "unknown",
+      "status": "unknown",
+      "state_source": "agents[].agent_status",
+      "view": {
+        "boot_id": "fixture-boot-1",
+        "focused_pane": "fixture-pane-1",
+        "roster_observed_at_ms": 1750000000000,
+        "disconnected": false,
+        "workspaces": [
+          {
+            "id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "status": "unknown"
+          }
+        ],
+        "tabs": [
+          {
+            "id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "status": "unknown"
+          }
+        ],
+        "panes": [
+          {
+            "id": "fixture-pane-1",
+            "tab_id": "fixture-tab-1",
+            "label": "Fixture Muse",
+            "status": "unknown",
+            "agent_name": "Fixture Muse",
+            "agent_identity": "claude",
+            "state_change_seq": 2
+          }
+        ]
+      },
+      "snapshot": {
+        "boot_id": "fixture-boot-1",
+        "revision": 7,
+        "focused_pane_id": "fixture-pane-1",
+        "agents": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "display_agent": "Fixture Muse",
+            "name": null,
+            "agent": "claude",
+            "title": null,
+            "agent_status": "unknown",
+            "state_change_seq": 2,
+            "state_labels": [],
+            "focused": true
+          }
+        ],
+        "panes": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "label": null,
+            "cwd": "/tmp/vibes-fixture/muse",
+            "foreground_cwd": null,
+            "focused": true
+          }
+        ],
+        "workspaces": [
+          {
+            "workspace_id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "agent_status": "unknown"
+          }
+        ],
+        "tabs": [
+          {
+            "tab_id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "number": 1,
+            "custom_label": false,
+            "agent_status": "unknown"
+          }
+        ]
+      },
+      "observe": {
+        "evaluated_at_ms": 1750000004000
+      },
+      "expect": {
+        "meaning": "The daemon sent a state this client does not name, so the row says unknown. The client does not guess working or idle from the mark, the color or how long it has been.",
+        "agent_name": "Fixture Muse",
+        "state_word": "unknown",
+        "desktop_accessible_name": [
+          "Fixture Muse",
+          "unknown",
+          "Fixture Workspace"
+        ],
+        "apple_group": "Other agents",
+        "android_state_text": "Unknown",
+        "status_shown": true,
+        "agent_rows": 1,
+        "freshness": "live",
+        "freshness_source": "roster_observed_at_ms",
+        "terminal_owner": "daemon",
+        "allowed_interactions": [
+          "focus_pane",
+          "open_pane_menu"
+        ],
+        "approval": false
+      }
+    },
+    {
+      "id": "stale",
+      "status": "working",
+      "state_source": "agents[].agent_status",
+      "view": {
+        "boot_id": "fixture-boot-1",
+        "focused_pane": "fixture-pane-1",
+        "roster_observed_at_ms": 1749990000000,
+        "disconnected": false,
+        "workspaces": [
+          {
+            "id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "status": "working"
+          }
+        ],
+        "tabs": [
+          {
+            "id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "status": "working"
+          }
+        ],
+        "panes": [
+          {
+            "id": "fixture-pane-1",
+            "tab_id": "fixture-tab-1",
+            "label": "Fixture Builder",
+            "status": "working",
+            "agent_name": "Fixture Builder",
+            "agent_identity": "claude",
+            "state_change_seq": 7
+          }
+        ]
+      },
+      "snapshot": {
+        "boot_id": "fixture-boot-1",
+        "revision": 3,
+        "focused_pane_id": "fixture-pane-1",
+        "agents": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "display_agent": "Fixture Builder",
+            "name": null,
+            "agent": "claude",
+            "title": null,
+            "agent_status": "working",
+            "state_change_seq": 7,
+            "state_labels": [],
+            "focused": true
+          }
+        ],
+        "panes": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "label": null,
+            "cwd": "/tmp/vibes-fixture/work",
+            "foreground_cwd": null,
+            "focused": true
+          }
+        ],
+        "workspaces": [
+          {
+            "workspace_id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "agent_status": "working"
+          }
+        ],
+        "tabs": [
+          {
+            "tab_id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "number": 1,
+            "custom_label": false,
+            "agent_status": "working"
+          }
+        ]
+      },
+      "observe": {
+        "evaluated_at_ms": 1750000000000
+      },
+      "expect": {
+        "meaning": "The same working row, read long after the daemon last confirmed it. The state word stays the daemon's last one and is dated by roster_observed_at_ms; the age never turns it into a different state.",
+        "agent_name": "Fixture Builder",
+        "state_word": "working",
+        "desktop_accessible_name": [
+          "Fixture Builder",
+          "working",
+          "Fixture Workspace"
+        ],
+        "apple_group": "Working",
+        "android_state_text": "Working",
+        "status_shown": true,
+        "agent_rows": 1,
+        "freshness": "stale",
+        "freshness_source": "roster_observed_at_ms",
+        "terminal_owner": "daemon",
+        "allowed_interactions": [
+          "focus_pane",
+          "open_pane_menu"
+        ],
+        "approval": false
+      }
+    },
+    {
+      "id": "unbranded",
+      "status": "working",
+      "state_source": "agents[].agent_status",
+      "view": {
+        "boot_id": "fixture-boot-1",
+        "focused_pane": "fixture-pane-1",
+        "roster_observed_at_ms": 1750000000000,
+        "disconnected": false,
+        "workspaces": [
+          {
+            "id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "status": "working"
+          }
+        ],
+        "tabs": [
+          {
+            "id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "status": "working"
+          }
+        ],
+        "panes": [
+          {
+            "id": "fixture-pane-1",
+            "tab_id": "fixture-tab-1",
+            "label": "Fixture Handbuilt",
+            "status": "working",
+            "agent_name": "Fixture Handbuilt",
+            "agent_identity": "fixture-custom",
+            "state_change_seq": 31
+          }
+        ]
+      },
+      "snapshot": {
+        "boot_id": "fixture-boot-1",
+        "revision": 8,
+        "focused_pane_id": "fixture-pane-1",
+        "agents": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "display_agent": null,
+            "name": "Fixture Handbuilt",
+            "agent": "fixture-custom",
+            "title": null,
+            "agent_status": "working",
+            "state_change_seq": 31,
+            "state_labels": [],
+            "focused": true
+          }
+        ],
+        "panes": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "label": null,
+            "cwd": "/tmp/vibes-fixture/handbuilt",
+            "foreground_cwd": null,
+            "focused": true
+          }
+        ],
+        "workspaces": [
+          {
+            "workspace_id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "agent_status": "working"
+          }
+        ],
+        "tabs": [
+          {
+            "tab_id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "number": 1,
+            "custom_label": false,
+            "agent_status": "working"
+          }
+        ]
+      },
+      "observe": {
+        "evaluated_at_ms": 1750000015000
+      },
+      "expect": {
+        "meaning": "An agent whose identity has no brand artwork. Its mark falls back to a letter drawn from the name and is decorative; the row still announces the name and the state, so the artwork is never the only cue.",
+        "agent_name": "Fixture Handbuilt",
+        "state_word": "working",
+        "desktop_accessible_name": [
+          "Fixture Handbuilt",
+          "working",
+          "Fixture Workspace"
+        ],
+        "apple_group": "Working",
+        "android_state_text": "Working",
+        "status_shown": true,
+        "agent_rows": 1,
+        "freshness": "live",
+        "freshness_source": "roster_observed_at_ms",
+        "terminal_owner": "daemon",
+        "allowed_interactions": [
+          "focus_pane",
+          "open_pane_menu"
+        ],
+        "approval": false
+      }
+    },
+    {
+      "id": "offline",
+      "status": "",
+      "state_source": "none",
+      "view": {
+        "boot_id": "fixture-boot-1",
+        "focused_pane": null,
+        "roster_observed_at_ms": null,
+        "disconnected": true,
+        "workspaces": [],
+        "tabs": [],
+        "panes": []
+      },
+      "snapshot": null,
+      "observe": {
+        "evaluated_at_ms": 1750000000000
+      },
+      "expect": {
+        "meaning": "No daemon answered this client, so no roster exists and no agent state is shown. The connection is named by the status bar; an absent roster is never read as idle.",
+        "agent_name": null,
+        "state_word": "",
+        "desktop_accessible_name": [],
+        "apple_group": null,
+        "android_state_text": null,
+        "status_shown": false,
+        "agent_rows": 0,
+        "freshness": "unobserved",
+        "freshness_source": "disconnected",
+        "terminal_owner": "daemon",
+        "allowed_interactions": [],
+        "approval": false
+      }
+    },
+    {
+      "id": "missing-state",
+      "status": "",
+      "state_source": "none",
+      "view": {
+        "boot_id": "fixture-boot-1",
+        "focused_pane": "fixture-pane-2",
+        "roster_observed_at_ms": 1750000000000,
+        "disconnected": false,
+        "workspaces": [
+          {
+            "id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "status": "unknown"
+          }
+        ],
+        "tabs": [
+          {
+            "id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "status": "unknown"
+          }
+        ],
+        "panes": [
+          {
+            "id": "fixture-pane-2",
+            "tab_id": "fixture-tab-1",
+            "label": "fixture-pane-2",
+            "status": "",
+            "agent_name": null,
+            "agent_identity": null,
+            "state_change_seq": null
+          }
+        ]
+      },
+      "snapshot": {
+        "boot_id": "fixture-boot-1",
+        "revision": 9,
+        "focused_pane_id": "fixture-pane-2",
+        "agents": [],
+        "panes": [
+          {
+            "pane_id": "fixture-pane-2",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "label": "fixture-pane-2",
+            "cwd": "/tmp/vibes-fixture/plain-shell",
+            "foreground_cwd": null,
+            "focused": true
+          }
+        ],
+        "workspaces": [
+          {
+            "workspace_id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "agent_status": "unknown"
+          }
+        ],
+        "tabs": [
+          {
+            "tab_id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "number": 1,
+            "custom_label": false,
+            "agent_status": "unknown"
+          }
+        ]
+      },
+      "observe": {
+        "evaluated_at_ms": 1750000020000
+      },
+      "expect": {
+        "meaning": "A pane with no agent projection: an empty status. The client draws no agent row and no state word for it; the pane is reached through its workspace's row and its own shell, which the daemon still owns.",
+        "agent_name": null,
+        "state_word": "",
+        "desktop_accessible_name": [
+          "Fixture Workspace"
+        ],
+        "apple_group": null,
+        "android_state_text": null,
+        "status_shown": false,
+        "agent_rows": 0,
+        "freshness": "live",
+        "freshness_source": "roster_observed_at_ms",
+        "terminal_owner": "daemon",
+        "allowed_interactions": [
+          "focus_pane"
+        ],
+        "approval": false
+      }
+    },
+    {
+      "id": "long-right-to-left-name",
+      "status": "working",
+      "state_source": "agents[].agent_status",
+      "view": {
+        "boot_id": "fixture-boot-1",
+        "focused_pane": "fixture-pane-1",
+        "roster_observed_at_ms": 1750000000000,
+        "disconnected": false,
+        "workspaces": [
+          {
+            "id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "status": "working"
+          }
+        ],
+        "tabs": [
+          {
+            "id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "status": "working"
+          }
+        ],
+        "panes": [
+          {
+            "id": "fixture-pane-1",
+            "tab_id": "fixture-tab-1",
+            "label": "مراجعة واجهة المستخدم للتحقق من حالات الوكلاء الطويلة جدًا في القائمة",
+            "status": "working",
+            "agent_name": "مراجعة واجهة المستخدم للتحقق من حالات الوكلاء الطويلة جدًا في القائمة",
+            "agent_identity": "claude",
+            "state_change_seq": 41
+          }
+        ]
+      },
+      "snapshot": {
+        "boot_id": "fixture-boot-1",
+        "revision": 10,
+        "focused_pane_id": "fixture-pane-1",
+        "agents": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "display_agent": "مراجعة واجهة المستخدم للتحقق من حالات الوكلاء الطويلة جدًا في القائمة",
+            "name": null,
+            "agent": "claude",
+            "title": null,
+            "agent_status": "working",
+            "state_change_seq": 41,
+            "state_labels": [],
+            "focused": true
+          }
+        ],
+        "panes": [
+          {
+            "pane_id": "fixture-pane-1",
+            "workspace_id": "fixture-workspace-1",
+            "tab_id": "fixture-tab-1",
+            "label": null,
+            "cwd": "/tmp/vibes-fixture/rtl",
+            "foreground_cwd": null,
+            "focused": true
+          }
+        ],
+        "workspaces": [
+          {
+            "workspace_id": "fixture-workspace-1",
+            "label": "Fixture Workspace",
+            "agent_status": "working"
+          }
+        ],
+        "tabs": [
+          {
+            "tab_id": "fixture-tab-1",
+            "workspace_id": "fixture-workspace-1",
+            "label": "main",
+            "number": 1,
+            "custom_label": false,
+            "agent_status": "working"
+          }
+        ]
+      },
+      "observe": {
+        "evaluated_at_ms": 1750000025000
+      },
+      "expect": {
+        "meaning": "A long right-to-left agent name. The name is announced once, in logical order, as the row's own text; the client never reorders or truncates the accessible name to fit the drawing, and the state word follows as its own part.",
+        "agent_name": "مراجعة واجهة المستخدم للتحقق من حالات الوكلاء الطويلة جدًا في القائمة",
+        "state_word": "working",
+        "desktop_accessible_name": [
+          "مراجعة واجهة المستخدم للتحقق من حالات الوكلاء الطويلة جدًا في القائمة",
+          "working",
+          "Fixture Workspace"
+        ],
+        "apple_group": "Working",
+        "android_state_text": "Working",
+        "status_shown": true,
+        "agent_rows": 1,
+        "freshness": "live",
+        "freshness_source": "roster_observed_at_ms",
+        "terminal_owner": "daemon",
+        "allowed_interactions": [
+          "focus_pane",
+          "open_pane_menu"
+        ],
+        "approval": false
+      }
+    }
+  ]
+}

@@ -99,7 +99,7 @@ fn a_clipped_call_that_reports_a_status_later_keeps_its_title() {
 }
 
 #[test]
-fn a_clipped_call_that_reports_a_title_later_keeps_its_status() {
+fn a_clipped_call_that_reports_a_title_later_does_not_keep_a_running_status() {
     let mut harness = ready();
     harness.update(call(0));
     for index in 1..MAX_ENTRIES + 1 {
@@ -114,5 +114,5 @@ fn a_clipped_call_that_reports_a_title_later_keeps_its_status() {
     );
     let shown = shown(harness.transcript(), "c0").expect("the update shows the call");
     assert_eq!(shown.title, "Run cargo build");
-    assert_eq!(shown.status, ToolStatus::InProgress);
+    assert_eq!(shown.status, ToolStatus::Pending);
 }

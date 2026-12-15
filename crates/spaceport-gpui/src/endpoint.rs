@@ -601,7 +601,7 @@ impl SpaceportWindow {
         self.version_notice_shown = false;
         self.endpoints[index].enter(Transition::ResetAttempts);
         self.endpoints[index].connect(self.options, index == 0);
-        self.reset_selected(cx);
+        self.reset_after_retry(cx);
     }
 
     pub(super) fn detach_endpoint(&mut self, cx: &mut Context<Self>) {
@@ -631,14 +631,27 @@ impl SpaceportWindow {
             .map(|(index, endpoint)| (index, endpoint, self.live_of(index)))
     }
 
+    fn reset_after_retry(&mut self, cx: &mut Context<Self>) {
+        // Add Device owns a separate SSH request. Retrying the selected Herdr
+        // connection must not discard its fields or cancel that request.
+        if self.menu.page != Some(crate::menu::Page::AddDevice) {
+            self.menu.reset();
+        }
+        self.reset_transport(cx);
+    }
+
     pub(super) fn reset_selected(&mut self, cx: &mut Context<Self>) {
+        self.menu.reset();
+        self.reset_transport(cx);
+    }
+
+    fn reset_transport(&mut self, cx: &mut Context<Self>) {
         self.cancel_file_transfer(cx);
         for image in &self.pending_images {
             image.cancel();
         }
         self.clear_pending_input();
         self.clear_flash(false);
-        self.menu.reset();
         self.selection_epoch += 1;
         self.discard_composition(cx);
         let endpoint = &self.endpoints[self.selected_endpoint];
@@ -683,7 +696,7 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> crate::Result<()> {
         self.switch_endpoint(id, cx)?;
-        #[cfg(any(target_os = "macos", test))]
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
         crate::rex::Monitor::show_herdr(cx);
         self.leave_core_group(cx);
         self.catalog.choose(id);

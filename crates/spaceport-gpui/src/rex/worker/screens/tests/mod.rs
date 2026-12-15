@@ -31,3 +31,20 @@ fn oversize_does_not_mask_a_later_transport_error() {
     let result = collect(&request, |_, _| Err(Error::Truncated));
     assert!(matches!(result,Ok(Some(sample)) if sample.unavailable.len()==2));
 }
+
+#[gpui::test]
+fn losing_sample_stream_does_not_disable_live_workspace_selection(cx: &mut gpui::TestAppContext) {
+    cx.update(|cx| {
+        let mut monitor = Monitor::alongside_herdr();
+        monitor.device = Some("fixture".into());
+        monitor.publish(crate::rex::tests::sample());
+        cx.set_global(monitor);
+        failed(cx);
+        let monitor = cx.global_mut::<Monitor>();
+        assert!(monitor.screens.health == Some(Health::Error));
+        assert!(monitor.select(&("s".into(), "b".into())));
+        assert!(monitor.health == Health::Live);
+        monitor.fail(false);
+        assert!(!monitor.select(&("s".into(), "a".into())));
+    })
+}

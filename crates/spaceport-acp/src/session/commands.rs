@@ -2,16 +2,18 @@
 
 use acp::v1 as wire;
 use spaceport_chat_protocol::{
-    Attachment, Author, Change, Command, CommandId, MAX_ATTACHMENTS, MAX_PROMPT_SIZE, OptionValue,
-    PermissionId, Queued, Rejection, Status, Turn,
+    Attachment, Author, Change, Command, CommandId, MAX_ATTACHMENTS, MAX_PROMPT_SIZE, NoticeLevel,
+    OptionValue, PermissionId, QueueHold, Queued, Rejection, Status, Turn,
 };
 
-use super::{ConnId, Pending, Phase, Session, Update};
+use super::{ConnId, MAX_QUEUED, MAX_QUEUED_TEXT, Pending, Phase, Session, Update};
 
-/// Prompts waiting behind a turn, and their text in bytes: the queue is
-/// copied into every change and snapshot, so it stays well inside a frame.
-const MAX_QUEUED: usize = 32;
-const MAX_QUEUED_TEXT: usize = 1024 * 1024;
+/// Whether the prompts `waiting` behind a turn have room for one more of
+/// `text` bytes: the bound on what the queue holds, by count and by text.
+fn queue_room(waiting: &[Queued], text: usize) -> bool {
+    let held: usize = waiting.iter().map(|queued| queued.text.len()).sum();
+    waiting.len() < MAX_QUEUED && held.saturating_add(text) <= MAX_QUEUED_TEXT
+}
 
 impl<R: FnMut(Update)> Session<R> {
     pub(super) fn command(&mut self, conn: ConnId, id: CommandId, command: Command) {
@@ -25,7 +27,19 @@ impl<R: FnMut(Update)> Session<R> {
         let rejected = match command {
             Command::Prompt { text, attachments } => self.prompt(id, text, attachments),
             Command::Cancel => self.cancel(),
+            Command::Stop => self.stop(),
+            Command::ClearQueue => {
+                self.drop_queue();
+                Ok(())
+            }
+            Command::ResumeQueue => {
+                self.resume_queue();
+                Ok(())
+            }
             Command::Answer { option, permission } => self.answer(permission, &option),
+            Command::AnswerQuestion { answer, question } => {
+                self.answer_question(conn, question, answer)
+            }
             Command::SetMode { id } => self.set_mode(id),
             Command::SetOption { id, value } => self.set_option(id, &value),
             Command::Unqueue { id } => self.unqueue(id),
@@ -66,10 +80,11 @@ impl<R: FnMut(Update)> Session<R> {
             }
             self.restart()?;
         }
-        if !self.phase.free() {
+        // A held queue stays held: a prompt written after a stop waits
+        // behind what the stop, or the sign-in, already holds there.
+        if !self.phase.free() || self.transcript.hold.is_some() {
             let waiting = &self.transcript.queued;
-            let text_size: usize = waiting.iter().map(|queued| queued.text.len()).sum();
-            if waiting.len() >= MAX_QUEUED || text_size + text.len() > MAX_QUEUED_TEXT {
+            if !queue_room(waiting, text.len()) {
                 return Err(Rejection::QueueFull);
             }
             let mut queued = self.transcript.queued.clone();
@@ -81,20 +96,24 @@ impl<R: FnMut(Update)> Session<R> {
             self.queue_changed(queued);
             return Ok(());
         }
-        self.send_prompt(&text, &attachments);
+        if !self.send_prompt(&text, &attachments) {
+            return Err(Rejection::AgentUnavailable);
+        }
         Ok(())
     }
 
     /// Sends a prompt with its files, read now, and shows it in the
-    /// transcript: the text with a line per file, then the pictures.
-    fn send_prompt(&mut self, text: &str, attachments: &[Attachment]) {
+    /// transcript: the text with a line per file, then the pictures. Says
+    /// whether the agent took it: a prompt that could not be queued leaves the
+    /// transcript as it was, so nothing shows what never happened.
+    fn send_prompt(&mut self, text: &str, attachments: &[Attachment]) -> bool {
         let Phase::Ready { session, .. } = &self.phase else {
-            return;
+            return false;
         };
         let session = session.clone();
         let prepared: Vec<_> = attachments
             .iter()
-            .map(|attachment| crate::files::prepare(attachment, self.accepts))
+            .map(|attachment| (attachment, crate::files::prepare(attachment, self.accepts)))
             .collect();
         let mut shown = text.to_owned();
         for attachment in attachments {
@@ -104,55 +123,112 @@ impl<R: FnMut(Update)> Session<R> {
             shown.push_str(spaceport_chat_protocol::ATTACHED);
             shown.push_str(attachment.name());
         }
-        let prompt = self.projector.prompt(&shown, attachments.len());
-        self.emit(prompt);
         let mut blocks = Vec::with_capacity(prepared.len() + 1);
         if !text.trim().is_empty() {
             blocks.push(wire::ContentBlock::Text(wire::TextContent::new(text)));
         }
-        for item in prepared {
+        let mut pictures = Vec::new();
+        // The names of the pictures the request carries, in the order it
+        // carries them: a report of ones left out names them by that order.
+        let mut sent = Vec::new();
+        let mut losses: Vec<(String, crate::files::Loss)> = Vec::new();
+        for (attachment, item) in prepared {
             if let Some(image) = item.image {
-                let change = self.projector.image(Author::User, image);
-                self.emit(change);
+                pictures.push(image);
+                sent.push(attachment.name().to_owned());
+            }
+            if let Some(loss) = item.loss {
+                losses.push((attachment.name().to_owned(), loss));
             }
             blocks.push(item.block);
         }
         let request = wire::PromptRequest::new(session, blocks);
-        if self.request("session/prompt", &request, Pending::Prompt) {
-            // Only a prompt the agent received names the chat.
-            (self.report)(Update::Prompt(shown));
-            self.phase.set_turn(Some(self.next_request));
-            self.emit(Change::Turn {
-                turn: Some(Turn {
-                    started_ms: super::now_ms(),
-                }),
-            });
-            self.status(Status::Working);
+        if !self.request("session/prompt", &request, Pending::Prompt) {
+            self.sent_pictures.clear();
+            return false;
         }
+        self.sent_pictures = sent;
+        let prompt = self.projector.prompt(&shown, attachments.len());
+        self.emit(prompt);
+        let pictures: Vec<Change> = pictures
+            .into_iter()
+            .map(|image| self.projector.image(Author::User, image))
+            .collect();
+        self.emit_all(pictures);
+        // Said where it happened, so what the transcript shows of the files
+        // and what the agent was given do not disagree.
+        if !losses.is_empty() {
+            self.notice(NoticeLevel::Warning, crate::files::unsent(&losses));
+        }
+        // Only a prompt the agent received names the chat.
+        (self.report)(Update::Prompt(shown));
+        self.phase.set_turn(Some(self.next_request));
+        self.emit(Change::Turn {
+            turn: Some(Turn {
+                started_ms: super::now_ms(),
+            }),
+        });
+        self.status(Status::Working);
+        true
     }
 
-    /// Sends the oldest queued prompt once the agent is free.
+    /// Sends the oldest queued prompt once the agent is free and the queue
+    /// flows. It leaves the queue only once the agent has it, so one it
+    /// cannot take is still named in a warning rather than lost.
     pub(super) fn next_queued(&mut self) {
-        if !self.phase.free() {
+        if !self.phase.free() || self.transcript.hold.is_some() {
+            return;
+        }
+        let Some(next) = self.transcript.queued.first().cloned() else {
+            return;
+        };
+        if !self.send_prompt(&next.text, &next.attachments) {
             return;
         }
         let mut queued = self.transcript.queued.clone();
-        if queued.is_empty() {
-            return;
-        }
-        let next = queued.remove(0);
+        queued.remove(0);
         self.queue_changed(queued);
-        self.send_prompt(&next.text, &next.attachments);
     }
 
+    /// Ends the running turn and drops the prompts queued behind it, as it
+    /// always has: an older client that sends this expects the queue gone.
+    /// Nothing stays held either, so a chat it stopped takes prompts again.
     fn cancel(&mut self) -> Result<(), Rejection> {
         if self.phase.turn().is_none() && self.transcript.queued.is_empty() {
             return Err(Rejection::NotWorking);
         }
         self.clear_queue();
+        self.hold_queue(None);
         self.resolve_all();
-        if self.phase.turn().is_some()
-            && let Some(session) = self.phase.session().cloned()
+        self.interrupt()
+    }
+
+    /// Stops the running turn and holds the prompts behind it, which nothing
+    /// sends until [`Command::ResumeQueue`]: unlike `Cancel`, no queued
+    /// prompt is dropped. The requests the turn left open are declined, as
+    /// `Cancel` declines them.
+    fn stop(&mut self) -> Result<(), Rejection> {
+        if self.phase.turn().is_none() {
+            return Err(Rejection::NotWorking);
+        }
+        self.hold_queue(Some(QueueHold::Stopped));
+        self.resolve_all();
+        self.interrupt()
+    }
+
+    /// Lets the queue flow again and sends the oldest prompt it held back;
+    /// the turn that stopped is over, or its end sends it instead.
+    fn resume_queue(&mut self) {
+        self.hold_queue(None);
+        self.next_queued();
+    }
+
+    /// Asks the agent to end the running turn, which settles it later.
+    fn interrupt(&mut self) -> Result<(), Rejection> {
+        if self.phase.turn().is_none() {
+            return Ok(());
+        }
+        if let Some(session) = self.phase.session().cloned()
             && let Err(error) = self
                 .outbox
                 .notify("session/cancel", &wire::CancelNotification::new(session))
@@ -171,7 +247,9 @@ impl<R: FnMut(Update)> Session<R> {
         if !asked.options.iter().any(|known| known == option) {
             return Err(Rejection::UnknownOption);
         }
-        self.resolve(permission, Some(option));
+        if !self.resolve(permission, Some(option)) {
+            return Err(Rejection::AgentUnavailable);
+        }
         Ok(())
     }
 
@@ -257,7 +335,7 @@ impl<R: FnMut(Update)> Session<R> {
             .position(|queued| queued.id == id)
             .ok_or(Rejection::UnknownQueued)?;
         queued.remove(index);
-        self.emit(Change::Queue { queued });
+        self.queue_changed(queued);
         Ok(())
     }
 }

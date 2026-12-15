@@ -60,7 +60,7 @@ pub enum InputMode {
 pub struct ChatInfo {
     pub pane_id: String,
     pub agent: String,
-    /// "starting", "idle", "working", "blocked", "failed", or "exited".
+    /// "starting", "idle", "working", "stopping", "blocked", "failed", or "exited".
     pub status: String,
     /// Connected to the program now, rather than reconnecting.
     pub attached: bool,

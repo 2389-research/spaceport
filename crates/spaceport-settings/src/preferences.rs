@@ -2,8 +2,8 @@
 // ABOUTME: Preserves unrelated settings and comments in personal overrides.
 //! Targeted native preference edits, serialized by the managed-config lock.
 use crate::{
-    AgentsPlacement, Axis, ChatLauncher, ChatLayoutMode, ClipboardToastPosition, Config, Error,
-    Feature, LOCAL_CONFIG, NotificationConfig, Result, SelectMode, SidebarOverrides, Sides,
+    AgentsPlacement, AppIcon, Axis, ChatLauncher, ChatLayoutMode, ClipboardToastPosition, Config,
+    Error, Feature, LOCAL_CONFIG, NotificationConfig, Result, SelectMode, SidebarOverrides, Sides,
     SoundConfig, StatusIcons, TabLayoutMode, chat,
     edit::{NewTable, set, table_at},
     sidebar_style::DeviceFooter,
@@ -16,6 +16,8 @@ use std::{fs, io::ErrorKind, path::Path};
 #[derive(Clone, Debug, PartialEq)]
 pub enum Preference {
     AgentsPlacement(AgentsPlacement),
+    /// `app_icon`: the artwork the Dock and the About box show.
+    AppIcon(AppIcon),
     QuietAfter(crate::QuietAfter),
     /// `[chat] glide`: whether chats scroll smoothly to new output.
     ChatGlide(bool),
@@ -37,7 +39,7 @@ pub enum Preference {
     Herdr2Terminals(bool),
     /// `herdr_core_enabled`: whether the next app session runs Core.
     HerdrCoreEnabled(bool),
-    /// `rex_enabled`: whether the next app session can use Rex on macOS.
+    /// `rex_enabled`: whether the next app session can use Rex on macOS or Linux.
     RexEnabled(bool),
     ShowSidebarSearch(bool),
     ShowRepositoryIcons(bool),
@@ -123,6 +125,7 @@ impl Config {
                 Preference::AgentsPlacement(placement) => {
                     (None, "agents_placement", Some(spelled(placement)?))
                 }
+                Preference::AppIcon(icon) => (None, "app_icon", Some(icon.name().into())),
                 Preference::ChatGlide(value) => (Some("chat"), "glide", Some(value.into())),
                 Preference::ChatLauncher(launcher) => {
                     (Some("chat"), "launcher", Some(launcher.name().into()))

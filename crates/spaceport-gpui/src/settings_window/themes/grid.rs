@@ -13,7 +13,7 @@ use std::ops::Range;
 const BATCH: usize = 12;
 
 /// The crate's grid geometry, at the path this window names it by.
-pub(super) use spaceport_settings_window::themes::grid::{columns, navigate};
+pub(super) use spaceport_settings_window::themes::grid::columns;
 
 impl SettingsWindow {
     /// True once no palette load is pending and every visible card has one.

@@ -260,7 +260,7 @@ impl SpaceportWindow {
     fn sync_selected_endpoint(&mut self, selected_changed: bool, cx: &mut Context<Self>) {
         let generation = self.endpoints[self.selected_endpoint].generation;
         if self.selected_generation != generation {
-            self.reset_selected(cx);
+            self.reset_after_retry(cx);
         }
         let endpoint = &mut self.endpoints[self.selected_endpoint];
         if selected_changed {

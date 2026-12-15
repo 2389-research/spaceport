@@ -12,6 +12,7 @@ fn a_greeting_from_before_revisions_reads_as_revision_zero() {
         hello,
         ClientMessage::Hello {
             client: ClientKind::Gui,
+            questions: false,
             revision: 0,
             since: None,
             version: VERSION,

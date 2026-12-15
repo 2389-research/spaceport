@@ -93,6 +93,8 @@ impl Mirror {
                 let welcome = ServerMessage::Welcome {
                     agent: self.transcript.agent.clone(),
                     pane: self.pane.clone(),
+                    // A watched transcript answers no question of its own.
+                    questions: None,
                     version: VERSION,
                 };
                 if attach.outbox.try_send(welcome).is_ok()
