@@ -42,7 +42,10 @@
 //! [`BriefingRequest::check`]); the wording of a refusal and the delivery of an
 //! accepted answer belong to their owners.
 
-use spaceport_chat_protocol::{Answer, AnswerError, Question, QuestionId};
+mod error;
+pub use error::Error;
+
+use spaceport_chat_protocol::{Answer, Question, QuestionId};
 
 /// One source-supplied request, as it was written.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -108,22 +111,23 @@ impl BriefingRequest {
     /// its wording is read, and a question holding a field this program cannot
     /// show is refused before any answer to it is judged: the person could not
     /// have seen the whole form, so no part of it is submitted.
-    pub fn check(&self, generation: u64, now_ms: u64, answer: &Answer) -> Result<(), Refusal> {
+    pub fn check(&self, generation: u64, now_ms: u64, answer: &Answer) -> Result<(), Error> {
         if generation != self.generation {
-            return Err(Refusal::Generation {
+            return Err(Error::Generation {
                 now: generation,
                 read: self.generation,
             });
         }
         if let Some(expires_at_ms) = self.passed_deadline(now_ms) {
-            return Err(Refusal::Expired { expires_at_ms });
+            return Err(Error::Expired { expires_at_ms });
         }
         if let Some(field) = self.question.unsupported() {
-            return Err(Refusal::Unsupported {
+            return Err(Error::Unsupported {
                 field: field.id.clone(),
             });
         }
-        self.question.validate(answer).map_err(Refusal::Answer)
+        self.question.validate(answer)?;
+        Ok(())
     }
 
     /// The deadline `now_ms` is at or past, while this request has one.
@@ -131,22 +135,6 @@ impl BriefingRequest {
         self.expires_at_ms
             .filter(|expires_at_ms| now_ms >= *expires_at_ms)
     }
-}
-
-/// Why a request takes no answer from this caller. Each variant is one whole
-/// refusal: none of them accepts part of an answer.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Refusal {
-    /// The caller reads in another connection generation: `read` is the
-    /// generation the request was held in, `now` the one asking.
-    Generation { read: u64, now: u64 },
-    /// The request is dead at its deadline, so no answer of any kind goes out.
-    Expired { expires_at_ms: u64 },
-    /// The request holds a field of a kind this program cannot show, so no
-    /// part of the form may be submitted.
-    Unsupported { field: String },
-    /// The answer does not fit the fields the request asks.
-    Answer(AnswerError),
 }
 
 #[cfg(test)]

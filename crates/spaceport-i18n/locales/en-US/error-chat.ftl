@@ -27,6 +27,16 @@ error-chat-stream = chat change { $got } does not follow { $after }
 # $version is a protocol version number.
 error-chat-version = the chat program speaks protocol version { $version }
 
+# The briefing request a window holds while it is answered.
+# $read is the connection generation that read the request; $now is the one
+# asking.
+error-chat-briefing-generation = the request was read in connection generation { $read }, not { $now }
+# $expires is the request's deadline, in milliseconds.
+error-chat-briefing-expired = the request expired at { $expires } ms
+# $field is a field of a kind this window cannot show.
+error-chat-briefing-unsupported = this window cannot show the requested field { $field }
+error-chat-briefing-answer = the answer does not match the requested fields
+
 # $agent is an agent's name, such as Claude Code.
 error-chat-start-agent-missing = { $agent } is not installed on this host
 error-chat-start-core-terminal-required = Select a Core terminal tab before starting a chat in this group

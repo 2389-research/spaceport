@@ -172,7 +172,7 @@ fn a_request_is_answered_only_in_the_generation_that_read_it() {
     assert_eq!(held.check(4, 0, &complete()), Ok(()));
     assert_eq!(
         held.check(5, 0, &complete()),
-        Err(Refusal::Generation { read: 4, now: 5 })
+        Err(Error::Generation { read: 4, now: 5 })
     );
 }
 
@@ -184,14 +184,14 @@ fn a_request_from_another_generation_names_the_generation_before_anything_else()
     };
     assert_eq!(
         held.check(5, 9_000, &unknown_field),
-        Err(Refusal::Generation { read: 4, now: 5 })
+        Err(Error::Generation { read: 4, now: 5 })
     );
 }
 
 #[test]
 fn a_request_past_its_deadline_takes_no_answer() {
     let held = request(Some(1_000));
-    let expired = Err(Refusal::Expired {
+    let expired = Err(Error::Expired {
         expires_at_ms: 1_000,
     });
     assert_eq!(held.check(4, 1_000, &complete()), expired);
@@ -217,7 +217,7 @@ fn an_answer_about_a_field_the_request_does_not_ask_is_refused_whole() {
     };
     assert_eq!(
         held.check(4, 0, &elsewhere),
-        Err(Refusal::Answer(AnswerError::UnknownField {
+        Err(Error::Answer(AnswerError::UnknownField {
             field: "colour".into()
         }))
     );
@@ -228,7 +228,7 @@ fn an_answer_that_leaves_a_required_field_out_is_refused() {
     let held = request(None);
     assert_eq!(
         held.check(4, 0, &Answer::Submit { answers: vec![] }),
-        Err(Refusal::Answer(AnswerError::MissingField {
+        Err(Error::Answer(AnswerError::MissingField {
             field: "scope".into()
         }))
     );
@@ -242,7 +242,7 @@ fn a_choice_the_field_does_not_offer_is_refused() {
     };
     assert_eq!(
         held.check(4, 0, &invented),
-        Err(Refusal::Answer(AnswerError::UnknownOption {
+        Err(Error::Answer(AnswerError::UnknownOption {
             field: "scope".into(),
             option: "editor".into(),
         }))
@@ -272,7 +272,7 @@ fn text_past_the_field_limit_is_refused() {
     };
     assert_eq!(
         held.check(4, 0, &too_long),
-        Err(Refusal::Answer(AnswerError::TextTooLong {
+        Err(Error::Answer(AnswerError::TextTooLong {
             field: "draft".into(),
             max: MAX_ANSWER_SIZE,
         }))
@@ -293,8 +293,52 @@ fn a_request_holding_a_field_this_program_cannot_show_takes_no_answer() {
     let held = BriefingRequest::new(question, 4, None).expect("the survey with a file field fits");
     assert_eq!(
         held.check(4, 0, &complete()),
-        Err(Refusal::Unsupported {
+        Err(Error::Unsupported {
             field: "attachment".into()
+        })
+    );
+}
+
+#[test]
+fn a_refused_answer_keeps_the_validation_that_refused_it() {
+    let held = request(None);
+    let error = held
+        .check(4, 0, &Answer::Submit { answers: vec![] })
+        .expect_err("the required field is missing");
+    assert_eq!(
+        std::error::Error::source(&error)
+            .expect("the answer's own failure")
+            .downcast_ref::<AnswerError>(),
+        Some(&AnswerError::MissingField {
+            field: "scope".into()
+        })
+    );
+}
+
+#[test]
+fn a_refusal_propagates_through_the_crate_error() {
+    let held = request(None);
+    let refusal = held
+        .check(5, 0, &complete())
+        .expect_err("another generation read the request");
+    let error = crate::Error::from(refusal.clone());
+    assert!(matches!(&error, crate::Error::BriefingRequest(wrapped) if *wrapped == refusal));
+    assert_eq!(error.to_string(), refusal.to_string());
+}
+
+#[test]
+fn a_refused_answer_reaches_the_crate_error_with_its_validation() {
+    let held = request(None);
+    let error = crate::Error::from(
+        held.check(4, 0, &Answer::Submit { answers: vec![] })
+            .expect_err("the required field is missing"),
+    );
+    assert_eq!(
+        std::error::Error::source(&error)
+            .expect("the answer's own failure")
+            .downcast_ref::<AnswerError>(),
+        Some(&AnswerError::MissingField {
+            field: "scope".into()
         })
     );
 }
