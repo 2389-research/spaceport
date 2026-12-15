@@ -2,9 +2,10 @@
 //!
 //! The attach-side variants are what a connection to the program and the
 //! transcript it carries can fail with; the briefing ones are why a held
-//! request takes no answer and why a confirmed action is not written. The app
-//! wraps this type in its own `chat::Error` for the failures it alone can have
-//! (a pasted file, starting a program).
+//! request takes no answer, why a confirmed action is not written, and why a
+//! search of retained history takes no term or range. The app wraps this type
+//! in its own `chat::Error` for the failures it alone can have (a pasted file,
+//! starting a program).
 
 use spaceport_chat_protocol::{ByeReason, Cursor};
 
@@ -20,6 +21,9 @@ pub enum Error {
     /// Answering a source-supplied briefing request.
     #[error(transparent)]
     BriefingRequest(#[from] crate::briefing_request::Error),
+    /// Searching the bounded copy this client retains of one conversation.
+    #[error(transparent)]
+    BriefingSearch(#[from] crate::briefing_search::Refused),
     #[error("too many chat commands are waiting for an answer")]
     Busy,
     #[error("the chat program left: {0:?}")]

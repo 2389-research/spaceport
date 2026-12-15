@@ -1,9 +1,11 @@
 //! Every variant of this crate's failures words itself for a window.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use crate::{Error, briefing_confirmation, briefing_request, env, session::Refusal, widgets};
+use crate::{
+    Error, briefing_confirmation, briefing_request, briefing_search, env, session::Refusal, widgets,
+};
 use spaceport_chat_protocol::{AnswerError, ByeReason, Cursor, Rejection};
-use spaceport_client::session_key::Match;
+use spaceport_client::{briefing_ranges::Refusal as RangeRefusal, session_key::Match};
 use spaceport_i18n::assertions::assert_localized;
 use std::io;
 
@@ -24,6 +26,7 @@ fn every_chat_variant_has_a_message() {
         Error::Apply(protocol()),
         Error::BriefingConfirmation(briefing_confirmation::Error::Generation),
         Error::BriefingRequest(briefing_request::Error::Generation { read: 4, now: 5 }),
+        Error::BriefingSearch(briefing_search::Refused::EmptyTerm),
         Error::Busy,
         Error::Closed,
         Error::Connect(io::Error::other("refused")),
@@ -121,6 +124,21 @@ fn every_briefing_confirmation_refusal_has_a_message() {
         briefing_confirmation::Error::Session(Match::Stale),
         briefing_confirmation::Error::Session(Match::Terminal),
         briefing_confirmation::Error::Withdrawn,
+    ]);
+}
+
+#[test]
+fn every_search_refusal_has_a_message() {
+    assert_localized(&[
+        briefing_search::Refused::EmptyTerm,
+        briefing_search::Refused::LongTerm {
+            chars: briefing_search::MAX_TERM_CHARS + 1,
+        },
+        briefing_search::Refused::Range(RangeRefusal::Boot),
+        briefing_search::Refused::Range(RangeRefusal::Conversation),
+        briefing_search::Refused::Range(RangeRefusal::Elsewhere),
+        briefing_search::Refused::Range(RangeRefusal::EmptyRange),
+        briefing_search::Refused::Range(RangeRefusal::Generation),
     ]);
 }
 

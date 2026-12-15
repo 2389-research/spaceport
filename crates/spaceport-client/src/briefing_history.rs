@@ -465,6 +465,16 @@ impl History {
         marker.within(self.issuer)
     }
 
+    /// Whether `revision` is older than the newest revision an accepted reading
+    /// carried, so [`Self::record`] keeps a reading at it out.
+    ///
+    /// A poll that adds no fact still counts its own revision as reached, so
+    /// this compares against what the record accepted rather than the revision
+    /// its newest fact kept ([`Event::revision`]).
+    pub(crate) fn is_stale_revision(&self, revision: u64) -> bool {
+        revision < self.accepted_revision
+    }
+
     /// The bytes this record keeps: one slot per fact and the boot id it kept.
     pub fn owned_bytes(&self) -> usize {
         self.boot.as_deref().map_or(0, str::len) + self.events.len() * size_of::<Event>()
@@ -487,7 +497,7 @@ impl History {
     /// a fact: a daemon that reported the same status at a newer revision has
     /// still reported past an older one, which stays refused.
     fn settle(&mut self, source: &Source, reading: Reading) -> Option<Recorded> {
-        if source.revision() < self.accepted_revision {
+        if self.is_stale_revision(source.revision()) {
             return Some(Recorded::Refused);
         }
         let newest = self.events.back()?;
