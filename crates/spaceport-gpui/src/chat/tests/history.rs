@@ -179,6 +179,7 @@ fn sent(text: &str, files: &[&str], created_ms: u64) -> Recovery {
     Recovery {
         attachments: files.iter().map(PathBuf::from).collect(),
         created_ms,
+        epoch: None,
         text: text.into(),
     }
 }

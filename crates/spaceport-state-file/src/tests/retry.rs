@@ -46,8 +46,8 @@ fn a_value_that_cannot_be_written_is_tried_again_until_it_is() {
     );
     assert!(!path.exists());
 
-    // The file can take the value now, and the one the worker kept is what the
-    // next attempt writes: the failure dropped nothing.
+    // A retry may already have failed before this thread clears the flag.
+    // The worker must keep the value through every failed attempt.
     failing.store(false, Ordering::SeqCst);
     assert!(
         attempt
@@ -56,7 +56,7 @@ fn a_value_that_cannot_be_written_is_tried_again_until_it_is() {
         "a second attempt"
     );
     writer.finish();
-    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+    assert!(attempts.load(Ordering::SeqCst) >= 2);
     assert_eq!(
         serde_json::from_slice::<u32>(&fs::read(&path).unwrap()).unwrap(),
         7

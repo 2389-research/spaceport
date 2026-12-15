@@ -36,7 +36,10 @@ use super::{
 use gpui::{App, Global};
 use serde::{Deserialize, Serialize};
 use spaceport_chat_protocol::{Attachment, CommandId};
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 use uuid::Uuid;
 
 pub(crate) type Result<T, E = Error> = std::result::Result<T, E>;
@@ -99,11 +102,11 @@ impl Record {
     /// Whether this record holds what `other` holds, so a poll that found the
     /// same words and files keeps the record it already saved.
     fn same_as(&self, other: &Self) -> bool {
-        self.attachments == other.attachments
+        self.target == other.target
+            && self.attachments == other.attachments
             && self.draft == other.draft
             && self.epoch == other.epoch
             && self.parked == other.parked
-            && self.target == other.target
             && self.unanswered == other.unanswered
     }
 
@@ -125,6 +128,9 @@ pub(crate) struct Recovery {
     pub(crate) attachments: Vec<PathBuf>,
     /// When the prompt was submitted, in Unix milliseconds.
     pub(crate) created_ms: u64,
+    /// Older files named only the newest prompt's epoch, not this one's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) epoch: Option<Uuid>,
     pub(crate) text: String,
 }
 
@@ -134,13 +140,14 @@ impl Recovery {
         Self {
             attachments: submission.files(),
             created_ms: submission.created_ms,
+            epoch: submission.epoch,
             text: submission.text.clone(),
         }
     }
 
     /// The prompt this record describes, taken back as one this launch holds
     /// for its person and never sends.
-    pub(crate) fn submission(&self, target: &Target, epoch: Option<Uuid>) -> Submission {
+    pub(crate) fn submission(&self, target: &Target) -> Submission {
         Submission {
             attachments: self
                 .attachments
@@ -151,7 +158,7 @@ impl Recovery {
                 .collect(),
             created_ms: self.created_ms,
             delivery: Delivery::Uncertain,
-            epoch,
+            epoch: self.epoch,
             id: CommandId::random(),
             target: target.clone(),
             text: self.text.clone(),
@@ -162,10 +169,13 @@ impl Recovery {
 /// The drafts a previous launch saved, and the file this launch writes them to.
 #[derive(Default)]
 pub(crate) struct Store {
+    #[cfg(test)]
+    pub(crate) fit_count: usize,
+    /// The last fit's inputs, including records that did not fit. Otherwise
+    /// every poll would treat an evicted draft as newly edited.
+    input: Vec<Arc<Measured>>,
     /// Whether the app is quitting, after which nothing else is saved.
     quitting: bool,
-    /// What the file holds: expired records are already gone.
-    records: Vec<Record>,
     /// The set last handed to the writer, so an unchanged one is not written
     /// again. A set the disk refused is not lost to that: the worker keeps it
     /// and tries it again, so this only ever names a set still on its way or
@@ -203,13 +213,18 @@ impl Store {
                 }
             }
         });
+        let input = found
+            .saved
+            .iter()
+            .flat_map(|saved| &saved.records)
+            .cloned()
+            .map(Measured::of)
+            .collect();
         Self {
+            #[cfg(test)]
+            fit_count: 0,
+            input,
             quitting: false,
-            records: found
-                .saved
-                .as_ref()
-                .map(|saved| saved.records.clone())
-                .unwrap_or_default(),
             saved: found.saved,
             writer,
         }
@@ -267,7 +282,11 @@ impl Store {
 
     /// What a previous launch saved for exactly `target`, if it kept anything.
     pub(crate) fn record(&self, target: &Target) -> Option<&Record> {
-        self.records.iter().find(|record| record.target == *target)
+        self.saved
+            .as_ref()?
+            .records
+            .iter()
+            .find(|record| record.target == *target)
     }
 
     /// Replaces what the file holds for the targets in `owned` with `records`,
@@ -280,38 +299,38 @@ impl Store {
         records: Vec<Record>,
         now_ms: u64,
     ) -> Result<()> {
-        // Another window's chats are not this window's to drop.
-        let mut merged: Vec<Record> = self
-            .records
-            .iter()
-            .filter(|held| !owned.contains(&held.target) && kept(held, now_ms))
-            .cloned()
-            .collect();
-        for record in records {
-            // One payload this file may not hold is left out on its own. A
-            // draft past the limit is ordinary typing, and letting it stop the
-            // save would keep every other chat's words and its discards from
-            // reaching the file for as long as it is open.
-            let Some(record) = bounded(record) else {
-                continue;
-            };
-            merged.push(
-                match self
-                    .records
-                    .iter()
-                    .find(|held| held.target == record.target && held.same_as(&record))
-                {
-                    // The same words and files as before: the saved record
-                    // keeps its age, so a draft nobody touches still expires.
-                    Some(held) => held.clone(),
-                    None => record,
-                },
-            );
+        // Only records that actually made the file carry over from other windows.
+        let carried = self.input.iter().filter(|held| {
+            let record = &held.record;
+            !owned.contains(&record.target)
+                && kept(record, now_ms)
+                && self.record(&record.target).is_some()
+        });
+        let current = records.into_iter().filter_map(bounded).map(|record| {
+            // Keep the exact record we measured, timestamp included.
+            self.input
+                .iter()
+                .find(|held| held.record.same_as(&record))
+                .cloned()
+                .unwrap_or_else(|| Measured::of(record))
+        });
+        let mut merged: Vec<_> = carried.cloned().chain(current).collect();
+        merged.sort_by_key(|item| std::cmp::Reverse(item.record.updated_ms));
+        if self.saved.is_some()
+            && merged.len() == self.input.len()
+            && merged
+                .iter()
+                .zip(&self.input)
+                .all(|(a, b)| Arc::ptr_eq(a, b))
+        {
+            return Ok(());
         }
-        // A place in the file belongs to the newest records: the ones a person
-        // would miss are the ones they wrote last.
-        merged.sort_by_key(|record| std::cmp::Reverse(record.updated_ms));
-        let saved = fit(merged)?;
+        #[cfg(test)]
+        {
+            self.fit_count += 1;
+        }
+        let saved = fit(&merged)?;
+        self.input = merged;
         if self.saved.as_ref() == Some(&saved) {
             return Ok(());
         }
@@ -320,7 +339,6 @@ impl Store {
         {
             writer.save(saved.clone());
         }
-        self.records = saved.records.clone();
         self.saved = Some(saved);
         Ok(())
     }
@@ -472,50 +490,62 @@ fn bounded_files(files: &mut Vec<PathBuf>, pane: &str) {
     }
 }
 
-/// The set to write, newest first: every record that can be written at all,
-/// with the oldest dropped until the file has room for the rest. A record the
-/// file can never hold is left out before it takes the others' room.
-fn fit(mut records: Vec<Record>) -> Result<Saved> {
-    let empty = serde_json::to_vec(&Saved {
+/// The compact JSON size of one bounded record. A record that cannot be
+/// encoded has no size and never takes space from another chat.
+struct Measured {
+    bytes: Option<u64>,
+    record: Record,
+}
+
+impl Measured {
+    fn of(record: Record) -> Arc<Self> {
+        let bytes = match serde_json::to_vec(&record) {
+            Ok(bytes) => Some(bytes.len() as u64),
+            Err(error) => {
+                // Serde's own words can repeat the value it refused.
+                tracing::debug!(
+                    category = ?error.classify(),
+                    pane = %record.target.pane_id,
+                    "Leaving out a chat record this build cannot write"
+                );
+                None
+            }
+        };
+        Arc::new(Self { bytes, record })
+    }
+}
+
+/// Keep the newest prefix that fits, skipping records that cannot fit alone.
+/// Compact JSON adds only a comma between records in the empty array.
+fn fit(input: &[Arc<Measured>]) -> Result<Saved> {
+    let mut saved = Saved {
         records: Vec::new(),
         version: VERSION,
-    })?;
-    let room = MAX_FILE_BYTES.saturating_sub(END_OF_FILE + empty.len() as u64);
-    records.retain(|record| match serde_json::to_vec(record) {
-        Ok(bytes) if bytes.len() as u64 <= room => true,
-        Ok(bytes) => {
+    };
+    let empty = serde_json::to_vec(&saved)?.len() as u64;
+    let room = MAX_FILE_BYTES.saturating_sub(END_OF_FILE + empty);
+    let mut remaining = room;
+    for item in input {
+        let Some(bytes) = item.bytes else {
+            continue;
+        };
+        if bytes > room {
             tracing::debug!(
-                pane = %record.target.pane_id,
-                bytes = bytes.len(),
+                pane = %item.record.target.pane_id,
+                bytes,
                 limit = room,
                 "Leaving out a chat record the file can never hold"
             );
-            false
+            continue;
         }
-        Err(error) => {
-            // The category alone: serde's own words can repeat the value it
-            // refused, which may be a draft's text.
-            tracing::debug!(
-                category = ?error.classify(),
-                pane = %record.target.pane_id,
-                "Leaving out a chat record this build cannot write"
-            );
-            false
+        let needed = bytes + u64::from(!saved.records.is_empty());
+        if saved.records.len() == MAX_RETAINED || needed > remaining {
+            break;
         }
-    });
-    records.truncate(MAX_RETAINED);
-    loop {
-        let saved = Saved {
-            records: records.clone(),
-            version: VERSION,
-        };
-        let bytes = serde_json::to_vec(&saved)?.len() as u64;
-        if bytes + END_OF_FILE <= MAX_FILE_BYTES {
-            return Ok(saved);
-        }
-        // The oldest record goes, and a set with no records always has room.
-        records.pop();
+        remaining -= needed;
+        saved.records.push(item.record.clone());
     }
+    Ok(saved)
 }
 
 /// The bytes the file holds for `records`, as the writer ends it: what a test

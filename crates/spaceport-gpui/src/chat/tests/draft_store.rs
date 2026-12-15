@@ -58,6 +58,7 @@ fn sent(text: &str, files: &[&str], created_ms: u64) -> Recovery {
     Recovery {
         attachments: files.iter().map(PathBuf::from).collect(),
         created_ms,
+        epoch: Some(epoch(1)),
         text: text.into(),
     }
 }
@@ -70,7 +71,7 @@ fn closed() -> impl FnMut(&Target, Option<Cursor>) -> Result<spaceport_chat_core
 
 /// The prompt one saved record hands back, as the launch that reads it holds it.
 fn held(record: &Recovery, target: &Target) -> Submission {
-    record.submission(target, Some(epoch(1)))
+    record.submission(target)
 }
 
 /// One poll's two passes: a chat takes back what an earlier launch saved for
@@ -200,6 +201,69 @@ fn two_failed_sends_and_a_newer_draft_come_back_after_a_restart() {
             .map(|(_, draft, _)| draft.as_str()),
         Some("A newer draft")
     );
+}
+
+#[test]
+fn a_restart_keeps_each_unanswered_prompts_own_epoch() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let chat = target("p1", A);
+    let mut chats = chats_showing(&chat);
+    let pane = chats.pane_mut("p1").unwrap();
+    let prompts = [
+        ("old", Some(epoch(1))),
+        ("unknown", None),
+        ("new", Some(epoch(2))),
+    ];
+    for (text, epoch) in prompts {
+        pane.outbox.hold(
+            &chat,
+            epoch,
+            CommandId::random(),
+            text.into(),
+            Vec::new(),
+            NOW,
+        );
+    }
+    let mut store = Store::at(Some(path.clone()), NOW);
+    poll_drafts(&mut chats, &mut store, &[], NOW);
+    store.finish();
+
+    let mut chats = chats_showing(&chat);
+    let store = Store::at(Some(path), NOW + 1);
+    chats.restore_drafts(&store);
+    let pane = chats.pane("p1").unwrap();
+    assert_eq!(
+        pane.outbox
+            .unanswered()
+            .map(|held| (held.text.as_str(), held.epoch))
+            .collect::<Vec<_>>(),
+        prompts
+    );
+}
+
+#[test]
+fn a_legacy_prompt_with_no_epoch_does_not_borrow_the_records_epoch() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let chat = target("p1", A);
+    let file = serde_json::json!({
+        "version": 1,
+        "records": [{
+            "attachments": [],
+            "draft": "",
+            "epoch": epoch(2),
+            "target": chat,
+            "unanswered": [{"attachments": [], "created_ms": NOW, "text": "old"}],
+            "updated_ms": NOW,
+        }],
+    });
+    fs::write(&path, file.to_string()).unwrap();
+    let store = Store::at(Some(path), NOW);
+    let mut chats = chats_showing(&chat);
+    chats.restore_drafts(&store);
+    let pane = chats.pane("p1").unwrap();
+    assert_eq!(pane.outbox.unanswered().next().unwrap().epoch, None);
 }
 
 #[test]
@@ -379,6 +443,7 @@ fn a_set_too_large_for_the_file_keeps_its_newest_records() {
                 .map(|_| Recovery {
                     attachments: Vec::new(),
                     created_ms: NOW,
+                    epoch: None,
                     text: long.clone(),
                 })
                 .collect(),
@@ -422,6 +487,7 @@ fn no_failure_repeats_a_draft_word_or_a_file_name() {
         unanswered: vec![Recovery {
             attachments: vec![PathBuf::from("/work/private-notes.md")],
             created_ms: NOW,
+            epoch: None,
             text: "The private words".into(),
         }],
         updated_ms: NOW,

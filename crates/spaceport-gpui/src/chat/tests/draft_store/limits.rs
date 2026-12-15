@@ -40,6 +40,7 @@ fn a_file_over_its_bounds_is_refused_whole() {
         .map(|index| Recovery {
             attachments: Vec::new(),
             created_ms: NOW,
+            epoch: None,
             text: index.to_string(),
         })
         .collect();
@@ -80,6 +81,40 @@ fn record(chat: &Target, draft: impl Into<String>) -> draft_store::Record {
         unanswered: Vec::new(),
         updated_ms: NOW,
     }
+}
+
+#[test]
+fn unchanged_polls_skip_fitting_even_when_the_oldest_draft_did_not_fit() {
+    let owned = [target("old", A), target("new", A)];
+    let escaped = "\u{1}".repeat(MAX_TEXT_BYTES);
+    let mut records: Vec<_> = owned
+        .iter()
+        .map(|chat| draft_store::Record {
+            unanswered: vec![sent(&escaped, &[], NOW); 2],
+            ..record(chat, &escaped)
+        })
+        .collect();
+    records[1].updated_ms += 1;
+    let mut store = Store::default();
+    store.write(&owned, records.clone(), NOW + 1).unwrap();
+    assert!(store.record(&owned[0]).is_none());
+    assert!(store.record(&owned[1]).is_some());
+    let fits = store.fit_count;
+    assert!(fits > 0);
+
+    // Each poll stamps the same contents with its own time.
+    for record in &mut records {
+        record.updated_ms = NOW + 2;
+    }
+    store.write(&owned, records.clone(), NOW + 2).unwrap();
+    assert_eq!(store.fit_count, fits);
+    assert_eq!(store.record(&owned[1]).unwrap().updated_ms, NOW + 1);
+
+    // Editing the evicted draft should bring it back as the newest one.
+    records[0].draft = "edited".into();
+    store.write(&owned, records, NOW + 2).unwrap();
+    assert_eq!(store.record(&owned[0]).unwrap().draft, "edited");
+    assert!(store.fit_count > fits);
 }
 
 #[test]
@@ -154,6 +189,7 @@ fn a_record_too_large_for_the_file_alone_cannot_evict_a_chat_from_a_full_store()
             .map(|_| Recovery {
                 attachments: Vec::new(),
                 created_ms: NOW,
+                epoch: None,
                 text: escaped.clone(),
             })
             .collect(),
@@ -230,6 +266,7 @@ fn a_file_filled_to_its_last_byte_is_read_back() {
                 .map(|_| Recovery {
                     attachments: Vec::new(),
                     created_ms: NOW,
+                    epoch: None,
                     text: text.clone(),
                 })
                 .collect(),
@@ -251,13 +288,22 @@ fn a_file_filled_to_its_last_byte_is_read_back() {
     let path = dir.path().join("chat-drafts.json");
     let owned: Vec<Target> = records.iter().map(|record| record.target.clone()).collect();
     let mut store = Store::at(Some(path.clone()), NOW);
-    store.write(&owned, records, NOW).unwrap();
+    store.write(&owned, records.clone(), NOW).unwrap();
     store.finish();
     // A place in the file belongs to the newest records: the oldest went, and
     // what is left is a file the next launch reads whole.
     let bytes = fs::read(&path).unwrap();
     assert!(bytes.len() as u64 <= MAX_FILE_BYTES, "{}", bytes.len());
     assert_eq!(draft_store::parse(&bytes, NOW).unwrap().len(), 3);
+
+    // A single byte less leaves exactly enough room for the newline.
+    records[3].draft.pop();
+    let mut store = Store::at(Some(path.clone()), NOW);
+    store.write(&owned, records, NOW).unwrap();
+    store.finish();
+    let bytes = fs::read(path).unwrap();
+    assert_eq!(bytes.len() as u64, MAX_FILE_BYTES);
+    assert_eq!(draft_store::parse(&bytes, NOW).unwrap().len(), owned.len());
 }
 
 #[test]

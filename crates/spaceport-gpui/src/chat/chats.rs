@@ -432,11 +432,9 @@ impl ChatPane {
         }
         // The newest prompt names the conversation its record was made for;
         // an empty chat names the one it is attached to now.
-        let epoch = self
-            .outbox
-            .held()
+        let epoch = unanswered
             .last()
-            .and_then(|submission| submission.epoch)
+            .and_then(|recovery| recovery.epoch)
             .or_else(|| self.session.since().map(|cursor| cursor.epoch));
         Some(super::draft_store::Record {
             attachments: files,
@@ -462,7 +460,7 @@ impl ChatPane {
         for recovery in &record.unanswered {
             // Each prompt comes back as a submit of its own, so two prompts
             // with the same words are recalled with the files each carried.
-            let submission = recovery.submission(&self.target, record.epoch);
+            let submission = recovery.submission(&self.target);
             let id = submission.id;
             self.outbox.restore(submission);
             // Its words are recalled through the history alone: the
