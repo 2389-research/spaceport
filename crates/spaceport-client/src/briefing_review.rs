@@ -16,7 +16,9 @@
 //! An explicit mark, to the fact the person was shown — never to the newest fact
 //! the record happens to hold. A change that arrives while the detail is open is
 //! therefore still unread after a mark of what was on screen
-//! ([`Marked::Advanced`]). A position the review already covers moves nothing
+//! ([`Marked::Advanced`]), and so is a loss that arrives then: the mark states a
+//! gap for the interval through what was shown, not through what came after. A
+//! position the review already covers moves nothing
 //! ([`Marked::Unchanged`]), so marking one interval twice is harmless, and a
 //! position this record never issued moves nothing either
 //! ([`Marked::Refused`]). Positions only move forward; a caller that offers an
@@ -67,10 +69,12 @@ use std::collections::vec_deque;
 pub enum Marked {
     /// The marker moved forward, over an interval this record kept whole.
     Advanced,
-    /// The marker moved forward, and part of the interval it now covers was
-    /// never observed: the record dropped facts to stay within a ceiling, the
-    /// daemon started again, or the record that issued the older marker was
-    /// replaced.
+    /// The marker moved forward, and part of the interval it now covers — from
+    /// the marker it held through the fact that was shown — was never observed:
+    /// the record dropped facts to stay within a ceiling, the daemon started
+    /// again, or the record that issued the older marker was replaced. A loss
+    /// that arrived after the fact that was shown is not part of this interval;
+    /// it stays unread, and [`Review::since`] states it.
     AfterGap,
     /// Everything up to the offered position was already reviewed, so nothing
     /// moved. Marking one interval twice is harmless.
@@ -159,6 +163,11 @@ impl Review {
     /// record never issued — from another record, however far that one counted —
     /// is refused, and a record that replaced the reviewed one starts the marker
     /// again from the position it did issue, with the loss stated.
+    ///
+    /// The loss it states is measured through `seen`, never through the newest
+    /// fact the record holds: a fact dropped or a daemon that started again
+    /// after what was shown is still unread, so [`Review::since`] states that one
+    /// and this mark reads as [`Marked::Advanced`].
     pub fn mark_reviewed(&mut self, history: &History, seen: Marker) -> Marked {
         let Some(seen_at) = history.position(seen) else {
             return Marked::Refused;
@@ -169,9 +178,12 @@ impl Review {
         if covered_at.is_some_and(|covered| seen_at <= covered) {
             return Marked::Unchanged;
         }
-        // `since` answers a replaced marker with the whole stream and a loss, so
-        // a mark over a replacement reads as one.
-        let lost = history.since(self.reviewed).gap();
+        let lost = match covered_at {
+            Some(covered) => history.gap_within(covered, seen_at),
+            // A marker no record here issued covers no interval at all, so every
+            // fact this mark now reads past was lost to the review.
+            None => true,
+        };
         self.reviewed = seen;
         if lost {
             Marked::AfterGap

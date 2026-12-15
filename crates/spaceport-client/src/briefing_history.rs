@@ -33,14 +33,15 @@
 //!
 //! Facts are listed in the order the caller read them, which is what "since
 //! last checked" means. The source's own order is guarded separately: a
-//! reading the record has already counted past — an older snapshot revision,
-//! or an older state-change sequence for a session the source listed — is
-//! refused, because the daemon had already reported past it and it carries no
-//! interval that was missed. A reading from another daemon boot cannot extend
-//! the record at all: pane and session ids belong to the boot that restarted.
-//! The record starts again under the new boot and marks the interval between
-//! the two lost, while the markers a caller already holds keep pointing where
-//! they did.
+//! reading the record has already counted past — a snapshot revision older
+//! than the newest one an accepted reading carried, whether or not that
+//! reading added a fact, or an older state-change sequence for a session the
+//! source listed — is refused, because the daemon had already reported past
+//! it and it carries no interval that was missed. A reading from another
+//! daemon boot cannot extend the record at all: pane and session ids belong
+//! to the boot that restarted. The record starts again under the new boot and
+//! marks the interval between the two lost, while the markers a caller
+//! already holds keep pointing where they did.
 //!
 //! The [`Observation::coverage`] a caller supplies describes this same record:
 //! it is what the caller read back from here, together with whether it was
@@ -172,7 +173,9 @@ impl Event {
         self.reading
     }
 
-    /// The snapshot revision this fact was read from.
+    /// The snapshot revision this fact was read from. A later poll that adds no
+    /// fact still counts its own revision as reached, but does not restate the
+    /// one this fact was read at.
     pub fn revision(&self) -> u64 {
         self.revision
     }
@@ -205,17 +208,19 @@ impl Event {
         }
     }
 
-    /// Whether the daemon had already reported past `source` and `reading` when
-    /// this fact was kept. Such a reading is older than the record, so it is
-    /// refused instead of being ordered after what already supersedes it.
+    /// Whether the daemon had already reported past `source` and `reading` by
+    /// the agent's own state-change sequence when this fact was kept. Such a
+    /// reading is older than the record, so it is refused instead of being
+    /// ordered after what already supersedes it. A snapshot revision is
+    /// compared against the record's own high-water mark instead, because a
+    /// repeated poll carries one this fact never saw.
     fn supersedes(&self, source: &Source, reading: Reading) -> bool {
-        source.revision() < self.revision
-            || match (self.reading, reading) {
-                // Neither an absent nor an offline reading has a fresh
-                // sequence to compare.
-                (Reading::Absent { .. }, _) | (_, Reading::Absent { .. }) => false,
-                _ => source.sequence() < self.sequence,
-            }
+        match (self.reading, reading) {
+            // Neither an absent nor an offline reading has a fresh sequence to
+            // compare.
+            (Reading::Absent { .. }, _) | (_, Reading::Absent { .. }) => false,
+            _ => source.sequence() < self.sequence,
+        }
     }
 }
 
@@ -230,7 +235,8 @@ pub enum Recorded {
     /// A new fact, after an interval this record did not keep: it dropped
     /// older facts to stay within a ceiling, or the daemon started again.
     AfterGap,
-    /// The reading said what the newest fact says, so nothing was added.
+    /// The reading said what the newest fact says, so nothing was added. Its
+    /// revision still counts as reached, so a later reading below it is refused.
     Repeated,
     /// The reading was kept out, and nothing was lost by keeping it out: the
     /// daemon had already reported past it, so it says nothing the record does
@@ -260,9 +266,27 @@ impl<'a> Since<'a> {
     /// that started again, or a marker this record did not issue. A caller
     /// reporting the interval's [`Coverage`](crate::briefing_observation::Coverage)
     /// answers `Coverage::None` here; nothing else in this module decides it.
+    /// A mark of what a person was shown asks the narrower question instead,
+    /// through the fact that was shown.
     pub fn gap(&self) -> bool {
         self.gap
     }
+}
+
+/// What a restart cleared: the last position the boot that is gone issued, and
+/// the newest loss its record held at that moment.
+///
+/// Kept so that a mark of what a person was shown before the restart still
+/// answers for the interval it covers: whether that interval was lost, rather
+/// than whether the newest loss the record now holds came after it.
+#[derive(Clone, Copy, Debug)]
+struct Cleared {
+    /// The newest position whose interval the cleared record had lost; 0 when
+    /// it had lost none.
+    lost_through: u64,
+    /// The last position the cleared record issued. Later positions belong to
+    /// the boot this record holds now.
+    through: u64,
 }
 
 /// One session's bounded record of what its source reported, oldest fact first.
@@ -273,7 +297,12 @@ impl<'a> Since<'a> {
 /// makes one, and it numbers itself.
 #[derive(Debug)]
 pub struct History {
+    /// The newest snapshot revision any accepted reading carried, added or
+    /// deduplicated. It starts again with the boot it is read under.
+    accepted_revision: u64,
     boot: Option<Box<str>>,
+    /// What the boot before this one held when a restart cleared it.
+    cleared: Option<Cleared>,
     events: VecDeque<Event>,
     /// The newest position whose interval was lost; 0 when none was.
     gap_through: u64,
@@ -293,7 +322,9 @@ impl Default for History {
 impl History {
     pub fn new() -> Self {
         Self {
+            accepted_revision: 0,
             boot: None,
+            cleared: None,
             events: VecDeque::new(),
             gap_through: 0,
             issuer: Issuer::next(),
@@ -306,7 +337,7 @@ impl History {
     /// A reading from a boot other than the one this record holds starts it
     /// again: the facts from the old boot belong to a daemon that is gone, and
     /// the interval between the two is marked lost. Within one boot, a reading
-    /// the newest fact already supersedes is refused, one that repeats the
+    /// the record has already counted past is refused, one that repeats the
     /// newest fact is not added again, and anything else is appended. Appending
     /// drops the oldest facts that no longer fit the ceilings, and each dropped
     /// fact marks its interval lost.
@@ -324,19 +355,15 @@ impl History {
             .as_deref()
             .is_some_and(|boot| boot != source.boot_id());
         if restarted {
-            self.events.clear();
+            self.clear();
             self.lose_interval();
         }
         if restarted || self.boot.is_none() {
             self.boot = Some(source.boot_id().into());
-        } else if let Some(newest) = self.events.back() {
-            if newest.supersedes(source, reading) {
-                return Recorded::Refused;
-            }
-            if newest.repeats(source, reading) {
-                return Recorded::Repeated;
-            }
+        } else if let Some(settled) = self.settle(source, reading) {
+            return settled;
         }
+        self.accepted_revision = source.revision();
         let dropped = self.append(source, reading, observation.observed_at_ms());
         if restarted || dropped {
             Recorded::AfterGap
@@ -368,6 +395,43 @@ impl History {
             Marker::NONE
         } else {
             Marker::at(self.issuer, self.newest)
+        }
+    }
+
+    /// Whether the interval after `from` through `through` was lost, where
+    /// `through` is a position the record issued and a caller was shown.
+    ///
+    /// This is the question a mark of what was shown asks, so a loss after
+    /// `through` is not part of it: that one belongs to the interval nobody has
+    /// read yet, which [`Self::since`] states instead. A position the record no
+    /// longer keeps was either dropped to stay within a ceiling, which is a loss
+    /// inside the interval, or cleared by a restart, and then only what the
+    /// cleared record had already lost at or before it lies inside. A record
+    /// restarted more than once describes the segment its last restart cleared;
+    /// a position older than that is answered from those same bounds.
+    pub(crate) fn gap_within(&self, from: u64, through: u64) -> bool {
+        if through <= from {
+            return false;
+        }
+        if self
+            .events
+            .iter()
+            .any(|event| event.marker.ordinal == through)
+        {
+            // A fact this record keeps is newer than every position it dropped,
+            // so the newest loss it holds is the newest one at or before it.
+            return self.gap_through > from;
+        }
+        match self.cleared {
+            Some(cleared) if through <= cleared.through => {
+                // The drop that took this position is inside the interval, and so
+                // is a loss the cleared record held at or before it; the restart
+                // that cleared the record lost the interval after it.
+                through <= cleared.lost_through || cleared.lost_through > from
+            }
+            // Dropped for room under the boot this record holds: that drop is
+            // this interval's loss, whatever the record lost after it.
+            _ => true,
         }
     }
 
@@ -404,6 +468,37 @@ impl History {
     /// The bytes this record keeps: one slot per fact and the boot id it kept.
     pub fn owned_bytes(&self) -> usize {
         self.boot.as_deref().map_or(0, str::len) + self.events.len() * size_of::<Event>()
+    }
+
+    /// Clears what the boot that is gone reported, keeping the last position it
+    /// issued and the newest loss it held for the marks measured against them.
+    fn clear(&mut self) {
+        self.cleared = Some(Cleared {
+            lost_through: self.gap_through,
+            through: self.newest,
+        });
+        self.events.clear();
+    }
+
+    /// Checks a reading from the boot this record already holds against what the
+    /// record has accepted, and answers what it did when it kept no fact.
+    ///
+    /// The snapshot revision a poll carries counts whether or not the poll adds
+    /// a fact: a daemon that reported the same status at a newer revision has
+    /// still reported past an older one, which stays refused.
+    fn settle(&mut self, source: &Source, reading: Reading) -> Option<Recorded> {
+        if source.revision() < self.accepted_revision {
+            return Some(Recorded::Refused);
+        }
+        let newest = self.events.back()?;
+        if newest.supersedes(source, reading) {
+            return Some(Recorded::Refused);
+        }
+        if newest.repeats(source, reading) {
+            self.accepted_revision = source.revision();
+            return Some(Recorded::Repeated);
+        }
+        None
     }
 
     /// Appends one fact, dropping the oldest first so both ceilings hold, and

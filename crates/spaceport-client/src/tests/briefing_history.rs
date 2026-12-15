@@ -136,6 +136,49 @@ fn the_same_report_read_again_adds_nothing() {
 }
 
 #[test]
+fn a_repeated_poll_still_counts_the_revision_it_carried() {
+    let mut history = History::new();
+    assert_eq!(history.record(&working(BOOT, 7, 3)), Recorded::Appended);
+    // The status and its state change are unchanged, so no fact is added; the
+    // revision the poll carried is still one the daemon has reported at.
+    assert_eq!(history.record(&working(BOOT, 9, 3)), Recorded::Repeated);
+    assert_eq!(history.latest().expect("one fact").revision(), 7);
+    let stale = observation(
+        BOOT,
+        8,
+        3,
+        Reading::Absent {
+            last_seen_ms: Some(LAST_SEEN_MS),
+        },
+        OBSERVED_AT_MS + 1_000,
+    );
+    // A session the source listed as absent carries no state change of its own
+    // to compare, so only the revision says this reading is one it counted past.
+    assert_eq!(history.record(&stale), Recorded::Refused);
+    assert_eq!(statuses(&history), [Some(AgentStatus::Working)]);
+    // Refusing it loses nothing: the interval was never reported as missed.
+    assert!(!history.since(Marker::NONE).gap());
+}
+
+#[test]
+fn a_new_boot_does_not_inherit_the_revision_the_old_one_reached() {
+    let mut history = History::new();
+    assert_eq!(history.record(&working(BOOT, 20, 3)), Recorded::Appended);
+    assert_eq!(history.record(&working(BOOT, 21, 3)), Recorded::Repeated);
+    // A daemon that started again counts its revisions from its own beginning,
+    // below the one the boot that is gone reached.
+    let restarted = observation(
+        "boot-v2",
+        1,
+        0,
+        reported(AgentStatus::Idle, LAST_SEEN_MS),
+        OBSERVED_AT_MS + 60_000,
+    );
+    assert_eq!(history.record(&restarted), Recorded::AfterGap);
+    assert_eq!(statuses(&history), [Some(AgentStatus::Idle)]);
+}
+
+#[test]
 fn a_state_change_is_listed_in_the_order_it_was_read() {
     let mut history = History::new();
     history.record(&working(BOOT, 7, 3));
