@@ -174,6 +174,8 @@ pub(crate) struct ChatPane {
     /// The words a previous launch saved for this chat, until the composer
     /// that takes them exists.
     pub(crate) draft: Option<String>,
+    /// The exact record this pane restored or last handed to the store.
+    draft_revision: Option<super::draft_store::Revision>,
     /// The last command this window could not send.
     pub(crate) error: Option<String>,
     /// Thoughts shown in full.
@@ -341,6 +343,7 @@ impl ChatPane {
             completion: 0,
             composer: None,
             draft: None,
+            draft_revision: None,
             error: None,
             expanded: HashSet::new(),
             failures: 0,
@@ -383,6 +386,10 @@ impl ChatPane {
         self.attachments = retained.attachments;
         self.composer = retained.composer;
         self.draft = retained.draft;
+        self.draft_revision = retained.draft_revision;
+        if let Some(revision) = &mut self.draft_revision {
+            revision.reopen();
+        }
         self.history = retained.history;
         self.outbox = retained.outbox;
         // The draft's files a browse kept out of sight wait under it again, so
@@ -843,8 +850,9 @@ impl Chats {
                 continue;
             }
             pane.restored = true;
-            if let Some(record) = store.record(&pane.target) {
-                changed |= pane.restore(record);
+            if let Some(revision) = store.restored_revision(&pane.target) {
+                changed |= pane.restore(revision.record());
+                pane.draft_revision = Some(revision);
             }
         }
         changed

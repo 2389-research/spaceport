@@ -38,7 +38,7 @@ use serde::{Deserialize, Serialize};
 use spaceport_chat_protocol::{Attachment, CommandId};
 use std::{
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Weak},
 };
 use uuid::Uuid;
 
@@ -99,15 +99,24 @@ pub(crate) struct Record {
 }
 
 impl Record {
-    /// Whether this record holds what `other` holds, so a poll that found the
-    /// same words and files keeps the record it already saved.
-    fn same_as(&self, other: &Self) -> bool {
+    /// A connection can change the record epoch without anyone editing the
+    /// draft. Each submitted prompt's own epoch is part of its payload.
+    fn same_composer(&self, other: &Self) -> bool {
         self.target == other.target
             && self.attachments == other.attachments
             && self.draft == other.draft
-            && self.epoch == other.epoch
             && self.parked == other.parked
-            && self.unanswered == other.unanswered
+    }
+
+    /// An acceptance can remove any pending prompt. Match the remaining
+    /// payloads in order, consuming each at most once, even for duplicates.
+    fn only_lost_prompts(&self, previous: &Self) -> bool {
+        let mut before = previous.unanswered.iter();
+        self.unanswered.len() < previous.unanswered.len()
+            && self
+                .unanswered
+                .iter()
+                .all(|prompt| before.any(|old| old == prompt))
     }
 
     /// Whether a person could still want this record: it holds words, files,
@@ -294,30 +303,106 @@ impl Store {
             .find(|record| record.target == *target)
     }
 
-    /// Replaces what the file holds for the targets in `owned` with `records`,
-    /// and saves the result on the worker. A record another window owns stays,
-    /// and so does one a person left behind, until it expires. A payload one
-    /// record cannot carry is left out of that record alone.
+    /// The measurement doubles as an in-memory revision. Two edits can share
+    /// both the same millisecond and the same words, but not this allocation.
+    pub(super) fn restored_revision(&self, target: &Target) -> Option<Revision> {
+        self.record(target)?;
+        self.revision(target)
+    }
+
+    fn revision(&self, target: &Target) -> Option<Revision> {
+        self.input
+            .iter()
+            .find(|item| item.record.target == *target)
+            .cloned()
+            .map(Revision::new)
+    }
+
+    fn current(&self, revision: &Revision) -> bool {
+        self.input
+            .iter()
+            .any(|held| Arc::ptr_eq(&revision.measured, held))
+    }
+
+    /// Compare each pane with its own last snapshot, not another window's.
+    /// A local edit replaces the whole record. A clear can only remove the
+    /// revision this pane held, and unchanged stale copies stay stale.
+    pub(super) fn save_edits(
+        &mut self,
+        snapshots: Vec<(&mut Option<Revision>, Option<Record>)>,
+        now_ms: u64,
+    ) -> Result<()> {
+        let mut owned = Vec::new();
+        let mut records = Vec::new();
+        let mut updates = Vec::new();
+        for (last, snapshot) in snapshots {
+            match (last.as_ref(), snapshot.and_then(bounded)) {
+                (previous, Some(record)) => {
+                    if let Some(previous) = previous
+                        && record.same_composer(previous.record())
+                    {
+                        if record.unanswered == previous.record().unanswered {
+                            continue;
+                        }
+                        if record.only_lost_prompts(previous.record()) && !self.current(previous) {
+                            // Remember the acceptance locally without publishing
+                            // the stale draft or any of its files again.
+                            updates.push((last, Some(Revision::new(Measured::of(record)))));
+                            continue;
+                        }
+                    }
+                    owned.push(record.target.clone());
+                    let measured = Measured::of(record);
+                    records.push(measured.clone());
+                    updates.push((last, Some(Revision::new(measured))));
+                }
+                (Some(previous), None) => {
+                    if self.current(previous) {
+                        owned.push(previous.record().target.clone());
+                    }
+                    updates.push((last, None));
+                }
+                (None, None) => {}
+            }
+        }
+        self.merge(&owned, records, now_ms)?;
+        for (last, revision) in updates {
+            *last = revision;
+        }
+        Ok(())
+    }
+
+    /// Seed the store directly in tests of file bounds and recovery.
+    #[cfg(test)]
     pub(crate) fn write(
         &mut self,
         owned: &[Target],
         records: Vec<Record>,
         now_ms: u64,
     ) -> Result<()> {
-        // Only records that actually made the file carry over from other windows.
+        // These fixtures speak for every listed target, including inputs
+        // that did not fit. Use the same comparison and fit as a live pane.
+        let mut revisions: Vec<_> = owned.iter().map(|target| self.revision(target)).collect();
+        let mut by_target: std::collections::HashMap<_, _> = records
+            .into_iter()
+            .map(|record| (record.target.clone(), record))
+            .collect();
+        let snapshots = revisions
+            .iter_mut()
+            .zip(owned)
+            .map(|(last, target)| (last, by_target.remove(target)))
+            .collect();
+        self.save_edits(snapshots, now_ms)
+    }
+
+    fn merge(&mut self, owned: &[Target], current: Vec<Arc<Measured>>, now_ms: u64) -> Result<()> {
+        // Every live pane keeps its exact revision eligible, even when another
+        // window polls after expiry or while the record does not fit.
         let carried = self.input.iter().filter(|held| {
             let record = &held.record;
             !owned.contains(&record.target)
-                && kept(record, now_ms)
-                && self.record(&record.target).is_some()
-        });
-        let current = records.into_iter().filter_map(bounded).map(|record| {
-            // Keep the exact record we measured, timestamp included.
-            self.input
-                .iter()
-                .find(|held| held.record.same_as(&record))
-                .cloned()
-                .unwrap_or_else(|| Measured::of(record))
+                && (Arc::weak_count(held) > 0
+                    || (kept(record, now_ms) && self.record(&record.target).is_some()))
         });
         let mut merged: Vec<_> = carried.cloned().chain(current).collect();
         merged.sort_by_key(|item| std::cmp::Reverse(item.record.updated_ms));
@@ -492,6 +577,34 @@ fn bounded_files(files: &mut Vec<PathBuf>, pane: &str) {
             "Leaving out the files past the room one record keeps"
         );
         files.truncate(MAX_FILES);
+    }
+}
+
+/// The last snapshot a pane restored or saved, shared with the store until
+/// another editor replaces it. This identity never goes into the drafts file.
+pub(super) struct Revision {
+    /// Only live panes hold weak references. The strong reference keeps the
+    /// comparison baseline even on a saved shelf or after supersession.
+    live: Weak<Measured>,
+    measured: Arc<Measured>,
+}
+
+impl Revision {
+    fn new(measured: Arc<Measured>) -> Self {
+        let live = Arc::downgrade(&measured);
+        Self { live, measured }
+    }
+
+    pub(super) fn shelve(&mut self) {
+        self.live = Weak::new();
+    }
+
+    pub(super) fn reopen(&mut self) {
+        self.live = Arc::downgrade(&self.measured);
+    }
+
+    pub(super) fn record(&self) -> &Record {
+        &self.measured.record
     }
 }
 

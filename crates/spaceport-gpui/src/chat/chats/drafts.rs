@@ -117,35 +117,30 @@ impl Chats {
         drafted: &[draft_store::Drafted],
         now_ms: u64,
     ) -> draft_store::Result<()> {
-        // Every chat's target is this window's to replace, so a discarded
-        // prompt or a cleared draft leaves the file with the next save.
-        let mut owned: Vec<Target> = self.panes.iter().map(|pane| pane.target.clone()).collect();
-        let mut records = Vec::with_capacity(self.panes.len());
-        for pane in &self.panes {
-            if let Some(record) = pane.saved(composed(drafted, &pane.target), now_ms) {
-                records.push(record);
-            }
-        }
-        // A chat that left before this save kept what a person typed in its
-        // composer alone, and the shelf still holds that composer, so its
-        // record is made here rather than left at the words of an older poll.
-        for retained in &self.retained {
-            // A chat in the window speaks for its own target; nothing on the
-            // shelf replaces a record the window is showing.
+        let mut snapshots = Vec::with_capacity(self.panes.len());
+        for retained in &mut self.retained {
+            // The shelf owes one final snapshot, unless the chat is live again.
             if !retained.needs_save || self.panes.iter().any(|pane| pane.target == retained.target)
             {
                 continue;
             }
-            owned.push(retained.target.clone());
-            if let Some(record) = retained.saved(composed(drafted, &retained.target), now_ms) {
-                records.push(record);
-            }
+            let record = retained.saved(composed(drafted, &retained.target), now_ms);
+            snapshots.push((&mut retained.draft_revision, record));
         }
-        store.write(&owned, records, now_ms)?;
+        for pane in &mut self.panes {
+            let record = pane.saved(composed(drafted, &pane.target), now_ms);
+            snapshots.push((&mut pane.draft_revision, record));
+        }
+        store.save_edits(snapshots, now_ms)?;
         // Only a successful save hands the record off to the store. Submitting
         // it as a live chat again would keep it from expiring.
         for retained in &mut self.retained {
-            retained.needs_save = false;
+            if retained.needs_save {
+                retained.needs_save = false;
+                if let Some(revision) = &mut retained.draft_revision {
+                    revision.shelve();
+                }
+            }
         }
         Ok(())
     }

@@ -19,6 +19,7 @@ use spaceport_client::ConnectTarget;
 use std::{fs, path::Path};
 
 mod limits;
+mod ownership;
 mod parked;
 mod quit;
 mod removal;
@@ -565,9 +566,12 @@ fn a_discarded_prompt_and_a_cleared_draft_leave_the_file() {
     store.finish();
     assert_eq!(restored(&path, NOW).len(), 1);
 
-    // A person takes the prompt back and clears the composer and the files.
+    // The next launch restores the saved revision before the person clears it.
     let mut store = Store::at(Some(path.clone()), NOW);
+    let mut chats = chats_showing(&first);
+    assert!(chats.restore_drafts(&store));
     let pane = chats.pane_mut("p1").unwrap();
+    pane.draft = None;
     let id = pane.outbox.submissions.front().unwrap().id;
     assert!(pane.outbox.discard(id));
     pane.attachments.clear();

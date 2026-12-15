@@ -63,3 +63,48 @@ fn a_quit_keeps_the_words_every_window_typed_since_its_last_poll(cx: &mut TestAp
         Some("Another window's words")
     );
 }
+
+#[gpui::test]
+fn same_target_quit_keeps_an_edit_before_a_blank_window(cx: &mut TestAppContext) {
+    same_target_quit(cx, 0);
+}
+
+#[gpui::test]
+fn same_target_quit_keeps_an_edit_after_a_blank_window(cx: &mut TestAppContext) {
+    same_target_quit(cx, 1);
+}
+
+fn same_target_quit(cx: &mut TestAppContext, edited: usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let chat = target("p1", A);
+    cx.update(|cx| Store::at(Some(path.clone()), NOW).install(cx));
+    for _ in 0..2 {
+        cx.add_window(|window, cx| {
+            let mut view = crate::sidebar::layout_tests::fixture_window(window, cx);
+            view.chats = chats_showing(&chat);
+            view.chats.restore_drafts(Store::of(cx).unwrap());
+            view.chats.pane_mut("p1").unwrap().composer = Some(cx.new(MultilineInput::new));
+            view
+        });
+    }
+    // Use the quit hook's traversal order, not the order windows were created.
+    cx.update(|cx| {
+        cx.windows()[edited]
+            .update(cx, |root, _, cx| {
+                let view = root.downcast::<SpaceportWindow>().unwrap();
+                let composer = view
+                    .read(cx)
+                    .chats
+                    .pane("p1")
+                    .unwrap()
+                    .composer
+                    .clone()
+                    .unwrap();
+                composer.update(cx, |input, cx| input.set_text_at("last edit", 9, cx));
+            })
+            .unwrap();
+        cx.shutdown();
+    });
+    assert_eq!(saved(&path), [(chat, "last edit".to_owned())]);
+}

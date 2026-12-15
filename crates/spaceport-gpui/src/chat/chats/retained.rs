@@ -21,6 +21,7 @@ pub(super) struct Retained {
     /// Words a launch took back before any composer existed for them, which
     /// this one must not drop either.
     pub(super) draft: Option<String>,
+    pub(super) draft_revision: Option<draft_store::Revision>,
     /// The conversation the chat was attached to when it left, which nothing
     /// in the window names any more.
     pub(super) epoch: Option<uuid::Uuid>,
@@ -47,6 +48,7 @@ impl Retained {
             attachments: std::mem::take(&mut pane.attachments),
             composer: pane.composer.take(),
             draft: pane.draft.take(),
+            draft_revision: pane.draft_revision.take(),
             epoch: pane.session.since().map(|cursor| cursor.epoch),
             history: std::mem::take(&mut pane.history),
             needs_save: true,
@@ -82,7 +84,9 @@ impl Retained {
     /// composer's text cannot be read here, so an entry holding one is never
     /// taken as empty.
     fn empty(&self) -> bool {
-        self.composer.is_none()
+        // Even a cleared chat may still owe the store its deletion.
+        self.draft_revision.is_none()
+            && self.composer.is_none()
             && self.draft.as_deref().unwrap_or_default().is_empty()
             && self.attachments.is_empty()
             // The files a browse kept out of sight are the draft's own.
