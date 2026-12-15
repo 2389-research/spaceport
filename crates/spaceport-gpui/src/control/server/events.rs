@@ -9,6 +9,7 @@ use crate::{
         Call, Caller, Response,
         events::{Condition, Event, EventKind, EventsOp, Reply},
     },
+    state::ConnectionStatus,
 };
 use gpui::{App, Global, WindowHandle};
 use std::{
@@ -205,7 +206,12 @@ impl WaitFor {
                 .try_global::<Store>()
                 .is_none_or(|store| store.get((*id).into()).is_none()),
             Self::Online(handle) => handle
-                .read_with(cx, |view, _| view.live.status.is_connected())
+                .read_with(cx, |view, _| {
+                    // Up to the first snapshot the window cannot show the host
+                    // the caller asked about, so "online" starts at Connected:
+                    // merely awaiting a snapshot is not online yet.
+                    view.live.status == ConnectionStatus::Connected
+                })
                 .unwrap_or(false),
         }
     }

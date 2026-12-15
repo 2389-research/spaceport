@@ -38,8 +38,7 @@ pub(super) struct SourceWindow {
     pub(super) theme: Theme,
     /// Herdr's shared settings as it had loaded them.
     pub(super) shared: Option<crate::herdr_settings::Settings>,
-    /// The target its first endpoint connects to: where "New window" goes, and
-    /// all Settings keeps of it once the source closes.
+    /// The last observed target for "New window" once the source closes.
     pub(super) target: Option<ConnectTarget>,
     /// Whether its own integrations listing is in flight, which fences
     /// retargeting away from it mid-listing.
@@ -59,7 +58,7 @@ impl SourceWindow {
             keymap: window.keymap.clone(),
             theme: window.theme.clone(),
             shared: window.settings.shared.clone(),
-            target: target(window),
+            target: window.legacy_new_window_target(),
             integrations_busy: window.integrations.busy,
             theme_page_open: theme_page_open(window),
             hosts: hosts(window),
@@ -84,7 +83,7 @@ impl SourceWindow {
     /// The facts that follow `window` while Settings is open. The appearance
     /// above stays as it was when Settings opened; these are what it shows now.
     pub(super) fn follow(&mut self, window: &SpaceportWindow) {
-        self.target = target(window);
+        self.target = window.legacy_new_window_target();
         self.integrations_busy = window.integrations.busy;
         self.theme_page_open = theme_page_open(window);
         self.hosts = hosts(window);
@@ -97,13 +96,6 @@ impl SourceWindow {
         self.theme_page_open = false;
         self.hosts.clear();
     }
-}
-
-fn target(window: &SpaceportWindow) -> Option<ConnectTarget> {
-    window
-        .endpoints
-        .first()
-        .map(|endpoint| endpoint.connection.target.clone())
 }
 
 fn theme_page_open(window: &SpaceportWindow) -> bool {

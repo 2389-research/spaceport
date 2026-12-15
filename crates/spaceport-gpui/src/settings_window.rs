@@ -585,19 +585,12 @@ impl SettingsWindow {
         }
     }
 
-    /// Where "New window" connects: the source's first endpoint as it is now,
-    /// since a new window belongs where the source is, or the target this
-    /// window's source snapshot kept once that window closed.
+    /// Use the source's current selection while it is open and its last
+    /// observed target after it closes.
     fn additional_window_target(&self, cx: &App) -> Option<spaceport_client::ConnectTarget> {
         self.source
             .upgrade()
-            .and_then(|source| {
-                source
-                    .read(cx)
-                    .endpoints
-                    .first()
-                    .map(|endpoint| endpoint.connection.target.clone())
-            })
+            .and_then(|source| source.read(cx).legacy_new_window_target())
             .or_else(|| self.source_window.target.clone())
     }
 

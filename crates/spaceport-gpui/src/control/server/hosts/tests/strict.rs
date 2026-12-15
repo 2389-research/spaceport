@@ -22,20 +22,16 @@ fn a_caller_naming_its_daemon_never_reaches_another_sessions_workspace(cx: &mut 
 }
 
 #[test]
-fn a_page_request_succeeds_only_when_a_page_opened() {
+fn a_page_request_answers_only_for_a_page_that_opened() {
     let done = || "Opened port 3000".to_owned();
     assert!(matches!(
-        page_answer(Some(PageOpened::SystemBrowser), done),
+        page_answer(PageOpened::SystemBrowser, done),
         Response::Done { .. }
     ));
     assert_eq!(
-        error_code(&page_answer(Some(PageOpened::Unreachable), done)),
+        error_code(&page_answer(PageOpened::Unreachable, done)),
         Some(ErrorCode::Failed)
     );
-    let Response::Done { message } = page_answer(None, done) else {
-        panic!("a tunnel still connecting is not a failure");
-    };
-    assert!(message.contains("once its tunnel connects"), "{message}");
 }
 
 #[gpui::test]

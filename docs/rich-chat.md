@@ -65,6 +65,17 @@ The Terminal layout still renders chat. The terminal button and
 `spaceport chat show` restores the chat view. These commands change presentation
 without starting or stopping the agent. See the [CLI guide](cli.md#existing-agent-rendering).
 
+## Chat tab names in Herdr 1
+
+When the agent receives a prompt, the chat uses it as the pane title. If the
+chat is the tab's only pane, it also names the tab `Agent: title`. It replaces
+only the agent's name, the tab's default number or the last name the chat gave
+it. When the chat ends, it can restore the agent's name even in a split tab.
+
+Herdr doesn't let the chat check and change a name in one step. If you save
+a name between those steps, the chat can overwrite it. Rename the tab again
+after the update.
+
 ## Chats in Herdr 2 panes
 
 In a Herdr 2 (herdr-core) tab, starting a chat from the tab strip's launcher
