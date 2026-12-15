@@ -8,6 +8,7 @@ mod documented_commands;
 mod family_help;
 mod rex_lines;
 mod tab_help;
+mod theme_fallback;
 mod transport;
 mod wire;
 

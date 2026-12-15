@@ -33,6 +33,21 @@ fn not_running(error: &crate::Error) -> bool {
     )
 }
 
+/// No app that can show this setting now: it is not running, has no window,
+/// or shows no window with the caller's own workspace. A window the caller
+/// named is theirs to hear about instead, so its absence is a refusal.
+pub(super) fn not_shown(error: &crate::Error, window: Option<u64>) -> bool {
+    not_running(error)
+        || (window.is_none()
+            && matches!(
+                error,
+                crate::Error::Control(crate::control::Error::Rejected {
+                    code: ErrorCode::NoWindow | ErrorCode::WorkspaceNotFound,
+                    ..
+                })
+            ))
+}
+
 fn refused(code: ErrorCode, message: impl Into<String>) -> crate::Error {
     crate::control::Error::Rejected {
         code,
@@ -63,8 +78,9 @@ pub(super) fn theme(command: ThemeCommand, context: &Context) -> crate::Result<O
         ThemeCommand::Set(None) => Err(refused(ErrorCode::InvalidRequest, "Name a theme")),
         ThemeCommand::Set(Some(name)) => {
             match context.act(Request::Settings, SettingsOp::Theme { name: name.clone() }) {
-                // Saving needs no app: it applies the file when it starts.
-                Err(error) if not_running(&error) => {
+                // Saving needs no window showing the caller: the file it
+                // writes is what the app shows when it starts.
+                Err(error) if not_shown(&error, context.window) => {
                     Config::check_files()?.save_theme(&name)?;
                     Ok(Output::message(format!(
                         "Theme set to {name}; Spaceport shows it when it starts"

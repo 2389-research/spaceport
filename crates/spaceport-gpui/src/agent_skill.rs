@@ -185,9 +185,11 @@ impl AgentSkill {
         crate::preferences::state_dir().map(|dir| dir.join("agent-skill.json"))
     }
 
-    /// Called before starting GPUI. No build asks or keeps the skill current
-    /// at start: a development build would point agents at itself, and
-    /// preview signing grants no automatic skill install.
+    /// Called before starting GPUI. A build that may manage the skill asks
+    /// while the user has not answered, and keeps the copy it wrote current
+    /// on every start: the skill names this executable, which moves when the
+    /// app does. A development build asks nothing and rewrites nothing,
+    /// since it would point agents at itself.
     pub(crate) fn load() -> Self {
         let path = Self::path();
         let choice = path
@@ -201,12 +203,19 @@ impl AgentSkill {
             })
             .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok())
             .map(|saved| saved.choice);
+        Self::starting(choice, path, automatic())
+    }
+
+    /// The state a start begins with, for the answer `choice`. `automatic`
+    /// is whether this build may ask about the skill, and rewrite it, on
+    /// its own.
+    fn starting(choice: Option<Choice>, path: Option<PathBuf>, automatic: bool) -> Self {
         Self {
             choice,
-            ask: false,
+            ask: automatic && choice.is_none(),
             install: None,
             path,
-            refresh: false,
+            refresh: automatic && choice == Some(Choice::Installed),
         }
     }
 
@@ -297,6 +306,12 @@ pub(crate) fn save_choice(choice: Choice) -> crate::Result<()> {
     spaceport_state_file::write(&path, &Saved { choice }).map_err(crate::Error::from)
 }
 
+/// Whether this build may ask about, and keep current, the skill on its
+/// own: a development build would point agents at itself.
+fn automatic() -> bool {
+    !cfg!(debug_assertions)
+}
+
 /// Rewrites the installed skill if this app's text or location changed.
 fn refresh_installed(cx: &mut App) {
     let Ok(home) = crate::config::home() else {
@@ -304,12 +319,17 @@ fn refresh_installed(cx: &mut App) {
     };
     cx.background_executor()
         .spawn(async move {
-            let text = text(executable().as_deref());
-            if let Err(error) = install(&home, &text) {
+            if let Err(error) = refresh(&home) {
                 tracing::warn!(%error, "Cannot refresh the agent skill");
             }
         })
         .detach();
+}
+
+/// Writes this app's skill into the agent directories that exist under
+/// `home`, as an accepted start does. Blocking; run off the UI thread.
+fn refresh(home: &Path) -> crate::Result<Vec<PathBuf>> {
+    install(home, &text(executable().as_deref()))
 }
 
 #[cfg(test)]

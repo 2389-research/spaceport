@@ -130,6 +130,54 @@ fn installing_keeps_to_existing_agent_directories_and_the_users_own_files() {
     assert!(remove(home.path()).unwrap().is_empty());
 }
 
+/// A start asks while the user has not answered, and keeps the copy it
+/// wrote current once they have; a development build does neither, as it
+/// would point agents at itself.
+#[test]
+fn a_start_asks_until_answered_and_keeps_an_accepted_skill_current() {
+    for (choice, ask, refresh) in [
+        (None, true, false),
+        (Some(Choice::Declined), false, false),
+        (Some(Choice::Installed), false, true),
+    ] {
+        let release = AgentSkill::starting(choice, None, true);
+        assert_eq!((release.ask, release.refresh), (ask, refresh), "{choice:?}");
+        let development = AgentSkill::starting(choice, None, false);
+        assert_eq!(
+            (development.ask, development.refresh),
+            (false, false),
+            "{choice:?}"
+        );
+    }
+}
+
+/// An accepted start rewrites the copy where agents read it, naming this
+/// app's executable, and leaves a skill the user wrote at that name alone.
+#[test]
+fn an_accepted_start_rewrites_the_managed_copy_where_agents_read_it() {
+    let home = tempfile::tempdir().unwrap();
+    for root in ROOTS {
+        std::fs::create_dir(home.path().join(root)).unwrap();
+    }
+    // What an older release wrote, naming its own executable.
+    let stale = text_naming("/Applications/Herdr.app/Contents/MacOS/Herdr");
+    let managed = file(&home.path().join(ROOTS[0]), NAME);
+    std::fs::create_dir_all(managed.parent().unwrap()).unwrap();
+    std::fs::write(&managed, &stale).unwrap();
+    // A skill of the same name the user wrote is theirs.
+    let own = file(&home.path().join(ROOTS[1]), NAME);
+    std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+    std::fs::write(&own, "my own skill").unwrap();
+
+    let refreshed = refresh(home.path()).unwrap();
+
+    assert_eq!(refreshed, [managed.as_path()]);
+    let current = text(executable().as_deref());
+    assert_eq!(std::fs::read_to_string(&managed).unwrap(), current);
+    assert!(current.contains(&command(executable().as_deref())));
+    assert_eq!(std::fs::read_to_string(&own).unwrap(), "my own skill");
+}
+
 #[test]
 fn choices_are_saved_as_json() {
     let text = serde_json::to_string(&Saved {
