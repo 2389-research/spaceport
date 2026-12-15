@@ -15,7 +15,7 @@ use spaceport_backend::{Role, Size, TerminalId};
 use spaceport_core_client::CoreBackend;
 use spaceport_panes::{Axis, Direction};
 
-mod ending;
+pub(super) mod ending;
 
 /// The size a terminal starts at, before its pane is laid out.
 const FIRST_SIZE: (u16, u16) = (80, 24);

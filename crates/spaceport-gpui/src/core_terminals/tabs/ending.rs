@@ -1,9 +1,9 @@
 // ABOUTME: Dispatches explicit tab closures only through their verified Core.
 // ABOUTME: Acknowledges completed requests to the app, independent of window lifetime.
 use super::{SpaceportWindow, Start, Store, TerminalId};
-use gpui::Context;
-use spaceport_browser::EndingAttempt;
-use spaceport_core_client::{CoreBackend, Error, Method, wire::TerminalState};
+use gpui::{App, Context};
+use spaceport_browser::{EndingAttempt, TabId};
+use spaceport_core_client::{Core, CoreBackend, Error, Method, wire::TerminalState};
 use std::time::Instant;
 
 impl SpaceportWindow {
@@ -49,15 +49,110 @@ impl SpaceportWindow {
         });
     }
 
-    /// Individual pane closures are not tab-close retries.
+    /// A terminal this window started and could not place, ended once on the
+    /// Core it is joined to. Not a pane close: the store never held the pane.
     pub(in crate::core_terminals) fn end_core_terminal(&self, terminal: TerminalId) {
         if let Some(backend) = self.core_terminals.hub.backend() {
             end_on(backend.clone(), terminal, None);
         }
     }
+
+    /// The Core that ran one pane of `tab`, read while the tab still holds it:
+    /// the store keeps that proof only as long as the tree names the terminal.
+    /// `None` for a mirror, an unproven pane and a Core of another machine.
+    pub(in crate::core_terminals) fn core_pane_end(
+        &self,
+        tab: TabId,
+        terminal: &TerminalId,
+        cx: &App,
+    ) -> Option<PaneEnd> {
+        let store = cx.try_global::<Store>()?;
+        Some(PaneEnd {
+            core: store.terminal_core(tab, terminal)?.to_owned(),
+            terminal: terminal.clone(),
+        })
+    }
+
+    /// Ends the terminal of one pane this window just took out of its tab,
+    /// once and only on the Core that ran it. A mirror, a pane the store could
+    /// not prove, a Core this window is not joined to and a refused removal
+    /// keep their terminal running. A tab close is the only path that retries.
+    pub(in crate::core_terminals) fn end_core_pane(&self, proof: Option<PaneEnd>) {
+        let Some(PaneEnd { core, terminal }) = proof else {
+            return;
+        };
+        let Ok(backend) = self.core_terminals.hub.backend_for(&core) else {
+            return;
+        };
+        end_pane_on(backend.clone(), terminal);
+    }
+}
+
+/// The Core that ran a pane, and the pane, as the tab held them.
+pub(in crate::core_terminals) struct PaneEnd {
+    core: String,
+    terminal: TerminalId,
+}
+
+/// Whether this connection's own record says `terminal` is live under that
+/// exact address, so one kill reaches this pane and no other. A selector the
+/// Core resolved elsewhere, a terminal already gone, a state this build cannot
+/// read and a refused read all answer no.
+pub(in crate::core_terminals) fn ends_exact_live(core: &Core, terminal: &TerminalId) -> bool {
+    let address = terminal.as_str();
+    match core.terminal_get(address) {
+        Ok(record) => record.address == address && record.state == TerminalState::Live,
+        Err(error) => {
+            tracing::warn!(%error, %terminal, "Could not read a closed herdr-core pane");
+            false
+        }
+    }
+}
+
+/// Ends one pane's terminal on the Core that ran it, in one attempt. A refused
+/// kill is left to the Core, unlike a closed tab's terminals, which retry.
+pub(in crate::core_terminals) fn end_pane(core: &Core, terminal: &TerminalId) {
+    if !ends_exact_live(core, terminal) {
+        return;
+    }
+    if let Err(error) = core.kill(terminal.as_str()) {
+        tracing::warn!(%error, %terminal, "Could not end a closed herdr-core pane");
+    }
+}
+
+// One synchronous UI action per capture. Other tests still spawn real workers.
+#[cfg(all(test, unix))]
+type PaneDispatches = Vec<(String, TerminalId)>;
+
+#[cfg(all(test, unix))]
+thread_local! {
+    pub(in crate::core_terminals) static PANE_DISPATCHES: std::cell::RefCell<Option<PaneDispatches>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn end_pane_on(backend: CoreBackend, terminal: TerminalId) {
+    #[cfg(all(test, unix))]
+    if PANE_DISPATCHES.with_borrow_mut(|capture| {
+        let Some(calls) = capture else { return false };
+        calls.push((backend.core().hello().core.id.clone(), terminal.clone()));
+        true
+    }) {
+        return;
+    }
+    let ended = std::thread::Builder::new()
+        .name("herdr-core-kill".into())
+        .spawn(move || end_pane(backend.core(), &terminal));
+    if let Err(error) = ended {
+        tracing::warn!(%error, "Could not start a herdr-core kill worker");
+    }
 }
 
 fn end_on(backend: CoreBackend, terminal: TerminalId, attempt: Option<EndingAttempt>) {
+    #[cfg(all(test, unix))]
+    assert!(
+        PANE_DISPATCHES.with_borrow(Option::is_none),
+        "pane close bypassed verified dispatch"
+    );
     let ended = std::thread::Builder::new()
         .name("herdr-core-kill".into())
         .spawn(move || {

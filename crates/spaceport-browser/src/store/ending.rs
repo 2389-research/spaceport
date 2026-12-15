@@ -153,6 +153,17 @@ pub(super) fn withdraw(endings: &mut Vec<Ending>, owners: &[LegacyOwner], tab: &
     });
 }
 
+/// The ownership `proof` records for `tab`, when it names a Core that ran it.
+pub(super) fn proven(tab: &Tab, proof: Option<(&TerminalId, &str)>) -> Option<LegacyOwner> {
+    let (terminal, core) = proof?;
+    let owner = LegacyOwner {
+        tab: tab.id,
+        terminal: terminal.clone(),
+        core: core.to_owned(),
+    };
+    owner.valid(std::slice::from_ref(tab)).then_some(owner)
+}
+
 // Record proof before checking cancellations: a known driver on A must
 // never appear ownerless and cancel a same-address lookup on B.
 pub(super) fn inserted(
@@ -161,16 +172,7 @@ pub(super) fn inserted(
     tab: &Tab,
     proof: Option<(&TerminalId, &str)>,
 ) {
-    if let Some((terminal, core)) = proof {
-        let owner = LegacyOwner {
-            tab: tab.id,
-            terminal: terminal.clone(),
-            core: core.to_owned(),
-        };
-        if owner.valid(std::slice::from_ref(tab)) {
-            owners.push(owner);
-        }
-    }
+    owners.extend(proven(tab, proof));
     withdraw(endings, owners, tab);
 }
 

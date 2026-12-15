@@ -228,6 +228,8 @@ impl<T> SavedEntry<T> {
 
 #[derive(Default)]
 pub struct Store {
+    /// One compact JSON length per tab, in store order. Only edited tabs need recounting.
+    tab_bytes: Vec<u64>,
     tabs: Vec<Tab>,
     next: u64,
     pub(super) closed: super::closed::ClosedTabs,
@@ -255,7 +257,9 @@ impl Store {
     #[cfg(any(test, feature = "test-support"))]
     pub fn restored_for_test(bytes: &[u8]) -> crate::Result<Self> {
         let saved = saved::parse(bytes)?;
+        let tab_bytes = saved.tabs.iter().map(saved::tab_bytes).collect();
         Ok(Self {
+            tab_bytes,
             tabs: saved.tabs,
             legacy_owners: saved.legacy_owners,
             next: saved.next,
@@ -267,6 +271,7 @@ impl Store {
     /// of the saved-file parser, which rejects duplicate IDs.
     #[cfg(feature = "test-support")]
     pub fn duplicate_tab_for_test(&mut self, tab: Tab) {
+        self.tab_bytes.push(saved::tab_bytes(&tab));
         self.tabs.push(tab);
     }
 
@@ -274,16 +279,11 @@ impl Store {
     pub fn load(path: Option<PathBuf>) -> Self {
         let mut store = Self::default();
         let Some(path) = path else { return store };
-        let restored = store.restore_tabs(&path).and_then(|()| {
-            super::layouts::reserved_next(&path.with_file_name("editor-groups.json"))
-        });
-        match restored {
-            Ok(next) => store.next = store.next.max(next),
-            Err(error) => {
-                tracing::warn!(%error, "Cannot restore saved tab state; saving and new tabs are blocked");
-                store.restoration_blocked = true;
-                return store;
-            }
+        let restored = store.restore_tabs(&path);
+        if let Err(error) = restored {
+            tracing::warn!(%error, "Cannot restore saved tab state; saving and new tabs are blocked");
+            store.restoration_blocked = true;
+            return store;
         }
         match spaceport_state_file::Writer::start("browser-tabs", path) {
             Ok(writer) => store.writer = Some(writer),
@@ -292,25 +292,36 @@ impl Store {
         store
     }
 
+    /// Restores both saved files, then counts each tab the writer would emit.
     fn restore_tabs(&mut self, path: &Path) -> crate::Result<()> {
-        let Some(bytes) = spaceport_state_file::read(path, MAX_FILE_BYTES)? else {
-            return Ok(());
-        };
-        match saved::parse(&bytes) {
-            Ok(saved) => {
-                self.tabs = saved.tabs;
-                self.legacy_owners = saved.legacy_owners;
-                self.next = saved.next;
-            }
-            Err(error) => {
-                tracing::warn!(%error, "Cannot fully restore browser tabs");
-                let saved = saved::recover(&bytes);
-                self.tabs = saved.tabs;
-                self.legacy_owners = saved.legacy_owners;
-                spaceport_state_file::preserve_rejected(path, &bytes)?;
-                self.next = saved.next.max(identities::tabs(&bytes)?);
+        let restored = self.restore_saved(path);
+        self.tab_bytes = self.tabs.iter().map(saved::tab_bytes).collect();
+        restored
+    }
+
+    fn restore_saved(&mut self, path: &Path) -> crate::Result<()> {
+        let mut expansions = Vec::new();
+        if let Some(bytes) = spaceport_state_file::read(path, MAX_FILE_BYTES)? {
+            match saved::parse(&bytes) {
+                Ok(saved) => {
+                    self.tabs = saved.tabs;
+                    self.legacy_owners = saved.legacy_owners;
+                    self.next = saved.next;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "Cannot fully restore browser tabs");
+                    let (saved, pending) = saved::recover(&bytes);
+                    self.tabs = saved.tabs;
+                    self.legacy_owners = saved.legacy_owners;
+                    spaceport_state_file::preserve_rejected(path, &bytes)?;
+                    self.next = saved.next.max(identities::tabs(&bytes)?);
+                    expansions = pending;
+                }
             }
         }
+        let floor = super::layouts::reserved_next(&path.with_file_name("editor-groups.json"))?;
+        self.next = self.next.max(floor);
+        saved::expand(self, expansions);
         Ok(())
     }
 
@@ -350,11 +361,31 @@ impl Store {
         f(cx.global_mut::<Self>())
     }
 
+    fn tab_index(&self, id: TabId) -> Option<usize> {
+        self.tabs.iter().position(|tab| tab.id == id)
+    }
+
+    fn remove_tab(&mut self, index: usize) -> Tab {
+        self.tab_bytes.remove(index);
+        self.tabs.remove(index)
+    }
+
+    fn save_edited(&mut self, index: usize) {
+        self.tab_bytes[index] = saved::tab_bytes(&self.tabs[index]);
+        self.save();
+    }
+
     fn save(&self) {
         if self.quitting {
             return;
         }
         if let Some(writer) = &self.writer {
+            // The writer coalesces pending snapshots. Don't displace a readable
+            // snapshot with an oversized edit, even if it hasn't reached disk yet.
+            if !saved::fits(self.next, &self.legacy_owners, self.tab_bytes.iter().sum()) {
+                tracing::warn!("Skipping browser-tab save: snapshot exceeds the file limit");
+                return;
+            }
             writer.save(self.saved());
         }
     }
@@ -478,8 +509,21 @@ impl Store {
         }
         let following = self.following_tab_id().ok()?;
         let id = TabId(self.next);
-        self.next = following;
         tab.id = id;
+        let bytes = saved::tab_bytes(&tab);
+        // Budget the snapshot this open would write, ownership included, before
+        // it changes anything.
+        let mut owners = self.legacy_owners.clone();
+        owners.extend(ending::proven(&tab, proof));
+        if !saved::fits(
+            following,
+            &owners,
+            self.tab_bytes.iter().sum::<u64>() + bytes,
+        ) {
+            return None;
+        }
+        self.next = following;
+        self.tab_bytes.push(bytes);
         ending::inserted(&mut self.ending, &mut self.legacy_owners, &tab, proof);
         self.tabs.push(tab);
         self.save();
@@ -494,11 +538,11 @@ impl Store {
         if anchor == id {
             return false;
         }
-        let Some(from) = self.tabs.iter().position(|tab| tab.id == id) else {
+        let Some(from) = self.tab_index(id) else {
             return false;
         };
         let tab = self.tabs.remove(from);
-        let Some(at) = self.tabs.iter().position(|tab| tab.id == anchor) else {
+        let Some(at) = self.tab_index(anchor) else {
             self.tabs.insert(from, tab);
             return false;
         };
@@ -510,6 +554,8 @@ impl Store {
         if to == from {
             return false;
         }
+        let bytes = self.tab_bytes.remove(from);
+        self.tab_bytes.insert(to, bytes);
         self.save();
         true
     }
@@ -517,8 +563,8 @@ impl Store {
     /// Closes a tab. A herdr-core tab's terminals end with it, as a Herdr
     /// tab's panes do, so it cannot be reopened; a mirror only stops watching.
     pub fn close(&mut self, id: TabId) -> Option<Tab> {
-        let index = self.tabs.iter().position(|tab| tab.id == id)?;
-        let tab = self.tabs.remove(index);
+        let index = self.tab_index(id)?;
+        let tab = self.remove_tab(index);
         if matches!(tab.location, Some(Location::CoreTerminal { .. })) {
             self.queue_endings(&tab);
         } else {
@@ -532,8 +578,8 @@ impl Store {
     /// Removes a tab without recording it as closed, as when its view moves
     /// into a detached window of its own.
     pub fn detach(&mut self, id: TabId) -> Option<Tab> {
-        let index = self.tabs.iter().position(|tab| tab.id == id)?;
-        let tab = self.tabs.remove(index);
+        let index = self.tab_index(id)?;
+        let tab = self.remove_tab(index);
         ending::withdraw(&mut self.ending, &self.legacy_owners, &tab);
         self.legacy_owners.retain(|owner| owner.tab != id);
         self.save();
@@ -542,9 +588,10 @@ impl Store {
 
     /// Updates a native content reference or title. Returns whether it changed.
     pub fn visited(&mut self, id: TabId, location: Option<Location>, title: Option<&str>) -> bool {
-        let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == id) else {
+        let Some(index) = self.tab_index(id) else {
             return false;
         };
+        let tab = &mut self.tabs[index];
         let mut changed = false;
         if let Some(location) = location
             && tab.location.as_ref() != Some(&location)
@@ -561,7 +608,7 @@ impl Store {
             changed = true;
         }
         if changed {
-            self.save();
+            self.save_edited(index);
         }
         changed
     }
@@ -575,7 +622,8 @@ impl Store {
         new: &TerminalId,
         core: Option<&str>,
     ) -> Option<Result<(), spaceport_panes::Error>> {
-        let tab = self.tabs.iter_mut().find(|tab| tab.id == id)?;
+        let index = self.tab_index(id)?;
+        let tab = &mut self.tabs[index];
         let Some(Location::CoreTerminal { panes, .. }) = &mut tab.location else {
             return None;
         };
@@ -587,7 +635,7 @@ impl Store {
                 tab,
                 core.map(|core| (new, core)),
             );
-            self.save();
+            self.save_edited(index);
         }
         Some(result)
     }
@@ -596,8 +644,7 @@ impl Store {
     /// layout, transfer ownership or revoke an unrelated close.
     pub fn move_terminal(&mut self, from: TabId, terminal: &TerminalId, to: TabId) -> bool {
         let owner = self.terminal_core(from, terminal).map(str::to_owned);
-        let index = |id| self.tabs.iter().position(|tab| tab.id == id);
-        let (Some(src), Some(dst)) = (index(from), index(to)) else {
+        let (Some(src), Some(dst)) = (self.tab_index(from), self.tab_index(to)) else {
             return false;
         };
         let Ok([source, target]) = self.tabs.get_disjoint_mut([src, dst]) else {
@@ -644,6 +691,9 @@ impl Store {
             target,
             owner.as_deref().map(|core| (terminal, core)),
         );
+        // Both trees changed, so both counted lengths go with them.
+        self.tab_bytes[src] = saved::tab_bytes(&self.tabs[src]);
+        self.tab_bytes[dst] = saved::tab_bytes(&self.tabs[dst]);
         self.save();
         true
     }
@@ -652,7 +702,8 @@ impl Store {
     /// tree changed. Every window draws this one tree. `None` when `id` is
     /// not a Core terminal tab.
     pub fn edit_panes<R>(&mut self, id: TabId, edit: impl FnOnce(&mut Panes) -> R) -> Option<R> {
-        let tab = self.tabs.iter_mut().find(|tab| tab.id == id)?;
+        let index = self.tab_index(id)?;
+        let tab = &mut self.tabs[index];
         let Some(Location::CoreTerminal { panes, .. }) = &mut tab.location else {
             return None;
         };
@@ -662,7 +713,7 @@ impl Store {
             self.legacy_owners
                 .retain(|owner| owner.tab != id || panes.contains(&owner.terminal));
             ending::withdraw(&mut self.ending, &self.legacy_owners, tab);
-            self.save();
+            self.save_edited(index);
         }
         Some(result)
     }
@@ -671,7 +722,8 @@ impl Store {
     /// `None` so its program's title reads again, and saves. `None` when `id`
     /// is not a Core terminal tab.
     pub fn named(&mut self, id: TabId, name: Option<&str>) -> Option<bool> {
-        let tab = self.tabs.iter_mut().find(|tab| tab.id == id)?;
+        let index = self.tab_index(id)?;
+        let tab = &mut self.tabs[index];
         let Some(Location::CoreTerminal { name: kept, .. }) = &mut tab.location else {
             return None;
         };
@@ -680,7 +732,7 @@ impl Store {
             return Some(false);
         }
         *kept = name;
-        self.save();
+        self.save_edited(index);
         Some(true)
     }
 
@@ -688,8 +740,12 @@ impl Store {
     pub fn forget_workspaces(&mut self, scope: &Scope, closed: &[String]) -> bool {
         self.closed.forget_workspaces(scope, closed);
         let before = self.tabs.len();
-        self.tabs
-            .retain(|tab| &tab.scope != scope || !closed.contains(&tab.workspace_id));
+        for index in (0..before).rev() {
+            let tab = &self.tabs[index];
+            if &tab.scope == scope && closed.contains(&tab.workspace_id) {
+                self.remove_tab(index);
+            }
+        }
         let changed = self.tabs.len() != before;
         if changed {
             self.legacy_owners.retain(|owner| owner.valid(&self.tabs));

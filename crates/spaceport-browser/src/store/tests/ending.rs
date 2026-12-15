@@ -228,7 +228,8 @@ fn duplicate_saved_ids_restore_neither_target_even_when_one_row_is_rejected() {
     ] {
         let bytes = format!(r#"{{"tabs":[{original},{row},{kept}]}}"#);
         assert!(Store::restored_for_test(bytes.as_bytes()).is_err());
-        let recovered = saved::recover(bytes.as_bytes());
+        let (recovered, expansions) = saved::recover(bytes.as_bytes());
+        assert!(expansions.is_empty());
         assert_eq!(recovered.tabs, [store.get(good).unwrap().clone()], "{row}");
     }
 }
@@ -366,6 +367,140 @@ fn partial_restore_keeps_only_unambiguous_proof_for_surviving_tabs() {
     assert_eq!(restored.legacy_owners.len(), 1);
     restored.close(good).unwrap();
     assert!(restored.claim_ending("hub-a", Instant::now()).is_some());
+}
+
+#[test]
+fn a_rejected_tree_never_borrows_a_readable_siblings_ownership() {
+    let mut store = Store::default();
+    let id = TerminalId::new("t1").unwrap();
+    let good = store
+        .open_spawned(Scope::endpoint("local"), "w", &id, "hub-a")
+        .unwrap();
+    let mut file = serde_json::to_value(store.saved()).unwrap();
+    let mut repeated = file["tabs"][0].clone();
+    repeated["id"] = serde_json::json!(7);
+    repeated["location"]["observe"] = serde_json::json!(true);
+    repeated["location"]["panes"] = serde_json::json!({
+        "axis": "column",
+        "share": 350,
+        "first": "z",
+        "second": {"axis": "row", "share": 500, "first": "a", "second": "z"},
+    });
+    file["tabs"].as_array_mut().unwrap().push(repeated);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("browser-tabs.json");
+    std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+    let mut restored = Store::default();
+    restored.restore_tabs(&path).unwrap();
+    assert_eq!(
+        restored.tabs().count(),
+        3,
+        "the readable row and two mirrors"
+    );
+    // The proof still names the pane the readable row holds, and only that row.
+    assert_eq!(restored.terminal_core(good, &id), Some("hub-a"));
+    assert_eq!(restored.legacy_owners.len(), 1);
+    let z = TerminalId::new("z").unwrap();
+    assert_eq!(restored.terminal_core(TabId(7), &z), None);
+    restored.close(good).unwrap();
+    assert!(restored.claim_ending("hub-a", Instant::now()).is_some());
+}
+
+#[test]
+fn a_malformed_positional_proof_makes_its_pane_ambiguous_and_keeps_an_unrelated_one() {
+    let mut store = Store::default();
+    let t1 = TerminalId::new("t1").unwrap();
+    let t2 = TerminalId::new("t2").unwrap();
+    let ambiguous = store
+        .open_spawned(Scope::endpoint("local"), "w", &t1, "hub-a")
+        .unwrap();
+    let unrelated = store
+        .open_spawned(Scope::endpoint("local"), "w", &t2, "hub-b")
+        .unwrap();
+    // Saved proof reads positionally too, and a null core is still a claim on
+    // the same pane, whichever order the file lists the two records in.
+    for records in [
+        serde_json::json!([[0, "t1", "hub-a"], [0, "t1", null], [1, "t2", "hub-b"]]),
+        serde_json::json!([[0, "t1", null], [0, "t1", "hub-a"], [1, "t2", "hub-b"]]),
+    ] {
+        let mut file = serde_json::to_value(store.saved()).unwrap();
+        file["legacy_owners"] = records.clone();
+        let mut restored = Store::restored_for_test(&serde_json::to_vec(&file).unwrap()).unwrap();
+        assert_eq!(restored.terminal_core(ambiguous, &t1), None, "{records}");
+        assert_eq!(
+            restored.terminal_core(unrelated, &t2),
+            Some("hub-b"),
+            "{records}"
+        );
+        assert_eq!(restored.legacy_owners.len(), 1, "{records}");
+        restored.close(ambiguous).unwrap();
+        assert!(!restored.has_ending(), "{records}");
+        restored.close(unrelated).unwrap();
+        assert!(
+            restored.claim_ending("hub-b", Instant::now()).is_some(),
+            "{records}"
+        );
+    }
+}
+
+// Keep the proof bytes intact: a JSON object built through Value drops duplicate keys.
+fn check_named_claim(fields: &str, ambiguous: &[u64]) {
+    let tabs = r#"[
+        {"id":0,"scope":"local","workspace_id":"w","title":"A","location":{"kind":"core_terminal","panes":"t1"}},
+        {"id":1,"scope":"local","workspace_id":"w","title":"B","location":{"kind":"core_terminal","panes":"t2"}},
+        {"id":2,"scope":"local","workspace_id":"w","title":"C","location":{"kind":"core_terminal","panes":"t3"}}
+    ]"#;
+    let proofs = r#"{"tab":0,"terminal":"t1","core":"hub-a"},
+        {"tab":1,"terminal":"t2","core":"hub-a"},
+        {"tab":2,"terminal":"t3","core":"hub-a"}"#;
+    let bad = format!(r#"{{{fields},"core":"hub-b"}}"#);
+    for records in [format!("{proofs},{bad}"), format!("{bad},{proofs}")] {
+        let file = format!(r#"{{"tabs":{tabs},"legacy_owners":[{records}]}}"#);
+        let mut store = Store::restored_for_test(file.as_bytes()).unwrap();
+        let (recovered, _) = saved::recover(file.as_bytes());
+        assert_eq!(
+            serde_json::to_vec(&recovered.legacy_owners).unwrap(),
+            serde_json::to_vec(&store.legacy_owners).unwrap()
+        );
+        for (tab, terminal) in [(0, "t1"), (1, "t2"), (2, "t3")] {
+            let expected = (!ambiguous.contains(&tab)).then_some("hub-a");
+            let id = TerminalId::new(terminal).unwrap();
+            assert_eq!(store.terminal_core(TabId(tab), &id), expected, "{records}");
+            store.close(TabId(tab)).unwrap();
+            let claimed = store.claim_ending("hub-a", Instant::now());
+            assert_eq!(claimed.map(|(id, _)| id), expected.map(|_| id), "{records}");
+        }
+    }
+}
+
+#[test]
+fn a_malformed_duplicate_cannot_erase_a_readable_pane_claim() {
+    for fields in [
+        r#""tab":0,"terminal":"t1","tab":null"#,
+        r#""tab":null,"terminal":"t1","tab":0"#,
+        r#""terminal":"t1","tab":0,"terminal":null"#,
+        r#""terminal":null,"tab":0,"terminal":"t1"#,
+    ] {
+        check_named_claim(fields, &[0]);
+    }
+}
+
+#[test]
+fn contradictory_keys_disqualify_every_matching_pane_but_no_other() {
+    for fields in [
+        r#""tab":0,"tab":1,"terminal":"t1""#,
+        r#""tab":1,"tab":0,"terminal":"t1""#,
+        r#""tab":0,"terminal":"t1","terminal":"t2""#,
+        r#""tab":0,"terminal":"t2","terminal":"t1""#,
+    ] {
+        check_named_claim(fields, &[0]);
+    }
+    for fields in [
+        r#""tab":0,"terminal":"t2","tab":1,"terminal":"t1""#,
+        r#""tab":1,"terminal":"t1","tab":0,"terminal":"t2""#,
+    ] {
+        check_named_claim(fields, &[0, 1]);
+    }
 }
 
 #[test]

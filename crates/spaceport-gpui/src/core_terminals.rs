@@ -661,6 +661,11 @@ impl SpaceportWindow {
                     self.core_terminals.focus_wanted = Some(tab);
                 }
                 self.core_terminals.views.clear();
+                // A shown shell lost its worker too. A pending start may
+                // still deliver a repaired connection.
+                if matches!(self.core_terminals.fallback, fallback::Fallback::Shown(_)) {
+                    self.core_terminals.fallback = fallback::Fallback::Off;
+                }
             }
             if let State::Unavailable { error, .. } = self.core_terminals.hub.state()
                 && matches!(
