@@ -356,6 +356,7 @@ impl ChatPane {
     fn adopt(&mut self, retained: Retained) {
         self.attachments = retained.attachments;
         self.composer = retained.composer;
+        self.draft = retained.draft;
         self.history = retained.history;
         self.outbox = retained.outbox;
         // What the window kept is all this launch has to give back.
@@ -805,17 +806,10 @@ impl Chats {
             .fold(false, |changed, pane| pane.poll(now) | changed)
     }
 
-    /// Takes back what an earlier launch saved for a chat's exact target, and
-    /// hands the drafts store what this window's chats would lose when it
-    /// ends. `drafted` carries the text each composer held this poll; a chat
-    /// whose composer is not there yet keeps the words the file already has.
-    /// Says whether a chat took a draft back for its composer.
-    pub(crate) fn sync_drafts(
-        &mut self,
-        store: &mut super::draft_store::Store,
-        drafted: &[super::draft_store::Drafted],
-        now_ms: u64,
-    ) -> super::draft_store::Result<bool> {
+    /// Takes back what an earlier launch saved for a chat's exact target. It
+    /// runs before anything makes a composer, so the words are in the field
+    /// the first time one exists. Says whether a chat took words back.
+    pub(crate) fn restore_drafts(&mut self, store: &super::draft_store::Store) -> bool {
         let mut changed = false;
         for pane in &mut self.panes {
             if pane.restored {
@@ -826,6 +820,18 @@ impl Chats {
                 changed |= pane.restore(record);
             }
         }
+        changed
+    }
+
+    /// Hands the drafts store what this window's chats would lose when it
+    /// ends. `drafted` carries the text each composer held this poll; a chat
+    /// whose composer is not there yet keeps the words the file already has.
+    pub(crate) fn save_drafts(
+        &mut self,
+        store: &mut super::draft_store::Store,
+        drafted: &[super::draft_store::Drafted],
+        now_ms: u64,
+    ) -> super::draft_store::Result<()> {
         // Every chat's target is this window's to replace, so a discarded
         // prompt or a cleared draft leaves the file with the next save.
         let owned: Vec<Target> = self.panes.iter().map(|pane| pane.target.clone()).collect();
@@ -839,8 +845,7 @@ impl Chats {
                 records.push(record);
             }
         }
-        store.write(&owned, records, now_ms)?;
-        Ok(changed)
+        store.write(&owned, records, now_ms)
     }
 
     pub(crate) fn take_released(&mut self) -> Vec<std::sync::Arc<gpui::RenderImage>> {

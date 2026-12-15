@@ -4,6 +4,7 @@ use super::{
     overlay::{attach_with, open, poll},
     *,
 };
+use crate::SpaceportWindow;
 use crate::chat::{
     chats::MAX_RETAINED,
     draft_store::{
@@ -12,7 +13,7 @@ use crate::chat::{
     outgoing::{MAX_UNANSWERED, Submission},
     session::Delivery,
 };
-use gpui::TestAppContext;
+use gpui::{Entity, TestAppContext, VisualTestContext};
 use spaceport_client::ConnectTarget;
 use std::{fs, path::Path};
 
@@ -67,12 +68,33 @@ fn held(record: &Recovery, target: &Target) -> Submission {
     record.submission(target, Some(epoch(1)))
 }
 
+/// One poll's two passes: a chat takes back what an earlier launch saved for
+/// it, then the window hands the store what its chats hold. Says whether a
+/// draft came back.
+fn poll_drafts(chats: &mut Chats, store: &mut Store, drafted: &[Drafted], now_ms: u64) -> bool {
+    let recalled = chats.restore_drafts(store);
+    chats.save_drafts(store, drafted, now_ms).unwrap();
+    recalled
+}
+
 /// A window whose chats hold `target` and nothing else.
 fn chats_showing(target: &Target) -> Chats {
     let mut chats = Chats::default();
     let mut connect = closed();
     chats.reconcile(vec![target.clone()], Instant::now(), &mut connect);
     chats
+}
+
+/// What the first chat's composer holds, as a person reads it.
+fn composer_text(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> String {
+    view.read_with(cx, |view, cx| {
+        view.chats
+            .panes()
+            .next()
+            .and_then(|pane| pane.composer.clone())
+            .map(|input| input.read(cx).text().to_owned())
+            .unwrap_or_default()
+    })
 }
 
 /// The records the file at `path` holds now, as a fresh launch reads them.
@@ -106,15 +128,18 @@ fn two_failed_sends_and_a_newer_draft_come_back_after_a_restart() {
     ));
     pane.attachments.push(PathBuf::from("/work/draft.md"));
     let mut store = Store::at(Some(path.clone()), NOW);
-    chats
-        .sync_drafts(&mut store, &[drafted(&first, "A newer draft")], NOW)
-        .unwrap();
+    poll_drafts(
+        &mut chats,
+        &mut store,
+        &[drafted(&first, "A newer draft")],
+        NOW,
+    );
     store.finish();
 
     // The next launch opens the same pane and takes back what it left.
     let mut chats = chats_showing(&first);
     let mut store = Store::at(Some(path.clone()), NOW + 1_000);
-    assert!(chats.sync_drafts(&mut store, &[], NOW + 1_000).unwrap());
+    assert!(poll_drafts(&mut chats, &mut store, &[], NOW + 1_000));
     let pane = chats.pane_mut("p1").unwrap();
     assert_eq!(pane.draft.take().as_deref(), Some("A newer draft"));
     assert_eq!(pane.attachments, [PathBuf::from("/work/draft.md")]);
@@ -153,15 +178,18 @@ fn a_saved_draft_is_never_offered_to_another_target() {
         .restore(held(&sent("Keep me", &[], NOW - 1_000), &first));
     pane.attachments.push(PathBuf::from("/work/draft.md"));
     let mut store = Store::at(Some(path.clone()), NOW);
-    chats
-        .sync_drafts(&mut store, &[drafted(&first, "Keep me too")], NOW)
-        .unwrap();
+    poll_drafts(
+        &mut chats,
+        &mut store,
+        &[drafted(&first, "Keep me too")],
+        NOW,
+    );
     store.finish();
 
     // Another program in the same pane is a replacement, not a return.
     let mut store = Store::at(Some(path.clone()), NOW);
     let mut chats = chats_showing(&target("p1", B));
-    assert!(!chats.sync_drafts(&mut store, &[], NOW).unwrap());
+    assert!(!poll_drafts(&mut chats, &mut store, &[], NOW));
     let pane = chats.pane_mut("p1").unwrap();
     assert_eq!(pane.draft, None);
     assert!(pane.attachments.is_empty());
@@ -172,11 +200,11 @@ fn a_saved_draft_is_never_offered_to_another_target() {
         ..first.clone()
     };
     let mut chats = chats_showing(&elsewhere);
-    assert!(!chats.sync_drafts(&mut store, &[], NOW).unwrap());
+    assert!(!poll_drafts(&mut chats, &mut store, &[], NOW));
     assert!(chats.pane("p1").unwrap().outbox.submissions.is_empty());
     // The record still belongs to the target it was made for.
     let mut chats = chats_showing(&first);
-    assert!(chats.sync_drafts(&mut store, &[], NOW).unwrap());
+    assert!(poll_drafts(&mut chats, &mut store, &[], NOW));
     assert_eq!(
         chats.pane_mut("p1").unwrap().draft.take().as_deref(),
         Some("Keep me too")
@@ -214,13 +242,12 @@ fn an_untouched_record_expires_and_an_open_chat_keeps_its_own() {
     // copy of what the chat holds, not its only one.
     let mut chats = chats_showing(&first);
     let mut store = Store::at(Some(path.clone()), NOW + RETENTION_MS + 1);
-    chats
-        .sync_drafts(
-            &mut store,
-            &[drafted(&first, "Still here")],
-            NOW + RETENTION_MS + 1,
-        )
-        .unwrap();
+    poll_drafts(
+        &mut chats,
+        &mut store,
+        &[drafted(&first, "Still here")],
+        NOW + RETENTION_MS + 1,
+    );
     store.finish();
     assert_eq!(
         restored(&path, NOW + RETENTION_MS + 1)
@@ -362,6 +389,9 @@ fn a_write_that_cannot_finish_says_so_without_the_words() {
         store.record(&first).map(|record| record.draft.as_str()),
         Some("Meet me at the pier at noon")
     );
+    // Its worker met the same folder and ends without writing anything.
+    store.finish();
+    assert!(!folder.join("chat-drafts.json").exists());
 }
 
 #[test]
@@ -459,18 +489,45 @@ fn no_failure_repeats_a_draft_word_or_a_file_name() {
     if let Err(error) = draft_store::parse(br#"{"version":2}"#, NOW) {
         errors.push(error);
     }
+    // A value of the wrong type: `serde_json` names it in its own words, so
+    // the error this store reports must not pass those words on.
+    let mistyped = br#"{"records":[],"version":"Meet me at the pier at noon"}"#;
+    if let Err(error) = draft_store::parse(mistyped, NOW) {
+        errors.push(error);
+    }
     let mut too_long = record.clone();
     too_long.draft = format!("{}{}", record.draft, "x".repeat(MAX_TEXT_BYTES));
     if let Err(error) = store.write(&[first], vec![too_long], NOW) {
         errors.push(error);
     }
-    assert_eq!(errors.len(), 3);
+    assert_eq!(errors.len(), 4);
+    assert!(
+        matches!(errors.first(), Some(draft_store::Error::Decode(_))),
+        "{:?}",
+        errors.first()
+    );
     for error in &errors {
-        let words = format!("{error} {error:?}");
+        // What a log or a message shows. A decode's own words hold the value
+        // it rejected, so this one speaks of its position alone.
+        let shown = error.to_string();
         for kept in ["pier", "secret-plan", "private-notes", "private words"] {
-            assert!(!words.contains(kept), "{kept} in {words}");
+            assert!(!shown.contains(kept), "{kept} in {shown}");
+        }
+        // Every failure this store words itself names counts and sizes only.
+        // A decode keeps serde's words as its source, for a printer that asks
+        // for them, exactly as `processes::Error::Answer` does.
+        if !matches!(error, draft_store::Error::Decode(_)) {
+            let debugged = format!("{error:?}");
+            for kept in ["pier", "secret-plan", "private-notes", "private words"] {
+                assert!(!debugged.contains(kept), "{kept} in {debugged}");
+            }
         }
     }
+    // The source is kept, so an inspector can still see what serde refused.
+    assert!(
+        std::error::Error::source(&errors[0]).is_some(),
+        "a decode names its source"
+    );
 }
 
 #[test]
@@ -484,9 +541,12 @@ fn a_discarded_prompt_and_a_cleared_draft_leave_the_file() {
         .restore(held(&sent("Let this go", &["/work/notes.md"], NOW), &first));
     pane.attachments.push(PathBuf::from("/work/draft.md"));
     let mut store = Store::at(Some(path.clone()), NOW);
-    chats
-        .sync_drafts(&mut store, &[drafted(&first, "Half a thought")], NOW)
-        .unwrap();
+    poll_drafts(
+        &mut chats,
+        &mut store,
+        &[drafted(&first, "Half a thought")],
+        NOW,
+    );
     store.finish();
     assert_eq!(restored(&path, NOW).len(), 1);
 
@@ -496,9 +556,7 @@ fn a_discarded_prompt_and_a_cleared_draft_leave_the_file() {
     let id = pane.outbox.submissions.front().unwrap().id;
     assert!(pane.outbox.discard(id));
     pane.attachments.clear();
-    chats
-        .sync_drafts(&mut store, &[drafted(&first, "")], NOW)
-        .unwrap();
+    poll_drafts(&mut chats, &mut store, &[drafted(&first, "")], NOW);
     store.finish();
     assert!(restored(&path, NOW).is_empty());
 }
@@ -535,7 +593,7 @@ fn a_missing_attachment_is_kept_as_its_path_and_never_read() {
     fs::remove_file(&file).unwrap();
     let mut chats = chats_showing(&first);
     let mut store = Store::at(Some(path), NOW);
-    chats.sync_drafts(&mut store, &[], NOW).unwrap();
+    poll_drafts(&mut chats, &mut store, &[], NOW);
     let pane = chats.pane_mut("p1").unwrap();
     assert_eq!(pane.attachments, [file.clone(), missing]);
     assert_eq!(
@@ -589,4 +647,66 @@ fn the_poll_hands_the_drafts_store_the_words_its_composer_holds(cx: &mut TestApp
         saved.map(|(_, draft)| draft).as_deref(),
         Some("Half a thought")
     );
+}
+
+#[test]
+fn a_chat_that_leaves_before_its_composer_exists_keeps_its_words() {
+    let first = target("p1", A);
+    let mut chats = chats_showing(&first);
+    // An earlier pass took these words back before any composer existed for
+    // them, so the pane holds words and nothing else.
+    chats.pane_mut("p1").unwrap().draft = Some("Half a thought".into());
+    let mut connect = closed();
+    // The pane leaves the window, and the shelf must still keep it: words are
+    // something a person can lose.
+    chats.reconcile(Vec::new(), Instant::now(), &mut connect);
+    assert!(chats.pane("p1").is_none());
+    // The same exact target comes back holding the words it left.
+    chats.reconcile(vec![first], Instant::now(), &mut connect);
+    assert_eq!(
+        chats.pane_mut("p1").unwrap().draft.take().as_deref(),
+        Some("Half a thought")
+    );
+}
+
+#[gpui::test]
+fn a_saved_draft_is_in_the_composer_the_poll_it_is_taken_back(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let _stream = attach_with(&view, &program, idle(), cx);
+    // This chat's composer already exists and is empty, as it is for a person
+    // who has typed nothing yet.
+    assert_eq!(composer_text(&view, cx), "");
+    // A store that answers only now, with words saved for exactly this chat.
+    let first = view.read_with(cx, |view, _| {
+        view.chats.panes().next().unwrap().target.clone()
+    });
+    cx.update(|_, cx| {
+        let mut store = Store::at(None, NOW);
+        store
+            .write(
+                std::slice::from_ref(&first),
+                vec![draft_store::Record {
+                    attachments: Vec::new(),
+                    draft: "A previous launch's words".into(),
+                    epoch: None,
+                    target: first.clone(),
+                    unanswered: Vec::new(),
+                    updated_ms: NOW,
+                }],
+                NOW,
+            )
+            .unwrap();
+        store.install(cx);
+    });
+    // One poll takes the words back and puts them in the composer it already
+    // has, before anything reads the field again.
+    poll(&view, &program, cx);
+    assert_eq!(composer_text(&view, cx), "A previous launch's words");
+    // And that poll's save keeps them, rather than an empty field replacing
+    // them in the file.
+    let saved = view.read_with(cx, |_, cx| {
+        Store::of(cx).and_then(|store| store.record(&first).map(|record| record.draft.clone()))
+    });
+    assert_eq!(saved.as_deref(), Some("A previous launch's words"));
 }

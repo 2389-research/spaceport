@@ -17,6 +17,9 @@ pub(super) struct Retained {
     pub(super) attachments: Vec<std::path::PathBuf>,
     /// The composer, with the text it held.
     pub(super) composer: Option<Entity<MultilineInput>>,
+    /// Words a launch took back before any composer existed for them, which
+    /// this one must not drop either.
+    pub(super) draft: Option<String>,
     /// Prompts sent from this pane, for Up and Down to recall.
     pub(super) history: spaceport_chat_protocol::assist::History,
     pub(super) outbox: outgoing::Outbox,
@@ -31,17 +34,22 @@ impl Retained {
         Self {
             attachments: std::mem::take(&mut pane.attachments),
             composer: pane.composer.take(),
+            draft: pane.draft.take(),
             history: std::mem::take(&mut pane.history),
             outbox: std::mem::take(&mut pane.outbox),
             target: pane.target.clone(),
         }
     }
 
-    /// Whether it holds nothing a person could lose: no composer, no files
-    /// beside it, and no prompt waiting for an answer. A composer's text
-    /// cannot be read here, so an entry holding one is never taken as empty.
+    /// Whether it holds nothing a person could lose: no composer, no saved
+    /// words, no files beside them, and no prompt waiting for an answer. A
+    /// composer's text cannot be read here, so an entry holding one is never
+    /// taken as empty.
     fn empty(&self) -> bool {
-        self.composer.is_none() && self.attachments.is_empty() && self.outbox.submissions.is_empty()
+        self.composer.is_none()
+            && self.draft.as_deref().unwrap_or_default().is_empty()
+            && self.attachments.is_empty()
+            && self.outbox.submissions.is_empty()
     }
 }
 

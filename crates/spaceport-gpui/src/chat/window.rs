@@ -166,6 +166,12 @@ impl SpaceportWindow {
             changed |= pane.session.set_observed_status(status);
         }
         self.prepare_chat_visuals(window, cx);
+        // A chat takes back what an earlier launch saved before anything makes
+        // its composer, so no composer is ever drawn blank over words a person
+        // already wrote and are then replaced under their hands.
+        if let Some(store) = super::draft_store::Store::of(cx) {
+            changed |= self.chats.restore_drafts(store);
+        }
         let font = self.chat_font();
         let theme = self.theme.clone();
         for pane in self.chats.panes_mut() {
@@ -267,11 +273,10 @@ impl SpaceportWindow {
                     })
             })
             .collect();
-        if let Some(store) = super::draft_store::Store::of_mut(cx) {
-            match self.chats.sync_drafts(store, &drafted, super::now_ms()) {
-                Ok(recalled) => changed |= recalled,
-                Err(error) => tracing::debug!(%error, "Cannot save the chat drafts"),
-            }
+        if let Some(store) = super::draft_store::Store::of_mut(cx)
+            && let Err(error) = self.chats.save_drafts(store, &drafted, super::now_ms())
+        {
+            tracing::debug!(%error, "Cannot save the chat drafts");
         }
         // A running turn's timer moves once a second.
         let second = super::now_ms() / 1000;

@@ -140,13 +140,14 @@ impl Recovery {
 /// The drafts a previous launch saved, and the file this launch writes them to.
 #[derive(Default)]
 pub(crate) struct Store {
+    /// Whether the app is quitting, after which nothing else is saved.
+    quitting: bool,
     /// What the file holds: expired records are already gone.
     records: Vec<Record>,
     /// The set last handed to the writer, so an unchanged one is not written
     /// again.
     saved: Option<Saved>,
     writer: Option<spaceport_state_file::Writer<Saved>>,
-    quitting: bool,
 }
 
 impl Global for Store {}
@@ -172,13 +173,13 @@ impl Store {
                 },
             );
         Self {
+            quitting: false,
             records: restored
                 .as_ref()
                 .map(|saved| saved.records.clone())
                 .unwrap_or_default(),
             saved: restored,
             writer,
-            quitting: false,
         }
     }
 
@@ -201,8 +202,8 @@ impl Store {
         .detach();
     }
 
-    /// The app's store, as a test reads back what a window just saved.
-    #[cfg(test)]
+    /// The app's store, for the window that takes a saved draft back before
+    /// any composer exists to take it.
     pub(crate) fn of(cx: &App) -> Option<&Self> {
         cx.try_global::<Self>()
     }
@@ -250,13 +251,7 @@ impl Store {
             if !record.worth_saving() {
                 continue;
             }
-            let mut record = record;
             check(&record)?;
-            if record.unanswered.len() > MAX_UNANSWERED {
-                record
-                    .unanswered
-                    .drain(..record.unanswered.len() - MAX_UNANSWERED);
-            }
             merged.push(
                 match self
                     .records
