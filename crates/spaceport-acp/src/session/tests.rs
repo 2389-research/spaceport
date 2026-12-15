@@ -23,6 +23,7 @@ mod detach;
 mod exited_prompt;
 mod fault_matrix;
 mod flow;
+mod generations;
 mod history;
 mod linked_pictures;
 mod lost_reply;
