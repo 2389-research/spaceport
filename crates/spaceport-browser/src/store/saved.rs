@@ -3,11 +3,13 @@
 //! The schema of `browser-tabs.json` as any earlier build may have written
 //! it. Only this module can name a retired tab kind: it checks the whole
 //! file, reserves every ID in it, and hands the store the tabs that restore.
-use super::{Location, MAX_TABS, MAX_TITLE_CHARS, Saved, SavedEntry, Scope, Tab, TabId};
+use super::{
+    Location, MAX_FILE_BYTES, MAX_TABS, MAX_TITLE_CHARS, Saved, SavedEntry, Scope, Tab, TabId,
+};
 use crate::WebUrl;
 use crate::{Error, Result};
 use serde::Deserialize;
-use spaceport_panes::Panes;
+use spaceport_panes::{Node, Panes, TerminalId};
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Deserialize)]
@@ -59,12 +61,20 @@ enum SavedLocation {
     /// Tabs saved before splits named one `terminal`.
     CoreTerminal {
         #[serde(alias = "terminal")]
-        panes: Panes,
+        panes: SavedPanes,
         #[serde(default)]
         observe: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         name: Option<String>,
     },
+}
+
+/// Only a well-formed tree that failed the live pane checks can be split up.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SavedPanes {
+    Valid(Panes),
+    Rejected(Node),
 }
 
 /// Where a tab was shown. Retired editor names remain parseable so a saved
@@ -102,13 +112,23 @@ impl SavedTab {
             && (self.place == SavedPlace::Group || self.origin.is_none())
     }
 
+    fn has_rejected_tree(&self) -> bool {
+        matches!(
+            self.location,
+            Some(SavedLocation::CoreTerminal {
+                panes: SavedPanes::Rejected(_),
+                ..
+            })
+        )
+    }
+
     /// The live tab, or `None` for a kind the app no longer shows: an
     /// editor tab, a page, or a blank tab outside a Core group.
-    fn restore(self) -> Option<Tab> {
+    fn restore(mut self) -> Option<Tab> {
         if self.place == SavedPlace::Retired {
             return None;
         }
-        let location = match (self.location, &self.scope) {
+        let location = match (self.location.take(), &self.scope) {
             (Some(SavedLocation::Devices), _) => Some(Location::Devices),
             (
                 Some(SavedLocation::CoreTerminal {
@@ -117,11 +137,16 @@ impl SavedTab {
                     name,
                 }),
                 _,
-            ) => Some(Location::CoreTerminal {
-                panes,
-                observe,
-                name,
-            }),
+            ) => {
+                let SavedPanes::Valid(panes) = panes else {
+                    return None;
+                };
+                Some(Location::CoreTerminal {
+                    panes,
+                    observe,
+                    name,
+                })
+            }
             // A Core tab still waiting for its terminal reference.
             (None, Scope::Core(_)) => None,
             (None, Scope::Legacy(_))
@@ -136,21 +161,30 @@ impl SavedTab {
                 _,
             ) => return None,
         };
-        Some(Tab {
+        Some(self.with_location(location))
+    }
+
+    fn with_location(self, location: Option<Location>) -> Tab {
+        Tab {
             id: self.id,
             scope: self.scope,
             workspace_id: self.workspace_id,
             location,
             title: self.title,
             origin: self.origin,
-        })
+        }
     }
 }
 
 /// The tabs of a saved file that restore, and the next free ID.
 pub(super) fn parse(bytes: &[u8]) -> Result<Saved> {
     let file: SavedFile = serde_json::from_slice(bytes)?;
-    if file.tabs.len() > MAX_TABS || !file.tabs.iter().all(SavedTab::valid) {
+    if file.tabs.len() > MAX_TABS
+        || file
+            .tabs
+            .iter()
+            .any(|tab| !tab.valid() || tab.has_rejected_tree())
+    {
         return Err(Error::InvalidBrowserTabs);
     }
     // Saved group picks may still name a discarded tab. Never assign its ID
@@ -172,25 +206,135 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Saved> {
     })
 }
 
+/// A rejected tree waits for all valid rows and both files' ID reservations.
+pub(super) struct Expansion {
+    at: usize,
+    tab: SavedTab,
+}
+
 /// Restores independent entries that still pass this build's schema checks.
-pub(super) fn recover(bytes: &[u8]) -> Saved {
+pub(super) fn recover(bytes: &[u8]) -> (Saved, Vec<Expansion>) {
     #[derive(Default, Deserialize)]
     struct Entries {
         tabs: Vec<SavedEntry<SavedTab>>,
     }
     let Ok(file) = super::identities::rows::<Entries>(bytes) else {
-        return Saved::default();
+        return Default::default();
     };
     let mut saved = Saved::default();
+    let mut expansions = Vec::new();
     for (index, entry) in file.tabs.into_iter().enumerate() {
-        if let Some(tab) = entry.parsed() {
-            saved.next = saved.next.max(tab.id.0.saturating_add(1));
-            if index < MAX_TABS && tab.valid() {
-                saved.tabs.extend(tab.restore());
-            }
+        let Some(tab) = entry.parsed() else { continue };
+        saved.next = saved.next.max(tab.id.0.saturating_add(1));
+        if index >= MAX_TABS || !tab.valid() || tab.place == SavedPlace::Retired {
+            continue;
+        }
+        if tab.has_rejected_tree() {
+            expansions.push(Expansion {
+                at: saved.tabs.len(),
+                tab,
+            });
+        } else {
+            saved.tabs.extend(tab.restore());
         }
     }
-    saved
+    (saved, expansions)
+}
+
+/// Keep the first occurrence in tree order, stopping once this row cannot fit.
+fn unique_leaves<'a>(root: &'a Node, ids: &mut Vec<&'a TerminalId>, limit: usize) -> Option<()> {
+    match root {
+        Node::Leaf(id) => {
+            if !ids.contains(&id) {
+                if ids.len() == limit {
+                    return None;
+                }
+                ids.push(id);
+            }
+        }
+        Node::Split { first, second, .. } => {
+            unique_leaves(first, ids, limit)?;
+            unique_leaves(second, ids, limit)?;
+        }
+    }
+    Some(())
+}
+
+// Charge each tab a separator byte. The first pays for the writer's final newline.
+fn tab_bytes(tab: &Tab) -> Option<u64> {
+    Some(serde_json::to_vec(tab).ok()?.len() as u64 + 1)
+}
+
+impl SavedTab {
+    /// Budget the whole row before inserting any tabs. A long saved name copied
+    /// across panes can otherwise make the next snapshot too large to read.
+    fn singles(mut self, room: usize, next: u64, bytes: u64) -> Option<(Vec<Tab>, u64, u64)> {
+        let SavedLocation::CoreTerminal {
+            panes: SavedPanes::Rejected(root),
+            observe,
+            name,
+        } = self.location.take()?
+        else {
+            return None;
+        };
+        let mut ids = Vec::new();
+        unique_leaves(&root, &mut ids, room)?;
+        let following = next.checked_add((ids.len() - 1) as u64)?;
+        let envelope = Saved {
+            tabs: Vec::new(),
+            next: following,
+        };
+        let available = bytes.checked_sub(serde_json::to_vec(&envelope).ok()?.len() as u64)?;
+        let mut used = 0;
+        let mut singles = Vec::new();
+        let base = self.with_location(None);
+        for (id, terminal) in std::iter::once(base.id)
+            .chain((next..following).map(TabId))
+            .zip(ids)
+        {
+            let single = Tab {
+                id,
+                location: Some(Location::CoreTerminal {
+                    panes: Panes::single(terminal.clone()),
+                    observe,
+                    name: name.clone(),
+                }),
+                ..base.clone()
+            };
+            used += tab_bytes(&single)?;
+            if used > available {
+                return None;
+            }
+            singles.push(single);
+        }
+        Some((singles, following, bytes - used))
+    }
+}
+
+pub(super) fn expand(store: &mut super::Store, expansions: Vec<Expansion>) {
+    if expansions.is_empty() {
+        return;
+    }
+    let Some(mut bytes) = store.tabs.iter().try_fold(MAX_FILE_BYTES, |left, tab| {
+        left.checked_sub(tab_bytes(tab)?)
+    }) else {
+        return;
+    };
+    let mut inserted = 0;
+    for Expansion { at, tab } in expansions {
+        // A valid sibling or an earlier expansion already owns this original ID.
+        if store.get(tab.id).is_some() {
+            continue;
+        }
+        let room = MAX_TABS - store.tabs.len();
+        if let Some((singles, following, remaining)) = tab.singles(room, store.next, bytes) {
+            let index = at + inserted;
+            inserted += singles.len();
+            store.tabs.splice(index..index, singles);
+            store.next = following;
+            bytes = remaining;
+        }
+    }
 }
 
 fn bounded_path(text: &str) -> bool {

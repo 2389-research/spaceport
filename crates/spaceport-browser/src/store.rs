@@ -262,16 +262,10 @@ impl Store {
     pub fn load(path: Option<PathBuf>) -> Self {
         let mut store = Self::default();
         let Some(path) = path else { return store };
-        let restored = store.restore_tabs(&path).and_then(|()| {
-            super::layouts::reserved_next(&path.with_file_name("editor-groups.json"))
-        });
-        match restored {
-            Ok(next) => store.next = store.next.max(next),
-            Err(error) => {
-                tracing::warn!(%error, "Cannot restore saved tab state; saving and new tabs are blocked");
-                store.restoration_blocked = true;
-                return store;
-            }
+        if let Err(error) = store.restore_tabs(&path) {
+            tracing::warn!(%error, "Cannot restore saved tab state; saving and new tabs are blocked");
+            store.restoration_blocked = true;
+            return store;
         }
         match spaceport_state_file::Writer::start("browser-tabs", path) {
             Ok(writer) => store.writer = Some(writer),
@@ -281,22 +275,26 @@ impl Store {
     }
 
     fn restore_tabs(&mut self, path: &Path) -> crate::Result<()> {
-        let Some(bytes) = spaceport_state_file::read(path, MAX_FILE_BYTES)? else {
-            return Ok(());
-        };
-        match saved::parse(&bytes) {
-            Ok(saved) => {
-                self.tabs = saved.tabs;
-                self.next = saved.next;
-            }
-            Err(error) => {
-                tracing::warn!(%error, "Cannot fully restore browser tabs");
-                let saved = saved::recover(&bytes);
-                self.tabs = saved.tabs;
-                spaceport_state_file::preserve_rejected(path, &bytes)?;
-                self.next = saved.next.max(identities::tabs(&bytes)?);
+        let mut expansions = Vec::new();
+        if let Some(bytes) = spaceport_state_file::read(path, MAX_FILE_BYTES)? {
+            match saved::parse(&bytes) {
+                Ok(saved) => {
+                    self.tabs = saved.tabs;
+                    self.next = saved.next;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "Cannot fully restore browser tabs");
+                    let (saved, pending) = saved::recover(&bytes);
+                    self.tabs = saved.tabs;
+                    spaceport_state_file::preserve_rejected(path, &bytes)?;
+                    self.next = saved.next.max(identities::tabs(&bytes)?);
+                    expansions = pending;
+                }
             }
         }
+        let floor = super::layouts::reserved_next(&path.with_file_name("editor-groups.json"))?;
+        self.next = self.next.max(floor);
+        saved::expand(self, expansions);
         Ok(())
     }
 
