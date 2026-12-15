@@ -10,6 +10,7 @@ use crate::{
     config::corners,
 };
 use gpui::{prelude::*, *};
+use spaceport_widgets::metric;
 
 /// A control that edits one value of the card's form: its element id, the
 /// value's name in the form, and its label.
@@ -51,21 +52,29 @@ impl SpaceportWindow {
 
     pub(super) fn widget_metric(&self, title: &str, value: &str, detail: &str) -> Div {
         let theme = &self.theme;
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(3.))
-            .child(label(theme, title))
-            .child(
-                div()
-                    .text_size(px(self.chat_text_size() * 1.8))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(super::super::text_ink(theme.primary(), theme.surface)))
-                    .child(value.to_owned()),
-            )
-            .when(!detail.is_empty(), |metric| {
-                metric.child(label(theme, detail))
-            })
+        metric::metric(metric::Metric {
+            detail: (!detail.is_empty()).then(|| metric::Detail::Wrap(self.metric_line(detail))),
+            gap: 3.,
+            label: self.metric_line(title),
+            mark: None,
+            value: metric::Part {
+                color: super::super::text_ink(theme.primary(), theme.surface),
+                size: self.chat_text_size() * 1.8,
+                text: value,
+                weight: FontWeight::SEMIBOLD,
+            },
+        })
+    }
+
+    /// A shared metric's label or detail line: the 12 px medium subtext that the
+    /// card's other parts draw in.
+    fn metric_line<'a>(&self, text: &'a str) -> metric::Part<'a> {
+        metric::Part {
+            color: self.theme.subtext(),
+            size: 12.,
+            text,
+            weight: FontWeight::MEDIUM,
+        }
     }
 
     pub(super) fn widget_choice(
