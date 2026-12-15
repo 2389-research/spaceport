@@ -159,6 +159,9 @@ pub(crate) struct ComposerButtons {
 pub(crate) struct ChatPane {
     /// Files the next prompt carries, in the order they were added.
     pub(crate) attachments: Vec<std::path::PathBuf>,
+    /// What a first click on Clear Queue armed, so a second one drops the
+    /// prompts it named and no others.
+    pub(crate) clearing: super::clearing::Arming,
     /// What the composer's round buttons do; the poll keeps them current as
     /// the composer changes, since typing does not redraw the window.
     pub(crate) buttons: ComposerButtons,
@@ -317,6 +320,7 @@ impl ChatPane {
         prepared.set_remote_links(!target.is_local());
         Self {
             attachments: Vec::new(),
+            clearing: Default::default(),
             completion: 0,
             composer: None,
             error: None,
@@ -400,6 +404,8 @@ impl ChatPane {
     /// either way, so a command sent while reconnecting goes out with the
     /// next connection.
     pub(crate) fn send(&mut self, command: Command) -> Result<()> {
+        // A command from this window settles whatever Clear Queue waited for.
+        self.clearing.disarm();
         let message = self.session.submit(command)?;
         // Only a prompt carries words and files, so only a prompt keeps a
         // record; every other command is answered by the transcript itself.

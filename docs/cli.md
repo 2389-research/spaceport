@@ -147,6 +147,7 @@ Legacy windows keep their existing launch target.
 | `chat [status]`, `chat list` | The `sheprd-acp` chat panes of the window's host, this machine or an SSH host: agent, status, model, context window use, and whether the chat view or the terminal shows |
 | `chat show\|hide\|toggle [--pane ID]` | Show the native chat view over your pane (or ID, else the focused one), or its terminal |
 | `chat new AGENT [--pane ID]` | Open a tab running a `sheprd-acp` chat with a built-in agent (`claude`, `codex`, `copilot`, `gemini`, `opencode`, `pi`) in the workspace and folder of your pane (or ID). On an SSH host the tab runs that host's `sheprd-acp` (see [Chats on SSH hosts](#chats-on-ssh-hosts)). With no Herdr pane to go by, as when called from a Herdr 2 pane, a Herdr 2 tab in the active group splits its pane in use with the chat instead (see [Chats in Herdr 2 panes](rich-chat.md#chats-in-herdr-2-panes)); its pane id in `chat` is `core:` and the terminal's. Waits up to 30 seconds for Herdr or Herdr 2 to create the tab and pane, then prints the pane id and window (see [Chat creation](#chat-creation)). Exits 8 when `sheprd-acp` is missing here or the agent is not installed on it (`sheprd-acp agents` lists those that are), 1 when the host cannot be reached, and 7 or 1 when the outcome is unknown |
+| `chat stop\|resume\|clear-queue [--pane ID]` | Act on a chat the window can show (see [A chat's turn and queue](#a-chats-turn-and-queue)): `stop` ends the running turn and holds its queued prompts, `resume` sends the oldest held prompt once the agent is free, and `clear-queue` drops every queued prompt. Each sends the program's own command; a program too old for one refuses it, and no command here stands in for `Cancel`. Exits 5 when the pane runs no chat the window can show |
 
 ### Hosts
 
@@ -351,7 +352,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 43.
+instead, with no `op`. It reports the protocol version, currently 44.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.
@@ -416,6 +417,26 @@ Every command takes `--json` and `--window`, uses the exit codes above, keeps
 requests and responses bounded, and refuses rather than acting in another
 session's window. Don't repeat the `herdr` CLI. A destructive or outward
 action opens the app's own dialog, and the user confirms there.
+
+## A chat's turn and queue
+
+Stop ends the running turn and holds the prompts queued behind it, so the
+draft in the composer and the queue are both still there. Resume lets the
+oldest held prompt go out once the agent is free. Clearing drops every queued
+prompt at once, so the held-queue bar asks once more before it clears, naming
+how many it would drop; a single prompt's own `×` withdraws that one and is
+not an interruption.
+
+None of the three is `Cancel`, which also ends the turn but drops the queue.
+The app asks the program for its own stop, resume, or clear and shows the
+program's refusal when it is too old to know one, so an old `sheprd-acp` never
+ends a stopped chat's queue in its place.
+
+`spaceport chat stop`, `chat resume`, and `chat clear-queue` ask for the same
+three things from outside the window (see [Worktrees and agents](#worktrees-and-agents)).
+Their reply says what was asked; the program answers later, and `chat status`
+shows the queue it holds. A command line naming `chat clear-queue` has
+already asked in full, so it clears without a second question.
 
 ## Chats on SSH hosts
 

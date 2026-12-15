@@ -1,4 +1,5 @@
-//! `chat`: list the window's chat panes, or show a chat view or its terminal.
+//! `chat`: list the window's chat panes, show a chat view or its terminal, or
+//! ask a chat to stop, resume its queue, or drop it.
 use super::{Context, Output, unexpected};
 use crate::control::protocol::{
     Request, Response,
@@ -37,6 +38,9 @@ pub(super) fn describe(chat: &ChatInfo) -> String {
 
 pub(super) fn chat(op: ChatOp, context: &Context) -> crate::Result<Output> {
     match context.call(Request::Chat, op)? {
+        // A queued chat command: the program answers it later, so the message
+        // says what was asked rather than what the agent did.
+        Response::Done { message } => Ok(Output::message(message)),
         Response::Chat {
             reply: Reply::Chats { chats },
         } => {

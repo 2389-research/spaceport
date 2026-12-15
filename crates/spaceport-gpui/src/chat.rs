@@ -18,6 +18,7 @@
 // i18n: migrated
 
 mod chats;
+mod clearing;
 mod core_pane;
 mod discovery;
 mod files;
