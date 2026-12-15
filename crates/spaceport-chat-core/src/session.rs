@@ -16,16 +16,33 @@ use std::collections::HashMap;
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Pending {
     command: Command,
-    id: CommandId,
-    delivery: Delivery,
     epoch: Option<uuid::Uuid>,
+    id: CommandId,
+    stage: Stage,
 }
 
+/// How far a command's write got on the connection that carried it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Delivery {
+enum Stage {
     Queued,
     Writing,
     AwaitingAck,
+}
+
+/// Where one submitted command stands, from the evidence this client holds.
+/// The window keeps this beside the exact payload, so a prompt it cannot
+/// confirm is neither lost nor sent again on its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    /// Submitted; nothing has proved the program took it.
+    Pending,
+    /// The program acknowledged it, so it ran or was queued there.
+    Accepted,
+    /// It did not run: the program refused it, or the conversation it was
+    /// composed for is gone.
+    Refused(Refusal),
+    /// Its write may have reached the program; nothing proves either way.
+    Uncertain,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -72,6 +89,10 @@ enum Transition {
 pub struct Session {
     /// The agent the program greeted with, until a transcript names one.
     agent: String,
+    /// Commands whose delivery settled, for the window that keeps their
+    /// payload. The window takes them after every poll it applies, so this
+    /// holds no more than the commands one poll can settle.
+    concluded: Vec<(CommandId, Delivery)>,
     pending: Vec<Pending>,
     /// The last command the program refused, shown until the next one.
     rejection: Option<Refusal>,
@@ -211,7 +232,7 @@ impl Session {
         let messages = self
             .pending
             .iter()
-            .filter(|pending| pending.delivery == Delivery::Queued)
+            .filter(|pending| pending.stage == Stage::Queued)
             .map(|pending| ClientMessage::Command {
                 command: pending.command.clone(),
                 id: pending.id,
@@ -219,6 +240,15 @@ impl Session {
             .collect();
         self.transition(Transition::Dispatch);
         messages
+    }
+
+    /// Each command whose delivery settled since this was last asked, with
+    /// the evidence that settled it. The window keeps a submitted prompt's
+    /// payload until its delivery settles, so it takes these after every poll
+    /// it applies: a prompt the program took leaves it, and one that was
+    /// refused or may have run keeps its payload for a person to recover.
+    pub fn take_concluded(&mut self) -> Vec<(CommandId, Delivery)> {
+        std::mem::take(&mut self.concluded)
     }
 
     /// Records `command` as waiting and returns the message that sends it.
@@ -308,16 +338,16 @@ impl Session {
                 self.uncertain_epoch = None;
                 self.pending.push(Pending {
                     command,
-                    id,
                     epoch,
-                    delivery: Delivery::Queued,
+                    id,
+                    stage: Stage::Queued,
                 });
             }
             Transition::Written(id) => {
                 if let Some(pending) = self.pending.iter_mut().find(|pending| pending.id == id)
-                    && pending.delivery == Delivery::Writing
+                    && pending.stage == Stage::Writing
                 {
-                    pending.delivery = Delivery::AwaitingAck;
+                    pending.stage = Stage::AwaitingAck;
                 }
             }
             Transition::Uncertain(id) => {
@@ -325,23 +355,25 @@ impl Session {
                 self.pending.retain(|pending| pending.id != id);
                 if self.pending.len() != before {
                     self.rejection = Some(Refusal::DeliveryUnconfirmed);
+                    self.concluded.push((id, Delivery::Uncertain));
                 }
             }
             Transition::Disconnect => {
                 self.pending.retain_mut(|pending| {
-                    if pending.delivery == Delivery::AwaitingAck {
+                    if pending.stage == Stage::AwaitingAck {
                         self.rejection = Some(Refusal::DeliveryUnconfirmed);
                         self.uncertain_epoch = pending.epoch;
+                        self.concluded.push((pending.id, Delivery::Uncertain));
                         return false;
                     }
-                    pending.delivery = Delivery::Queued;
+                    pending.stage = Stage::Queued;
                     true
                 });
             }
             Transition::Dispatch => {
                 for pending in &mut self.pending {
-                    if pending.delivery == Delivery::Queued {
-                        pending.delivery = Delivery::Writing;
+                    if pending.stage == Stage::Queued {
+                        pending.stage = Stage::Writing;
                     }
                 }
             }
@@ -356,6 +388,8 @@ impl Session {
                 self.pending.retain_mut(|pending| {
                     if pending.epoch.is_some_and(|previous| previous != epoch) {
                         self.rejection = Some(Refusal::SessionChanged);
+                        self.concluded
+                            .push((pending.id, Delivery::Refused(Refusal::SessionChanged)));
                         return false;
                     }
                     pending.epoch = Some(epoch);
@@ -365,10 +399,20 @@ impl Session {
             Transition::Ack { id, rejected } => {
                 let before = self.pending.len();
                 self.pending.retain(|pending| pending.id != id);
+                if before == self.pending.len() {
+                    return;
+                }
+                // A program that took the command, or refused it, has said
+                // all it will say about it.
+                self.concluded.push((
+                    id,
+                    match rejected {
+                        Some(rejected) => Delivery::Refused(Refusal::Remote(rejected)),
+                        None => Delivery::Accepted,
+                    },
+                ));
                 // Only this client's command can change its refusal notice.
-                if before != self.pending.len()
-                    && let Some(rejected) = rejected.filter(|r| *r != Rejection::UnknownPermission)
-                {
+                if let Some(rejected) = rejected.filter(|r| *r != Rejection::UnknownPermission) {
                     self.rejection = Some(Refusal::Remote(rejected));
                 }
             }

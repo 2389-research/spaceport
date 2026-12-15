@@ -688,6 +688,18 @@ impl SpaceportWindow {
                 let Some(recalled) = recalled.map(str::to_owned) else {
                     return;
                 };
+                // A prompt this window still owes an answer for comes back
+                // whole: its words through the history, and the files it went
+                // out with from the record the submit left. A draft holding
+                // files of its own keeps them.
+                let files = if pane.attachments.is_empty() {
+                    pane.outbox.recover_recalled(&recalled)
+                } else {
+                    None
+                };
+                if let Some(files) = files {
+                    pane.attachments = files;
+                }
                 self.set_chat_prompt(&input, &recalled, window, cx);
             }
             _ => {
@@ -906,6 +918,8 @@ impl SpaceportWindow {
                     pane.history.push(&text, pane.session.transcript());
                 }
                 pane.error = None;
+                // The record holds the words and files until the program
+                // answers, so clearing the composer loses none of them.
                 pane.attachments.clear();
                 // The reply to a new prompt lands below what the reader
                 // left: the list goes back to its end and follows, and a

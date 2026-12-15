@@ -62,6 +62,11 @@ Details that follow from the table:
 - The composer draft is pure client state (`MultilineInput`, `chat/window.rs`).
   Only `Command::Prompt { text, attachments }` crosses the wire, so no draft,
   selection or typed text is ever recoverable from the program or its logs.
+- A draft and an unconfirmed prompt's payload outlive their pane inside this
+  app process: `chat/chats.rs::Chats::reconcile` keeps them keyed by the exact
+  target they were made for, and gives them back only when that same target
+  returns. Nothing survives the window or the process, and nothing crosses to a
+  replacement session in the same pane (`chat/outgoing.rs`).
 
 ## 3. Command, acknowledgement and delivery
 
@@ -70,17 +75,29 @@ One command's path, as both halves implement it:
 | Stage | Client (`spaceport-chat-core`) | Program (`spaceport-acp`) |
 | --- | --- | --- |
 | Compose | `Session::submit` assigns a `CommandId`, refuses a read-only or unsynced session, caps `MAX_PENDING` | — |
-| Queue | `Delivery::Queued`, in memory only | — |
-| Write | `resend` returns queued commands and marks them `Delivery::Writing`; the link's writer reports `WriteOutcome::Written` or `Uncertain` | `Input::Command` on one `ConnId` |
+| Queue | `Stage::Queued`, in memory only | — |
+| Write | `resend` returns queued commands and marks them `Stage::Writing`; the link's writer reports `WriteOutcome::Written` or `Uncertain` | `Input::Command` on one `ConnId` |
 | Dedupe | — | `handled: VecDeque<(CommandId, Option<Rejection>)>`, `HANDLED = 256`; a resent id is acknowledged again without running twice |
-| Answer | `Ack { id, rejected }` clears the pending entry; a refusal becomes `Refusal::Remote` | `ack()` after the command ran or was refused |
+| Answer | `Ack { id, rejected }` clears the pending entry and reports a `Delivery` for it; a refusal becomes `Refusal::Remote` | `ack()` after the command ran or was refused |
 
 Consequences worth stating because they are easy to get wrong:
 
 - A `CommandId` is client memory, not backend idempotency. The dedupe cache is
   bounded, so a resend after 256 further commands could run twice; the client's
   own rule is what prevents that, by never resending a command whose frame was
-  written (`Delivery::AwaitingAck` becomes an uncertainty notice, not a resend).
+  written (`Stage::AwaitingAck` becomes an uncertainty notice, not a resend).
+- `Session::take_concluded` reports each command whose delivery settled, as a
+  `Delivery`: `Accepted` (the program answered), `Refused(Refusal)` (it said no,
+  or the conversation changed), or `Uncertain` (the write may have arrived).
+  `chat/outgoing.rs::Outbox` holds a submitted prompt's exact words, files,
+  `CommandId`, conversation epoch and target against that record, so what the
+  composer gave up on submit is never lost.
+- A prompt that was refused or may have run keeps its payload until a person
+  takes it back. Recalling its words from the composer's history restores its
+  files too, and only from an empty draft; a draft of its own is never
+  overwritten. Nothing is resent on its own, and a payload is only ever
+  restored into the same target it was addressed to, never a replacement pane,
+  program or host.
 - Local refusals are distinct from the program's: `Refusal::DeliveryUnconfirmed`
   (the frame may have arrived), `Refusal::SessionChanged` (another epoch) and
   `Refusal::Remote(Rejection)` (the program said no). Only the last is the
@@ -136,6 +153,8 @@ Consequences worth stating because they are easy to get wrong:
 | Messages polled per tick | 512 | `chat/chats.rs::POLL_BUDGET` |
 | Lines the program may queue for the agent | 1024 | `rpc::OUTBOX` |
 | Prompt size | 256 KiB | `wire::MAX_PROMPT_SIZE` |
+| Unanswered prompt payloads kept per chat | 8 | `chat/outgoing.rs::MAX_UNANSWERED` |
+| Chats whose left-behind drafts and payloads are kept | 16 | `chat/chats.rs::MAX_RETAINED` |
 | Attachments per prompt | 10 | `model::MAX_ATTACHMENTS` |
 | Transcript entries / text / media | 2000 / 2 MiB / 8 MiB | `session::MAX_ENTRIES`, `MAX_TRANSCRIPT_TEXT`, `MAX_TRANSCRIPT_MEDIA` |
 
