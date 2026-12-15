@@ -5,6 +5,8 @@ use super::{ClientPaneInputEvent, Command, CoreTerminalView, Link, TerminalId};
 use gpui::{AppContext as _, Bounds, Point, TestAppContext, px, size};
 use std::prelude::v1::test;
 
+mod accessibility;
+
 #[gpui::test]
 fn a_full_worker_retries_focus_and_size_after_room_returns(cx: &mut TestAppContext) {
     let root = cx.add_window(crate::sidebar::layout_tests::fixture_window);

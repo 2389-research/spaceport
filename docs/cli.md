@@ -24,11 +24,14 @@ opens `spaceport-launcher.exe` instead, which starts it without a console
 window.
 
 ```sh
-spaceport --help              # every command
+spaceport --help              # every command, then how to launch the app
 spaceport COMMAND --help      # one command
 spaceport --build-info        # the executable's build identity
 ```
 
+`spaceport --help` prints the control overview first: every command, the
+shared `--json` and `--window` options, and the exit statuses below. The
+options that start the app itself follow it.
 `spaceport --build-info` prints the executable's build identity without
 starting the GUI, and `spaceport --socket CLIENT_SOCKET` starts it attached
 only to that existing daemon, discovering and starting no other.
@@ -83,7 +86,7 @@ With `--json`, an error the app returns keeps the app's exact code, such as
 `workspace_not_found`, `no_window`, `not_found`, `invalid_request`, or
 `failed`; the exit status stays the coarser category above. Errors the
 command line finds itself use the category's name: `usage`, `not_running`,
-`timeout`, `unsupported`, or `refused`.
+`not_found`, `busy`, `timeout`, `unsupported`, or `refused`.
 
 An answer this command line cannot read, or a `status` from another control
 protocol version, exits 8. A read or write timeout on the control connection

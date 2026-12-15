@@ -14,7 +14,7 @@ set, or the wait not met), 5 not found, 6 busy (a dialog is open), 7 timed
 out, 8 unsupported on this platform or by this app version.";
 
 /// Usage for one family, or the list of families.
-pub(super) fn usage(name: Option<&str>) -> String {
+pub(crate) fn usage(name: Option<&str>) -> String {
     match name {
         Some(name) => {
             let usage = FAMILIES

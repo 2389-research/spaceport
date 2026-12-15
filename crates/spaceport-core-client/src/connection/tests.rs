@@ -26,6 +26,7 @@ pub(super) fn memory_worker(capacity: usize) -> (Worker<io::Cursor<Vec<u8>>>, Li
 }
 
 mod abandoned;
+mod cycles;
 mod lifecycle;
 mod live;
 mod release;

@@ -14,6 +14,7 @@ use crate::{
 use serde_json::json;
 use spaceport_chat_protocol::Agent;
 use spaceport_client::protocol::{ClientMessage as DaemonMessage, ClientPaneInputEvent};
+use spaceport_control_protocol::protocol::chat::CREATION_WAIT_SECONDS;
 use std::path::Path;
 
 fn program(dir: &Path) -> PathBuf {
@@ -293,6 +294,26 @@ fn an_agent_the_host_lacks_does_not_start(cx: &mut gpui::TestAppContext) {
                 Err(start::Error::AgentMissing(Agent::Claude))
             ));
             assert!(!view.chat_starting());
+        })
+    });
+}
+
+/// `chat new` promises its caller the same wait the window gives the tab it
+/// asks for, so the window never gives up before the caller is told.
+#[gpui::test]
+fn a_start_waits_as_long_as_chat_new_promises(cx: &mut gpui::TestAppContext) {
+    let peer = MockPeer::advertising(&["tab.create"]);
+    let (view, cx) = cx.add_window_view(fixture_window);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            local_window(view, &peer, cx);
+            let before = Instant::now();
+            let _receipt = view.start_chat(Agent::Claude, None).unwrap();
+            let after = Instant::now();
+            let wait = Duration::from_secs(CREATION_WAIT_SECONDS);
+            let starting = view.chats.starting.as_ref().expect("a start is pending");
+            assert!(starting.deadline >= before + wait, "{starting:?}");
+            assert!(starting.deadline <= after + wait, "{starting:?}");
         })
     });
 }

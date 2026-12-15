@@ -10,6 +10,7 @@ mod app_name;
 pub mod briefing_attention;
 pub mod briefing_history;
 pub mod briefing_observation;
+pub mod briefing_ranges;
 pub mod briefing_return;
 pub mod briefing_review;
 pub mod briefing_target;

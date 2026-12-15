@@ -1,6 +1,8 @@
+//! Outside zen mode, worktree builds show the branch and optional pull request
+//! below the body at the foot of the window.
+
 use gpui::{prelude::*, *};
 
-/// Worktree builds hang this strip at the window's foot; other builds do not.
 const HEIGHT: f32 = 22.;
 
 pub(super) fn pull_request_url(pr: &str) -> String {
@@ -63,12 +65,12 @@ mod tests {
                 .size_full()
                 .flex()
                 .flex_col()
+                .child(div().debug_selector(|| "body".into()).flex_1().min_h_0())
                 .children(render(
                     self.worktree,
                     "worktree/a-very-long-branch-name-that-must-not-push-the-pr-out-of-the-window",
                     self.pr,
                 ))
-                .child(div().debug_selector(|| "body".into()).flex_1().min_h_0())
         }
     }
 
@@ -93,11 +95,12 @@ mod tests {
                         let _ = window.draw(cx);
                     });
                     let body = cx.debug_bounds("body").unwrap();
-                    assert_eq!(body.top(), px(if worktree { 22. } else { 0. }));
-                    assert_eq!(body.bottom(), px(400.));
+                    assert_eq!(body.top(), px(0.));
                     if worktree {
                         let banner = cx.debug_bounds("worktree-banner").unwrap();
                         let branch = cx.debug_bounds("worktree-branch").unwrap();
+                        assert_eq!(banner.top(), body.bottom());
+                        assert_eq!(banner.bottom(), px(400.));
                         assert_eq!(banner.size, size(px(width), px(22.)));
                         assert_eq!(branch.left(), banner.left() + px(12.));
                         assert!(branch.right() <= banner.right());
@@ -114,6 +117,7 @@ mod tests {
                             assert!(cx.debug_bounds("worktree-pr").is_none());
                         }
                     } else {
+                        assert_eq!(body.bottom(), px(400.));
                         assert!(cx.debug_bounds("worktree-banner").is_none());
                     }
                 }

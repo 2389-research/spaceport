@@ -69,6 +69,24 @@ fn a_parked_online_wait_stays_with_the_original_window(cx: &mut gpui::TestAppCon
 }
 
 #[gpui::test]
+fn an_online_target_is_met_only_once_the_window_has_its_first_snapshot(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (view, cx) = window(cx);
+    let target = cx
+        .cx
+        .update(|cx| WaitFor::resolve(Condition::Online, &Caller::default(), cx).unwrap());
+    // The socket is up but the daemon's snapshot is still on its way: the host
+    // cannot answer for the caller yet, so the wait stays parked.
+    view.update(cx, |view, _| {
+        view.live.status = ConnectionStatus::AwaitingSnapshot
+    });
+    cx.cx.update(|cx| assert!(!target.met(cx)));
+    view.update(cx, |view, _| view.live.status = ConnectionStatus::Connected);
+    cx.cx.update(|cx| assert!(target.met(cx)));
+}
+
+#[gpui::test]
 fn a_closed_online_target_stays_unmet_while_another_window_is_online(
     cx: &mut gpui::TestAppContext,
 ) {
@@ -79,7 +97,7 @@ fn a_closed_online_target_stays_unmet_while_another_window_is_online(
     let other = cx.add_window(crate::sidebar::layout_tests::fixture_window);
     other
         .update(cx, |view, _, _| {
-            view.live.status = crate::state::ConnectionStatus::Connected
+            view.live.status = ConnectionStatus::Connected
         })
         .unwrap();
     cx.update(|window, _| window.remove_window());

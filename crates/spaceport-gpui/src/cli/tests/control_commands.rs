@@ -37,11 +37,11 @@ fn global_options_apply_anywhere_after_the_command() {
 
 #[test]
 fn help_wins_over_every_other_argument() {
-    for args in [&["ui", "--help"][..], &["notes", "set", "x", "-h"]] {
-        assert!(
-            matches!(command(args), ControlCommand::Help(Some(_))),
-            "{args:?}"
-        );
+    for (args, family) in [
+        (&["ui", "--help"][..], "ui"),
+        (&["notes", "set", "x", "-h"], "notes"),
+    ] {
+        assert_eq!(command(args), ControlCommand::Help(family), "{args:?}");
     }
 }
 

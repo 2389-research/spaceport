@@ -29,6 +29,7 @@ use std::{
 mod briefing_attention;
 mod briefing_history;
 mod briefing_observation;
+mod briefing_ranges;
 mod briefing_return;
 mod briefing_review;
 mod briefing_target;
