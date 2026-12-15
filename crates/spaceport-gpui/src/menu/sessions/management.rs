@@ -2,7 +2,7 @@
 use super::*;
 use crate::i18n::fl;
 use crate::search_input::SearchInput;
-use crate::sessions::Scan;
+use crate::sessions::{Scan, Sessions};
 use spaceport_client::RemoteHost;
 
 pub(in crate::menu) enum Edit {
@@ -202,20 +202,7 @@ impl SpaceportWindow {
                     cx.notify();
                     return;
                 }
-                // i18n: data
-                let duplicate = name == "default"
-                    || match &target {
-                        Target::Local => self
-                            .sessions
-                            .entries
-                            .iter()
-                            .any(|s| s.name.eq_ignore_ascii_case(&name)),
-                        Target::Device { id, .. } => {
-                            matches!(self.sessions.devices.answers.get(id),
-                        Some(Scan::Listed(sessions)) if sessions.iter().any(|s| s.name == name))
-                        }
-                    };
-                if duplicate {
+                if session_name_taken(&self.sessions, &target, &name) {
                     self.menu.error = Some(fl!("sessions-menu-exists"));
                     cx.notify();
                     return;
@@ -453,6 +440,21 @@ impl SpaceportWindow {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests;
+
+fn session_name_taken(sessions: &Sessions, target: &Target, name: &str) -> bool {
+    // i18n: data
+    name.eq_ignore_ascii_case("default")
+        || match target {
+            Target::Local => sessions
+                .entries
+                .iter()
+                .any(|s| s.name.eq_ignore_ascii_case(name)),
+            Target::Device { id, .. } => matches!(
+                sessions.devices.answers.get(id),
+                Some(Scan::Listed(entries)) if entries.iter().any(|s| s.name.eq_ignore_ascii_case(name))
+            ),
+        }
+}
 
 /// Why this build cannot reach `host` to manage its sessions, if it cannot:
 /// every client has SSH, but only Windows has WSL.
