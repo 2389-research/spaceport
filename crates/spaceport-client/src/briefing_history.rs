@@ -1,0 +1,449 @@
+// ABOUTME: Keeps one session's bounded, in-memory record of what was observed.
+// ABOUTME: Marks a lost interval rather than letting overflow or a reboot read as silence.
+//! What one client has seen of one agent session, kept for its next visit.
+//!
+//! This is the record behind "Since last checked": the distinct facts a source
+//! reported, oldest first, each with the time it was read and the provenance
+//! that supports it. It lives only in memory, so a restart loses it, and it
+//! holds no terminal cells and no wording. A status, the last time the source
+//! reported one, the daemon boot, the snapshot revision and the agent's
+//! state-change sequence are the whole content of a fact.
+//!
+//! A structured request stays with whoever owns it. The shared
+//! [`Observation`] may carry one, and nothing here copies it: a request is
+//! answered through the route its owner authorized, never re-offered from a
+//! record that has since gone stale.
+//!
+//! One record belongs to one session. The caller keys its records by the
+//! session key it revalidates and drops a record whose key a fresh reading no
+//! longer names, so nothing here learns the key and a display name, a title or
+//! a focused pane can never decide which record a reading joins.
+//!
+//! # What bounds it
+//!
+//! A record is bounded twice: [`MAX_EVENTS`] facts, and [`MAX_OWNED_BYTES`] of
+//! its own bytes, which count each kept fact and the daemon boot id it kept.
+//! The oldest fact makes room for a new one. Neither ceiling is allowed to read
+//! as "nothing happened": a fact the record drops, and a daemon boot that starts
+//! again, each leave the interval at the end of the record marked lost, so a
+//! caller can say which of "nothing changed" and "part of this was not
+//! observed" is true ([`Since::gap`]).
+//!
+//! # What orders it
+//!
+//! Facts are listed in the order the caller read them, which is what "since
+//! last checked" means. The source's own order is guarded separately: a
+//! reading the record has already counted past — an older snapshot revision,
+//! or an older state-change sequence for a session the source listed — is
+//! refused, because the daemon had already reported past it and it carries no
+//! interval that was missed. A reading from another daemon boot cannot extend
+//! the record at all: pane and session ids belong to the boot that restarted.
+//! The record starts again under the new boot and marks the interval between
+//! the two lost, while the markers a caller already holds keep pointing where
+//! they did.
+//!
+//! The [`Observation::coverage`] a caller supplies describes this same record:
+//! it is what the caller read back from here, together with whether it was
+//! connected at all. Nothing here copies it, because two answers to one
+//! question could then disagree. A record states what it lost; the caller adds
+//! what only it knows.
+//!
+//! # Which record a marker names
+//!
+//! A marker names the record that issued it as well as a position in it. Two
+//! records count from the same first position, so an ordinal on its own would
+//! let a second record accept a marker it never issued, read the facts before
+//! that position as already shown and drop the rest of the interval. A marker
+//! from another record names no place here instead: [`History::since`] lists
+//! every fact this record keeps and states the interval lost. The number that
+//! names a record is this process's own and is stored nowhere, so a marker
+//! outlives neither the record nor the process that made it.
+//!
+//! Times are the caller's own clock, as in the shared observation; nothing here
+//! reads one.
+
+use crate::briefing_observation::{Observation, Reading, Source};
+use std::{
+    collections::{VecDeque, vec_deque},
+    mem::size_of,
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+/// How many distinct facts one session's record keeps.
+pub const MAX_EVENTS: usize = 32;
+
+/// The most bytes a daemon boot id may occupy in a record. The id is the one
+/// owned string a record keeps, and a daemon that names itself in more is not
+/// one this record can compare readings against.
+pub const MAX_BOOT_BYTES: usize = 128;
+
+/// The most bytes one record owns: one fixed-size slot per kept fact and the
+/// boot id it kept. A record for one session spends at most this, plus the whole
+/// slots its deque holds spare, which [`MAX_EVENTS`] bounds.
+pub const MAX_OWNED_BYTES: usize = 4 * 1024;
+
+/// Numbers the records this process makes, so that a marker can name the one
+/// that issued it. It starts at one, because zero is the position
+/// [`Marker::NONE`] uses and no record issues it.
+static NEXT_ISSUER: AtomicU64 = AtomicU64::new(1);
+
+/// Which record issued a marker, among the records this process made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Issuer(u64);
+
+impl Issuer {
+    /// A number no other record in this process holds.
+    fn next() -> Self {
+        Self(NEXT_ISSUER.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
+/// A position in one record's stream of facts.
+///
+/// A caller keeps the marker of the newest fact it has shown, and asks what
+/// came after it. Positions only move forward, and a record that dropped facts
+/// or started again keeps the positions it already gave out, so an older
+/// marker still asks a real question.
+///
+/// A marker also names the record that issued it, so two records that counted
+/// to the same place still do not accept each other's markers. Markers are not
+/// ordered against one another: an ordinal compares only within one record.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Marker {
+    /// The record that issued this position; `None` only for [`Self::NONE`],
+    /// which is before every record's first fact.
+    issuer: Option<Issuer>,
+    ordinal: u64,
+}
+
+impl Marker {
+    /// Before the first fact of any record: nothing has been seen. It names no
+    /// record, so every record places it at its own start.
+    pub const NONE: Self = Self {
+        issuer: None,
+        ordinal: 0,
+    };
+
+    /// The position `ordinal` in the stream the record `issuer` made.
+    fn at(issuer: Issuer, ordinal: u64) -> Self {
+        Self {
+            issuer: Some(issuer),
+            ordinal,
+        }
+    }
+
+    /// Where this marker sits in the record `issuer` made, if it names a place
+    /// there: [`Self::NONE`] is a place in every record, and an ordinal belongs
+    /// to the record that issued it alone.
+    fn within(self, issuer: Issuer) -> Option<u64> {
+        match self.issuer {
+            None => Some(0),
+            Some(own) if own == issuer => Some(self.ordinal),
+            Some(_) => None,
+        }
+    }
+}
+
+/// One distinct fact a record kept about its session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Event {
+    marker: Marker,
+    observed_at_ms: u64,
+    reading: Reading,
+    revision: u64,
+    sequence: u64,
+}
+
+impl Event {
+    /// Where this fact sits in its record's stream.
+    pub fn marker(&self) -> Marker {
+        self.marker
+    }
+
+    /// When the caller read this fact, by its own clock.
+    pub fn observed_at_ms(&self) -> u64 {
+        self.observed_at_ms
+    }
+
+    /// What the source said, verbatim. It is the daemon's status, the last time
+    /// the source reported one, or the fact that the source listed the session
+    /// as absent or not freshly. It carries no question, wording or action.
+    pub fn reading(&self) -> Reading {
+        self.reading
+    }
+
+    /// The snapshot revision this fact was read from.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// The agent's own state-change sequence at that reading. An absent or
+    /// offline reading has no fresh sequence of its own and carries whatever
+    /// the caller held, so only a reading the source listed the session in is
+    /// compared by one.
+    pub fn sequence(&self) -> u64 {
+        self.sequence
+    }
+
+    /// Whether this fact is what `source` and `reading` say again, so polling
+    /// an unchanged session adds nothing. A source that reported the same
+    /// status at a later last-seen time still says the same thing; the newer
+    /// time belongs to the caller's current observation, not to a fact it has
+    /// already shown.
+    fn repeats(&self, source: &Source, reading: Reading) -> bool {
+        match (self.reading, reading) {
+            // A session the source does not list stays one fact until it lists
+            // it again, whatever last-seen time it has kept for it.
+            (Reading::Absent { .. }, Reading::Absent { .. }) => true,
+            (Reading::Reported(kept), Reading::Reported(read))
+            | (Reading::Offline(kept), Reading::Offline(read)) => {
+                source.sequence() == self.sequence && kept.status() == read.status()
+            }
+            // A fresh reading and a retained one are different facts, and so is
+            // a status the source changed at one state change.
+            _ => false,
+        }
+    }
+
+    /// Whether the daemon had already reported past `source` and `reading` when
+    /// this fact was kept. Such a reading is older than the record, so it is
+    /// refused instead of being ordered after what already supersedes it.
+    fn supersedes(&self, source: &Source, reading: Reading) -> bool {
+        source.revision() < self.revision
+            || match (self.reading, reading) {
+                // Neither an absent nor an offline reading has a fresh
+                // sequence to compare.
+                (Reading::Absent { .. }, _) | (_, Reading::Absent { .. }) => false,
+                _ => source.sequence() < self.sequence,
+            }
+    }
+}
+
+/// What recording one observation did to a record.
+///
+/// Only [`Self::Appended`] and [`Self::AfterGap`] add a fact to show; the other
+/// two change nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recorded {
+    /// A new fact, after a record that had lost nothing.
+    Appended,
+    /// A new fact, after an interval this record did not keep: it dropped
+    /// older facts to stay within a ceiling, or the daemon started again.
+    AfterGap,
+    /// The reading said what the newest fact says, so nothing was added.
+    Repeated,
+    /// The reading was kept out, and nothing was lost by keeping it out: the
+    /// daemon had already reported past it, so it says nothing the record does
+    /// not already hold, or it named a daemon boot this record will not keep.
+    Refused,
+}
+
+/// The facts a record kept after a marker, and whether any of that interval
+/// was lost.
+#[derive(Clone, Debug)]
+pub struct Since<'a> {
+    events: vec_deque::Iter<'a, Event>,
+    gap: bool,
+}
+
+impl<'a> Since<'a> {
+    /// The kept facts after the marker, oldest first. They are part of the
+    /// interval, not a summary of it: read [`Self::gap`] before drawing their
+    /// absence as nothing having happened. A marker this record did not issue
+    /// lists every fact it keeps, because none of them is before it.
+    pub fn events(&self) -> vec_deque::Iter<'a, Event> {
+        self.events.clone()
+    }
+
+    /// Whether part of the interval between the marker and the newest fact was
+    /// not kept. That is a fact dropped to stay within a ceiling, a daemon boot
+    /// that started again, or a marker this record did not issue. A caller
+    /// reporting the interval's [`Coverage`](crate::briefing_observation::Coverage)
+    /// answers `Coverage::None` here; nothing else in this module decides it.
+    pub fn gap(&self) -> bool {
+        self.gap
+    }
+}
+
+/// One session's bounded record of what its source reported, oldest fact first.
+///
+/// A record is not `Clone`, and must not become one: a copy would carry the
+/// issuer of the original over a stream that then diverges from it, so one
+/// marker would name a position in either. A caller that needs a second record
+/// makes one, and it numbers itself.
+#[derive(Debug)]
+pub struct History {
+    boot: Option<Box<str>>,
+    events: VecDeque<Event>,
+    /// The newest position whose interval was lost; 0 when none was.
+    gap_through: u64,
+    /// Which record this is, for the markers it issues. It never changes.
+    issuer: Issuer,
+    /// The newest position the stream used, fact or lost interval; 0 before
+    /// the first.
+    newest: u64,
+}
+
+impl Default for History {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl History {
+    pub fn new() -> Self {
+        Self {
+            boot: None,
+            events: VecDeque::new(),
+            gap_through: 0,
+            issuer: Issuer::next(),
+            newest: 0,
+        }
+    }
+
+    /// Records `observation`, and answers what that did to the record.
+    ///
+    /// A reading from a boot other than the one this record holds starts it
+    /// again: the facts from the old boot belong to a daemon that is gone, and
+    /// the interval between the two is marked lost. Within one boot, a reading
+    /// the newest fact already supersedes is refused, one that repeats the
+    /// newest fact is not added again, and anything else is appended. Appending
+    /// drops the oldest facts that no longer fit the ceilings, and each dropped
+    /// fact marks its interval lost.
+    ///
+    /// The caller supplies the time it observed the reading; nothing here reads
+    /// a clock, so the record is the same however slowly or quickly it is fed.
+    pub fn record<I, R>(&mut self, observation: &Observation<I, R>) -> Recorded {
+        let source = observation.source();
+        let reading = *observation.reading();
+        if source.boot_id().len() > MAX_BOOT_BYTES {
+            return Recorded::Refused;
+        }
+        let restarted = self
+            .boot
+            .as_deref()
+            .is_some_and(|boot| boot != source.boot_id());
+        if restarted {
+            self.events.clear();
+            self.lose_interval();
+        }
+        if restarted || self.boot.is_none() {
+            self.boot = Some(source.boot_id().into());
+        } else if let Some(newest) = self.events.back() {
+            if newest.supersedes(source, reading) {
+                return Recorded::Refused;
+            }
+            if newest.repeats(source, reading) {
+                return Recorded::Repeated;
+            }
+        }
+        let dropped = self.append(source, reading, observation.observed_at_ms());
+        if restarted || dropped {
+            Recorded::AfterGap
+        } else {
+            Recorded::Appended
+        }
+    }
+
+    /// The daemon boot this record holds, if it has kept a fact.
+    pub fn boot_id(&self) -> Option<&str> {
+        self.boot.as_deref()
+    }
+
+    /// Every kept fact, oldest first.
+    pub fn events(&self) -> vec_deque::Iter<'_, Event> {
+        self.events.iter()
+    }
+
+    /// The newest fact, which a caller shows as the latest observation it kept.
+    pub fn latest(&self) -> Option<Event> {
+        self.events.back().copied()
+    }
+
+    /// The position to keep once everything up to now has been shown. A record
+    /// that has kept no fact has issued no position, so it answers with
+    /// [`Marker::NONE`].
+    pub fn latest_marker(&self) -> Marker {
+        if self.newest == 0 {
+            Marker::NONE
+        } else {
+            Marker::at(self.issuer, self.newest)
+        }
+    }
+
+    /// The kept facts after `marker`, and whether that interval was lost.
+    ///
+    /// A marker this record did not issue names no place here: every fact it
+    /// keeps is listed and the interval is stated lost, because another
+    /// record's positions say nothing about this one's.
+    pub fn since(&self, marker: Marker) -> Since<'_> {
+        let Some(position) = self.position(marker) else {
+            return Since {
+                events: self.events.iter(),
+                gap: true,
+            };
+        };
+        let seen = self
+            .events
+            .iter()
+            .take_while(|event| event.marker.ordinal <= position)
+            .count();
+        Since {
+            events: self.events.range(seen..),
+            gap: position < self.gap_through,
+        }
+    }
+
+    /// Where `marker` sits in this record's stream, if it names a place here.
+    /// [`Marker::NONE`] is every record's start; a position this record issued
+    /// is its own.
+    pub(crate) fn position(&self, marker: Marker) -> Option<u64> {
+        marker.within(self.issuer)
+    }
+
+    /// The bytes this record keeps: one slot per fact and the boot id it kept.
+    pub fn owned_bytes(&self) -> usize {
+        self.boot.as_deref().map_or(0, str::len) + self.events.len() * size_of::<Event>()
+    }
+
+    /// Appends one fact, dropping the oldest first so both ceilings hold, and
+    /// answers whether it dropped any.
+    fn append(&mut self, source: &Source, reading: Reading, observed_at_ms: u64) -> bool {
+        let dropped = self.make_room();
+        self.newest += 1;
+        self.events.push_back(Event {
+            marker: Marker::at(self.issuer, self.newest),
+            observed_at_ms,
+            reading,
+            revision: source.revision(),
+            sequence: source.sequence(),
+        });
+        dropped
+    }
+
+    /// Marks the interval before the next position lost, so a marker older than
+    /// it reads a gap instead of a quiet stretch.
+    fn lose_interval(&mut self) {
+        self.newest += 1;
+        self.gap_through = self.newest;
+    }
+
+    fn make_room(&mut self) -> bool {
+        let mut dropped = false;
+        while self.events.len() >= MAX_EVENTS
+            || self.owned_bytes() + size_of::<Event>() > MAX_OWNED_BYTES
+        {
+            match self.events.pop_front() {
+                Some(oldest) => {
+                    self.gap_through = oldest.marker.ordinal;
+                    dropped = true;
+                }
+                // A boot id the cap allows always leaves room for one fact, so
+                // the deque is emptied only if that cap and the byte ceiling
+                // ever disagree.
+                None => break,
+            }
+        }
+        dropped
+    }
+}
