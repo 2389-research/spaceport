@@ -151,10 +151,10 @@ The guide asks: paint and semantics only, used by more than one surface. Both
 Settings and chat forms draw a switch labelled by a row, so it is **Shared**:
 `controls::switch_row`, or `controls::switch_track` when the caller's row
 already exists. Settings reaches it through
-`spaceport_settings_window::forms::control_switch`. Chat card forms still
-assemble their own row from `toggles::switch`, which
-[#617](https://github.com/2389-research/spaceport/issues/617) moves onto the
-shared switch semantics; do not copy that row into a third surface.
+`spaceport_settings_window::forms::control_switch`. A chat card form keeps its
+own field, a label line above the control, and names the `controls::switch_track`
+inside it; the track never learns the card's row. Do not copy that field into a
+third surface.
 
 Stays with the caller: the label text, which setting the row edits, its
 `ElementId`, the enabled rule, the write, and whether the write is immediate or
