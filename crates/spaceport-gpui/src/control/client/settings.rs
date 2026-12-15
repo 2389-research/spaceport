@@ -197,8 +197,9 @@ pub(super) fn integrations(
     }
 }
 
-/// Installs the agent skill as the app's offer does, and records the choice
-/// so the app keeps it current and does not ask again.
+/// Installs the agent skill as Settings does, and saves the choice that lets
+/// a production release keep the copy current at startup, unless
+/// `[agent_skill] install = "off"`.
 fn install_skill() -> crate::Result<Output> {
     use crate::agent_skill::{self, Choice};
     let home = crate::config::home()?;
@@ -210,7 +211,8 @@ fn install_skill() -> crate::Result<Output> {
     }
     if let Err(error) = agent_skill::save_choice(Choice::Installed) {
         message.push_str(&format!(
-            "\nSpaceport may still offer it, as the choice was not saved: {error}"
+            "\nSpaceport could not save the installation choice. Production releases may not \
+             refresh this copy at startup: {error}"
         ));
     }
     let paths: Vec<String> = paths

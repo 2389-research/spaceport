@@ -2,7 +2,7 @@
 name: spaceport
 description: "Use Spaceport client commands for native chat, notes, settings, observed agent idle time, and window state inside Herdr. The browser commands have been removed; share a URL or file path for the user to open."
 ---
-<!-- spaceport-managed-skill v1: Spaceport keeps this file up to date. Edit a copy under another name to keep your changes. -->
+<!-- spaceport-managed-skill v1: Spaceport keeps this file up to date in a production build; `spaceport config set agent_skill.install off` stops that. Edit a copy under another name to keep your changes. -->
 
 # Spaceport client commands
 
@@ -27,12 +27,12 @@ for what only Spaceport shows or keeps.
 | Inspect the optional Rex roster without joining a session. Check for `state` equal to `live` first | `spaceport rex list --json` |
 | Select a local Rex pane in the Mac workspace or interactive preview using both roster IDs | `spaceport rex focus SESSION_ID BLOCK_ID` |
 | Collapse or expand the sidebar’s workspace list | `spaceport ui workspaces off` or `spaceport ui workspaces on` |
-| Open a dev server in your system browser, forwarding a remote port to this machine first | `spaceport ports open 3000` |
+| Open a dev server in your system browser, forwarding a remote port to this machine first | `spaceport ports open 3000`. It waits up to 20 seconds for the tunnel or forward before it answers |
 | See the processes under a pane, with CPU and memory | `spaceport processes` |
 | Start a chat with another agent in a new tab, shown as a native chat view | `spaceport chat new claude`, then `spaceport chat` for its status |
 | Render existing Linux Codex/Claude conversations in their current panes | `spaceport config set chat.render_existing true` (needs `features.acp_chats`, on by default); `chat status --json` reports the session and input mode |
 | List or focus the app's windows and its own tabs | `spaceport window`, `spaceport tab`, `spaceport tab focus ID` |
-| Block until something happens in the app | `spaceport wait tab-closed ID --timeout 600`, `spaceport events --wait 30` for the next event, `spaceport events --follow` for a stream |
+| Block until something happens in the app | `spaceport wait tab-closed ID --timeout 600`, `spaceport events --wait 30` for the next event, `spaceport events --follow` for a stream. A wait that runs out exits 4, and `wait window` keeps looking while the app starts |
 | Read or change a Spaceport setting | `spaceport config get KEY`, `spaceport config set KEY VALUE` |
 | Keep the machine awake during a long job | `spaceport caffeine on --for 2h` |
 | Check for a Spaceport update (installed signed macOS build only) | `spaceport run check-for-updates` |
