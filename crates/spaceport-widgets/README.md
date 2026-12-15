@@ -48,6 +48,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Popup anchor | Shared | widgets | direction.rs | anchor | Flip the popup’s attachment point for right-to-left text. Check placement at both window edges. |
 | Font selection | Shared | widgets | fonts.rs | font_for | Choose a font without Japanese characters and set a fallback font that includes them. Check that “Tokyo 東京” shows both scripts instead of empty boxes. |
 | Entrance motion | Shared | widgets | motion.rs | pop_in | Animate a styled element with a stable ID. Check QA slow animations and dismissal. |
+| Slider position | Shared | widgets | slider.rs | pointer_fraction | Drag halfway across the track, then past each end. Settings rounds the value to a whole number. Chat uses the step set by the card. |
 | Scroll thumb | Shared | widgets | thumb.rs | Thumb | Grab near either end of the scrollbar in tabs or Settings. The same spot stays under the pointer until you reach the start or end. When everything fits, no scrollbar appears. |
 | Icon | Shared | icons | icons.rs | icon | Draw an embedded asset. Supply a name for icon-only actions and check contrast. |
 | Agent identity | Shared | icons | icons.rs | AgentIcon | Map a known identity to artwork. Do not infer permissions from an icon. |
@@ -66,7 +67,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Scroll area | Specialized | settings-window | scrollbar.rs | scroll_area | Attach settings scrolling to its handle. Test short panes and dragging after resize. |
 | Card choice | Local | gpui | chat/view/widgets/components.rs | widget_choice | Choose a card value. Preserve the card key and prevent read-only mutation. |
 | Card toggle | Local | gpui | chat/view/widgets/components.rs | widget_toggle | Draw the shared switch track for a local boolean. Check that the label above it takes no click and that editing sends no message. |
-| Card slider | Local | gpui | chat/view/widgets/components.rs | widget_slider | Adjust a bounded value. Check keyboard increments and endpoints. |
+| Card slider | Local | gpui | chat/view/widgets/components.rs | widget_slider | Drag to the far right. The value should reach the maximum even when the last step is shorter than the others. |
 | Card input | Local | gpui | chat/view/widgets/components.rs | widget_input | Edit a card field. Check length limits and isolation between cards. |
 | Card action | Local | gpui | chat/view/widgets/components.rs | widget_action_button | Require explicit activation. Never treat a card action as an agent approval. |
 | Card note | Local | gpui | chat/view/widgets/components.rs | widget_note | Display contextual text. Check long untrusted labels and wrapping. |

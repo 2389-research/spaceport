@@ -3,7 +3,7 @@
 use gpui::{prelude::*, *};
 use spaceport_i18n::fl;
 use spaceport_settings::{Theme, corners};
-use spaceport_widgets::direction::Logical;
+use spaceport_widgets::{direction::Logical, slider};
 use std::{cell::Cell, ops::RangeInclusive, rc::Rc};
 
 thread_local! {
@@ -95,8 +95,7 @@ pub fn parse_number(text: &str, range: &RangeInclusive<f32>) -> Option<f32> {
 }
 
 pub fn slider_value(x: Pixels, bounds: Bounds<Pixels>, range: &RangeInclusive<f32>) -> f32 {
-    let width = f32::from(bounds.size.width).max(1.);
-    let fraction = ((f32::from(x) - f32::from(bounds.left())) / width).clamp(0., 1.);
+    let fraction = slider::pointer_fraction(x, bounds);
     (range.start() + fraction * (range.end() - range.start())).round()
 }
 
