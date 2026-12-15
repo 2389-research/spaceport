@@ -21,7 +21,17 @@ pub enum Error {
     /// The copy cannot be read for the reading now, for the ranges module's own
     /// reason. That reason is a decision and not a `std` error, so it is kept as
     /// the field it is rather than a source.
-    #[error("the retained copy cannot be read for this reading: {0:?}")]
+    #[error("{}", range_message(.0))]
     Range(Refusal),
     // keep-sorted end
+}
+
+fn range_message(reason: &Refusal) -> &'static str {
+    match reason {
+        Refusal::Boot => "the daemon restarted after the copy was read",
+        Refusal::Conversation => "the retained copy is not proven to be this conversation",
+        Refusal::Elsewhere => "the reading names another host or another pane",
+        Refusal::EmptyRange => "the range asks for no retained fact",
+        Refusal::Generation => "the conversation was read in another connection",
+    }
 }
