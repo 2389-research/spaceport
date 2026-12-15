@@ -415,8 +415,14 @@ fn bounded(mut record: Record) -> Option<Record> {
     let pane = record.target.pane_id.as_str();
     bounded_files(&mut record.attachments, pane);
     bounded_files(&mut record.parked, pane);
-    let mut owed = Vec::with_capacity(record.unanswered.len());
-    for mut recovery in record.unanswered {
+    record.unanswered = bounded_recoveries(record.unanswered, pane);
+    record.worth_saving().then_some(record)
+}
+
+/// Keep the newest recoverable submissions independently of the current draft.
+fn bounded_recoveries(recoveries: Vec<Recovery>, pane: &str) -> Vec<Recovery> {
+    let mut owed = Vec::with_capacity(recoveries.len());
+    for mut recovery in recoveries {
         if recovery.text.len() > MAX_TEXT_BYTES {
             tracing::debug!(
                 pane = %pane,
@@ -440,8 +446,7 @@ fn bounded(mut record: Record) -> Option<Record> {
         );
         owed.drain(..owed.len() - MAX_UNANSWERED);
     }
-    record.unanswered = owed;
-    record.worth_saving().then_some(record)
+    owed
 }
 
 /// Leaves out the files a record cannot carry: more than one record keeps, or a

@@ -68,6 +68,7 @@ pub fn preserve_rejected_file(path: &Path, limit: u64) -> Result<PathBuf> {
 /// A rejected file's copy, and the folder it sits in.
 struct Backup {
     file: tempfile::NamedTempFile,
+    #[cfg(unix)]
     parent: PathBuf,
 }
 
@@ -91,6 +92,7 @@ fn backup_of(path: &Path) -> Result<Backup> {
         .tempfile_in(parent)?;
     Ok(Backup {
         file,
+        #[cfg(unix)]
         parent: parent.to_owned(),
     })
 }
