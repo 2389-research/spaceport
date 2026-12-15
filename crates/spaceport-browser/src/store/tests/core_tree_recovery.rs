@@ -192,6 +192,124 @@ fn an_original_id_collision_preserves_valid_siblings_and_the_first_accepted_tree
     assert_eq!(store.next, 91);
 }
 
+fn open_devices(store: &mut Store) -> Option<TabId> {
+    store.open(
+        Scope::endpoint("local\"\\"),
+        "w",
+        Some(Location::Devices),
+        None,
+    )
+}
+
+/// Size the *expanded* snapshot, including the next counter growing from 9 to
+/// 10, escaped scope bytes and the writer's newline. The input stays half-size.
+fn near_limit(path: &Path, after_open: u64) -> Store {
+    let mut probe = Store {
+        next: 9,
+        ..Store::default()
+    };
+    open_devices(&mut probe).unwrap();
+    let mut good = core(2, json!("good"));
+    let projected = json!({
+        "tabs": [core(1, json!("z")), core(8, json!("a")), good, probe.tabs[0]],
+        "next": 10,
+    });
+    let padding = after_open as usize - serde_json::to_vec(&projected).unwrap().len() - 1;
+    let mut broken = core(1, repeated());
+    broken["location"]["name"] = json!(format!("Build{}", "n".repeat(padding / 2)));
+    if padding % 2 == 1 {
+        good["title"] = json!("Compiler!");
+    }
+    let store = load(path, &json!({"tabs": [broken, good], "next": 8}));
+    assert_eq!(store.next, 9);
+    assert_eq!(store.tabs.len(), 3);
+    store
+}
+
+#[test]
+fn an_open_one_byte_over_the_limit_preserves_the_recovered_tabs_and_next_id() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("browser-tabs.json");
+    let mut store = near_limit(&path, MAX_FILE_BYTES + 1);
+    let opened = open_devices(&mut store);
+    store.writer.take().unwrap().finish();
+    assert_eq!(opened, None);
+    assert_eq!(store.next, 9);
+    assert_eq!(store.tabs.len(), 3);
+    let mut again = Store::load(Some(path));
+    again.writer.take().unwrap().finish();
+    assert_eq!(again.tabs, store.tabs);
+    assert_eq!(again.next, 9);
+}
+
+#[test]
+fn an_oversized_edit_keeps_the_last_readable_snapshot_until_a_shrinking_edit() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("browser-tabs.json");
+    let mut store = near_limit(&path, MAX_FILE_BYTES);
+    let id = open_devices(&mut store).unwrap();
+    assert_eq!(id, TabId(9));
+    assert!(store.visited(id, None, Some("Devices!")));
+    store.writer.take().unwrap().finish();
+    assert_eq!(store.get(id).unwrap().title, "Devices!");
+    let readable = fs::read(&path).unwrap();
+    assert_eq!(readable.len() as u64, MAX_FILE_BYTES);
+    assert_eq!(readable.last(), Some(&b'\n'));
+    let mut again = Store::load(Some(path.clone()));
+    assert_eq!(again.get(id).unwrap().title, "Devices");
+    assert_eq!(again.next, 10);
+    assert!(again.visited(id, None, Some("Another oversized title")));
+    assert!(again.visited(id, None, Some("Short")));
+    again.writer.take().unwrap().finish();
+    let mut shrunk = Store::load(Some(path));
+    shrunk.writer.take().unwrap().finish();
+    assert_eq!(shrunk.get(id).unwrap().title, "Short");
+    assert_eq!(shrunk.tabs.len(), 4);
+}
+
+#[test]
+fn byte_counts_follow_recovered_tabs_through_reordering_edits_and_removal() {
+    fn check(store: &Store) {
+        let actual = store
+            .tabs()
+            .map(|tab| serde_json::to_vec(tab).unwrap().len() as u64 + 1)
+            .collect::<Vec<_>>();
+        assert_eq!(store.tab_bytes, actual);
+    }
+
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("browser-tabs.json");
+    let mut store = load(
+        &path,
+        &json!({"tabs": [core(1, repeated()), core(2, json!("good"))]}),
+    );
+    let devices = open_devices(&mut store).unwrap();
+    assert!(store.move_tab(devices, Beside::Before(TabId(1))));
+    check(&store);
+    assert!(!store.move_tab(devices, Beside::After(TabId(999))));
+    check(&store);
+    assert_eq!(store.named(TabId(1), Some("build \"test\"")), Some(true));
+    check(&store);
+    store
+        .edit_panes(TabId(1), |panes| {
+            let at = panes.first().clone();
+            panes
+                .split(
+                    &at,
+                    spaceport_panes::Axis::Row,
+                    TerminalId::new("new").unwrap(),
+                )
+                .unwrap();
+        })
+        .unwrap();
+    check(&store);
+    let removed = store.detach(TabId(1)).unwrap();
+    check(&store);
+    assert!(store.forget_workspaces(&removed.scope, &[removed.workspace_id]));
+    check(&store);
+    store.writer.take().unwrap().finish();
+}
+
 #[test]
 fn unsafe_layout_blocks_expansion_without_hiding_valid_siblings() {
     let folder = tempfile::tempdir().unwrap();

@@ -8,9 +8,12 @@ use super::{
 };
 use crate::WebUrl;
 use crate::{Error, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use spaceport_panes::{Node, Panes, TerminalId};
-use std::path::{Component, Path, PathBuf};
+use std::{
+    io,
+    path::{Component, Path, PathBuf},
+};
 
 #[derive(Deserialize)]
 struct SavedFile {
@@ -260,9 +263,44 @@ fn unique_leaves<'a>(root: &'a Node, ids: &mut Vec<&'a TerminalId>, limit: usize
     Some(())
 }
 
+/// Count exactly what the state-file writer would emit, without building JSON.
+struct ByteCount(u64);
+
+impl io::Write for ByteCount {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 += bytes.len() as u64;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn json_bytes(value: &impl Serialize) -> u64 {
+    let mut count = ByteCount(0);
+    if serde_json::to_writer(&mut count, value).is_err() {
+        // An unencodable value must never replace the last readable snapshot.
+        return MAX_FILE_BYTES + 1;
+    }
+    count.0
+}
+
 // Charge each tab a separator byte. The first pays for the writer's final newline.
-fn tab_bytes(tab: &Tab) -> Option<u64> {
-    Some(serde_json::to_vec(tab).ok()?.len() as u64 + 1)
+pub(super) fn tab_bytes(tab: &Tab) -> u64 {
+    json_bytes(tab) + 1
+}
+
+fn envelope_bytes(next: u64) -> u64 {
+    json_bytes(&Saved {
+        tabs: Vec::new(),
+        next,
+    })
+}
+
+pub(super) fn fits(next: u64, tab_bytes: u64) -> bool {
+    // Even the empty list is followed by the writer's newline.
+    envelope_bytes(next) + tab_bytes.max(1) <= MAX_FILE_BYTES
 }
 
 impl SavedTab {
@@ -280,11 +318,7 @@ impl SavedTab {
         let mut ids = Vec::new();
         unique_leaves(&root, &mut ids, room)?;
         let following = next.checked_add((ids.len() - 1) as u64)?;
-        let envelope = Saved {
-            tabs: Vec::new(),
-            next: following,
-        };
-        let available = bytes.checked_sub(serde_json::to_vec(&envelope).ok()?.len() as u64)?;
+        let available = bytes.checked_sub(envelope_bytes(following))?;
         let mut used = 0;
         let mut singles = Vec::new();
         let base = self.with_location(None);
@@ -301,7 +335,7 @@ impl SavedTab {
                 }),
                 ..base.clone()
             };
-            used += tab_bytes(&single)?;
+            used += tab_bytes(&single);
             if used > available {
                 return None;
             }
@@ -315,9 +349,7 @@ pub(super) fn expand(store: &mut super::Store, expansions: Vec<Expansion>) {
     if expansions.is_empty() {
         return;
     }
-    let Some(mut bytes) = store.tabs.iter().try_fold(MAX_FILE_BYTES, |left, tab| {
-        left.checked_sub(tab_bytes(tab)?)
-    }) else {
+    let Some(mut bytes) = MAX_FILE_BYTES.checked_sub(store.tabs.iter().map(tab_bytes).sum()) else {
         return;
     };
     let mut inserted = 0;
