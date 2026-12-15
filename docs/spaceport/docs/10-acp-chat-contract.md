@@ -86,6 +86,12 @@ Consequences worth stating because they are easy to get wrong:
   bounded, so a resend after 256 further commands could run twice; the client's
   own rule is what prevents that, by never resending a command whose frame was
   written (`Stage::AwaitingAck` becomes an uncertainty notice, not a resend).
+  `spaceport-acp/src/session/tests/lost_reply.rs` pins both halves: a prompt
+  refused before it is sent writes nothing to the agent, and one written once is
+  asked for exactly once after its acknowledgement is lost, the dedupe history
+  evicts its id and the client reconnects. The window's half, the kept payload
+  and the untouched newer draft, is
+  `spaceport-gpui/src/chat/tests/attachment_delivery.rs`.
 - `Session::take_concluded` reports each command whose delivery settled, as a
   `Delivery`: `Accepted` (the program answered), `Refused(Refusal)` (it said no,
   or the conversation changed), or `Uncertain` (the write may have arrived).
