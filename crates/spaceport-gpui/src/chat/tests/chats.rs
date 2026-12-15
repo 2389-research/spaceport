@@ -6,6 +6,7 @@ use spaceport_chat_protocol::{Command, EndpointId};
 
 mod delivery;
 mod observed_identity;
+mod outgoing;
 mod phase;
 
 const A: &str = "0123456789abcdef0123456789abcdef";

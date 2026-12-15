@@ -49,6 +49,7 @@ mod notices;
 mod observed_status;
 mod observer_program;
 mod opencode;
+mod outgoing;
 mod overlay;
 mod pasted;
 mod pinned;

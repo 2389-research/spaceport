@@ -13,7 +13,7 @@ use super::{
 use crate::multiline_input::MultilineInput;
 use crate::search_input::SearchInput;
 use gpui::{App, Entity, FocusHandle, ListAlignment, ListState, Window, px};
-use spaceport_chat_protocol::{Change, Command, Cursor, EntryId, ServerMessage};
+use spaceport_chat_protocol::{Change, ClientMessage, Command, Cursor, EntryId, ServerMessage};
 use std::{
     collections::HashSet,
     time::{Duration, Instant},
@@ -25,6 +25,10 @@ const POLL_BUDGET: usize = 512;
 const OVERDRAW: f32 = 400.;
 const FIRST_RETRY: Duration = Duration::from_millis(250);
 const LAST_RETRY: Duration = Duration::from_secs(5);
+/// Chats whose left-behind drafts and payloads a window keeps. No window shows
+/// more panes than [`super::MAX_CHATS`] at once, so a shelf this deep only
+/// overflows after chats left the window one after another.
+pub(crate) const MAX_RETAINED: usize = super::MAX_CHATS;
 
 /// Starts a connection to `target`'s program; tests connect elsewhere.
 pub(crate) type Connect<'a> = dyn FnMut(&Target, Option<Cursor>) -> Result<Link> + 'a;
@@ -178,6 +182,9 @@ pub(crate) struct ChatPane {
     list_keys: Vec<(EntryId, u64)>,
     list_snapshots: u64,
     menu: Option<OpenMenu>,
+    /// The prompts this chat submitted and still owes an answer for, with the
+    /// exact payload each carried.
+    pub(crate) outbox: super::outgoing::Outbox,
     phase: Phase,
     pub(crate) prepared: Prepared,
     /// Drafts of the structured questions the agent is waiting on.
@@ -323,6 +330,7 @@ impl ChatPane {
             list_keys: Vec::new(),
             list_snapshots: 0,
             menu: None,
+            outbox: Default::default(),
             phase: Phase::Due,
             prepared,
             questions: Default::default(),
@@ -378,12 +386,32 @@ impl ChatPane {
         self.generation
     }
 
+    /// Takes back what this exact target left when its chat left the window:
+    /// the draft its composer held, the files beside it, and the prompts it
+    /// still owed an answer for. Nothing here moves to another target.
+    fn adopt(&mut self, retained: Retained) {
+        self.attachments = retained.attachments;
+        self.composer = retained.composer;
+        self.history = retained.history;
+        self.outbox = retained.outbox;
+    }
+
     /// Queues `command` for the program. It waits for its acknowledgement
     /// either way, so a command sent while reconnecting goes out with the
     /// next connection.
     pub(crate) fn send(&mut self, command: Command) -> Result<()> {
-        self.session.submit(command)?;
+        let message = self.session.submit(command)?;
+        // Only a prompt carries words and files, so only a prompt keeps a
+        // record; every other command is answered by the transcript itself.
+        if let ClientMessage::Command { command, id } = &message
+            && let Command::Prompt { text, attachments } = command
+        {
+            let epoch = self.session.since().map(|cursor| cursor.epoch);
+            self.outbox
+                .hold(&self.target, epoch, *id, text.clone(), attachments.clone());
+        }
         self.dispatch();
+        self.outbox.apply(self.session.take_concluded());
         Ok(())
     }
 
@@ -421,6 +449,9 @@ impl ChatPane {
         if let Error::Attach(error) = error {
             self.session.lost(error);
         }
+        // A write the connection lost settles here, as one a person may still
+        // take back.
+        self.outbox.apply(self.session.take_concluded());
         // An answer waiting on this connection was never acknowledged, so the
         // form is editable again rather than wedged on a pending submission.
         self.questions.stop_sending();
@@ -507,6 +538,9 @@ impl ChatPane {
         for outcome in polled.writes {
             changed |= self.session.delivered(outcome);
         }
+        // What the program answered leaves the payload's record, or marks it
+        // as one a person may still take back.
+        self.outbox.apply(self.session.take_concluded());
         if live {
             self.failures = 0;
         }
@@ -649,6 +683,55 @@ pub(crate) enum Toward {
     Right,
 }
 
+/// What a chat leaves behind when its pane leaves the window: the draft its
+/// person had not sent, the files beside it, and the prompts it still owes an
+/// answer for. It is held for the exact target it was made for, so none of it
+/// is ever handed to a replacement pane, program, host, or conversation.
+struct Retained {
+    attachments: Vec<std::path::PathBuf>,
+    /// The composer, with the text it held.
+    composer: Option<Entity<MultilineInput>>,
+    /// Prompts sent from this pane, for Up and Down to recall.
+    history: spaceport_chat_protocol::assist::History,
+    outbox: super::outgoing::Outbox,
+    target: Target,
+}
+
+impl Retained {
+    /// What `pane` holds for its person, as the chat leaves the window.
+    fn take(pane: &mut ChatPane) -> Self {
+        // This window can no longer see an answer for a prompt still waiting.
+        pane.outbox.abandon();
+        Self {
+            attachments: std::mem::take(&mut pane.attachments),
+            composer: pane.composer.take(),
+            history: std::mem::take(&mut pane.history),
+            outbox: std::mem::take(&mut pane.outbox),
+            target: pane.target.clone(),
+        }
+    }
+
+    /// Whether it holds nothing a person could lose: no composer, no files
+    /// beside it, and no prompt waiting for an answer. A composer's text
+    /// cannot be read here, so an entry holding one is never taken as empty.
+    fn empty(&self) -> bool {
+        self.composer.is_none() && self.attachments.is_empty() && self.outbox.submissions.is_empty()
+    }
+}
+
+/// Keeps what a chat left behind, bounded. A chat that left with nothing to
+/// lose is not kept at all: a place on the shelf belongs to a chat that holds
+/// something a person can still use. Past the bound, the oldest entry goes.
+fn shelve(shelf: &mut Vec<Retained>, leaving: Retained) {
+    if leaving.empty() {
+        return;
+    }
+    if shelf.len() >= MAX_RETAINED {
+        shelf.remove(0);
+    }
+    shelf.push(leaving);
+}
+
 /// Every chat pane of the window's daemon, in its snapshot's order.
 #[derive(Default)]
 pub(crate) struct Chats {
@@ -676,6 +759,9 @@ pub(crate) struct Chats {
     raw: HashSet<Target>,
     /// Textures of panes no longer attached, for the window to drop.
     released: Vec<std::sync::Arc<gpui::RenderImage>>,
+    /// What chats that left the window kept: a draft, its files, and the
+    /// prompts they still owe an answer for, each for its exact target.
+    retained: Vec<Retained>,
     /// The second a running turn's timer last redrew at.
     pub(crate) ticked: u64,
     /// A new chat whose tab is being made.
@@ -787,11 +873,15 @@ impl Chats {
     ) -> bool {
         let before = self.panes.len();
         let released = &mut self.released;
+        let retained = &mut self.retained;
         self.panes.retain_mut(|pane| {
             let keep = targets.contains(&pane.target);
             if !keep {
                 pane.prepared.visuals.clear();
                 released.extend(pane.prepared.visuals.take_released());
+                // A chat that leaves the window keeps what its person had
+                // not sent, and the prompts it still owes an answer for.
+                shelve(retained, Retained::take(pane));
             }
             keep
         });
@@ -803,7 +893,17 @@ impl Chats {
                 Some(index) => self.panes.swap_remove(index),
                 None => {
                     changed = true;
-                    ChatPane::new(target)
+                    let mut pane = ChatPane::new(target.clone());
+                    // Only the same exact target takes back what a chat left,
+                    // never a replacement in the same pane.
+                    if let Some(index) = self
+                        .retained
+                        .iter()
+                        .position(|retained| retained.target == target)
+                    {
+                        pane.adopt(self.retained.remove(index));
+                    }
+                    pane
                 }
             });
         }

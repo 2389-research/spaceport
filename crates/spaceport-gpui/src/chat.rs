@@ -24,6 +24,7 @@ mod files;
 mod glide;
 mod harnesses;
 mod identity;
+mod outgoing;
 pub(crate) mod page;
 pub(crate) mod pasted;
 mod prepared;

@@ -4,6 +4,7 @@ use super::*;
 use crate::link::WriteOutcome;
 use spaceport_chat_protocol::{ByeReason, Change, Command, Entry, EntryKind, Status, Transcript};
 
+mod concluded;
 mod delivery;
 mod stopping;
 mod stream;
