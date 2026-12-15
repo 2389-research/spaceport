@@ -249,7 +249,7 @@ The metadata-only preview refuses focus. If the pane disconnects, choose another
 | `caffeine [status]`, `caffeine on\|off\|toggle [--for 30m]` | Keep the machine awake. `status` reports `off`, `pending`, `on`, or `until_agents_finish` (the status bar cup's agents mode, which no command sets); `--for` takes `90s`, `30m`, or `2h`, from 1 second to 24 hours, and turns it off then |
 | `sound [list]`, `sound play [done\|request]`, `bell` | Sounds play at `sound.volume` percent (`config set sound.volume 30`) |
 | `integrations [list]` | What Herdr offers the selected host |
-| `integrations install-skill` | Install the agent skill in each agent directory under your home (`.claude`, `.agents`), and save that choice; exits 1 when neither directory is there (no app needed) |
+| `integrations install-skill` | Install the skill in existing `.claude` and `.agents` directories under your home and save that choice. Skip unmanaged copies with the same name. Exit 1 if neither directory exists or both destinations are skipped (no app needed) |
 | `skill` | Print the agent skill `integrations install-skill` installs (no app needed) |
 | `logs [--lines N] [--path]` | The app's log, or the path of its file: 100 records by default, at most 5000. Exits 4 when there is no log yet (no app needed) |
 | `diagnostics bundle PATH` | A redacted report for a bug, with the newest crash reports (no app needed) |
