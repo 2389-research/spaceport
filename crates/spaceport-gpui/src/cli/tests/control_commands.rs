@@ -1,4 +1,5 @@
 use super::*;
+use crate::device_tags::{MAX_TAG_CHARS, MAX_TAGS};
 use control::{
     AppOp, ConfigCommand, ControlCommand, FontSize, HostOp, Invocation, Size, Switch, TabOp, UiOp,
     WaitFor, WindowOp, WorkOp,
@@ -262,6 +263,35 @@ fn host_tag_takes_a_host_and_any_number_of_tags() {
         })
     );
     assert!(parse(&["host", "tag"]).is_err());
+}
+
+#[test]
+fn host_tag_refuses_what_the_sidebar_would_cut_instead_of_cutting_it() {
+    let mut too_many: Vec<String> = ["host", "tag", "devbox"].map(str::to_owned).to_vec();
+    too_many.extend((0..=MAX_TAGS).map(|tag| format!("tag {tag}")));
+    let too_many: Vec<&str> = too_many.iter().map(String::as_str).collect();
+    let refused = parse(&too_many).unwrap_err();
+    assert_eq!(refused, CliError::TagLimit);
+    assert_eq!(
+        refused.to_string(),
+        format!("At most {MAX_TAGS} tags of {MAX_TAG_CHARS} characters each")
+    );
+
+    let longest = "x".repeat(MAX_TAG_CHARS);
+    assert_eq!(
+        command(&["host", "tag", "devbox", &longest]),
+        ControlCommand::Host(HostOp::Tag {
+            id: "devbox".into(),
+            tags: vec![longest.clone()],
+        })
+    );
+    let past = format!("{longest}x");
+    assert_eq!(
+        parse(&["host", "tag", "devbox", &past]).unwrap_err(),
+        CliError::TagLimit
+    );
+    // Whitespace collapses before the length counts, as the sidebar reads it.
+    assert!(parse(&["host", "tag", "devbox", "client     acme"]).is_ok());
 }
 
 #[test]
