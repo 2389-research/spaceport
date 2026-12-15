@@ -9,6 +9,7 @@ mod core_agents;
 mod core_flag;
 mod en_xa;
 mod history;
+mod metric;
 mod model;
 mod narrow_layout;
 mod page;
