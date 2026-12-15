@@ -360,7 +360,7 @@ impl SpaceportWindow {
         if self.menu.page.is_some() {
             return;
         }
-        #[cfg(any(target_os = "macos", test))]
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if Self::rex_visible(cx) && !crate::rex::allows(command) {
             return;
         }
@@ -394,7 +394,7 @@ impl SpaceportWindow {
         } else {
             self.sidebar_workspaces()
         };
-        #[cfg(any(target_os = "macos", test))]
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if let Some(monitor) = cx.try_global::<crate::rex::Monitor>() {
             let step = monitor.step(self, rows, agents, command);
             if let Some(step) = step {

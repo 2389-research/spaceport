@@ -4,7 +4,7 @@ use gpui::{App, Global};
 use serde::Serialize;
 use serde_json::{Value, json};
 use spaceport_rex_client::State;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod hosts;
 mod navigation;
 pub(crate) use navigation::allows;
@@ -15,10 +15,14 @@ use std::sync::Arc;
 
 #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
 pub(crate) mod desktop;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) mod input;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod worker;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) use worker::Ready;
 #[cfg(target_os = "macos")]
-pub(crate) use worker::{Ready, install};
+pub(crate) use worker::install;
 
 #[derive(Clone, Copy, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -43,16 +47,22 @@ enum View {
 
 #[derive(Default)]
 pub(crate) struct Monitor {
-    pub(crate) health: Health,
-    pub(crate) observation: Option<Observation>,
-    #[cfg(target_os = "macos")]
+    pub(crate) collapsed: bool,
     pub(crate) device: Option<String>,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     guard: Option<spaceport_rex_client::ssh::Guard>,
-    #[cfg(target_os = "macos")]
-    tasks: Vec<gpui::Task<()>>,
-    selected: Option<Arc<str>>,
+    pub(crate) health: Health,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    input: input::Input,
+    pub(crate) observation: Option<Observation>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    parked: std::collections::VecDeque<input::Active>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pin: Option<Arc<spaceport_rex_client::control::Pin>>,
     screens: panes::Samples,
+    selected: Option<Arc<str>>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    tasks: Vec<gpui::Task<()>>,
     view: View,
 }
 impl Global for Monitor {}
@@ -81,7 +91,7 @@ impl Row {
 
 pub(crate) fn report(cx: &App) -> Option<Value> {
     let report = observation_report(cx);
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     if let Some(devices) = cx.try_global::<crate::menu::devices::RexDevices>() {
         return Some(devices.report(report));
     }
@@ -110,10 +120,12 @@ fn observation_report(cx: &App) -> Option<Value> {
             Some(json!({"session_id":key.0.as_ref(),"window_id":tab.id.as_deref(),"block_id":key.1.as_ref(),"state":state,"read_only":true,"panes":tab.panes.len(),"columns":frame.map(|f|f.width),"rows":frame.map(|f|f.height)}))
         }).unwrap_or_default();
     }
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    monitor.input.describe(&mut reply, cx);
     Some(reply)
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 impl Monitor {
     pub(crate) fn alongside_herdr() -> Self {
         Self {
@@ -132,7 +144,10 @@ impl Monitor {
 
     pub(crate) fn show_herdr(cx: &mut gpui::Context<crate::SpaceportWindow>) {
         if cx.try_global::<Self>().is_some_and(|m| m.view == View::Rex) {
-            cx.global_mut::<Self>().view = View::Herdr;
+            let monitor = cx.global_mut::<Self>();
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            monitor.park_input();
+            monitor.view = View::Herdr;
             cx.notify();
         }
     }
@@ -141,7 +156,7 @@ impl Monitor {
         self.screens.health.is_some()
     }
     pub(crate) fn publish(&mut self, mut observation: Observation) {
-        if self.selected.is_none() {
+        if self.observation.is_none() && self.selected.is_none() {
             self.selected = observation.spaces.first().map(|s| s.id.clone());
         }
         if let Some(old) = &self.observation {
@@ -158,10 +173,22 @@ impl Monitor {
         }
         self.health = Health::Live;
         self.observation = Some(observation);
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        self.check_input();
     }
-    fn fail(&mut self, denied: bool) {
-        #[cfg(target_os = "macos")]
+    #[cfg(all(target_os = "macos", feature = "integration-test"))]
+    pub(crate) fn interrupt_device(&mut self) {
         self.guard.take();
+    }
+
+    fn fail(&mut self, denied: bool) {
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        self.guard.take();
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        {
+            self.input.release();
+            self.parked.clear();
+        }
         self.health = if self.observation.is_some() {
             Health::Stale
         } else if denied {
@@ -172,7 +199,7 @@ impl Monitor {
     }
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 impl Observation {
     pub(crate) fn prepare(
         roster: &spaceport_rex_client::Roster,

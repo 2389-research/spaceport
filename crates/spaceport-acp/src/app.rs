@@ -16,7 +16,7 @@ use spaceport_chat_protocol::{EndpointId, NoticeLevel};
 use crate::{
     agents::Launch,
     cli::{AgentChoice, Options},
-    harness::{Acp, Pipes, Reach},
+    harness::{Acp, Deliver, Pipes, Reach},
     herdr::{Reporter, Target},
     process::{self, AgentProcess},
     rpc,
@@ -213,12 +213,20 @@ impl Starter {
             .unwrap_or_else(PoisonError::into_inner)
             .push(watched.clone());
         let to_session = self.inputs.clone();
+        let write_failed = self.inputs.clone();
         let outbox = reach.connect(
             Pipes {
                 input: Box::new(spawned.input),
                 output: Box::new(spawned.output),
             },
-            Box::new(move |inbound| to_session.send(Input::Agent(inbound)).is_ok()),
+            Deliver {
+                inbound: Box::new(move |inbound| to_session.send(Input::Agent(inbound)).is_ok()),
+                // A line the agent's input would not take ends the session
+                // rather than leaving it waiting for an answer nobody sent.
+                failed: Arc::new(move |error| {
+                    let _ = write_failed.send(Input::Agent(rpc::Inbound::Closed(Some(error))));
+                }),
+            },
         )?;
         let waiter = self.inputs.clone();
         thread::Builder::new()

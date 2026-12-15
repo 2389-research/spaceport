@@ -226,6 +226,7 @@ fn another_protocol_version_never_reconnects() {
         &ServerMessage::Welcome {
             agent: "x".into(),
             pane: None,
+            questions: None,
             version: VERSION + 1,
         },
     );

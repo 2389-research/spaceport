@@ -1,66 +1,59 @@
 # Answering an agent’s questions in chat
 
-Today, Spaceport shows [past answers](../crates/spaceport-gpui/src/chat/view/entries/questions.rs).
-You can [respond to permission requests](../crates/spaceport-gpui/src/chat/view/panels.rs), but you cannot
-fill in a new questionnaire here. [Card controls](../crates/spaceport-gpui/src/chat/view/widgets.rs)
-prepare prompts. Sending a prompt does not answer a particular request.
+A question form sends one reply to a specific request. A [chat card](../crates/spaceport-gpui/src/chat/view/widgets.rs)
+prepares a prompt instead. Sending that prompt does not answer the request.
 
-This is a proposal for [#567](https://github.com/2389-research/spaceport/issues/567), not a description of shipped controls.
-The [question model](https://github.com/2389-research/spaceport/blob/e961cd17825df55e5ae42984f95709080644b024/crates/spaceport-chat-protocol/src/model/question.rs)
-landed in [#606](https://github.com/2389-research/spaceport/pull/606). At `e961cd178`, the
-[desktop client](https://github.com/2389-research/spaceport/blob/e961cd17825df55e5ae42984f95709080644b024/crates/spaceport-chat-core/src/link.rs#L348)
-still sends `questions: false`. Only offer answers when the client and server agree on a supported question revision.
+The [original handoff to #567](https://github.com/2389-research/spaceport/issues/567#issuecomment-7713374723)
+preceded [the desktop implementation](https://github.com/2389-research/spaceport/pull/680).
+The [desktop client](../crates/spaceport-chat-core/src/link.rs) now advertises question support.
+The [protocol](../crates/spaceport-chat-protocol/src/model/question.rs) defines the fields and answers.
 
-## What to use for each field
+## Which control handles each field?
 
-Show the agent, conversation and question number above the form. Keep the choice label as its accessible
-name and put any explanation in `aria_description`. Let people read the explanation before choosing.
+The [form](../crates/spaceport-gpui/src/chat/view/panels/questions.rs) names each group and option.
+An option’s explanation is a description, not part of its name.
 
-| Proposed field or action | What the person does | What #567 needs |
+| Field or action | What the person does | What the desktop uses |
 |---|---|---|
-| `Select` | Tab to the group and use arrows to pick one option. | Use the [radio mark](../crates/spaceport-widgets/src/toggles.rs). Add group focus, selected state and position, for example “Fast, selected, 1 of 3”. |
-| `MultiSelect` | Press Space to check or clear each option. | The checkbox mark alone has no action. Use the named row from [#618](https://github.com/2389-research/spaceport/issues/618) if available. Explain the limit when another check would exceed `max`. |
-| `Text` | Type a short answer, such as a host name. | Use [SearchInput](../crates/spaceport-textfield/src/search_input.rs) without its frame and set its label. |
-| `Editor` | Type notes. Enter inserts a line; Tab leaves the field. | [MultilineInput](../crates/spaceport-textfield/src/multiline_input.rs) needs a way to set its private label for screen readers. |
-| Missing or invalid value | Read the reason beside the field, correct it and try again. | Focus the first error and announce it. Translate `AnswerError` through Fluent. The general message above the composer cannot identify a field by itself. |
-| `Submit` | Send the entire form once. | Use the [shared button](../crates/spaceport-widgets/src/controls.rs). Do not submit while an input method is composing text or a reply is pending. |
-| `Decline` | Explicitly say no. | Send `Answer::Decline` without draft text. |
-| `Cancel` | Dismiss without answering. | Send `Answer::Cancel` without text. The server can also cancel when a turn ends. |
-| `Unsupported` | Learn why the form is unavailable. | Never offer partial submission. Explain the refusal if the client receives a field it cannot display. |
+| `Select` | Use the arrow keys to pick one option. | A named radio button with a [radio mark](../crates/spaceport-widgets/src/toggles.rs) and selection state. |
+| `MultiSelect` | Press Space to check or clear an option. | A named checkbox with a shared mark. The form owns the choices and selection limits. |
+| `Text` | Type a short answer, such as a host name. | A frameless [SearchInput](../crates/spaceport-textfield/src/search_input.rs) with the field label. |
+| `Editor` | Type notes. Enter inserts a line. | A [MultilineInput](../crates/spaceport-textfield/src/multiline_input.rs) with the field label. |
+| Missing or invalid value | Correct the field and try again. | The draft identifies the field and the reason. Empty selections and whitespace-only text count as missing. |
+| Submit | Send all answers together. | A form button. While a reply is pending, all three actions are disabled. |
+| Decline | Explicitly say no. | `Answer::Decline`, without draft text. |
+| Cancel | Dismiss without answering. | `Answer::Cancel`, without draft text. |
+| Unsupported field | Read why the form cannot be submitted. | Submit is disabled for the whole request. Decline and Cancel remain available when connected and able to reply. |
 
-Validate the whole `Answer::Submit` against the current `Question` before sending. Reject unknown choices,
-duplicate fields and excess selections. Check both text fields against their byte limits and the overall
-answer limit. Keep overlong text editable rather than silently cutting it off. At `e961cd178`,
-`Question::validate` checks that required fields are present. An empty list or string can still be present.
-For a question that requires a selection or text, reject those empty values too.
+## Try two questions on one form
 
-## Try two questions on one card
+Ask “Which checks should run?” with `lint` and `test` as choices and at least one required.
+Add “Notes for the reviewer” as an optional multiline field. Use a fresh request for each trial.
 
-One request contains two fields: “Which checks should run?” (`lint`, `test`, at least one required)
-and “Notes for the reviewer” (optional, several lines).
+1. Type notes but leave both boxes clear. Press Submit. Check that the error identifies the missing choice and nothing is sent.
+2. Check both boxes. Submit twice. Check that the agent receives one reply containing both choices and the notes.
+3. Disconnect halfway through typing. Check that the draft survives, no answer is sent on reconnect and the same request can be edited again.
+4. Replace the question or restart the server and reuse its number. Check that the replacement opens blank. Try a delayed click from the previous form. It must not answer the new question.
+5. Try Decline, then Cancel on another request. Check that each sends only its own outcome.
 
-1. Type notes and press Submit with both boxes clear. Nothing is sent. Focus returns to the choices and the form says “Pick at least one check”.
-2. Check `lint` and `test`. Submit once. The agent receives both choices and the notes together. A second click sends nothing. If another window answered first, show that the request has closed.
-3. Repeat with a fresh request. Disconnect halfway through typing. Keep the notes visible, mark the card disconnected and disable all reply actions. Do not send anything on reconnect.
-4. Restore editing only if the same session, server epoch (`Cursor.epoch`), question ID and fields return. If the request was replaced, discard the draft. Restart the server and reuse the number: the new card must still be blank.
-5. On separate fresh requests, try Decline and Cancel. Confirm each sends only the chosen outcome. Neither is a default answer.
-
-The chat pane owns drafts. Unlike a card keyed by entry and block, each draft belongs to the request
-identified in step 4. Recheck that identity for every action, including a queued click after switching
-chats. Follow the existing `Request::live` check and also confirm the question is still pending.
-Only chat sends `Command::AnswerQuestion`. Shared controls never send replies or decide session status.
+The [chat draft](../crates/spaceport-gpui/src/chat/question_form.rs) belongs to the pending request,
+not the shared control. It compares the question number and all fields. When both conversation epochs
+are known, they must match too. A temporarily unknown epoch during disconnect does not discard the draft.
+[Chat’s event handlers](../crates/spaceport-gpui/src/chat/window/questions.rs) decide whether the pane
+can still answer and send the reply. A checkbox must never send it.
 
 ## What to borrow from GPUI Kit
 
 [GPUI Kit’s questionnaire](https://github.com/longbridge/gpui-kit/tree/main/crates/base/src/questionnaire)
-separates validation from the words shown for each error and handles keys while the form has focus.
-Use those ideas, not its survey flow. Previous, Next and Skip do not express Decline or Cancel.
-Keep both fields visible and send one result. No new dependency or second question model is needed.
+separates validation from error wording and handles keys while the form has focus. Those ideas fit here.
+Previous, Next and Skip cannot express Decline or Cancel. A mark alone cannot name a group, own its
+focus or check whether the request is still live. Keep those responsibilities in chat. No gallery,
+second question model or new dependency is needed.
 
-## Evidence and handoff
+## Evidence
 
-Compared `gh pr diff 606 -R 2389-research/spaceport` with the linked sources and the GPUI Kit questionnaire
-source. This was a source review, not a running form or a screen reader test. The [catalog](../crates/spaceport-widgets/README.md)
-classification stays local. Before building visible controls, review an interactive mockup with the
-[#563](https://github.com/2389-research/spaceport/issues/563) team. Include native captures and keyboard
-and screen reader checks in #567. The gallery does not need to ship first.
+Reviewed the [form tests](../crates/spaceport-gpui/src/chat/tests/question_forms.rs) and the linked
+sources at `ef842db5a6` with `git show` and `git grep`. The tests cover two-field replies, missing
+answers, disconnects, keyboard navigation and input composition. The walkthrough above is a manual
+checklist, not a record of a device or screen reader run. The [catalog](../crates/spaceport-widgets/README.md)
+continues to classify the chat controls as local.

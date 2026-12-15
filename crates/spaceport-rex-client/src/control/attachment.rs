@@ -1,4 +1,4 @@
-// ABOUTME: Attach a private Mac qualification worker to one verified Rex terminal.
+// ABOUTME: Bind a Mac terminal worker to a verified Rex session and block.
 // ABOUTME: Keep user input on control and read paint only from the ticketed data stream.
 use super::{Control, Error, Result, upgrade};
 use crate::surface::Stream;
@@ -19,6 +19,7 @@ use tungstenite::{
 
 const DATA: &str = "rex.data.terminal.v1";
 const LIMIT: usize = 65536;
+const PAINT_BATCH: usize = 8;
 const SYNC_TIMEOUT: Duration = Duration::from_millis(150);
 
 #[cfg(test)]
@@ -37,11 +38,22 @@ pub struct Terminal {
 
 struct Data(WebSocket<UnixStream>);
 
+enum Drain {
+    BeforeCommand,
+    BeforePaint,
+}
+
 struct Target {
+    access: Access,
     block: String,
     client: String,
     control: Control<UnixStream>,
     session: String,
+}
+
+enum Access {
+    Shared(std::sync::Weak<()>),
+    Exclusive(Size),
 }
 
 fn close(ws: &mut WebSocket<UnixStream>) {
@@ -59,6 +71,13 @@ impl Drop for Data {
 
 impl Drop for Target {
     fn drop(&mut self) {
+        // A dropped SSH pipe leaves a lost client in Rex. Leave this session
+        // explicitly while the transport is still owned by the worker.
+        if matches!(self.access, Access::Shared(_)) && !self.client.is_empty() {
+            let _ = self
+                .control
+                .call("session.detach", json!({"session_id":self.session}));
+        }
         close(&mut self.control.socket);
     }
 }
@@ -102,13 +121,35 @@ pub(super) fn nonce(welcome: &[u8]) -> Result<u64> {
 
 impl Target {
     fn call(&mut self, method: &'static str, payload: Value) -> Result<Value> {
-        let response = self.control.call(method, payload)?;
+        // Recheck after each blocking reply, in particular between the
+        // membership check and the write. Never replay an uncertain write.
+        if let Access::Shared(selection) = &self.access
+            && selection.strong_count() == 0
+        {
+            return Err(crate::Error::Disconnected);
+        }
+        let response = self.control.call(method, payload).inspect_err(|_| {
+            // A failed call may still be in flight. Close without another request.
+            self.client.clear();
+        })?;
         self.control.inbox.discard_observations();
         response.decode()
     }
 
-    fn exclusive(&mut self) -> Result<()> {
+    fn check_membership(&mut self) -> Result<()> {
         let reply = self.call("session.list_clients", json!({"session_id":self.session}))?;
+        if matches!(self.access, Access::Shared(_)) {
+            let clients = reply["clients"].as_array().ok_or(Error::Invalid)?;
+            if clients
+                .iter()
+                .filter(|c| c["client_id"] == self.client)
+                .count()
+                != 1
+            {
+                return Err(Error::Denied.into());
+            }
+            return Ok(());
+        }
         check_members(&reply, &self.client)
     }
 
@@ -129,7 +170,7 @@ impl Target {
             .filter(|id| crate::valid_id(id))
             .ok_or(Error::Invalid)?
             .to_owned();
-        self.exclusive()?;
+        self.check_membership()?;
         let body = self.call("data.connect", json!({
             "session_id":self.session,"block_id":self.block,"subprotocol":DATA,"data_ref_id":"terminal"
         }))?;
@@ -137,7 +178,7 @@ impl Target {
     }
 
     fn claim(&mut self) -> Result<()> {
-        self.exclusive()?;
+        self.check_membership()?;
         let reply = self.call(
             "session.own_block",
             json!({
@@ -146,47 +187,57 @@ impl Target {
         )?;
         check_owner(&reply, &self.block, &self.client)
     }
+}
 
+impl Control<UnixStream> {
     // Service control pings even when the program only produces output.
-    fn drain(&mut self) -> Result<()> {
-        self.control.socket.get_ref().set_nonblocking(true)?;
+    pub(super) fn drain(&mut self) -> Result<()> {
+        self.socket.get_ref().set_nonblocking(true)?;
         let result = self.read_events();
-        self.control.socket.get_ref().set_nonblocking(false)?;
+        self.socket.get_ref().set_nonblocking(false)?;
         result
     }
 
     fn read_events(&mut self) -> Result<()> {
         for _ in 0..32 {
-            match self.control.socket.read().map_err(Error::from) {
+            match self.socket.read().map_err(Error::from) {
                 Err(err) if err.is_timeout() => return Ok(()),
                 Err(err) => return Err(err.into()),
-                Ok(Message::Ping(_)) => self.control.socket.flush().map_err(Error::from)?,
+                Ok(Message::Ping(_)) => self.socket.flush().map_err(Error::from)?,
                 Ok(Message::Pong(_)) => {}
                 Ok(Message::Text(text)) => {
-                    self.control.inbox.receive(&text, "")?;
-                    self.control.inbox.discard_observations();
+                    self.inbox.receive(&text, "")?;
+                    self.inbox.discard_observations();
                 }
                 _ => return Err(crate::Error::Disconnected),
             }
         }
-        Err(Error::Backlog.into())
+        Ok(())
     }
 }
 
 impl Data {
     // Apply queued modes and notice transport loss before encoding a key.
     // Never guess at the screen if a busy sender exhausts this bounded batch.
-    fn before_command(&mut self, display: &mut Stream) -> Result<()> {
+    fn drain_ready(&mut self, display: &mut Stream, purpose: Drain) -> Result<()> {
         self.0.get_ref().set_nonblocking(true)?;
-        let result = self.drain(display);
+        let result = self.drain(display, purpose);
         self.0.get_ref().set_nonblocking(false)?;
         result
     }
 
-    fn drain(&mut self, display: &mut Stream) -> Result<()> {
-        for _ in 0..32 {
+    fn drain(&mut self, display: &mut Stream, purpose: Drain) -> Result<()> {
+        let budget = match purpose {
+            Drain::BeforeCommand => 32,
+            // The blocking read already consumed one frame. Never wait for a batch.
+            Drain::BeforePaint => PAINT_BATCH - 1,
+        };
+        for _ in 0..budget {
             if display.exit_code.is_some() {
-                return Err(crate::Error::Disconnected);
+                return match purpose {
+                    Drain::BeforeCommand => Err(crate::Error::Disconnected),
+                    Drain::BeforePaint => Ok(()),
+                };
             }
             match self.read() {
                 Ok(Some(bytes)) => display.feed(&bytes)?,
@@ -195,7 +246,10 @@ impl Data {
                 Err(err) => return Err(err),
             }
         }
-        Err(Error::Backlog.into())
+        match purpose {
+            Drain::BeforeCommand => Err(Error::Backlog.into()),
+            Drain::BeforePaint => Ok(()),
+        }
     }
 
     fn read(&mut self) -> Result<Option<tungstenite::Bytes>> {
@@ -233,6 +287,26 @@ impl Data {
 }
 
 impl Terminal {
+    /// Join the selected terminal without claiming its size or changing remote focus.
+    /// Both streams must come from the same freshly verified server instance.
+    pub fn attach_shared(
+        control: UnixStream,
+        data: UnixStream,
+        pin: &[u8],
+        session: &str,
+        block: &str,
+        selection: std::sync::Weak<()>,
+    ) -> Result<Self> {
+        Self::connect(
+            control,
+            data,
+            pin,
+            session,
+            block,
+            Access::Shared(selection),
+        )
+    }
+
     /// Both sockets must be independent, bounded connections to the same verified test server.
     /// The caller selects the native IDs explicitly. Refuse any competing session member.
     pub fn attach(
@@ -243,10 +317,25 @@ impl Terminal {
         block: &str,
         size: Size,
     ) -> Result<Self> {
+        Self::connect(control, data, pin, session, block, Access::Exclusive(size))
+    }
+
+    fn connect(
+        control: UnixStream,
+        data: UnixStream,
+        pin: &[u8],
+        session: &str,
+        block: &str,
+        access: Access,
+    ) -> Result<Self> {
         let mut control = Control::open(control)?;
         control.authenticate(pin)?;
-        control.verify_target(session, block)?;
+        let verified = control.verify_target(session, block)?;
+        if verified.member_count != 0 && matches!(access, Access::Exclusive(_)) {
+            return Err(Error::Denied.into());
+        }
         let mut target = Target {
+            access,
             block: block.to_owned(),
             client: String::new(),
             control,
@@ -258,7 +347,6 @@ impl Terminal {
         if display.exit_code.is_some() {
             return Err(crate::Error::Disconnected);
         }
-        target.claim()?;
         let mut terminal = Self {
             data,
             display,
@@ -267,7 +355,10 @@ impl Terminal {
             sync: None,
             target,
         };
-        spaceport_backend::Terminal::resize(&mut terminal, size)?;
+        if let Access::Exclusive(size) = terminal.target.access {
+            terminal.target.claim()?;
+            spaceport_backend::Terminal::resize(&mut terminal, size)?;
+        }
         Ok(terminal)
     }
 
@@ -305,6 +396,9 @@ impl Terminal {
             damage if damage.is_empty() => {}
             Damage::Rows { rows, cursor } => updates.push(SurfaceUpdate::Rows { cursor, rows }),
         }
+        if let Some(image) = self.display.take_graphics() {
+            updates.push(image);
+        }
         if let Some(code) = exit_code {
             updates.push(SurfaceUpdate::Ended(Exit {
                 code: (code >= 0).then_some(code),
@@ -337,12 +431,13 @@ impl spaceport_backend::Terminal for Terminal {
     type Error = crate::Error;
 
     fn input(&mut self, input: &ClientPaneInputEvent) -> Result<()> {
-        self.data.before_command(&mut self.display)?;
+        self.data
+            .drain_ready(&mut self.display, Drain::BeforeCommand)?;
         let text = encode(self.display.emulator().ok_or(Error::Invalid)?, input)?;
         if text.is_empty() {
             return Ok(());
         }
-        self.target.exclusive()?;
+        self.target.check_membership()?;
         let reply = self
             .target
             .method("com.superlogical.terminal.write", json!({"data":text}))?;
@@ -353,11 +448,15 @@ impl spaceport_backend::Terminal for Terminal {
     }
 
     fn resize(&mut self, size: Size) -> Result<()> {
+        if matches!(self.target.access, Access::Shared(_)) {
+            return Ok(());
+        }
         if size.cols() < 2 {
             return Err(Error::Invalid.into());
         }
-        self.data.before_command(&mut self.display)?;
-        self.target.exclusive()?;
+        self.data
+            .drain_ready(&mut self.display, Drain::BeforeCommand)?;
+        self.target.check_membership()?;
         let dimensions = self
             .target
             .method("com.superlogical.terminal.size", json!({}))?;
@@ -373,8 +472,12 @@ impl spaceport_backend::Terminal for Terminal {
     }
 
     fn focus(&mut self, focused: bool) -> Result<()> {
-        self.data.before_command(&mut self.display)?;
-        self.target.exclusive()?;
+        if matches!(self.target.access, Access::Shared(_)) {
+            return Ok(());
+        }
+        self.data
+            .drain_ready(&mut self.display, Drain::BeforeCommand)?;
+        self.target.check_membership()?;
         self.target.call(
             "block.event",
             json!({
@@ -386,7 +489,8 @@ impl spaceport_backend::Terminal for Terminal {
     }
 
     fn next(&mut self, timeout: Duration) -> Result<Vec<SurfaceUpdate>> {
-        self.target.drain()?;
+        // Yield to data after each control batch. A full batch is not a sequence gap.
+        self.target.control.drain()?;
         let pending = self.updates()?;
         if !pending.is_empty() {
             return Ok(pending);
@@ -396,7 +500,11 @@ impl spaceport_backend::Terminal for Terminal {
             .get_ref()
             .set_read_timeout(Some(timeout.max(Duration::from_micros(1))))?;
         match self.data.read() {
-            Ok(Some(bytes)) => self.display.feed(&bytes)?,
+            Ok(Some(bytes)) => {
+                self.display.feed(&bytes)?;
+                self.data
+                    .drain_ready(&mut self.display, Drain::BeforePaint)?;
+            }
             Ok(None) => {}
             Err(crate::Error::Control(err)) if err.is_timeout() => {}
             Err(err) => return Err(err),

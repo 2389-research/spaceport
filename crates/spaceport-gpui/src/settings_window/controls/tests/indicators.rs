@@ -51,6 +51,9 @@ fn every_set_has_a_card_whose_working_mark_moves(cx: &mut TestAppContext) {
         "status-braille",
         "status-braille-fill",
         "status-orca-ring",
+        "status-warp",
+        "status-radar",
+        "status-saucer",
     ] {
         assert!(cx.debug_bounds(selector).is_some(), "no {selector} preview");
     }

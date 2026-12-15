@@ -32,6 +32,7 @@ fn a_stopped_timeline_tool_loses_its_running_marker(cx: &mut TestAppContext) {
                             started_ms: None,
                             status: ToolStatus::InProgress,
                             title: "fixture tool".into(),
+                            detail: None,
                         }),
                     },
                 ],

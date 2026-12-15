@@ -44,7 +44,103 @@ fn origin_mark(
         })
 }
 
+fn device_dot(key: String, dot: f32, live: bool, theme: &crate::config::Theme) -> Div {
+    div()
+        .debug_selector(move || key.clone())
+        .size(px(dot))
+        .flex_none()
+        .rounded_full()
+        .bg(rgb(if live {
+            crate::menu::online(theme)
+        } else {
+            theme.muted
+        }))
+}
+
 impl SpaceportWindow {
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    pub(super) fn rex_device_header(
+        &self,
+        name: &str,
+        monitor: &crate::rex::Monitor,
+        look: SidebarLook,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let font = &self.config.sidebar;
+        let theme = &self.theme;
+        let connected = monitor.health == crate::rex::Health::Live;
+        let id = "rex-device-header"; // i18n: data
+        let row = div()
+            .id(id)
+            .debug_selector(|| "rex-device-header".into())
+            .role(Role::ListItem)
+            .aria_label(super::accessibility::device_name(
+                name, connected, None, false, None,
+            ))
+            .aria_selected(monitor.visible())
+            .h(px(line_height(font)
+                + 2. * look.density.host_padding()
+                + look.chrome_height()))
+            .flex_none()
+            .relative()
+            .row()
+            .items_center()
+            .ps(px(look.content_x() + look.group_indent))
+            .pe(px(look.content_x()))
+            .gap(px(look.density.host_gap()))
+            .text_color(rgb(theme.foreground))
+            .cursor_pointer()
+            .child(
+                div()
+                    .w(px(scaled(font, HOST_ARROW_WIDTH)))
+                    .flex_none()
+                    .child(label_text(if monitor.collapsed {
+                        crate::direction::glyph("▸")
+                    } else {
+                        "▾"
+                    })),
+            )
+            .when(
+                self.config.show_device_icons && self.config.layout.mode.device_icons(),
+                |row| {
+                    row.child(origin_mark(
+                        Origin::Ssh,
+                        "rex-host-origin".into(),
+                        (font.size * 0.9).round(),
+                        theme.subtext(),
+                        theme,
+                    ))
+                },
+            )
+            .child(div().flex_1().min_w_0().truncate().child(label_text(name)))
+            .child(device_dot(
+                "rex-host-status".into(),
+                scaled(font, STATUS_WIDTH),
+                connected,
+                theme,
+            ))
+            .on_click(cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                this.toggle_rex_host(cx)
+            }));
+        let row = super::accessibility::expandable(
+            row,
+            !monitor.collapsed,
+            cx.entity().downgrade(),
+            |this, _, cx| this.toggle_rex_host(cx),
+        );
+        self.chrome_stop(crate::window::chrome_focus::Region::Sidebar, row)
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    fn toggle_rex_host(&self, cx: &mut Context<Self>) {
+        if cx.has_global::<crate::rex::Monitor>() {
+            let m = cx.global_mut::<crate::rex::Monitor>();
+            m.collapsed = !m.collapsed;
+            cx.notify();
+        }
+    }
+
     /// A host's header row. `pinned` draws the copy that sits over the list
     /// instead of the one inside it: the same row under `sticky-` ids, so the
     /// two never share element state, with an opaque background for the rows
@@ -313,18 +409,12 @@ impl SpaceportWindow {
                                 .child(load.text),
                         )
                     })
-                    .child(
-                        div()
-                            .debug_selector(|| format!("{prefix}host-status-{endpoint_id}"))
-                            .size(px(dot))
-                            .flex_none()
-                            .rounded_full()
-                            .bg(rgb(if endpoint.live().status.is_connected() {
-                                crate::menu::online(theme)
-                            } else {
-                                theme.muted
-                            })),
-                    ),
+                    .child(device_dot(
+                        format!("{prefix}host-status-{endpoint_id}"),
+                        dot,
+                        endpoint.live().status.is_connected(),
+                        theme,
+                    )),
             )
             .on_click(cx.listener(move |this, _, window, cx| {
                 // A refusal shows in the status bar; a click has nothing

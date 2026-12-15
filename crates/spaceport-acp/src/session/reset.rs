@@ -24,6 +24,10 @@ impl<R: FnMut(Update)> Session<R> {
         if let Some(new) = reset.new_session_id {
             self.replace_session(new);
         }
+        // A question asked about the conversation that ended is stale: the
+        // agent hears it was cancelled, and an answer that arrives later is
+        // refused rather than answered into the cleared conversation.
+        self.withdraw_questions();
         if let Some(usage) = self.transcript.usage.clone() {
             self.emit(Change::Usage {
                 usage: Some(Usage { used: 0, ..usage }),

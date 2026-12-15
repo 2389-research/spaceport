@@ -25,6 +25,7 @@ mod follow_focus;
 mod herdr_missing;
 mod legacy_terminal_fallback;
 mod padding;
+mod reconnecting_buttons;
 mod report_issue;
 mod rtl;
 mod scan_hosts;

@@ -240,3 +240,83 @@ fn child_exit_keeps_the_last_frame_and_rejects_duplicate_exits() -> Result<()> {
     assert_eq!(stream.feed(exit), Err(Error::Invalid));
     Ok(())
 }
+
+mod graphics;
+mod history;
+mod wrapping;
+
+fn alternate_text(x: u8, flags: u8) -> Vec<u8> {
+    let mut header = vec![0; 912];
+    header[0] = 5;
+    header[2] = 2;
+    header[14] = 1;
+    header[18] = 4;
+    header[21] = 1;
+    header[23] = 2;
+    header[40] = 2;
+    let mut primary = vec![0; 77];
+    primary[2] = 1;
+    primary[52] = 1;
+    let mut active = vec![0; 54];
+    active[0] = 1;
+    active[2] = 1;
+    active[12] = x;
+    active[17] = flags;
+    active[14] = 1;
+    let mut page = vec![0; 20];
+    page[0] = 5;
+    page[2] = 2;
+    page.extend([0, 1, 0, b'X', 0, 0, 0, 0, 0, 0, 0]);
+    let mut alt = page.clone();
+    alt[23] = b'M';
+    [
+        b"GHOSTSNP\x01\x00".to_vec(),
+        record(1, &header),
+        record(2, &primary),
+        record(3, &page),
+        record(2, &active),
+        record(3, &alt),
+        record(7, &[]),
+        record(5, &[]),
+        record(4, &[0; 6]),
+        record(4, &[1, 0, 0, 0, 0, 0]),
+        record(6, &[]),
+        RESIZE.to_vec(),
+    ]
+    .concat()
+}
+
+#[test]
+fn alternate_text_terminal_restores_the_visible_grid_and_cursor() -> Result<()> {
+    let mut stream = Stream::new(42)?;
+    stream.feed(&alternate_text(3, 0))?;
+    let term = stream.emulator().ok_or(Error::Invalid)?;
+    assert!(term.modes().alt_screen);
+    assert_eq!(term.cursor_position(), Some((3, 1)));
+    let Damage::Full(frame) = term.take_damage() else {
+        return Err(Error::Invalid);
+    };
+    assert_eq!(frame.cells[0].symbol, "M");
+    Ok(())
+}
+
+#[test]
+fn pending_wrap_at_the_bottom_right_scrolls_on_the_next_character() -> Result<()> {
+    let mut stream = Stream::new(42)?;
+    stream.feed(&alternate_text(4, 1))?;
+    assert_eq!(
+        stream.emulator().ok_or(Error::Invalid)?.cursor_position(),
+        Some((4, 1))
+    );
+    stream.feed(b"Y")?;
+    let term = stream.emulator().ok_or(Error::Invalid)?;
+    assert_eq!(term.cursor_position(), Some((1, 1)));
+    let Damage::Full(frame) = term.take_damage() else {
+        return Err(Error::Invalid);
+    };
+    assert_eq!(frame.cells[5].symbol, "Y");
+    for (x, flags) in [(3, 1), (4, 2)] {
+        assert!(Stream::new(42)?.feed(&alternate_text(x, flags)).is_err());
+    }
+    Ok(())
+}

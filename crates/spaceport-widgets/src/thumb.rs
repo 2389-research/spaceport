@@ -5,8 +5,9 @@
 /// The narrowest the thumb draws, so a strip of many tabs keeps one to grab.
 const MIN_THUMB: f32 = 24.;
 
-/// Where a strip's thumb sits, from the strip's left edge. The math is the
-/// same along either axis, so the review's vertical scrollbar uses it too.
+/// Where a thumb sits over the content it scrolls. The math is the same along
+/// either axis, so the settings window's vertical scrollbar and the tab strip's
+/// horizontal one both use it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Thumb {
     pub left: f32,
@@ -34,59 +35,29 @@ impl Thumb {
         }
         (left / travel).clamp(0., 1.) * max
     }
+
+    /// How far into the thumb the pointer at `pointer` takes hold of it, along
+    /// a track starting at `track_start`: the host keeps it for the drag that
+    /// follows, so the thumb does not jump under the pointer.
+    pub fn grabbed_at(self, track_start: f32, pointer: f32) -> f32 {
+        pointer - track_start - self.left
+    }
+
+    /// How far the content scrolls with this thumb dragged to `pointer`, along
+    /// a `viewport` track starting at `track_start`, the pointer having taken
+    /// hold of it `grab` in; clamped to the ends, so a pointer past either one
+    /// scrolls to the end and no further.
+    pub fn dragged_to(
+        self,
+        viewport: f32,
+        max: f32,
+        track_start: f32,
+        pointer: f32,
+        grab: f32,
+    ) -> f32 {
+        self.scrolled_at(viewport, max, pointer - track_start - grab)
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used)]
-
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn a_strip_whose_tabs_fit_draws_no_thumb() {
-        assert_eq!(Thumb::of(400., 0., 0.), None);
-        assert_eq!(Thumb::of(0., 100., 0.), None);
-    }
-
-    #[test]
-    fn the_thumb_spans_the_share_shown_and_travels_with_the_scroll() {
-        // Half the tabs show, so the thumb is half the strip.
-        let start = Thumb::of(400., 400., 0.).unwrap();
-        assert_eq!(
-            start,
-            Thumb {
-                left: 0.,
-                width: 200.
-            }
-        );
-        let end = Thumb::of(400., 400., 400.).unwrap();
-        assert_eq!(
-            end,
-            Thumb {
-                left: 200.,
-                width: 200.
-            }
-        );
-        // Scrolled past either end, as a bounce can, it stays in its track.
-        let past = Thumb::of(400., 400., 900.).unwrap();
-        assert_eq!(past.left, 200.);
-    }
-
-    #[test]
-    fn many_tabs_keep_a_thumb_wide_enough_to_grab() {
-        let thumb = Thumb::of(200., 100_000., 0.).unwrap();
-        assert_eq!(thumb.width, MIN_THUMB);
-    }
-
-    #[test]
-    fn dragging_the_thumb_scrolls_in_proportion_and_stops_at_the_ends() {
-        let thumb = Thumb {
-            left: 0.,
-            width: 200.,
-        };
-        assert_eq!(thumb.scrolled_at(400., 400., 100.), 200.);
-        assert_eq!(thumb.scrolled_at(400., 400., -50.), 0.);
-        assert_eq!(thumb.scrolled_at(400., 400., 900.), 400.);
-    }
-}
+mod tests;

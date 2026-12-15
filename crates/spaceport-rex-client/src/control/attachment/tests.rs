@@ -26,6 +26,7 @@ fn connection() -> Result<(Terminal, Socket, Socket)> {
     display.feed(&snapshot(b'A'))?;
     display.feed(RESIZE)?;
     let target = Target {
+        access: Access::Exclusive(Size::new(80, 24).map_err(|_| Error::Invalid)?),
         block: "block:one".into(),
         client: "local".into(),
         control: Control {
@@ -45,6 +46,17 @@ fn connection() -> Result<(Terminal, Socket, Socket)> {
         target,
     };
     Ok((term, control, data))
+}
+
+fn expect_detach(peer: &mut Socket) -> Result<()> {
+    let packet = peer.read().map_err(Error::from)?;
+    let request: Value = serde_json::from_slice(&packet.into_data())?;
+    assert_eq!(request["method"], "session.detach");
+    assert_eq!(request["payload"], json!({"session_id":"session:fixture"}));
+    let response = json!({"type":"response","seq":0,"id":request["id"],"payload":{}});
+    peer.send(Message::text(response.to_string()))
+        .map_err(Error::from)?;
+    Ok(())
 }
 
 fn expect_close(peer: &mut Socket) {
@@ -86,16 +98,25 @@ fn one_column_cannot_reach_a_host_that_the_emulator_cannot_display() -> Result<(
 
 #[test]
 fn mode_change_applies_to_the_very_next_paste() -> Result<()> {
+    paste_after_mode_change(false)?;
+    paste_after_mode_change(true)
+}
+
+fn paste_after_mode_change(shared: bool) -> Result<()> {
     let (mut term, mut control, mut data) = connection()?;
+    let mut clients = vec![json!({"client_id":"local"})];
+    let selection = std::sync::Arc::new(());
+    if shared {
+        clients.push(json!({"client_id":"other"}));
+        term.target.access = Access::Shared(std::sync::Arc::downgrade(&selection));
+        term.resize(Size::new(99, 25).map_err(|_| Error::Invalid)?)?;
+        term.focus(true)?;
+    }
     data.send(Message::binary(b"\x1b[?2004h".to_vec()))
         .map_err(Error::from)?;
     let server = std::thread::spawn(move || -> Result<()> {
         for (id, method, reply) in [
-            (
-                "1",
-                "session.list_clients",
-                json!({"clients":[{"client_id":"local"}]}),
-            ),
+            ("1", "session.list_clients", json!({"clients":clients})),
             (
                 "2",
                 "com.superlogical.terminal.write",
@@ -117,6 +138,9 @@ fn mode_change_applies_to_the_very_next_paste() -> Result<()> {
                 .send(Message::text(response.to_string()))
                 .map_err(Error::from)?;
         }
+        if shared {
+            expect_detach(&mut control)?;
+        }
         expect_close(&mut control);
         Ok(())
     });
@@ -125,5 +149,94 @@ fn mode_change_applies_to_the_very_next_paste() -> Result<()> {
     assert!(server.join().is_ok_and(|r| r.is_ok()));
     sent?;
     expect_close(&mut data);
+    Ok(())
+}
+
+#[test]
+fn release_while_verifying_membership_cancels_the_write() -> Result<()> {
+    let (mut term, mut control, mut data) = connection()?;
+    let selection = std::sync::Arc::new(());
+    term.target.access = Access::Shared(std::sync::Arc::downgrade(&selection));
+    let server = std::thread::spawn(move || -> Result<()> {
+        let packet = control.read().map_err(Error::from)?;
+        let request: Value = serde_json::from_slice(&packet.into_data())?;
+        assert_eq!(request["method"], "session.list_clients");
+        drop(selection);
+        let response = json!({"type":"response","seq":0,"id":"1","payload":{"clients":[{"client_id":"local"}]}});
+        control
+            .send(Message::text(response.to_string()))
+            .map_err(Error::from)?;
+        expect_detach(&mut control)?;
+        expect_close(&mut control);
+        Ok(())
+    });
+    let outcome = term.input(&ClientPaneInputEvent::TextCommit("x".into()));
+    drop(term);
+    assert!(server.join().is_ok_and(|result| result.is_ok()));
+    assert!(matches!(outcome, Err(crate::Error::Disconnected)));
+    expect_close(&mut data);
+    Ok(())
+}
+
+#[test]
+fn idle_terminal_handles_bounded_batches_without_losing_the_next_frame() -> Result<()> {
+    let (mut terminal, mut peer, mut data) = connection()?;
+    for seq in 1..=45 {
+        let event = json!({"type":"event","seq":seq,"payload":{"type":"session_event"}});
+        peer.send(Message::text(event.to_string()))
+            .map_err(Error::from)?;
+    }
+    data.send(Message::binary(b"live".as_slice()))
+        .map_err(Error::from)?;
+    let initial = terminal.next(Duration::from_secs(1))?;
+    assert!(initial.iter().any(|u| matches!(u, SurfaceUpdate::Frame(_))));
+    assert!(!terminal.next(Duration::from_secs(1))?.is_empty());
+    let gap = json!({"type":"event","seq":47,"payload":{"type":"session_event"}});
+    peer.send(Message::text(gap.to_string()))
+        .map_err(Error::from)?;
+    assert!(matches!(
+        terminal.next(Duration::from_secs(1)),
+        Err(crate::Error::Control(Error::Sequence))
+    ));
+    Ok(())
+}
+
+#[test]
+fn queued_output_reaches_the_same_paint_without_waiting_for_more() -> Result<()> {
+    let (mut term, _control, mut data) = connection()?;
+    term.next(Duration::from_secs(1))?;
+    for packet in [b"B\x1b[".as_slice(), b"31mC", b"D"] {
+        data.send(Message::binary(packet)).map_err(Error::from)?;
+    }
+    let updates = term.next(Duration::from_secs(1))?;
+    assert!(
+        updates
+            .iter()
+            .any(|u| matches!(u, SurfaceUpdate::Rows { .. } | SurfaceUpdate::Frame(_)))
+    );
+    let emulator = term.display.emulator().ok_or(Error::Invalid)?;
+    assert_eq!(emulator.cursor_position(), Some((4, 0)));
+    Ok(())
+}
+
+#[test]
+fn continuous_output_yields_and_preserves_exit_order() -> Result<()> {
+    let (mut term, _control, mut data) = connection()?;
+    term.next(Duration::from_secs(1))?;
+    for _ in 0..8 {
+        data.send(Message::binary(b"x".as_slice()))
+            .map_err(Error::from)?;
+    }
+    let exit = b"\x1b_rex1;42;{\"type\":\"child_exited\",\"exit_code\":7}\x1b\\";
+    data.send(Message::binary(exit.as_slice()))
+        .map_err(Error::from)?;
+    data.close(None).map_err(Error::from)?;
+    let first = term.next(Duration::from_secs(1))?;
+    assert!(!first.iter().any(|u| matches!(u, SurfaceUpdate::Ended(_))));
+    let last = term.next(Duration::from_secs(1))?;
+    assert!(matches!(
+        last.last(),
+        Some(SurfaceUpdate::Ended(Exit { code: Some(7) }))
+    ));
     Ok(())
 }

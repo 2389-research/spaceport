@@ -183,7 +183,7 @@ Native chat is deferred. Agent prompts and approvals use their original terminal
 On either phone, add tags in host details and use the Home filter to show matching hosts.
 **Finished for review** collects completed work. Mark a result reviewed to move it into **Quiet**.
 Quiet also folds agents observed idle for at least a day. New work or a request for input brings them back.
-Use **Copy connection diagnostics** for a report with the build, connection stage, negotiated capabilities and last roster observation.
+Use **Copy connection diagnostics** for a report with the build, connection stage, negotiated capabilities, last roster observation and a reconnect timeline.
 
 ## Siri, Shortcuts, and the Action Button
 
@@ -219,6 +219,8 @@ On iOS and Android, **Finished for review** shows completed agents. Hold a compl
 In Host Details, choose **Edit tags**. Separate tags with commas. The Home filter applies the selected tag to hosts, sessions and agents. Tags and review marks stay on the phone.
 
 Choose **Copy connection diagnostics** from the connected session menu or the connection failure screen. The report includes the build, connection stage, most recent failure stage, known negotiated capabilities and last roster observation.
+It ends with a reconnect timeline of the most recent attempts: how each one started, how long TCP connect, key exchange, authentication, exec and the first snapshot took, and how it ended.
+The timeline names no host, user, key or password.
 
 Debug builds also include a [loopback HTTP service preview](test-support/loopback-preview/README.md).
 

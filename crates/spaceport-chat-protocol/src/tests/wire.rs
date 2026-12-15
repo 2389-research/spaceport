@@ -6,6 +6,7 @@ use super::*;
 fn messages_use_stable_tagged_json() {
     let hello = ClientMessage::Hello {
         client: ClientKind::Gui,
+        questions: true,
         revision: REVISION,
         since: None,
         version: VERSION,
@@ -13,8 +14,8 @@ fn messages_use_stable_tagged_json() {
     assert_eq!(
         serde_json::to_value(&hello).unwrap(),
         json!({
-            "type": "hello", "client": "gui", "revision": REVISION, "since": null,
-            "version": VERSION,
+            "type": "hello", "client": "gui", "questions": true, "revision": REVISION,
+            "since": null, "version": VERSION,
         })
     );
     let answer = Command::Answer {
@@ -25,6 +26,20 @@ fn messages_use_stable_tagged_json() {
         serde_json::to_value(&answer).unwrap(),
         json!({"command": "answer", "option": "allow", "permission": 4})
     );
+}
+
+#[test]
+fn stopping_and_the_queue_commands_use_stable_tagged_json() {
+    for (command, name) in [
+        (Command::Stop, "stop"),
+        (Command::ResumeQueue, "resume_queue"),
+        (Command::ClearQueue, "clear_queue"),
+    ] {
+        assert_eq!(
+            serde_json::to_value(&command).unwrap(),
+            json!({"command": name})
+        );
+    }
 }
 
 #[test]
@@ -80,6 +95,7 @@ fn a_snapshot_round_trips_every_entry_kind() {
                 started_ms: None,
                 status: ToolStatus::Completed,
                 title: "Edit x".to_owned(),
+                detail: None,
             }),
         },
         agent(5, "done"),
@@ -127,4 +143,37 @@ fn a_tool_start_is_optional_either_way() {
     };
     let sent = serde_json::to_value(&tool).unwrap();
     assert_eq!(serde_json::from_value::<Tool>(sent).unwrap(), tool);
+}
+
+#[test]
+fn a_tool_record_is_optional_either_way() {
+    let older = json!({"call_id": "c", "title": "ls"});
+    let tool: Tool = serde_json::from_value(older).unwrap();
+    assert_eq!(tool.detail, None);
+    let sent = serde_json::to_value(&tool).unwrap();
+    assert!(sent.get("detail").is_none(), "older peers see no new key");
+    let detail = ToolDetail {
+        command: Some("cargo test".to_owned()),
+        exit_code: Some(2),
+        input: Some(ToolPayload {
+            cut: true,
+            text: "{\"query\": \"x\"}".to_owned(),
+        }),
+        name: Some("notes_search".to_owned()),
+        output: Some(ToolPayload {
+            cut: false,
+            text: "one result".to_owned(),
+        }),
+    };
+    let tool = Tool {
+        detail: Some(Box::new(detail.clone())),
+        ..tool
+    };
+    let sent = serde_json::to_value(&tool).unwrap();
+    assert_eq!(serde_json::from_value::<Tool>(sent).unwrap(), tool);
+
+    // A record that says nothing decodes as nothing said, and is no error.
+    let empty = json!({"call_id": "c", "title": "ls", "detail": {}});
+    let tool: Tool = serde_json::from_value(empty).unwrap();
+    assert!(tool.detail.is_none_or(|detail| detail.is_empty()));
 }

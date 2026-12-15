@@ -220,8 +220,9 @@ The same holds for two more agents, each through a translator of its own
 - **pi** (`@earendil-works/pi-coding-agent`) runs as `pi --mode rpc`, the JSON
   lines its `docs/rpc.md` documents. pi asks no tool approvals of its own; an
   extension's `select` and `confirm` dialogs become permission requests, and
-  its models and thinking levels are the session's settings. `--load` passes
-  pi's `--session`; earlier messages are not shown again.
+  its `input` and `editor` dialogs become structured questions, and its models
+  and thinking levels are the session's settings. `--load` passes pi's
+  `--session`; earlier messages are not shown again.
 
 ### Enterprise endpoints
 
@@ -265,7 +266,30 @@ session's earlier prompts, whichever client sent them.
   instead.
 - The agent runs in its own process group and stops with the program.
 - The program advertises no file system, terminal, or elicitation support, so
-  agents use their own tools; it answers only permission requests.
+  agents use their own tools, and the native bridges raise their agents'
+  questions through the chat's own question form. It answers only permission
+  requests. A structured question (`elicitation/create`) is shown to the
+  attached clients that declared they show questions, and is otherwise refused
+  as a method this chat does not support: never answered with a guess or an
+  empty submission, and never answered by auto-accept. A question that is shown
+  settles once — the agent hears one outcome, a second answer from any client is
+  refused, a reconnect still sees it, and its turn ending or the conversation
+  resetting cancels it. The native chat window declares questions and draws a
+  form for each; the in-pane TUI declares that it does not, so the program
+  never asks it one. See the chat protocol's README for the model and
+  `spaceport-chat-protocol`'s `QUESTIONS` for its revision.
+- The question schema each agent actually uses, recorded for the shared model:
+
+  | Reached | The agent's own schema | Today |
+  | --- | --- | --- |
+  | Claude Code | an `AskUserQuestion` tool call: `questions[]` of `question`, `options[].label`, `multiSelect`, and `kind` (`choice` or `text`; `number` only in its extended schema), read from `claude` 2.1.333 | every question becomes one field — a choice, several choices, or free text — and the answer goes back in Claude's own `answers` object keyed by question text, several choices joined as Claude joins them. A `number` question, and a call whose questions cannot be read, are refused and Claude asks in its reply |
+  | Codex | `item/tool/requestUserInput`: `questions[]` of `id`, `question`, `options[].label`, `isOther`, `isSecret`, as published in openai/codex `9548fd7` (the 0.76.0 package predates the method) | every question becomes one field of its choices, answered by its id in Codex's own `{"answers": {"<id>": {"answers": [..]}}}`. A secret question, and the free-form answer Codex offers beside its choices, are not shown; a question with no answer returns an error rather than an empty answer |
+  | Pi | an extension dialog: `method` one of `confirm`, `select`, `input`, `editor`, `notify` | `confirm` and `select` become the choices; `input` becomes one line of text and `editor` several, marked in its schema's `_meta` because a form has no kind of its own for a multi-line field; `notify` becomes a notice |
+  | An ACP agent | `elicitation/create`, form mode, with a JSON Schema of properties and a `required` list | a string choice or free text becomes a field; any other kind refuses the question |
+
+  Each row is translated into the one shared question model rather than its own.
+  Claude, Codex, and Pi translate their whole request, several questions and
+  several choices included, and submit only what the user answered.
 - The transcript keeps at most 2,000 entries and 2 MiB of text, dropping the
   oldest, so a snapshot always fits one frame.
 - Sub-agents and background shells are listed as activities beside the

@@ -13,7 +13,7 @@ fn open_bridge(
     command: String,
     stop: &AtomicBool,
 ) -> Result<(UnixStream, transport::BridgeGuard), SshError> {
-    transport::open_bridge(host, auth, command, stop, None, None)
+    transport::open_bridge(host, auth, command, stop, None, None, None)
 }
 #[path = "../../tests/support/signer.rs"]
 mod signer;

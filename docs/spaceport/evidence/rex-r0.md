@@ -104,8 +104,12 @@ The test never sent input, resized the block or took ownership.
 
 **Limits.** The [snapshot format](https://lib.ghostty.org/vt/guide-snapshots.html) can change.
 The decoder follows the [published v1 fields](https://github.com/ghostty-org/ghostty/tree/main/src/terminal/snapshot).
-It caps snapshots at 4 MiB, 4,096 records and 10,000 history rows. Stream controls have an 8 KiB limit.
-It rejects alternate screens, wrapped rows, pending wrap, saved cursors, hyperlinks and grapheme suffixes.
+It caps text at 4 MiB, records at 4,096 and restored primary history at 10,000 rows.
+For longer histories, it keeps the newest complete pages that fit alongside the active grid.
+Graphics records have a separate 32 MiB budget. Stream controls have an 8 KiB limit.
+The decoder restores [pending wrap](https://github.com/ghostty-org/ghostty/blob/main/src/terminal/snapshot/screen.zig) in the last column.
+It restores [soft wraps](https://github.com/ghostty-org/ghostty/blob/main/src/terminal/snapshot/grid.zig) when a full row has a matching continuation.
+The primary text decoder rejects saved cursors, hyperlinks and grapheme suffixes.
 It restores selected modes and the current pen. It does not reproduce themes, custom tabs or arbitrary parser state.
 The test inspects emulator cells. No native window, mobile renderer or concurrent input ran.
 Other query types, slow consumers and recovery during continuous output remain open. Keep this route diagnostic only.
@@ -354,7 +358,50 @@ The app retains at most one selected tab's frames for display. The CLI reports s
 The worker checks cancellation between panes. It discards partial exports and refuses to combine them with the live stream.
 Rex limits individual exports to 960 KiB. A partial export leaves that pane unavailable.
 Sampling cannot guarantee every intermediate frame or reproduce image protocols.
-Interactive input into an existing shared terminal remains unqualified.
+The isolated `--spaces` launcher remains passive.
+
+### Saved device keyboard input
+
+On macOS, the native Add Device test connected to an existing Linux Rex server over SSH.
+The test selected a dedicated workspace with two Bash panes. The first pane accepted keys on workspace selection.
+A click moved input to the second pane. Both shells returned distinct arithmetic results in the app.
+The test reopened Spaceport, connected the saved device and repeated both writes with fresh operands.
+Independent screen exports confirmed each result in its intended pane. The Herdr keyboard counters stayed unchanged.
+After disconnect, Rex listed both original clients and no Spaceport client in that session.
+
+This covers a split Bash session on Rex 1.0.1 at API revision 31. Full R3 qualification remains open.
+Shared input keeps the server's grid size. Other clients can type concurrently.
+
+#### Typing latency over SSH
+
+The Mac worker used to drain queued keys before polling the screen. Every write required two round trips.
+The worker now groups up to 32 plain text events within 4 KiB, without waiting for more keys.
+It polls the screen after each write. Herdr keeps individual events.
+
+We sent six bursts per version through the worker to a dedicated remote Bash pane.
+Each burst queued 27 or 28 events, including a final return. Both versions used the same SSH host.
+The first screen update reached the mailbox in 1,469–1,554 ms before grouping and 63–69 ms after grouping.
+The complete reply took 116–128 ms after grouping. A single write took 63–68 ms across both runs.
+These timings exclude initial attachment and native painting. They measure queued bursts, not human typing speed.
+
+### Switching and reconnecting
+
+The native test checks the same terminal view after switching splits and visiting Herdr.
+It verifies that the unfocused shell retains its last result when the other pane receives input.
+Reselecting the original workspace must expose a live frame immediately, without another connection.
+It interrupts the test device connection and requires an explicit reconnect to the same terminal.
+The screen worker served the same grid at startup and after two, five and eight minutes idle.
+This run did not reproduce a network outage. A separate test exercises a stream of 300 ordered events and a gap.
+The observer hands off complete projections. A paused UI consumes the latest one and still sees the final disconnect.
+
+### Alternate screens and graphics
+
+The native Mac test checks pixels from a real Linux terminal in the active pane and its inactive split.
+The tested snapshot contained 36 RGBA layers on one alternate page. Its passive VT export held only spaces.
+The decoder validates the [Ghostty image records](https://github.com/ghostty-org/ghostty/blob/main/src/terminal/snapshot/kitty.zig).
+It composites at most 128 images onto one grid with a full-size base. Each side is at most 4,096 pixels.
+Tests cover [direct Kitty transfers](https://sw.kovidgoyal.net/kitty/graphics-protocol/) in chunks, including zlib and interrupted transfers.
+File paths, shared memory, arbitrary placement changes and general browser interaction remain outside this check.
 
 ### Herdr 1 and Rex together
 

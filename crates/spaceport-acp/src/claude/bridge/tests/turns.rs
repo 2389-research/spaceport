@@ -50,6 +50,26 @@ fn permission_request(out: &Out) -> (i64, &Value) {
     }
 }
 
+/// The question request an out sends the session: its id and params.
+fn question_request(out: &Out) -> (i64, &Value) {
+    match out {
+        Out::Session(Inbound::Request {
+            id: wire::RequestId::Number(id),
+            method,
+            params,
+        }) if method == "elicitation/create" => (*id, params),
+        other => panic!("expected a question, got {other:?}"),
+    }
+}
+
+/// What the session says the user answered, as ACP writes it.
+fn accepted(id: i64, content: Value) -> Inbound {
+    Inbound::Response {
+        id: wire::RequestId::Number(id),
+        result: Ok(json!({"action": "accept", "content": content})),
+    }
+}
+
 fn chosen(id: i64, option: &str) -> Inbound {
     Inbound::Response {
         id: wire::RequestId::Number(id),
@@ -246,7 +266,7 @@ fn a_refused_or_dropped_question_denies_the_tool() {
 }
 
 #[test]
-fn a_question_with_choices_is_answered_through_the_tools_input() {
+fn a_question_with_choices_is_asked_as_one_form() {
     let mut bridge = opened();
     prompt(&mut bridge, 2, "ask me");
     let input = json!({"questions": [{
@@ -256,16 +276,15 @@ fn a_question_with_choices_is_answered_through_the_tools_input() {
         "options": [{"label": "Postgres"}, {"label": "SQLite"}],
     }]});
     let outs = bridge.on_harness(&can_use_tool("ctl_q", "AskUserQuestion", input, json!([])));
-    let (id, params) = permission_request(&outs[0]);
-    assert_eq!(params["toolCall"]["title"], "Which database?");
-    let names: Vec<&str> = params["options"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|option| option["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(names, ["Postgres", "SQLite", "Answer in the chat"]);
-    let answer = bridge.on_session(chosen(id, "answer-1"));
+    let (id, params) = question_request(&outs[0]);
+    assert_eq!(params["sessionId"], SESSION);
+    assert_eq!(params["toolCallId"], "toolu_1");
+    assert_eq!(params["message"], "Which database?");
+    assert_eq!(
+        params["requestedSchema"]["properties"]["Which database?"]["oneOf"],
+        json!([{"const": "Postgres", "title": "Postgres"}, {"const": "SQLite", "title": "SQLite"}])
+    );
+    let answer = bridge.on_session(accepted(id, json!({"Which database?": "SQLite"})));
     let decision = &claude(&answer[0])["response"]["response"];
     assert_eq!(decision["behavior"], "allow");
     assert_eq!(
@@ -276,6 +295,21 @@ fn a_question_with_choices_is_answered_through_the_tools_input() {
         decision["updatedInput"]["questions"][0]["header"],
         "Database"
     );
+}
+
+#[test]
+fn a_question_this_chat_cannot_show_is_refused_in_the_reply() {
+    let mut bridge = opened();
+    prompt(&mut bridge, 2, "ask me");
+    let input = json!({"questions": [{"question": "How many?", "kind": "number"}]});
+    let outs = bridge.on_harness(&can_use_tool("ctl_q", "AskUserQuestion", input, json!([])));
+    let decision = &claude(&outs[0])["response"]["response"];
+    assert_eq!(decision["behavior"], "deny");
+    assert_eq!(
+        decision["message"],
+        "This chat cannot show a number question."
+    );
+    assert!(decision.get("updatedInput").is_none());
 }
 
 #[test]

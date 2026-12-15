@@ -2,7 +2,7 @@ use super::*;
 use spaceport_chat_protocol::{EntryId, Replica};
 
 /// The entry ids a client holds, in the order the chat shows them.
-fn ids(replica: &Replica) -> Vec<EntryId> {
+pub(super) fn ids(replica: &Replica) -> Vec<EntryId> {
     replica
         .transcript()
         .entries
@@ -16,7 +16,7 @@ fn ids(replica: &Replica) -> Vec<EntryId> {
 /// the stream. A change that does not follow is not applied, and the client
 /// forgets its position, so the connection after it asks for a snapshot.
 /// Says whether the whole batch was in step.
-fn follow(replica: &mut Replica, messages: Vec<ServerMessage>) -> bool {
+pub(super) fn follow(replica: &mut Replica, messages: Vec<ServerMessage>) -> bool {
     let mut stepped = true;
     for message in messages {
         match message {
