@@ -320,6 +320,22 @@ $ chat new claude codex
 error Unexpected { command: "chat", argument: "codex" }: chat: unexpected codex
 $ chat new --pane
 error MissingValue("--pane"): --pane requires a value
+$ chat stop
+json=false window=none {"method":"chat","op":{"op":"stop","pane":null}}
+$ chat stop --pane w1:p2
+json=false window=none {"method":"chat","op":{"op":"stop","pane":"w1:p2"}}
+$ chat resume
+json=false window=none {"method":"chat","op":{"op":"resume_queue","pane":null}}
+$ chat resume --json --window 5
+json=true window=5 {"method":"chat","op":{"op":"resume_queue","pane":null}}
+$ chat clear-queue
+json=false window=none {"method":"chat","op":{"op":"clear_queue","pane":null}}
+$ chat clear-queue --pane core:t7 --json
+json=true window=none {"method":"chat","op":{"op":"clear_queue","pane":"core:t7"}}
+$ chat stop extra
+error Unexpected { command: "chat", argument: "extra" }: chat: unexpected extra
+$ chat resume --pane
+error MissingValue("--pane"): --pane requires a value
 $ chat prompt hello
 error UnknownCommand { family: "chat", command: "prompt" }: Unknown chat command: prompt
 $ notes

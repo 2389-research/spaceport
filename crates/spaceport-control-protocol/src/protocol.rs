@@ -46,7 +46,8 @@ use serde::{Deserialize, Serialize};
 /// 41: added the `host load` request and its reply.
 /// 42: added the read-only `rex list` request and its reply.
 /// 43: focus an already attached Rex terminal by its native IDs.
-pub const PROTOCOL_VERSION: u32 = 43;
+/// 44: added the `chat stop`, `chat resume`, and `chat clear-queue` requests.
+pub const PROTOCOL_VERSION: u32 = 44;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;

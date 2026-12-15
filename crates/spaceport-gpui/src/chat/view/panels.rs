@@ -7,7 +7,7 @@ use super::{super::chats::ChatPane, Hues};
 use crate::i18n::fl;
 use crate::{SpaceportWindow, config::corners, notifications::safe_text};
 use gpui::{prelude::*, *};
-use spaceport_chat_protocol::{Command, PermissionKind, QueueHold, assist};
+use spaceport_chat_protocol::{Command, CommandId, PermissionKind, QueueHold, assist};
 
 /// Queued prompts in view at once; the list scrolls past them.
 const QUEUE_ROWS: f32 = 3.5;
@@ -171,7 +171,9 @@ impl SpaceportWindow {
     }
 
     /// Why the queue waits, with the buttons that resume it or drop it: a
-    /// stopped turn, or an agent that needs the user to sign in first.
+    /// stopped turn, or an agent that needs the user to sign in first. Resume
+    /// sends at once; Clear drops every queued prompt, so it arms on the first
+    /// click and drops them only on a second one that names how many.
     fn render_chat_queue_hold(
         &self,
         chat: &ChatPane,
@@ -186,8 +188,16 @@ impl SpaceportWindow {
             QueueHold::Stopped => (fl!("chat-queue-paused"), theme.muted),
             QueueHold::SignIn => (fl!("chat-queue-needs-sign-in"), hues.yellow),
         };
-        let action = |id: &'static str, command: Command| {
-            let pane = pane_id.clone();
+        let queued: Vec<CommandId> = chat
+            .session
+            .transcript()
+            .queued
+            .iter()
+            .map(|queued| queued.id)
+            .collect();
+        let armed = chat.clearing.armed(&queued);
+        // One button of the bar, in `tint`, sending nothing by itself.
+        let button = |id: &'static str, label: String, tint: u32| {
             div()
                 .id(id)
                 .debug_selector(move || id.into())
@@ -196,15 +206,64 @@ impl SpaceportWindow {
                 .py(px(2.))
                 .rounded(px(corners::SMALL))
                 .border_1()
-                .border_color(rgb(color))
-                .text_color(rgb(color))
+                .border_color(rgb(tint))
+                .text_color(rgb(tint))
                 .cursor_pointer()
                 .hover(|button| button.bg(rgb(theme.active)))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                .child(label)
+        };
+        let resume =
+            button("chat-queue-resume", fl!("chat-queue-resume"), color).on_click(cx.listener({
+                let pane = pane_id.clone();
+                move |this, _: &ClickEvent, _, cx| {
                     cx.stop_propagation();
-                    this.chat_send(&pane, command.clone(), cx);
-                }))
+                    this.chat_send(&pane, Command::ResumeQueue, cx);
+                }
+            }));
+        let clears = if queued.is_empty() {
+            // Nothing waits, so there is nothing to drop; the hold can still
+            // flow again through Resume.
+            Vec::new()
+        } else if armed {
+            // Keeping the queue and clearing it are both a click away, so a
+            // stray click never drops the prompts the user meant to keep.
+            let keep = button("chat-queue-clear-keep", fl!("chat-queue-clear-keep"), color)
+                .on_click(cx.listener({
+                    let pane = pane_id.clone();
+                    move |this, _: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        if let Some(chat) = this.chats.pane_mut(&pane) {
+                            chat.clearing.disarm();
+                        }
+                        cx.notify();
+                    }
+                }));
+            let confirm = button(
+                "chat-queue-clear-confirm",
+                fl!("chat-queue-clear-confirm", count = queued.len() as i64),
+                hues.red,
+            )
+            .on_click(cx.listener({
+                let pane = pane_id.clone();
+                move |this, _: &ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.chat_send(&pane, Command::ClearQueue, cx);
+                }
+            }));
+            vec![keep, confirm]
+        } else {
+            vec![
+                button("chat-queue-clear", fl!("chat-queue-clear"), color).on_click(cx.listener(
+                    move |this, _: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        if let Some(chat) = this.chats.pane_mut(&pane_id) {
+                            chat.clearing.arm(queued.clone());
+                        }
+                        cx.notify();
+                    },
+                )),
+            ]
         };
         Some(
             div()
@@ -220,13 +279,8 @@ impl SpaceportWindow {
                 .rounded(px(corners::SMALL))
                 .bg(rgb(theme.surface))
                 .child(div().flex_none().text_color(rgb(color)).child(why))
-                .child(
-                    action("chat-queue-resume", Command::ResumeQueue)
-                        .child(fl!("chat-queue-resume")),
-                )
-                .child(
-                    action("chat-queue-clear", Command::ClearQueue).child(fl!("chat-queue-clear")),
-                ),
+                .child(resume)
+                .children(clears),
         )
     }
 
