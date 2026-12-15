@@ -306,11 +306,11 @@ impl SpaceportWindow {
     pub(super) fn command_toggle_sidebar(
         &mut self,
         _command: Command,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> Run {
         self.toggle_sidebar();
-        Run::FallsThrough
+        self.finish_local_command(window, cx)
     }
 
     pub(super) fn command_focus_next_region(
@@ -445,14 +445,14 @@ impl SpaceportWindow {
     pub(super) fn command_reconnect(
         &mut self,
         _command: Command,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Run {
         if !self.endpoints[self.selected_endpoint].enabled() {
             return Run::Refused(Refusal::HostDisabled);
         }
         self.reconnect(cx);
-        Run::FallsThrough
+        self.finish_local_command(window, cx)
     }
 
     pub(super) fn command_quit(
@@ -607,46 +607,63 @@ impl SpaceportWindow {
         Run::Refused(Refusal::Unsupported(reason))
     }
 
-    /// The daemon request a command still needs, when the window has a
-    /// surface to make it against, and why it could make none.
+    fn command_surface(&self) -> Result<(), Refusal> {
+        if self.live.activation.fenced() {
+            return Err(Refusal::Fenced);
+        }
+        if !self.endpoints[self.selected_endpoint].surface_requested() {
+            return Err(Refusal::NotConnected);
+        }
+        Ok(())
+    }
+
+    /// The command already ran locally. Only returning the keyboard depends
+    /// on whether the terminal can take it.
+    fn finish_local_command(&self, window: &mut Window, cx: &mut Context<Self>) -> Run {
+        if !Self::rex_visible(cx) && self.command_surface().is_ok() {
+            self.return_keyboard(window, cx);
+            cx.notify();
+        }
+        Run::Done
+    }
+
+    /// Only commands that still need a daemon request reach this point.
     pub(super) fn request_daemon_command(
         &mut self,
         command: Command,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<Refusal> {
-        // Without a snapshot no daemon has answered, so there is no request to
-        // make and nothing here can refuse one.
-        let Some(snapshot) = self.live.snapshot.clone() else {
-            return None;
-        };
-        // A command the window runs itself, such as `Detach` or `Settings`,
-        // makes no request at all.
-        let Some((method, params)) = controls::request(command, &snapshot) else {
+    ) -> Result<(), Refusal> {
+        self.command_surface()?;
+        let Some((method, params)) = self
+            .live
+            .snapshot
+            .as_deref()
+            .and_then(|snapshot| controls::request(command, snapshot))
+        else {
             self.return_keyboard(window, cx);
             cx.notify();
-            return None;
+            return Err(if self.live.snapshot.is_some() {
+                Refusal::NoTarget
+            } else {
+                Refusal::NotConnected
+            });
         };
-        // The request may not pass a focus change that is still landing.
-        if self.live.activation.fenced() {
-            return Some(Refusal::Fenced);
-        }
-        if !self.endpoints[self.selected_endpoint].surface_requested()
-            || self.endpoints[self.selected_endpoint]
-                .connection
-                .handle
-                .is_none()
+        if self.endpoints[self.selected_endpoint]
+            .connection
+            .handle
+            .is_none()
         {
-            return Some(Refusal::NotConnected);
+            return Err(Refusal::NotConnected);
         }
-        self.request_focus_change(method.as_str(), None, |handle, boot| {
+        let queued = self.request_focus_change(method.as_str(), None, |handle, boot| {
             handle.request(boot, method, params)
         });
         self.discard_composition(cx);
         // The daemon's answer moves the keyboard to the pane it focused.
         window.focus(&self.focus, cx);
         cx.notify();
-        None
+        queued.then_some(()).ok_or(Refusal::QueueFailed)
     }
 
     /// Gives the keyboard back to Herdr 1's terminal after a command that

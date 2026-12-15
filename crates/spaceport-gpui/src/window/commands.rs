@@ -24,10 +24,8 @@ use gpui::{Context, Window};
 mod dispatch;
 mod handlers;
 
-/// Why a command the window was asked for did not run. An interactive caller
-/// drops it, because the window has already said the same thing in a flash or
-/// a notice; the control socket answers it, so `spaceport run NAME` and
-/// `spaceport window reconnect` never claim what the window refused.
+/// Why a command did not run. Interactive callers keep their usual flashes
+/// and notices; the control socket reports the refusal to the caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Refusal {
     /// A focus change is still in flight, so the daemon request it needs
@@ -36,6 +34,10 @@ pub(crate) enum Refusal {
     /// The window has no connected host, or the shown host has no surface to
     /// make the request against yet.
     NotConnected,
+    /// The snapshot has no usable target for this command.
+    NoTarget,
+    /// The client did not accept the request into its outgoing queue.
+    QueueFailed,
     /// The daemon is older than the method this command needs, worded as the
     /// notice the window shows.
     Unsupported(String),
@@ -412,10 +414,7 @@ impl SpaceportWindow {
             Run::Done => Ok(()),
             Run::Refused(refusal) => Err(refusal),
             Run::FallsThrough if Self::rex_visible(cx) => Ok(()),
-            Run::FallsThrough => match self.request_daemon_command(command, window, cx) {
-                Some(refusal) => Err(refusal),
-                None => Ok(()),
-            },
+            Run::FallsThrough => self.request_daemon_command(command, window, cx),
         }
     }
 

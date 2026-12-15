@@ -1,9 +1,10 @@
 // ABOUTME: Checks control answers never claim a command the window refused.
-// ABOUTME: Covers a fenced window, a host with no connection, an older daemon and a disabled host.
+// ABOUTME: Covers missing and refused requests, local keyboard focus and disabled hosts.
 use super::*;
 use crate::{
     sidebar::layout_tests::{fixture_window, snapshot},
     state::{SurfaceActivation, activation::Fence},
+    window::MockPeer,
 };
 use spaceport_client::protocol::ClientShellSnapshot;
 use std::sync::Arc;
@@ -24,6 +25,15 @@ fn with_focused_pane() -> ClientShellSnapshot {
     snapshot
 }
 
+fn attach(view: &mut SpaceportWindow, peer: &MockPeer) {
+    view.endpoints[0].request_surface_for_test();
+    view.endpoints[0].connection.handle = Some(peer.client.handle.clone());
+}
+
+fn run(name: &str, cx: &mut App) -> Response {
+    command(call(CommandOp::Run { name: name.into() }), cx)
+}
+
 fn message(response: &Response) -> &str {
     match response {
         Response::Error { message, .. } => message,
@@ -35,25 +45,12 @@ fn message(response: &Response) -> &str {
 fn an_older_daemons_command_is_refused_instead_of_claimed(cx: &mut gpui::TestAppContext) {
     let (_view, cx) = cx.add_window_view(fixture_window);
     cx.cx.update(|cx| {
-        let refused = command(
-            call(CommandOp::Run {
-                name: "clear_pane".into(),
-            }),
-            cx,
-        );
+        let refused = run("clear_pane", cx);
         assert_eq!(code(&refused), Some(ErrorCode::Failed));
         let reason = message(&refused);
         assert!(reason.contains("newer Herdr daemon"), "{reason}");
         // A command the window runs itself is still reported as run.
-        assert_eq!(
-            code(&command(
-                call(CommandOp::Run {
-                    name: "toggle_sidebar".into()
-                }),
-                cx
-            )),
-            None
-        );
+        assert_eq!(code(&run("toggle_sidebar", cx)), None);
     });
 }
 
@@ -79,12 +76,7 @@ fn a_fenced_window_refuses_the_request_instead_of_claiming_it(cx: &mut gpui::Tes
         "the fixture is fenced"
     );
     cx.cx.update(|cx| {
-        let refused = command(
-            call(CommandOp::Run {
-                name: "split_right".into(),
-            }),
-            cx,
-        );
+        let refused = run("split_right", cx);
         assert_eq!(code(&refused), Some(ErrorCode::Failed));
         let reason = message(&refused);
         assert!(reason.contains("still activating a terminal"), "{reason}");
@@ -101,15 +93,90 @@ fn a_window_with_no_connection_refuses_the_request_instead_of_claiming_it(
     });
     assert!(!view.read_with(cx, |view, _| { view.endpoints[0].surface_requested() }));
     cx.cx.update(|cx| {
-        let refused = command(
-            call(CommandOp::Run {
-                name: "split_right".into(),
-            }),
-            cx,
-        );
+        let refused = run("split_right", cx);
         assert_eq!(code(&refused), Some(ErrorCode::Failed));
         let reason = message(&refused);
         assert!(reason.contains("no connected host"), "{reason}");
+    });
+}
+
+#[gpui::test]
+fn a_missing_snapshot_refuses_only_daemon_commands(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(fixture_window);
+    let peer = MockPeer::new();
+    view.update(cx, |view, _| {
+        attach(view, &peer);
+        view.live.snapshot = None;
+    });
+    cx.cx.update(|cx| {
+        let refused = run("split_right", cx);
+        assert_eq!(code(&refused), Some(ErrorCode::Failed));
+        assert!(message(&refused).contains("no connected host"));
+        assert_eq!(code(&run("toggle_sidebar", cx)), None);
+    });
+}
+
+#[gpui::test]
+fn a_split_without_a_focused_pane_reports_the_missing_target(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(fixture_window);
+    let peer = MockPeer::new();
+    view.update(cx, |view, _| {
+        attach(view, &peer);
+        let mut snapshot = with_focused_pane();
+        snapshot.focused_pane_id = None;
+        view.live.snapshot = Some(Arc::new(snapshot));
+    });
+    cx.cx.update(|cx| {
+        let refused = run("split_right", cx);
+        assert_eq!(code(&refused), Some(ErrorCode::Failed));
+        assert!(message(&refused).contains("no focused target"));
+    });
+}
+
+#[gpui::test]
+fn a_failed_enqueue_is_refused_and_keeps_the_window_notice(cx: &mut gpui::TestAppContext) {
+    let peer = MockPeer::new();
+    peer.client.handle.disconnect();
+    let (view, cx) = cx.add_window_view(fixture_window);
+    view.update(cx, |view, _| {
+        attach(view, &peer);
+        view.live.snapshot = Some(Arc::new(with_focused_pane()));
+    });
+    cx.cx.update(|cx| {
+        let refused = run("split_right", cx);
+        assert_eq!(code(&refused), Some(ErrorCode::Failed));
+        assert!(message(&refused).contains("could not queue"));
+        assert!(view.read(cx).notices.text().unwrap().contains("pane.split"));
+    });
+}
+
+#[gpui::test]
+fn toggle_sidebar_returns_the_keyboard_only_to_an_unfenced_surface(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(fixture_window);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            window.blur(cx);
+            view.command(Command::ToggleSidebar, window, cx);
+            assert!(!view.focus.is_focused(window), "no surface requested");
+
+            view.endpoints[0].request_surface_for_test();
+            view.live.activation = Fence::for_test(
+                SurfaceActivation {
+                    request: "activate-1".into(),
+                    boot: view.live.snapshot.as_ref().unwrap().boot_id.clone(),
+                    focus: None,
+                    active: true,
+                },
+                None,
+            );
+            view.command(Command::ToggleSidebar, window, cx);
+            assert!(!view.focus.is_focused(window), "activation in flight");
+
+            view.live.activation = Fence::default();
+            view.live.snapshot = None;
+            view.command(Command::ToggleSidebar, window, cx);
+            assert!(view.focus.is_focused(window));
+        });
     });
 }
 

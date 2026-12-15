@@ -427,6 +427,8 @@ fn refused(name: &str, refusal: Refusal) -> Response {
             format!("{name} not sent: the window is still activating a terminal")
         }
         Refusal::NotConnected => format!("{name} not sent: the window has no connected host"),
+        Refusal::NoTarget => format!("{name} not sent: no focused target for this command"),
+        Refusal::QueueFailed => format!("{name} not sent: the client could not queue the request"),
         Refusal::Unsupported(reason) => reason,
         Refusal::HostDisabled => {
             "The selected host is disabled, so it will not reconnect".to_owned()
