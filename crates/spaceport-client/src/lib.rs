@@ -7,6 +7,8 @@
 
 pub mod agent_idle;
 mod app_name;
+pub mod briefing_attention;
+pub mod briefing_observation;
 pub mod briefing_return;
 pub mod briefing_target;
 mod catalog;
