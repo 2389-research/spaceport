@@ -25,11 +25,16 @@ checker refuses a set that contradicts itself or the Briefing boundaries:
   - selecting a journey never sends, and no journey offers raw input;
   - a request at or past its deadline offers no editing, deferral or
     submission, an undated one never expires, and a gap is stated rather than
-    drawn as nothing happened.
+    drawn as nothing happened;
+  - an observation with no request offers no editing, deferral or submission:
+    marking a reading reviewed is a mark on the reading, not an answer to a
+    question that does not exist.
 
 It validates the schema and the closed vocabularies, that every identifier is
-synthetic, the bounds, the time windows and the expectation table. It needs no
-build, no daemon, no client, no device and no network.
+synthetic, the bounds, the time windows and the expectation table. A value of
+another type is refused by type before it reaches a lookup, so a list where a
+word belongs draws a code rather than a traceback. It needs no build, no
+daemon, no client, no device and no network.
 
     python3 scripts/test_briefing_fixtures.py
 
@@ -97,8 +102,9 @@ REQUESTS = frozenset({"question", "survey"})
 ACTIONS = frozenset({"defer", "edit", "open_terminal", "review", "submit"})
 # What would reach the agent by itself. Selecting a row never sends.
 FORBIDDEN = frozenset({"approve", "confirm", "reply", "replay", "retry", "send_input"})
-# An expired request is closed to every action that would answer it.
-EXPIRED_REFUSED = frozenset({"defer", "edit", "submit"})
+# The actions that answer a request. Each needs a request to answer, and an
+# expired one is closed to all of them.
+ANSWERS = frozenset({"defer", "edit", "submit"})
 DELIVERY = "none"
 DOCUMENT_KEYS = frozenset(
     {"delivery", "journeys", "limits", "note", "schema", "subject"}
@@ -166,6 +172,19 @@ def load(path: Path) -> dict:
     if not isinstance(document, dict):
         raise FixtureError("wrong-type", f"{path.name} is not an object")
     return document
+
+
+def _word(value: object, where: str, words: frozenset[str], unknown: str) -> str:
+    """One word from a closed vocabulary: a list or a number is not a word.
+
+    The vocabulary is looked up only once the value is text, so a malformed type
+    in that slot is refused by type instead of reaching the lookup.
+    """
+    if not isinstance(value, str):
+        raise FixtureError("wrong-type", where)
+    if value not in words:
+        raise FixtureError(unknown, f"{where} {value!r}")
+    return value
 
 
 def _walk(value: object, where: str):
@@ -254,9 +273,7 @@ def _fixture_id(value: object, where: str, limit: int) -> str:
 def _place(key: dict, where: str, limits: dict) -> dict:
     place = key["place"]
     _fields_of([place], f"{where}.place", PLACE_FIELDS, PLACE_FIELDS)
-    kind = place["kind"]
-    if kind not in PLACES:
-        raise FixtureError("unknown-place", f"{where}.place {kind!r}")
+    kind = _word(place["kind"], f"{where}.place", PLACES, "unknown-place")
     if kind == "herdr":
         limits_id = limits["id_chars"]
         _fixture_id(place["boot"], f"{where}.place.boot", limits_id)
@@ -277,9 +294,12 @@ def _conversation(key: dict, where: str, limits: dict) -> dict | None:
         CONVERSATION_FIELDS,
         CONVERSATION_FIELDS,
     )
-    provider = conversation["provider"]
-    if provider not in PROVIDERS:
-        raise FixtureError("unknown-provider", f"{where}.conversation {provider!r}")
+    _word(
+        conversation["provider"],
+        f"{where}.conversation",
+        PROVIDERS,
+        "unknown-provider",
+    )
     _fixture_id(
         conversation["session"], f"{where}.conversation.session", limits["id_chars"]
     )
@@ -349,9 +369,7 @@ def _session_expect(journey: dict, limits: dict) -> None:
     read, now = _generation(journey["generation"], f"{where}.generation")
     expect = journey["expect"]
     _fields_of([expect], f"{where}.expect", SESSION_EXPECT, SESSION_EXPECT)
-    match = expect["match"]
-    if match not in MATCHES:
-        raise FixtureError("unknown-match", f"{where}.expect {match!r}")
+    match = _word(expect["match"], f"{where}.expect", MATCHES, "unknown-match")
     held = _consequence(expect, f"{where}.expect")
     same_place = identity(live)[:4] == identity(recorded)[:4]
     same_key = identity(live) == identity(recorded)
@@ -389,8 +407,7 @@ def _request(
     request: dict, evaluated: int, offered: list[str], limits: dict, where: str
 ) -> None:
     _fields_of([request], where, REQUEST_FIELDS, REQUEST_FIELDS)
-    if request["kind"] not in REQUESTS:
-        raise FixtureError("unknown-request", f"{where}.kind {request['kind']!r}")
+    _word(request["kind"], f"{where}.kind", REQUESTS, "unknown-request")
     expires = request["expires_at_ms"]
     if expires is not None:
         _int(expires, f"{where}.expires_at_ms")
@@ -429,7 +446,7 @@ def _request(
             if named in unique:
                 raise FixtureError("duplicate-option", f"{at}.options {named!r}")
             unique.add(named)
-    refused = set(offered) & EXPIRED_REFUSED
+    refused = set(offered) & ANSWERS
     if expired and refused:
         raise FixtureError("expired-offers-action", f"{where}: {sorted(refused)}")
 
@@ -443,9 +460,7 @@ def _history(history: dict, window: tuple[int, int], limits: dict, where: str) -
     Both ends of the interval are inside this delta.
     """
     _fields_of([history], where, HISTORY_FIELDS, HISTORY_FIELDS)
-    coverage = history["coverage"]
-    if coverage not in HISTORY:
-        raise FixtureError("unknown-coverage", f"{where} {coverage!r}")
+    coverage = _word(history["coverage"], where, HISTORY, "unknown-coverage")
     events = history["events"]
     if not isinstance(events, list):
         raise FixtureError("wrong-type", f"{where}.events")
@@ -505,9 +520,9 @@ def _observation_expect(journey: dict, limits: dict) -> None:
     # and its offer would prescribe opening something nothing identified.
     if session["place"]["kind"] == "none" and "open_terminal" in offered:
         raise FixtureError("no-place-to-navigate", f"{where}.expect.offered")
-    stated = expect["history_stated"]
-    if stated not in STATED:
-        raise FixtureError("unknown-coverage", f"{where}.expect {stated!r}")
+    stated = _word(
+        expect["history_stated"], f"{where}.expect", STATED, "unknown-coverage"
+    )
     events = _history(
         observation["history"], (checked, evaluated), limits, f"{where}.history"
     )
@@ -519,7 +534,16 @@ def _observation_expect(journey: dict, limits: dict) -> None:
             raise FixtureError("wrong-type", f"{where}.expect.{name}")
     if expect["shows_request_first"] != (request is not None):
         raise FixtureError("request-first-mismatch", f"{where}.expect")
-    if request is not None:
+    if request is None:
+        # Nothing is open to be answered. A review is still a mark on the
+        # reading, so only the actions that would answer a request are refused.
+        answered = set(offered) & ANSWERS
+        if answered:
+            raise FixtureError(
+                "no-request-offers-action",
+                f"{where}.expect.offered: {sorted(answered)}",
+            )
+    else:
         _request(request, evaluated, offered, limits, f"{where}.request")
     shown = request is not None and request["expires_at_ms"] is not None
     if expect["shows_expiry"] != shown:
@@ -530,9 +554,7 @@ def validate_journey(journey: object, limits: dict) -> str:
     """Refuse a journey its own expectations contradict; return its id."""
     if not isinstance(journey, dict):
         raise FixtureError("wrong-type", "journey")
-    kind = journey.get("kind")
-    if kind not in KINDS:
-        raise FixtureError("unknown-kind", f"{journey.get('id')}: {kind!r}")
+    kind = _word(journey.get("kind"), "journey.kind", KINDS, "unknown-kind")
     declared = SESSION_KEYS if kind == "session-key" else OBSERVATION_KEYS
     _fields_of([journey], "journey", declared, declared)
     where = _journey_id(journey["id"], limits["id_chars"])
@@ -547,7 +569,10 @@ def validate_journey(journey: object, limits: dict) -> str:
         _session_expect(journey, limits)
     else:
         _observation_expect(journey, limits)
-    if not expect["meaning"].strip():
+    meaning = expect["meaning"]
+    if not isinstance(meaning, str):
+        raise FixtureError("wrong-type", f"{where}.expect.meaning")
+    if not meaning.strip():
         raise FixtureError("empty-meaning", where)
     return where
 
@@ -564,6 +589,8 @@ def _document_shape(document: dict) -> None:
             "delivery-claimed", f"document.delivery {document['delivery']!r}"
         )
     limits = document["limits"]
+    if not isinstance(limits, dict):
+        raise FixtureError("wrong-type", "limits")
     if set(limits) - set(CAPS):
         raise FixtureError("unknown-field", f"limits {sorted(set(limits) - set(CAPS))}")
     if set(CAPS) - set(limits):
@@ -608,10 +635,10 @@ def validate(document: object) -> list[str]:
     return ids
 
 
-def _apply(changed: dict, change: dict) -> None:
+def _apply(changed: dict, path: str, change: dict) -> None:
     """Walk one edit's path and set, or remove, what it names."""
     target = changed
-    walk = change["path"].split(".")
+    walk = path.split(".")
     for step in walk[:-1]:
         target = target[int(step)] if isinstance(target, list) else target[step]
     last = walk[-1]
@@ -630,11 +657,16 @@ def edit(journey: dict, edits: list[dict]) -> dict:
     """Apply one malformed example's edits to a copy of the journey it names."""
     changed = json.loads(json.dumps(journey))
     for change in edits:
+        path = change.get("path")
+        if not isinstance(path, str):
+            # An edit names the place it changes as text; a number or an absent
+            # path names nothing to walk.
+            raise FixtureError("unknown-path", f"path {path!r}")
         try:
-            _apply(changed, change)
+            _apply(changed, path, change)
         except (IndexError, KeyError, TypeError, ValueError) as error:
             # A path that misses names no place in the fixture it edits.
-            raise FixtureError("unknown-path", f"{change['path']}: {error}") from error
+            raise FixtureError("unknown-path", f"{path}: {error}") from error
     return changed
 
 
@@ -704,6 +736,14 @@ class ContractTests(unittest.TestCase):
     def accepted(self) -> dict:
         """A mutable copy of the set, so a test can break one thing at a time."""
         return json.loads(json.dumps(load(JOURNEYS)))
+
+    def with_value(self, name: str, path: str, value: object) -> dict:
+        """The whole set with one value replaced inside the journey that names it."""
+        document = self.accepted()
+        journeys = document["journeys"]
+        index = next(i for i, j in enumerate(journeys) if j["id"] == name)
+        journeys[index] = edit(journeys[index], [{"path": path, "value": value}])
+        return document
 
     def test_the_set_is_versioned_and_bounded(self) -> None:
         document = load(JOURNEYS)
@@ -778,9 +818,11 @@ class ContractTests(unittest.TestCase):
             {"path": "recorded.place.boot.extra", "value": True},
             {"path": "live.conversation.session.id", "value": True},
             {"path": "expect.nope", "remove": True},
+            {"path": 7, "value": True},
+            {"value": True},
         ]
         for change in misses:
-            with self.subTest(path=change["path"]):
+            with self.subTest(edit=change):
                 with self.assertRaises(FixtureError) as raised:
                     edit(journey, [change])
                 self.assertEqual(raised.exception.code, "unknown-path")
@@ -793,8 +835,10 @@ class ContractTests(unittest.TestCase):
             "expired-offers-action",
             "generation-changed",
             "no-place-to-navigate",
+            "no-request-offers-action",
             "terminal-elsewhere",
             "unsupported-version",
+            "wrong-type",
         ):
             self.assertIn(code, refused.values())
 
@@ -827,6 +871,50 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, "no-place-to-navigate")
         journey["expect"]["offered"] = ["review"]
         validate(document)
+
+    def test_a_reading_with_no_request_offers_no_answer(self) -> None:
+        # `missing-history` has no request open, so only the terminal and a mark
+        # remain. Editing, deferring or submitting would answer nothing, so each
+        # is refused; marking the reading reviewed answers no request and stays.
+        for answered in (["edit"], ["defer"], ["submit"], ["defer", "edit", "submit"]):
+            with self.subTest(offered=answered):
+                document = self.with_value(
+                    "missing-history", "expect.offered", ["open_terminal", *answered]
+                )
+                with self.assertRaises(FixtureError) as raised:
+                    validate(document)
+                self.assertEqual(raised.exception.code, "no-request-offers-action")
+        kept = self.with_value(
+            "missing-history", "expect.offered", ["open_terminal", "review"]
+        )
+        self.assertEqual(
+            validate(kept), [journey["id"] for journey in load(JOURNEYS)["journeys"]]
+        )
+
+    def test_a_closed_vocabulary_holds_words_not_a_list(self) -> None:
+        # Every closed set is looked up only after its value is text, so a list
+        # in one of those slots is refused by type instead of reaching the
+        # lookup as an unhashable key.
+        for name, path in [
+            ("collision-same-name-other-host", "kind"),
+            ("collision-same-name-other-host", "recorded.place.kind"),
+            ("collision-same-name-other-host", "recorded.conversation.provider"),
+            ("collision-same-name-other-host", "expect.match"),
+            ("missing-history", "observation.history.coverage"),
+            ("missing-history", "expect.history_stated"),
+            ("pending-full-survey", "observation.request.kind"),
+        ]:
+            with self.subTest(path=path):
+                document = self.with_value(name, path, ["fixture-word"])
+                with self.assertRaises(FixtureError) as raised:
+                    validate(document)
+                self.assertEqual(raised.exception.code, "wrong-type")
+
+    def test_a_meaning_must_be_text(self) -> None:
+        document = self.with_value("display-only-rename", "expect.meaning", 7)
+        with self.assertRaises(FixtureError) as raised:
+            validate(document)
+        self.assertEqual(raised.exception.code, "wrong-type")
 
     def test_a_repeated_journey_id_is_refused(self) -> None:
         document = self.accepted()
