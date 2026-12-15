@@ -1,0 +1,410 @@
+// ABOUTME: Saves the drafts and unanswered prompts each chat could still lose.
+// ABOUTME: Binds every record to its exact target, bounds it, and expires it.
+//! What a launch would otherwise drop when it ends: the words a chat's
+//! composer held, the files beside them, and each prompt the program never
+//! answered. Every record names the exact target it was made for — surface,
+//! route, pane, and program — and is only ever offered back to that target, so
+//! a replacement pane, program, or host never inherits another chat's draft.
+//!
+//! A record holds file paths, never the files themselves, and nothing here is
+//! ever sent again: a restored prompt waits for a person to take it back or
+//! discard it, exactly as it did in the launch that sent it.
+//!
+//! Reads happen before GPUI starts, and writes go to
+//! [`spaceport_state_file::Writer`]'s worker, so no window waits for the disk.
+//! A file this build cannot read is kept beside the file it would replace, and
+//! a file of another version is treated the same way: the launch starts with no
+//! records rather than with guesses.
+
+mod error;
+pub(crate) use error::Error;
+
+use super::{
+    Target,
+    chats::MAX_RETAINED,
+    outgoing::{MAX_UNANSWERED, Submission},
+    session::Delivery,
+};
+use gpui::{App, Global};
+use serde::{Deserialize, Serialize};
+use spaceport_chat_protocol::{Attachment, CommandId};
+use std::path::{Path, PathBuf};
+use uuid::Uuid;
+
+pub(crate) type Result<T, E = Error> = std::result::Result<T, E>;
+
+/// The file these records live in, in the app's state directory.
+const FILE: &str = "chat-drafts.json";
+/// The shape this build writes, and the only one it reads. Any change to what
+/// a record holds, or to [`Target`], is a new version.
+const VERSION: u32 = 1;
+/// Room for one file of records, and the most this store reads. A set larger
+/// than this drops its oldest records on the way to the file.
+pub(crate) const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
+/// Files one record keeps beside its draft or one prompt.
+pub(crate) const MAX_FILES: usize = 64;
+/// Bytes one draft, or the words of one prompt, keep.
+pub(crate) const MAX_TEXT_BYTES: usize = 64 * 1024;
+/// A record nobody touched for this long is dropped when a launch reads it.
+/// A chat that is still open keeps its own draft whatever its age.
+pub(crate) const RETENTION_MS: u64 = 7 * 24 * 60 * 60 * 1000;
+
+/// What one chat's composer held this poll, for the file. A chat with no
+/// composer is simply absent, and the words the file already has stay as they
+/// are.
+#[derive(Debug)]
+pub(crate) struct Drafted {
+    pub(crate) target: Target,
+    pub(crate) text: String,
+}
+
+/// What one chat would lose when this launch ends: the draft its composer
+/// held, the files beside it, and the prompts it never saw answered.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub(crate) struct Record {
+    /// Files that would go out with the draft, in the order they were added.
+    pub(crate) attachments: Vec<PathBuf>,
+    /// The composer's text, exactly as it was typed.
+    pub(crate) draft: String,
+    /// The conversation epoch the chat had, when it had one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) epoch: Option<Uuid>,
+    /// Nothing here is ever handed to another target than this one.
+    pub(crate) target: Target,
+    /// Prompts this chat submitted and never saw answered, oldest first.
+    pub(crate) unanswered: Vec<Recovery>,
+    /// When this record last changed, in Unix milliseconds.
+    pub(crate) updated_ms: u64,
+}
+
+impl Record {
+    /// Whether this record holds what `other` holds, so a poll that found the
+    /// same words and files keeps the record it already saved.
+    fn same_as(&self, other: &Self) -> bool {
+        self.attachments == other.attachments
+            && self.draft == other.draft
+            && self.epoch == other.epoch
+            && self.target == other.target
+            && self.unanswered == other.unanswered
+    }
+
+    /// Whether a person could still want this record: it holds words, files,
+    /// or a prompt to take back.
+    fn worth_saving(&self) -> bool {
+        !self.draft.is_empty() || !self.attachments.is_empty() || !self.unanswered.is_empty()
+    }
+}
+
+/// One prompt a previous launch submitted and never saw answered, with its
+/// words and the files it carried. A restart cannot tell a refusal from a
+/// write nothing answered, so each one comes back uncertain.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub(crate) struct Recovery {
+    pub(crate) attachments: Vec<PathBuf>,
+    /// When the prompt was submitted, in Unix milliseconds.
+    pub(crate) created_ms: u64,
+    pub(crate) text: String,
+}
+
+impl Recovery {
+    /// What a prompt this launch could not deliver leaves for the next one.
+    pub(crate) fn of(submission: &Submission) -> Self {
+        Self {
+            attachments: submission.files(),
+            created_ms: submission.created_ms,
+            text: submission.text.clone(),
+        }
+    }
+
+    /// The prompt this record describes, taken back as one this launch holds
+    /// for its person and never sends.
+    pub(crate) fn submission(&self, target: &Target, epoch: Option<Uuid>) -> Submission {
+        Submission {
+            attachments: self
+                .attachments
+                .iter()
+                .map(|path| Attachment {
+                    path: path.display().to_string(),
+                })
+                .collect(),
+            created_ms: self.created_ms,
+            delivery: Delivery::Uncertain,
+            epoch,
+            id: CommandId::random(),
+            target: target.clone(),
+            text: self.text.clone(),
+        }
+    }
+}
+
+/// The drafts a previous launch saved, and the file this launch writes them to.
+#[derive(Default)]
+pub(crate) struct Store {
+    /// What the file holds: expired records are already gone.
+    records: Vec<Record>,
+    /// The set last handed to the writer, so an unchanged one is not written
+    /// again.
+    saved: Option<Saved>,
+    writer: Option<spaceport_state_file::Writer<Saved>>,
+    quitting: bool,
+}
+
+impl Global for Store {}
+
+impl Store {
+    /// Restores what earlier launches saved. Called before GPUI starts, like
+    /// the app's other state files.
+    pub(crate) fn load() -> Self {
+        Self::at(Self::path(), super::now_ms())
+    }
+
+    /// The store at `path`, holding the records `now_ms` has not expired.
+    pub(crate) fn at(path: Option<PathBuf>, now_ms: u64) -> Self {
+        let restored = path.as_deref().and_then(|path| read_file(path, now_ms));
+        let writer =
+            path.and_then(
+                |path| match spaceport_state_file::Writer::start("chat-drafts", path) {
+                    Ok(writer) => Some(writer),
+                    Err(error) => {
+                        tracing::warn!(%error, "Cannot start the chat drafts worker");
+                        None
+                    }
+                },
+            );
+        Self {
+            records: restored
+                .as_ref()
+                .map(|saved| saved.records.clone())
+                .unwrap_or_default(),
+            saved: restored,
+            writer,
+            quitting: false,
+        }
+    }
+
+    fn path() -> Option<PathBuf> {
+        crate::preferences::state_dir().map(|dir| dir.join(FILE))
+    }
+
+    pub(crate) fn install(self, cx: &mut App) {
+        cx.set_global(self);
+        cx.on_app_quit(|cx| {
+            let store = cx.global_mut::<Self>();
+            store.quitting = true;
+            let writer = store.writer.take();
+            cx.background_executor().spawn(async move {
+                if let Some(writer) = writer {
+                    writer.finish();
+                }
+            })
+        })
+        .detach();
+    }
+
+    /// The app's store, as a test reads back what a window just saved.
+    #[cfg(test)]
+    pub(crate) fn of(cx: &App) -> Option<&Self> {
+        cx.try_global::<Self>()
+    }
+
+    /// The app's store, for the window that saves what its chats hold. A
+    /// fixture launch installs one that has no file behind it, so a fixture
+    /// never reads or writes a person's drafts.
+    pub(crate) fn of_mut(cx: &mut App) -> Option<&mut Self> {
+        cx.has_global::<Self>().then(|| cx.global_mut::<Self>())
+    }
+
+    /// Writes whatever is still pending, then stops the worker. It blocks, so
+    /// the app runs it off the UI thread: a test calls it to read the file it
+    /// just wrote.
+    #[cfg(test)]
+    pub(crate) fn finish(mut self) {
+        self.quitting = true;
+        if let Some(writer) = self.writer.take() {
+            writer.finish();
+        }
+    }
+
+    /// What a previous launch saved for exactly `target`, if it kept anything.
+    pub(crate) fn record(&self, target: &Target) -> Option<&Record> {
+        self.records.iter().find(|record| record.target == *target)
+    }
+
+    /// Replaces what the file holds for the targets in `owned` with `records`,
+    /// and saves the result on the worker. A record another window owns stays,
+    /// and so does one a person left behind, until it expires.
+    pub(crate) fn write(
+        &mut self,
+        owned: &[Target],
+        records: Vec<Record>,
+        now_ms: u64,
+    ) -> Result<()> {
+        // Another window's chats are not this window's to drop.
+        let mut merged: Vec<Record> = self
+            .records
+            .iter()
+            .filter(|held| !owned.contains(&held.target) && kept(held, now_ms))
+            .cloned()
+            .collect();
+        for record in records {
+            if !record.worth_saving() {
+                continue;
+            }
+            let mut record = record;
+            check(&record)?;
+            if record.unanswered.len() > MAX_UNANSWERED {
+                record
+                    .unanswered
+                    .drain(..record.unanswered.len() - MAX_UNANSWERED);
+            }
+            merged.push(
+                match self
+                    .records
+                    .iter()
+                    .find(|held| held.target == record.target && held.same_as(&record))
+                {
+                    // The same words and files as before: the saved record
+                    // keeps its age, so a draft nobody touches still expires.
+                    Some(held) => held.clone(),
+                    None => record,
+                },
+            );
+        }
+        // A place in the file belongs to the newest records: the ones a person
+        // would miss are the ones they wrote last.
+        merged.sort_by_key(|record| std::cmp::Reverse(record.updated_ms));
+        merged.truncate(MAX_RETAINED);
+        let saved = fit(merged)?;
+        if self.saved.as_ref() == Some(&saved) {
+            return Ok(());
+        }
+        if let Some(writer) = &self.writer
+            && !self.quitting
+        {
+            writer.save(saved.clone());
+        }
+        self.records = saved.records.clone();
+        self.saved = Some(saved);
+        Ok(())
+    }
+}
+
+/// The file's contents, as this build writes them.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+struct Saved {
+    records: Vec<Record>,
+    version: u32,
+}
+
+/// The records `bytes` holds, as `now_ms` leaves them, or why this build
+/// cannot read them.
+pub(crate) fn parse(bytes: &[u8], now_ms: u64) -> Result<Vec<Record>> {
+    let saved: Saved = serde_json::from_slice(bytes)?;
+    if saved.version != VERSION {
+        return Err(Error::Version {
+            current: VERSION,
+            found: saved.version,
+        });
+    }
+    if saved.records.len() > MAX_RETAINED {
+        return Err(Error::Records {
+            count: saved.records.len(),
+            limit: MAX_RETAINED,
+        });
+    }
+    for record in &saved.records {
+        check(record)?;
+    }
+    Ok(saved
+        .records
+        .into_iter()
+        .filter(|record| kept(record, now_ms))
+        .collect())
+}
+
+/// Rejects a record larger than the file may hold, so a damaged or foreign
+/// file is dropped whole rather than saved back short.
+fn check(record: &Record) -> Result<()> {
+    if record.unanswered.len() > MAX_UNANSWERED {
+        return Err(Error::Unanswered {
+            count: record.unanswered.len(),
+            limit: MAX_UNANSWERED,
+        });
+    }
+    let texts = std::iter::once(&record.draft)
+        .chain(record.unanswered.iter().map(|recovery| &recovery.text));
+    if let Some(bytes) = texts.map(String::len).find(|bytes| *bytes > MAX_TEXT_BYTES) {
+        return Err(Error::Text {
+            bytes,
+            limit: MAX_TEXT_BYTES,
+        });
+    }
+    let files = std::iter::once(record.attachments.len()).chain(
+        record
+            .unanswered
+            .iter()
+            .map(|recovery| recovery.attachments.len()),
+    );
+    if let Some(count) = files.max().filter(|count| *count > MAX_FILES) {
+        return Err(Error::Files {
+            count,
+            limit: MAX_FILES,
+        });
+    }
+    Ok(())
+}
+
+/// Whether a record is recent enough to keep: one nobody touched for
+/// [`RETENTION_MS`] has been left behind.
+fn kept(record: &Record, now_ms: u64) -> bool {
+    now_ms.saturating_sub(record.updated_ms) <= RETENTION_MS
+}
+
+/// The set to write, dropping the oldest records until it fits the file's
+/// room. A single record past that room is refused rather than written short.
+fn fit(mut records: Vec<Record>) -> Result<Saved> {
+    loop {
+        let saved = Saved {
+            records: records.clone(),
+            version: VERSION,
+        };
+        let bytes = serde_json::to_vec(&saved)?.len();
+        if bytes as u64 <= MAX_FILE_BYTES {
+            return Ok(saved);
+        }
+        if records.len() < 2 {
+            return Err(Error::Size {
+                bytes,
+                limit: MAX_FILE_BYTES,
+            });
+        }
+        records.pop();
+    }
+}
+
+/// The records `path` holds, or none when this build cannot read them. The
+/// bytes it cannot read are kept beside the file, since the next save
+/// replaces them.
+fn read_file(path: &Path, now_ms: u64) -> Option<Saved> {
+    let bytes = match spaceport_state_file::read(path, MAX_FILE_BYTES) {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return None,
+        Err(error) => {
+            tracing::warn!(%error, "Cannot read the saved chat drafts");
+            return None;
+        }
+    };
+    match parse(&bytes, now_ms) {
+        Ok(records) => Some(Saved {
+            records,
+            version: VERSION,
+        }),
+        Err(error) => {
+            tracing::warn!(%error, "Cannot restore the saved chat drafts");
+            if let Err(error) = spaceport_state_file::preserve_rejected(path, &bytes) {
+                tracing::warn!(%error, "Cannot keep the chat drafts this build cannot read");
+            }
+            None
+        }
+    }
+}

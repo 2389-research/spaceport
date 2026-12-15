@@ -4,7 +4,7 @@
 //! with its connection, retries, and the view state drawn from it.
 
 use super::{
-    Error, MAX_FAILURES, Result, Route, Source, Target,
+    Error, Result, Route, Source, Target,
     link::{Dial, Link},
     list::{self, Splice},
     prepared::Prepared,
@@ -13,11 +13,17 @@ use super::{
 use crate::multiline_input::MultilineInput;
 use crate::search_input::SearchInput;
 use gpui::{App, Entity, FocusHandle, ListAlignment, ListState, Window, px};
-use spaceport_chat_protocol::{Change, ClientMessage, Command, Cursor, EntryId, ServerMessage};
+use spaceport_chat_protocol::{Change, Cursor, EntryId, ServerMessage};
 use std::{
     collections::HashSet,
     time::{Duration, Instant},
 };
+
+mod connection;
+mod retained;
+
+use connection::Phase;
+use retained::{Retained, shelve};
 
 /// Messages applied per pane per poll, so a burst cannot stall a frame.
 const POLL_BUDGET: usize = 512;
@@ -112,22 +118,6 @@ struct OpenMenu {
     search: Option<(Entity<SearchInput>, gpui::Subscription)>,
 }
 
-/// Where a chat's connection to its program stands.
-enum Phase {
-    /// A failed attempt; connect again at this time.
-    Backoff(Instant),
-    /// Never connected; connect on the next reconcile.
-    Due,
-    /// Trying again cannot help, or the observed agent exited: no more
-    /// attempts.
-    Ended,
-    /// Connected. Replacing the link drops it, which closes it.
-    Linked(Link),
-    /// A native fixture: no connection, and none is ever started.
-    #[cfg(feature = "integration-test")]
-    Preview,
-}
-
 /// What takes the user's typing in a chat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ChatInput {
@@ -165,6 +155,9 @@ pub(crate) struct ChatPane {
     /// Which slash-command completion is selected.
     pub(crate) completion: usize,
     pub(crate) composer: Option<Entity<MultilineInput>>,
+    /// The words a previous launch saved for this chat, until the composer
+    /// that takes them exists.
+    pub(crate) draft: Option<String>,
     /// The last command this window could not send.
     pub(crate) error: Option<String>,
     /// Thoughts shown in full.
@@ -193,6 +186,10 @@ pub(crate) struct ChatPane {
     pub(crate) rail: bool,
     /// A read-only overlay owns the keyboard without installing an input handler.
     pub(crate) read_only_focus: Option<FocusHandle>,
+    /// Whether this chat has already taken back what a previous launch saved
+    /// for its target. It happens once, so a later poll never offers the same
+    /// words to a chat that has already given them back.
+    pub(crate) restored: bool,
     /// Whether the table of running sub-agents and shells is open.
     pub(crate) running: crate::motion::Toggle,
     pub(crate) selection: super::selection::Selection,
@@ -319,6 +316,7 @@ impl ChatPane {
             attachments: Vec::new(),
             completion: 0,
             composer: None,
+            draft: None,
             error: None,
             expanded: HashSet::new(),
             failures: 0,
@@ -336,6 +334,7 @@ impl ChatPane {
             questions: Default::default(),
             rail: true,
             read_only_focus: None,
+            restored: false,
             running: Default::default(),
             selection: Default::default(),
             buttons: ComposerButtons::default(),
@@ -351,41 +350,6 @@ impl ChatPane {
         }
     }
 
-    /// Whether the view can stand in for the pane's terminal: it has a
-    /// transcript, and its program is reachable or only briefly away.
-    pub(crate) fn available(&self) -> bool {
-        self.session.synced() && !matches!(self.phase, Phase::Ended) && self.failures < MAX_FAILURES
-    }
-
-    pub(crate) fn attached(&self) -> bool {
-        match self.phase {
-            Phase::Linked(_) => self.session.live(),
-            #[cfg(feature = "integration-test")]
-            Phase::Preview => self.session.live(),
-            Phase::Backoff(_) | Phase::Due | Phase::Ended => false,
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn has_link(&self) -> bool {
-        matches!(self.phase, Phase::Linked(_))
-    }
-
-    /// Whether to start a connection at `now`.
-    fn due(&self, now: Instant) -> bool {
-        match self.phase {
-            Phase::Backoff(at) => at <= now,
-            Phase::Due => true,
-            Phase::Ended | Phase::Linked(_) => false,
-            #[cfg(feature = "integration-test")]
-            Phase::Preview => false,
-        }
-    }
-
-    pub(crate) fn generation(&self) -> u64 {
-        self.generation
-    }
-
     /// Takes back what this exact target left when its chat left the window:
     /// the draft its composer held, the files beside it, and the prompts it
     /// still owed an answer for. Nothing here moves to another target.
@@ -394,92 +358,57 @@ impl ChatPane {
         self.composer = retained.composer;
         self.history = retained.history;
         self.outbox = retained.outbox;
+        // What the window kept is all this launch has to give back.
+        self.restored = true;
     }
 
-    /// Queues `command` for the program. It waits for its acknowledgement
-    /// either way, so a command sent while reconnecting goes out with the
-    /// next connection.
-    pub(crate) fn send(&mut self, command: Command) -> Result<()> {
-        let message = self.session.submit(command)?;
-        // Only a prompt carries words and files, so only a prompt keeps a
-        // record; every other command is answered by the transcript itself.
-        if let ClientMessage::Command { command, id } = &message
-            && let Command::Prompt { text, attachments } = command
-        {
-            let epoch = self.session.since().map(|cursor| cursor.epoch);
+    /// What a restart must keep of this chat, or `None` when it holds nothing
+    /// a person could lose. `text` is what the composer held this poll.
+    fn saved(&self, text: &str, now_ms: u64) -> Option<super::draft_store::Record> {
+        // A draft handed back before its composer existed is still this
+        // chat's to keep.
+        let text = self.draft.as_deref().unwrap_or(text);
+        let unanswered: Vec<_> = self
+            .outbox
+            .unanswered()
+            .map(super::draft_store::Recovery::of)
+            .collect();
+        if text.is_empty() && self.attachments.is_empty() && unanswered.is_empty() {
+            return None;
+        }
+        // The newest prompt names the conversation its record was made for;
+        // an empty chat names the one it is attached to now.
+        let epoch = self
+            .outbox
+            .unanswered()
+            .last()
+            .and_then(|submission| submission.epoch)
+            .or_else(|| self.session.since().map(|cursor| cursor.epoch));
+        Some(super::draft_store::Record {
+            attachments: self.attachments.clone(),
+            draft: text.to_owned(),
+            epoch,
+            target: self.target.clone(),
+            unanswered,
+            updated_ms: now_ms,
+        })
+    }
+
+    /// Takes back what a previous launch saved for this exact target: the
+    /// draft its composer held, the files beside it, and the prompts it never
+    /// saw answered. Says whether it brought words for the composer. Nothing
+    /// here is sent again.
+    fn restore(&mut self, record: &super::draft_store::Record) -> bool {
+        self.attachments = record.attachments.clone();
+        for recovery in &record.unanswered {
             self.outbox
-                .hold(&self.target, epoch, *id, text.clone(), attachments.clone());
+                .restore(recovery.submission(&self.target, record.epoch));
         }
-        self.dispatch();
-        self.outbox.apply(self.session.take_concluded());
-        Ok(())
-    }
-
-    /// Queue success only transfers ownership to the writer. Its receipt
-    /// distinguishes an unsent command from an uncertain delivery.
-    fn dispatch(&mut self) {
-        let Phase::Linked(link) = &self.phase else {
-            return;
-        };
-        if link.stopped() {
-            return;
+        if record.draft.is_empty() {
+            return false;
         }
-        for message in self.session.resend() {
-            if let Err(error) = link.send(message) {
-                link.stop(error);
-                break;
-            }
-        }
-    }
-
-    fn start(&mut self, now: Instant, connect: &mut Connect<'_>) {
-        self.generation += 1;
-        self.session.begin();
-        match connect(&self.target, self.session.since()) {
-            Ok(link) => self.phase = Phase::Linked(link),
-            Err(error) => self.fail(&error, now),
-        }
-    }
-
-    fn fail(&mut self, error: &Error, now: Instant) {
-        tracing::debug!(%error, pane = %self.target.pane_id, "Chat connection ended");
-        // Ended unless a retry is set below; this drops and closes the link.
-        self.phase = Phase::Ended;
-        // Only a failure to attach can have ended the connection's transcript.
-        if let Error::Attach(error) = error {
-            self.session.lost(error);
-        }
-        // A write the connection lost settles here, as one a person may still
-        // take back.
-        self.outbox.apply(self.session.take_concluded());
-        // An answer waiting on this connection was never acknowledged, so the
-        // form is editable again rather than wedged on a pending submission.
-        self.questions.stop_sending();
-        // No window here: `poll_chats_with` gives the keyboard back to the
-        // composer when the closed menu's search field held it.
-        self.close_menu();
-        if error.permanent()
-            || (matches!(self.target.source, Source::Observed(_))
-                && matches!(
-                    error,
-                    Error::Attach(spaceport_chat_core::Error::Bye(
-                        spaceport_chat_protocol::ByeReason::Exiting
-                    ))
-                ))
-        {
-            return;
-        }
-        // A stream that stopped fitting is fetched again at once, as a
-        // snapshot; anything else backs off.
-        let delay = if error.desynced() {
-            Duration::ZERO
-        } else {
-            self.failures = self.failures.saturating_add(1);
-            FIRST_RETRY
-                .saturating_mul(1 << self.failures.min(5))
-                .min(LAST_RETRY)
-        };
-        self.phase = Phase::Backoff(now + delay);
+        self.draft = Some(record.draft.clone());
+        true
     }
 
     /// Applies what the link read, returning whether anything shown changed.
@@ -683,55 +612,6 @@ pub(crate) enum Toward {
     Right,
 }
 
-/// What a chat leaves behind when its pane leaves the window: the draft its
-/// person had not sent, the files beside it, and the prompts it still owes an
-/// answer for. It is held for the exact target it was made for, so none of it
-/// is ever handed to a replacement pane, program, host, or conversation.
-struct Retained {
-    attachments: Vec<std::path::PathBuf>,
-    /// The composer, with the text it held.
-    composer: Option<Entity<MultilineInput>>,
-    /// Prompts sent from this pane, for Up and Down to recall.
-    history: spaceport_chat_protocol::assist::History,
-    outbox: super::outgoing::Outbox,
-    target: Target,
-}
-
-impl Retained {
-    /// What `pane` holds for its person, as the chat leaves the window.
-    fn take(pane: &mut ChatPane) -> Self {
-        // This window can no longer see an answer for a prompt still waiting.
-        pane.outbox.abandon();
-        Self {
-            attachments: std::mem::take(&mut pane.attachments),
-            composer: pane.composer.take(),
-            history: std::mem::take(&mut pane.history),
-            outbox: std::mem::take(&mut pane.outbox),
-            target: pane.target.clone(),
-        }
-    }
-
-    /// Whether it holds nothing a person could lose: no composer, no files
-    /// beside it, and no prompt waiting for an answer. A composer's text
-    /// cannot be read here, so an entry holding one is never taken as empty.
-    fn empty(&self) -> bool {
-        self.composer.is_none() && self.attachments.is_empty() && self.outbox.submissions.is_empty()
-    }
-}
-
-/// Keeps what a chat left behind, bounded. A chat that left with nothing to
-/// lose is not kept at all: a place on the shelf belongs to a chat that holds
-/// something a person can still use. Past the bound, the oldest entry goes.
-fn shelve(shelf: &mut Vec<Retained>, leaving: Retained) {
-    if leaving.empty() {
-        return;
-    }
-    if shelf.len() >= MAX_RETAINED {
-        shelf.remove(0);
-    }
-    shelf.push(leaving);
-}
-
 /// Every chat pane of the window's daemon, in its snapshot's order.
 #[derive(Default)]
 pub(crate) struct Chats {
@@ -923,6 +803,44 @@ impl Chats {
         self.panes
             .iter_mut()
             .fold(false, |changed, pane| pane.poll(now) | changed)
+    }
+
+    /// Takes back what an earlier launch saved for a chat's exact target, and
+    /// hands the drafts store what this window's chats would lose when it
+    /// ends. `drafted` carries the text each composer held this poll; a chat
+    /// whose composer is not there yet keeps the words the file already has.
+    /// Says whether a chat took a draft back for its composer.
+    pub(crate) fn sync_drafts(
+        &mut self,
+        store: &mut super::draft_store::Store,
+        drafted: &[super::draft_store::Drafted],
+        now_ms: u64,
+    ) -> super::draft_store::Result<bool> {
+        let mut changed = false;
+        for pane in &mut self.panes {
+            if pane.restored {
+                continue;
+            }
+            pane.restored = true;
+            if let Some(record) = store.record(&pane.target) {
+                changed |= pane.restore(record);
+            }
+        }
+        // Every chat's target is this window's to replace, so a discarded
+        // prompt or a cleared draft leaves the file with the next save.
+        let owned: Vec<Target> = self.panes.iter().map(|pane| pane.target.clone()).collect();
+        let mut records = Vec::with_capacity(self.panes.len());
+        for pane in &self.panes {
+            let text = drafted
+                .iter()
+                .find(|drafted| drafted.target == pane.target)
+                .map_or("", |drafted| drafted.text.as_str());
+            if let Some(record) = pane.saved(text, now_ms) {
+                records.push(record);
+            }
+        }
+        store.write(&owned, records, now_ms)?;
+        Ok(changed)
     }
 
     pub(crate) fn take_released(&mut self) -> Vec<std::sync::Arc<gpui::RenderImage>> {

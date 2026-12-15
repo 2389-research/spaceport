@@ -11,7 +11,8 @@ use spaceport_client::ConnectTarget;
 use spaceport_live::LiveState;
 
 /// How a chat's program is reached.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Route {
     /// Its socket in this user's private directory on this machine.
     Local,

@@ -51,7 +51,9 @@ pub struct Scope {
 
 /// The process and conversation both matter: one process may open several
 /// subagent transcripts, and a pane may run another agent after this one exits.
-#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+/// A saved binding names the process it was found in, so a new one in the same
+/// pane is a replacement and never inherits what the first left behind.
+#[derive(Clone, Debug, Hash, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct Binding {
     pub pane_id: String,
     pub agent: Agent,

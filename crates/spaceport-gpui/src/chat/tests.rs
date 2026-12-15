@@ -30,6 +30,7 @@ mod core_spawn_identity;
 mod delivery_ui;
 mod discovery;
 mod document_text;
+mod draft_store;
 mod embeds;
 mod en_xa;
 mod ended_focus;

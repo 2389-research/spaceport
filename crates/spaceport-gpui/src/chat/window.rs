@@ -200,6 +200,13 @@ impl SpaceportWindow {
                     cx.new(MultilineInput::new)
                 })
                 .clone();
+            // A draft a previous launch saved comes back into this composer,
+            // which nothing has typed in yet. Its caret goes to the end, as it
+            // would be after typing it.
+            if let Some(draft) = pane.draft.take() {
+                composer.update(cx, |input, cx| input.set_text_at(&draft, draft.len(), cx));
+                changed = true;
+            }
             let accepts = pane.session.transcript().status.accepts_prompts();
             // An agent that exited starts again with the next prompt.
             let restarts = matches!(
@@ -245,6 +252,26 @@ impl SpaceportWindow {
             } = pane;
             let epoch = session.since().map(|cursor| cursor.epoch);
             changed |= questions.sync(&session.transcript().questions, epoch, &font, &theme, cx);
+        }
+        // What each composer holds, for the drafts file: the words a person
+        // would lose if this launch ended now.
+        let drafted: Vec<super::draft_store::Drafted> = self
+            .chats
+            .panes()
+            .filter_map(|pane| {
+                pane.composer
+                    .as_ref()
+                    .map(|composer| super::draft_store::Drafted {
+                        target: pane.target.clone(),
+                        text: composer.read(cx).text().to_owned(),
+                    })
+            })
+            .collect();
+        if let Some(store) = super::draft_store::Store::of_mut(cx) {
+            match self.chats.sync_drafts(store, &drafted, super::now_ms()) {
+                Ok(recalled) => changed |= recalled,
+                Err(error) => tracing::debug!(%error, "Cannot save the chat drafts"),
+            }
         }
         // A running turn's timer moves once a second.
         let second = super::now_ms() / 1000;

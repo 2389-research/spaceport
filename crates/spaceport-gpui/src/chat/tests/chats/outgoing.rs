@@ -269,6 +269,7 @@ fn a_payload_is_never_taken_back_for_another_target() {
         vec![Attachment {
             path: "/work/notes.md".into(),
         }],
+        1_000,
     );
     outbox.apply(vec![(id, Delivery::Uncertain)]);
     // Another program in the same pane counts as another target, however

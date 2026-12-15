@@ -19,15 +19,13 @@ pub(crate) const MAX_UNANSWERED: usize = 8;
 pub(crate) struct Submission {
     /// The files the prompt carried, exactly as they went out.
     pub(crate) attachments: Vec<Attachment>,
+    /// When it was submitted, in Unix milliseconds, which is how long a
+    /// restart keeps it for.
+    pub(crate) created_ms: u64,
     /// How far its delivery got, from the evidence this window has.
     pub(crate) delivery: Delivery,
-    /// The conversation epoch the program had when it was submitted. Nothing
-    /// reads it yet: it completes the record's identity at a glance and is
-    /// what #582's persistence and the inspect surface name.
-    #[allow(
-        dead_code,
-        reason = "2026-12-15: read by #582's persistence and its inspect surface, not by recovery"
-    )]
+    /// The conversation epoch the program had when it was submitted, which is
+    /// the one a saved record names for it.
     pub(crate) epoch: Option<uuid::Uuid>,
     pub(crate) id: CommandId,
     /// Every part of where the prompt was addressed: surface, route, pane, and
@@ -45,7 +43,7 @@ impl Submission {
     }
 
     /// The files it carried, as the composer holds them.
-    fn files(&self) -> Vec<PathBuf> {
+    pub(crate) fn files(&self) -> Vec<PathBuf> {
         self.attachments
             .iter()
             .map(|attachment| PathBuf::from(&attachment.path))
@@ -69,6 +67,7 @@ impl Outbox {
         id: CommandId,
         text: String,
         attachments: Vec<Attachment>,
+        created_ms: u64,
     ) {
         if self.submissions.len() >= MAX_UNANSWERED
             && let Some(oldest) = self.submissions.front().map(|held| held.id)
@@ -77,12 +76,29 @@ impl Outbox {
         }
         self.submissions.push_back(Submission {
             attachments,
+            created_ms,
             delivery: Delivery::Pending,
             epoch,
             id,
             target: target.clone(),
             text,
         });
+    }
+
+    /// Takes back a prompt a previous launch saved as unanswered, as one this
+    /// launch keeps for its person. Nothing here is ever sent again.
+    pub(crate) fn restore(&mut self, submission: Submission) {
+        if self.submissions.len() >= MAX_UNANSWERED
+            && let Some(oldest) = self.submissions.front().map(|held| held.id)
+        {
+            self.discard(oldest);
+        }
+        self.submissions.push_back(submission);
+    }
+
+    /// Every payload still owed an answer, oldest first.
+    pub(crate) fn unanswered(&self) -> impl Iterator<Item = &Submission> {
+        self.submissions.iter().filter(|held| held.unanswered())
     }
 
     /// Applies what the session settled since the last poll. A prompt the

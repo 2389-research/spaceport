@@ -1,0 +1,592 @@
+// ABOUTME: Exercises the drafts and unanswered prompts a restart saves.
+// ABOUTME: Covers exact targets, expiry, damaged files, write failures, and cleanup.
+use super::{
+    overlay::{attach_with, open, poll},
+    *,
+};
+use crate::chat::{
+    chats::MAX_RETAINED,
+    draft_store::{
+        self, Drafted, MAX_FILE_BYTES, MAX_FILES, MAX_TEXT_BYTES, RETENTION_MS, Recovery, Store,
+    },
+    outgoing::{MAX_UNANSWERED, Submission},
+    session::Delivery,
+};
+use gpui::TestAppContext;
+use spaceport_client::ConnectTarget;
+use std::{fs, path::Path};
+
+/// A passed millisecond, so every stamp in these tests is chosen, not read.
+const NOW: u64 = 1_700_000_000_000;
+/// The endpoints two chats of one pane are told apart by.
+const A: &str = "0123456789abcdef0123456789abcdef";
+const B: &str = "fedcba9876543210fedcba9876543210";
+
+/// The greeting and snapshot a program answers a connection with.
+fn idle() -> ServerMessage {
+    snapshot(cursor(1, 0), vec![agent(1, "Ready.")])
+}
+
+fn target(pane: &str, endpoint: &str) -> Target {
+    Target {
+        pane_id: pane.into(),
+        route: Route::Local,
+        source: Source::Program(endpoint.parse().unwrap()),
+        surface: Surface::Herdr,
+    }
+}
+
+fn epoch(n: u128) -> uuid::Uuid {
+    uuid::Uuid::from_u128(n)
+}
+
+fn drafted(target: &Target, text: &str) -> Drafted {
+    Drafted {
+        target: target.clone(),
+        text: text.into(),
+    }
+}
+
+/// The record one rescued prompt leaves, with the stamp it was sent at.
+fn sent(text: &str, files: &[&str], created_ms: u64) -> Recovery {
+    Recovery {
+        attachments: files.iter().map(PathBuf::from).collect(),
+        created_ms,
+        text: text.into(),
+    }
+}
+
+/// A connector that answers every attempt with a closed program, so a pane
+/// exists for a target without a program behind it.
+fn closed() -> impl FnMut(&Target, Option<Cursor>) -> Result<spaceport_chat_core::link::Link> {
+    |_: &Target, _: Option<Cursor>| Err(Error::Attach(spaceport_chat_core::Error::Closed))
+}
+
+/// The prompt one saved record hands back, as the launch that reads it holds it.
+fn held(record: &Recovery, target: &Target) -> Submission {
+    record.submission(target, Some(epoch(1)))
+}
+
+/// A window whose chats hold `target` and nothing else.
+fn chats_showing(target: &Target) -> Chats {
+    let mut chats = Chats::default();
+    let mut connect = closed();
+    chats.reconcile(vec![target.clone()], Instant::now(), &mut connect);
+    chats
+}
+
+/// The records the file at `path` holds now, as a fresh launch reads them.
+fn restored(path: &Path, now_ms: u64) -> Vec<(Target, String, Vec<Recovery>)> {
+    let store = Store::at(Some(path.to_owned()), now_ms);
+    [target("p1", A), target("p1", B)]
+        .iter()
+        .filter_map(|target| store.record(target))
+        .map(|record| {
+            (
+                record.target.clone(),
+                record.draft.clone(),
+                record.unanswered.clone(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn two_failed_sends_and_a_newer_draft_come_back_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let first = target("p1", A);
+    let mut chats = chats_showing(&first);
+    let pane = chats.pane_mut("p1").unwrap();
+    pane.outbox
+        .restore(held(&sent("first", &["/work/one.md"], NOW - 2_000), &first));
+    pane.outbox.restore(held(
+        &sent("second", &["/work/two.png"], NOW - 1_000),
+        &first,
+    ));
+    pane.attachments.push(PathBuf::from("/work/draft.md"));
+    let mut store = Store::at(Some(path.clone()), NOW);
+    chats
+        .sync_drafts(&mut store, &[drafted(&first, "A newer draft")], NOW)
+        .unwrap();
+    store.finish();
+
+    // The next launch opens the same pane and takes back what it left.
+    let mut chats = chats_showing(&first);
+    let mut store = Store::at(Some(path.clone()), NOW + 1_000);
+    assert!(chats.sync_drafts(&mut store, &[], NOW + 1_000).unwrap());
+    let pane = chats.pane_mut("p1").unwrap();
+    assert_eq!(pane.draft.take().as_deref(), Some("A newer draft"));
+    assert_eq!(pane.attachments, [PathBuf::from("/work/draft.md")]);
+    // Both failed sends wait for a person, and the chat never connected: a
+    // restored prompt is only ever taken back, never sent again.
+    let waiting: Vec<_> = pane
+        .outbox
+        .unanswered()
+        .map(|submission| (submission.text.clone(), submission.delivery))
+        .collect();
+    assert_eq!(
+        waiting,
+        [
+            ("first".to_owned(), Delivery::Uncertain),
+            ("second".to_owned(), Delivery::Uncertain),
+        ]
+    );
+    assert!(!pane.has_link());
+    // The draft the file keeps is the one the person wrote last.
+    assert_eq!(
+        restored(&path, NOW + 1_000)
+            .first()
+            .map(|(_, draft, _)| draft.as_str()),
+        Some("A newer draft")
+    );
+}
+
+#[test]
+fn a_saved_draft_is_never_offered_to_another_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let first = target("p1", A);
+    let mut chats = chats_showing(&first);
+    let pane = chats.pane_mut("p1").unwrap();
+    pane.outbox
+        .restore(held(&sent("Keep me", &[], NOW - 1_000), &first));
+    pane.attachments.push(PathBuf::from("/work/draft.md"));
+    let mut store = Store::at(Some(path.clone()), NOW);
+    chats
+        .sync_drafts(&mut store, &[drafted(&first, "Keep me too")], NOW)
+        .unwrap();
+    store.finish();
+
+    // Another program in the same pane is a replacement, not a return.
+    let mut store = Store::at(Some(path.clone()), NOW);
+    let mut chats = chats_showing(&target("p1", B));
+    assert!(!chats.sync_drafts(&mut store, &[], NOW).unwrap());
+    let pane = chats.pane_mut("p1").unwrap();
+    assert_eq!(pane.draft, None);
+    assert!(pane.attachments.is_empty());
+    assert!(pane.outbox.submissions.is_empty());
+    // So is the same program reached on another host.
+    let elsewhere = Target {
+        route: Route::Ssh("box".into()),
+        ..first.clone()
+    };
+    let mut chats = chats_showing(&elsewhere);
+    assert!(!chats.sync_drafts(&mut store, &[], NOW).unwrap());
+    assert!(chats.pane("p1").unwrap().outbox.submissions.is_empty());
+    // The record still belongs to the target it was made for.
+    let mut chats = chats_showing(&first);
+    assert!(chats.sync_drafts(&mut store, &[], NOW).unwrap());
+    assert_eq!(
+        chats.pane_mut("p1").unwrap().draft.take().as_deref(),
+        Some("Keep me too")
+    );
+}
+
+#[test]
+fn an_untouched_record_expires_and_an_open_chat_keeps_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let first = target("p1", A);
+    let mut store = Store::at(Some(path.clone()), NOW);
+    store
+        .write(
+            std::slice::from_ref(&first),
+            vec![draft_store::Record {
+                attachments: Vec::new(),
+                draft: "Half a thought".into(),
+                epoch: None,
+                target: first.clone(),
+                unanswered: Vec::new(),
+                updated_ms: NOW,
+            }],
+            NOW,
+        )
+        .unwrap();
+    store.finish();
+
+    // A launch inside the week reads it back.
+    assert_eq!(restored(&path, NOW + RETENTION_MS).len(), 1);
+    // A launch after it does not: nobody touched the record for that long.
+    assert!(restored(&path, NOW + RETENTION_MS + 1).is_empty());
+
+    // An open chat keeps its draft whatever the file's age: the file is a
+    // copy of what the chat holds, not its only one.
+    let mut chats = chats_showing(&first);
+    let mut store = Store::at(Some(path.clone()), NOW + RETENTION_MS + 1);
+    chats
+        .sync_drafts(
+            &mut store,
+            &[drafted(&first, "Still here")],
+            NOW + RETENTION_MS + 1,
+        )
+        .unwrap();
+    store.finish();
+    assert_eq!(
+        restored(&path, NOW + RETENTION_MS + 1)
+            .first()
+            .map(|(_, draft, _)| draft.as_str()),
+        Some("Still here")
+    );
+}
+
+#[test]
+fn damaged_or_foreign_files_start_empty_and_are_kept_aside() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    fs::write(&path, b"{\"records\": [").unwrap();
+    assert!(
+        Store::at(Some(path.clone()), NOW)
+            .record(&target("p1", A))
+            .is_none()
+    );
+    assert_eq!(kept_beside(dir.path(), "chat-drafts.json.rejected-"), 1);
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    fs::write(&path, br#"{"records":[],"version":99}"#).unwrap();
+    let bytes = fs::read(&path).unwrap();
+    assert!(matches!(
+        draft_store::parse(&bytes, NOW),
+        Err(draft_store::Error::Version {
+            current: 1,
+            found: 99
+        })
+    ));
+    assert!(
+        Store::at(Some(path.clone()), NOW)
+            .record(&target("p1", A))
+            .is_none()
+    );
+    assert_eq!(kept_beside(dir.path(), "chat-drafts.json.rejected-"), 1);
+}
+
+/// How many files in `dir` start with `prefix`.
+fn kept_beside(dir: &Path, prefix: &str) -> usize {
+    fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with(prefix))
+        .count()
+}
+
+#[test]
+fn a_file_over_its_bounds_is_refused_whole() {
+    let file = |draft: String, unanswered: Vec<Recovery>, files: Vec<PathBuf>| {
+        serde_json::json!({
+            "version": 1,
+            "records": [{
+                "attachments": files,
+                "draft": draft,
+                "target": target("p1", A),
+                "unanswered": unanswered,
+                "updated_ms": NOW,
+            }],
+        })
+        .to_string()
+    };
+    let long = "x".repeat(MAX_TEXT_BYTES + 1);
+    assert!(matches!(
+        draft_store::parse(file(long, Vec::new(), Vec::new()).as_bytes(), NOW),
+        Err(draft_store::Error::Text {
+            limit: MAX_TEXT_BYTES,
+            ..
+        })
+    ));
+    let many: Vec<PathBuf> = (0..=MAX_FILES)
+        .map(|index| PathBuf::from(format!("/w/{index}")))
+        .collect();
+    assert!(matches!(
+        draft_store::parse(file(String::new(), Vec::new(), many).as_bytes(), NOW),
+        Err(draft_store::Error::Files {
+            limit: MAX_FILES,
+            ..
+        })
+    ));
+    let owed: Vec<Recovery> = (0..=MAX_UNANSWERED)
+        .map(|index| Recovery {
+            attachments: Vec::new(),
+            created_ms: NOW,
+            text: index.to_string(),
+        })
+        .collect();
+    assert!(matches!(
+        draft_store::parse(file(String::new(), owed, Vec::new()).as_bytes(), NOW),
+        Err(draft_store::Error::Unanswered { .. })
+    ));
+    // A newer build's extra fields are not a reason to lose a record.
+    let spared = serde_json::json!({
+        "version": 1,
+        "records": [{
+            "attachments": [],
+            "draft": "Kept",
+            "target": target("p1", A),
+            "unanswered": [],
+            "updated_ms": NOW,
+            "unread": true,
+        }],
+    })
+    .to_string();
+    assert_eq!(
+        draft_store::parse(spared.as_bytes(), NOW)
+            .ok()
+            .and_then(|records| records.into_iter().next())
+            .map(|record| record.draft),
+        Some("Kept".to_owned())
+    );
+}
+
+#[test]
+fn a_write_that_cannot_finish_says_so_without_the_words() {
+    // A file where the folder would be: the worker cannot make the folder.
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("state");
+    fs::write(&folder, b"not a folder").unwrap();
+    let mut store = Store::at(Some(folder.join("chat-drafts.json")), NOW);
+    let first = target("p1", A);
+    let record = draft_store::Record {
+        attachments: vec![PathBuf::from("/work/secret-plan.md")],
+        draft: "Meet me at the pier at noon".into(),
+        epoch: None,
+        target: first.clone(),
+        unanswered: Vec::new(),
+        updated_ms: NOW,
+    };
+    // The save is handed to the worker, so the chat is never asked to wait;
+    // the launch keeps the record it could not write, and the failure names
+    // no draft word and no file.
+    store
+        .write(std::slice::from_ref(&first), vec![record], NOW)
+        .unwrap();
+    assert_eq!(
+        store.record(&first).map(|record| record.draft.as_str()),
+        Some("Meet me at the pier at noon")
+    );
+}
+
+#[test]
+fn a_record_too_large_for_the_file_is_refused_and_says_sizes_only() {
+    // Control characters escape to six bytes each, so nine long texts make one
+    // record larger than the whole file may hold.
+    let escaped = "\u{1}".repeat(MAX_TEXT_BYTES);
+    let record = draft_store::Record {
+        attachments: Vec::new(),
+        draft: escaped.clone(),
+        epoch: None,
+        target: target("p1", A),
+        unanswered: (0..MAX_UNANSWERED)
+            .map(|_| Recovery {
+                attachments: Vec::new(),
+                created_ms: NOW,
+                text: escaped.clone(),
+            })
+            .collect(),
+        updated_ms: NOW,
+    };
+    let owned = [record.target.clone()];
+    let mut store = Store::at(None, NOW);
+    let error = store.write(&owned, vec![record], NOW).unwrap_err();
+    assert!(
+        matches!(error, draft_store::Error::Size { limit, .. } if limit == MAX_FILE_BYTES),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn a_set_too_large_for_the_file_keeps_its_newest_records() {
+    let long = "y".repeat(MAX_TEXT_BYTES);
+    let records: Vec<_> = (0..MAX_RETAINED)
+        .map(|index| draft_store::Record {
+            attachments: vec![PathBuf::from("/w/long-file-name.md"); MAX_FILES],
+            draft: long.clone(),
+            epoch: None,
+            target: target(&format!("p{index}"), A),
+            unanswered: (0..4)
+                .map(|_| Recovery {
+                    attachments: Vec::new(),
+                    created_ms: NOW,
+                    text: long.clone(),
+                })
+                .collect(),
+            updated_ms: NOW + index as u64,
+        })
+        .collect();
+    let owned: Vec<Target> = records.iter().map(|record| record.target.clone()).collect();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let mut store = Store::at(Some(path.clone()), NOW);
+    store.write(&owned, records, NOW).unwrap();
+    store.finish();
+    // The file holds what it has room for, and the newest record is one of
+    // them: the oldest go first.
+    let bytes = fs::read(&path).unwrap();
+    assert!(bytes.len() as u64 <= MAX_FILE_BYTES);
+    let kept = draft_store::parse(&bytes, NOW).unwrap();
+    assert!(
+        !kept.is_empty() && kept.len() < MAX_RETAINED,
+        "{}",
+        kept.len()
+    );
+    assert_eq!(
+        kept.iter()
+            .map(|record| record.updated_ms)
+            .max()
+            .map(|newest| newest - NOW),
+        Some(MAX_RETAINED as u64 - 1)
+    );
+}
+
+#[test]
+fn no_failure_repeats_a_draft_word_or_a_file_name() {
+    let first = target("p1", A);
+    let record = draft_store::Record {
+        attachments: vec![PathBuf::from("/work/secret-plan.md")],
+        draft: "Meet me at the pier at noon".into(),
+        epoch: None,
+        target: first.clone(),
+        unanswered: vec![Recovery {
+            attachments: vec![PathBuf::from("/work/private-notes.md")],
+            created_ms: NOW,
+            text: "The private words".into(),
+        }],
+        updated_ms: NOW,
+    };
+    let mut store = Store::at(None, NOW);
+    let mut errors = Vec::new();
+    if let Err(error) = draft_store::parse(b"{", NOW) {
+        errors.push(error);
+    }
+    if let Err(error) = draft_store::parse(br#"{"version":2}"#, NOW) {
+        errors.push(error);
+    }
+    let mut too_long = record.clone();
+    too_long.draft = format!("{}{}", record.draft, "x".repeat(MAX_TEXT_BYTES));
+    if let Err(error) = store.write(&[first], vec![too_long], NOW) {
+        errors.push(error);
+    }
+    assert_eq!(errors.len(), 3);
+    for error in &errors {
+        let words = format!("{error} {error:?}");
+        for kept in ["pier", "secret-plan", "private-notes", "private words"] {
+            assert!(!words.contains(kept), "{kept} in {words}");
+        }
+    }
+}
+
+#[test]
+fn a_discarded_prompt_and_a_cleared_draft_leave_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let first = target("p1", A);
+    let mut chats = chats_showing(&first);
+    let pane = chats.pane_mut("p1").unwrap();
+    pane.outbox
+        .restore(held(&sent("Let this go", &["/work/notes.md"], NOW), &first));
+    pane.attachments.push(PathBuf::from("/work/draft.md"));
+    let mut store = Store::at(Some(path.clone()), NOW);
+    chats
+        .sync_drafts(&mut store, &[drafted(&first, "Half a thought")], NOW)
+        .unwrap();
+    store.finish();
+    assert_eq!(restored(&path, NOW).len(), 1);
+
+    // A person takes the prompt back and clears the composer and the files.
+    let mut store = Store::at(Some(path.clone()), NOW);
+    let pane = chats.pane_mut("p1").unwrap();
+    let id = pane.outbox.submissions.front().unwrap().id;
+    assert!(pane.outbox.discard(id));
+    pane.attachments.clear();
+    chats
+        .sync_drafts(&mut store, &[drafted(&first, "")], NOW)
+        .unwrap();
+    store.finish();
+    assert!(restored(&path, NOW).is_empty());
+}
+
+#[test]
+fn a_missing_attachment_is_kept_as_its_path_and_never_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let file = dir.path().join("gone.md");
+    fs::write(&file, b"private attachment bytes").unwrap();
+    let missing = dir.path().join("never-written.md");
+    let first = target("p1", A);
+    let mut store = Store::at(Some(path.clone()), NOW);
+    store
+        .write(
+            std::slice::from_ref(&first),
+            vec![draft_store::Record {
+                attachments: vec![file.clone(), missing.clone()],
+                draft: "Attached".into(),
+                epoch: None,
+                target: first.clone(),
+                unanswered: vec![sent("Sent", &[file.to_str().unwrap()], NOW)],
+                updated_ms: NOW,
+            }],
+            NOW,
+        )
+        .unwrap();
+    store.finish();
+    // The file's bytes are never copied into the state file, only its path.
+    let saved = fs::read(&path).unwrap();
+    assert!(!String::from_utf8_lossy(&saved).contains("private attachment bytes"));
+
+    // A path that no longer exists comes back as the path it was.
+    fs::remove_file(&file).unwrap();
+    let mut chats = chats_showing(&first);
+    let mut store = Store::at(Some(path), NOW);
+    chats.sync_drafts(&mut store, &[], NOW).unwrap();
+    let pane = chats.pane_mut("p1").unwrap();
+    assert_eq!(pane.attachments, [file.clone(), missing]);
+    assert_eq!(
+        pane.outbox
+            .unanswered()
+            .next()
+            .map(|submission| submission.files()),
+        Some(vec![file])
+    );
+}
+
+#[test]
+fn a_restored_prompt_is_held_once_and_dropped_by_the_same_bound() {
+    let first = target("p1", A);
+    let mut outbox = crate::chat::outgoing::Outbox::default();
+    for index in 0..MAX_UNANSWERED + 1 {
+        outbox.restore(held(&sent(&index.to_string(), &[], NOW), &first));
+    }
+    assert_eq!(outbox.unanswered().count(), MAX_UNANSWERED);
+    // The oldest went, exactly as it would had this launch sent them.
+    assert_eq!(
+        outbox
+            .unanswered()
+            .next()
+            .map(|submission| submission.text.as_str()),
+        Some("1")
+    );
+}
+
+#[gpui::test]
+fn the_poll_hands_the_drafts_store_the_words_its_composer_holds(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let _stream = attach_with(&view, &program, idle(), cx);
+    // A launch that installed a store keeps what its chats would lose.
+    cx.update(|_, cx| Store::default().install(cx));
+    let pane = view.read_with(cx, |view, _| {
+        view.chats.panes().next().unwrap().target.pane_id.clone()
+    });
+    cx.simulate_input("Half a thought");
+    poll(&view, &program, cx);
+    let saved = view.read_with(cx, |view, cx| {
+        let target = view.chats.pane(&pane)?.target.clone();
+        Store::of(cx).and_then(|store| {
+            store
+                .record(&target)
+                .map(|record| (record.target.clone(), record.draft.clone()))
+        })
+    });
+    assert_eq!(
+        saved.map(|(_, draft)| draft).as_deref(),
+        Some("Half a thought")
+    );
+}
