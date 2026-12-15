@@ -26,6 +26,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod briefing_attention;
+mod briefing_observation;
 mod briefing_ranges;
 mod briefing_return;
 mod briefing_target;
