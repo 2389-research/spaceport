@@ -19,6 +19,7 @@ use gpui::{ClipboardItem, Entity, TestAppContext, VisualTestContext, px};
 use spaceport_chat_protocol::{Attachment, Command, Rejection};
 use spaceport_client::ConnectTarget;
 
+mod identity;
 mod timing;
 
 /// The oldest entries of a conversation longer than the transcript's budget.
@@ -313,6 +314,7 @@ fn stepping_back_and_forth_keeps_each_prompt_with_its_own_files(cx: &mut TestApp
             attachments: Vec::new(),
             draft: String::new(),
             epoch: None,
+            parked: Vec::new(),
             target,
             unanswered: vec![
                 sent("first", &["/work/one.md"], NOW - 2_000),
@@ -796,13 +798,16 @@ fn a_save_after_an_edit_no_key_handler_saw_keeps_what_was_written(cx: &mut TestA
     cx.write_to_clipboard(ClipboardItem::new_string("!".into()));
     cx.simulate_keystrokes(paste_key());
     assert_eq!(composer_text(&view, cx), "mine!");
-    // The poll saves what was written as the draft, with the file the browse
-    // kept out of sight, and leaves the prompt it came from where it is: a
-    // save spends nothing and hands nothing to the next send.
+    // The poll saves what was written with the file the browse shows, which
+    // is the one a send would carry, and leaves the prompt it came from where
+    // it is: a save spends nothing and hands nothing to the next send.
     poll(&view, &program, cx);
     let record = saved_record(&view, cx).expect("a record for this chat");
     assert_eq!(record.draft, "mine!");
-    assert_eq!(record.attachments, [PathBuf::from("/work/mine.pdf")]);
+    assert_eq!(record.attachments, [PathBuf::from("/work/two.png")]);
+    // The draft's own file waits apart from it, for the send that clears the
+    // composer rather than the one the edit is about to make.
+    assert_eq!(record.parked, [PathBuf::from("/work/mine.pdf")]);
     assert_eq!(
         record
             .unanswered
@@ -811,4 +816,26 @@ fn a_save_after_an_edit_no_key_handler_saw_keeps_what_was_written(cx: &mut TestA
             .collect::<Vec<_>>(),
         [("mine", vec![PathBuf::from("/work/two.png")])]
     );
+}
+
+#[gpui::test]
+fn a_save_after_the_browse_ends_keeps_its_two_lists_apart(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let mut stream = attach_with(&view, &program, idle(), cx);
+    refused(&view, &program, &mut stream, ("mine", "/work/two.png"), cx);
+    attach(&view, "/work/mine.pdf", cx);
+    cx.update(|_, cx| Store::at(None, NOW).install(cx));
+    cx.simulate_keystrokes("up");
+    cx.write_to_clipboard(ClipboardItem::new_string("!".into()));
+    cx.simulate_keystrokes(paste_key());
+    assert_eq!(composer_text(&view, cx), "mine!");
+    // Stepping on ends the browse with the edit as the person's own draft, and
+    // the save must still keep the two files apart.
+    cx.simulate_keystrokes("up");
+    poll(&view, &program, cx);
+    let record = saved_record(&view, cx).expect("a record for this chat");
+    assert_eq!(record.draft, "mine!");
+    assert_eq!(record.attachments, [PathBuf::from("/work/two.png")]);
+    assert_eq!(record.parked, [PathBuf::from("/work/mine.pdf")]);
 }

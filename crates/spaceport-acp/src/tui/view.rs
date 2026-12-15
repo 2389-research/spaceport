@@ -329,18 +329,14 @@ impl View {
         let recall = (empty || self.history.recalling()) && !asking && !shift;
         match key.code {
             KeyCode::Up if recall => {
-                if let Some(prompt) = self
-                    .history
-                    .older(self.replica.transcript())
-                    .map(str::to_owned)
-                {
-                    self.composer.set(prompt);
+                if let Some(prompt) = self.history.older(self.replica.transcript()) {
+                    self.composer.set(prompt.text);
                 }
                 return None;
             }
             KeyCode::Down if recall && self.history.recalling() => {
-                if let Some(prompt) = self.history.newer().map(str::to_owned) {
-                    self.composer.set(prompt);
+                if let Some(prompt) = self.history.newer() {
+                    self.composer.set(prompt.text);
                 }
                 return None;
             }
@@ -365,7 +361,9 @@ impl View {
                 self.scroll = 0;
                 let text = self.composer.take();
                 if !text.trim().is_empty() {
-                    self.history.push(&text, self.replica.transcript());
+                    // This view holds no payload for what it sends, so its
+                    // recall names no submit.
+                    self.history.push(&text, None, self.replica.transcript());
                 }
                 return Some(Out::Command(Command::Prompt {
                     text,

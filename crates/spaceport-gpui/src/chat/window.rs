@@ -831,10 +831,12 @@ impl SpaceportWindow {
         }) {
             Ok(()) => {
                 // Only a prompt that reached the link is one this window
-                // sent: one it could not send stays in the composer alone.
-                if !text.trim().is_empty() {
-                    pane.history.push(&text, pane.session.transcript());
-                }
+                // sent: one it could not send stays in the composer alone. Its
+                // step names the exact submit it went out as, so its files are
+                // recalled from that submit and no other prompt with the same
+                // words.
+                let id = pane.outbox.newest(&pane.target);
+                pane.history.push(&text, id, pane.session.transcript());
                 // A browse ends with the send: the box spends the payload it
                 // showed, so it is never recalled twice, and the draft's own
                 // files come back to the composer the send clears. What went

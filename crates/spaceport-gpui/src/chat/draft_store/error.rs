@@ -18,8 +18,6 @@ pub(crate) enum Error {
     Files { count: usize, limit: usize },
     #[error("The saved chat drafts hold {count} records, more than the {limit} kept.")]
     Records { count: usize, limit: usize },
-    #[error("The chat drafts came to {bytes} bytes, more than the {limit} kept.")]
-    Size { bytes: usize, limit: u64 },
     #[error("The saved chat drafts hold {bytes} bytes of text, more than the {limit} kept.")]
     Text { bytes: usize, limit: usize },
     #[error("The saved chat drafts owe an answer for {count} prompts, more than the {limit} kept.")]

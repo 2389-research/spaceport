@@ -132,19 +132,19 @@ fn two_refused_prompts_are_taken_back_one_at_a_time() {
     // Recalling one prompt's words offers only the files it carried.
     let second = pane
         .outbox
-        .recalled(&pane.target, "second")
+        .recalled_text(&pane.target, "second")
         .expect("its payload");
     assert_eq!(second.files, [PathBuf::from("/work/two.png")]);
     assert!(pane.outbox.discard(second.id));
     let first = pane
         .outbox
-        .recalled(&pane.target, "first")
+        .recalled_text(&pane.target, "first")
         .expect("its payload");
     assert_eq!(first.files, [PathBuf::from("/work/one.md")]);
     assert!(pane.outbox.discard(first.id));
     assert!(pane.outbox.submissions.is_empty());
     // A payload is taken once, and a prompt that never failed offers none.
-    assert_eq!(pane.outbox.recalled(&pane.target, "first"), None);
+    assert_eq!(pane.outbox.recalled_text(&pane.target, "first"), None);
 }
 
 #[test]
@@ -180,7 +180,7 @@ fn a_payload_is_discarded_only_when_it_is_asked_for() {
     assert!(!pane.outbox.discard(CommandId::random()));
     assert!(pane.outbox.discard(id));
     assert!(pane.outbox.submissions.is_empty());
-    assert_eq!(pane.outbox.recalled(&pane.target, "Let this go"), None);
+    assert_eq!(pane.outbox.recalled_text(&pane.target, "Let this go"), None);
 }
 
 #[test]
@@ -276,9 +276,9 @@ fn a_payload_is_never_taken_back_for_another_target() {
     // Another program in the same pane counts as another target, however
     // exactly the words match.
     let replacement = target("p1", B);
-    assert_eq!(outbox.recalled(&replacement, "Keep me"), None);
+    assert_eq!(outbox.recalled_text(&replacement, "Keep me"), None);
     assert_eq!(outbox.submissions.len(), 1);
-    let kept = outbox.recalled(&sent, "Keep me").expect("its payload");
+    let kept = outbox.recalled_text(&sent, "Keep me").expect("its payload");
     assert_eq!(kept.files, [PathBuf::from("/work/notes.md")]);
     assert!(outbox.discard(kept.id));
     assert!(outbox.submissions.is_empty());

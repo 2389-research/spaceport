@@ -400,25 +400,26 @@ impl ChatPane {
         // A draft handed back before its composer existed is still this
         // chat's to keep.
         let mut text = self.draft.as_deref().unwrap_or(text);
-        // The files the composer holds, and those waiting beside it, are one
-        // draft's: a record has one list for them.
-        let mut files = self.parked.clone();
-        for path in &self.attachments {
-            if !files.contains(path) {
-                files.push(path.clone());
-            }
-        }
+        // What the composer holds is what a send would carry; the files a
+        // browse keeps out of sight wait for the send that clears it, so the
+        // record holds them apart rather than in one list.
+        let mut files = self.attachments.clone();
+        let mut parked = self.parked.clone();
         // A browse shows another prompt's words and files in place of the
         // draft. What a restart must keep is the draft under them: the files
         // it kept out of sight, and no words at all unless the person wrote
         // into the prompt, since a browse only begins over an empty composer.
         // The prompts themselves are kept apart, held below.
-        if let Some(recall) = &self.recall {
-            files = self.parked.clone();
-            if text == recall.text {
-                text = "";
-            }
+        if let Some(recall) = &self.recall
+            && text == recall.text
+        {
+            // Nothing was written into the prompt it shows, so the draft is
+            // only the files it kept out of sight.
+            text = "";
+            files = std::mem::take(&mut parked);
         }
+        // Keep both references when two drafts use the same path. Sending
+        // the visible prompt must leave the parked attachment intact.
         // A prompt the program has not answered yet is kept too: submitting
         // it cleared the words and files it carried.
         let unanswered: Vec<_> = self
@@ -426,7 +427,7 @@ impl ChatPane {
             .held()
             .map(super::draft_store::Recovery::of)
             .collect();
-        if text.is_empty() && files.is_empty() && unanswered.is_empty() {
+        if text.is_empty() && files.is_empty() && parked.is_empty() && unanswered.is_empty() {
             return None;
         }
         // The newest prompt names the conversation its record was made for;
@@ -441,6 +442,7 @@ impl ChatPane {
             attachments: files,
             draft: text.to_owned(),
             epoch,
+            parked,
             target: self.target.clone(),
             unanswered,
             updated_ms: now_ms,
@@ -453,12 +455,19 @@ impl ChatPane {
     /// here is sent again.
     fn restore(&mut self, record: &super::draft_store::Record) -> bool {
         self.attachments = record.attachments.clone();
+        // The files a browse kept out of sight wait under the draft again, and
+        // only the send that clears the composer gives them back: a restart
+        // must not put them on the prompt they were kept off.
+        self.parked = record.parked.clone();
         for recovery in &record.unanswered {
-            self.outbox
-                .restore(recovery.submission(&self.target, record.epoch));
+            // Each prompt comes back as a submit of its own, so two prompts
+            // with the same words are recalled with the files each carried.
+            let submission = recovery.submission(&self.target, record.epoch);
+            let id = submission.id;
+            self.outbox.restore(submission);
             // Its words are recalled through the history alone: the
             // conversation this launch attaches to never showed them.
-            self.history.restore(&recovery.text);
+            self.history.restore(&recovery.text, id);
         }
         if record.draft.is_empty() {
             return false;

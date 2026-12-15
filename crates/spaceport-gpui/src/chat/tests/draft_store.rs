@@ -18,6 +18,10 @@ use spaceport_chat_protocol::{Attachment, CommandId};
 use spaceport_client::ConnectTarget;
 use std::{fs, path::Path};
 
+mod limits;
+mod parked;
+mod quit;
+
 /// A passed millisecond, so every stamp in these tests is chosen, not read.
 const NOW: u64 = 1_700_000_000_000;
 /// The endpoints two chats of one pane are told apart by.
@@ -255,6 +259,7 @@ fn an_untouched_record_expires_and_an_open_chat_keeps_its_own() {
                 attachments: Vec::new(),
                 draft: "Half a thought".into(),
                 epoch: None,
+                parked: Vec::new(),
                 target: first.clone(),
                 unanswered: Vec::new(),
                 updated_ms: NOW,
@@ -329,72 +334,6 @@ fn kept_beside(dir: &Path, prefix: &str) -> usize {
 }
 
 #[test]
-fn a_file_over_its_bounds_is_refused_whole() {
-    let file = |draft: String, unanswered: Vec<Recovery>, files: Vec<PathBuf>| {
-        serde_json::json!({
-            "version": 1,
-            "records": [{
-                "attachments": files,
-                "draft": draft,
-                "target": target("p1", A),
-                "unanswered": unanswered,
-                "updated_ms": NOW,
-            }],
-        })
-        .to_string()
-    };
-    let long = "x".repeat(MAX_TEXT_BYTES + 1);
-    assert!(matches!(
-        draft_store::parse(file(long, Vec::new(), Vec::new()).as_bytes(), NOW),
-        Err(draft_store::Error::Text {
-            limit: MAX_TEXT_BYTES,
-            ..
-        })
-    ));
-    let many: Vec<PathBuf> = (0..=MAX_FILES)
-        .map(|index| PathBuf::from(format!("/w/{index}")))
-        .collect();
-    assert!(matches!(
-        draft_store::parse(file(String::new(), Vec::new(), many).as_bytes(), NOW),
-        Err(draft_store::Error::Files {
-            limit: MAX_FILES,
-            ..
-        })
-    ));
-    let owed: Vec<Recovery> = (0..=MAX_UNANSWERED)
-        .map(|index| Recovery {
-            attachments: Vec::new(),
-            created_ms: NOW,
-            text: index.to_string(),
-        })
-        .collect();
-    assert!(matches!(
-        draft_store::parse(file(String::new(), owed, Vec::new()).as_bytes(), NOW),
-        Err(draft_store::Error::Unanswered { .. })
-    ));
-    // A newer build's extra fields are not a reason to lose a record.
-    let spared = serde_json::json!({
-        "version": 1,
-        "records": [{
-            "attachments": [],
-            "draft": "Kept",
-            "target": target("p1", A),
-            "unanswered": [],
-            "updated_ms": NOW,
-            "unread": true,
-        }],
-    })
-    .to_string();
-    assert_eq!(
-        draft_store::parse(spared.as_bytes(), NOW)
-            .ok()
-            .and_then(|records| records.into_iter().next())
-            .map(|record| record.draft),
-        Some("Kept".to_owned())
-    );
-}
-
-#[test]
 fn a_write_that_cannot_finish_says_so_without_the_words() {
     // A file where the folder would be: the worker cannot make the folder.
     let dir = tempfile::tempdir().unwrap();
@@ -406,6 +345,7 @@ fn a_write_that_cannot_finish_says_so_without_the_words() {
         attachments: vec![PathBuf::from("/work/secret-plan.md")],
         draft: "Meet me at the pier at noon".into(),
         epoch: None,
+        parked: Vec::new(),
         target: first.clone(),
         unanswered: Vec::new(),
         updated_ms: NOW,
@@ -426,34 +366,6 @@ fn a_write_that_cannot_finish_says_so_without_the_words() {
 }
 
 #[test]
-fn a_record_too_large_for_the_file_is_refused_and_says_sizes_only() {
-    // Control characters escape to six bytes each, so nine long texts make one
-    // record larger than the whole file may hold.
-    let escaped = "\u{1}".repeat(MAX_TEXT_BYTES);
-    let record = draft_store::Record {
-        attachments: Vec::new(),
-        draft: escaped.clone(),
-        epoch: None,
-        target: target("p1", A),
-        unanswered: (0..MAX_UNANSWERED)
-            .map(|_| Recovery {
-                attachments: Vec::new(),
-                created_ms: NOW,
-                text: escaped.clone(),
-            })
-            .collect(),
-        updated_ms: NOW,
-    };
-    let owned = [record.target.clone()];
-    let mut store = Store::at(None, NOW);
-    let error = store.write(&owned, vec![record], NOW).unwrap_err();
-    assert!(
-        matches!(error, draft_store::Error::Size { limit, .. } if limit == MAX_FILE_BYTES),
-        "{error:?}"
-    );
-}
-
-#[test]
 fn a_set_too_large_for_the_file_keeps_its_newest_records() {
     let long = "y".repeat(MAX_TEXT_BYTES);
     let records: Vec<_> = (0..MAX_RETAINED)
@@ -461,6 +373,7 @@ fn a_set_too_large_for_the_file_keeps_its_newest_records() {
             attachments: vec![PathBuf::from("/w/long-file-name.md"); MAX_FILES],
             draft: long.clone(),
             epoch: None,
+            parked: Vec::new(),
             target: target(&format!("p{index}"), A),
             unanswered: (0..4)
                 .map(|_| Recovery {
@@ -504,6 +417,7 @@ fn no_failure_repeats_a_draft_word_or_a_file_name() {
         attachments: vec![PathBuf::from("/work/secret-plan.md")],
         draft: "Meet me at the pier at noon".into(),
         epoch: None,
+        parked: Vec::new(),
         target: first.clone(),
         unanswered: vec![Recovery {
             attachments: vec![PathBuf::from("/work/private-notes.md")],
@@ -610,6 +524,7 @@ fn a_missing_attachment_is_kept_as_its_path_and_never_read() {
                 attachments: vec![file.clone(), missing.clone()],
                 draft: "Attached".into(),
                 epoch: None,
+                parked: Vec::new(),
                 target: first.clone(),
                 unanswered: vec![sent("Sent", &[file.to_str().unwrap()], NOW)],
                 updated_ms: NOW,
@@ -723,6 +638,7 @@ fn a_saved_draft_is_in_the_composer_the_poll_it_is_taken_back(cx: &mut TestAppCo
                     attachments: Vec::new(),
                     draft: "A previous launch's words".into(),
                     epoch: None,
+                    parked: Vec::new(),
                     target: first.clone(),
                     unanswered: Vec::new(),
                     updated_ms: NOW,
@@ -765,7 +681,7 @@ fn a_prompt_still_awaiting_its_answer_comes_back_uncertain() {
     );
     // A prompt the program has not answered may yet run, so this launch never
     // offers it back.
-    assert_eq!(pane.outbox.recalled(&first, "Still waiting"), None);
+    assert_eq!(pane.outbox.recalled_text(&first, "Still waiting"), None);
     let mut store = Store::at(Some(path.clone()), NOW);
     poll_drafts(&mut chats, &mut store, &[], NOW);
     store.finish();
@@ -796,7 +712,7 @@ fn a_prompt_still_awaiting_its_answer_comes_back_uncertain() {
     // from is spent.
     let recalled = pane
         .outbox
-        .recalled(&first, "Still waiting")
+        .recalled_text(&first, "Still waiting")
         .expect("its payload");
     assert_eq!(recalled.files, [PathBuf::from("/work/one.md")]);
     assert!(pane.outbox.discard(recalled.id));
@@ -812,6 +728,7 @@ fn an_oversized_draft_leaves_the_other_chats_saving_and_deleting() {
         attachments: Vec::new(),
         draft,
         epoch: None,
+        parked: Vec::new(),
         target: target.clone(),
         unanswered: Vec::new(),
         updated_ms: NOW,
@@ -867,6 +784,7 @@ fn every_prompt_a_restart_kept_comes_back_on_up_with_its_files(cx: &mut TestAppC
             attachments: Vec::new(),
             draft: String::new(),
             epoch: None,
+            parked: Vec::new(),
             target: first,
             unanswered: vec![
                 sent("first", &["/work/one.md"], NOW - 2_000),
@@ -901,6 +819,7 @@ fn a_draft_written_after_a_restart_is_kept_while_saved_prompts_wait(cx: &mut Tes
             attachments: Vec::new(),
             draft: "A newer draft".into(),
             epoch: None,
+            parked: Vec::new(),
             target: first,
             unanswered: vec![
                 sent("first", &["/work/one.md"], NOW - 2_000),

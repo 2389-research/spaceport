@@ -8,13 +8,21 @@
 //!
 //! A record holds file paths, never the files themselves, and nothing here is
 //! ever sent again: a restored prompt waits for a person to take it back or
-//! discard it, exactly as it did in the launch that sent it.
+//! discard it, exactly as it did in the launch that sent it. The files a browse
+//! keeps out of sight wait apart from the draft's, so a restart gives each back
+//! where it was rather than letting one ride out with the other.
 //!
 //! Reads happen before GPUI starts, and writes go to
 //! [`spaceport_state_file::Writer`]'s worker, so no window waits for the disk.
 //! A file this build cannot read is kept beside the file it would replace, and
 //! a file of another version is treated the same way: the launch starts with no
-//! records rather than with guesses.
+//! records rather than with guesses. A file whose copy could not be kept is
+//! never replaced.
+//!
+//! A save keeps every record the file has room for. One payload it cannot hold
+//! — a draft past its room, a prompt past its room, a path no text can carry —
+//! is left out on its own, so ordinary typing in one chat never costs another
+//! chat its words, nor costs this chat the prompts it is owed an answer for.
 
 mod error;
 pub(crate) use error::Error;
@@ -36,11 +44,16 @@ pub(crate) type Result<T, E = Error> = std::result::Result<T, E>;
 /// The file these records live in, in the app's state directory.
 const FILE: &str = "chat-drafts.json";
 /// The shape this build writes, and the only one it reads. Any change to what
-/// a record holds, or to [`Target`], is a new version.
+/// a record holds, or to [`Target`], is a new version, except a field an earlier
+/// build can read past without failing the record: [`Record::parked`] is one,
+/// and a launch that never looked for it holds the record without those files.
 const VERSION: u32 = 1;
 /// Room for one file of records, and the most this store reads. A set larger
 /// than this drops its oldest records on the way to the file.
 pub(crate) const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
+/// The writer ends the file with a newline, and the room above bounds the whole
+/// file: a set with one byte to spare has none for that newline.
+const END_OF_FILE: u64 = 1;
 /// Files one record keeps beside its draft or one prompt.
 pub(crate) const MAX_FILES: usize = 64;
 /// Bytes one draft, or the words of one prompt, keep.
@@ -69,6 +82,11 @@ pub(crate) struct Record {
     /// The conversation epoch the chat had, when it had one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) epoch: Option<Uuid>,
+    /// Files a browse kept out of sight while it showed another prompt's, which
+    /// wait for the send that clears the composer. They are no part of what the
+    /// draft would send, so they are held apart from `attachments`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) parked: Vec<PathBuf>,
     /// Nothing here is ever handed to another target than this one.
     pub(crate) target: Target,
     /// Prompts this chat submitted and never saw answered, oldest first.
@@ -84,6 +102,7 @@ impl Record {
         self.attachments == other.attachments
             && self.draft == other.draft
             && self.epoch == other.epoch
+            && self.parked == other.parked
             && self.target == other.target
             && self.unanswered == other.unanswered
     }
@@ -91,7 +110,10 @@ impl Record {
     /// Whether a person could still want this record: it holds words, files,
     /// or a prompt to take back.
     fn worth_saving(&self) -> bool {
-        !self.draft.is_empty() || !self.attachments.is_empty() || !self.unanswered.is_empty()
+        !self.draft.is_empty()
+            || !self.attachments.is_empty()
+            || !self.parked.is_empty()
+            || !self.unanswered.is_empty()
     }
 }
 
@@ -145,7 +167,9 @@ pub(crate) struct Store {
     /// What the file holds: expired records are already gone.
     records: Vec<Record>,
     /// The set last handed to the writer, so an unchanged one is not written
-    /// again.
+    /// again. A set the disk refused is not lost to that: the worker keeps it
+    /// and tries it again, so this only ever names a set still on its way or
+    /// already there.
     saved: Option<Saved>,
     writer: Option<spaceport_state_file::Writer<Saved>>,
 }
@@ -161,24 +185,32 @@ impl Store {
 
     /// The store at `path`, holding the records `now_ms` has not expired.
     pub(crate) fn at(path: Option<PathBuf>, now_ms: u64) -> Self {
-        let restored = path.as_deref().and_then(|path| read_file(path, now_ms));
-        let writer =
-            path.and_then(
-                |path| match spaceport_state_file::Writer::start("chat-drafts", path) {
-                    Ok(writer) => Some(writer),
-                    Err(error) => {
-                        tracing::warn!(%error, "Cannot start the chat drafts worker");
-                        None
-                    }
-                },
-            );
+        let found = path.as_deref().map_or(
+            Restored {
+                saved: None,
+                replaceable: true,
+            },
+            |path| restore(path, now_ms),
+        );
+        // A file this build could not keep a copy of holds the only words a
+        // person wrote, and a worker here would be free to replace them.
+        let writer = path.filter(|_| found.replaceable).and_then(|path| {
+            match spaceport_state_file::Writer::start("chat-drafts", path) {
+                Ok(writer) => Some(writer),
+                Err(error) => {
+                    tracing::warn!(%error, "Cannot start the chat drafts worker");
+                    None
+                }
+            }
+        });
         Self {
             quitting: false,
-            records: restored
+            records: found
+                .saved
                 .as_ref()
                 .map(|saved| saved.records.clone())
                 .unwrap_or_default(),
-            saved: restored,
+            saved: found.saved,
             writer,
         }
     }
@@ -190,6 +222,13 @@ impl Store {
     pub(crate) fn install(self, cx: &mut App) {
         cx.set_global(self);
         cx.on_app_quit(|cx| {
+            // The words each live window's composer holds right now are saved
+            // here, in the store's own hook, rather than in a window's: the
+            // last poll may be behind what a person typed since it, and no
+            // window's quit order may decide whether its drafts are kept.
+            // Taking them costs no disk wait, and the writer stops below with
+            // every one of them pending.
+            crate::SpaceportWindow::save_every_chat_draft(cx);
             let store = cx.global_mut::<Self>();
             store.quitting = true;
             let writer = store.writer.take();
@@ -233,7 +272,8 @@ impl Store {
 
     /// Replaces what the file holds for the targets in `owned` with `records`,
     /// and saves the result on the worker. A record another window owns stays,
-    /// and so does one a person left behind, until it expires.
+    /// and so does one a person left behind, until it expires. A payload one
+    /// record cannot carry is left out of that record alone.
     pub(crate) fn write(
         &mut self,
         owned: &[Target],
@@ -248,21 +288,13 @@ impl Store {
             .cloned()
             .collect();
         for record in records {
-            if !record.worth_saving() {
-                continue;
-            }
-            // One record this file may not hold is left out on its own. A
+            // One payload this file may not hold is left out on its own. A
             // draft past the limit is ordinary typing, and letting it stop the
             // save would keep every other chat's words and its discards from
             // reaching the file for as long as it is open.
-            if let Err(error) = check(&record) {
-                tracing::debug!(
-                    %error,
-                    pane = %record.target.pane_id,
-                    "Leaving out a chat record this file may not hold"
-                );
+            let Some(record) = bounded(record) else {
                 continue;
-            }
+            };
             merged.push(
                 match self
                     .records
@@ -279,7 +311,6 @@ impl Store {
         // A place in the file belongs to the newest records: the ones a person
         // would miss are the ones they wrote last.
         merged.sort_by_key(|record| std::cmp::Reverse(record.updated_ms));
-        merged.truncate(MAX_RETAINED);
         let saved = fit(merged)?;
         if self.saved.as_ref() == Some(&saved) {
             return Ok(());
@@ -345,12 +376,14 @@ fn check(record: &Record) -> Result<()> {
             limit: MAX_TEXT_BYTES,
         });
     }
-    let files = std::iter::once(record.attachments.len()).chain(
-        record
-            .unanswered
-            .iter()
-            .map(|recovery| recovery.attachments.len()),
-    );
+    let files = std::iter::once(record.attachments.len())
+        .chain(std::iter::once(record.parked.len()))
+        .chain(
+            record
+                .unanswered
+                .iter()
+                .map(|recovery| recovery.attachments.len()),
+        );
     if let Some(count) = files.max().filter(|count| *count > MAX_FILES) {
         return Err(Error::Files {
             count,
@@ -366,51 +399,210 @@ fn kept(record: &Record, now_ms: u64) -> bool {
     now_ms.saturating_sub(record.updated_ms) <= RETENTION_MS
 }
 
-/// The set to write, dropping the oldest records until it fits the file's
-/// room. A single record past that room is refused rather than written short.
+/// The record this file may hold, with each payload it cannot keep left out on
+/// its own: a draft past its room goes, and the prompts the record owes answers
+/// for stay. `None` when nothing a person could lose is left.
+fn bounded(mut record: Record) -> Option<Record> {
+    if record.draft.len() > MAX_TEXT_BYTES {
+        tracing::debug!(
+            pane = %record.target.pane_id,
+            bytes = record.draft.len(),
+            limit = MAX_TEXT_BYTES,
+            "Leaving out a draft past the room this file keeps"
+        );
+        record.draft.clear();
+    }
+    let pane = record.target.pane_id.as_str();
+    bounded_files(&mut record.attachments, pane);
+    bounded_files(&mut record.parked, pane);
+    let mut owed = Vec::with_capacity(record.unanswered.len());
+    for mut recovery in record.unanswered {
+        if recovery.text.len() > MAX_TEXT_BYTES {
+            tracing::debug!(
+                pane = %pane,
+                bytes = recovery.text.len(),
+                limit = MAX_TEXT_BYTES,
+                "Leaving out a prompt past the room this file keeps"
+            );
+            continue;
+        }
+        bounded_files(&mut recovery.attachments, pane);
+        owed.push(recovery);
+    }
+    // A place among the answers this record may owe belongs to the newest
+    // prompts: the list is oldest first, so its front goes.
+    if owed.len() > MAX_UNANSWERED {
+        tracing::debug!(
+            pane = %pane,
+            count = owed.len(),
+            limit = MAX_UNANSWERED,
+            "Leaving out the prompts past the answers one record may owe"
+        );
+        owed.drain(..owed.len() - MAX_UNANSWERED);
+    }
+    record.unanswered = owed;
+    record.worth_saving().then_some(record)
+}
+
+/// Leaves out the files a record cannot carry: more than one record keeps, or a
+/// name no text can hold, which would stop the whole file from being written.
+fn bounded_files(files: &mut Vec<PathBuf>, pane: &str) {
+    let named = files.len();
+    files.retain(|path| path.to_str().is_some());
+    if files.len() < named {
+        tracing::debug!(
+            pane,
+            left_out = named - files.len(),
+            "Leaving out the file names this file cannot carry"
+        );
+    }
+    if files.len() > MAX_FILES {
+        tracing::debug!(
+            pane,
+            count = files.len(),
+            limit = MAX_FILES,
+            "Leaving out the files past the room one record keeps"
+        );
+        files.truncate(MAX_FILES);
+    }
+}
+
+/// The set to write, newest first: every record that can be written at all,
+/// with the oldest dropped until the file has room for the rest. A record the
+/// file can never hold is left out before it takes the others' room.
 fn fit(mut records: Vec<Record>) -> Result<Saved> {
+    let empty = serde_json::to_vec(&Saved {
+        records: Vec::new(),
+        version: VERSION,
+    })?;
+    let room = MAX_FILE_BYTES.saturating_sub(END_OF_FILE + empty.len() as u64);
+    records.retain(|record| match serde_json::to_vec(record) {
+        Ok(bytes) if bytes.len() as u64 <= room => true,
+        Ok(bytes) => {
+            tracing::debug!(
+                pane = %record.target.pane_id,
+                bytes = bytes.len(),
+                limit = room,
+                "Leaving out a chat record the file can never hold"
+            );
+            false
+        }
+        Err(error) => {
+            // The category alone: serde's own words can repeat the value it
+            // refused, which may be a draft's text.
+            tracing::debug!(
+                category = ?error.classify(),
+                pane = %record.target.pane_id,
+                "Leaving out a chat record this build cannot write"
+            );
+            false
+        }
+    });
+    records.truncate(MAX_RETAINED);
     loop {
         let saved = Saved {
             records: records.clone(),
             version: VERSION,
         };
-        let bytes = serde_json::to_vec(&saved)?.len();
-        if bytes as u64 <= MAX_FILE_BYTES {
+        let bytes = serde_json::to_vec(&saved)?.len() as u64;
+        if bytes + END_OF_FILE <= MAX_FILE_BYTES {
             return Ok(saved);
         }
-        if records.len() < 2 {
-            return Err(Error::Size {
-                bytes,
-                limit: MAX_FILE_BYTES,
-            });
-        }
+        // The oldest record goes, and a set with no records always has room.
         records.pop();
     }
 }
 
-/// The records `path` holds, or none when this build cannot read them. The
-/// bytes it cannot read are kept beside the file, since the next save
-/// replaces them.
-fn read_file(path: &Path, now_ms: u64) -> Option<Saved> {
+/// The bytes the file holds for `records`, as the writer ends it: what a test
+/// needs to fill the file to its last byte.
+#[cfg(test)]
+pub(crate) fn file_bytes(records: &[Record]) -> Result<u64> {
+    let saved = Saved {
+        records: records.to_vec(),
+        version: VERSION,
+    };
+    Ok(serde_json::to_vec(&saved)?.len() as u64 + END_OF_FILE)
+}
+
+/// What a launch found at its drafts file: the records it could read, and
+/// whether a save may replace the bytes it found.
+struct Restored {
+    /// The records this build could read, the expired ones already gone.
+    saved: Option<Saved>,
+    /// False only for a file holding something this build could not read and
+    /// could not copy beside it: those bytes are then the only copy there is.
+    replaceable: bool,
+}
+
+/// The records `path` holds, and whether this launch may replace them. A file
+/// this build cannot read is kept beside the file, since the next save
+/// replaces what it holds.
+fn restore(path: &Path, now_ms: u64) -> Restored {
     let bytes = match spaceport_state_file::read(path, MAX_FILE_BYTES) {
+        // Nothing saved yet: the first save makes the file.
+        Ok(None) => {
+            return Restored {
+                saved: None,
+                replaceable: true,
+            };
+        }
         Ok(Some(bytes)) => bytes,
-        Ok(None) => return None,
+        // Too large to read, so this launch never held its bytes: a copy of the
+        // whole file is kept before a save may replace it.
+        Err(error @ spaceport_state_file::Error::Size { .. }) => {
+            tracing::warn!(%error, "Cannot restore the saved chat drafts");
+            return Restored {
+                saved: None,
+                replaceable: copied_whole(path),
+            };
+        }
         Err(error) => {
             tracing::warn!(%error, "Cannot read the saved chat drafts");
-            return None;
+            // A file this build cannot read is not one it may replace either.
+            return Restored {
+                saved: None,
+                replaceable: false,
+            };
         }
     };
     match parse(&bytes, now_ms) {
-        Ok(records) => Some(Saved {
-            records,
-            version: VERSION,
-        }),
+        Ok(records) => Restored {
+            saved: Some(Saved {
+                records,
+                version: VERSION,
+            }),
+            replaceable: true,
+        },
         Err(error) => {
             tracing::warn!(%error, "Cannot restore the saved chat drafts");
-            if let Err(error) = spaceport_state_file::preserve_rejected(path, &bytes) {
-                tracing::warn!(%error, "Cannot keep the chat drafts this build cannot read");
+            Restored {
+                saved: None,
+                replaceable: kept_beside(path, &bytes),
             }
-            None
+        }
+    }
+}
+
+/// Keeps a copy of the file at `path` whole, for bytes this launch never held.
+/// Says whether a save may replace the file now.
+fn copied_whole(path: &Path) -> bool {
+    match spaceport_state_file::preserve_rejected_file(path, 2 * MAX_FILE_BYTES) {
+        Ok(_) => true,
+        Err(error) => {
+            tracing::warn!(%error, "Cannot keep the chat drafts this build cannot read");
+            false
+        }
+    }
+}
+
+/// Keeps the bytes this launch read and refused beside the file. Says whether a
+/// save may replace the file now.
+fn kept_beside(path: &Path, bytes: &[u8]) -> bool {
+    match spaceport_state_file::preserve_rejected(path, bytes) {
+        Ok(_) => true,
+        Err(error) => {
+            tracing::warn!(%error, "Cannot keep the chat drafts this build cannot read");
+            false
         }
     }
 }

@@ -167,7 +167,7 @@ fn widget_editing_does_not_capture_composer_history_or_draft_keys(cx: &mut TestA
         let input = pane.composer.clone().unwrap();
         input.update(cx, |input, cx| input.set_text_at("Keep this line", 0, cx));
         pane.history
-            .push("Previous prompt", pane.session.transcript());
+            .push("Previous prompt", None, pane.session.transcript());
     });
     // The draft adds composer height and moves the bottom-aligned message.
     // Read hit bounds only after drawing that changed geometry.

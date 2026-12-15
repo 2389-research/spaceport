@@ -328,8 +328,8 @@ fn both_unanswered_payloads_come_back_one_at_a_time(cx: &mut TestAppContext) {
     // Each comes back whole with the words of its own prompt.
     let (second_back, first_back) = view.update(cx, |view, _| {
         let chat = view.chats.pane_mut(&pane).unwrap();
-        let second_back = chat.outbox.recalled(&chat.target, "second prompt");
-        let first_back = chat.outbox.recalled(&chat.target, "first prompt");
+        let second_back = chat.outbox.recalled_text(&chat.target, "second prompt");
+        let first_back = chat.outbox.recalled_text(&chat.target, "first prompt");
         for recalled in [second_back.as_ref(), first_back.as_ref()]
             .into_iter()
             .flatten()
@@ -348,7 +348,7 @@ fn both_unanswered_payloads_come_back_one_at_a_time(cx: &mut TestAppContext) {
     assert_eq!(
         view.update(cx, |view, _| {
             let chat = view.chats.pane_mut(&pane).unwrap();
-            chat.outbox.recalled(&chat.target, "first prompt")
+            chat.outbox.recalled_text(&chat.target, "first prompt")
         }),
         None
     );

@@ -37,26 +37,29 @@ impl SpaceportWindow {
         let Some(pane) = self.chats.pane_mut(pane_id) else {
             return;
         };
-        let recalled = if key == "up" {
+        let stepped = if key == "up" {
             pane.history.older(pane.session.transcript())
         } else {
             pane.history.newer()
         };
-        let Some(recalled) = recalled.map(str::to_owned) else {
+        let Some(stepped) = stepped else {
             return;
         };
         if pane.history.recalling() {
             // A prompt this window still owes an answer for is recalled whole:
             // its words through the history, and the files it went out with in
             // place of those another step brought, never those of the prompt
-            // before it.
+            // before it. The files come from the exact submit the step names,
+            // so two prompts with the same words keep their own.
             if pane.recall.is_none() {
                 Self::park_draft(pane);
             }
-            let payload = pane.outbox.recalled(&pane.target, &recalled);
+            let payload = stepped
+                .id
+                .and_then(|id| pane.outbox.recalled(&pane.target, id));
             pane.recall = Some(Recall {
                 payload: payload.as_ref().map(|recalled| recalled.id),
-                text: recalled.clone(),
+                text: stepped.text.clone(),
             });
             pane.attachments = payload.map_or_else(Vec::new, |recalled| recalled.files);
         } else {
@@ -66,7 +69,7 @@ impl SpaceportWindow {
             pane.attachments.clear();
             Self::release_parked(pane);
         }
-        self.set_chat_prompt(input, &recalled, window, cx);
+        self.set_chat_prompt(input, &stepped.text, window, cx);
     }
 
     /// Ends the browse over `pane_id`, keeping the prompt it showed as the
@@ -96,6 +99,7 @@ impl SpaceportWindow {
         // so it stays the chat's to give back.
         if let Some(id) = recall.payload {
             pane.outbox.discard(id);
+            pane.history.discard_restored(id);
         }
         true
     }

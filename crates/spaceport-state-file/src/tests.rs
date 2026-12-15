@@ -5,7 +5,9 @@
 use super::*;
 
 mod lifecycle;
+mod oversized;
 mod rejected;
+mod retry;
 
 #[test]
 fn missing_files_are_empty_and_oversized_files_are_rejected() {

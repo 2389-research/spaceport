@@ -151,12 +151,37 @@ impl Outbox {
         }
     }
 
-    /// The newest payload a person may still take back for `text`, addressed
-    /// to `target`, without taking anything. Recall reads this for each step
-    /// it shows, so stepping past a payload and back reaches it again. A
-    /// payload made for another surface, route, pane, or program is never
-    /// shown, whatever the words are.
-    pub(crate) fn recalled(&self, target: &Target, text: &str) -> Option<Recalled> {
+    /// The newest prompt this chat gave to `target`, which is the one a send
+    /// that just returned made: the exact submit its recall comes back as.
+    pub(crate) fn newest(&self, target: &Target) -> Option<CommandId> {
+        self.submissions
+            .iter()
+            .rev()
+            .find(|held| held.target == *target)
+            .map(|held| held.id)
+    }
+
+    /// The payload the exact submit `id` carried, addressed to `target`,
+    /// without taking anything. Recall reads this for each step it shows, so
+    /// stepping past a payload and back reaches it again, and two prompts with
+    /// the same words never trade files. A payload made for another surface,
+    /// route, pane, or program is never shown, whatever its id.
+    pub(crate) fn recalled(&self, target: &Target, id: CommandId) -> Option<Recalled> {
+        let held = self
+            .submissions
+            .iter()
+            .find(|held| held.target == *target && held.id == id && held.unanswered())?;
+        Some(Recalled {
+            files: held.files(),
+            id: held.id,
+        })
+    }
+
+    /// The payload for `text` as a person reads it, for a test that names a
+    /// prompt by its words. The window never matches on words: it resolves a
+    /// recall by the exact submit the prompt came from.
+    #[cfg(test)]
+    pub(crate) fn recalled_text(&self, target: &Target, text: &str) -> Option<Recalled> {
         let held = self
             .submissions
             .iter()

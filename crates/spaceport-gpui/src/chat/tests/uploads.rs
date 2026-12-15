@@ -21,6 +21,91 @@ fn replace(view: &gpui::Entity<crate::SpaceportWindow>, cx: &mut gpui::VisualTes
 }
 
 #[gpui::test]
+fn a_file_that_lands_mid_browse_waits_under_the_draft(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let _stream = attach_with(
+        &view,
+        &program,
+        snapshot(
+            cursor(1, 0),
+            vec![
+                Entry {
+                    id: EntryId(1),
+                    kind: EntryKind::User {
+                        text: "earlier".into(),
+                        files: 0,
+                    },
+                },
+                agent(2, "Done."),
+            ],
+        ),
+        cx,
+    );
+    let pane = view.read_with(cx, |view, _| {
+        view.chats.panes().next().unwrap().target.pane_id.clone()
+    });
+    // A copy for the draft is still in flight: nothing is attached yet.
+    let work = view.update(cx, |view, _| {
+        view.chats.pane_mut(&pane).unwrap().begin_files(1)
+    });
+    // The person browses while it copies.
+    cx.simulate_keystrokes("up");
+    assert_eq!(composer_text(&view, cx), "earlier");
+    // It lands while another prompt is shown, so it waits under the draft
+    // rather than joining the files of the prompt on screen.
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            assert!(view.finish_chat_upload(
+                &pane,
+                &work,
+                &Ok(vec!["/remote/mine.pdf".into()]),
+                window,
+                cx
+            ));
+        });
+    });
+    assert_eq!(composer_text(&view, cx), "earlier");
+    assert!(composer_files(&view, cx).is_empty());
+    // Stepping past the newest prompt gives the draft back with its file.
+    cx.simulate_keystrokes("down");
+    assert_eq!(composer_text(&view, cx), "");
+    assert_eq!(
+        composer_files(&view, cx),
+        [PathBuf::from("/remote/mine.pdf")]
+    );
+}
+
+/// What the chat's composer holds, as a person reads it.
+fn composer_text(
+    view: &gpui::Entity<crate::SpaceportWindow>,
+    cx: &mut gpui::VisualTestContext,
+) -> String {
+    view.read_with(cx, |view, cx| {
+        view.chats
+            .panes()
+            .next()
+            .and_then(|pane| pane.composer.clone())
+            .map(|input| input.read(cx).text().to_owned())
+            .unwrap_or_default()
+    })
+}
+
+/// The files the chat would send with its next prompt.
+fn composer_files(
+    view: &gpui::Entity<crate::SpaceportWindow>,
+    cx: &mut gpui::VisualTestContext,
+) -> Vec<PathBuf> {
+    view.read_with(cx, |view, _| {
+        view.chats
+            .panes()
+            .next()
+            .map(|pane| pane.attachments.clone())
+            .unwrap_or_default()
+    })
+}
+
+#[gpui::test]
 fn a_file_dialog_cannot_attach_to_a_replacement_conversation(cx: &mut TestAppContext) {
     let (view, _peer, cx) = open(cx, ConnectTarget::Local);
     let program = Program::new();

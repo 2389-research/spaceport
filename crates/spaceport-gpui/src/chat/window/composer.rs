@@ -11,10 +11,25 @@ use crate::SpaceportWindow;
 use crate::chat::chats::ChatPane;
 use crate::i18n::fl;
 use crate::multiline_input::MultilineInput;
-use gpui::{Context, prelude::*};
+use gpui::{App, Context, prelude::*};
 use spaceport_chat_protocol::{Status, assist};
 
 impl SpaceportWindow {
+    /// Hands the drafts file what every live window's chats hold, for a launch
+    /// that is ending: the last poll may be behind the words typed since it.
+    /// A window of any other root view keeps no chat drafts and is passed
+    /// over, and nothing here waits for the disk.
+    pub(crate) fn save_every_chat_draft(cx: &mut App) {
+        for window in cx.windows() {
+            let _ = window.update(cx, |root, _, cx| {
+                let Ok(view) = root.downcast::<SpaceportWindow>() else {
+                    return;
+                };
+                view.update(cx, |view, cx| view.save_chat_drafts(cx));
+            });
+        }
+    }
+
     /// Takes back the drafts a previous launch saved. A chat restores its own
     /// words before anything makes its composer, so no composer is ever drawn
     /// blank over words a person already wrote and are then replaced under
@@ -123,7 +138,10 @@ impl SpaceportWindow {
     /// Hands the drafts file what each composer holds: the words a person
     /// would lose if this launch ended now. It reads each pane as it stands
     /// and changes nothing, so a poll landing between a paste and its send
-    /// leaves the prompt they are writing the same as it found it.
+    /// leaves the prompt they are writing the same as it found it. A poll runs
+    /// it, and so does the store's quit hook
+    /// ([`Self::save_every_chat_draft`]), which is the last pass a launch
+    /// gets.
     pub(super) fn save_chat_drafts(&mut self, cx: &mut Context<Self>) {
         let drafted: Vec<super::super::draft_store::Drafted> = self
             .chats
