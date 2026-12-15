@@ -21,7 +21,9 @@ pub(crate) use error::Error;
 mod tests;
 
 use crate::{Result, worker_stop::Stop};
-pub(crate) use render::{Place, PortOpen, chips, close_button};
+#[cfg(test)]
+pub(crate) use render::ScriptedTunnel;
+pub(crate) use render::{PendingPage, Place, PortOpen, chips, close_button};
 #[cfg(test)]
 pub(crate) use scan::{Bind, Owner};
 pub(crate) use scan::{Link, Origin, Port, Scan, parse};
@@ -261,6 +263,7 @@ pub(crate) struct Listed<'a> {
 #[derive(Default)]
 pub(crate) struct ListeningPorts {
     monitors: HashMap<Host, Monitor>,
+    opening: HashMap<Key, Vec<std::rc::Weak<PendingPage>>>,
 }
 
 impl ListeningPorts {

@@ -3,7 +3,7 @@
 use super::super::ports::{Connection, Opening, start_open, still_connecting, wait_open};
 use super::*;
 use crate::{
-    listening_ports::{Bind, Key, Owner, Port, Scan},
+    listening_ports::{Bind, Key, Link, Owner, Port, Scan, ScriptedTunnel},
     port_forward::State,
 };
 use spaceport_remote::Host;
@@ -13,6 +13,8 @@ use std::num::NonZeroU16;
 /// server on port 5173 that a click reaches through a tunnel.
 fn ssh_window(cx: &mut TestAppContext) -> (Entity<SpaceportWindow>, &mut VisualTestContext) {
     let (view, cx) = window(cx);
+    cx.cx
+        .update(|cx| cx.set_global(ScriptedTunnel(Some(40_517))));
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
             view.endpoints.push(crate::endpoint::Endpoint::new(
@@ -103,64 +105,132 @@ fn wait(
     })
 }
 
-#[cfg(unix)]
 #[gpui::test]
-fn a_tunnelled_port_answers_once_its_page_opens(cx: &mut TestAppContext) {
+fn a_tunnelled_port_opens_once_across_completion_and_the_control_watch(cx: &mut TestAppContext) {
     let (view, cx) = ssh_window(cx);
-    // The attempt a second click finds running: nothing is spawned, and this
-    // test completes it by hand.
-    let attempt = cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            assert!(view.tunnels.begin(&key(5173)).is_some());
-            view.tunnels.attempt(&key(5173)).unwrap()
-        })
-    });
     let (place, connection) = waiting(&view, cx, 5173);
-    let Connection::Tunnel(tunnel) = &connection else {
-        panic!("a listed remote port opens through a tunnel, not {connection:?}");
-    };
-    assert_eq!(*tunnel, key(5173));
-    // Still connecting: not answered.
     assert_eq!(wait(&view, cx, &place, &connection), None);
-    // The SSH child comes up at its local port: the page opens, and the
-    // request answers only now.
-    cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            let tunnel = crate::listening_ports::Tunnel::around(idle_child(), 40_517);
-            assert_eq!(
-                view.tunnels.finish(key(5173), &attempt, tunnel),
-                Some(40_517)
-            );
-        })
-    });
+    assert_eq!(cx.opened_url(), None);
+    cx.run_until_parked();
+    // GPUI's test platform remembers only its last URL. Mark the boundary
+    // between the completion callback and the watch to detect a second open.
+    let callback = cx.opened_url();
+    cx.cx.update(|cx| cx.open_url("about:blank"));
     let answered = wait(&view, cx, &place, &connection);
     let Some(Response::Done { message }) = answered else {
         panic!("expected the opened page, got {answered:?}");
     };
     assert!(message.contains("Opened port 5173"), "{message}");
-    assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40517/"));
-    // The fake child must not outlive the test.
-    cx.update(|_, cx| {
-        view.update(cx, |view, _| view.tunnels.close_all());
+    let watch = cx.opened_url();
+    let opens = [callback.as_deref(), watch.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|url| *url != "about:blank")
+        .collect::<Vec<_>>();
+    assert_eq!(opens, ["http://127.0.0.1:40517/"]);
+}
+
+#[gpui::test]
+fn a_click_opens_its_tunnel_without_a_control_watch(cx: &mut TestAppContext) {
+    let (view, cx) = ssh_window(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_port_link("ssh:devbox", "w3", &Link::Tunnel(key(5173)), window, cx);
+        });
     });
+    cx.run_until_parked();
+    assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40517/"));
+}
+
+#[gpui::test]
+fn a_watch_shares_a_pending_click_but_a_later_request_opens_again(cx: &mut TestAppContext) {
+    let (view, cx) = ssh_window(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_port_link("ssh:devbox", "w3", &Link::Tunnel(key(5173)), window, cx);
+        });
+    });
+    let (place, connection) = waiting(&view, cx, 5173);
+    cx.run_until_parked();
+    assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40517/"));
+    cx.cx.update(|cx| cx.open_url("about:blank"));
+    assert!(matches!(
+        wait(&view, cx, &place, &connection),
+        Some(Response::Done { .. })
+    ));
+    assert_eq!(cx.opened_url().as_deref(), Some("about:blank"));
+    assert!(matches!(
+        start(&view, cx, 5173),
+        Ok(Opening::Answered(Response::Done { .. }))
+    ));
+    assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40517/"));
+}
+
+#[gpui::test]
+fn a_watch_does_not_report_another_endpoints_page(cx: &mut TestAppContext) {
+    let (view, cx) = ssh_window(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_port_link("local", "w3", &Link::Tunnel(key(5173)), window, cx);
+        });
+    });
+    let (place, connection) = waiting(&view, cx, 5173);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.endpoints.pop();
+            view.selected_endpoint = 0;
+        })
+    });
+    cx.run_until_parked();
+    assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40517/"));
+    let response = wait(&view, cx, &place, &connection).unwrap();
+    assert_eq!(error_code(&response), Some(ErrorCode::Failed));
+}
+
+#[gpui::test]
+fn a_cancelled_attempt_does_not_consume_its_replacements_page(cx: &mut TestAppContext) {
+    let (view, cx) = ssh_window(cx);
+    let (place, old) = waiting(&view, cx, 5173);
+    cx.update(|_, cx| view.update(cx, |view, _| assert!(view.tunnels.close(&key(5173)))));
+    let (_, current) = waiting(&view, cx, 5173);
+    assert_eq!(
+        error_code(&wait(&view, cx, &place, &old).unwrap()),
+        Some(ErrorCode::Failed)
+    );
+    cx.run_until_parked();
+    assert!(matches!(
+        wait(&view, cx, &place, &current),
+        Some(Response::Done { .. })
+    ));
+    assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40517/"));
+}
+
+#[gpui::test]
+fn a_listed_port_waiting_on_a_forward_names_the_forward_on_timeout(cx: &mut TestAppContext) {
+    let (view, cx) = ssh_window(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.port_forwards
+                .fixture("me@devbox", 5173, State::Starting);
+        });
+    });
+    let (place, connection) = waiting(&view, cx, 5173);
+    assert_eq!(wait(&view, cx, &place, &connection), None);
+    let Response::Error { code, message } = still_connecting(5173, &connection) else {
+        panic!("a port still connecting was answered with a success");
+    };
+    assert_eq!(code, ErrorCode::Timeout);
+    assert!(message.contains("forward of port 5173"), "{message}");
+    assert_eq!(cx.opened_url(), None);
 }
 
 #[gpui::test]
 fn a_tunnelled_port_answers_when_its_tunnel_fails(cx: &mut TestAppContext) {
     let (view, cx) = ssh_window(cx);
-    let attempt = cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            assert!(view.tunnels.begin(&key(5173)).is_some());
-            view.tunnels.attempt(&key(5173)).unwrap()
-        })
-    });
+    cx.cx.update(|cx| cx.set_global(ScriptedTunnel(None)));
     let (place, connection) = waiting(&view, cx, 5173);
     assert_eq!(wait(&view, cx, &place, &connection), None);
-    cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            assert!(view.tunnels.fail(&key(5173), &attempt));
-        })
-    });
+    cx.run_until_parked();
     let answered = wait(&view, cx, &place, &connection).unwrap();
     let Response::Error { code, message } = answered else {
         panic!("expected the failed tunnel, got {answered:?}");
@@ -209,9 +279,10 @@ fn a_forward_still_starting_leaves_the_request_waiting(cx: &mut TestAppContext) 
     assert_eq!(cx.opened_url(), None);
 }
 
-#[test]
-fn a_port_still_connecting_answers_with_a_timeout_naming_its_connection() {
-    let tunnel = Connection::Tunnel(key(5173));
+#[gpui::test]
+fn a_port_still_connecting_answers_with_a_timeout_naming_its_connection(cx: &mut TestAppContext) {
+    let (view, cx) = ssh_window(cx);
+    let (_, tunnel) = waiting(&view, cx, 5173);
     let Response::Error { code, message } = still_connecting(5173, &tunnel) else {
         panic!("a port still connecting was answered with a success");
     };
@@ -225,16 +296,4 @@ fn a_port_still_connecting_answers_with_a_timeout_naming_its_connection() {
         panic!("a port still connecting was answered with a success");
     };
     assert!(message.contains("forward of port 5173"), "{message}");
-}
-
-/// A child standing in for the tunnel's `ssh`, which never exits on its own.
-#[cfg(unix)]
-fn idle_child() -> std::process::Child {
-    std::process::Command::new("/bin/sh")
-        .args(["-c", "exec sleep 600"])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .unwrap()
 }

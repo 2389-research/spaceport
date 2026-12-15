@@ -8,12 +8,12 @@ use crate::{
         Caller, ErrorCode, Response,
         hosts::{FORWARD_WAIT_SECONDS, ForwardInfo, PortInfo, Ports, Reply},
     },
-    listening_ports::{Daemon, Key, Link, Origin, Port, PortOpen, Tunnels},
+    listening_ports::{Daemon, Link, Origin, PendingPage, Port, PortOpen, Tunnels},
     port_forward::{Forward, State},
 };
 use gpui::{App, Context, Window};
 use spaceport_remote::Host;
-use std::{num::NonZeroU16, time::Duration};
+use std::{num::NonZeroU16, rc::Rc, time::Duration};
 
 /// `port` as `ports` lists it. A remote port has a local address once this
 /// window tunnels to it, as clicking it does, or, when it answers on the
@@ -244,7 +244,7 @@ pub(super) enum Opening {
 /// port through, as clicking it does, or a hand-started forward of it.
 #[derive(Debug)]
 pub(super) enum Connection {
-    Tunnel(Key),
+    Tunnel(Rc<PendingPage>),
     Forward { target: String, port: NonZeroU16 },
 }
 
@@ -299,9 +299,16 @@ pub(super) fn start_open(
         return Ok(
             match view.open_port_link(&place.endpoint, &place.workspace, &link, window, cx) {
                 PortOpen::Opened(how) => Opening::Answered(opened(port, &place, how)),
-                PortOpen::Connecting(key) => Opening::Waiting {
+                PortOpen::Tunnel(page) => Opening::Waiting {
                     place,
-                    connection: Connection::Tunnel(key),
+                    connection: Connection::Tunnel(page),
+                },
+                PortOpen::Forward(target) => Opening::Waiting {
+                    place,
+                    connection: Connection::Forward {
+                        target,
+                        port: number,
+                    },
                 },
                 PortOpen::Ended => Opening::Answered(unopened(port, &place)),
             },
@@ -361,6 +368,9 @@ fn open_forwarded(
             format!("Port {port} forward ended: {reason}"),
         )),
         State::Listening { .. } => {
+            if view.port_forwards.reuse(target, port.get()).is_none() {
+                return Some(unopened(port.get(), place));
+            }
             let url = forward.url()?;
             let how = view.open_workspace_page(&place.endpoint, &place.workspace, url, window, cx);
             Some(opened(port.get(), place, how))
@@ -378,13 +388,11 @@ pub(super) fn wait_open(
     cx: &mut Context<SpaceportWindow>,
 ) -> Option<Response> {
     match connection {
-        Connection::Tunnel(key) => {
-            match view.wait_port_open(&place.endpoint, &place.workspace, key, window, cx) {
-                PortOpen::Opened(how) => Some(opened(key.port, place, how)),
-                PortOpen::Connecting(_) => None,
-                PortOpen::Ended => Some(unopened(key.port, place)),
-            }
-        }
+        Connection::Tunnel(page) => match page.result() {
+            Some(how) => Some(opened(page.port(), place, how)),
+            None if view.waiting_for_page(page) => None,
+            None => Some(unopened(page.port(), place)),
+        },
         Connection::Forward { target, port } => {
             open_forwarded(view, place, target, *port, window, cx)
         }

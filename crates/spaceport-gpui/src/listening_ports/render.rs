@@ -8,7 +8,7 @@ use super::{
     tunnel::{self, Key},
 };
 use crate::{
-    browser::WebUrl,
+    browser::{PageOpened, WebUrl},
     config::Theme,
     i18n::{Localize, fl},
     port_forward::{PortForwards, Reuse},
@@ -16,7 +16,11 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use spaceport_backend::TerminalId;
-use std::fmt;
+use std::{
+    cell::Cell,
+    fmt,
+    rc::{Rc, Weak},
+};
 
 /// Where a chip's click opens its port, and what names the chip.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,6 +99,13 @@ impl fmt::Display for Place {
     }
 }
 
+/// A childless tunnel for the test executor. Its local port stays live until closed.
+#[cfg(test)]
+pub(crate) struct ScriptedTunnel(pub Option<u16>);
+
+#[cfg(test)]
+impl Global for ScriptedTunnel {}
+
 const GAP: f32 = 6.;
 
 impl SpaceportWindow {
@@ -166,50 +177,67 @@ impl SpaceportWindow {
         }
     }
 
-    /// What a request waiting for `key`'s page finds: the page it opens now
-    /// that a tunnel or forward is up, its connection still starting, or
-    /// nothing left to wait for.
-    pub(crate) fn wait_port_open(
-        &mut self,
-        endpoint: &str,
-        workspace: &str,
-        key: &Key,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> PortOpen {
-        if self.tunnels.live(key).is_some()
-            || matches!(
-                forwarded(&self.port_forwards, key),
-                Some(Reuse::Listening { .. })
-            )
+    /// Only the callback for this attempt opens pages. A watch reads the
+    /// result for its own destination, even if the tunnel has since closed.
+    pub(crate) fn waiting_for_page(&self, page: &Rc<PendingPage>) -> bool {
+        self.tunnels.attempt(&page.key).is_some()
+            && self
+                .listening_ports
+                .opening
+                .get(&page.key)
+                .is_some_and(|pages| {
+                    pages
+                        .iter()
+                        .any(|waiting| waiting.as_ptr() == Rc::as_ptr(page))
+                })
+    }
+}
+
+/// The callback owns the original click. Other destinations participate only
+/// while their requests still hold a page; duplicate requests share its result.
+#[derive(Debug)]
+pub(crate) struct PendingPage {
+    key: Key,
+    endpoint: String,
+    workspace: String,
+    result: Cell<Option<PageOpened>>,
+}
+
+impl PendingPage {
+    pub(crate) fn port(&self) -> u16 {
+        self.key.port
+    }
+
+    pub(crate) fn result(&self) -> Option<PageOpened> {
+        self.result.get()
+    }
+
+    fn join(pages: &mut Vec<Weak<Self>>, key: Key, endpoint: &str, workspace: &str) -> Rc<Self> {
+        pages.retain(|page| page.strong_count() > 0);
+        if let Some(page) = pages
+            .iter()
+            .filter_map(Weak::upgrade)
+            .find(|page| page.endpoint == endpoint && page.workspace == workspace)
         {
-            // The connection is up: the page opens as a second click's would.
-            return self.open_port_link(
-                endpoint,
-                workspace,
-                &Link::Tunnel(key.clone()),
-                window,
-                cx,
-            );
+            return page;
         }
-        if self.tunnels.attempt(key).is_some()
-            || matches!(forwarded(&self.port_forwards, key), Some(Reuse::Starting))
-        {
-            return PortOpen::Connecting(key.clone());
-        }
-        PortOpen::Ended
+        let page = Rc::new(Self {
+            key,
+            endpoint: endpoint.to_owned(),
+            workspace: workspace.to_owned(),
+            result: Cell::new(None),
+        });
+        pages.push(Rc::downgrade(&page));
+        page
     }
 }
 
 /// What opening a port's link did, as `ports open` reports it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub(crate) enum PortOpen {
-    /// The page opened with the system handler.
-    Opened(crate::browser::PageOpened),
-    /// Its page opens once the SSH tunnel, or the hand-started forward, now
-    /// connecting for `key` is up.
-    Connecting(Key),
-    /// No page opens for it: nothing is connecting for the port.
+    Opened(PageOpened),
+    Tunnel(Rc<PendingPage>),
+    Forward(String),
     Ended,
 }
 
@@ -386,6 +414,14 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> PortOpen {
+        #[cfg(test)]
+        let scripted = cx.try_global::<ScriptedTunnel>().map(|script| script.0);
+        #[cfg(test)]
+        if let Some(Some(local)) = scripted
+            && self.tunnels.is_open(&key)
+        {
+            return self.open_local_port(endpoint, workspace, local, window, cx);
+        }
         if let Some(local) = self.tunnels.local(&key) {
             return self.open_local_port(endpoint, workspace, local, window, cx);
         }
@@ -395,7 +431,7 @@ impl SpaceportWindow {
             }
             Some(Reuse::Starting) => {
                 self.show_flash(Flash::warning(fl!("listening-ports-tunnel-opening")), cx);
-                return PortOpen::Connecting(key);
+                return PortOpen::Forward(key.target);
             }
             None => {}
         }
@@ -403,46 +439,86 @@ impl SpaceportWindow {
             // The attempt this click found already running opens the page; a
             // window already opening as many tunnels as it may opens none.
             self.show_flash(Flash::warning(fl!("listening-ports-tunnel-opening")), cx);
-            return match self.tunnels.attempt(&key) {
-                Some(_) => PortOpen::Connecting(key),
-                None => PortOpen::Ended,
+            return match self.listening_ports.opening.get_mut(&key) {
+                Some(pages) if self.tunnels.attempt(&key).is_some() => {
+                    PortOpen::Tunnel(PendingPage::join(pages, key, endpoint, workspace))
+                }
+                _ => PortOpen::Ended,
             };
         };
-        // The tunnel and the page it opens take their own copies of the key.
-        let waiting = key.clone();
-        let opening = key.clone();
+        let mut pages = Vec::new();
+        let waiting = PendingPage::join(&mut pages, key.clone(), endpoint, workspace);
+        self.listening_ports.opening.insert(key.clone(), pages);
         let attempt = self.tunnels.attempt(&key).unwrap_or_default();
         let worker_attempt = attempt.clone();
-        let task = cx
-            .background_executor()
-            .spawn(async move { tunnel::open(&opening, preferred, &worker_attempt) });
-        let (endpoint, workspace) = (endpoint.to_owned(), workspace.to_owned());
+        let task = cx.background_executor().spawn(async move {
+            #[cfg(test)]
+            if let Some(local) = scripted {
+                return local
+                    .map(|local| tunnel::Tunnel::new(&worker_attempt, local))
+                    .ok_or_else(|| tunnel::Error::Timeout.into());
+            }
+            tunnel::open(&key, preferred, &worker_attempt)
+        });
+        let original = waiting.clone();
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
-            let _ = this.update_in(cx, |this, window, cx| match result {
-                Ok(tunnel) => {
-                    if let Some(local) = this.tunnels.finish(key, &attempt, tunnel) {
-                        this.open_local_port(&endpoint, &workspace, local, window, cx);
-                    }
-                }
-                Err(error) => {
-                    // Not worth a complaint once the user closed the port.
-                    if this.tunnels.fail(&key, &attempt) {
-                        // The display boundary for a failed tunnel.
-                        this.show_flash(
-                            Flash::warning(fl!(
-                                "listening-ports-open-failed",
-                                port = key.port.to_string(),
-                                error = error.localize()
-                            )),
-                            cx,
-                        );
-                    }
-                }
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.finish_tunneled_pages(&original, &attempt, result, window, cx);
             });
         })
         .detach();
-        PortOpen::Connecting(waiting)
+        PortOpen::Tunnel(waiting)
+    }
+
+    fn finish_tunneled_pages(
+        &mut self,
+        original: &Rc<PendingPage>,
+        attempt: &tunnel::Attempt,
+        result: crate::Result<tunnel::Tunnel>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = &original.key;
+        // A late callback must not take the replacement attempt's pages.
+        let Some(first) = self
+            .listening_ports
+            .opening
+            .get(key)
+            .and_then(|pages| pages.first())
+        else {
+            return;
+        };
+        if first.as_ptr() != Rc::as_ptr(original) {
+            return;
+        }
+        let pages = self.listening_ports.opening.remove(key).unwrap_or_default();
+        match result {
+            Ok(tunnel) => {
+                let Some(local) = self.tunnels.finish(key.clone(), attempt, tunnel) else {
+                    return;
+                };
+                for page in pages.iter().filter_map(Weak::upgrade) {
+                    if let PortOpen::Opened(how) =
+                        self.open_local_port(&page.endpoint, &page.workspace, local, window, cx)
+                    {
+                        page.result.set(Some(how));
+                    }
+                }
+            }
+            Err(error) => {
+                if self.tunnels.fail(key, attempt) {
+                    self.show_flash(
+                        Flash::warning(fl!(
+                            "listening-ports-open-failed",
+                            port = key.port.to_string(),
+                            error = error.localize()
+                        )),
+                        cx,
+                    );
+                }
+            }
+        }
     }
 
     /// Opens the page of a port this window reaches at `local`, the loopback
