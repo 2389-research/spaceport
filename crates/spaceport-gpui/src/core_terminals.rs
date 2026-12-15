@@ -762,12 +762,11 @@ impl SpaceportWindow {
             return;
         };
         let spawning::Spawned { replaced, result } = *outcome;
-        // The start restarted this computer's core, or found it restarted: the
-        // window's link to the old one is gone, so take the start's link to the
-        // new one before placing or reporting the terminal through it. That
-        // link's core is the one that ran this start, whatever the link before
-        // it named.
-        let repaired = replaced.is_some();
+        // A repaired start ran on the replacement, not the queued Core.
+        let actual = replaced
+            .as_ref()
+            .map_or(&core, |backend| &backend.core().hello().core.id)
+            .clone();
         if let Some(backend) = replaced {
             self.adopt_local_core(backend, window, cx);
         }
@@ -785,14 +784,11 @@ impl SpaceportWindow {
                 return;
             }
         };
-        // Only the Core that ran the request can show its new terminal: once
-        // the window has joined another Core, or holds no Core connection,
-        // the terminal cannot be placed here, and a receipt naming it would
-        // claim a tab this window does not have. Dropping the report leaves
-        // the outcome unknown.
-        if !repaired
-            && matches!(
-                self.core_terminals.hub.backend_for(&core),
+        // Never give a scoped tab authority over a different Core's terminal.
+        if !purpose_matches_core(&purpose, &actual)
+            || (matches!(purpose, Purpose::Split { .. }) && actual != core)
+            || matches!(
+                self.core_terminals.hub.backend_for(&actual),
                 Err(Mismatch::Absent | Mismatch::Other)
             )
         {
@@ -829,6 +825,11 @@ impl SpaceportWindow {
                 .place_split(tab, &at, axis, info.id, window, cx)
                 .then_some(tab),
         };
+        if let Some(tab) = placed {
+            Store::update(cx, |store| {
+                store.record_terminal_core(tab, &terminal, &actual)
+            });
+        }
         if let Some(report) = report {
             let outcome = placed
                 .map(|tab| Created {

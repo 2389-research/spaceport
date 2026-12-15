@@ -11,6 +11,7 @@ use spaceport_reorder::Beside;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
+mod ending;
 pub(super) mod identities;
 mod saved;
 
@@ -79,6 +80,10 @@ pub struct CoreGroupKey {
     group_id: Uuid,
 }
 
+fn valid_core_id(value: &str) -> bool {
+    !value.trim().is_empty() && value.len() <= 128 && !value.chars().any(char::is_control)
+}
+
 impl CoreGroupKey {
     pub fn new(
         hub_core_id: &str,
@@ -119,11 +124,8 @@ impl CoreGroupKey {
     }
 
     fn valid(&self) -> bool {
-        let id = |value: &str| {
-            !value.trim().is_empty() && value.len() <= 128 && !value.chars().any(char::is_control)
-        };
-        id(&self.scope.hub_core_id)
-            && self.scope.machine_id.as_deref().is_none_or(id)
+        valid_core_id(&self.scope.hub_core_id)
+            && self.scope.machine_id.as_deref().is_none_or(valid_core_id)
             && !self.scope.document_name.trim().is_empty()
             && self.scope.document_name.len() <= 128
             && !self.scope.document_name.chars().any(char::is_control)
@@ -201,6 +203,8 @@ struct Saved {
     tabs: Vec<Tab>,
     /// Preserve IDs of tabs removed by a later app version across saves.
     next: u64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    legacy_owners: Vec<ending::LegacyOwner>,
 }
 
 /// Tests each entry against its original schema during partial recovery.
@@ -226,9 +230,8 @@ pub struct Store {
     tabs: Vec<Tab>,
     next: u64,
     pub(super) closed: super::closed::ClosedTabs,
-    /// The terminals of closed herdr-core tabs, for a window connected to the
-    /// core to end.
-    ending: Vec<TerminalId>,
+    ending: Vec<ending::Ending>,
+    legacy_owners: Vec<ending::LegacyOwner>,
     writer: Option<spaceport_state_file::Writer<Saved>>,
     quitting: bool,
     restoration_blocked: bool,
@@ -253,6 +256,7 @@ impl Store {
         let saved = saved::parse(bytes)?;
         Ok(Self {
             tabs: saved.tabs,
+            legacy_owners: saved.legacy_owners,
             next: saved.next,
             ..Self::default()
         })
@@ -287,6 +291,7 @@ impl Store {
         match saved::parse(&bytes) {
             Ok(saved) => {
                 self.tabs = saved.tabs;
+                self.legacy_owners = saved.legacy_owners;
                 self.next = saved.next;
             }
             Err(error) => {
@@ -348,6 +353,7 @@ impl Store {
     fn saved(&self) -> Saved {
         Saved {
             tabs: self.tabs.clone(),
+            legacy_owners: self.legacy_owners.clone(),
             next: self.next,
         }
     }
@@ -471,43 +477,16 @@ impl Store {
     /// Closes a tab. A herdr-core tab's terminals end with it, as a Herdr
     /// tab's panes do, so it cannot be reopened; a mirror only stops watching.
     pub fn close(&mut self, id: TabId) -> Option<Tab> {
-        let tab = self.detach(id)?;
-        match &tab.location {
-            Some(Location::CoreTerminal { panes, observe, .. }) => {
-                if !observe {
-                    self.ending.extend(panes.terminals().into_iter().cloned());
-                }
-            }
-            _ => self.closed.push_page(tab.clone()),
+        let index = self.tabs.iter().position(|tab| tab.id == id)?;
+        let tab = self.tabs.remove(index);
+        if matches!(tab.location, Some(Location::CoreTerminal { .. })) {
+            self.queue_endings(&tab);
+        } else {
+            self.closed.push_page(tab.clone());
         }
+        self.legacy_owners.retain(|owner| owner.tab != id);
+        self.save();
         Some(tab)
-    }
-
-    /// Takes the terminals closed tabs left to end, each only once, but those
-    /// another tab still types into, as one a pane moved to.
-    pub fn take_ending(&mut self) -> Vec<TerminalId> {
-        let mut ending = std::mem::take(&mut self.ending);
-        ending.retain(|terminal| {
-            !self.tabs.iter().any(|tab| {
-                matches!(
-                    &tab.location,
-                    Some(Location::CoreTerminal {
-                        panes,
-                        observe: false,
-                        ..
-                    }) if panes.contains(terminal)
-                )
-            })
-        });
-        // Two closed tabs can hold the one terminal, which ends once.
-        ending.sort_unstable();
-        ending.dedup();
-        ending
-    }
-
-    /// Whether closed tabs left terminals to end.
-    pub fn has_ending(&self) -> bool {
-        !self.ending.is_empty()
     }
 
     /// Removes a tab without recording it as closed, as when its view moves
@@ -515,6 +494,8 @@ impl Store {
     pub fn detach(&mut self, id: TabId) -> Option<Tab> {
         let index = self.tabs.iter().position(|tab| tab.id == id)?;
         let tab = self.tabs.remove(index);
+        self.withdraw_endings(&tab);
+        self.legacy_owners.retain(|owner| owner.tab != id);
         self.save();
         Some(tab)
     }
@@ -528,6 +509,7 @@ impl Store {
         if let Some(location) = location
             && tab.location.as_ref() != Some(&location)
         {
+            self.legacy_owners.retain(|owner| owner.tab != id);
             tab.location = Some(location);
             changed = true;
         }
@@ -554,6 +536,8 @@ impl Store {
         let before = panes.clone();
         let result = edit(panes);
         if *panes != before {
+            self.legacy_owners
+                .retain(|owner| owner.tab != id || panes.contains(&owner.terminal));
             self.save();
         }
         Some(result)
@@ -584,6 +568,7 @@ impl Store {
             .retain(|tab| &tab.scope != scope || !closed.contains(&tab.workspace_id));
         let changed = self.tabs.len() != before;
         if changed {
+            self.legacy_owners.retain(|owner| owner.valid(&self.tabs));
             self.save();
         }
         changed

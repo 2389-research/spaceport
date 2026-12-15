@@ -5,6 +5,7 @@ use super::*;
 
 mod core_groups;
 mod core_terminals;
+mod ending;
 mod holder;
 mod identity_ambiguity;
 mod recovery;
@@ -136,6 +137,7 @@ fn saved_tabs_round_trip_and_invalid_files_are_rejected() {
     let bytes = serde_json::to_vec(&Saved {
         tabs: store.tabs.clone(),
         next: 0,
+        ..Saved::default()
     })
     .unwrap();
     let restored = Store::restored_for_test(&bytes).unwrap();

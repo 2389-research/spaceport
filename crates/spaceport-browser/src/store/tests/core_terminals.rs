@@ -3,22 +3,36 @@
 // ABOUTME: one two closing tabs share.
 use super::*;
 use spaceport_panes::{Axis, Panes};
+use std::time::Instant;
 
 fn id(name: &str) -> TerminalId {
     TerminalId::try_from(name.to_owned()).unwrap()
 }
 
+fn key() -> CoreGroupKey {
+    CoreGroupKey::new("local", None, "spaceport", Uuid::from_u128(71)).unwrap()
+}
+
+fn finish(store: &mut Store) -> Vec<TerminalId> {
+    let now = Instant::now();
+    let mut ended = Vec::new();
+    while let Some((terminal, done)) = store.claim_ending("local", now) {
+        ended.push(terminal);
+        done.send(()).unwrap();
+    }
+    store.poll_endings(now);
+    ended
+}
+
 fn open(store: &mut Store, panes: Panes, observe: bool) -> TabId {
     store
-        .open(
-            Scope::endpoint("local"),
-            "w",
+        .open_core(
+            &key(),
             Some(Location::CoreTerminal {
                 panes,
                 observe,
                 name: None,
             }),
-            None,
         )
         .unwrap()
 }
@@ -31,10 +45,14 @@ fn closing_a_terminal_tab_ends_its_terminals_and_cannot_be_reopened() {
     let tab = open(&mut store, panes, false);
     assert!(!store.has_ending());
     store.close(tab).unwrap();
-    assert_eq!(store.take_ending(), [id("t1"), id("t2")]);
+    assert_eq!(finish(&mut store), [id("t1"), id("t2")]);
     assert!(!store.has_ending(), "taken once");
     // An ended terminal has nothing to come back to.
-    assert!(store.peek_closed(&Scope::endpoint("local"), "w").is_none());
+    assert!(
+        store
+            .peek_closed(&key().parts().0, &key().parts().1)
+            .is_none()
+    );
 }
 
 #[test]
@@ -47,7 +65,11 @@ fn closing_a_mirror_only_stops_watching() {
     assert!(!store.has_ending());
     assert!(store.get(typing).is_some());
     // Its twin runs on, and the mirror has no ended terminal to come back to.
-    assert!(store.peek_closed(&Scope::endpoint("local"), "w").is_none());
+    assert!(
+        store
+            .peek_closed(&key().parts().0, &key().parts().1)
+            .is_none()
+    );
 }
 
 #[test]
@@ -56,8 +78,7 @@ fn a_terminal_another_tab_types_into_is_not_ended() {
     let first = open(&mut store, Panes::single(id("t1")), false);
     open(&mut store, Panes::single(id("t1")), false);
     store.close(first).unwrap();
-    assert!(store.has_ending());
-    assert!(store.take_ending().is_empty());
+    assert!(finish(&mut store).is_empty());
 }
 
 #[test]
@@ -68,7 +89,7 @@ fn a_terminal_two_closing_tabs_share_ends_once() {
     // Both tabs named the one terminal as they closed within a tick.
     store.close(first).unwrap();
     store.close(second).unwrap();
-    assert_eq!(store.take_ending(), [id("t1")]);
+    assert_eq!(finish(&mut store), [id("t1")]);
 }
 
 #[test]

@@ -16,7 +16,7 @@ use spaceport_panes::{Axis, Panes};
 use std::os::unix::net::UnixStream;
 use uuid::Uuid;
 
-const HUB: &str = "hub-a";
+pub(super) const HUB: &str = "hub-a";
 
 fn id(name: &str) -> TerminalId {
     TerminalId::new(name).unwrap()
@@ -47,7 +47,7 @@ fn document(group: Uuid) -> Doc {
 }
 
 /// A window showing the Core group, its hub never dialling a Core.
-fn window_on(cx: &mut TestAppContext) -> (WindowHandle<SpaceportWindow>, CoreGroupKey) {
+pub(super) fn window_on(cx: &mut TestAppContext) -> (WindowHandle<SpaceportWindow>, CoreGroupKey) {
     let group = Uuid::from_u128(71);
     let key = CoreGroupKey::new(HUB, None, "spaceport", group).unwrap();
     let window = cx.add_window(fixture_core_window);
@@ -61,7 +61,12 @@ fn window_on(cx: &mut TestAppContext) -> (WindowHandle<SpaceportWindow>, CoreGro
     (window, key)
 }
 
-fn open(key: &CoreGroupKey, panes: Panes, observe: bool, cx: &mut TestAppContext) -> TabId {
+pub(super) fn open(
+    key: &CoreGroupKey,
+    panes: Panes,
+    observe: bool,
+    cx: &mut TestAppContext,
+) -> TabId {
     cx.update(|cx| {
         Store::update(cx, |store| {
             store.open_core(
@@ -92,7 +97,13 @@ fn kills(peer: &mut UnixStream, count: usize) -> Vec<TerminalId> {
         let called = request(peer);
         if called["method"] == "terminal.kill" {
             let name = called["params"]["terminal"].as_str().unwrap().to_owned();
+            scripted_core::answer(
+                peer,
+                &called,
+                serde_json::json!({"address":name,"state":"finished"}),
+            );
             killed.push(TerminalId::new(&name).unwrap());
+            continue;
         }
         refuse(peer, &called);
     }
@@ -150,6 +161,7 @@ fn closing_a_core_tab_ends_its_terminals_and_leaves_a_mirror_watching(cx: &mut T
         .unwrap();
     tick(&window, cx);
     let mut ended = kills(&mut peer, 2);
+    super::ending::poll_until_complete(cx, std::time::Instant::now());
     ended.sort_unstable();
     assert_eq!(ended, [id("t1"), id("t2")], "one kill per pane of the tab");
     assert!(
@@ -215,19 +227,19 @@ fn a_reconnect_attaches_every_pane_again_asking_for_the_scrollback(cx: &mut Test
 }
 
 #[gpui::test]
-fn a_core_that_answers_nothing_leaves_nothing_to_end(cx: &mut TestAppContext) {
+fn an_unavailable_core_keeps_the_close_for_its_next_join(cx: &mut TestAppContext) {
     let (window, key) = window_on(cx);
     let driving = open(&key, panes(&["t1"]), false, cx);
     window
         .update(cx, |view, _, cx| {
-            // No Core answers, so nothing of it runs to end.
+            // An outage says nothing about whether the terminal is still running.
             view.core_terminals
                 .hub
                 .set_unavailable_for_test(core_terminals::Error::NotInstalled);
             Store::update(cx, |store| store.close(driving));
             assert!(cx.global::<Store>().has_ending(), "its terminal queued");
             view.end_closed_core_terminals(cx);
-            assert!(!cx.global::<Store>().has_ending(), "and dropped, not kept");
+            assert!(cx.global::<Store>().has_ending(), "kept for a later join");
         })
         .unwrap();
     cx.quit();

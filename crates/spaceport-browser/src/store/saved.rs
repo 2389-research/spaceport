@@ -15,6 +15,8 @@ struct SavedFile {
     tabs: Vec<SavedTab>,
     #[serde(default)]
     next: u64,
+    #[serde(default)]
+    legacy_owners: Vec<super::ending::LegacyOwner>,
 }
 
 #[derive(Deserialize)]
@@ -162,13 +164,25 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Saved> {
         .max()
         .unwrap_or(0)
         .max(file.next);
+    let tabs: Vec<_> = file
+        .tabs
+        .into_iter()
+        .filter_map(SavedTab::restore)
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    let mut legacy_owners = file.legacy_owners;
+    // Ambiguous or stale proof never grants destructive authority. Keep the
+    // tabs for display, as with old files that have no ownership information.
+    if !legacy_owners
+        .iter()
+        .all(|owner| owner.valid(&tabs) && seen.insert((owner.tab, &owner.terminal)))
+    {
+        legacy_owners.clear();
+    }
     Ok(Saved {
-        tabs: file
-            .tabs
-            .into_iter()
-            .filter_map(SavedTab::restore)
-            .collect(),
+        tabs,
         next,
+        legacy_owners,
     })
 }
 

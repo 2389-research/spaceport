@@ -4,18 +4,18 @@
 //! the pane in use, and panes whose program ended. The layout itself is the
 //! tab's, in the app's store, and every edit here goes through it.
 
-use super::{
-    CoreTerminalView, Mismatch, Start, State, TabPanes, fallback::Fallback, layout, worker,
-};
+use super::{CoreTerminalView, Mismatch, Start, TabPanes, fallback::Fallback, layout, worker};
 use crate::{
     SpaceportWindow,
-    browser::{Location, Store, Tab, TabId},
+    browser::{Location, Scope, Store, Tab, TabId},
     window::Flash,
 };
 use gpui::{prelude::*, *};
 use spaceport_backend::{Role, Size, TerminalId};
 use spaceport_core_client::CoreBackend;
 use spaceport_panes::{Axis, Direction};
+
+mod ending;
 
 /// The size a terminal starts at, before its pane is laid out.
 const FIRST_SIZE: (u16, u16) = (80, 24);
@@ -357,22 +357,7 @@ impl SpaceportWindow {
             // until the sidebar's ± rows repair it.
             return false;
         }
-        let moved = Store::update(cx, |store| {
-            let placed = store
-                .edit_panes(to, |panes| panes.split(&at, Axis::Row, terminal.clone()))
-                .is_none_or(|placed| placed.is_err());
-            if placed {
-                return false;
-            }
-            let left = store
-                .edit_panes(from, |panes| panes.remove(terminal))
-                .is_some_and(|removed| removed);
-            if !left {
-                // Put it back: a pane in neither tab would run on, unseen.
-                store.edit_panes(to, |panes| panes.remove(terminal));
-            }
-            left
-        });
+        let moved = Store::update(cx, |store| move_pane(store, from, terminal, to, &at));
         if !moved {
             return false;
         }
@@ -415,49 +400,39 @@ impl SpaceportWindow {
         self.show_core_pane(to, terminal, window, cx);
         true
     }
+}
 
-    /// Ends the terminals of closed tabs, joining the core to do it when the
-    /// window is not connected yet. A window closing or detaching ends none:
-    /// the daemons and their terminals outlive it.
-    pub(super) fn end_closed_core_terminals(&mut self, cx: &mut Context<Self>) {
-        if !cx
-            .try_global::<Store>()
-            .is_some_and(|store| store.has_ending())
-        {
-            return;
-        }
-        match self.core_terminals.hub.state() {
-            State::Ready(_) => {}
-            // No core answers, so nothing of it runs to end.
-            State::Unavailable { .. } => {
-                Store::update(cx, Store::take_ending);
-                return;
-            }
-            State::Idle | State::Connecting { .. } => {
-                self.core_terminals.hub.connect(Start::Join);
-                return;
-            }
-        }
-        for terminal in Store::update(cx, Store::take_ending) {
-            self.end_core_terminal(terminal);
-        }
+/// Move ownership with the pane; only a confirmed move transfers its proof.
+fn move_pane(
+    store: &mut Store,
+    from: TabId,
+    terminal: &TerminalId,
+    to: TabId,
+    at: &TerminalId,
+) -> bool {
+    let owner = store.terminal_core(from, terminal).map(str::to_owned);
+    // A move into a scoped tab must not turn an unknown or foreign
+    // pane into one the destination's Core has permission to end.
+    if let Some(target) = store.get(to)
+        && matches!(target.scope, Scope::Core(_))
+        && (owner.is_none() || owner.as_deref() != store.terminal_core(to, at))
+    {
+        return false;
     }
-
-    /// Ends a terminal on a worker thread, so herdr-core's answer is never
-    /// awaited on the UI thread.
-    pub(super) fn end_core_terminal(&self, terminal: TerminalId) {
-        let Some(backend) = self.core_terminals.hub.backend().cloned() else {
-            return;
-        };
-        let ended = std::thread::Builder::new()
-            .name("herdr-core-kill".into())
-            .spawn(move || {
-                if let Err(error) = backend.kill(&terminal) {
-                    tracing::warn!(%error, %terminal, "Could not end a herdr-core terminal");
-                }
-            });
-        if let Err(error) = ended {
-            tracing::warn!(%error, "Could not start a herdr-core kill worker");
-        }
+    let refused = store
+        .edit_panes(to, |panes| panes.split(at, Axis::Row, terminal.clone()))
+        .is_none_or(|placed| placed.is_err());
+    if refused {
+        return false;
     }
+    let left = store
+        .edit_panes(from, |panes| panes.remove(terminal))
+        .is_some_and(|removed| removed);
+    if !left {
+        // Put it back: a pane in neither tab would run on, unseen.
+        store.edit_panes(to, |panes| panes.remove(terminal));
+    } else if let Some(core) = owner {
+        store.record_terminal_core(to, terminal, &core);
+    }
+    left
 }
