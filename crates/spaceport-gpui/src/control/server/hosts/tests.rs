@@ -7,6 +7,7 @@ mod herdr_missing;
 mod host_load;
 mod info;
 mod muting;
+mod open;
 mod ports;
 mod select_refused;
 mod strict;
