@@ -26,6 +26,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod briefing_return;
+mod briefing_target;
 mod commands;
 #[cfg(unix)]
 mod embedded_bridge;
@@ -45,6 +47,7 @@ mod navigation;
 mod partial_input;
 #[cfg(windows)]
 mod partial_input_windows;
+mod session_key;
 mod session_state;
 mod surface_encoding;
 mod surfaces;
