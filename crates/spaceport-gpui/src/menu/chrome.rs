@@ -11,6 +11,7 @@ mod render;
 
 use super::Page;
 use crate::SpaceportWindow;
+use crate::close_modal::CloseConfirmation;
 use crate::i18n::fl;
 use crate::{config::FontConfig, fonts::StyledFont};
 use gpui::{prelude::*, *};
@@ -56,7 +57,15 @@ impl SpaceportWindow {
             .application
             .as_ref()
             .and_then(|menu| menu.return_focus.clone())
-            .or_else(|| self.core_menu_return_focus(cx));
+            .or_else(|| self.core_menu_return_focus(cx))
+            .or_else(|| {
+                // A close the user declined leaves the Core pane it named the
+                // keys, so the next Cmd-W still reaches that pane.
+                self.menu
+                    .close
+                    .as_ref()
+                    .and_then(CloseConfirmation::return_focus)
+            });
         // A page that animates out keeps what it reads from the reset.
         if let Some(page) = self.menu.page.filter(|page| super::appear::leaves(*page)) {
             let kept = super::appear::Kept::take(&mut self.menu);

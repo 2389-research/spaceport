@@ -54,7 +54,7 @@ impl SpaceportWindow {
                 .menu
                 .close
                 .as_ref()
-                .is_some_and(|close| close.pane.is_none() && close.tab == tab)
+                .is_some_and(|close| close.herdr_tab() == Some(tab))
     }
 
     /// Takes the run as far as it can go without the user or the daemon: on

@@ -287,28 +287,6 @@ impl SpaceportWindow {
             && layout(tab, cx).is_some_and(|(panes, _)| panes.contains(terminal))
     }
 
-    /// Closes a pane: its terminal ends, unless the tab only mirrors it. The
-    /// last pane closes as its tab does.
-    fn close_core_pane(
-        &mut self,
-        tab: TabId,
-        terminal: &TerminalId,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some((panes, mirror)) = layout(tab, cx) else {
-            return;
-        };
-        let last = panes.len() <= 1;
-        if last {
-            self.close_browser_tab(tab, window, cx);
-            return;
-        }
-        if self.remove_core_pane(tab, terminal, window, cx) && !mirror {
-            self.end_core_terminal(terminal.clone());
-        }
-    }
-
     /// The move page's rows: where the menu's pane can go, by the tab each row
     /// moves it to and the label it prints. The pane's own group's tabs come
     /// first, in the order their strip holds them; the tabs of other groups of

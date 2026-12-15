@@ -313,7 +313,7 @@ impl TabPanes {
 
 /// `tab`'s pane tree and whether it only watches, as the app's store holds
 /// them.
-fn layout(tab: TabId, cx: &App) -> Option<(&Panes, bool)> {
+pub(crate) fn layout(tab: TabId, cx: &App) -> Option<(&Panes, bool)> {
     match &cx.try_global::<Store>()?.get(tab)?.location {
         Some(Location::CoreTerminal { panes, observe, .. }) => Some((panes, *observe)),
         _ => None,

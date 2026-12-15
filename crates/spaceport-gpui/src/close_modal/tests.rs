@@ -3,8 +3,10 @@ use super::*;
 use core::prelude::v1::test;
 use std::sync::Arc;
 
+mod core_pane;
 mod en_xa;
 mod interrupts;
+mod labels;
 mod pane_option;
 
 #[gpui::test]
@@ -106,7 +108,7 @@ fn tab_icon_bounds_and_inactive_cross_confirmation(cx: &mut TestAppContext) {
         view.read_with(cx, |view, _| {
             assert!(view.menu.page == Some(Page::ConfirmClose));
             let close = view.menu.close.as_ref().unwrap();
-            assert_eq!(close.tab, "inactive");
+            assert_eq!(close.herdr_tab(), Some("inactive"));
             assert!(!close.confirm_selected);
             assert_eq!(
                 close.request(view.live.snapshot.as_ref().unwrap()).unwrap(),

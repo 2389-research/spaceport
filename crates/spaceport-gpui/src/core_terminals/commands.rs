@@ -28,6 +28,14 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         let focused = self.core_terminals.focused_pane(window, cx);
+        // A pane the keyboard sits in closes through the confirmation a Herdr
+        // pane's close goes through, so a running program is not ended unasked.
+        // A chat keeps the close for its own view.
+        if command == Command::ClosePane
+            && let Some((tab, terminal)) = focused.clone()
+        {
+            return self.core_close_command(tab, &terminal, window, cx);
+        }
         let Some((tab, terminal)) = focused.or_else(|| self.focused_core_chat(window, cx)) else {
             return false;
         };
@@ -120,6 +128,56 @@ impl SpaceportWindow {
                 }
             }
             _ => return false,
+        }
+        true
+    }
+
+    /// Runs a close on the Core pane `terminal` of `tab` while its view holds
+    /// the keyboard: a mirror stops watching, and a driving pane asks through
+    /// the confirmation a Herdr pane's close goes through. False when the
+    /// tab's last pane closes with its tab, which the window's own close does.
+    fn core_close_command(
+        &mut self,
+        tab: TabId,
+        terminal: &TerminalId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some((panes, observe)) = layout(tab, cx) else {
+            return false;
+        };
+        if observe {
+            // A mirror's pane stops watching; the terminal runs on.
+            if panes.len() <= 1 {
+                return false;
+            }
+            self.remove_core_pane(tab, terminal, window, cx);
+            return true;
+        }
+        self.open_core_close(tab, terminal, window, cx);
+        true
+    }
+
+    /// Closes a pane: its terminal ends, unless the tab only mirrors it. The
+    /// last pane closes as its tab does. False when the tab no longer holds
+    /// `terminal`, so a dialog opened over the pane closes nothing.
+    pub(crate) fn close_core_pane(
+        &mut self,
+        tab: TabId,
+        terminal: &TerminalId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let (last, mirror) = match layout(tab, cx) {
+            Some((panes, mirror)) if panes.contains(terminal) => (panes.len() <= 1, mirror),
+            _ => return false,
+        };
+        if last {
+            self.close_browser_tab(tab, window, cx);
+            return true;
+        }
+        if self.remove_core_pane(tab, terminal, window, cx) && !mirror {
+            self.end_core_terminal(terminal.clone());
         }
         true
     }
