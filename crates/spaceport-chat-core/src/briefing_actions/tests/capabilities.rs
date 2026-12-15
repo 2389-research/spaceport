@@ -21,6 +21,26 @@ fn a_provider_that_reports_nothing_is_offered_nothing() {
 }
 
 #[test]
+fn a_read_only_attachment_never_offers_a_provider_action() {
+    for turn in [None, running(10)] {
+        let mut view = transcript(Some("c0ffee"), turn);
+        view.read_only = true;
+        assert_eq!(
+            offers(&view, every_action()),
+            offers(&view, Capabilities::default())
+        );
+        let stale = Actions::of(
+            &reviewed(Uuid::from_u128(1), &view),
+            current(&view, Uuid::from_u128(2), every_action()),
+        );
+        assert_eq!(
+            [stale.message, stale.queue, stale.steer, stale.stop],
+            [Offer::Stale; 4]
+        );
+    }
+}
+
+#[test]
 fn an_unreported_action_is_unsupported_beside_one_the_provider_reports() {
     let reports_a_queue = Capabilities {
         message: true,

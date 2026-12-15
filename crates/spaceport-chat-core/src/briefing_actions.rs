@@ -12,7 +12,8 @@
 //!
 //! # What decides an offer
 //!
-//! Three facts, and nothing else:
+//! A read-only attachment supports no commands, even when the provider does.
+//! A stale review still takes precedence. The remaining checks are:
 //!
 //! - The provider's own capability report ([`Capabilities`]). A provider that
 //!   does not say it steers is never offered a steer, whatever its session is
@@ -32,7 +33,7 @@
 //!   it.
 //!
 //! Every answer is a pure function of what the caller hands over. Nothing here
-//! sends a command, focuses or reads a terminal, reads a transcript or holds a
+//! sends a command, focuses or reads a terminal, fetches a transcript or holds a
 //! clock; the caller keeps the liveness of its own connection, and dispatches
 //! what a person confirms over the path it already has.
 
@@ -137,7 +138,11 @@ impl Actions {
             || current.epoch != reviewed.epoch
             || session.is_none_or(|id| id.trim().is_empty())
             || reviewed.session.as_deref() != session;
-        let capabilities = current.capabilities;
+        let capabilities = if transcript.read_only {
+            Capabilities::default()
+        } else {
+            current.capabilities
+        };
         let decide = |needs: Needs, supported: bool| {
             offer(needs, stale, supported, reviewed.turn, transcript.turn)
         };
