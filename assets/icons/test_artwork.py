@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # ABOUTME: Verify shipped cross-platform artwork derives from the approved mark.
 # ABOUTME: Keep native container sizes and generated platform sources covered.
+import json
 from pathlib import Path
 import runpy
 import struct
@@ -56,6 +57,33 @@ class ArtworkTests(unittest.TestCase):
             png = (ROOT / f"assets/branding/{name}.png").read_bytes()
             self.assertEqual(struct.unpack_from(">II", png, 16), size)
             self.assertLess(len(png), 1_000_000)
+
+    def test_mobile_app_icon_ships_default_dark_and_tinted_appearances(self):
+        icon_set = ROOT / "mobile/apple/Assets.xcassets/AppIcon.appiconset"
+        contents = json.loads((icon_set / "Contents.json").read_text())
+        named = {
+            (image.get("appearances") or [{}])[0].get("value"): image["filename"]
+            for image in contents["images"]
+        }
+        self.assertEqual(
+            named,
+            {
+                None: "Spaceport.png",
+                "dark": "Spaceport-dark.png",
+                "tinted": "Spaceport-tinted.png",
+            },
+        )
+        shipped = {}
+        for appearance, name in named.items():
+            data = (icon_set / name).read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", name)
+            width, height, depth, colour = struct.unpack_from(">IIBB", data, 16)
+            self.assertEqual((width, height, depth), (1024, 1024, 8), name)
+            # iOS draws the Home Screen icon over its own background, so every
+            # appearance is opaque: colour type 2 is RGB, with no alpha.
+            self.assertEqual(colour, 2, name)
+            shipped[appearance] = data
+        self.assertEqual(len(set(shipped.values())), len(shipped))
 
 
 if __name__ == "__main__":
