@@ -183,9 +183,8 @@ fn launch_for_window(view: &SpaceportWindow, cx: &App) -> Result<WindowLaunch, R
                 )
             });
     }
-    view.endpoints
-        .first()
-        .map(|endpoint| WindowLaunch::Legacy(endpoint.connection.target.clone()))
+    view.legacy_new_window_target()
+        .map(WindowLaunch::Legacy)
         .ok_or_else(|| Response::error(ErrorCode::NotFound, "Window has no launch target"))
 }
 
