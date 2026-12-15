@@ -223,6 +223,8 @@ impl<T> SavedEntry<T> {
 
 #[derive(Default)]
 pub struct Store {
+    /// One compact JSON length per tab, in store order. Only edited tabs need recounting.
+    tab_bytes: Vec<u64>,
     tabs: Vec<Tab>,
     next: u64,
     pub(super) closed: super::closed::ClosedTabs,
@@ -251,7 +253,9 @@ impl Store {
     #[cfg(any(test, feature = "test-support"))]
     pub fn restored_for_test(bytes: &[u8]) -> crate::Result<Self> {
         let saved = saved::parse(bytes)?;
+        let tab_bytes = saved.tabs.iter().map(saved::tab_bytes).collect();
         Ok(Self {
+            tab_bytes,
             tabs: saved.tabs,
             next: saved.next,
             ..Self::default()
@@ -262,16 +266,12 @@ impl Store {
     pub fn load(path: Option<PathBuf>) -> Self {
         let mut store = Self::default();
         let Some(path) = path else { return store };
-        let restored = store.restore_tabs(&path).and_then(|()| {
-            super::layouts::reserved_next(&path.with_file_name("editor-groups.json"))
-        });
-        match restored {
-            Ok(next) => store.next = store.next.max(next),
-            Err(error) => {
-                tracing::warn!(%error, "Cannot restore saved tab state; saving and new tabs are blocked");
-                store.restoration_blocked = true;
-                return store;
-            }
+        let restored = store.restore_tabs(&path);
+        store.tab_bytes = store.tabs.iter().map(saved::tab_bytes).collect();
+        if let Err(error) = restored {
+            tracing::warn!(%error, "Cannot restore saved tab state; saving and new tabs are blocked");
+            store.restoration_blocked = true;
+            return store;
         }
         match spaceport_state_file::Writer::start("browser-tabs", path) {
             Ok(writer) => store.writer = Some(writer),
@@ -281,22 +281,26 @@ impl Store {
     }
 
     fn restore_tabs(&mut self, path: &Path) -> crate::Result<()> {
-        let Some(bytes) = spaceport_state_file::read(path, MAX_FILE_BYTES)? else {
-            return Ok(());
-        };
-        match saved::parse(&bytes) {
-            Ok(saved) => {
-                self.tabs = saved.tabs;
-                self.next = saved.next;
-            }
-            Err(error) => {
-                tracing::warn!(%error, "Cannot fully restore browser tabs");
-                let saved = saved::recover(&bytes);
-                self.tabs = saved.tabs;
-                spaceport_state_file::preserve_rejected(path, &bytes)?;
-                self.next = saved.next.max(identities::tabs(&bytes)?);
+        let mut expansions = Vec::new();
+        if let Some(bytes) = spaceport_state_file::read(path, MAX_FILE_BYTES)? {
+            match saved::parse(&bytes) {
+                Ok(saved) => {
+                    self.tabs = saved.tabs;
+                    self.next = saved.next;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "Cannot fully restore browser tabs");
+                    let (saved, pending) = saved::recover(&bytes);
+                    self.tabs = saved.tabs;
+                    spaceport_state_file::preserve_rejected(path, &bytes)?;
+                    self.next = saved.next.max(identities::tabs(&bytes)?);
+                    expansions = pending;
+                }
             }
         }
+        let floor = super::layouts::reserved_next(&path.with_file_name("editor-groups.json"))?;
+        self.next = self.next.max(floor);
+        saved::expand(self, expansions);
         Ok(())
     }
 
@@ -336,11 +340,34 @@ impl Store {
         f(cx.global_mut::<Self>())
     }
 
+    fn tab_mut(&mut self, id: TabId) -> Option<(usize, &mut Tab)> {
+        self.tabs
+            .iter_mut()
+            .enumerate()
+            .find(|(_, tab)| tab.id == id)
+    }
+
+    fn remove_tab(&mut self, index: usize) -> Tab {
+        self.tab_bytes.remove(index);
+        self.tabs.remove(index)
+    }
+
+    fn save_edited(&mut self, index: usize) {
+        self.tab_bytes[index] = saved::tab_bytes(&self.tabs[index]);
+        self.save();
+    }
+
     fn save(&self) {
         if self.quitting {
             return;
         }
         if let Some(writer) = &self.writer {
+            // The writer coalesces pending snapshots. Don't displace a readable
+            // snapshot with an oversized edit, even if it hasn't reached disk yet.
+            if !saved::fits(self.next, self.tab_bytes.iter().sum()) {
+                tracing::warn!("Skipping browser-tab save: snapshot exceeds the file limit");
+                return;
+            }
             writer.save(self.saved());
         }
     }
@@ -433,8 +460,13 @@ impl Store {
         }
         let following = self.following_tab_id().ok()?;
         let id = TabId(self.next);
-        self.next = following;
         tab.id = id;
+        let bytes = saved::tab_bytes(&tab);
+        if !saved::fits(following, self.tab_bytes.iter().sum::<u64>() + bytes) {
+            return None;
+        }
+        self.next = following;
+        self.tab_bytes.push(bytes);
         self.tabs.push(tab);
         self.save();
         Some(id)
@@ -464,6 +496,8 @@ impl Store {
         if to == from {
             return false;
         }
+        let bytes = self.tab_bytes.remove(from);
+        self.tab_bytes.insert(to, bytes);
         self.save();
         true
     }
@@ -514,14 +548,14 @@ impl Store {
     /// into a detached window of its own.
     pub fn detach(&mut self, id: TabId) -> Option<Tab> {
         let index = self.tabs.iter().position(|tab| tab.id == id)?;
-        let tab = self.tabs.remove(index);
+        let tab = self.remove_tab(index);
         self.save();
         Some(tab)
     }
 
     /// Updates a native content reference or title. Returns whether it changed.
     pub fn visited(&mut self, id: TabId, location: Option<Location>, title: Option<&str>) -> bool {
-        let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == id) else {
+        let Some((index, tab)) = self.tab_mut(id) else {
             return false;
         };
         let mut changed = false;
@@ -538,7 +572,7 @@ impl Store {
             changed = true;
         }
         if changed {
-            self.save();
+            self.save_edited(index);
         }
         changed
     }
@@ -547,14 +581,14 @@ impl Store {
     /// tree changed. Every window draws this one tree. `None` when `id` is
     /// not a Core terminal tab.
     pub fn edit_panes<R>(&mut self, id: TabId, edit: impl FnOnce(&mut Panes) -> R) -> Option<R> {
-        let tab = self.tabs.iter_mut().find(|tab| tab.id == id)?;
+        let (index, tab) = self.tab_mut(id)?;
         let Some(Location::CoreTerminal { panes, .. }) = &mut tab.location else {
             return None;
         };
         let before = panes.clone();
         let result = edit(panes);
         if *panes != before {
-            self.save();
+            self.save_edited(index);
         }
         Some(result)
     }
@@ -563,7 +597,7 @@ impl Store {
     /// `None` so its program's title reads again, and saves. `None` when `id`
     /// is not a Core terminal tab.
     pub fn named(&mut self, id: TabId, name: Option<&str>) -> Option<bool> {
-        let tab = self.tabs.iter_mut().find(|tab| tab.id == id)?;
+        let (index, tab) = self.tab_mut(id)?;
         let Some(Location::CoreTerminal { name: kept, .. }) = &mut tab.location else {
             return None;
         };
@@ -572,7 +606,7 @@ impl Store {
             return Some(false);
         }
         *kept = name;
-        self.save();
+        self.save_edited(index);
         Some(true)
     }
 
@@ -580,8 +614,12 @@ impl Store {
     pub fn forget_workspaces(&mut self, scope: &Scope, closed: &[String]) -> bool {
         self.closed.forget_workspaces(scope, closed);
         let before = self.tabs.len();
-        self.tabs
-            .retain(|tab| &tab.scope != scope || !closed.contains(&tab.workspace_id));
+        for index in (0..before).rev() {
+            let tab = &self.tabs[index];
+            if &tab.scope == scope && closed.contains(&tab.workspace_id) {
+                self.remove_tab(index);
+            }
+        }
         let changed = self.tabs.len() != before;
         if changed {
             self.save();
