@@ -239,7 +239,7 @@ The metadata-only preview refuses focus. If the pane disconnects, choose another
 | Command | What it does |
 | --- | --- |
 | `config [path]` | The Spaceport settings files, including the private `view.toml` path (no app needed) |
-| `config get\|set\|unset KEY [VALUE]` | Read a key's effective value (your override, else the default), or change `spaceport/config.local.toml`, keeping its comments. `get` names where the value came from, `local` or `default`; a key neither file sets exits 4, and its `--json` answer has a null `value` and `source`. A value that would not load, or an unknown key, is refused and nothing is written; most changes apply at once; `herdr_core_enabled` requires restart (no app needed) |
+| `config get\|set\|unset KEY [VALUE]` | Read a key's effective value (your override, else the default), or change `spaceport/config.local.toml`, keeping its comments. With `--json`, `get` also reports the source as `local` or `default`; a key neither file sets exits 4, and its `--json` answer has a null `value` and `source`. A value that would not load, or an unknown key, is refused and nothing is written; most changes apply at once; `herdr_core_enabled` requires restart (no app needed) |
 | `config check` | Report settings that do not load and unknown keys, and, when the app runs, configured fonts that are not installed; exits 1 if there are any. Without a running app it says the fonts were not checked |
 | `config reload` | Reread Spaceport's settings files |
 | `theme [list]`, `theme set NAME...` | The app theme, or `light:NAME,dark:NAME` to follow the system appearance. A device's terminal theme is `config set devices.ID.theme NAME`, with the ID from `host list` minus its `ssh:` prefix. `list` needs no app; `set` saves the setting whether or not the app runs |
@@ -256,7 +256,7 @@ The metadata-only preview refuses focus. If the pane disconnects, choose another
 
 Spaceport does not prompt you to install the skill at startup. After you install it and save that choice, a production release
 keeps each installed copy current on its own, so the skill names the
-executable that runs. A development or preview build never rewrites one, and
+executable that runs. A development or preview build never refreshes it automatically, and
 `config set agent_skill.install off` stops even a production release. Only
 files carrying the app's managed-skill marker are rewritten or removed: a copy
 you deleted is not put back, and a copy you saved under another name stays
@@ -305,7 +305,7 @@ answer then exits 4, as it does without `--wait`.
 
 | Command | What it does |
 | --- | --- |
-| `wait window\|online\|tab-closed ID [--timeout SECONDS]` | Block until the app has a window, the selected host comes online, or app tab `ID` closes: 60 seconds unless `--timeout` says otherwise, and at most 600. A wait that runs out exits 4 with `{"met": false}`, and so does `wait window` when no app started in time: while nothing listens at the socket, or a stale socket outlived its app, it looks again rather than report exit 3. A socket it cannot open for another reason, such as a permission denial, is an error and keeps its own exit. `wait online` needs the running app, so it exits 3 at once when none runs, and 5 at once when no window shows the caller's workspace. The host counts as online once the window's connection reports it connected, which a window still awaiting its first snapshot does not |
+| `wait window\|online\|tab-closed ID [--timeout SECONDS]` | Block until the app has a window, the selected host comes online, or app tab `ID` closes: 60 seconds unless `--timeout` says otherwise, and at most 600. A timeout exits 4 and reports `{"met": false}` with `--json`. This includes `wait window` when no app starts in time: while nothing listens at the socket, or a stale socket outlived its app, it looks again rather than report exit 3. A socket it cannot open for another reason, such as a permission denial, is an error and keeps its own exit. `wait online` needs the running app, so it exits 3 at once when none runs, and 5 at once when no window shows the caller's workspace. The host counts as online once the window's connection reports it connected, which a window still awaiting its first snapshot does not |
 
 ```sh
 spaceport events --follow --kind tab_closed
