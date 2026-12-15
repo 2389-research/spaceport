@@ -8,7 +8,6 @@ inline-tests	crates/spaceport-client/src/remote_host.rs
 inline-tests	crates/spaceport-client/src/script.rs
 inline-tests	crates/spaceport-client/src/upload.rs
 inline-tests	crates/spaceport-control-protocol/src/protocol.rs
-inline-tests	crates/spaceport-gpui/src/app_icon.rs
 inline-tests	crates/spaceport-gpui/src/bell.rs
 inline-tests	crates/spaceport-gpui/src/cli/args.rs
 inline-tests	crates/spaceport-gpui/src/config_diagnostic.rs

@@ -4,6 +4,7 @@
 //! reports, moving the keyboard between a chat's composer and the terminal
 //! as Herdr's focus moves, and sending what the user asks.
 
+mod composer;
 mod questions;
 
 use super::{
@@ -52,7 +53,10 @@ impl SpaceportWindow {
     }
 
     /// [`Self::poll_chats`], connecting through `connect`.
-    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 180 lines")]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "2026-12-15: 135 lines; one pass over every chat's connections, drafts, and focus"
+    )]
     pub(super) fn poll_chats_with(
         &mut self,
         connect: &mut Connect<'_>,
@@ -166,118 +170,9 @@ impl SpaceportWindow {
             changed |= pane.session.set_observed_status(status);
         }
         self.prepare_chat_visuals(window, cx);
-        // A chat takes back what an earlier launch saved before anything makes
-        // its composer, so no composer is ever drawn blank over words a person
-        // already wrote and are then replaced under their hands.
-        if let Some(store) = super::draft_store::Store::of(cx) {
-            changed |= self.chats.restore_drafts(store);
-        }
-        let font = self.chat_font();
-        let theme = self.theme.clone();
-        for pane in self.chats.panes_mut() {
-            if !pane.available() {
-                continue;
-            }
-            pane.text_focus.get_or_insert_with(|| {
-                changed = true;
-                cx.focus_handle()
-            });
-            match pane.input() {
-                ChatInput::Composer => {}
-                // An observed live agent still owns its original terminal
-                // editor below the rich conversation. It needs no second
-                // composer and must retain normal terminal focus and IME.
-                ChatInput::Terminal => {
-                    pane.read_only_focus = None;
-                    continue;
-                }
-                ChatInput::ReadOnly => {
-                    pane.read_only_focus.get_or_insert_with(|| {
-                        changed = true;
-                        cx.focus_handle()
-                    });
-                    continue;
-                }
-            }
-            let composer = pane
-                .composer
-                .get_or_insert_with(|| {
-                    changed = true;
-                    cx.new(MultilineInput::new)
-                })
-                .clone();
-            // A draft a previous launch saved comes back into this composer,
-            // which nothing has typed in yet. Its caret goes to the end, as it
-            // would be after typing it.
-            if let Some(draft) = pane.draft.take() {
-                composer.update(cx, |input, cx| input.set_text_at(&draft, draft.len(), cx));
-                changed = true;
-            }
-            let accepts = pane.session.transcript().status.accepts_prompts();
-            // An agent that exited starts again with the next prompt.
-            let restarts = matches!(
-                pane.session.transcript().status,
-                Status::Exited { restarts: true, .. }
-            )
-            .then(|| pane.session.transcript().agent.clone());
-            // The selected command shows as ghost text after the typed name.
-            let text = composer.read(cx).text().to_owned();
-            let buttons = pane.buttons(&text);
-            if pane.buttons != buttons {
-                pane.buttons = buttons;
-                changed = true;
-            }
-            let found = assist::completions(pane.session.transcript(), &text);
-            if pane.completion >= found.len() {
-                pane.completion = 0;
-            }
-            let ghost = found
-                .get(pane.completion)
-                .and_then(|command| command.name.strip_prefix(text.get(1..).unwrap_or("")))
-                .map(str::to_owned);
-            composer.update(cx, |input, cx| {
-                input.set_completion(ghost, cx);
-                input.set_appearance(font.clone(), theme.clone(), cx);
-                input.set_placeholder_with(
-                    move || {
-                        if let Some(agent) = &restarts {
-                            fl!("chat-composer-restart", agent = agent.as_str())
-                        } else if accepts {
-                            fl!("chat-composer-placeholder")
-                        } else {
-                            fl!("chat-composer-closed")
-                        }
-                    },
-                    cx,
-                );
-            });
-            // A pending question's draft is kept across a lost connection and
-            // a reconcile, and dropped once its request is answered.
-            let ChatPane {
-                session, questions, ..
-            } = pane;
-            let epoch = session.since().map(|cursor| cursor.epoch);
-            changed |= questions.sync(&session.transcript().questions, epoch, &font, &theme, cx);
-        }
-        // What each composer holds, for the drafts file: the words a person
-        // would lose if this launch ended now.
-        let drafted: Vec<super::draft_store::Drafted> = self
-            .chats
-            .panes()
-            .filter_map(|pane| {
-                pane.composer
-                    .as_ref()
-                    .map(|composer| super::draft_store::Drafted {
-                        target: pane.target.clone(),
-                        text: composer.read(cx).text().to_owned(),
-                    })
-            })
-            .collect();
-        if let Some(store) = super::draft_store::Store::of_mut(cx)
-            && let Err(error) = self.chats.save_drafts(store, &drafted, super::now_ms())
-        {
-            tracing::debug!(%error, "Cannot save the chat drafts");
-        }
+        changed |= self.restore_chat_drafts(cx);
+        changed |= self.sync_chat_composers(cx);
+        self.save_chat_drafts(cx);
         // A running turn's timer moves once a second.
         let second = super::now_ms() / 1000;
         if self

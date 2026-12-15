@@ -19,6 +19,7 @@ use std::{
 };
 
 mod activity;
+mod attachment_delivery;
 mod attachments;
 mod chats;
 mod code;

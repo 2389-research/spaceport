@@ -111,7 +111,11 @@ chat-queued = Queued
 chat-queue-paused = Paused
 chat-queue-needs-sign-in = Needs sign-in
 chat-queue-resume = Resume
+# Clear drops every queued prompt, so it arms on the first click and the
+# second one, which names how many it drops, clears.
 chat-queue-clear = Clear
+chat-queue-clear-confirm = Clear { $count }?
+chat-queue-clear-keep = Keep
 chat-working = Working
 chat-working-writing = Writing
 chat-working-thinking = Thinking

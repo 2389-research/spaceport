@@ -11,6 +11,7 @@ use crate::{
 
 mod core_caller;
 mod creation;
+mod queue;
 mod uncertain_creation;
 
 #[gpui::test]
@@ -91,6 +92,25 @@ fn a_window_without_chats_lists_none_and_shows_none(cx: &mut gpui::TestAppContex
             cx,
         );
         assert_eq!(code(&show), Some(ErrorCode::NotFound));
+    });
+}
+
+#[gpui::test]
+fn a_queue_request_needs_a_chat_the_window_can_show(cx: &mut gpui::TestAppContext) {
+    let (_view, cx) = cx.add_window_view(fixture_window);
+    let pane = Some("w1:p1".to_owned());
+    cx.cx.update(|cx| {
+        for op in [
+            ChatOp::Stop { pane: pane.clone() },
+            ChatOp::ResumeQueue { pane: pane.clone() },
+            ChatOp::ClearQueue { pane },
+        ] {
+            assert_eq!(
+                code(&serve(call(op.clone()), cx)),
+                Some(ErrorCode::NotFound),
+                "{op:?}"
+            );
+        }
     });
 }
 

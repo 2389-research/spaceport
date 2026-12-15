@@ -65,6 +65,8 @@ impl ChatPane {
     /// either way, so a command sent while reconnecting goes out with the
     /// next connection.
     pub(crate) fn send(&mut self, command: Command) -> Result<()> {
+        // A command from this window settles whatever Clear Queue waited for.
+        self.clearing.disarm();
         let message = self.session.submit(command)?;
         // Only a prompt carries words and files, so only a prompt keeps a
         // record; every other command is answered by the transcript itself.

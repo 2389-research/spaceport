@@ -7,7 +7,7 @@ spaceport COMMAND ... [--json] [--window ID]
   ui            Sidebar, status bar, and terminal font size
   tab           List, focus, or close the app's own tabs
   devices       Open the Devices overview
-  chat          Native views of sheprd-acp chats: start one, list them, show or hide one
+  chat          Native views of sheprd-acp chats: start, list, show, or act on one
   notes         Notes kept on worktrees
   worktree      Mute or unmute the caller's worktree
   host          List the window's hosts, show one, or mute one
@@ -102,6 +102,15 @@ spaceport chat show|hide|toggle [--pane ID]
     Show the native chat view over the pane, or its terminal, for this
     window. The pane is the caller's own, else the focused one. Exits 5 when
     it runs no chat the window can show.
+spaceport chat stop|resume|clear-queue [--pane ID]
+    Act on a chat this window can show: stop ends the running turn and holds
+    its queued prompts, resume sends the oldest held prompt once the agent is
+    free, and clear-queue drops every queued prompt. Each sends the
+    program's own command, so a program older than this app refuses one
+    rather than ending the queue instead.
+    The pane is the caller's own, else the focused one. Exits 5 when it runs
+    no chat the window can show. The reply says what was asked; the program
+    answers later.
 spaceport chat new AGENT [--pane ID]
     Open a tab running a sheprd-acp chat with AGENT (claude, codex, copilot,
     gemini, opencode, or pi) in the workspace and folder of the pane, else the

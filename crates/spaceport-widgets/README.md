@@ -20,14 +20,15 @@ Open that file in a browser. It works offline except for GitHub links. The catal
 
 - **Shared**: use directly. A painted mark alone does not provide a label, focus or activation. For example, `toggles::checkbox(theme, 16., checked)` belongs inside a named, keyboard-operable control: `controls::checkbox_row` is one, whether the row sits in a menu or a dialog.
 - **Specialized**: reuse the owning crate when its model fits. For example, use `cx.new(SearchInput::new)` for a filter, not a second editor. Keep composition in the entity and do not submit while the IME is composing.
-- **Local**: inspect for patterns, not a public API. Chat cards edit local state and send through the composer. They cannot answer a pending ACP request. A future question form can reuse fields and choice marks, but must bind answers to a specific request and distinguish decline from cancel.
+- **Local**: inspect for patterns, not a public API. Chat cards edit local state and send through the composer. They cannot answer a pending ACP request. The [question form](../../docs/vibes-question-forms.md) reuses fields and choice marks. It binds answers to a specific request and distinguishes Decline from Cancel.
 
 ## Reuse and test gaps
 
 - The [command palette](../spaceport-gpui/src/palette.rs) and [theme picker](../spaceport-gpui/src/theme_picker.rs) both create `SearchInput` entities. Use that path for filter fields rather than copying the editing model.
 - The [Settings scrollbar](../spaceport-settings-window/src/scrollbar.rs) owns the scroll handle and delegates thumb geometry to `Thumb::of`. Keep pointer capture and drag state with the host.
 - [Chat card controls](../spaceport-gpui/src/chat/view/widgets/components.rs) mix general marks with card-specific actions. Share the mark, not the submission path: a card toggle already draws `controls::switch_track` and keeps only the edit of the card's own form. Do not lift chart or table renderers until another surface needs them.
-- [Direction tests](src/direction/tests.rs) cover mirroring. [Toggle tests](src/toggles/tests.rs) exercise contrast, not visual placement. Check switch position and focus with native fixtures before changing geometry. Accessibility helpers still need direct coverage for disabled and expanded state. The catalog checks declarations, not behavior.
+- [Choice notes](CHOICES.md) compare the settings strip, the menu rows, a card choice and an ACP answer. Settings and cards both let you pick one value. Menu actions and ACP answers stay separate.
+- [Direction tests](src/direction/tests.rs) cover mirroring. [Toggle tests](src/toggles/tests.rs) exercise contrast, not visual placement. Check switch position and focus with native fixtures before changing geometry. [Accessibility tests](src/accessibility/tests.rs) check expansion. GPUI’s debug output omits the disabled flag. Use a screen reader in a native window to verify that disabled controls are announced as unavailable and cannot be activated. The catalog checks declarations, not behavior.
 
 ## Audit
 
@@ -66,7 +67,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Dropdown | Specialized | settings-window | ui/popover.rs | Dropdown | Keep open state and focus together. Test Escape, commit and restored focus. |
 | Color swatches | Specialized | settings-window | ui/swatches.rs | swatch_row | Choose a host color. Check invalid hex and non-color selection cues. |
 | Scroll area | Specialized | settings-window | scrollbar.rs | scroll_area | Attach settings scrolling to its handle. Test short panes and dragging after resize. |
-| Card choice | Local | gpui | chat/view/widgets/components.rs | widget_choice | Choose a card value. Preserve the card key and prevent read-only mutation. |
+| Card choice | Local | gpui | chat/view/widgets/components.rs | widget_choice | Choose a value locally. Keep the card key. A read-only mirror can change its choice but cannot send it. |
 | Card toggle | Local | gpui | chat/view/widgets/components.rs | widget_toggle | Draw the shared switch track for a local boolean. Check that the label above it takes no click and that editing sends no message. |
 | Card slider | Local | gpui | chat/view/widgets/components.rs | widget_slider | Drag to the far right. The value should reach the maximum even when the last step is shorter than the others. |
 | Card input | Local | gpui | chat/view/widgets/components.rs | widget_input | Edit a card field. Check length limits and isolation between cards. |

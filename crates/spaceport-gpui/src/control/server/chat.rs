@@ -1,7 +1,9 @@
 //! `chat status`, `chat show`, `chat hide`, and `chat toggle`, answered at
 //! once, and `chat new`, which waits for its runtime to acknowledge the new
-//! tab and pane. When that outcome is uncertain the caller is told so and the
-//! request is never sent again: the chat may exist.
+//! tab and pane. `chat stop`, `chat resume`, and `chat clear-queue` hand the
+//! program its own command and say what was asked. When a creation outcome is
+//! uncertain the caller is told so and the request is never sent again: the
+//! chat may exist.
 use crate::{
     SpaceportWindow,
     control::protocol::{
@@ -10,6 +12,7 @@ use crate::{
     },
 };
 use gpui::App;
+use spaceport_chat_protocol::Command;
 use std::{sync::mpsc::TryRecvError, time::Duration};
 
 /// A start submitted to a runtime, waiting for its outcome.
@@ -200,7 +203,7 @@ fn start(
 
 /// Answers the chat requests that do not wait.
 pub(super) fn immediate(call: Call<ChatOp>, cx: &mut App) -> Response {
-    use super::{in_window, not_found};
+    use super::in_window;
 
     let Call { caller, op } = call;
     match op {
@@ -214,24 +217,10 @@ pub(super) fn immediate(call: Call<ChatOp>, cx: &mut App) -> Response {
             "Chat creation requires an acknowledgement wait",
         ),
         ChatOp::View { switch, pane } => in_window(&caller, cx, |view, window, cx| {
-            // A herdr-core pane is nobody's Herdr pane: the one holding the
-            // keyboard comes before Herdr's focused pane, and a core
-            // terminal's address names no pane at all.
-            let pane = pane
-                .or_else(|| reported_pane(view, &caller).map(str::to_owned))
-                .or_else(|| view.focused_core_chat_key(window, cx))
-                .or_else(|| {
-                    view.live
-                        .snapshot
-                        .as_ref()
-                        .and_then(|snapshot| snapshot.focused_pane_id.clone())
-                });
-            let Some(pane) = pane else {
-                return Response::error(ErrorCode::InvalidRequest, "Name a pane with --pane");
+            let pane = match target_pane(view, &caller, pane, window, cx) {
+                Ok(pane) => pane,
+                Err(response) => return response,
             };
-            if !view.chats.pane(&pane).is_some_and(|chat| chat.available()) {
-                return not_found(format!("Pane {pane} has no chat this window can show"));
-            }
             let shown = switch.apply(view.chats.shown(&pane));
             view.set_chat_raw(&pane, !shown, window, cx);
             Response::Chat {
@@ -241,6 +230,109 @@ pub(super) fn immediate(call: Call<ChatOp>, cx: &mut App) -> Response {
                 },
             }
         }),
+        // The program's own three commands, each asked for by name: a
+        // program too old for one refuses it, and the queue stands.
+        ChatOp::Stop { pane } => send(
+            &caller,
+            pane,
+            Command::Stop,
+            "stop its running turn, holding its queued prompts",
+            cx,
+        ),
+        ChatOp::ResumeQueue { pane } => send(
+            &caller,
+            pane,
+            Command::ResumeQueue,
+            "send its oldest held prompt once the agent is free",
+            cx,
+        ),
+        ChatOp::ClearQueue { pane } => send(
+            &caller,
+            pane,
+            Command::ClearQueue,
+            "drop every queued prompt",
+            cx,
+        ),
+    }
+}
+
+/// The chat pane a request acts on: the one it names, else the caller's own,
+/// else the one holding the keyboard. A Herdr 2 (Core) terminal is nobody's
+/// Herdr pane, so its address is not taken as the caller's.
+fn target_pane(
+    view: &SpaceportWindow,
+    caller: &Caller,
+    named: Option<String>,
+    window: &gpui::Window,
+    cx: &App,
+) -> Result<String, Response> {
+    use super::not_found;
+
+    let pane = named
+        .or_else(|| reported_pane(view, caller).map(str::to_owned))
+        .or_else(|| view.focused_core_chat_key(window, cx))
+        .or_else(|| {
+            view.live
+                .snapshot
+                .as_ref()
+                .and_then(|snapshot| snapshot.focused_pane_id.clone())
+        });
+    let Some(pane) = pane else {
+        return Err(Response::error(
+            ErrorCode::InvalidRequest,
+            "Name a pane with --pane",
+        ));
+    };
+    if !view.chats.pane(&pane).is_some_and(|chat| chat.available()) {
+        return Err(not_found(format!(
+            "Pane {pane} has no chat this window can show"
+        )));
+    }
+    Ok(pane)
+}
+
+/// Queues one of the chat program's own commands for the pane's chat, as the
+/// view's buttons do, and answers with what `asked` says was requested: the
+/// program answers later, so the reply never claims the agent did it.
+fn send(
+    caller: &Caller,
+    pane: Option<String>,
+    command: Command,
+    asked: &'static str,
+    cx: &mut App,
+) -> Response {
+    use crate::i18n::Localize as _;
+
+    super::in_window(caller, cx, move |view, window, cx| {
+        let pane = match target_pane(view, caller, pane, window, cx) {
+            Ok(pane) => pane,
+            Err(response) => return response,
+        };
+        let Some(chat) = view.chats.pane_mut(&pane) else {
+            return Response::error(
+                ErrorCode::NotFound,
+                format!("Pane {pane} has no chat this window can show"),
+            );
+        };
+        match chat.send(command) {
+            Ok(()) => Response::done(format!("Asked the chat in {pane} to {asked}")),
+            Err(error) => {
+                let message = error.localize();
+                chat.error = Some(message.clone());
+                cx.notify();
+                Response::error(send_code(&error), message)
+            }
+        }
+    })
+}
+
+/// Why a command never reached the program.
+fn send_code(error: &crate::chat::Error) -> ErrorCode {
+    use spaceport_chat_core::Error;
+    match error {
+        crate::chat::Error::Attach(Error::ReadOnly) => ErrorCode::Unsupported,
+        crate::chat::Error::Attach(Error::Busy) => ErrorCode::Busy,
+        _ => ErrorCode::Failed,
     }
 }
 

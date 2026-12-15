@@ -154,7 +154,7 @@ pub(crate) const FAMILIES: &[Family] = &[
     },
     Family {
         name: "chat",
-        summary: "Native views of sheprd-acp chats: start one, list them, show or hide one",
+        summary: "Native views of sheprd-acp chats: start, list, show, or act on one",
         usage: chat::CHAT_USAGE,
         parse: |args| chat::chat(args).map(ControlCommand::Chat),
     },

@@ -58,8 +58,9 @@ alternates. `app-icon-default.png` is a 512px export of `spaceport-icon.png`;
 the other five are the checked-in 512px copies of the 1024px masters under
 [`design/spaceport-icon/alternates`](../../design/spaceport-icon/alternates).
 Each is embedded in `spaceport-icons`, which serves the Settings picker's cards,
-and macOS decodes the same bytes into its Dock icon. The default choice keeps
-the bundled `.icns`, so its Dock representation is unchanged.
+and macOS decodes the same bytes into its Dock icon. The default choice hands
+the Dock back to the bundle's compiled catalog, so its representation is the
+shipped artwork again.
 Linux and Windows take their icon from the desktop entry and the executable, so
 a choice there changes nothing visible until those inputs catch up.
 
@@ -74,6 +75,28 @@ python3 scripts/generate-app-icons.py PATH_TO_GENERATED_SOURCES
 
 It needs Pillow and `pngquant`. `PATH_TO_GENERATED_SOURCES` holds the files the
 script's `SOURCES` table names; the generated originals are not checked in.
+The same script writes the Home Screen icon's Dark and Tinted appearances, and
+`--mobile` writes those two alone.
+
+### System icon styles
+
+macOS 26 draws the Dock icon in the style *System Settings → Appearance → Icon
+& widget style* names — Regular, Dark, Tinted, or Clear — and records it in the
+global defaults under `AppleIconAppearanceTheme`, with the tint in
+`AppleAccentColor`. The system styles the shipped choice from the bundle's
+compiled catalog and needs nothing from the app; the app sets no image at all
+there, so switching back to the default choice restores that catalog's rendering
+at once.
+
+An alternate reaches the Dock as one flat image, so `crates/spaceport-gpui/src/app_icon`
+recolours it for the recorded style and accent: Tinted and Clear draw one
+silhouette in the accent over the style's plate, and the dark tone deepens the
+artwork onto it. The image is drawn again when that style or accent changes, so
+the Dock follows the setting without a relaunch.
+
+`mobile/apple/Assets.xcassets/AppIcon.appiconset` names three appearances for
+iOS 18 and later: `Spaceport.png` for the default style, `Spaceport-dark.png`,
+and the monochrome `Spaceport-tinted.png` iOS tints in the user's colour.
 
 ### Regeneration
 

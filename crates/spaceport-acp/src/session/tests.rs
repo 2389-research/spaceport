@@ -25,6 +25,7 @@ mod fault_matrix;
 mod flow;
 mod history;
 mod linked_pictures;
+mod lost_reply;
 mod media;
 mod pagination;
 mod performance;

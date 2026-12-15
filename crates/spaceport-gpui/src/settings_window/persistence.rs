@@ -110,6 +110,9 @@ impl SettingsWindow {
                     .await;
                 if this
                     .update(cx, |this, cx| {
+                        // This window owns the Dock icon too, and the system's icon
+                        // style reaches an alternate only by drawing it again.
+                        crate::app_icon::follow_system_style();
                         let saved = this.saved_sample.take();
                         if watch.observe(sample, saved, this.load_revision, this.busy()) {
                             this.reload(cx);

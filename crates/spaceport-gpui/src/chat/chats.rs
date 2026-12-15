@@ -149,6 +149,9 @@ pub(crate) struct ComposerButtons {
 pub(crate) struct ChatPane {
     /// Files the next prompt carries, in the order they were added.
     pub(crate) attachments: Vec<std::path::PathBuf>,
+    /// What a first click on Clear Queue armed, so a second one drops the
+    /// prompts it named and no others.
+    pub(crate) clearing: super::clearing::Arming,
     /// What the composer's round buttons do; the poll keeps them current as
     /// the composer changes, since typing does not redraw the window.
     pub(crate) buttons: ComposerButtons,
@@ -314,6 +317,7 @@ impl ChatPane {
         prepared.set_remote_links(!target.is_local());
         Self {
             attachments: Vec::new(),
+            clearing: Default::default(),
             completion: 0,
             composer: None,
             draft: None,
