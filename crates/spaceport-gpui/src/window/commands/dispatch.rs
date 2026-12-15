@@ -2,17 +2,19 @@
 //! row names the commands it takes and the window method that runs them, and
 //! the ones it does not take fall through to the daemon request.
 
-use super::SpaceportWindow;
+use super::{Refusal, SpaceportWindow};
 use crate::controls::Command;
 use gpui::{Context, Window};
 
 /// What running one row of the table did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Run {
     /// It ran the command, and nothing else should.
     Done,
     /// It did the part that needs no daemon, and the request still follows.
     FallsThrough,
+    /// It refused the command, and [`Refusal`] says why.
+    Refused(Refusal),
 }
 
 /// One row: the commands a handler takes, and the handler.

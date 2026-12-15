@@ -1,6 +1,7 @@
 //! What each row of the command table does: the window's side of a command
 //! that needs no daemon request, and the request the rest fall through to.
 
+use super::Refusal;
 use super::SpaceportWindow;
 use super::dispatch::Run;
 use crate::{
@@ -297,11 +298,9 @@ impl SpaceportWindow {
         if self.live.supports_edit_scrollback {
             return Run::FallsThrough;
         }
-        self.show_flash(
-            super::Flash::warning(fl!("window-notices-scrollback-needs-newer")),
-            cx,
-        );
-        Run::Done
+        let reason = fl!("window-notices-scrollback-needs-newer");
+        self.show_flash(super::Flash::warning(reason.clone()), cx);
+        Run::Refused(Refusal::Unsupported(reason))
     }
 
     pub(super) fn command_toggle_sidebar(
@@ -425,12 +424,11 @@ impl SpaceportWindow {
         if self.live.supports_pane_clear {
             return Run::FallsThrough;
         }
-        self.notices.show(
-            crate::notice::Cause::Command,
-            fl!("window-notices-clear-needs-newer"),
-        );
+        let reason = fl!("window-notices-clear-needs-newer");
+        self.notices
+            .show(crate::notice::Cause::Command, reason.clone());
         cx.notify();
-        Run::Done
+        Run::Refused(Refusal::Unsupported(reason))
     }
 
     pub(super) fn command_detach(
@@ -450,6 +448,9 @@ impl SpaceportWindow {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Run {
+        if !self.endpoints[self.selected_endpoint].enabled() {
+            return Run::Refused(Refusal::HostDisabled);
+        }
         self.reconnect(cx);
         Run::FallsThrough
     }
@@ -599,40 +600,53 @@ impl SpaceportWindow {
         if self.live.supports_tab_move {
             return Run::FallsThrough;
         }
-        self.notices.show(
-            crate::notice::Cause::Command,
-            fl!("window-notices-move-tabs-needs-newer"),
-        );
+        let reason = fl!("window-notices-move-tabs-needs-newer");
+        self.notices
+            .show(crate::notice::Cause::Command, reason.clone());
         cx.notify();
-        Run::Done
+        Run::Refused(Refusal::Unsupported(reason))
     }
 
     /// The daemon request a command still needs, when the window has a
-    /// surface to make it against.
+    /// surface to make it against, and why it could make none.
     pub(super) fn request_daemon_command(
         &mut self,
         command: Command,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
-        if self.live.activation.fenced()
-            || !self.endpoints[self.selected_endpoint].surface_requested()
-        {
-            return;
-        }
-        if let Some(snapshot) = &self.live.snapshot
-            && let Some((method, params)) = controls::request(command, snapshot)
-        {
-            self.request_focus_change(method.as_str(), None, |handle, boot| {
-                handle.request(boot, method, params)
-            });
-            self.discard_composition(cx);
-            // The daemon's answer moves the keyboard to the pane it focused.
-            window.focus(&self.focus, cx);
-        } else {
+    ) -> Option<Refusal> {
+        // Without a snapshot no daemon has answered, so there is no request to
+        // make and nothing here can refuse one.
+        let Some(snapshot) = self.live.snapshot.clone() else {
+            return None;
+        };
+        // A command the window runs itself, such as `Detach` or `Settings`,
+        // makes no request at all.
+        let Some((method, params)) = controls::request(command, &snapshot) else {
             self.return_keyboard(window, cx);
+            cx.notify();
+            return None;
+        };
+        // The request may not pass a focus change that is still landing.
+        if self.live.activation.fenced() {
+            return Some(Refusal::Fenced);
         }
+        if !self.endpoints[self.selected_endpoint].surface_requested()
+            || self.endpoints[self.selected_endpoint]
+                .connection
+                .handle
+                .is_none()
+        {
+            return Some(Refusal::NotConnected);
+        }
+        self.request_focus_change(method.as_str(), None, |handle, boot| {
+            handle.request(boot, method, params)
+        });
+        self.discard_composition(cx);
+        // The daemon's answer moves the keyboard to the pane it focused.
+        window.focus(&self.focus, cx);
         cx.notify();
+        None
     }
 
     /// Gives the keyboard back to Herdr 1's terminal after a command that
