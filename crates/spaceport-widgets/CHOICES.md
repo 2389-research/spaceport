@@ -6,12 +6,12 @@ Catalog notes for [#622](https://github.com/2389-research/spaceport/issues/622):
 
 | | Settings segmented | In-window menu | Chat card choice | ACP answer history and permissions |
 |---|---|---|---|---|
-| Source | [ui.rs:242](../spaceport-settings-window/src/ui.rs#L242), strip at [ui.rs:296](../spaceport-settings-window/src/ui.rs#L296) | [bar.rs:375](../spaceport-menu/src/bar.rs#L375), [rows.rs:57](../spaceport-menu/src/rows.rs#L57) | [components.rs:71](../spaceport-gpui/src/chat/view/widgets/components.rs#L71) | [panels.rs:18](../spaceport-gpui/src/chat/view/panels.rs#L18), [questions.rs:7](../spaceport-gpui/src/chat/view/entries/questions.rs#L7) |
-| Selection rule and mark | one of N; `selected: Option<T>`, reports `on_pick(value)`; chosen = `bg(theme.active)` plus `aria_toggled` ([ui.rs:324](../spaceport-settings-window/src/ui.rs#L324)) | one row's cursor, `selected: Option<usize>`, picked on Enter; chosen = row fill plus `aria_active_descendant` ([bar.rs:382](../spaceport-menu/src/bar.rs#L382)) | one of N; the pick becomes this card's edit; chosen = button fill swaps to `theme.primary()` ([widgets.rs:50](../spaceport-gpui/src/chat/view/widgets.rs#L50)) | permission: one option, sent as `Command::Answer`, coloured by `PermissionKind`; history: several answers, no control |
+| Source | [ui.rs:245](../spaceport-settings-window/src/ui.rs#L245), strip at [ui.rs:299](../spaceport-settings-window/src/ui.rs#L299) | [bar.rs:375](../spaceport-menu/src/bar.rs#L375), [rows.rs:57](../spaceport-menu/src/rows.rs#L57) | [widget_choice](../spaceport-gpui/src/chat/view/widgets/components.rs#L80) | [panels.rs:18](../spaceport-gpui/src/chat/view/panels.rs#L18), [questions.rs:7](../spaceport-gpui/src/chat/view/entries/questions.rs#L7) |
+| Selection rule and mark | one of N; `selected: Option<T>`, reports `on_pick(value)`; chosen = `bg(theme.active)` plus `aria_toggled` ([ui.rs:327](../spaceport-settings-window/src/ui.rs#L327)) | one row's cursor, `selected: Option<usize>`, picked on Enter; chosen = row fill plus `aria_active_descendant` ([bar.rs:382](../spaceport-menu/src/bar.rs#L382)) | one of N; the pick becomes this card's edit; chosen = button fill swaps to `theme.primary()` ([widgets.rs:50](../spaceport-gpui/src/chat/view/widgets.rs#L50)) | permission: one option, sent as `Command::Answer`, coloured by `PermissionKind`; history: several answers, no control |
 | Focus movement | none: no `FocusHandle`, no key handler | cursor is model state; `step()` wraps over selectable rows ([bar.rs:93](../spaceport-menu/src/bar.rs#L93)) | none: card buttons are not tab stops | none |
-| Labels | [Text options](../spaceport-settings-window/src/ui.rs#L250) each get an explicit `aria_label`. The [test-only element variant](../spaceport-settings-window/src/ui.rs#L272) supplies none. | `aria_label` joins name and shortcut, "Rename, ⌘R" ([bar.rs:379](../spaceport-menu/src/bar.rs#L379)) | `field` draws a text label with no role or name ([widgets.rs:89](../spaceport-gpui/src/chat/view/widgets.rs#L89)); option text names the option | the request title; answer rows as text |
-| Group roles | `Role::RadioButton` per segment ([ui.rs:322](../spaceport-settings-window/src/ui.rs#L322)); the [surrounding row](../spaceport-settings-window/src/ui.rs#L158) is a named `Role::Group`, not a radio group | `Role::MenuItem`, and `Role::MenuItemCheckBox` only while checked ([bar.rs:375](../spaceport-menu/src/bar.rs#L375)) | `Role::Button` per option, no toggled state ([widgets.rs:66](../spaceport-gpui/src/chat/view/widgets.rs#L66)) | none published |
-| Read-only | built disabled: `enabled` and per-segment `live`, `accessibility::disabled` ([ui.rs:325](../spaceport-settings-window/src/ui.rs#L325)), no `.on_click` | `accessibility::disabled` and no pointer cursor; the app gates the press | local choices remain editable, sending is disabled; `request.live` rejects stale cards ([widgets.rs:274](../spaceport-gpui/src/chat/view/widgets.rs#L274)) | the option row is gone once answered |
+| Labels | [Text options](../spaceport-settings-window/src/ui.rs#L253-L256) each get an explicit `aria_label`. The [test-only element variant](../spaceport-settings-window/src/ui.rs#L275-L285) supplies none. | `aria_label` joins name and shortcut, "Rename, ⌘R" ([bar.rs:379](../spaceport-menu/src/bar.rs#L379)) | `field` draws a text label with no role or name ([widgets.rs:89](../spaceport-gpui/src/chat/view/widgets.rs#L89)); option text names the option | the request title; answer rows as text |
+| Group roles | `Role::RadioButton` per segment ([ui.rs:325](../spaceport-settings-window/src/ui.rs#L325)); the [surrounding row](../spaceport-settings-window/src/ui.rs#L161-L171) is a named `Role::Group`, not a radio group | `Role::MenuItem`, and `Role::MenuItemCheckBox` only while checked ([bar.rs:375](../spaceport-menu/src/bar.rs#L375)) | `Role::Button` per option, no toggled state ([widgets.rs:66](../spaceport-gpui/src/chat/view/widgets.rs#L66)) | none published |
+| Read-only | built disabled: `enabled` and per-segment `live`, `accessibility::disabled` ([ui.rs:328](../spaceport-settings-window/src/ui.rs#L328)), no `.on_click` | `accessibility::disabled` and no pointer cursor; the app gates the press | local choices remain editable, sending is disabled; `request.live` rejects stale cards ([widgets.rs:274](../spaceport-gpui/src/chat/view/widgets.rs#L274)) | the option row is gone once answered |
 
 ## Single choice is not multi-answer
 
@@ -23,11 +23,11 @@ Catalog notes for [#622](https://github.com/2389-research/spaceport/issues/622):
   request is live and pickable again. An ACP question set returns several answers
   at once, `Vec<QuestionAnswer>`
   ([model.rs:264](../spaceport-chat-protocol/src/model.rs#L264)), as read-only
-  history. A permission request lists several options. Picking one sends `Command::Answer`
-  ([model.rs:439](../spaceport-chat-protocol/src/model.rs#L439)).
+  history. A permission request lists several options. Picking one
+  [sends `Command::Answer`](../spaceport-gpui/src/chat/view/panels.rs#L41-L61).
 - Many *options* is the other control: a checkbox row
   ([tags.rs:152](../spaceport-gpui/src/menu/devices/host_menu/tags.rs#L152),
-  [close_modal.rs:423](../spaceport-gpui/src/close_modal.rs#L423)); never radio a
+  [close_modal.rs:417](../spaceport-gpui/src/close_modal.rs#L417)); never radio a
   multi-select or tick a second value in one group.
 
 ## Decisions
@@ -76,7 +76,7 @@ picked. Settings saves the preference. The card keeps a local edit until sent.
   statements follow the GPUI/`accesskit` calls above, not a screen reader, and the
   catalog check covers declarations, links and rows, not behaviour.
 - In a read-only mirror, selecting another value changes the local draft.
-  The [send button](../spaceport-gpui/src/chat/view/widgets/components.rs#L359)
+  The [send button](../spaceport-gpui/src/chat/view/widgets/components.rs#L358)
   stays disabled. That is different from a stale card, which rejects edits.
 - [#617](https://github.com/2389-research/spaceport/issues/617) covers `widget_toggle`, not the choice path.
 
@@ -87,4 +87,4 @@ python3 -m unittest scripts.test_widget_catalog
 python3 scripts/widget-catalog.py > /tmp/spaceport-widgets.html
 ```
 
-Both catalog commands passed. No Rust tests ran for this documentation change. Source comparison: `a088640c11`.
+Both catalog commands passed. No Rust tests ran for this documentation change. Source comparison: `8518ebf0e3`.
