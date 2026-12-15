@@ -51,6 +51,15 @@ impl Submission {
     }
 }
 
+/// One payload a person may still take back, named by the exact prompt it
+/// came from so an edit spends the one a browse showed and no other.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Recalled {
+    /// The files the prompt carried, as the composer holds them.
+    pub(crate) files: Vec<PathBuf>,
+    pub(crate) id: CommandId,
+}
+
 /// The prompts one chat submitted and has not seen accepted, oldest first.
 #[derive(Debug, Default)]
 pub(crate) struct Outbox {
@@ -96,9 +105,21 @@ impl Outbox {
         self.submissions.push_back(submission);
     }
 
-    /// Every payload still owed an answer, oldest first.
+    /// Every payload a person may still take back, oldest first: one the
+    /// program refused, or one nothing proves either way. A prompt still
+    /// awaiting its answer is not one of these: it may yet run, so taking it
+    /// back would put it in front of the program twice.
+    #[cfg(test)]
     pub(crate) fn unanswered(&self) -> impl Iterator<Item = &Submission> {
         self.submissions.iter().filter(|held| held.unanswered())
+    }
+
+    /// Every payload this chat holds, oldest first, whichever stage its
+    /// delivery reached. Submitting a prompt cleared the composer and the
+    /// files beside it, so until the program answers, this is the only copy
+    /// of them a restart could keep.
+    pub(crate) fn held(&self) -> impl Iterator<Item = &Submission> {
+        self.submissions.iter()
     }
 
     /// Applies what the session settled since the last poll. A prompt the
@@ -130,23 +151,27 @@ impl Outbox {
         }
     }
 
-    /// Takes back the newest prompt addressed to `target` whose delivery was
-    /// not confirmed and whose words are `text`, returning the files it
-    /// carried. Recalling those words is how the whole prompt comes back: its
-    /// words through the history, and its files here. A payload made for
-    /// another surface, route, pane, or program is never taken, whatever the
-    /// words are.
-    pub(crate) fn recover_recalled(&mut self, target: &Target, text: &str) -> Option<Vec<PathBuf>> {
-        let index = self
+    /// The newest payload a person may still take back for `text`, addressed
+    /// to `target`, without taking anything. Recall reads this for each step
+    /// it shows, so stepping past a payload and back reaches it again. A
+    /// payload made for another surface, route, pane, or program is never
+    /// shown, whatever the words are.
+    pub(crate) fn recalled(&self, target: &Target, text: &str) -> Option<Recalled> {
+        let held = self
             .submissions
             .iter()
-            .rposition(|held| held.target == *target && held.unanswered() && held.text == text)?;
-        let held = self.submissions.remove(index)?;
-        Some(held.files())
+            .rev()
+            .find(|held| held.target == *target && held.unanswered() && held.text == text)?;
+        Some(Recalled {
+            files: held.files(),
+            id: held.id,
+        })
     }
 
-    /// Lets go of one prompt's payload without restoring it. The bound in
-    /// [`Self::hold`] is the only other way one leaves.
+    /// Lets go of one prompt's payload without restoring it: the one `id`
+    /// names, and no other whose words happen to match. It is how a shown
+    /// payload is spent once, so it is never recalled with the same files
+    /// again.
     pub(crate) fn discard(&mut self, id: CommandId) -> bool {
         let before = self.submissions.len();
         self.submissions.retain(|held| held.id != id);

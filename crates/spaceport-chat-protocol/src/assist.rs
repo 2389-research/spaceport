@@ -30,7 +30,8 @@ pub fn completions<'a>(transcript: &'a Transcript, text: &str) -> Vec<&'a SlashC
 }
 
 /// Recalling earlier prompts: the session's own, sent from any client or
-/// replayed from its history, then those still queued, newest last.
+/// replayed from its history, then those a previous launch could not deliver,
+/// then those still queued, newest last.
 #[derive(Default)]
 pub struct History {
     /// The prompts being stepped through, taken when recall starts so the
@@ -38,6 +39,9 @@ pub struct History {
     prompts: Vec<String>,
     /// The index being shown, while the user steps through.
     at: Option<usize>,
+    /// Prompts a previous launch could not deliver, oldest first. No
+    /// transcript shows them, so they are recalled from here or not at all.
+    restored: Vec<String>,
     /// The prompt this view sent last, until the transcript shows it, so it
     /// recalls before the program echoes it, or when it refused it.
     sent: Option<Sent>,
@@ -84,6 +88,12 @@ impl History {
         self.at.is_some()
     }
 
+    /// Notes a prompt a previous launch could not deliver, so Up recalls it
+    /// though no transcript shows it. Nothing here is sent again.
+    pub fn restore(&mut self, prompt: &str) {
+        self.restored.push(prompt.to_owned());
+    }
+
     pub fn stop(&mut self) {
         self.at = None;
     }
@@ -123,7 +133,16 @@ impl History {
         }
         let mut recalled: Vec<String> = Vec::new();
         let sent = self.sent.as_ref().map(|sent| sent.prompt.as_str());
-        for prompt in prompts(transcript).chain(sent) {
+        // A restored prompt stays here only while nothing else names it: once
+        // the transcript shows it, or this view sends it again, that copy is
+        // the one to recall.
+        let shown: Vec<&str> = prompts(transcript).collect();
+        self.restored
+            .retain(|restored| !shown.contains(&restored.as_str()) && sent != Some(restored));
+        for prompt in prompts(transcript)
+            .chain(self.restored.iter().map(String::as_str))
+            .chain(sent)
+        {
             if prompt.trim().is_empty() || recalled.last().is_some_and(|last| last == prompt) {
                 continue;
             }

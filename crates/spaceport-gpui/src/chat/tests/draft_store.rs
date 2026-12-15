@@ -14,6 +14,7 @@ use crate::chat::{
     session::Delivery,
 };
 use gpui::{Entity, TestAppContext, VisualTestContext};
+use spaceport_chat_protocol::{Attachment, CommandId};
 use spaceport_client::ConnectTarget;
 use std::{fs, path::Path};
 
@@ -95,6 +96,36 @@ fn composer_text(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> 
             .map(|input| input.read(cx).text().to_owned())
             .unwrap_or_default()
     })
+}
+
+/// The files the first chat's composer would send.
+fn composer_files(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> Vec<PathBuf> {
+    view.read_with(cx, |view, _| {
+        view.chats
+            .panes()
+            .next()
+            .map(|pane| pane.attachments.clone())
+            .unwrap_or_default()
+    })
+}
+
+/// The target of the one chat `open` made.
+fn shown_target(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> Target {
+    view.read_with(cx, |view, _| {
+        view.chats.panes().next().expect("a chat").target.clone()
+    })
+}
+
+/// Installs a store that answers only now, holding `record` for its target.
+fn install_record(record: draft_store::Record, cx: &mut TestAppContext) {
+    let target = record.target.clone();
+    cx.update(|cx| {
+        let mut store = Store::at(None, NOW);
+        store
+            .write(std::slice::from_ref(&target), vec![record], NOW)
+            .unwrap();
+        store.install(cx);
+    });
 }
 
 /// The records the file at `path` holds now, as a fresh launch reads them.
@@ -481,7 +512,6 @@ fn no_failure_repeats_a_draft_word_or_a_file_name() {
         }],
         updated_ms: NOW,
     };
-    let mut store = Store::at(None, NOW);
     let mut errors = Vec::new();
     if let Err(error) = draft_store::parse(b"{", NOW) {
         errors.push(error);
@@ -495,9 +525,12 @@ fn no_failure_repeats_a_draft_word_or_a_file_name() {
     if let Err(error) = draft_store::parse(mistyped, NOW) {
         errors.push(error);
     }
+    // A save leaves a record past the limit out rather than failing, so an
+    // over-long draft is refused where a launch reads the file it left.
     let mut too_long = record.clone();
     too_long.draft = format!("{}{}", record.draft, "x".repeat(MAX_TEXT_BYTES));
-    if let Err(error) = store.write(&[first], vec![too_long], NOW) {
+    let file = serde_json::json!({ "records": [too_long], "version": 1 });
+    if let Err(error) = draft_store::parse(file.to_string().as_bytes(), NOW) {
         errors.push(error);
     }
     assert_eq!(errors.len(), 4);
@@ -709,4 +742,188 @@ fn a_saved_draft_is_in_the_composer_the_poll_it_is_taken_back(cx: &mut TestAppCo
         Store::of(cx).and_then(|store| store.record(&first).map(|record| record.draft.clone()))
     });
     assert_eq!(saved.as_deref(), Some("A previous launch's words"));
+}
+
+#[test]
+fn a_prompt_still_awaiting_its_answer_comes_back_uncertain() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let first = target("p1", A);
+    let mut chats = chats_showing(&first);
+    // Submitting cleared the composer and the files beside it, so the payload
+    // the chat holds for this prompt is their only copy.
+    let pane = chats.pane_mut("p1").unwrap();
+    pane.outbox.hold(
+        &first,
+        Some(epoch(1)),
+        CommandId::random(),
+        "Still waiting".into(),
+        vec![Attachment {
+            path: "/work/one.md".into(),
+        }],
+        NOW,
+    );
+    // A prompt the program has not answered may yet run, so this launch never
+    // offers it back.
+    assert_eq!(pane.outbox.recalled(&first, "Still waiting"), None);
+    let mut store = Store::at(Some(path.clone()), NOW);
+    poll_drafts(&mut chats, &mut store, &[], NOW);
+    store.finish();
+    assert_eq!(
+        restored(&path, NOW),
+        [(
+            first.clone(),
+            String::new(),
+            vec![sent("Still waiting", &["/work/one.md"], NOW)],
+        )]
+    );
+
+    // The next launch holds it as one a person may take back, and sends
+    // nothing: it never could tell an answer from a write nothing answered.
+    let mut chats = chats_showing(&first);
+    let mut store = Store::at(Some(path.clone()), NOW + 1_000);
+    poll_drafts(&mut chats, &mut store, &[], NOW + 1_000);
+    let pane = chats.pane_mut("p1").unwrap();
+    assert!(!pane.has_link());
+    assert_eq!(
+        pane.outbox
+            .unanswered()
+            .map(|submission| (submission.text.clone(), submission.delivery))
+            .collect::<Vec<_>>(),
+        [("Still waiting".to_owned(), Delivery::Uncertain)]
+    );
+    // Its files come back with its words, and only the payload it was read
+    // from is spent.
+    let recalled = pane
+        .outbox
+        .recalled(&first, "Still waiting")
+        .expect("its payload");
+    assert_eq!(recalled.files, [PathBuf::from("/work/one.md")]);
+    assert!(pane.outbox.discard(recalled.id));
+}
+
+#[test]
+fn an_oversized_draft_leaves_the_other_chats_saving_and_deleting() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let over = target("p1", A);
+    let fine = target("p2", A);
+    let record = |target: &Target, draft: String| draft_store::Record {
+        attachments: Vec::new(),
+        draft,
+        epoch: None,
+        target: target.clone(),
+        unanswered: Vec::new(),
+        updated_ms: NOW,
+    };
+    let owned = [over.clone(), fine.clone()];
+    // Ordinary typing can pass what one record may hold.
+    let too_long = "x".repeat(MAX_TEXT_BYTES + 1);
+    let mut store = Store::at(Some(path.clone()), NOW);
+    store
+        .write(
+            &owned,
+            vec![
+                record(&over, too_long.clone()),
+                record(&fine, "Saved".into()),
+            ],
+            NOW,
+        )
+        .unwrap();
+    store.finish();
+    // The one record this file may not hold is left out on its own, and the
+    // chats beside it keep saving.
+    assert_eq!(
+        draft_store::parse(&fs::read(&path).unwrap(), NOW)
+            .unwrap()
+            .into_iter()
+            .map(|record| (record.target, record.draft))
+            .collect::<Vec<_>>(),
+        [(fine.clone(), "Saved".to_owned())]
+    );
+
+    // The other chat's draft is cleared while the oversized one is still
+    // open, so the file must lose it rather than keep it for the next launch.
+    let mut store = Store::at(Some(path.clone()), NOW);
+    store
+        .write(&owned, vec![record(&over, too_long)], NOW)
+        .unwrap();
+    store.finish();
+    assert!(
+        draft_store::parse(&fs::read(&path).unwrap(), NOW)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[gpui::test]
+fn every_prompt_a_restart_kept_comes_back_on_up_with_its_files(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let _stream = attach_with(&view, &program, idle(), cx);
+    let first = shown_target(&view, cx);
+    install_record(
+        draft_store::Record {
+            attachments: Vec::new(),
+            draft: String::new(),
+            epoch: None,
+            target: first,
+            unanswered: vec![
+                sent("first", &["/work/one.md"], NOW - 2_000),
+                sent("second", &["/work/two.png"], NOW - 1_000),
+            ],
+            updated_ms: NOW,
+        },
+        cx,
+    );
+    poll(&view, &program, cx);
+    // Nothing is typed, so nothing stands over the prompts kept for recall.
+    assert_eq!(composer_text(&view, cx), "");
+    // The newest prompt kept is the first Up reaches, with the files it went
+    // out with, though the conversation never showed it.
+    cx.simulate_keystrokes("up");
+    assert_eq!(composer_text(&view, cx), "second");
+    assert_eq!(composer_files(&view, cx), [PathBuf::from("/work/two.png")]);
+    // Stepping on reaches the older one, whole.
+    cx.simulate_keystrokes("up");
+    assert_eq!(composer_text(&view, cx), "first");
+    assert_eq!(composer_files(&view, cx), [PathBuf::from("/work/one.md")]);
+}
+
+#[gpui::test]
+fn a_draft_written_after_a_restart_is_kept_while_saved_prompts_wait(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let _stream = attach_with(&view, &program, idle(), cx);
+    let first = shown_target(&view, cx);
+    install_record(
+        draft_store::Record {
+            attachments: Vec::new(),
+            draft: "A newer draft".into(),
+            epoch: None,
+            target: first,
+            unanswered: vec![
+                sent("first", &["/work/one.md"], NOW - 2_000),
+                sent("second", &["/work/two.png"], NOW - 1_000),
+            ],
+            updated_ms: NOW,
+        },
+        cx,
+    );
+    poll(&view, &program, cx);
+    assert_eq!(composer_text(&view, cx), "A newer draft");
+    // The words written last stay, and neither prompt is spent by the attempt.
+    cx.simulate_keystrokes("up");
+    assert_eq!(composer_text(&view, cx), "A newer draft");
+    assert!(composer_files(&view, cx).is_empty());
+    assert_eq!(
+        view.read_with(cx, |view, _| {
+            view.chats
+                .panes()
+                .next()
+                .map(|pane| pane.outbox.unanswered().count())
+                .unwrap_or_default()
+        }),
+        2
+    );
 }

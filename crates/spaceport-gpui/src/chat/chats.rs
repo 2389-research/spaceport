@@ -146,6 +146,18 @@ pub(crate) struct ComposerButtons {
     pub(crate) show_stop: bool,
 }
 
+/// A browse through earlier prompts, while one of them stands in the
+/// composer in place of the draft.
+pub(crate) struct Recall {
+    /// The payload the browse put on screen, by the exact submit that carried
+    /// it. Editing the words leaves it as it is: only the payload that was
+    /// shown is spent with the edit, and one refused after the browse began
+    /// was never shown, so nothing here names it.
+    pub(crate) payload: Option<spaceport_chat_protocol::CommandId>,
+    /// The words the browse put in the composer.
+    pub(crate) text: String,
+}
+
 pub(crate) struct ChatPane {
     /// Files the next prompt carries, in the order they were added.
     pub(crate) attachments: Vec<std::path::PathBuf>,
@@ -181,6 +193,10 @@ pub(crate) struct ChatPane {
     /// The prompts this chat submitted and still owes an answer for, with the
     /// exact payload each carried.
     pub(crate) outbox: super::outgoing::Outbox,
+    /// The draft's own files, kept out of the prompt a browse shows and out of
+    /// any edit of it. No send carries them; a send that clears the composer
+    /// gives them back.
+    pub(crate) parked: Vec<std::path::PathBuf>,
     phase: Phase,
     pub(crate) prepared: Prepared,
     /// Drafts of the structured questions the agent is waiting on.
@@ -189,6 +205,9 @@ pub(crate) struct ChatPane {
     pub(crate) rail: bool,
     /// A read-only overlay owns the keyboard without installing an input handler.
     pub(crate) read_only_focus: Option<FocusHandle>,
+    /// The browse Up and Down are in, while one of them shows an earlier
+    /// prompt in the composer in place of the draft and its files.
+    pub(crate) recall: Option<Recall>,
     /// Whether this chat has already taken back what a previous launch saved
     /// for its target. It happens once, so a later poll never offers the same
     /// words to a chat that has already given them back.
@@ -333,11 +352,13 @@ impl ChatPane {
             list_snapshots: 0,
             menu: None,
             outbox: Default::default(),
+            parked: Vec::new(),
             phase: Phase::Due,
             prepared,
             questions: Default::default(),
             rail: true,
             read_only_focus: None,
+            recall: None,
             restored: false,
             running: Default::default(),
             selection: Default::default(),
@@ -363,6 +384,12 @@ impl ChatPane {
         self.draft = retained.draft;
         self.history = retained.history;
         self.outbox = retained.outbox;
+        // The draft's files a browse kept out of sight wait under it again, so
+        // going back to the chat still gives them back.
+        self.parked = retained.parked;
+        // A browse comes back with the chat, so the prompt it shows is still
+        // one step of it and the draft's files still wait beside it.
+        self.recall = retained.recall;
         // What the window kept is all this launch has to give back.
         self.restored = true;
     }
@@ -372,25 +399,46 @@ impl ChatPane {
     fn saved(&self, text: &str, now_ms: u64) -> Option<super::draft_store::Record> {
         // A draft handed back before its composer existed is still this
         // chat's to keep.
-        let text = self.draft.as_deref().unwrap_or(text);
+        let mut text = self.draft.as_deref().unwrap_or(text);
+        // The files the composer holds, and those waiting beside it, are one
+        // draft's: a record has one list for them.
+        let mut files = self.parked.clone();
+        for path in &self.attachments {
+            if !files.contains(path) {
+                files.push(path.clone());
+            }
+        }
+        // A browse shows another prompt's words and files in place of the
+        // draft. What a restart must keep is the draft under them: the files
+        // it kept out of sight, and no words at all unless the person wrote
+        // into the prompt, since a browse only begins over an empty composer.
+        // The prompts themselves are kept apart, held below.
+        if let Some(recall) = &self.recall {
+            files = self.parked.clone();
+            if text == recall.text {
+                text = "";
+            }
+        }
+        // A prompt the program has not answered yet is kept too: submitting
+        // it cleared the words and files it carried.
         let unanswered: Vec<_> = self
             .outbox
-            .unanswered()
+            .held()
             .map(super::draft_store::Recovery::of)
             .collect();
-        if text.is_empty() && self.attachments.is_empty() && unanswered.is_empty() {
+        if text.is_empty() && files.is_empty() && unanswered.is_empty() {
             return None;
         }
         // The newest prompt names the conversation its record was made for;
         // an empty chat names the one it is attached to now.
         let epoch = self
             .outbox
-            .unanswered()
+            .held()
             .last()
             .and_then(|submission| submission.epoch)
             .or_else(|| self.session.since().map(|cursor| cursor.epoch));
         Some(super::draft_store::Record {
-            attachments: self.attachments.clone(),
+            attachments: files,
             draft: text.to_owned(),
             epoch,
             target: self.target.clone(),
@@ -408,6 +456,9 @@ impl ChatPane {
         for recovery in &record.unanswered {
             self.outbox
                 .restore(recovery.submission(&self.target, record.epoch));
+            // Its words are recalled through the history alone: the
+            // conversation this launch attaches to never showed them.
+            self.history.restore(&recovery.text);
         }
         if record.draft.is_empty() {
             return false;

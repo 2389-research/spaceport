@@ -6,6 +6,7 @@
 
 mod composer;
 mod questions;
+mod recall;
 
 use super::{
     Source,
@@ -607,31 +608,13 @@ impl SpaceportWindow {
                 };
             }
             "up" | "down" if text.is_empty() || pane.history.recalling() => {
-                let recalled = if key == "up" {
-                    pane.history.older(pane.session.transcript())
-                } else {
-                    pane.history.newer()
-                };
-                let Some(recalled) = recalled.map(str::to_owned) else {
-                    return;
-                };
-                // A prompt this window still owes an answer for comes back
-                // whole: its words through the history, and the files it went
-                // out with from the record the submit left. A draft holding
-                // files of its own keeps them.
-                let files = if pane.attachments.is_empty() {
-                    pane.outbox.recover_recalled(&pane.target, &recalled)
-                } else {
-                    None
-                };
-                if let Some(files) = files {
-                    pane.attachments = files;
-                }
-                self.set_chat_prompt(&input, &recalled, window, cx);
+                self.recall_chat_prompt(pane_id, &input, key, window, cx);
             }
             _ => {
-                if key != "up" && key != "down" {
-                    pane.history.stop();
+                // Enter is the send's own: it ends the browse with the files
+                // the browse shows alone, never the ones it kept out of sight.
+                if key != "up" && key != "down" && key != "enter" {
+                    self.take_chat_recall(pane_id, cx);
                 }
                 return;
             }
@@ -709,6 +692,8 @@ impl SpaceportWindow {
         input.update(cx, |input, cx| {
             input.replace_text_in_range(None, &text, window, cx)
         });
+        // Pasted words make the prompt a browse showed the person's own.
+        self.take_chat_recall(pane_id, cx);
         self.redraw_terminal(cx);
         cx.notify();
         true
@@ -772,6 +757,9 @@ impl SpaceportWindow {
         {
             return;
         }
+        // A file added to the prompt a browse shows makes it the person's
+        // own, so the browse ends before it joins the files already shown.
+        self.take_chat_recall(pane_id, cx);
         let host = match self.chats.pane(pane_id).map(|pane| &pane.target.route) {
             Some(super::Route::Ssh(host)) => host.clone(),
             Some(super::Route::Local) => return self.add_chat_files(pane_id, paths, window, cx),
@@ -782,6 +770,9 @@ impl SpaceportWindow {
 
     /// Takes a file back off the next prompt.
     pub(super) fn detach_chat_file(&mut self, pane_id: &str, index: usize, cx: &mut Context<Self>) {
+        // Taking one of the files a browse showed makes its prompt the
+        // person's own, as writing in it does.
+        self.take_chat_recall(pane_id, cx);
         if let Some(pane) = self.chats.pane_mut(pane_id)
             && index < pane.attachments.len()
         {
@@ -834,7 +825,7 @@ impl SpaceportWindow {
                 path: path.to_string_lossy().into_owned(),
             })
             .collect();
-        match pane.send(Command::Prompt {
+        let sent = match pane.send(Command::Prompt {
             text: text.clone(),
             attachments,
         }) {
@@ -844,10 +835,14 @@ impl SpaceportWindow {
                 if !text.trim().is_empty() {
                     pane.history.push(&text, pane.session.transcript());
                 }
-                pane.error = None;
-                // The record holds the words and files until the program
-                // answers, so clearing the composer loses none of them.
+                // A browse ends with the send: the box spends the payload it
+                // showed, so it is never recalled twice, and the draft's own
+                // files come back to the composer the send clears. What went
+                // out is only the files the browse showed.
+                Self::end_chat_recall(pane);
                 pane.attachments.clear();
+                Self::release_parked(pane);
+                pane.error = None;
                 // The reply to a new prompt lands below what the reader
                 // left: the list goes back to its end and follows, and a
                 // selection lets go of it.
@@ -855,8 +850,18 @@ impl SpaceportWindow {
                 pane.text_drag = Default::default();
                 pane.glide.reset(&pane.list);
                 input.update(cx, |input, cx| input.clear(cx));
+                true
             }
-            Err(error) => pane.error = Some(error.localize()),
+            Err(error) => {
+                pane.error = Some(error.localize());
+                false
+            }
+        };
+        // The box holds the prompt until the program answers, and the send
+        // cleared the composer that held it. The file keeps it now, not at the
+        // next poll: a launch that ends here would lose the only copy of it.
+        if sent {
+            self.save_chat_drafts(cx);
         }
     }
 

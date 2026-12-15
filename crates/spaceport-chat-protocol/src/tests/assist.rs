@@ -100,6 +100,37 @@ fn history_recalls_prompts_from_every_client_and_the_queue() {
 }
 
 #[test]
+fn history_recalls_a_prompt_a_launch_could_not_deliver() {
+    let mut transcript = Transcript::new("Claude");
+    let mut history = History::default();
+    // A launch that ended before the program answered kept these, and no
+    // transcript shows them: nothing else can give their words back.
+    history.restore("lost");
+    history.restore("also lost");
+    assert_eq!(history.older(&transcript), Some("also lost"));
+    assert_eq!(history.older(&transcript), Some("lost"));
+    // What the conversation shows is older than what a launch kept for its
+    // person, so stepping on reaches it.
+    history.stop();
+    transcript.entries = vec![user(1, "shown")];
+    assert_eq!(history.older(&transcript), Some("also lost"));
+    assert_eq!(history.older(&transcript), Some("lost"));
+    assert_eq!(history.older(&transcript), Some("shown"));
+}
+
+#[test]
+fn history_drops_a_restored_prompt_once_the_transcript_shows_it() {
+    let mut transcript = Transcript::new("Claude");
+    transcript.entries = vec![user(1, "lost"), user(2, "one")];
+    let mut history = History::default();
+    history.restore("lost");
+    // The conversation's own copy is the one recalled, not a second copy a
+    // launch kept beside it.
+    assert_eq!(history.older(&transcript), Some("one"));
+    assert_eq!(history.older(&transcript), Some("lost"));
+}
+
+#[test]
 fn history_keeps_typed_lines_that_look_like_files() {
     let mut transcript = Transcript::new("Claude");
     transcript.entries = vec![

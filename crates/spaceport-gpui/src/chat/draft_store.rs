@@ -251,7 +251,18 @@ impl Store {
             if !record.worth_saving() {
                 continue;
             }
-            check(&record)?;
+            // One record this file may not hold is left out on its own. A
+            // draft past the limit is ordinary typing, and letting it stop the
+            // save would keep every other chat's words and its discards from
+            // reaching the file for as long as it is open.
+            if let Err(error) = check(&record) {
+                tracing::debug!(
+                    %error,
+                    pane = %record.target.pane_id,
+                    "Leaving out a chat record this file may not hold"
+                );
+                continue;
+            }
             merged.push(
                 match self
                     .records

@@ -23,6 +23,12 @@ pub(super) struct Retained {
     /// Prompts sent from this pane, for Up and Down to recall.
     pub(super) history: spaceport_chat_protocol::assist::History,
     pub(super) outbox: outgoing::Outbox,
+    /// The draft's files a browse kept out of sight, so going back to the chat
+    /// still gives them back.
+    pub(super) parked: Vec<std::path::PathBuf>,
+    /// The browse the chat was in, so going back to the chat shows the same
+    /// prompt and still gives the draft back.
+    pub(super) recall: Option<super::Recall>,
     pub(super) target: Target,
 }
 
@@ -37,6 +43,8 @@ impl Retained {
             draft: pane.draft.take(),
             history: std::mem::take(&mut pane.history),
             outbox: std::mem::take(&mut pane.outbox),
+            parked: std::mem::take(&mut pane.parked),
+            recall: pane.recall.take(),
             target: pane.target.clone(),
         }
     }
@@ -49,6 +57,8 @@ impl Retained {
         self.composer.is_none()
             && self.draft.as_deref().unwrap_or_default().is_empty()
             && self.attachments.is_empty()
+            // The files a browse kept out of sight are the draft's own.
+            && self.parked.is_empty()
             && self.outbox.submissions.is_empty()
     }
 }

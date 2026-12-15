@@ -121,7 +121,9 @@ impl SpaceportWindow {
     }
 
     /// Hands the drafts file what each composer holds: the words a person
-    /// would lose if this launch ended now.
+    /// would lose if this launch ended now. It reads each pane as it stands
+    /// and changes nothing, so a poll landing between a paste and its send
+    /// leaves the prompt they are writing the same as it found it.
     pub(super) fn save_chat_drafts(&mut self, cx: &mut Context<Self>) {
         let drafted: Vec<super::super::draft_store::Drafted> = self
             .chats
