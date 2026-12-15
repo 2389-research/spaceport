@@ -24,14 +24,18 @@ final class TerminalPreferencesTests: XCTestCase {
         for keyboard in [false, true] {
             let toolbar = SessionToolbar(width: 720, keyboard: keyboard, modifiers: .constant(0),
                                          sendKey: { _, _ in }, toggleKeyboard: {})
-            let image = try XCTUnwrap(ImageRenderer(content: toolbar.frame(width: 720)).cgImage)
-            let margin = try XCTUnwrap(image.cropping(to: CGRect(x: 0, y: 23, width: 1, height: 1)))
+            let renderer = ImageRenderer(content: toolbar.frame(width: 720).environment(\.colorScheme, .light))
+            renderer.scale = 1
+            let image = try XCTUnwrap(renderer.cgImage)
+            // Sample inside the eight-point margin, away from the image edge and the keycaps.
+            let sample = CGRect(x: 3, y: CGFloat(image.height / 2), width: 1, height: 1)
+            let margin = try XCTUnwrap(image.cropping(to: sample))
             let context = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8,
                                                   bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
                                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
             context.draw(margin, in: CGRect(x: 0, y: 0, width: 1, height: 1))
             let opacity = try XCTUnwrap(context.data).load(fromByteOffset: 3, as: UInt8.self)
-            XCTAssertEqual(opacity, keyboard ? 255 : 0)
+            XCTAssertEqual(opacity, keyboard ? 255 : 0, "keyboard=\(keyboard), image=\(image.width)×\(image.height)")
         }
     }
 
