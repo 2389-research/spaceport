@@ -32,6 +32,7 @@ mod briefing_observation;
 mod briefing_ranges;
 mod briefing_return;
 mod briefing_review;
+mod briefing_roster;
 mod briefing_target;
 mod commands;
 #[cfg(unix)]

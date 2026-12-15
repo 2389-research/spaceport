@@ -13,6 +13,7 @@ pub mod briefing_observation;
 pub mod briefing_ranges;
 pub mod briefing_return;
 pub mod briefing_review;
+pub mod briefing_roster;
 pub mod briefing_target;
 mod catalog;
 pub mod clipboard;

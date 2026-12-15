@@ -17,6 +17,7 @@ mod app_icon;
 mod aux_window;
 mod backdrop;
 mod bell;
+mod briefing;
 mod browser;
 mod bundled;
 mod caffeine;
