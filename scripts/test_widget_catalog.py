@@ -349,14 +349,30 @@ class EvidencePilotTests(unittest.TestCase):
         self.assertNotIn("<script>alert", drawn)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", drawn)
 
-    def test_the_page_names_the_revision_it_read(self):
+    def test_verified_outcome_is_on_the_cell_counted_by_the_filter(self):
+        written = recorded()
+        written["limits"]["capture_chars"] = RULES.CAPS["capture_chars"]
+        record = written["records"][0]
+        record.update(
+            outcome=RULES.VERIFIED,
+            build_revision=written["revision"],
+            capture="https://example.test/run.png",
+            device="invented",
+            input="invented",
+            os="invented",
+        )
+        cells = re.findall(r'<td data-platform="([^"]+)" data-outcome="verified">', page(written))
+        self.assertEqual(cells, [record["platform"]])
+
+    def test_source_revision_and_catalog_document_links_are_distinct(self):
         pilot = catalog["Pilot"].read()
-        drawn = render(index, "main", charter, pilot)
+        revision = "a" * 40
+        drawn = render(index, revision, charter, pilot)
         self.assertIn(pilot.revision[:10], drawn)
         for path in catalog["EVIDENCE_SOURCES"]:
             with self.subTest(path=path):
                 self.assertTrue((catalog["ROOT"] / path).is_file(), path)
-                self.assertIn(f"/blob/{pilot.revision}/{path}", drawn)
+                self.assertIn(f"/blob/{revision}/{path}", drawn)
 
 
 if __name__ == "__main__":

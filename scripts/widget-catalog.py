@@ -39,7 +39,7 @@ CHARTER = ROOT / "docs/vibes.md"
 FIXTURES = ROOT / "docs/vibes-fixtures/agent-status.json"
 EVIDENCE = ROOT / "docs/vibes-fixtures/evidence.json"
 CHECKER = Path(__file__).with_name("vibes_evidence.py")
-# Read for the pilot, and linked at the revision that reading was done at.
+# The catalog includes these reports about an earlier source revision.
 EVIDENCE_SOURCES = (
     "docs/vibes-fixtures/android.md",
     "docs/vibes-fixtures/apple.md",
@@ -317,23 +317,23 @@ def evidence_table(pilot):
             note = record.get("note")
             said = f'<span class="note">{escape(note)}</span>' if note else ""
             cells.append(
-                f'<td data-platform="{platform}">'
-                f'<span class="outcome" data-outcome="{outcome}">{escape(OUTCOME_LABEL[outcome])}</span>'
+                f'<td data-platform="{platform}" data-outcome="{outcome}">'
+                f'<span class="outcome">{escape(OUTCOME_LABEL[outcome])}</span>'
                 f"{said}</td>"
             )
         rows.append(f'<tr><th scope="row">{escape(case)}</th>{"".join(cells)}</tr>')
     return columns, "".join(rows)
 
 
-def evidence_record(pilot):
+def evidence_record(pilot, revision):
     """What the cells add up to, and where that reading came from."""
     links = " · ".join(
-        f'<a href="https://github.com/2389-research/spaceport/blob/{pilot.revision}/{path}" target="_blank" rel="noopener">{escape(Path(path).name)} ↗</a>'
+        f'<a href="https://github.com/2389-research/spaceport/blob/{revision}/{path}" target="_blank" rel="noopener">{escape(Path(path).name)} ↗</a>'
         for path in EVIDENCE_SOURCES
     )
     return (
         f"<p><b>{len(pilot.cases) * len(PLATFORM_LABEL)} cells</b>: {escape(counted(pilot))}.</p>"
-        f"<p>Read in source at <span>{escape(pilot.revision[:10])}</span>: {links}.</p>"
+        f"<p>Source examined: <span>{escape(pilot.revision[:10])}</span>. Reports in this catalog: {links}.</p>"
     )
 
 
@@ -392,7 +392,7 @@ def render(text, revision, charter=None, pilot=None):
         .replace("<!-- evidence platforms -->", evidence_picker())
         .replace("<!-- evidence columns -->", columns)
         .replace("<!-- evidence rows -->", evidence_rows)
-        .replace("<!-- evidence record -->", evidence_record(pilot))
+        .replace("<!-- evidence record -->", evidence_record(pilot, revision))
     )
 
 

@@ -41,11 +41,11 @@ table.evidence th,table.evidence td {font:13px/1.5 ui-monospace,monospace;paddin
 table.evidence thead th {color:#86e2c7;font-size:12px}
 table.evidence tbody th {color:#eef3f7;font-weight:400;white-space:nowrap}
 .outcome {border:1px solid;border-radius:999px;padding:1px 8px;white-space:nowrap;font:12px/1.7 ui-monospace,monospace}
-.outcome[data-outcome=verified] {color:#86e2c7;border-color:#2c6154}
-.outcome[data-outcome=failed] {color:#ff9d9d;border-color:#6b2f2f}
-.outcome[data-outcome=source-only] {color:#ffd588;border-color:#6b5322}
-.outcome[data-outcome=blocked] {color:#ffb3c1;border-color:#6b2f3c}
-.outcome[data-outcome=not-run] {color:#9fb0bf;border-color:#39485a}
+td[data-outcome=verified] .outcome {color:#86e2c7;border-color:#2c6154}
+td[data-outcome=failed] .outcome {color:#ff9d9d;border-color:#6b2f2f}
+td[data-outcome=source-only] .outcome {color:#ffd588;border-color:#6b5322}
+td[data-outcome=blocked] .outcome {color:#ffb3c1;border-color:#6b2f3c}
+td[data-outcome=not-run] .outcome {color:#9fb0bf;border-color:#39485a}
 .note {display:block;color:#afbfcd;font-size:12px;margin-top:3px}
 .record {max-width:80ch;margin-top:16px}
 [hidden] {display:none!important}
