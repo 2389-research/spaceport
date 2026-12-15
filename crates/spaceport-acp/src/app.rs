@@ -7,10 +7,11 @@ use std::{
     path::PathBuf,
     sync::{Arc, Mutex, PoisonError},
     thread,
+    time::Duration,
 };
 
 use anyhow::Context as _;
-use crossbeam_channel::{Sender, bounded};
+use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, bounded};
 use spaceport_chat_protocol::{EndpointId, NoticeLevel};
 
 use crate::{
@@ -20,7 +21,7 @@ use crate::{
     herdr::{Reporter, Target},
     process::{self, AgentProcess},
     rpc,
-    session::{Config, Flow, Input, Relaunch, Session, Update},
+    session::{Config, Flow, Input, Relaunch, Session, Update, now_ms},
 };
 
 /// Inputs waiting for the session thread.
@@ -240,6 +241,21 @@ impl Starter {
     }
 }
 
+/// The next thing the session handles: what its queue holds, or its own clock
+/// reaching the moment [`Session::wake_at`] named, so a startup the agent never
+/// answers is reported rather than waited on forever.
+fn next_input(session: &Session<impl FnMut(Update)>, inputs: &Receiver<Input>) -> Option<Input> {
+    let Some(deadline) = session.wake_at() else {
+        return inputs.recv().ok();
+    };
+    let delay = Duration::from_millis(deadline.saturating_sub(now_ms()));
+    match inputs.recv_timeout(delay) {
+        Ok(input) => Some(input),
+        Err(RecvTimeoutError::Timeout) => Some(Input::Deadline { now_ms: now_ms() }),
+        Err(RecvTimeoutError::Disconnected) => None,
+    }
+}
+
 /// Stops every agent process the chat started; the one running now is the
 /// last.
 fn stop_all(started: &Mutex<Vec<AgentProcess>>) {
@@ -333,7 +349,7 @@ pub(crate) fn run(options: Options) -> anyhow::Result<()> {
                 session.notice(level, text);
             }
             session.start();
-            for input in receiver {
+            while let Some(input) = next_input(&session, &receiver) {
                 let expected = matches!(
                     &input,
                     Input::Shutdown | Input::AgentExited { code: Some(0), .. }

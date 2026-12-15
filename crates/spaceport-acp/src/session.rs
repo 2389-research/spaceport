@@ -6,9 +6,11 @@
 
 mod agent;
 mod commands;
+mod generation;
 mod pictures;
 mod question;
 mod reset;
+mod startup;
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -81,6 +83,11 @@ pub(crate) enum Input {
         command: Command,
         conn: ConnId,
         id: CommandId,
+    },
+    /// The session's own clock reached the moment [`Session::wake_at`] named:
+    /// a startup request the agent never answered stops being waited for.
+    Deadline {
+        now_ms: u64,
     },
     Detach(ConnId),
     Shutdown,
@@ -155,6 +162,26 @@ enum Pending {
     Prompt,
     SetMode(String),
     SetOption,
+}
+
+impl Pending {
+    /// What the session waits for while this request is unanswered, for a
+    /// request that starts the agent; `None` for one made once it runs.
+    fn stage(&self) -> Option<&'static str> {
+        match self {
+            Self::Initialize => Some("the handshake"),
+            Self::NewSession => Some("the new session"),
+            Self::LoadSession => Some("the session it was asked to continue"),
+            Self::Prompt | Self::SetMode(_) | Self::SetOption => None,
+        }
+    }
+
+    /// Whether this request changes how the agent is set up for the session it
+    /// is in, which an answer to it would apply to the session that replaced
+    /// that one.
+    fn sets(&self) -> bool {
+        matches!(self, Self::SetMode(_) | Self::SetOption)
+    }
 }
 
 struct Subscriber {
@@ -245,6 +272,11 @@ pub(crate) struct Session<R: FnMut(Update)> {
     asked: HashMap<PermissionId, Asked>,
     config: Config,
     epoch: Uuid,
+    /// The last change the session made while reconciling to the generation it
+    /// holds now: a client's cursor older than it was reconciled against a
+    /// conversation this chat replaced, so it is given a snapshot rather than
+    /// the changes before it.
+    generation_floor: u64,
     handled: VecDeque<(CommandId, Option<Rejection>)>,
     log: VecDeque<(u64, Change)>,
     /// What the logged changes weigh, by [`change_size`].
@@ -264,6 +296,9 @@ pub(crate) struct Session<R: FnMut(Update)> {
     /// transcript shows, so the agent can name the ones it left out.
     sent_pictures: Vec<String>,
     seq: u64,
+    /// The startup request the agent has not answered, and the moment the
+    /// session stops waiting for it; `None` once it runs.
+    startup: Option<startup::Startup>,
     subscribers: Vec<Subscriber>,
     transcript: Transcript,
 }
@@ -291,6 +326,7 @@ impl<R: FnMut(Update)> Session<R> {
             asked: HashMap::new(),
             config,
             epoch: Uuid::new_v4(),
+            generation_floor: 0,
             handled: VecDeque::new(),
             log: VecDeque::new(),
             log_bytes: 0,
@@ -307,6 +343,7 @@ impl<R: FnMut(Update)> Session<R> {
             report,
             sent_pictures: Vec::new(),
             seq: 0,
+            startup: None,
             subscribers: Vec::new(),
             transcript,
         }
@@ -339,7 +376,9 @@ impl<R: FnMut(Update)> Session<R> {
     }
 
     /// Starts the agent that exited again, continuing its session, so the
-    /// prompt that asked for it waits until it is ready.
+    /// prompt that asked for it waits until it is ready. Only a prompt starts
+    /// it: nothing here runs on its own, and what the earlier process left
+    /// unfinished is a generation this chat no longer holds.
     fn restart(&mut self) -> Result<(), Rejection> {
         let load = self.config.load.clone();
         let outbox = match (self.relaunch)(load.as_deref()) {
@@ -351,6 +390,7 @@ impl<R: FnMut(Update)> Session<R> {
         };
         self.outbox = outbox;
         self.phase = Phase::Opening;
+        self.next_generation();
         self.notice(
             spaceport_chat_protocol::NoticeLevel::Info,
             format!("Starting {} again.", self.config.agent),
@@ -375,6 +415,7 @@ impl<R: FnMut(Update)> Session<R> {
             }
             Input::Attach(attach) => self.attach(attach),
             Input::Command { command, conn, id } => self.command(conn, id, command),
+            Input::Deadline { now_ms } => self.deadline(now_ms),
             Input::Detach(conn) => self.detach(conn),
             Input::Unsupported { conn, id } => {
                 self.ack(conn, id, Some(Rejection::Unsupported));
@@ -537,7 +578,13 @@ impl<R: FnMut(Update)> Session<R> {
             status: self.transcript.status.clone(),
         });
         let catch_up = since.filter(|since| {
-            since.epoch == self.epoch && since.seq <= self.seq && since.seq + 1 >= first
+            since.epoch == self.epoch
+                && since.seq <= self.seq
+                && since.seq + 1 >= first
+                // A position older than the generation this chat holds was
+                // reconciled against a conversation the chat has replaced:
+                // it is answered with what the chat holds now.
+                && since.seq >= self.generation_floor
         });
         let sent = match catch_up {
             Some(since) => {
@@ -628,6 +675,7 @@ impl<R: FnMut(Update)> Session<R> {
         let id = self.next_request;
         match self.outbox.request(id, method, params) {
             Ok(()) => {
+                self.await_startup(id, &pending);
                 self.pending.insert(id, pending);
                 true
             }
@@ -660,6 +708,7 @@ impl<R: FnMut(Update)> Session<R> {
         }
         self.pending.clear();
         self.phase = Phase::Closed;
+        self.startup = None;
         if self.transcript.turn.is_some() {
             self.emit(Change::Turn { turn: None });
         }

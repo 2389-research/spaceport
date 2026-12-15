@@ -108,6 +108,16 @@ Consequences worth stating because they are easy to get wrong:
 - The outbox is bounded (`rpc::OUTBOX = 1024` lines). A write that cannot be
   queued is `Error::AgentStalled` and fails the session rather than blocking:
   a provider that stopped reading is reported, never waited on.
+- Starting the agent is the one wait that carries a deadline: the handshake,
+  `session/new` and `session/load` each get `session/startup.rs::GRACE_MS`
+  (20 s), and a running turn gets none — an agent that thinks for a long time
+  is working, not stalled. A startup the agent never answers ends its
+  generation: the session reports what was never answered and that what the
+  agent received is unknown, keeps the prompts it accepted, and forgets the
+  unanswered request, so an answer arriving later changes nothing. Nothing is
+  restarted by itself and nothing is replayed. A chat that can start its agent
+  again does so on the next prompt, continuing the session it had open when it
+  opened one; a headless chat names each prompt the stall left waiting.
 
 ## 5. Projection and cursor
 
@@ -124,6 +134,12 @@ Consequences worth stating because they are easy to get wrong:
   snapshot next time (`Error::Stream`, `Error::Apply`, `replica.lose()`).
 - A reconnect whose cursor the log still covers replays changes; otherwise the
   program sends a snapshot, which replaces the client's transcript whole.
+- A cursor is also reconciled against the conversation generation: the program
+  remembers the last change it made while a generation changed
+  (`Session::generation_floor`), so a cursor older than that is answered with a
+  snapshot of what the chat holds now rather than with the changes before it.
+  The transcript above the boundary stays, so a client that resyncs keeps the
+  conversation it showed.
 
 ## 6. Queues and bounds
 
@@ -164,6 +180,14 @@ and are dropped with a warning naming each one if the session cannot send them
   race to answer it; the program accepts the first answer and refuses the second
   with `UnknownPermission`, which the client does not show as an error. There is
   no local approval cache to drift from that.
+- A conversation that restarts — a reset in place, or another process
+  continuing the session (`session/generation.rs::next_generation`) — withdraws
+  what the earlier one left in flight. An approval it was asked is answered
+  cancelled once and leaves every client's transcript, so a `Command::Answer`
+  composed for the old conversation is refused `UnknownPermission` and no
+  second response reaches the agent. A setting change the earlier generation
+  never answered is forgotten rather than applied to the session that replaced
+  it. The running turn's own request stays, because its answer is what ends it.
 
 ## 8. Attachments
 
@@ -267,10 +291,11 @@ available for each.
 
 ## 12. Deterministic harness
 
-`crates/spaceport-acp/src/session/tests.rs` holds the scripted conversation and
-`session/tests/contract.rs` the journeys. No socket, process, personal session or
-sleep: a bounded `crossbeam_channel` stands in for the provider's pipes, and the
-client half is the real `spaceport_chat_core::session::Session`.
+`crates/spaceport-acp/src/session/tests.rs` holds the scripted conversation,
+`session/tests/contract.rs` the journeys and `session/tests/generations.rs` the
+startup bound and the conversation generations it changes. No socket, process,
+personal session or sleep: a bounded `crossbeam_channel` stands in for the
+provider's pipes, and the client half is the real `spaceport_chat_core::session::Session`.
 
 | Knob | Stands for |
 | --- | --- |
@@ -290,10 +315,21 @@ client half is the real `spaceport_chat_core::session::Session`.
 | Stale epoch | `a_prompt_composed_for_an_older_conversation_is_refused` | `SessionChanged`, nothing crosses |
 | Disconnect | `a_prompt_kept_across_a_disconnect_goes_out_whole_once` | Whole payload once, same epoch (see §10) |
 | Two clients, large stream | `a_client_too_far_behind_is_dropped_and_catches_up` | Dropped subscriber, cursor replay, no duplicate card |
+| Startup never answered | `an_unanswered_handshake_is_reported_and_leaves_the_queue_for_the_next_prompt` | Stalled startup named, prompts kept, nothing restarted |
+| Startup answered late | `an_answer_to_a_handshake_the_session_gave_up_on_changes_nothing` | No session opened, nothing replayed |
+| Turn never bounded | `a_running_turn_is_never_bounded` | A deadline reaches a working turn and changes nothing |
+| Retry after a stall | `a_stalled_start_goes_out_once_when_the_next_prompt_starts_the_agent_again` | Next prompt starts it, each queued prompt once |
+| Session it continues | `an_unanswered_session_load_is_reported_and_the_next_prompt_continues_it` | The load it never answered lands nowhere; the retry continues its session |
+| Cursor from before a restart | `a_client_that_was_away_when_the_conversation_restarted_is_given_a_snapshot` | A snapshot, and the conversation above kept once |
+| Cursor past a restart | `a_client_that_kept_up_through_a_restart_is_replayed_not_snapshotted` | Changes, not a snapshot |
+| Snapshot applied late | `a_snapshot_applied_after_the_conversation_restarted_still_reconciles` | The stream after it reconciles the held conversation |
+| Late approval | `an_approval_asked_before_the_conversation_restarted_is_withdrawn_and_refused` | Cancelled once, refused `UnknownPermission`, no second answer |
+| Stale settings change | `a_setting_change_the_earlier_generation_never_answered_changes_nothing` | The old session's answer is not applied to the new one |
+| Two clients across a restart | `two_clients_see_one_conversation_across_a_restart` | Both transcripts equal, the prompt sent once |
 
 Traces stay synthetic: fixtures use invented pane ids, agent names, prompts and
-session ids. A new journey belongs in `contract.rs`, because a trace of a real
-session is not a fixture.
+session ids. A new journey belongs in `contract.rs`, and a fault that must not
+recur in `fault_matrix.rs`, because a trace of a real session is not a fixture.
 
 ## 13. Open questions
 
