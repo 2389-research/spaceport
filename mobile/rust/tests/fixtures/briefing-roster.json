@@ -1,0 +1,250 @@
+{
+  "schema": "spaceport.briefing-roster/1",
+  "note": "Every host, boot, pane, status and time here is invented. No daemon answered, no terminal was read, and no capture of a person's machine is kept. A case's host is the opaque key of the saved SSH connection its readings were taken over — the account, host, port, session and pinned host key — so a client compares it and never displays it. A case may hand the reader a missing or an empty key, and then it names no connection at all. The expected readings are the JSON shape the phone publishes, so a client in another language can decode the same cases and reach the same decisions.",
+  "limits": {
+    "agents_per_case": 4,
+    "cases": 7,
+    "id_chars": 64,
+    "text_chars": 200
+  },
+  "statuses": ["blocked", "working"],
+  "readings": ["reported", "offline"],
+  "coverages": ["none", "retained"],
+  "cases": [
+    {
+      "id": "fresh-roster-states-the-gap",
+      "question": "A snapshot listed two agent sessions. What may the phone publish, and what does it say about the interval since it last checked?",
+      "host": "[\"fixture-pilot\",\"fixture-host-laptop\",22,\"fixture-session-default\",\"SHA256:fixture-pin-laptop\"]",
+      "boot": "fixture-boot-a",
+      "revision": 7,
+      "observed_at_ms": 1766016000000,
+      "disconnected": false,
+      "agents": [
+        {
+          "pane": "fixture-pane-1",
+          "status": "blocked",
+          "state_change_seq": 9
+        },
+        {
+          "pane": "fixture-pane-2",
+          "status": "working",
+          "state_change_seq": 4
+        }
+      ],
+      "expect": [
+        {
+          "pane": "fixture-pane-1",
+          "status": "blocked",
+          "state_change_seq": 9,
+          "revision": 7,
+          "reading": "reported",
+          "coverage": "none",
+          "observed_at_ms": 1766016000000,
+          "last_seen_ms": 1766016000000
+        },
+        {
+          "pane": "fixture-pane-2",
+          "status": "working",
+          "state_change_seq": 4,
+          "revision": 7,
+          "reading": "reported",
+          "coverage": "none",
+          "observed_at_ms": 1766016000000,
+          "last_seen_ms": 1766016000000
+        }
+      ],
+      "meaning": "Each agent session is published with the daemon's own status, the boot and pane it was read in and the revision it came from. The reader retains no per-session changes, so the missing interval is stated as a gap rather than drawn as nothing having happened, and the reading adds no terminal, cells or provider tokens."
+    },
+    {
+      "id": "ended-connection-keeps-its-last-report",
+      "question": "The connection ended after a snapshot listed the session. Is the retained report drawn as a fresh one?",
+      "host": "[\"fixture-deploy\",\"fixture-host-box\",2222,\"fixture-session-lab\",\"SHA256:fixture-pin-box\"]",
+      "boot": "fixture-boot-c",
+      "revision": 12,
+      "observed_at_ms": 1766012400000,
+      "disconnected": true,
+      "agents": [
+        {
+          "pane": "fixture-pane-4",
+          "status": "blocked",
+          "state_change_seq": 2
+        }
+      ],
+      "expect": [
+        {
+          "pane": "fixture-pane-4",
+          "status": "blocked",
+          "state_change_seq": 2,
+          "revision": 12,
+          "reading": "offline",
+          "coverage": "none",
+          "observed_at_ms": 1766012400000,
+          "last_seen_ms": 1766012400000
+        }
+      ],
+      "meaning": "The last report is kept with the time it was read and marked offline, so nothing claims it still holds. The gap stays stated. An offline reading is not an absent session: the source answered and did list it."
+    },
+    {
+      "id": "no-host-names-no-session",
+      "question": "A reader that was opened without a host read a snapshot. May it name a session at all?",
+      "host": null,
+      "boot": "fixture-boot-a",
+      "revision": 3,
+      "observed_at_ms": 1766016000000,
+      "disconnected": false,
+      "agents": [
+        {
+          "pane": "fixture-pane-5",
+          "status": "blocked",
+          "state_change_seq": 1
+        }
+      ],
+      "expect": [],
+      "meaning": "A pane id is unique only inside one host's daemon, so without the host the reading names nothing. The absence is stated rather than guessed from the pane id alone."
+    },
+    {
+      "id": "an-empty-boot-names-no-session",
+      "question": "The daemon reported no boot id. Is a pane id still a session?",
+      "host": "[\"fixture-pilot\",\"fixture-host-laptop\",22,\"fixture-session-default\",\"SHA256:fixture-pin-laptop\"]",
+      "boot": "",
+      "revision": 0,
+      "observed_at_ms": 1766016000000,
+      "disconnected": false,
+      "agents": [
+        {
+          "pane": "fixture-pane-6",
+          "status": "working",
+          "state_change_seq": 1
+        }
+      ],
+      "expect": [],
+      "meaning": "A pane id is reused by the next boot of the same daemon, so an absent boot id names no session and nothing is published under a guessed one."
+    },
+    {
+      "id": "an-empty-pane-names-no-session",
+      "question": "Two of the four listings named no pane at all. Which entries may the phone publish, and in what order do the rest arrive?",
+      "host": "[\"fixture-pilot\",\"fixture-host-laptop\",22,\"fixture-session-default\",\"SHA256:fixture-pin-laptop\"]",
+      "boot": "fixture-boot-a",
+      "revision": 11,
+      "observed_at_ms": 1766016000000,
+      "disconnected": false,
+      "agents": [
+        {
+          "pane": "",
+          "status": "working",
+          "state_change_seq": 4
+        },
+        {
+          "pane": "fixture-pane-1",
+          "status": "blocked",
+          "state_change_seq": 9
+        },
+        {
+          "pane": "",
+          "status": "blocked",
+          "state_change_seq": 8
+        },
+        {
+          "pane": "fixture-pane-2",
+          "status": "working",
+          "state_change_seq": 3
+        }
+      ],
+      "expect": [
+        {
+          "pane": "fixture-pane-1",
+          "status": "blocked",
+          "state_change_seq": 9,
+          "revision": 11,
+          "reading": "reported",
+          "coverage": "none",
+          "observed_at_ms": 1766016000000,
+          "last_seen_ms": 1766016000000
+        },
+        {
+          "pane": "fixture-pane-2",
+          "status": "working",
+          "state_change_seq": 3,
+          "revision": 11,
+          "reading": "reported",
+          "coverage": "none",
+          "observed_at_ms": 1766016000000,
+          "last_seen_ms": 1766016000000
+        }
+      ],
+      "meaning": "An entry that named no pane names no session, so it publishes no reading however many of them the daemon listed, and the sessions that did name a pane keep their readings around it in the daemon's order."
+    },
+    {
+      "id": "a-repeated-pane-names-no-session",
+      "question": "Four listings named three panes, and one of them was named twice with a session listed once between the two. Which repeated entry may the phone publish, and in what order do the rest arrive?",
+      "host": "[\"fixture-pilot\",\"fixture-host-laptop\",22,\"fixture-session-default\",\"SHA256:fixture-pin-laptop\"]",
+      "boot": "fixture-boot-a",
+      "revision": 9,
+      "observed_at_ms": 1766016000000,
+      "disconnected": false,
+      "agents": [
+        {
+          "pane": "fixture-pane-1",
+          "status": "blocked",
+          "state_change_seq": 9
+        },
+        {
+          "pane": "fixture-pane-7",
+          "status": "working",
+          "state_change_seq": 4
+        },
+        {
+          "pane": "fixture-pane-2",
+          "status": "working",
+          "state_change_seq": 3
+        },
+        {
+          "pane": "fixture-pane-7",
+          "status": "blocked",
+          "state_change_seq": 8
+        }
+      ],
+      "expect": [
+        {
+          "pane": "fixture-pane-1",
+          "status": "blocked",
+          "state_change_seq": 9,
+          "revision": 9,
+          "reading": "reported",
+          "coverage": "none",
+          "observed_at_ms": 1766016000000,
+          "last_seen_ms": 1766016000000
+        },
+        {
+          "pane": "fixture-pane-2",
+          "status": "working",
+          "state_change_seq": 3,
+          "revision": 9,
+          "reading": "reported",
+          "coverage": "none",
+          "observed_at_ms": 1766016000000,
+          "last_seen_ms": 1766016000000
+        }
+      ],
+      "meaning": "The pane the daemon listed twice identifies two readings of one session, so neither the earlier nor the later entry is published and the choice is not guessed. The sessions whose panes were listed once keep their readings around it in the daemon's order, so an omitted entry never reorders the list."
+    },
+    {
+      "id": "an-empty-host-names-no-session",
+      "question": "A reader was handed an empty string as its host and read a snapshot. May it name a session over it?",
+      "host": "",
+      "boot": "fixture-boot-a",
+      "revision": 5,
+      "observed_at_ms": 1766016000000,
+      "disconnected": false,
+      "agents": [
+        {
+          "pane": "fixture-pane-8",
+          "status": "working",
+          "state_change_seq": 2
+        }
+      ],
+      "expect": [],
+      "meaning": "An empty host is what a connection that named none leaves behind, and every such connection compares equal, so publishing over it would let one connection's pane id answer for another's. The snapshot listed a session with a named pane, a status and a sequence, and the reading still names nothing."
+    }
+  ]
+}
