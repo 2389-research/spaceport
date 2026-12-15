@@ -10,6 +10,7 @@ mod cards;
 mod environment;
 mod refusal;
 mod root;
+mod search;
 
 #[cfg(test)]
 mod tests;

@@ -37,6 +37,17 @@ error-chat-briefing-expired = the request expired at { $expires } ms
 error-chat-briefing-unsupported = this window cannot show the requested field { $field }
 error-chat-briefing-answer = the answer does not match the requested fields
 
+# A search of the bounded copy this client retains of one conversation.
+error-chat-search-empty-term = the search term names no wording
+# $chars is the actual number of characters in the term.
+error-chat-search-long-term = the search term holds { $chars } characters
+# The copy cannot be read against the reading made now.
+error-chat-search-range-boot = the daemon restarted after the copy was read
+error-chat-search-range-conversation = the retained copy is not proven to be this conversation
+error-chat-search-range-elsewhere = the reading names another host or another pane
+error-chat-search-range-empty = the range asks for no retained fact
+error-chat-search-range-generation = the conversation was read in another connection
+
 # $agent is an agent's name, such as Claude Code.
 error-chat-start-agent-missing = { $agent } is not installed on this host
 error-chat-start-core-terminal-required = Select a Core terminal tab before starting a chat in this group
