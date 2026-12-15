@@ -20,7 +20,7 @@ Open that file in a browser. It works offline except for GitHub links. The catal
 
 - **Shared**: use directly. A painted mark alone does not provide a label, focus or activation. For example, `toggles::checkbox(theme, 16., checked)` belongs inside a named, keyboard-operable control.
 - **Specialized**: reuse the owning crate when its model fits. For example, use `cx.new(SearchInput::new)` for a filter, not a second editor. Keep composition in the entity and do not submit while the IME is composing.
-- **Local**: inspect for patterns, not a public API. Chat cards edit local state and send through the composer. They cannot answer a pending ACP request. A future question form can reuse fields and choice marks, but must bind answers to a specific request and distinguish decline from cancel.
+- **Local**: inspect for patterns, not a public API. Chat cards edit local state and send through the composer. They cannot answer a pending ACP request. The [question form](../../docs/vibes-question-forms.md) reuses fields and choice marks. It binds answers to a specific request and distinguishes Decline from Cancel.
 
 ## Reuse and test gaps
 
@@ -28,7 +28,7 @@ Open that file in a browser. It works offline except for GitHub links. The catal
 - The [Settings scrollbar](../spaceport-settings-window/src/scrollbar.rs) owns the scroll handle and delegates thumb geometry to `Thumb::of`. Keep pointer capture and drag state with the host.
 - [Chat card controls](../spaceport-gpui/src/chat/view/widgets/components.rs) mix general marks with card-specific actions. Share the mark, not the submission path. Do not lift chart or table renderers until another surface needs them.
 - [Choice notes](CHOICES.md) compare the settings strip, the menu rows, a card choice and an ACP answer. Settings and cards both let you pick one value. Menu actions and ACP answers stay separate.
-- [Direction tests](src/direction/tests.rs) cover mirroring. [Toggle tests](src/toggles/tests.rs) exercise contrast, not visual placement. Check switch position and focus with native fixtures before changing geometry. Accessibility helpers still need direct coverage for disabled and expanded state. The catalog checks declarations, not behavior.
+- [Direction tests](src/direction/tests.rs) cover mirroring. [Toggle tests](src/toggles/tests.rs) exercise contrast, not visual placement. Check switch position and focus with native fixtures before changing geometry. [Accessibility tests](src/accessibility/tests.rs) check disabled and expanded states. The catalog checks declarations, not behavior.
 
 ## Audit
 
