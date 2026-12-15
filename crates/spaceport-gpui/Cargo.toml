@@ -180,8 +180,10 @@ futures-lite.workspace = true
 nix.workspace          = true
 oo7.workspace          = true
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 spaceport-rex-client = { workspace = true, features = ["terminal"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
 sparkle-updater = { optional = true, workspace = true }
 font-kit.workspace              = true
 block2.workspace                = true

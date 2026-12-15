@@ -92,6 +92,13 @@ jobs:
       # Markdown and JSON and would skip the build and test jobs.
       - name: Check the Spaceport specification
         run: scripts/check-spec.sh
+      # Both catalog inventories are Markdown. Check them even when CI skips Rust.
+      - name: Check the Vibes control catalog
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python3 scripts/test_widget_catalog.py
+          python3 scripts/widget-catalog.py --check
       - name: Detect build and test inputs
         id: changes
         env:

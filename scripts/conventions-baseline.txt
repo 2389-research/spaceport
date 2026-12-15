@@ -30,7 +30,6 @@ inline-tests	crates/spaceport-gpui/src/window/tab_float.rs
 inline-tests	crates/spaceport-gpui/src/worktree_banner.rs
 inline-tests	crates/spaceport-settings/src/contrast.rs
 inline-tests	crates/spaceport-settings/src/herdr_settings/persistence.rs
-inline-tests	crates/spaceport-widgets/src/thumb.rs
 inline-tests	crates/test-support/sandbox.rs
 string-error	crates/spaceport-acp/src/claude/bridge.rs
 string-error	crates/spaceport-acp/src/harness/out.rs

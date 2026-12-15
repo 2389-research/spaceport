@@ -50,6 +50,36 @@ fn tool_kind(kind: ToolKind) -> String {
     }
 }
 
+/// Which of a call's structured payloads a row of its opened card draws.
+#[derive(Clone, Copy)]
+enum ChatPayload {
+    Input,
+    Output,
+}
+
+impl ChatPayload {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Input => "input",
+            Self::Output => "output",
+        }
+    }
+
+    fn label(self) -> String {
+        match self {
+            Self::Input => fl!("chat-tool-input"),
+            Self::Output => fl!("chat-tool-output"),
+        }
+    }
+
+    fn region(self) -> Region {
+        match self {
+            Self::Input => Region::ToolInput,
+            Self::Output => Region::ToolOutput,
+        }
+    }
+}
+
 /// Where a tool call's card says it stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ToolState {
@@ -269,7 +299,23 @@ impl SpaceportWindow {
             },
             content,
         };
-        layout_for(self.config.chat.layout).row(row, &self.chat_look())
+        let row = layout_for(self.config.chat.layout).row(row, &self.chat_look());
+        // The oldest entry kept, when the program dropped earlier ones, is
+        // drawn under the boundary that says so: it scrolls with the
+        // conversation, where the history it ends began.
+        if index != 0 {
+            return row;
+        }
+        match self.render_chat_history(chat) {
+            Some(history) => div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .child(history)
+                .child(row)
+                .into_any_element(),
+            None => row,
+        }
     }
 
     fn render_chat_thought(
@@ -488,7 +534,29 @@ impl SpaceportWindow {
                                     .py(px(3.))
                                     .child(text),
                             )
-                        })),
+                        }))
+                        .children(
+                            self.render_chat_payload(
+                                pane_id,
+                                entry,
+                                tool.detail
+                                    .as_ref()
+                                    .and_then(|detail| detail.input.as_ref()),
+                                ChatPayload::Input,
+                                cx,
+                            ),
+                        )
+                        .children(
+                            self.render_chat_payload(
+                                pane_id,
+                                entry,
+                                tool.detail
+                                    .as_ref()
+                                    .and_then(|detail| detail.output.as_ref()),
+                                ChatPayload::Output,
+                                cx,
+                            ),
+                        ),
                 )
             });
         let mut row = div().flex().flex_col().gap(px(2.));
@@ -497,6 +565,54 @@ impl SpaceportWindow {
         }
         row.child(self.chat_disclosure(header, pane_id, entry, expanded, HeaderText::Label, cx))
             .child(body)
+    }
+
+    /// A call's structured input or output, labeled, under its opened
+    /// details; nothing for a call whose agent sent none.
+    fn render_chat_payload(
+        &self,
+        pane_id: &str,
+        entry: spaceport_chat_protocol::EntryId,
+        payload: Option<&spaceport_chat_protocol::ToolPayload>,
+        which: ChatPayload,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let payload = payload?;
+        let theme = &self.theme;
+        let name = which.name();
+        Some(
+            div()
+                .id(SharedString::from(format!("chat-tool-{name}-{}", entry.0)))
+                .debug_selector(move || format!("chat-tool-{name}-{}", entry.0))
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .py(px(3.))
+                .child(
+                    div()
+                        .text_size(self.chat_small_text())
+                        .text_color(rgb(theme.muted))
+                        .child(which.label()),
+                )
+                .child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "chat-tool-{name}-text-{}",
+                            entry.0
+                        )))
+                        .w_full()
+                        .overflow_x_scroll()
+                        .child(self.render_chat_text(
+                            pane_id,
+                            entry,
+                            which.region(),
+                            Cell::default(),
+                            || payload.text.clone(),
+                            cx,
+                        )),
+                )
+                .into_any_element(),
+        )
     }
 
     /// What a tool call shows without being opened: each file's changed line

@@ -4,7 +4,9 @@ use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
 use crossbeam_channel::{Receiver, bounded};
 use serde_json::{Value, json};
-use spaceport_chat_protocol::{EntryKind, NoticeLevel, PermissionId};
+use spaceport_chat_core::link::WriteOutcome;
+use spaceport_chat_core::session::Session as ClientSession;
+use spaceport_chat_protocol::{ClientMessage, EntryKind, NoticeLevel, PermissionId};
 
 use super::*;
 use crate::rpc::{Inbound, Outbox};
@@ -16,14 +18,20 @@ mod auto_accept;
 mod bounds;
 mod closing;
 mod commands;
+mod contract;
 mod detach;
 mod exited_prompt;
+mod fault_matrix;
 mod flow;
 mod history;
 mod linked_pictures;
 mod media;
+mod pagination;
+mod performance;
 mod permissions;
 mod prompt_titles;
+mod questions;
+mod queue_hold;
 mod reconnect;
 mod resets;
 mod restart;
@@ -31,6 +39,8 @@ mod resume;
 mod settings;
 mod slash_commands;
 mod trims;
+mod unsent;
+mod writer;
 
 type Reports = Rc<RefCell<Vec<Activity>>>;
 type Prompts = Rc<RefCell<Vec<String>>>;
@@ -39,8 +49,13 @@ type Prompts = Rc<RefCell<Vec<String>>>;
 type Restarts = Rc<RefCell<VecDeque<(Option<String>, Receiver<Vec<u8>>)>>>;
 type TestSession = Session<Box<dyn FnMut(Update)>>;
 
+/// Messages a client may leave undelivered before the session drops it as
+/// too far behind.
+const UNDELIVERED: usize = 64;
 struct Harness {
-    agent: Receiver<Vec<u8>>,
+    /// What the session wrote to the agent's input; `None` once that pipe is
+    /// gone.
+    agent: Option<Receiver<Vec<u8>>>,
     /// The prompts passed on for Herdr.
     prompts: Prompts,
     reports: Reports,
@@ -62,14 +77,14 @@ fn config() -> Config {
 }
 
 fn harness_with(config: Config) -> Harness {
-    let (sender, agent) = bounded(64);
+    let (sender, agent) = bounded(UNDELIVERED);
     let reports: Reports = Rc::default();
     let prompts: Prompts = Rc::default();
     let restarts: Restarts = Rc::default();
     let (sink, prompt_sink) = (Rc::clone(&reports), Rc::clone(&prompts));
     let again = Rc::clone(&restarts);
     let relaunch: Relaunch = Box::new(move |load| {
-        let (sender, agent) = bounded(64);
+        let (sender, agent) = bounded(UNDELIVERED);
         again
             .borrow_mut()
             .push_back((load.map(str::to_owned), agent));
@@ -85,7 +100,7 @@ fn harness_with(config: Config) -> Harness {
         }) as Box<dyn FnMut(Update)>,
     );
     Harness {
-        agent,
+        agent: Some(agent),
         prompts,
         reports,
         restarts,
@@ -96,10 +111,26 @@ fn harness_with(config: Config) -> Harness {
 impl Harness {
     /// Every message the session wrote to the agent since the last call.
     fn sent(&self) -> Vec<Value> {
-        self.agent
+        let Some(agent) = &self.agent else {
+            return Vec::new();
+        };
+        agent
             .try_iter()
             .map(|line| serde_json::from_slice(&line).unwrap())
             .collect()
+    }
+
+    /// The agent's input pipe is gone, as it is once the process exits: the
+    /// session's next write finds nobody to take it.
+    fn stop_reading(&mut self) {
+        self.agent = None;
+    }
+
+    /// The agent's output could not be read, as a broken pipe leaves it.
+    fn agent_read_failed(&mut self, message: &str) {
+        self.input(Input::Agent(Inbound::Closed(Some(crate::Error::Io(
+            std::io::Error::other(message.to_owned()),
+        )))));
     }
 
     fn last_request(&self, method: &str) -> Value {
@@ -146,24 +177,66 @@ impl Harness {
         local: bool,
         since: Option<Cursor>,
     ) -> Receiver<ServerMessage> {
-        let (outbox, receiver) = bounded(64);
+        self.subscribe_with(conn, local, since, false)
+    }
+
+    /// Attaches a client that declares whether it shows structured questions.
+    fn subscribe_with(
+        &mut self,
+        conn: u64,
+        local: bool,
+        since: Option<Cursor>,
+        questions: bool,
+    ) -> Receiver<ServerMessage> {
+        self.subscribe_bounded(conn, local, since, questions, UNDELIVERED)
+    }
+
+    /// Subscribes a client with room for `capacity` undelivered messages: a
+    /// smaller room makes the session drop it as too far behind.
+    fn subscribe_bounded(
+        &mut self,
+        conn: u64,
+        local: bool,
+        since: Option<Cursor>,
+        questions: bool,
+        capacity: usize,
+    ) -> Receiver<ServerMessage> {
+        let (outbox, receiver) = bounded(capacity);
         self.input(Input::Attach(Attach {
             conn: ConnId(conn),
             local,
             outbox,
+            questions,
             since,
         }));
         receiver
     }
 
     fn command(&mut self, conn: u64, command: Command) -> CommandId {
-        let id = CommandId::random();
+        self.command_with(conn, CommandId::random(), command)
+    }
+
+    /// Sends `command` under `id`, as a client does when it resends one.
+    fn command_with(&mut self, conn: u64, id: CommandId, command: Command) -> CommandId {
         self.input(Input::Command {
             command,
             conn: ConnId(conn),
             id,
         });
         id
+    }
+
+    /// Attaches a new client on `conn` with room for `capacity` undelivered
+    /// messages, and applies its greeting as a link does before it shows
+    /// anything.
+    fn connect(&mut self, conn: u64, capacity: usize) -> Client {
+        let mut client = Client {
+            conn,
+            inbox: None,
+            session: ClientSession::default(),
+        };
+        client.reconnect_with(self, None, capacity);
+        client
     }
 
     fn transcript(&self) -> &Transcript {
@@ -174,7 +247,7 @@ impl Harness {
     /// session it asked to continue; `None` when it asked for no restart.
     fn again(&mut self) -> Option<Option<String>> {
         let (load, agent) = self.restarts.borrow_mut().pop_front()?;
-        self.agent = agent;
+        self.agent = Some(agent);
         Some(load)
     }
 
@@ -240,4 +313,74 @@ fn ask_permission(harness: &mut Harness, request: i64) -> PermissionId {
 
 fn drain(receiver: &Receiver<ServerMessage>) -> Vec<ServerMessage> {
     receiver.try_iter().collect()
+}
+
+/// A GUI client's half of one conversation, wired to a harness without a
+/// socket: its session, its connection, and what that connection has not
+/// delivered.
+struct Client {
+    conn: u64,
+    /// `None` while no connection carries the client.
+    inbox: Option<Receiver<ServerMessage>>,
+    session: ClientSession,
+}
+
+impl Client {
+    /// Applies what the connection delivered since the last call, as the
+    /// GUI's link does between frames, and answers with what it applied.
+    fn pump(&mut self) -> Vec<ServerMessage> {
+        let Some(inbox) = &self.inbox else {
+            return Vec::new();
+        };
+        let delivered = drain(inbox);
+        for message in &delivered {
+            self.session.receive(message.clone()).unwrap();
+        }
+        delivered
+    }
+
+    /// The commands the client's session wants on the wire now: a new one,
+    /// or one whose frame never reached a writer.
+    fn outbox(&mut self) -> Vec<ClientMessage> {
+        self.session.resend()
+    }
+
+    /// Queues `command` as the composer does, and returns the message its
+    /// session wants written for it.
+    fn send(&mut self, command: Command) -> ClientMessage {
+        self.session.submit(command).unwrap();
+        let mut queued = self.outbox();
+        assert_eq!(queued.len(), 1, "the test queues one command at a time");
+        queued.remove(0)
+    }
+
+    /// Hands `message` to the host on this connection and reports the write
+    /// complete, as the link's writer does once its frame is written.
+    fn write(&mut self, host: &mut Harness, message: ClientMessage) {
+        let ClientMessage::Command { command, id } = message else {
+            panic!("only commands follow the greeting");
+        };
+        host.command_with(self.conn, id, command);
+        self.session.delivered(WriteOutcome::Written(id));
+    }
+
+    /// The connection ended: whatever it had not delivered is gone.
+    fn lost(&mut self, host: &mut Harness) {
+        host.input(Input::Detach(ConnId(self.conn)));
+        self.session.lost(&spaceport_chat_core::Error::Closed);
+        self.inbox = None;
+    }
+
+    /// Attaches again on the same connection, resuming after the client's
+    /// own cursor, and applies the greeting.
+    fn reconnect(&mut self, host: &mut Harness, capacity: usize) {
+        let since = self.session.since();
+        self.reconnect_with(host, since, capacity);
+    }
+
+    fn reconnect_with(&mut self, host: &mut Harness, since: Option<Cursor>, capacity: usize) {
+        self.session.begin();
+        self.inbox = Some(host.subscribe_bounded(self.conn, false, since, false, capacity));
+        self.pump();
+    }
 }

@@ -171,6 +171,8 @@ pub(crate) struct PtyRoutes {
     pub(crate) transport: super::transport::ConnectedSsh,
     pub(crate) preview: super::service_preview::ServicePreview,
     pub(crate) images: super::images::ImageStager,
+    /// Fast liveness proof while the app shows the screen; quiet in the background.
+    pub(crate) link: crate::liveness::SharedLink,
     path: OnceLock<String>,
     selection: Mutex<Selection>,
     wake: Notify,

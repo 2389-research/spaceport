@@ -42,6 +42,10 @@ impl Render for Harness {
             values,
             editing,
             Supplied {
+                app_icon_keys: app_icon::Keys {
+                    focus: cx.focus_handle(),
+                    on_key_down: Box::new(|_, _, _| {}),
+                },
                 chat_env: ChatEnv {
                     enabled: self.chat_env_enabled,
                     field: Some(supplied_row("chat-env-row")),
@@ -135,6 +139,7 @@ fn reported(reports: &Reports) -> Option<Report> {
 /// The page's values with every control live and nothing switched on.
 fn values() -> Values<'static> {
     Values {
+        app_icon: AppIcon::default(),
         chat: Chat {
             glide: false,
             launcher: ChatLauncher::default(),

@@ -213,14 +213,6 @@ impl SpaceportWindow {
             spaces = next;
             nested_focus = nested_focus.or(focused);
         }
-        if !m.rex
-            && self.core_enabled()
-            && !m.devices
-            && !m.workspaces_collapsed
-            && search.is_none()
-        {
-            spaces.list = spaces.list.child(self.core_workspace_rows(cx));
-        }
         let mut agent_count = 0;
         let mut agent_highlighted = None;
         if !m.rex && m.agents_panel {
@@ -233,7 +225,7 @@ impl SpaceportWindow {
                 cx,
             );
         }
-        #[cfg(any(target_os = "macos", test))]
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if cx.has_global::<crate::rex::Monitor>() {
             let (all_spaces, all_agents, count, selected) =
                 self.rex_rows(spaces, agents, m, indicators, cx);
@@ -241,6 +233,14 @@ impl SpaceportWindow {
             agents = all_agents;
             agent_highlighted = selected.map(|row| agent_count + row).or(agent_highlighted);
             agent_count += count;
+        }
+        if !m.rex
+            && self.core_enabled()
+            && !m.devices
+            && !m.workspaces_collapsed
+            && search.is_none()
+        {
+            spaces.list = spaces.list.child(self.core_workspace_rows(cx));
         }
         if agent_count == 0 {
             agents = agents.child(

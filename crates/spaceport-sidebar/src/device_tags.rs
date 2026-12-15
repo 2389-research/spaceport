@@ -10,7 +10,7 @@ mod rules;
 pub use error::Error;
 pub use rules::{normalized, same};
 
-use crate::Result;
+use crate::{Result, tag_groups::same_section};
 use rules::ComputerTags;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -74,9 +74,14 @@ impl Tags {
             .or_else(|| self.of(id).first().map(String::as_str))
     }
 
-    /// Where the device's section sorts: alphabetically, Untagged last.
-    pub fn rank(&self, id: &str, filter: Option<&str>, all: &[&str]) -> usize {
-        self.section(id, filter)
+    /// Where the device's section sorts: `lead`'s section first, as this
+    /// computer's own heads the list, then alphabetically, Untagged last.
+    pub fn rank(&self, id: &str, lead: &str, filter: Option<&str>, all: &[&str]) -> usize {
+        let section = self.section(id, filter);
+        if same_section(section, self.section(lead, filter)) {
+            return 0;
+        }
+        1 + section
             .and_then(|section| all.iter().position(|tag| same(tag, section)))
             .unwrap_or(all.len())
     }

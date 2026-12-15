@@ -1,7 +1,12 @@
-//! Embedded development icon; app bundles use their native Info.plist icon.
-//! The About box draws its own block-letter mark rather than a picture, so
-//! the PNG here identifies the artwork the release pipeline ships.
+//! The Dock artwork: the saucer every bundle ships, or the alternate the
+//! saved config names. Nothing inside the app's windows changes with it.
+//!
+//! macOS draws it through AppKit, both at launch and when the choice changes
+//! while the app runs. Linux and Windows take their icon from the desktop
+//! entry and the executable, so the setters here do nothing there.
 // i18n: migrated
+use spaceport_settings::AppIcon;
+
 /// The artwork this build ships, read back by the test that checks it is
 /// still a 1024-square PNG.
 #[cfg(test)]
@@ -20,24 +25,46 @@ const ICNS: &[u8] = if env!("HERDR_BUILD_WORKTREE").as_bytes()[0] == b'1' {
     include_bytes!("../../../assets/icons/Spaceport.icns") // i18n: data
 };
 
+/// Names the process, and draws `icon` as the Dock's own where the bundle
+/// does not already draw it.
 #[cfg(target_os = "macos")]
-pub fn install() {
-    use objc2::{AnyThread, MainThreadMarker};
-    use objc2_app_kit::{NSApplication, NSImage};
-    use objc2_foundation::{NSBundle, NSData, NSProcessInfo, NSString};
+pub fn install(icon: AppIcon) {
+    use objc2::MainThreadMarker;
+    use objc2_foundation::{NSBundle, NSProcessInfo, NSString};
 
-    let Some(main_thread) = MainThreadMarker::new() else {
+    let Some(_main_thread) = MainThreadMarker::new() else {
         return;
     };
     NSProcessInfo::processInfo()
         .setProcessName(&NSString::from_str(crate::constants::WINDOW_TITLE));
-    if NSBundle::mainBundle()
-        .objectForInfoDictionaryKey(&NSString::from_str("CFBundleIconFile"))
-        .is_some()
+    // A bundled app draws its own icon from Info.plist, so the shipped choice
+    // is already in place; only an alternate replaces it.
+    if icon == AppIcon::Default
+        && NSBundle::mainBundle()
+            .objectForInfoDictionaryKey(&NSString::from_str("CFBundleIconFile"))
+            .is_some()
     {
         return;
     }
-    let Some(image) = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(ICNS)) else {
+    apply(icon);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn install(_icon: AppIcon) {}
+
+/// Draws `icon` as the app's own, as the Dock shows it.
+#[cfg(target_os = "macos")]
+pub fn apply(icon: AppIcon) {
+    use objc2::{AnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::NSData;
+
+    let Some(main_thread) = MainThreadMarker::new() else {
+        return;
+    };
+    let Some(image) = artwork(icon)
+        .and_then(|bytes| NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&bytes)))
+    else {
         tracing::error!(
             "Unable to decode the embedded {} icon",
             crate::constants::WINDOW_TITLE
@@ -53,7 +80,21 @@ pub fn install() {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn install() {}
+pub fn apply(_icon: AppIcon) {}
+
+/// The artwork `icon` is drawn from: the bundled multi-resolution ICNS for the
+/// shipped choice, and the embedded 512px PNG for an alternate.
+#[cfg(target_os = "macos")]
+fn artwork(icon: AppIcon) -> Option<std::borrow::Cow<'static, [u8]>> {
+    use gpui::AssetSource as _;
+    match icon {
+        AppIcon::Default => Some(std::borrow::Cow::Borrowed(ICNS)),
+        chosen => spaceport_icons::Icons
+            .load(spaceport_icons::app_icon(chosen))
+            .ok()
+            .flatten(),
+    }
+}
 
 #[cfg(all(target_os = "macos", feature = "integration-test"))]
 pub fn verify_native() -> anyhow::Result<()> {
@@ -75,6 +116,23 @@ pub fn verify_native() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::PNG;
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn every_icon_choice_has_a_512_square_png_the_dock_can_draw() {
+        use gpui::AssetSource as _;
+
+        for &icon in spaceport_settings::AppIcon::ALL {
+            let path = spaceport_icons::app_icon(icon);
+            let png = spaceport_icons::Icons
+                .load(path)
+                .expect("the icon source reads its own assets")
+                .expect("every choice has embedded artwork");
+            assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n", "{path}");
+            assert_eq!(&png[16..20], &512_u32.to_be_bytes(), "{path}");
+            assert_eq!(&png[20..24], &512_u32.to_be_bytes(), "{path}");
+        }
+    }
 
     #[cfg(target_os = "macos")]
     #[test]

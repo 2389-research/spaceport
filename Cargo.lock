@@ -7288,6 +7288,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "crc32c",
+ "flate2",
  "serde",
  "serde_json",
  "spaceport-backend",
@@ -7331,6 +7332,7 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "spaceport-i18n",
+ "spaceport-icons",
  "spaceport-settings",
  "spaceport-widgets",
 ]
@@ -7438,7 +7440,6 @@ dependencies = [
  "spaceport-icons",
  "spaceport-motion",
  "spaceport-settings",
- "spaceport-sidebar",
 ]
 
 [[package]]

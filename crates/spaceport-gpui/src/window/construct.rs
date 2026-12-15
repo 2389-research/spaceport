@@ -59,12 +59,12 @@ impl SpaceportWindow {
         }
         let menu = menu::MenuState::new(cx);
         let sidebar_search = sidebar::SidebarSearch::new(cx);
-        #[cfg(any(target_os = "macos", test))]
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if crate::rex_feature::enabled(cx) || cx.has_global::<crate::rex::Monitor>() {
             cx.observe_global::<crate::rex::Monitor>(|_, cx| cx.notify())
                 .detach();
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         if crate::rex_feature::enabled(cx) {
             cx.observe_global::<menu::devices::RexDevices>(|_, cx| cx.notify())
                 .detach();
@@ -257,7 +257,7 @@ impl SpaceportWindow {
             }
             return this;
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         if cx
             .try_global::<crate::rex::Monitor>()
             .is_some_and(crate::rex::Monitor::standalone)

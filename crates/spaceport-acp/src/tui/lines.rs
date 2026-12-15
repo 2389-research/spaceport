@@ -288,6 +288,28 @@ fn tool_lines(lines: &mut Vec<Line<'static>>, tool: &Tool, width: usize, live: b
     for location in tool.locations.iter().take(3) {
         lines.push(Line::styled(format!("  {location}"), dim));
     }
+    if let Some(detail) = &tool.detail {
+        if let Some(code) = detail.exit_code {
+            lines.push(Line::styled(format!("  exit {code}"), dim));
+        }
+        // A call with nothing else to show still shows what it was given, so
+        // a tool this program does not know is not an empty card. One that
+        // does show its output keeps quiet otherwise.
+        let quiet = tool.content.is_empty() && tool.locations.is_empty();
+        if quiet && let Some(input) = detail.input.as_ref() {
+            let all = wrap(input.text.trim_end(), width.saturating_sub(4));
+            let hidden = all.len().saturating_sub(TOOL_LINES);
+            for line in all.into_iter().take(TOOL_LINES) {
+                lines.push(Line::styled(format!("  │ {line}"), dim));
+            }
+            if hidden > 0 {
+                lines.push(Line::styled(format!("  │ … {hidden} more lines"), dim));
+            }
+            if input.cut {
+                lines.push(Line::styled("  │ … cut".to_owned(), dim));
+            }
+        }
+    }
     for content in &tool.content {
         match content {
             ToolContent::Diff { new, old, path } => {

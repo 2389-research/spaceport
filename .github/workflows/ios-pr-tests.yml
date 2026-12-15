@@ -38,9 +38,8 @@ jobs:
         run: brew install xcodegen
       - name: Build the optimized Rust libraries and the Xcode project
         run: ./mobile/build-apple --release
-      # The same hermetic gate the TestFlight route runs: the unit tests that
-      # need no SSH fixture, no desktop and no seeded Herdr session. The live
-      # suites stay manual per mobile/README.md's verification section.
+      # Run the TestFlight unit suites plus the offline Vibes status cases.
+      # Live suites still need the separate fixtures in mobile/README.md.
       - name: Run the hermetic unit tests on a simulator
         run: |
           set -euo pipefail
@@ -52,6 +51,7 @@ jobs:
             -scheme SpaceportMobile -destination "id=$udid" \
             -only-testing:SpaceportMobileTests/SessionLayoutTests \
             -only-testing:SpaceportMobileTests/TerminalPreferencesTests \
+            -only-testing:SpaceportMobileTests/VibesAgentStatusTests \
             test 2>&1 | tee target/ios-unit-tests.log | tail -20
           result=$(grep -m1 -E 'TEST (SUCCEEDED|FAILED)' target/ios-unit-tests.log || true)
           printf '### Hermetic iOS unit tests\n\n%s — device %s\n' \

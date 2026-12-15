@@ -129,9 +129,10 @@ fn results_show_output_but_not_what_the_call_already_shows() {
 }
 
 #[test]
-fn only_a_single_question_is_asked_as_choices() {
+fn a_question_call_is_titled_by_its_first_question() {
     let one = json!({"questions": [{"question": "Which?"}]});
     assert_eq!(question(&one), Some("Which?"));
     let two = json!({"questions": [{"question": "A?"}, {"question": "B?"}]});
-    assert_eq!(question(&two), None);
+    assert_eq!(question(&two), Some("A?"));
+    assert_eq!(question(&json!({"questions": []})), None);
 }

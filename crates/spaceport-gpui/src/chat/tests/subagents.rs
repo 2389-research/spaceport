@@ -21,6 +21,7 @@ fn tool(id: u64, call: &str, title: &str, kind: ToolKind, parent: Option<&str>) 
             started_ms: None,
             status: ToolStatus::Completed,
             title: title.into(),
+            detail: None,
         }),
     }
 }

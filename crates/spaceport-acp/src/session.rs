@@ -7,6 +7,7 @@
 mod agent;
 mod commands;
 mod pictures;
+mod question;
 mod reset;
 
 use std::{
@@ -17,13 +18,14 @@ use std::{
 use acp::v1 as wire;
 use crossbeam_channel::{Sender, TrySendError};
 use spaceport_chat_protocol::{
-    ByeReason, Change, Command, CommandId, Cursor, PermissionId, Queued, Rejection, ServerMessage,
-    Status, Transcript, VERSION,
+    ByeReason, Change, Command, CommandId, Cursor, MAX_FRAME_SIZE, MAX_TOOL_TEXT, PermissionId,
+    QUESTIONS, QuestionId, QueueHold, Queued, Rejection, ServerMessage, Status, Transcript,
+    VERSION,
 };
 use uuid::Uuid;
 
 use crate::{
-    project::{self, Projector},
+    project::{self, Projector, bounds::MAX_LOCATIONS_TEXT},
     rpc,
 };
 
@@ -41,6 +43,24 @@ pub(crate) const MAX_TRANSCRIPT_TEXT: usize = 2 * 1024 * 1024;
 /// The most image data a transcript keeps, apart from its text, so a
 /// snapshot with both still fits in one frame.
 pub(crate) const MAX_TRANSCRIPT_MEDIA: usize = 8 * 1024 * 1024;
+/// Prompts waiting behind a turn, and their text in bytes: the queue is
+/// copied into every change and snapshot, so it stays well inside a frame.
+const MAX_QUEUED: usize = 32;
+const MAX_QUEUED_TEXT: usize = 1024 * 1024;
+
+// A snapshot carries the transcript, the prompts waiting behind the turn, and
+// the one tool card the transcript keeps however big it is — its text and the
+// files it names — so their budgets together stay inside one frame.
+const _: () = assert!(
+    MAX_TRANSCRIPT_TEXT
+        + MAX_TOOL_TEXT
+        + MAX_LOCATIONS_TEXT
+        + MAX_TRANSCRIPT_MEDIA
+        + MAX_QUEUED_TEXT
+        < MAX_FRAME_SIZE,
+    "a snapshot must fit in one frame"
+);
+
 /// The most characters of a prompt a warning about it shows.
 const UNSENT_SHOWN: usize = 120;
 
@@ -78,6 +98,9 @@ pub(crate) struct Attach {
     /// The program's own view, which does not count as an attached client.
     pub local: bool,
     pub outbox: Sender<ServerMessage>,
+    /// Whether this client shows structured questions and answers them. A
+    /// client that cannot is never sent one, nor a snapshot holding one.
+    pub questions: bool,
     pub since: Option<Cursor>,
 }
 
@@ -138,10 +161,16 @@ struct Subscriber {
     conn: ConnId,
     local: bool,
     outbox: Sender<ServerMessage>,
+    questions: bool,
 }
 
 struct Asked {
     options: Vec<String>,
+    request: wire::RequestId,
+}
+
+/// A structured question the agent asked and no client has answered yet.
+struct Asking {
     request: wire::RequestId,
 }
 
@@ -221,14 +250,19 @@ pub(crate) struct Session<R: FnMut(Update)> {
     /// What the logged changes weigh, by [`change_size`].
     log_bytes: usize,
     next_permission: u64,
+    next_question: u64,
     next_request: i64,
     outbox: rpc::Outbox,
     pending: HashMap<i64, Pending>,
     phase: Phase,
     pictures: pictures::Pictures,
     projector: Projector,
+    questions: HashMap<QuestionId, Asking>,
     relaunch: Relaunch,
     report: R,
+    /// The pictures the request in flight carries, by the name the
+    /// transcript shows, so the agent can name the ones it left out.
+    sent_pictures: Vec<String>,
     seq: u64,
     subscribers: Vec<Subscriber>,
     transcript: Transcript,
@@ -261,14 +295,17 @@ impl<R: FnMut(Update)> Session<R> {
             log: VecDeque::new(),
             log_bytes: 0,
             next_permission: 0,
+            next_question: 0,
             next_request: 0,
             outbox,
             pending: HashMap::new(),
             phase: Phase::Opening,
             pictures: pictures::Pictures::default(),
             projector,
+            questions: HashMap::new(),
             relaunch,
             report,
+            sent_pictures: Vec::new(),
             seq: 0,
             subscribers: Vec::new(),
             transcript,
@@ -375,19 +412,27 @@ impl<R: FnMut(Update)> Session<R> {
         }
         self.log_bytes += size;
         self.log.push_back((self.seq, change.clone()));
-        let message = ServerMessage::Change {
-            change: change.clone(),
-            cursor: self.cursor(),
-        };
+        let cursor = self.cursor();
+        // What a client that shows no question reads instead of one.
+        let unasked = is_question(&change).then(|| Change::Status {
+            status: self.transcript.status.clone(),
+        });
         let before = self.remote_clients();
         // A client that cannot keep up is dropped; its connection closes and
         // it reconnects with its cursor.
-        self.subscribers.retain(
-            |subscriber| match subscriber.outbox.try_send(message.clone()) {
+        self.subscribers.retain(|subscriber| {
+            let change = match &unasked {
+                Some(unasked) if !subscriber.questions => unasked.clone(),
+                _ => change.clone(),
+            };
+            match subscriber
+                .outbox
+                .try_send(ServerMessage::Change { change, cursor })
+            {
                 Ok(()) => true,
                 Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
-            },
-        );
+            }
+        });
         if matches!(
             change,
             Change::Push { .. } | Change::Append { .. } | Change::Replace { .. }
@@ -420,6 +465,14 @@ impl<R: FnMut(Update)> Session<R> {
         }
     }
 
+    /// How many attached clients show structured questions and answer them.
+    fn answering_clients(&self) -> usize {
+        self.subscribers
+            .iter()
+            .filter(|subscriber| subscriber.questions)
+            .count()
+    }
+
     fn remote_clients(&self) -> u32 {
         let count = self.subscribers.iter().filter(|s| !s.local).count();
         u32::try_from(count).unwrap_or(u32::MAX)
@@ -446,7 +499,19 @@ impl<R: FnMut(Update)> Session<R> {
     }
 
     fn queue_changed(&mut self, queued: Vec<Queued>) {
-        self.emit(Change::Queue { queued });
+        let hold = self.transcript.hold;
+        self.emit(Change::Queue { hold, queued });
+    }
+
+    /// Holds the queue for `hold`, or lets it flow again, telling every
+    /// client why the prompts behind a turn wait.
+    fn hold_queue(&mut self, hold: Option<QueueHold>) {
+        if self.transcript.hold != hold {
+            self.emit(Change::Queue {
+                hold,
+                queued: self.transcript.queued.clone(),
+            });
+        }
     }
 
     fn attach(&mut self, attach: Attach) {
@@ -454,17 +519,23 @@ impl<R: FnMut(Update)> Session<R> {
             conn,
             local,
             outbox,
+            questions,
             since,
         } = attach;
         let welcome = ServerMessage::Welcome {
             agent: self.config.agent.clone(),
             pane: self.config.pane.clone(),
+            questions: questions.then_some(QUESTIONS),
             version: VERSION,
         };
         if outbox.try_send(welcome).is_err() {
             return;
         }
         let first = self.log.front().map_or(self.seq + 1, |(seq, _)| *seq);
+        // What a client that shows no question reads instead of one.
+        let unasked = (!questions).then(|| Change::Status {
+            status: self.transcript.status.clone(),
+        });
         let catch_up = since.filter(|since| {
             since.epoch == self.epoch && since.seq <= self.seq && since.seq + 1 >= first
         });
@@ -474,23 +545,34 @@ impl<R: FnMut(Update)> Session<R> {
                     .iter()
                     .filter(|(seq, _)| *seq > since.seq)
                     .all(|(seq, change)| {
-                        outbox
-                            .try_send(ServerMessage::Change {
-                                change: change.clone(),
-                                cursor: Cursor {
-                                    epoch: self.epoch,
-                                    seq: *seq,
-                                },
-                            })
-                            .is_ok()
+                        let change = match &unasked {
+                            Some(unasked) if is_question(change) => unasked.clone(),
+                            _ => change.clone(),
+                        };
+                        let message = ServerMessage::Change {
+                            change,
+                            cursor: Cursor {
+                                epoch: self.epoch,
+                                seq: *seq,
+                            },
+                        };
+                        outbox.try_send(message).is_ok()
                     })
             }
-            None => outbox
-                .try_send(ServerMessage::Snapshot {
-                    cursor: self.cursor(),
-                    transcript: Box::new(self.transcript.clone()),
-                })
-                .is_ok(),
+            None => {
+                let mut transcript = self.transcript.clone();
+                if !questions {
+                    // A client that does not show questions is not shown the
+                    // ones waiting, in a snapshot either.
+                    transcript.questions.clear();
+                }
+                outbox
+                    .try_send(ServerMessage::Snapshot {
+                        cursor: self.cursor(),
+                        transcript: Box::new(transcript),
+                    })
+                    .is_ok()
+            }
         };
         if !sent {
             return;
@@ -499,6 +581,7 @@ impl<R: FnMut(Update)> Session<R> {
             conn,
             local,
             outbox,
+            questions,
         });
         if !local {
             self.emit(Change::Clients {
@@ -570,6 +653,11 @@ impl<R: FnMut(Update)> Session<R> {
         for id in open {
             self.emit(Change::PermissionResolved { id });
         }
+        let waiting: Vec<QuestionId> = self.transcript.questions.iter().map(|q| q.id).collect();
+        self.questions.clear();
+        for id in waiting {
+            self.emit(Change::QuestionResolved { id });
+        }
         self.pending.clear();
         self.phase = Phase::Closed;
         if self.transcript.turn.is_some() {
@@ -579,6 +667,9 @@ impl<R: FnMut(Update)> Session<R> {
             Unsent::Keep => {}
             Unsent::Drop => self.drop_queue(),
         }
+        // A closed session holds nothing for anyone; prompts sent to the
+        // agent that starts again flow once it is open.
+        self.hold_queue(None);
         let gone = project::kill_all(&self.transcript, now_ms());
         self.emit_all(gone);
     }
@@ -644,6 +735,15 @@ fn unsent_prompt(prompt: &Queued) -> String {
     }
 }
 
+/// Whether `change` concerns a structured question, which only a client that
+/// shows one is sent.
+fn is_question(change: &Change) -> bool {
+    matches!(
+        change,
+        Change::QuestionAsked { .. } | Change::QuestionResolved { .. }
+    )
+}
+
 /// A way to start the agent again that never does, for a test whose agent
 /// stays running.
 #[cfg(test)]
@@ -679,7 +779,7 @@ pub(crate) fn keep_from(entries: &[spaceport_chat_protocol::Entry]) -> usize {
 
 /// Roughly how many bytes an entry adds to a snapshot.
 pub(crate) fn entry_size(entry: &spaceport_chat_protocol::Entry) -> usize {
-    use spaceport_chat_protocol::{EntryKind, ToolContent};
+    use spaceport_chat_protocol::EntryKind;
     match &entry.kind {
         EntryKind::Notice {
             answers,
@@ -700,14 +800,7 @@ pub(crate) fn entry_size(entry: &spaceport_chat_protocol::Entry) -> usize {
                 + tool
                     .content
                     .iter()
-                    .map(|content| match content {
-                        ToolContent::Text { text } => text.len(),
-                        ToolContent::Diff { new, old, path } => {
-                            new.len() + old.as_ref().map_or(0, String::len) + path.len()
-                        }
-                        ToolContent::Terminal { id } => id.len(),
-                        ToolContent::Image { .. } => 0,
-                    })
+                    .map(|content| content_size(content).0)
                     .sum::<usize>()
         }
         EntryKind::Turn(_) => 32,
@@ -715,18 +808,30 @@ pub(crate) fn entry_size(entry: &spaceport_chat_protocol::Entry) -> usize {
     }
 }
 
+/// The bytes of text and of image data one item of tool content adds to a
+/// snapshot.
+pub(crate) fn content_size(content: &spaceport_chat_protocol::ToolContent) -> (usize, usize) {
+    use spaceport_chat_protocol::ToolContent;
+    match content {
+        ToolContent::Text { text } => (text.len(), 0),
+        ToolContent::Diff { new, old, path } => (
+            new.len() + old.as_ref().map_or(0, String::len) + path.len(),
+            0,
+        ),
+        ToolContent::Terminal { id } => (id.len(), 0),
+        ToolContent::Image { image } => (0, image.data.len()),
+    }
+}
+
 /// The image data an entry adds to a snapshot, counted apart from its text.
 fn entry_media(entry: &spaceport_chat_protocol::Entry) -> usize {
-    use spaceport_chat_protocol::{EntryKind, ToolContent};
+    use spaceport_chat_protocol::EntryKind;
     match &entry.kind {
         EntryKind::Image { image, .. } => image.data.len(),
         EntryKind::Tool(tool) => tool
             .content
             .iter()
-            .map(|content| match content {
-                ToolContent::Image { image } => image.data.len(),
-                _ => 0,
-            })
+            .map(|content| content_size(content).1)
             .sum(),
         _ => 0,
     }

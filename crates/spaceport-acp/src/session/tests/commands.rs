@@ -236,7 +236,7 @@ fn set_mode_asks_the_agent_then_records_the_mode() {
 fn the_queue_is_bounded() {
     let mut harness = ready();
     prompt(&mut harness, 0, "first");
-    for n in 0..40 {
+    for n in 0..MAX_QUEUED + 8 {
         harness.command(
             0,
             Command::Prompt {
@@ -245,7 +245,40 @@ fn the_queue_is_bounded() {
             },
         );
     }
-    assert_eq!(harness.transcript().queued.len(), 32);
+    assert_eq!(harness.transcript().queued.len(), MAX_QUEUED);
+    assert_eq!(
+        harness.session.handled.back().unwrap().1,
+        Some(Rejection::QueueFull)
+    );
+}
+
+#[test]
+fn the_queued_text_is_bounded() {
+    let mut harness = ready();
+    prompt(&mut harness, 0, "first");
+    let text = "x".repeat(spaceport_chat_protocol::MAX_PROMPT_SIZE);
+    let room = MAX_QUEUED_TEXT / spaceport_chat_protocol::MAX_PROMPT_SIZE;
+    assert!(
+        room > 0 && room < MAX_QUEUED,
+        "the text bound is the one that fills first"
+    );
+    for _ in 0..room {
+        harness.command(
+            0,
+            Command::Prompt {
+                text: text.clone(),
+                attachments: Vec::new(),
+            },
+        );
+    }
+    assert_eq!(harness.transcript().queued.len(), room);
+    harness.command(
+        0,
+        Command::Prompt {
+            text,
+            attachments: Vec::new(),
+        },
+    );
     assert_eq!(
         harness.session.handled.back().unwrap().1,
         Some(Rejection::QueueFull)

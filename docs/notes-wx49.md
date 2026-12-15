@@ -1,5 +1,10 @@
 # wx49: the chrome's shared widget kit becomes `crates/spaceport-widgets`
 
+> **Update for [#614](https://github.com/2389-research/spaceport/issues/614):**
+> This note records the original extraction. The mirroring rules described in
+> §3.2 now live in [spaceport-icons](../crates/spaceport-icons/src/direction.rs).
+> The sidebar and shared widgets both use them. Widgets no longer depend on the sidebar.
+
 Worktree: `pi-worktree-3a436e0a-c065-48ac-8a03-4023dc4e092c-s0-0`
 Base: `8b9289f51` (origin/main, after #216, #217 and #218)
 Branch: `feat/wx49-widgets`

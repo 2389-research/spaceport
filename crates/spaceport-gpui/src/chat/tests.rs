@@ -33,10 +33,13 @@ mod document_text;
 mod embeds;
 mod en_xa;
 mod ended_focus;
+mod entry;
 mod feature;
 mod file_links;
 mod glide;
+mod history;
 mod ia;
+mod identity;
 mod imessage;
 mod jump;
 mod layouts;
@@ -49,8 +52,11 @@ mod opencode;
 mod overlay;
 mod pasted;
 mod pinned;
+mod question_forms;
 mod questions;
+mod queue_hold;
 mod rail_close;
+mod reading;
 mod recall;
 mod relocale;
 mod running;
@@ -64,6 +70,7 @@ mod stop;
 mod subagents;
 mod terminal_input;
 mod timeline;
+mod tool_detail;
 mod tool_glance;
 mod tool_indent;
 mod tool_liveness;
@@ -96,6 +103,7 @@ fn welcome() -> ServerMessage {
     ServerMessage::Welcome {
         agent: "Claude".into(),
         pane: Some("p1".into()),
+        questions: None,
         version: VERSION,
     }
 }
@@ -264,6 +272,7 @@ fn send(stream: &mut Peer, message: &ServerMessage) {
 fn hello(since: Option<Cursor>) -> ClientMessage {
     ClientMessage::Hello {
         client: spaceport_chat_protocol::ClientKind::Gui,
+        questions: true,
         revision: spaceport_chat_protocol::REVISION,
         since,
         version: VERSION,

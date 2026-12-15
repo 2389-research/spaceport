@@ -371,6 +371,15 @@ impl MultilineInput {
         self.edit.marked.is_some()
     }
 
+    /// What a screen reader calls the field, for a caption drawn beside it.
+    pub fn set_label(&mut self, label: &str, cx: &mut Context<Self>) {
+        if self.label.as_deref() == Some(label) {
+            return;
+        }
+        self.label = Some(label.to_owned().into());
+        cx.notify();
+    }
+
     /// Shows what `placeholder` formats now, laid out again only when its
     /// text changed, and formats it again per locale.
     pub fn set_placeholder_with(

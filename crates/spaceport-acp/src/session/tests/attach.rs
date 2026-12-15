@@ -43,8 +43,8 @@ fn a_new_client_gets_welcome_then_a_snapshot_then_live_changes() {
     let messages = drain(&client);
     assert!(matches!(
         &messages[0],
-        ServerMessage::Welcome { agent, pane: Some(pane), version: VERSION }
-            if agent == "Claude" && pane == "p_1"
+        ServerMessage::Welcome { agent, pane: Some(pane), questions, version: VERSION }
+            if agent == "Claude" && pane == "p_1" && questions.is_none()
     ));
     assert!(matches!(&messages[1], ServerMessage::Snapshot { .. }));
     let mut mirror = Transcript::default();
@@ -118,6 +118,7 @@ fn a_client_that_falls_behind_is_dropped_not_waited_on() {
         conn: ConnId(1),
         local: false,
         outbox,
+        questions: false,
         since: None,
     }));
     assert_eq!(harness.transcript().clients, 1);

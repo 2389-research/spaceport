@@ -2,6 +2,8 @@
 
 use super::*;
 
+mod questions;
+
 #[test]
 fn codex_runs_its_app_server() {
     assert_eq!(args(), [OsString::from("app-server")]);

@@ -27,6 +27,7 @@ impl ChatClient {
             &mut writer,
             &ClientMessage::Hello {
                 client: ClientKind::Gui,
+                questions: false,
                 revision: spaceport_chat_protocol::REVISION,
                 since: None,
                 version: VERSION,

@@ -4,8 +4,11 @@
 //! reports, moving the keyboard between a chat's composer and the terminal
 //! as Herdr's focus moves, and sending what the user asks.
 
+mod questions;
+
 use super::{
-    chats::{self, ChatInput, Connect},
+    Source,
+    chats::{self, ChatInput, ChatPane, Connect},
     discovery,
     visual::{DiagramStyle, Output, VisualId},
 };
@@ -16,6 +19,7 @@ use crate::{
     search_input::SearchInput,
 };
 use gpui::{prelude::*, *};
+use spaceport_chat_core::status::Primary;
 use spaceport_chat_protocol::{Attachment, Command, MAX_PROMPT_SIZE, Status, assist};
 use std::time::Instant;
 
@@ -30,6 +34,21 @@ impl SpaceportWindow {
             window,
             cx,
         );
+    }
+
+    /// The one status `chat` shows: what needs the user, then this client's
+    /// stop, then the turn, then how the program settled. Every surface draws
+    /// this rather than reading the transcript's status itself, so a turn
+    /// waiting on a decision is never shown working.
+    ///
+    /// An observed agent's own question or approval stays in its terminal, and
+    /// so does the answer: the daemon's blocked report is the attention there,
+    /// never the mirrored transcript, which cannot carry it.
+    pub(crate) fn chat_primary(&self, chat: &ChatPane) -> Primary {
+        let blocked = matches!(chat.target.source, Source::Observed(_))
+            && self.live.agent_status(&chat.target.pane_id)
+                == Some(spaceport_client::protocol::AgentStatus::Blocked);
+        Primary::of(chat.session.transcript(), blocked, chat.session.stopping())
     }
 
     /// [`Self::poll_chats`], connecting through `connect`.
@@ -190,9 +209,9 @@ impl SpaceportWindow {
             .then(|| pane.session.transcript().agent.clone());
             // The selected command shows as ghost text after the typed name.
             let text = composer.read(cx).text().to_owned();
-            let send = pane.send_button(&text);
-            if pane.send != send {
-                pane.send = send;
+            let buttons = pane.buttons(&text);
+            if pane.buttons != buttons {
+                pane.buttons = buttons;
                 changed = true;
             }
             let found = assist::completions(pane.session.transcript(), &text);
@@ -219,6 +238,13 @@ impl SpaceportWindow {
                     cx,
                 );
             });
+            // A pending question's draft is kept across a lost connection and
+            // a reconcile, and dropped once its request is answered.
+            let ChatPane {
+                session, questions, ..
+            } = pane;
+            let epoch = session.since().map(|cursor| cursor.epoch);
+            changed |= questions.sync(&session.transcript().questions, epoch, &font, &theme, cx);
         }
         // A running turn's timer moves once a second.
         let second = super::now_ms() / 1000;
@@ -341,6 +367,15 @@ impl SpaceportWindow {
     /// A visible chat owns the keyboard through its composer or inert mirror
     /// focus. Give it back once Herdr's focus moves on or a popup covers it.
     fn follow_chat_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A question form holding the keyboard keeps it: the next keystroke
+        // belongs to the field the person is writing in.
+        if self
+            .chats
+            .panes()
+            .any(|pane| pane.questions_focused(window, cx))
+        {
+            return;
+        }
         let target = self.focused_chat_handle(window, cx);
         // A herdr-core pane's chat keeps the keyboard as its terminal view
         // would; Herdr's focused pane has no say over it.
@@ -375,6 +410,7 @@ impl SpaceportWindow {
             pane.focus_handles(cx).any(|focus| focus.is_focused(window))
                 || pane.menu_search_focused(window, cx)
                 || pane.widgets.focused(window, cx)
+                || pane.questions_focused(window, cx)
         })
     }
 
@@ -496,7 +532,7 @@ impl SpaceportWindow {
     }
 
     /// Enter sends the draft, Shift-Enter starts a new line of it, and
-    /// Escape cancels a running turn.
+    /// Escape stops a running turn without dropping the draft or the queue.
     pub(super) fn chat_key_down(
         &mut self,
         pane_id: &str,
@@ -505,6 +541,14 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         if self.chat_reader_key(pane_id, event, window, cx) {
+            return;
+        }
+        // A question form owns the keyboard while one of its controls does.
+        if self
+            .chats
+            .pane(pane_id)
+            .is_some_and(|pane| pane.questions_focused(window, cx))
+        {
             return;
         }
         let Some(pane) = self.chats.pane_mut(pane_id) else {
@@ -549,7 +593,7 @@ impl SpaceportWindow {
             "escape"
                 if !modifiers.modified() && pane.session.transcript().status == Status::Working =>
             {
-                self.chat_send(pane_id, Command::Cancel, cx);
+                self.chat_send(pane_id, Command::Stop, cx);
             }
             _ => return,
         }
@@ -581,8 +625,13 @@ impl SpaceportWindow {
         if self.chat_reader_key(pane_id, event, window, cx) {
             return;
         }
+        if self.question_key(pane_id, event, window, cx) {
+            return;
+        }
         if self.chats.pane(pane_id).is_some_and(|pane| {
-            pane.widgets.focused(window, cx) || pane.input() != ChatInput::Composer
+            pane.questions_focused(window, cx)
+                || pane.widgets.focused(window, cx)
+                || pane.input() != ChatInput::Composer
         }) {
             return;
         }

@@ -1,0 +1,196 @@
+{
+  "schema": "spaceport.vibes-fixtures/1",
+  "subject": "malformed agent-status examples",
+  "note": "Each entry is the valid case it names, changed by exactly its edits, or a whole document. The checker must refuse it with expect_error.",
+  "examples": [
+    {
+      "name": "a state the daemon does not name",
+      "why": "Wire statuses are a closed set; a fixture must not smuggle in a word the client would map to unknown without saying so.",
+      "expect_error": "unknown-status",
+      "from": "working",
+      "edits": [
+        {
+          "path": "snapshot.agents.0.agent_status",
+          "value": "waiting"
+        },
+        {
+          "path": "status",
+          "value": "waiting"
+        }
+      ]
+    },
+    {
+      "name": "an agent with no state change sequence",
+      "why": "The daemon's sequence orders agents and tells a witnessed change from one already there; a fixture without it cannot be replayed.",
+      "expect_error": "missing-field",
+      "from": "working",
+      "edits": [
+        {
+          "path": "snapshot.agents.0.state_change_seq",
+          "remove": true
+        }
+      ]
+    },
+    {
+      "name": "a label past the fixture bound",
+      "why": "Long labels are recorded once, deliberately, in the long right-to-left case; an accidental long label makes a capture unreadable.",
+      "expect_error": "over-limit",
+      "from": "working",
+      "edits": [
+        {
+          "path": "snapshot.agents.0.display_agent",
+          "value": "fixture-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-"
+        }
+      ]
+    },
+    {
+      "name": "an interaction that answers the agent",
+      "why": "A status fixture may name inspection only. Granting an approval or sending input is not a sidebar interaction.",
+      "expect_error": "forbidden-interaction",
+      "from": "blocked",
+      "edits": [
+        {
+          "path": "expect.allowed_interactions",
+          "value": [
+            "focus_pane",
+            "approve"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a blocked agent recorded as an approval",
+      "why": "A blocked status says the agent wants a person. It is never itself a request the list may grant.",
+      "expect_error": "approval-claimed",
+      "from": "blocked",
+      "edits": [
+        {
+          "path": "expect.approval",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "a stale row whose state word changed",
+      "why": "Aging an observation dates it. It never rewrites the daemon's last state word into another.",
+      "expect_error": "stale-status-changed",
+      "from": "working",
+      "edits": [
+        {
+          "path": "expect.freshness",
+          "value": "stale"
+        },
+        {
+          "path": "expect.state_word",
+          "value": "idle"
+        }
+      ]
+    },
+    {
+      "name": "a state word that is not the daemon's",
+      "why": "The row's word is the agent's own state label or the app's word for the status; a fixture cannot invent a third.",
+      "expect_error": "status-word-mismatch",
+      "from": "working",
+      "edits": [
+        {
+          "path": "expect.state_word",
+          "value": "busy"
+        }
+      ]
+    },
+    {
+      "name": "a state read from color",
+      "why": "State comes from the daemon's snapshot. A color is a redundant cue, never the source.",
+      "expect_error": "color-source",
+      "from": "working",
+      "edits": [
+        {
+          "path": "state_source",
+          "value": "status_color"
+        }
+      ]
+    },
+    {
+      "name": "a state read from a timer",
+      "why": "An age dates an observation; it does not decide which state the row says.",
+      "expect_error": "timer-source",
+      "from": "working",
+      "edits": [
+        {
+          "path": "state_source",
+          "value": "idle_age_ms"
+        }
+      ]
+    },
+    {
+      "name": "someone's home directory in a working directory",
+      "why": "Fixtures carry synthetic paths under the one documented root, never a person's home or a real daemon's traffic.",
+      "expect_error": "personal-data",
+      "from": "working",
+      "edits": [
+        {
+          "path": "snapshot.panes.0.cwd",
+          "value": "/Users/someone/spaceport"
+        }
+      ]
+    },
+    {
+      "name": "a direction override in a name",
+      "why": "A bidi control changes what a reviewer reads and could fake the right-to-left case. Natural right-to-left text needs none.",
+      "expect_error": "bidi-control",
+      "from": "working",
+      "edits": [
+        {
+          "path": "snapshot.agents.0.display_agent",
+          "value": "Fixture \u202eBuilder"
+        }
+      ]
+    },
+    {
+      "name": "a case with no stated meaning",
+      "why": "Every fixture records what the row tells a person, in words a reviewer can check without the screen.",
+      "expect_error": "empty-meaning",
+      "from": "working",
+      "edits": [
+        {
+          "path": "expect.meaning",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "an invented snapshot field",
+      "why": "A fixture projects the daemon's snapshot; a field it does not have means the fixture describes a protocol that does not exist.",
+      "expect_error": "unknown-field",
+      "from": "working",
+      "edits": [
+        {
+          "path": "snapshot.agents.0.agent_status_icon",
+          "value": "dot"
+        }
+      ]
+    },
+    {
+      "name": "a row with no accessible name",
+      "why": "A row that is drawn has a name. An empty name is a row whose state reaches no screen reader.",
+      "expect_error": "no-parts",
+      "from": "working",
+      "edits": [
+        {
+          "path": "expect.desktop_accessible_name",
+          "value": []
+        }
+      ]
+    },
+    {
+      "name": "a schema this checker does not know",
+      "why": "The set is versioned: an unknown version is refused rather than read under today's rules.",
+      "expect_error": "unsupported-version",
+      "document": {
+        "schema": "spaceport.vibes-fixtures/99",
+        "subject": "agent status",
+        "cases": []
+      }
+    }
+  ]
+}

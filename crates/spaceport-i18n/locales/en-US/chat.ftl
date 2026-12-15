@@ -18,23 +18,54 @@ chat-launcher-button = One button
 chat-launcher-off = Off
 
 # A chat pane's header: the agent's state, the clients watching it, and the
-# button back to the chat from the agent's own terminal.
+# button back to the chat from the agent's own terminal. The states are in the
+# order the header shows them, what needs the user first.
+# The agent waits on the user: an approval, or a question it asked.
+chat-needs-input = Needs input
+chat-status-stopping = Stopping
+chat-status-working = Working
 chat-status-starting = Starting
 chat-status-idle = Idle
-chat-status-working = Working
 chat-status-failed = Failed
 chat-status-exited = Exited
 # $status is one of the states above; $elapsed how long the turn has
 # taken, such as "12s".
 chat-status-elapsed = { $status } { $elapsed }
-chat-needs-input = Needs input
 # $count is how many windows show this chat.
 chat-watching = { $count } watching
 chat-reconnecting = Reconnecting…
 chat-show-chat = Chat
+chat-show-terminal = Show the agent's terminal
+# The transcript's region for a screen reader.
+chat-transcript = Conversation
+# The control that changes how the transcript's rows read.
+chat-layout-switch = Chat layout: { $layout }
+# The header control that shows or hides the plan and the files a turn changed.
+chat-rail-controls = Plan and changed files
+# The boundary above the oldest message kept: the transcript is bounded, and
+# the messages that were dropped before it are named rather than missed.
+chat-history-dropped = Earlier messages are not shown. This conversation keeps its most recent ones.
 chat-jump-to-end = Scroll to the latest message
 chat-jump-waiting = New output below
 chat-pinned-prompt = Go to this prompt
+
+# A chat pane's identity under its agent: where its program runs, the folder
+# and model the session reported, and who takes its typing.
+chat-identity-host-local = this machine
+# $host is an SSH host's name.
+chat-identity-host-ssh = { $host }
+chat-identity-input-owned = You type here
+chat-identity-input-read-only = Read-only transcript
+chat-identity-input-terminal = Input stays in the agent's terminal
+# A New Chat button's tooltip: $agent is the agent's name, $host where the
+# chat will run, and $folder the focused pane's working directory.
+chat-entry-line = New { $agent } chat on { $host }. { chat-identity-input-owned }.
+chat-entry-line-folder = New { $agent } chat on { $host }, in { $folder }. { chat-identity-input-owned }.
+# A New Chat menu row's dimmed text: where the chat will run and who types in it.
+chat-entry-detail = { $host } · { chat-identity-input-owned }
+chat-entry-detail-folder = { $host } · { $folder } · { chat-identity-input-owned }
+# $host is where a new chat would run.
+chat-entry-no-agents = No installed agent was found on { $host }
 
 # The composer.
 chat-composer-placeholder = Message the agent — / for commands, Shift-Enter for a new line
@@ -76,6 +107,11 @@ chat-you = You
 chat-delivered = Delivered
 chat-typing = typing…
 chat-queued = Queued
+# A queue a stop, or a sign-in, holds until the user resumes it.
+chat-queue-paused = Paused
+chat-queue-needs-sign-in = Needs sign-in
+chat-queue-resume = Resume
+chat-queue-clear = Clear
 chat-working = Working
 chat-working-writing = Writing
 chat-working-thinking = Thinking
@@ -137,6 +173,15 @@ chat-tool-more-lines = { $count ->
 chat-tool-terminal-elsewhere = Terminal output shows in the program's own view
 # $id is the terminal's identifier.
 chat-tool-terminal = Terminal { $id }: output is available in the program's terminal view.
+# What an opened call says about the agent's own record of it.
+chat-tool-name = Program: { $name }
+chat-tool-command = Command: { $command }
+# $code is a process's exit status.
+chat-tool-exit = Exit { $code }
+# The agent sent more input or output than the transcript keeps.
+chat-tool-payload-cut = … (more was sent than this card keeps)
+chat-tool-input = Input
+chat-tool-output = Output
 # Labels on their own lines around a file's text before and after a change.
 chat-diff-before = Before:
 chat-diff-after = After:
@@ -151,6 +196,35 @@ chat-answers-record = Original record
 chat-question-number = Question { $number }
 chat-question-answer = Answer
 chat-question-truncated = … (answers truncated)
+
+# A pending structured question, and the form that answers it.
+# $agent is the agent's name; $host where its program runs.
+chat-question-target = { $agent } · { $host }
+# $folder is the conversation's working folder.
+chat-question-target-folder = { $agent } · { $host } · { $folder }
+# $id is the agent's own identity for the request.
+chat-question-request = request { $id }
+chat-question-submit = Submit
+chat-question-decline = Decline
+chat-question-cancel = Cancel
+# The connection is down: the draft is kept, but nothing can be sent.
+chat-question-offline = Not connected. Your answer is kept and can be sent once the chat reconnects.
+# $kind is the kind of field this window cannot show, as the agent named it.
+chat-question-unsupported = This question asks for { $kind }, which this window cannot show. Decline it, or answer it in the agent's terminal.
+# $max is the most choices the field takes.
+chat-question-limit = Choose at most { $max }
+# $field is the field's own label, as the agent wrote it.
+chat-question-required = { $field } (required)
+chat-question-error-choice = { $field }: choose one option
+chat-question-error-choices = { $field }: choose at least one option
+chat-question-error-text = { $field }: type an answer
+# $max is the field's limit.
+chat-question-error-too-many = { $field }: at most { $max } choices
+# $max is the field's byte limit.
+chat-question-error-too-long = { $field }: longer than { $max } bytes
+chat-question-error-unsupported = { $field }: this kind of field cannot be shown here
+chat-question-error-field = { $field }: this answer cannot be sent
+chat-question-error-invalid = This answer cannot be sent
 
 # Pages and pictures in a message.
 chat-page-open-in-browser = Open in browser

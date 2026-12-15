@@ -118,8 +118,9 @@ fn serve(connection: Connection, inputs: &Sender<Input>) -> Result<()> {
     let mut reader = BufReader::new(reader);
     let mut writer = BufWriter::new(writer);
     let mut downgrade;
-    let since = match read_frame::<_, ClientMessage>(&mut reader) {
+    let (questions, since) = match read_frame::<_, ClientMessage>(&mut reader) {
         Ok(Some(ClientMessage::Hello {
+            questions,
             revision,
             since,
             version,
@@ -128,7 +129,7 @@ fn serve(connection: Connection, inputs: &Sender<Input>) -> Result<()> {
             downgrade = Downgrade::new(revision);
             // An older client starts from a snapshot, which tells its
             // downgrade what the client holds.
-            since.filter(|_| downgrade.current())
+            (questions, since.filter(|_| downgrade.current()))
         }
         Ok(Some(ClientMessage::Hello { .. })) => {
             let reason = ByeReason::Version { supported: VERSION };
@@ -163,6 +164,7 @@ fn serve(connection: Connection, inputs: &Sender<Input>) -> Result<()> {
         conn,
         local: false,
         outbox,
+        questions,
         since,
     };
     if inputs.send(Input::Attach(attach)).is_err() {

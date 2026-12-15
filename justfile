@@ -219,6 +219,13 @@ check-conventions:
     python3 scripts/test_check_conventions.py
     python3 scripts/check-conventions.py
 
+# Fail when the Vibes control catalog has drifted from the tree it points at:
+# a toolkit source with no row and no reason, a stale path, a duplicate entry
+# or a renamed symbol (crates/spaceport-widgets/README.md).
+check-widget-catalog:
+    PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_widget_catalog.py
+    python3 scripts/widget-catalog.py --check
+
 # The architecture map: every workspace crate and what it owns, read from
 # each Cargo.toml's description.
 crates:
@@ -234,7 +241,7 @@ sort:
 check-spec:
     scripts/check-spec.sh
 
-ci: format-check check-file-size check-sorted check-conventions check-just-operations check-i18n check-spec check-artwork lint test
+ci: format-check check-file-size check-sorted check-conventions check-just-operations check-i18n check-widget-catalog check-spec check-artwork lint test
 
 # Fail when a justfile recipe is missing from docs/just-operations.md, or the
 # guide names a recipe the justfile does not define.

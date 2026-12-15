@@ -201,3 +201,57 @@ fn only_an_exit_that_restarts_takes_prompts() {
     };
     assert!(!serde_json::to_string(&closed).unwrap().contains("restarts"));
 }
+
+#[test]
+fn a_queue_change_carries_why_it_holds() {
+    let mut transcript = Transcript::new("Claude");
+    let prompt = Queued {
+        attachments: Vec::new(),
+        id: CommandId::random(),
+        text: "next".to_owned(),
+    };
+    transcript
+        .apply(&Change::Queue {
+            hold: Some(QueueHold::Stopped),
+            queued: vec![prompt.clone()],
+        })
+        .unwrap();
+    assert_eq!(transcript.queued, std::slice::from_ref(&prompt));
+    assert_eq!(transcript.hold, Some(QueueHold::Stopped));
+    // A program that never holds a queue leaves the field out, and a client
+    // reads that as a queue that flows.
+    let earlier: Change = serde_json::from_value(serde_json::json!({
+        "change": "queue",
+        "queued": [{"id": prompt.id, "text": "older"}],
+    }))
+    .unwrap();
+    assert!(matches!(earlier, Change::Queue { hold: None, .. }));
+    transcript.apply(&earlier).unwrap();
+    assert_eq!(transcript.hold, None);
+    assert_eq!(transcript.queued.len(), 1);
+    transcript
+        .apply(&Change::Queue {
+            hold: None,
+            queued: Vec::new(),
+        })
+        .unwrap();
+    assert!(transcript.queued.is_empty());
+}
+
+#[test]
+fn a_snapshot_keeps_a_held_queue_and_an_older_one_reads_as_flowing() {
+    let mut transcript = Transcript::new("Claude");
+    transcript
+        .apply(&Change::Queue {
+            hold: Some(QueueHold::SignIn),
+            queued: Vec::new(),
+        })
+        .unwrap();
+    let json = serde_json::to_value(&transcript).unwrap();
+    assert_eq!(
+        serde_json::from_value::<Transcript>(json).unwrap().hold,
+        Some(QueueHold::SignIn)
+    );
+    let older: Transcript = serde_json::from_value(serde_json::json!({"agent": "Claude"})).unwrap();
+    assert_eq!(older.hold, None);
+}

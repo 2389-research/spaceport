@@ -8,7 +8,7 @@ use super::Page;
 pub(super) use spaceport_menu::devices::add_device::Runtime;
 
 pub(super) mod core;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(super) mod rex;
 
 use crate::i18n::fl;
@@ -31,7 +31,7 @@ pub(in crate::menu) struct Setup {
 /// that was submitted, not to whatever the fields hold now.
 pub(super) enum Step {
     Form,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     RexConnecting(std::sync::Arc<()>),
     CoreConnecting(core::Request),
     CoreAdding {
@@ -188,7 +188,7 @@ impl SpaceportWindow {
         match form.runtime {
             Runtime::Core => self.submit_core_device(window, cx),
             Runtime::Rex => {
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", target_os = "linux"))]
                 self.submit_rex_device(window, cx);
             }
         }

@@ -2,11 +2,11 @@
 //! GPUI lays everything out left to right, so the chrome names its sides
 //! logically instead: the start is the left in English and the right in
 //! Hebrew, and the end the other side. [`Logical`] gives every styled element
-//! start and end padding, margins, insets, borders, corners, rows, and text
+//! start and end padding, margins, insets, borders, rows, and text
 //! alignment; the functions here mirror a popover's anchor, a slide's
 //! offset, and an icon that points somewhere.
 //!
-//! The rules themselves are `spaceport-sidebar`'s `direction`, keyed there on a
+//! The rules themselves are `spaceport-icons::direction`, keyed there on a
 //! `bool` because a row's painter cannot read a locale: every method here reads
 //! [`is_rtl`] and delegates, so the app and a row cannot mirror differently.
 //!
@@ -22,9 +22,9 @@
 
 use gpui::{AbsoluteLength, Anchor, DefiniteLength, Length, Styled, TextAlign};
 pub use spaceport_i18n::Direction;
-use spaceport_sidebar::direction as mirror;
+use spaceport_icons::direction as mirror;
 
-// `spaceport_sidebar::direction` is named as a module rather than imported as a
+// `spaceport_icons::direction` is named as a module rather than imported as a
 // trait: the two `Logical` traits would otherwise both answer a bare
 // `element.ps(..)` call in this crate.
 
@@ -138,7 +138,7 @@ impl<E: Styled> Logical for E {}
 
 /// The alignment of a line set from its start, for text painted by hand.
 pub fn text_start() -> TextAlign {
-    spaceport_sidebar::direction::text_start(is_rtl())
+    mirror::text_start(is_rtl())
 }
 
 /// `anchor` as written for a left-to-right layout, mirrored when the chrome
@@ -172,16 +172,16 @@ pub fn toward_end(x: f32) -> f32 {
 /// `path`'s mirror image when the chrome runs right to left and the icon
 /// points along the line: a disclosure chevron, Back and Forward, a panel on
 /// one side. Every other icon is drawn as it is. The tables live in
-/// `spaceport-sidebar` with the rules that read them, so a row mirrors an arrow
+/// `spaceport-icons` with the rules that read them, so a row mirrors an arrow
 /// exactly as the chrome does.
 pub fn icon(shown: &'static str) -> &'static str {
-    spaceport_sidebar::direction::icon(shown, is_rtl())
+    mirror::icon(shown, is_rtl())
 }
 
 /// A text arrow that points along the line, such as a folded row's triangle or
 /// a breadcrumb's separator, mirrored right to left.
 pub fn glyph(shown: &'static str) -> &'static str {
-    spaceport_sidebar::direction::glyph(shown, is_rtl())
+    mirror::glyph(shown, is_rtl())
 }
 
 #[cfg(test)]

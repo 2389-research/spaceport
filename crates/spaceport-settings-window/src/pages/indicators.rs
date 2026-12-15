@@ -189,6 +189,18 @@ const fn set_messages(icons: StatusIcons) -> (&'static str, &'static str) {
             "settings-indicators-set-orca",
             "settings-indicators-set-orca-description",
         ),
+        StatusIcons::Warp => (
+            "settings-indicators-set-warp",
+            "settings-indicators-set-warp-description",
+        ),
+        StatusIcons::Radar => (
+            "settings-indicators-set-radar",
+            "settings-indicators-set-radar-description",
+        ),
+        StatusIcons::Saucer => (
+            "settings-indicators-set-saucer",
+            "settings-indicators-set-saucer-description",
+        ),
     }
 }
 

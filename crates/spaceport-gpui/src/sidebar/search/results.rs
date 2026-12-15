@@ -62,7 +62,7 @@ impl SpaceportWindow {
                         .text_color(rgb(theme.muted))
                         .child(label_text(&match hit.kind {
                             Kind::Device => fl!("sidebar-search-devices"),
-                            #[cfg(any(target_os = "macos", test))]
+                            #[cfg(any(target_os = "macos", target_os = "linux", test))]
                             Kind::Worktree if matches!(hit.target, super::Target::Rex { .. }) => {
                                 fl!("sidebar-header-spaces")
                             }
