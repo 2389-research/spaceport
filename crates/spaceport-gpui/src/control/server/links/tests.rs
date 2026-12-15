@@ -20,7 +20,10 @@ fn code(response: &Response) -> Option<ErrorCode> {
 fn links_are_parsed_again_and_only_show_things(cx: &mut TestAppContext) {
     cx.add_window(fixture_window);
     cx.update(|cx| {
-        // Any local process can send one, so the app checks it too.
+        // Any local process can send one, so the app checks it too. A refused
+        // link is a bad link, not a refused change: the code is the one the
+        // command line reports as exit 2, the same as when it parses the link
+        // itself.
         for url in [
             "spaceport://run?command=calc",
             "spaceport://open?path=/checkout",
@@ -28,7 +31,7 @@ fn links_are_parsed_again_and_only_show_things(cx: &mut TestAppContext) {
         ] {
             assert_eq!(
                 code(&serve(link(url), cx)),
-                Some(ErrorCode::InvalidRequest),
+                Some(ErrorCode::InvalidUrl),
                 "{url}"
             );
         }
