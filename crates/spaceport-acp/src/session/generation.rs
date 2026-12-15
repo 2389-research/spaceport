@@ -22,6 +22,9 @@ impl<R: FnMut(Update)> Session<R> {
     pub(super) fn next_generation(&mut self) {
         self.pending.retain(|_, pending| !pending.sets());
         self.resolve_all();
-        self.generation_floor = self.seq;
+        // The first change the chat makes in the generation it holds now: a
+        // client that stopped at the last change of the one before it holds a
+        // cursor this chat no longer replays.
+        self.generation_floor = self.seq.saturating_add(1);
     }
 }

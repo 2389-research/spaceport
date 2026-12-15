@@ -118,6 +118,12 @@ Consequences worth stating because they are easy to get wrong:
   restarted by itself and nothing is replayed. A chat that can start its agent
   again does so on the next prompt, continuing the session it had open when it
   opened one; a headless chat names each prompt the stall left waiting.
+- A starting agent is the chat's alone: `app.rs::Starter::start` stops the
+  process it replaces before spawning the next one, so an agent that never
+  answered never runs beside its replacement. Each started process is numbered
+  (`app.rs::Current`), and what a process still writes to its own pipes, or
+  reports as it exits, is dropped once a later process holds the chat — the
+  session never hears the replaced one as the one now running.
 
 ## 5. Projection and cursor
 
@@ -135,10 +141,11 @@ Consequences worth stating because they are easy to get wrong:
 - A reconnect whose cursor the log still covers replays changes; otherwise the
   program sends a snapshot, which replaces the client's transcript whole.
 - A cursor is also reconciled against the conversation generation: the program
-  remembers the last change it made while a generation changed
-  (`Session::generation_floor`), so a cursor older than that is answered with a
-  snapshot of what the chat holds now rather than with the changes before it.
-  The transcript above the boundary stays, so a client that resyncs keeps the
+  remembers the first change it makes in the generation it holds
+  (`Session::generation_floor`), so a cursor from before it is answered with a
+  snapshot of what the chat holds now rather than with the changes after it —
+  including a cursor at the last change of the generation before. The
+  transcript above the boundary stays, so a client that resyncs keeps the
   conversation it showed.
 
 ## 6. Queues and bounds
@@ -322,6 +329,7 @@ provider's pipes, and the client half is the real `spaceport_chat_core::session:
 | Session it continues | `an_unanswered_session_load_is_reported_and_the_next_prompt_continues_it` | The load it never answered lands nowhere; the retry continues its session |
 | Cursor from before a restart | `a_client_that_was_away_when_the_conversation_restarted_is_given_a_snapshot` | A snapshot, and the conversation above kept once |
 | Cursor past a restart | `a_client_that_kept_up_through_a_restart_is_replayed_not_snapshotted` | Changes, not a snapshot |
+| Cursor at the boundary | `a_client_at_the_last_change_before_the_conversation_restarted_is_given_a_snapshot` | A snapshot, not a replay of the generation before it |
 | Snapshot applied late | `a_snapshot_applied_after_the_conversation_restarted_still_reconciles` | The stream after it reconciles the held conversation |
 | Late approval | `an_approval_asked_before_the_conversation_restarted_is_withdrawn_and_refused` | Cancelled once, refused `UnknownPermission`, no second answer |
 | Stale settings change | `a_setting_change_the_earlier_generation_never_answered_changes_nothing` | The old session's answer is not applied to the new one |

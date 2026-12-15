@@ -5,7 +5,10 @@
 
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
     thread,
     time::Duration,
 };
@@ -182,11 +185,47 @@ fn native_history(
     Some(crate::history::load(agent, load?, cwd))
 }
 
+/// Which of the processes the chat started is the one it talks to. Every start
+/// takes the next number, and a process is heard only while its number is the
+/// current one: a process the chat has replaced goes on writing to its own
+/// pipes and exiting for a moment — one that never answered, or one stopped to
+/// make room — and neither its words nor its exit belong to the one that
+/// replaced it.
+#[derive(Clone, Debug, Default)]
+struct Current(Arc<AtomicU64>);
+
+impl Current {
+    /// Takes the number for the process about to start, behind every process
+    /// started before it.
+    fn next(&self) -> u64 {
+        self.0.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    /// The number the process the chat talks to took.
+    fn generation(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+
+    /// Whether the process that took `generation` is still the chat's.
+    fn holds(&self, generation: u64) -> bool {
+        self.generation() == generation
+    }
+
+    /// Hands the session what the process that took `generation` said, or drops
+    /// it when the chat has replaced that process. Says whether it was handed
+    /// on, which a reader takes as nobody listening any more.
+    fn deliver(&self, generation: u64, inputs: &Sender<Input>, input: Input) -> bool {
+        self.holds(generation) && inputs.send(input).is_ok()
+    }
+}
+
 /// Starts the agent's program and keeps every process it started, so quitting
 /// stops the one running then.
 struct Starter {
     /// The program, for the session to continue or a new one.
     command: CommandFor,
+    /// Which process it started is the chat's, so a replaced one is not heard.
+    current: Current,
     /// The directory the agent runs in.
     cwd: PathBuf,
     /// Added to what the agent inherits.
@@ -200,8 +239,12 @@ struct Starter {
 impl Starter {
     /// Starts the agent's program for session `load`, wires it to the session,
     /// watches it so the session hears when it exits, and hands back the
-    /// session's way to reach it.
+    /// session's way to reach it. The process it replaces is stopped first, so
+    /// an agent that never answered never runs beside the one that replaces it,
+    /// and anything the replaced one still says is dropped.
     fn start(&mut self, load: Option<&str>) -> crate::Result<rpc::Outbox> {
+        let generation = self.current.next();
+        stop_latest(&self.started);
         let Command {
             args,
             program,
@@ -215,29 +258,50 @@ impl Starter {
             .push(watched.clone());
         let to_session = self.inputs.clone();
         let write_failed = self.inputs.clone();
+        let inbound_current = self.current.clone();
+        let failed_current = self.current.clone();
         let outbox = reach.connect(
             Pipes {
                 input: Box::new(spawned.input),
                 output: Box::new(spawned.output),
             },
             Deliver {
-                inbound: Box::new(move |inbound| to_session.send(Input::Agent(inbound)).is_ok()),
+                inbound: Box::new(move |inbound| {
+                    inbound_current.deliver(generation, &to_session, Input::Agent(inbound))
+                }),
                 // A line the agent's input would not take ends the session
                 // rather than leaving it waiting for an answer nobody sent.
                 failed: Arc::new(move |error| {
-                    let _ = write_failed.send(Input::Agent(rpc::Inbound::Closed(Some(error))));
+                    failed_current.deliver(
+                        generation,
+                        &write_failed,
+                        Input::Agent(rpc::Inbound::Closed(Some(error))),
+                    );
                 }),
             },
         )?;
         let waiter = self.inputs.clone();
+        let exited_current = self.current.clone();
         thread::Builder::new()
             .name("acp-wait".to_owned())
             .spawn(move || {
                 let code = watched.wait().ok().and_then(|status| status.code());
                 let stderr = watched.stderr_tail();
-                let _ = waiter.send(Input::AgentExited { code, stderr });
+                exited_current.deliver(generation, &waiter, Input::AgentExited { code, stderr });
             })?;
         Ok(outbox)
+    }
+}
+
+/// Stops the process the chat has, so the one about to replace it starts alone.
+fn stop_latest(started: &Mutex<Vec<AgentProcess>>) {
+    let latest = started
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .last()
+        .cloned();
+    if let Some(agent_process) = latest {
+        agent_process.stop();
     }
 }
 
@@ -281,6 +345,7 @@ pub(crate) fn run(options: Options) -> anyhow::Result<()> {
     let (inputs, receiver) = bounded::<Input>(INPUTS);
     let mut starter = Starter {
         command: agent.command,
+        current: Current::default(),
         cwd: cwd.clone(),
         env: agent.env,
         inputs: inputs.clone(),

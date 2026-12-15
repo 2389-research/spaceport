@@ -272,10 +272,10 @@ pub(crate) struct Session<R: FnMut(Update)> {
     asked: HashMap<PermissionId, Asked>,
     config: Config,
     epoch: Uuid,
-    /// The last change the session made while reconciling to the generation it
-    /// holds now: a client's cursor older than it was reconciled against a
-    /// conversation this chat replaced, so it is given a snapshot rather than
-    /// the changes before it.
+    /// The first change the session makes in the generation it holds now: a
+    /// client's cursor from before it was reconciled against a conversation
+    /// this chat replaced, so it is given a snapshot rather than the changes
+    /// that came after it.
     generation_floor: u64,
     handled: VecDeque<(CommandId, Option<Rejection>)>,
     log: VecDeque<(u64, Change)>,
@@ -581,7 +581,7 @@ impl<R: FnMut(Update)> Session<R> {
             since.epoch == self.epoch
                 && since.seq <= self.seq
                 && since.seq + 1 >= first
-                // A position older than the generation this chat holds was
+                // A position from before the generation this chat holds was
                 // reconciled against a conversation the chat has replaced:
                 // it is answered with what the chat holds now.
                 && since.seq >= self.generation_floor

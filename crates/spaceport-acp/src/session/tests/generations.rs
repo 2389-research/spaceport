@@ -14,6 +14,7 @@
 //! | Session it was asked to continue | `an_unanswered_session_load_is_reported_and_the_next_prompt_continues_it` |
 //! | Cursor from before the restart | `a_client_that_was_away_when_the_conversation_restarted_is_given_a_snapshot` |
 //! | Cursor past the restart | `a_client_that_kept_up_through_a_restart_is_replayed_not_snapshotted` |
+//! | Cursor at the boundary | `a_client_at_the_last_change_before_the_conversation_restarted_is_given_a_snapshot` |
 //! | Snapshot applied late | `a_snapshot_applied_after_the_conversation_restarted_still_reconciles` |
 //! | Late approval | `an_approval_asked_before_the_conversation_restarted_is_withdrawn_and_refused` |
 //! | Stale settings change | `a_setting_change_the_earlier_generation_never_answered_changes_nothing` |
@@ -356,6 +357,40 @@ fn a_client_that_was_away_when_the_conversation_restarted_is_given_a_snapshot() 
         Some(&Activity::Idle),
         "nothing is left Working"
     );
+}
+
+#[test]
+fn a_client_at_the_last_change_before_the_conversation_restarted_is_given_a_snapshot() {
+    let mut host = ready();
+    let mut guest = host.connect(1, UNDELIVERED);
+    let turn = prompt(&mut host, 0, "hello");
+    host.agent_says("hi there");
+    host.respond(turn, json!({"stopReason": "end_turn"}));
+    // The position it holds is the last change the chat made before the
+    // restart, with nothing from the chat in between: the boundary a snapshot
+    // has to cover rather than a replay.
+    guest.pump();
+    let held = guest.session.since().expect("the client holds a position");
+    assert_eq!(held.seq, host.session.cursor().seq, "it is up to date");
+
+    reset(&mut host, "s1", Some(CLEARED));
+
+    let inbox = host.subscribe(2, false, Some(held));
+    let delivered = drain(&inbox);
+    assert!(
+        matches!(delivered.get(1), Some(ServerMessage::Snapshot { .. })),
+        "a position at the last change before the restart is answered with what the chat holds now"
+    );
+    let Some(ServerMessage::Snapshot { transcript, .. }) = delivered.get(1) else {
+        panic!("the second message is the snapshot");
+    };
+    assert_eq!(
+        transcript.entries,
+        host.transcript().entries,
+        "the words above are kept whole"
+    );
+    assert_eq!(transcript.session, host.transcript().session);
+    assert_eq!(user_text(&host), ["hello"], "the words above are kept once");
 }
 
 #[test]
