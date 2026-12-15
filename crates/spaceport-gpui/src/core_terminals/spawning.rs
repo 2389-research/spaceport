@@ -18,7 +18,8 @@ pub(super) struct Spawned {
 }
 
 type Started = mpsc::Receiver<Spawned>;
-type SpawnWorker = fn(CoreBackend, Spawn, mpsc::SyncSender<Spawned>) -> std::io::Result<()>;
+type SpawnWorker =
+    fn(CoreBackend, Spawn, Option<String>, mpsc::SyncSender<Spawned>) -> std::io::Result<()>;
 pub(super) struct Request {
     expected_core: Option<String>,
     purpose: Purpose,
@@ -116,7 +117,14 @@ impl Spawning {
                 }
                 let backend = backend.clone();
                 let (send, started) = mpsc::sync_channel(1);
-                if let Err(error) = launch(backend, spawn, send.clone()) {
+                let repair_target = match &purpose {
+                    Purpose::Tab {
+                        scope: crate::browser::Scope::Legacy(_),
+                        ..
+                    } => None,
+                    Purpose::Tab { .. } | Purpose::Split { .. } => Some(actual.clone()),
+                };
+                if let Err(error) = launch(backend, spawn, repair_target, send.clone()) {
                     tracing::warn!(%error, "Could not start a herdr-core spawn worker");
                     // No worker exists; this new one-slot mailbox is empty.
                     let _ = send.send(Spawned {

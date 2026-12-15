@@ -21,17 +21,19 @@ use std::{
 };
 use tab_close::{HUB, open, window_on};
 
-pub(super) fn poll_until_complete(cx: &mut TestAppContext, now: Instant) {
+pub(super) fn poll_until_complete(cx: &mut TestAppContext, now: Instant) -> usize {
+    let mut revoked = 0;
     let deadline = Instant::now() + Duration::from_secs(5);
     while cx.update(|cx| {
         Store::update(cx, |store| {
-            store.poll_endings(now);
+            revoked += store.poll_endings(now);
             store.endings_in_flight() != 0
         })
     }) {
         assert!(Instant::now() < deadline, "the worker never completed");
         std::thread::yield_now();
     }
+    revoked
 }
 
 fn dispatch(cx: &mut TestAppContext, window: WindowHandle<SpaceportWindow>, now: Instant) -> usize {
@@ -86,26 +88,22 @@ fn only_the_origin_retries_and_worker_results_outlive_the_dispatching_window(
     }
     assert_eq!(dispatch(cx, first, now), 1);
     assert_eq!(dispatch(cx, second, now), 1);
-    let called = scripted_core::request(&mut peer);
+    let called = verified_kill(&mut peer);
     assert_eq!(called["method"], "terminal.kill");
     assert_eq!(called["params"]["terminal"], "t1");
     first
         .update(cx, |_, window, _| window.remove_window())
         .unwrap();
-    scripted_core::refuse(&mut peer, &called);
+    refuse_kind(&mut peer, &called, "unavailable");
     poll_until_complete(cx, now);
     assert!(cx.update(|cx| cx.global::<Store>().has_ending()));
     assert_eq!(dispatch(cx, second, now), 0);
     let retry = now + Duration::from_secs(1);
     assert_eq!(dispatch(cx, second, retry), 1);
-    let next = scripted_core::request(&mut peer);
+    let next = verified_kill(&mut peer);
     assert_eq!(next["method"], "terminal.kill");
     assert_eq!(next["params"], called["params"]);
-    let reply = json!({"jsonrpc":"2.0","id":next["id"],"error":{
-        "code":-32000,"message":"already gone","data":{"kind":"not_found"}
-    }});
-    peer.write_all(&frame::encode(0, Kind::Data, &serde_json::to_vec(&reply).unwrap()).unwrap())
-        .unwrap();
+    refuse_kind(&mut peer, &next, "not_found");
     poll_until_complete(cx, retry);
     assert!(!cx.update(|cx| cx.global::<Store>().has_ending()));
     cx.quit();
@@ -199,11 +197,17 @@ fn a_moved_legacy_pane_keeps_only_its_own_verified_core(cx: &mut TestAppContext)
         .unwrap();
     window
         .update(cx, |view, window, cx| {
-            let from = view.core_terminals.show_for_test(panes, false, vec![], cx);
+            let from = Store::update(cx, |store| {
+                let tab = store
+                    .open_spawned(Scope::endpoint("test"), "w", &moving, HUB)
+                    .unwrap();
+                store.edit_panes(tab, |tree| *tree = panes.clone());
+                tab
+            });
+            view.core_terminals.adopt_for_test(from, &panes, vec![]);
             let to = view
                 .core_terminals
                 .show_for_test(Panes::single(target), false, vec![], cx);
-            Store::update(cx, |store| store.record_terminal_core(from, &moving, HUB));
             assert!(view.move_core_pane(from, &moving, to, window, cx));
             Store::update(cx, |store| {
                 store.close(from).unwrap();
@@ -215,5 +219,189 @@ fn a_moved_legacy_pane_keeps_only_its_own_verified_core(cx: &mut TestAppContext)
             });
         })
         .unwrap();
+    cx.quit();
+}
+
+#[gpui::test]
+fn a_restored_legacy_driver_attaches_only_panes_owned_by_this_core(cx: &mut TestAppContext) {
+    let window = cx.add_window(crate::sidebar::layout_tests::fixture_core_window);
+    let (backend, mut peer) = scripted_core::connect("hub-b");
+    window
+        .update(cx, |view, _, cx| {
+            std::sync::Arc::make_mut(view.live.snapshot.as_mut().unwrap()).focused_workspace_id =
+                Some("w0".into());
+            let (scope, workspace) = view.browser_key().unwrap();
+            let a = TerminalId::new("t1").unwrap();
+            let b = TerminalId::new("t2").unwrap();
+            let mut panes = Panes::single(a.clone());
+            panes
+                .split(&a, spaceport_panes::Axis::Row, b.clone())
+                .unwrap();
+            let saved = json!({
+                "tabs":[{"id":7,"scope":scope,"workspace_id":workspace,"title":"Legacy",
+                    "location":{"kind":"core_terminal","panes":panes}}],
+                "legacy_owners":[
+                    {"tab":7,"terminal":"t1","core":HUB},
+                    {"tab":7,"terminal":"t2","core":"hub-b"}
+                ]
+            });
+            let store = Store::restored_for_test(&serde_json::to_vec(&saved).unwrap()).unwrap();
+            let tab = store.tabs().next().unwrap().id;
+            cx.set_global(store);
+            view.core_terminals.hub.set_backend_for_test(backend);
+            view.sync_core_views(cx);
+            assert!(!view.core_terminals.views.contains_key(&(tab, a)));
+            assert!(view.core_terminals.views.contains_key(&(tab, b)));
+        })
+        .unwrap();
+    let call = scripted_core::request(&mut peer);
+    assert_eq!(call["method"], "terminal.attach");
+    assert_eq!(call["params"]["terminal"], "t2");
+    scripted_core::refuse(&mut peer, &call);
+    cx.quit();
+}
+
+fn pending(
+    cx: &mut TestAppContext,
+) -> (
+    WindowHandle<SpaceportWindow>,
+    crate::browser::CoreGroupKey,
+    std::os::unix::net::UnixStream,
+) {
+    let (window, key) = window_on(cx);
+    let closed = open(
+        &key,
+        Panes::single(TerminalId::new("t1").unwrap()),
+        false,
+        cx,
+    );
+    let (backend, peer) = scripted_core::connect(HUB);
+    window
+        .update(cx, |view, _, cx| {
+            view.core_terminals.hub.set_backend_for_test(backend);
+            Store::update(cx, |store| store.close(closed));
+        })
+        .unwrap();
+    (window, key, peer)
+}
+
+fn lookup(peer: &mut std::os::unix::net::UnixStream) -> serde_json::Value {
+    let call = scripted_core::request(peer);
+    assert_eq!(call["method"], "terminal.get");
+    assert_eq!(call["params"]["terminal"], "t1");
+    call
+}
+
+fn verified_kill(peer: &mut std::os::unix::net::UnixStream) -> serde_json::Value {
+    let get = lookup(peer);
+    scripted_core::answer(peer, &get, json!({"address":"t1","state":"live"}));
+    let call = scripted_core::request(peer);
+    assert_eq!(call["method"], "terminal.kill");
+    assert_eq!(call["params"]["terminal"], "t1");
+    call
+}
+
+#[gpui::test]
+fn a_live_kill_result_is_revalidated_before_a_retry(cx: &mut TestAppContext) {
+    let (window, _, mut peer) = pending(cx);
+    let now = Instant::now();
+    assert_eq!(dispatch(cx, window, now), 1);
+    let first = verified_kill(&mut peer);
+    scripted_core::answer(&mut peer, &first, json!({"address":"t1","state":"live"}));
+    poll_until_complete(cx, now);
+    assert!(cx.update(|cx| cx.global::<Store>().has_ending()));
+    assert_eq!(dispatch(cx, window, now), 0);
+    let retry = now + Duration::from_secs(1);
+    assert_eq!(dispatch(cx, window, retry), 1);
+    let second = verified_kill(&mut peer);
+    scripted_core::answer(
+        &mut peer,
+        &second,
+        json!({"address":"t1","state":"finished"}),
+    );
+    poll_until_complete(cx, retry);
+    assert!(!cx.update(|cx| cx.global::<Store>().has_ending()));
+    cx.quit();
+}
+
+#[gpui::test]
+fn reopening_during_lookup_revokes_the_attempt_even_if_closed_again(cx: &mut TestAppContext) {
+    let (window, key, mut peer) = pending(cx);
+    let now = Instant::now();
+    assert_eq!(dispatch(cx, window, now), 1);
+    let get = lookup(&mut peer);
+    let again = open(
+        &key,
+        Panes::single(TerminalId::new("t1").unwrap()),
+        false,
+        cx,
+    );
+    cx.update(|cx| Store::update(cx, |store| store.close(again)));
+    scripted_core::answer(&mut peer, &get, json!({"address":"t1","state":"live"}));
+    poll_until_complete(cx, now);
+    assert_eq!(dispatch(cx, window, now), 1);
+    let fresh = verified_kill(&mut peer);
+    scripted_core::answer(
+        &mut peer,
+        &fresh,
+        json!({"address":"t1","state":"finished"}),
+    );
+    poll_until_complete(cx, now);
+    assert!(!cx.update(|cx| cx.global::<Store>().has_ending()));
+    cx.quit();
+}
+
+fn refuse_kind(peer: &mut std::os::unix::net::UnixStream, call: &serde_json::Value, kind: &str) {
+    let reply = json!({"jsonrpc":"2.0","id":call["id"],"error":{
+        "code":-32000,"message":"fixture","data":{"kind":kind}
+    }});
+    peer.write_all(&frame::encode(0, Kind::Data, &serde_json::to_vec(&reply).unwrap()).unwrap())
+        .unwrap();
+}
+
+#[gpui::test]
+fn an_absent_or_finished_address_never_receives_a_kill(cx: &mut TestAppContext) {
+    for absent in [true, false] {
+        let (window, _, mut peer) = pending(cx);
+        let now = Instant::now();
+        assert_eq!(dispatch(cx, window, now), 1);
+        let request = lookup(&mut peer);
+        if absent {
+            refuse_kind(&mut peer, &request, "not_found");
+        } else {
+            scripted_core::answer(
+                &mut peer,
+                &request,
+                json!({"address":"t1","state":"finished"}),
+            );
+        }
+        assert_eq!(poll_until_complete(cx, now), 0);
+        assert!(!cx.update(|cx| cx.global::<Store>().has_ending()));
+    }
+    cx.quit();
+}
+
+#[gpui::test]
+fn identity_failures_and_permanent_refusals_revoke_without_ack_or_retry(cx: &mut TestAppContext) {
+    for request in [lookup, verified_kill] {
+        for response in ["mismatch", "denied", "unclassified"] {
+            let (window, _, mut peer) = pending(cx);
+            let now = Instant::now();
+            assert_eq!(dispatch(cx, window, now), 1);
+            let call = request(&mut peer);
+            match response {
+                "mismatch" => scripted_core::answer(
+                    &mut peer,
+                    &call,
+                    json!({"address":"t2","name":"t1","state":"finished"}),
+                ),
+                "denied" => refuse_kind(&mut peer, &call, "permission_denied"),
+                _ => scripted_core::refuse(&mut peer, &call),
+            }
+            assert_eq!(poll_until_complete(cx, now), 1);
+            assert!(!cx.update(|cx| cx.global::<Store>().has_ending()));
+            assert_eq!(dispatch(cx, window, now + Duration::from_secs(60)), 0);
+        }
+    }
     cx.quit();
 }

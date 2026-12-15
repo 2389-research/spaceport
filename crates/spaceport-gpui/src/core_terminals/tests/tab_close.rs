@@ -95,6 +95,14 @@ fn kills(peer: &mut UnixStream, count: usize) -> Vec<TerminalId> {
     let mut killed = Vec::new();
     while killed.len() < count {
         let called = request(peer);
+        if called["method"] == "terminal.get" {
+            scripted_core::answer(
+                peer,
+                &called,
+                serde_json::json!({"address":called["params"]["terminal"],"state":"live"}),
+            );
+            continue;
+        }
         if called["method"] == "terminal.kill" {
             let name = called["params"]["terminal"].as_str().unwrap().to_owned();
             scripted_core::answer(

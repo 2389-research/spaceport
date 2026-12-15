@@ -65,6 +65,15 @@ impl SpaceportWindow {
                     .terminals()
                     .into_iter()
                     .filter(|terminal| {
+                        // Legacy workspaces can mix panes from different Cores.
+                        // Check each known driver before creating its worker.
+                        if matches!(scope, Scope::Legacy(_))
+                            && let Some(owner) = store.terminal_core(tab.id, terminal)
+                            && let Some(backend) = self.core_terminals.hub.backend()
+                            && backend.core().hello().core.id != owner
+                        {
+                            return false;
+                        }
                         !self
                             .core_terminals
                             .views
@@ -212,9 +221,7 @@ impl SpaceportWindow {
         }
     }
 
-    /// Puts a started terminal beside `at` in `tab`, and gives it the
-    /// keyboard. One that cannot be placed is ended rather than left
-    /// behind, and the answer is false.
+    #[cfg(test)]
     pub(super) fn place_split(
         &mut self,
         tab: TabId,
@@ -224,10 +231,23 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        self.place_started_split(tab, at, axis, (new, None), window, cx)
+    }
+
+    /// Puts a started terminal beside `at` in `tab`, and gives it the
+    /// keyboard. One that cannot be placed is ended rather than left
+    /// behind, and the answer is false.
+    pub(super) fn place_started_split(
+        &mut self,
+        tab: TabId,
+        at: &TerminalId,
+        axis: Axis,
+        (new, core): (TerminalId, Option<&str>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let placed = match self.core_terminals.tabs.contains_key(&tab) {
-            true => Store::update(cx, |store| {
-                store.edit_panes(tab, |panes| panes.split(at, axis, new.clone()))
-            }),
+            true => Store::update(cx, |store| store.split_terminal(tab, at, axis, &new, core)),
             false => None,
         }
         .unwrap_or_else(|| Err(spaceport_panes::Error::Missing(at.clone())));
@@ -325,12 +345,6 @@ impl SpaceportWindow {
         if mirror || panes.len() <= 1 || !panes.contains(terminal) {
             return false;
         }
-        let Some((target_panes, target_mirror)) = layout(to, cx) else {
-            return false;
-        };
-        if target_mirror {
-            return false;
-        }
         // The pane beside it in the tab it leaves, read before it leaves.
         let next = [
             Direction::Left,
@@ -341,7 +355,6 @@ impl SpaceportWindow {
         .into_iter()
         .find_map(|direction| panes.neighbor(terminal, direction))
         .unwrap_or_else(|| panes.first().clone());
-        let at = target_panes.first().clone();
         // A destination tab of another group is shown before the pane arrives,
         // or show_core_pane lands on a strip this window is not showing.
         let to_group = cx
@@ -357,7 +370,7 @@ impl SpaceportWindow {
             // until the sidebar's ± rows repair it.
             return false;
         }
-        let moved = Store::update(cx, |store| move_pane(store, from, terminal, to, &at));
+        let moved = Store::update(cx, |store| store.move_terminal(from, terminal, to));
         if !moved {
             return false;
         }
@@ -400,39 +413,4 @@ impl SpaceportWindow {
         self.show_core_pane(to, terminal, window, cx);
         true
     }
-}
-
-/// Move ownership with the pane; only a confirmed move transfers its proof.
-fn move_pane(
-    store: &mut Store,
-    from: TabId,
-    terminal: &TerminalId,
-    to: TabId,
-    at: &TerminalId,
-) -> bool {
-    let owner = store.terminal_core(from, terminal).map(str::to_owned);
-    // A move into a scoped tab must not turn an unknown or foreign
-    // pane into one the destination's Core has permission to end.
-    if let Some(target) = store.get(to)
-        && matches!(target.scope, Scope::Core(_))
-        && (owner.is_none() || owner.as_deref() != store.terminal_core(to, at))
-    {
-        return false;
-    }
-    let refused = store
-        .edit_panes(to, |panes| panes.split(at, Axis::Row, terminal.clone()))
-        .is_none_or(|placed| placed.is_err());
-    if refused {
-        return false;
-    }
-    let left = store
-        .edit_panes(from, |panes| panes.remove(terminal))
-        .is_some_and(|removed| removed);
-    if !left {
-        // Put it back: a pane in neither tab would run on, unseen.
-        store.edit_panes(to, |panes| panes.remove(terminal));
-    } else if let Some(core) = owner {
-        store.record_terminal_core(to, terminal, &core);
-    }
-    left
 }

@@ -3,10 +3,13 @@
 //! The schema of `browser-tabs.json` as any earlier build may have written
 //! it. Only this module can name a retired tab kind: it checks the whole
 //! file, reserves every ID in it, and hands the store the tabs that restore.
-use super::{Location, MAX_TABS, MAX_TITLE_CHARS, Saved, SavedEntry, Scope, Tab, TabId};
+use super::{
+    Location, MAX_TABS, MAX_TITLE_CHARS, Saved, SavedEntry, Scope, Tab, TabId, TerminalId,
+    ending::LegacyOwner,
+};
 use crate::WebUrl;
 use crate::{Error, Result};
-use serde::Deserialize;
+use serde::{Deserialize, de::IgnoredAny};
 use spaceport_panes::Panes;
 use std::path::{Component, Path, PathBuf};
 
@@ -16,7 +19,37 @@ struct SavedFile {
     #[serde(default)]
     next: u64,
     #[serde(default)]
-    legacy_owners: Vec<super::ending::LegacyOwner>,
+    legacy_owners: Vec<SavedOwner>,
+}
+
+// An invalid core field still counts against any other owner for the same
+// pane. Never pick a winner among conflicting records.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SavedOwner {
+    Known(LegacyOwner),
+    Invalid { tab: TabId, terminal: TerminalId },
+    Rejected(IgnoredAny),
+}
+
+fn validated_owners(tabs: &[Tab], entries: Vec<SavedOwner>) -> Vec<LegacyOwner> {
+    let mut by_pane = std::collections::BTreeMap::new();
+    for entry in entries {
+        let (key, proof) = match entry {
+            SavedOwner::Known(owner) => ((owner.tab, owner.terminal.clone()), Some(owner)),
+            SavedOwner::Invalid { tab, terminal } => ((tab, terminal), None),
+            SavedOwner::Rejected(_) => continue,
+        };
+        by_pane
+            .entry(key)
+            .and_modify(|prior| *prior = None)
+            .or_insert(proof);
+    }
+    by_pane
+        .into_values()
+        .flatten()
+        .filter(|owner| owner.valid(tabs))
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -152,7 +185,13 @@ impl SavedTab {
 /// The tabs of a saved file that restore, and the next free ID.
 pub(super) fn parse(bytes: &[u8]) -> Result<Saved> {
     let file: SavedFile = serde_json::from_slice(bytes)?;
-    if file.tabs.len() > MAX_TABS || !file.tabs.iter().all(SavedTab::valid) {
+    let mut ids = std::collections::HashSet::new();
+    if file.tabs.len() > MAX_TABS
+        || !file
+            .tabs
+            .iter()
+            .all(|tab| tab.valid() && ids.insert(tab.id))
+    {
         return Err(Error::InvalidBrowserTabs);
     }
     // Saved group picks may still name a discarded tab. Never assign its ID
@@ -169,16 +208,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Saved> {
         .into_iter()
         .filter_map(SavedTab::restore)
         .collect();
-    let mut seen = std::collections::HashSet::new();
-    let mut legacy_owners = file.legacy_owners;
-    // Ambiguous or stale proof never grants destructive authority. Keep the
-    // tabs for display, as with old files that have no ownership information.
-    if !legacy_owners
-        .iter()
-        .all(|owner| owner.valid(&tabs) && seen.insert((owner.tab, &owner.terminal)))
-    {
-        legacy_owners.clear();
-    }
+    let legacy_owners = validated_owners(&tabs, file.legacy_owners);
     Ok(Saved {
         tabs,
         next,
@@ -195,14 +225,31 @@ pub(super) fn recover(bytes: &[u8]) -> Saved {
     let Ok(file) = super::identities::rows::<Entries>(bytes) else {
         return Saved::default();
     };
+    let Ok(duplicates) = super::identities::duplicate_tabs(bytes) else {
+        return Saved::default();
+    };
     let mut saved = Saved::default();
     for (index, entry) in file.tabs.into_iter().enumerate() {
         if let Some(tab) = entry.parsed() {
             saved.next = saved.next.max(tab.id.0.saturating_add(1));
-            if index < MAX_TABS && tab.valid() {
+            if index < MAX_TABS && tab.valid() && !duplicates.contains(&tab.id) {
                 saved.tabs.extend(tab.restore());
             }
         }
+    }
+    // Read this list independently: a damaged proof envelope must not hide
+    // a readable tab. Ignore the first two slots for positional saves too.
+    #[derive(Deserialize)]
+    struct Ownership {
+        #[serde(rename = "tabs")]
+        _tabs: IgnoredAny,
+        #[serde(default, rename = "next")]
+        _next: Option<IgnoredAny>,
+        #[serde(default)]
+        legacy_owners: Vec<SavedOwner>,
+    }
+    if let Ok(proofs) = serde_json::from_slice::<Ownership>(bytes) {
+        saved.legacy_owners = validated_owners(&saved.tabs, proofs.legacy_owners);
     }
     saved
 }

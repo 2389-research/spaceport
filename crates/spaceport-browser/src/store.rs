@@ -6,12 +6,13 @@ use super::Location;
 use crate::Error;
 use gpui::{App, Global};
 use serde::{Deserialize, Serialize};
-use spaceport_panes::{Panes, TerminalId};
+use spaceport_panes::{Axis, Panes, TerminalId};
 use spaceport_reorder::Beside;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 mod ending;
+pub use ending::EndingAttempt;
 pub(super) mod identities;
 mod saved;
 
@@ -262,6 +263,13 @@ impl Store {
         })
     }
 
+    /// Supplies an ambiguous in-memory target to test callers independently
+    /// of the saved-file parser, which rejects duplicate IDs.
+    #[cfg(feature = "test-support")]
+    pub fn duplicate_tab_for_test(&mut self, tab: Tab) {
+        self.tabs.push(tab);
+    }
+
     /// Restores tabs before GPUI starts. Both saved files can name tab IDs.
     pub fn load(path: Option<PathBuf>) -> Self {
         let mut store = Self::default();
@@ -298,6 +306,7 @@ impl Store {
                 tracing::warn!(%error, "Cannot fully restore browser tabs");
                 let saved = saved::recover(&bytes);
                 self.tabs = saved.tabs;
+                self.legacy_owners = saved.legacy_owners;
                 spaceport_state_file::preserve_rejected(path, &bytes)?;
                 self.next = saved.next.max(identities::tabs(&bytes)?);
             }
@@ -433,7 +442,37 @@ impl Store {
         self.open(scope, &workspace_id, location, None)
     }
 
-    pub(super) fn restore_tab(&mut self, mut tab: Tab) -> Option<TabId> {
+    /// Opens a tab together with proof from the Core that ran the program.
+    pub fn open_spawned(
+        &mut self,
+        scope: Scope,
+        workspace: &str,
+        terminal: &TerminalId,
+        core: &str,
+    ) -> Option<TabId> {
+        let location = Location::CoreTerminal {
+            panes: Panes::single(terminal.clone()),
+            observe: false,
+            name: None,
+        };
+        self.insert_tab(
+            Tab {
+                id: TabId(0),
+                scope,
+                workspace_id: workspace.to_owned(),
+                title: location.default_title(),
+                location: Some(location),
+                origin: None,
+            },
+            Some((terminal, core)),
+        )
+    }
+
+    pub(super) fn restore_tab(&mut self, tab: Tab) -> Option<TabId> {
+        self.insert_tab(tab, None)
+    }
+
+    fn insert_tab(&mut self, mut tab: Tab, proof: Option<(&TerminalId, &str)>) -> Option<TabId> {
         if self.tabs.len() >= MAX_TABS {
             return None;
         }
@@ -441,6 +480,7 @@ impl Store {
         let id = TabId(self.next);
         self.next = following;
         tab.id = id;
+        ending::inserted(&mut self.ending, &mut self.legacy_owners, &tab, proof);
         self.tabs.push(tab);
         self.save();
         Some(id)
@@ -494,7 +534,7 @@ impl Store {
     pub fn detach(&mut self, id: TabId) -> Option<Tab> {
         let index = self.tabs.iter().position(|tab| tab.id == id)?;
         let tab = self.tabs.remove(index);
-        self.withdraw_endings(&tab);
+        ending::withdraw(&mut self.ending, &self.legacy_owners, &tab);
         self.legacy_owners.retain(|owner| owner.tab != id);
         self.save();
         Some(tab)
@@ -511,6 +551,7 @@ impl Store {
         {
             self.legacy_owners.retain(|owner| owner.tab != id);
             tab.location = Some(location);
+            ending::withdraw(&mut self.ending, &self.legacy_owners, tab);
             changed = true;
         }
         if let Some(title) = title.map(clean_title).filter(|title| !title.is_empty())
@@ -523,6 +564,88 @@ impl Store {
             self.save();
         }
         changed
+    }
+
+    /// A newly spawned pane brings its own Core identity.
+    pub fn split_terminal(
+        &mut self,
+        id: TabId,
+        at: &TerminalId,
+        axis: Axis,
+        new: &TerminalId,
+        core: Option<&str>,
+    ) -> Option<Result<(), spaceport_panes::Error>> {
+        let tab = self.tabs.iter_mut().find(|tab| tab.id == id)?;
+        let Some(Location::CoreTerminal { panes, .. }) = &mut tab.location else {
+            return None;
+        };
+        let result = panes.split(at, axis, new.clone());
+        if result.is_ok() {
+            ending::inserted(
+                &mut self.ending,
+                &mut self.legacy_owners,
+                tab,
+                core.map(|core| (new, core)),
+            );
+            self.save();
+        }
+        Some(result)
+    }
+
+    /// Validate both trees on copies. A failed move cannot publish a partial
+    /// layout, transfer ownership or revoke an unrelated close.
+    pub fn move_terminal(&mut self, from: TabId, terminal: &TerminalId, to: TabId) -> bool {
+        let owner = self.terminal_core(from, terminal).map(str::to_owned);
+        let index = |id| self.tabs.iter().position(|tab| tab.id == id);
+        let (Some(src), Some(dst)) = (index(from), index(to)) else {
+            return false;
+        };
+        let Ok([source, target]) = self.tabs.get_disjoint_mut([src, dst]) else {
+            return false;
+        };
+        if matches!(target.scope, Scope::Core(_))
+            && target.core_group().is_none_or(|key| {
+                key.machine_id().is_some() || owner.as_deref() != Some(key.hub_core_id())
+            })
+        {
+            return false;
+        }
+        let (
+            Some(Location::CoreTerminal {
+                panes: left,
+                observe: false,
+                ..
+            }),
+            Some(Location::CoreTerminal {
+                panes: right,
+                observe: false,
+                ..
+            }),
+        ) = (&mut source.location, &mut target.location)
+        else {
+            return false;
+        };
+        let mut remaining = left.clone();
+        let mut combined = right.clone();
+        if !remaining.remove(terminal)
+            || combined
+                .split(right.first(), Axis::Row, terminal.clone())
+                .is_err()
+        {
+            return false;
+        }
+        *left = remaining;
+        *right = combined;
+        self.legacy_owners
+            .retain(|entry| entry.tab != from || entry.terminal != *terminal);
+        ending::inserted(
+            &mut self.ending,
+            &mut self.legacy_owners,
+            target,
+            owner.as_deref().map(|core| (terminal, core)),
+        );
+        self.save();
+        true
     }
 
     /// Changes a Core terminal tab's pane tree in place, and saves when the
@@ -538,6 +661,7 @@ impl Store {
         if *panes != before {
             self.legacy_owners
                 .retain(|owner| owner.tab != id || panes.contains(&owner.terminal));
+            ending::withdraw(&mut self.ending, &self.legacy_owners, tab);
             self.save();
         }
         Some(result)

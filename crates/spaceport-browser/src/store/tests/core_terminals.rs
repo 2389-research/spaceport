@@ -18,7 +18,7 @@ fn finish(store: &mut Store) -> Vec<TerminalId> {
     let mut ended = Vec::new();
     while let Some((terminal, done)) = store.claim_ending("local", now) {
         ended.push(terminal);
-        done.send(()).unwrap();
+        done.confirm();
     }
     store.poll_endings(now);
     ended

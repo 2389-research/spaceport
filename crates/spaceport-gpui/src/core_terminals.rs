@@ -801,13 +801,8 @@ impl SpaceportWindow {
         let terminal = info.id.clone();
         let placed = match purpose {
             Purpose::Tab { scope, workspace } => {
-                let location = Location::CoreTerminal {
-                    panes: Panes::single(info.id),
-                    observe: false,
-                    name: None,
-                };
                 let opened = Store::update(cx, |store| {
-                    store.open(scope, &workspace, Some(location), None)
+                    store.open_spawned(scope, &workspace, &terminal, &actual)
                 });
                 match opened {
                     Some(id) => {
@@ -822,14 +817,9 @@ impl SpaceportWindow {
                 opened
             }
             Purpose::Split { tab, at, axis } => self
-                .place_split(tab, &at, axis, info.id, window, cx)
+                .place_started_split(tab, &at, axis, (info.id, Some(&actual)), window, cx)
                 .then_some(tab),
         };
-        if let Some(tab) = placed {
-            Store::update(cx, |store| {
-                store.record_terminal_core(tab, &terminal, &actual)
-            });
-        }
         if let Some(report) = report {
             let outcome = placed
                 .map(|tab| Created {

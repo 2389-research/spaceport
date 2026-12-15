@@ -3,7 +3,11 @@
 use super::{Location, Scope, Store, Tab, TabId, TerminalId, valid_core_id};
 use serde::{Deserialize, Serialize};
 use std::{
-    sync::mpsc::{self, Receiver, SyncSender, TryRecvError},
+    sync::{
+        Arc,
+        atomic::{AtomicU8, Ordering},
+        mpsc::{self, Receiver, SyncSender, TryRecvError},
+    },
     time::{Duration, Instant},
 };
 
@@ -33,6 +37,48 @@ fn drives(tab: &Tab, terminal: &TerminalId) -> bool {
     matches!(&tab.location, Some(Location::CoreTerminal { panes, observe: false, .. }) if panes.contains(terminal))
 }
 
+// A deliberately narrow candidate filter, not a parser for every Core
+// selector. The worker must still verify the actual address on this Core.
+fn local_candidate(terminal: &TerminalId) -> bool {
+    terminal.as_str().strip_prefix('t').is_some_and(|n| {
+        !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit()) && n.parse::<u64>().is_ok()
+    })
+}
+
+const PENDING: u8 = 0;
+const DISPATCHED: u8 = 1;
+const CANCELLED: u8 = 2;
+
+/// One lookup's authority. Dropping the handle without a final outcome lets
+/// the store retry a transient failure, including failure to start a worker.
+pub struct EndingAttempt {
+    permission: Arc<AtomicU8>,
+    done: SyncSender<Completion>,
+}
+
+enum Completion {
+    Confirmed,
+    Revoked,
+}
+
+impl EndingAttempt {
+    /// Commit to sending immediately after the lookup. A concurrent reopen
+    /// can cancel the lookup, but cannot recall a request already dispatched.
+    pub fn dispatch(&self) -> bool {
+        self.permission
+            .compare_exchange(PENDING, DISPATCHED, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
+
+    pub fn confirm(self) {
+        let _ = self.done.try_send(Completion::Confirmed);
+    }
+
+    pub fn revoke(self) {
+        let _ = self.done.try_send(Completion::Revoked);
+    }
+}
+
 pub(super) struct Ending {
     core: String,
     terminal: TerminalId,
@@ -43,7 +89,17 @@ pub(super) struct Ending {
 enum State {
     Pending,
     Retry(Instant),
-    InFlight { done: Receiver<()>, retry: bool },
+    InFlight {
+        done: Receiver<Completion>,
+        permission: Arc<AtomicU8>,
+        next: Next,
+    },
+}
+
+enum Next {
+    RetryOnFailure,
+    Withdraw,
+    FreshClose,
 }
 
 impl Ending {
@@ -57,48 +113,77 @@ impl Ending {
     }
 }
 
-impl Store {
-    /// A spawn receipt or a move from a known owner is proof for this pane
-    /// alone. A restored legacy workspace or a connected window is not.
-    pub fn record_terminal_core(&mut self, tab: TabId, terminal: &TerminalId, core: &str) {
+fn owner<'a>(owners: &'a [LegacyOwner], tab: &'a Tab, terminal: &TerminalId) -> Option<&'a str> {
+    if !drives(tab, terminal) || terminal.as_str().contains('/') {
+        return None;
+    }
+    match &tab.scope {
+        Scope::Core(scope)
+            if scope.machine_id.is_none() && tab.scope.valid_workspace(&tab.workspace_id) =>
+        {
+            Some(&scope.hub_core_id)
+        }
+        Scope::Core(_) => None,
+        Scope::Legacy(_) => owners
+            .iter()
+            .find(|owner| owner.tab == tab.id && owner.terminal == *terminal)
+            .map(|owner| owner.core.as_str()),
+    }
+}
+
+// Opening, moving, editing or detaching a driver revokes any lookup that
+// has not committed to send. Keep counting the worker until it exits.
+pub(super) fn withdraw(endings: &mut Vec<Ending>, owners: &[LegacyOwner], tab: &Tab) {
+    endings.retain_mut(|ending| {
+        if !drives(tab, &ending.terminal)
+            || owner(owners, tab, &ending.terminal).is_some_and(|core| core != ending.core)
+        {
+            return true;
+        }
+        let State::InFlight {
+            permission, next, ..
+        } = &mut ending.state
+        else {
+            return false;
+        };
+        let _ =
+            permission.compare_exchange(PENDING, CANCELLED, Ordering::AcqRel, Ordering::Acquire);
+        *next = Next::Withdraw;
+        true
+    });
+}
+
+// Record proof before checking cancellations: a known driver on A must
+// never appear ownerless and cancel a same-address lookup on B.
+pub(super) fn inserted(
+    endings: &mut Vec<Ending>,
+    owners: &mut Vec<LegacyOwner>,
+    tab: &Tab,
+    proof: Option<(&TerminalId, &str)>,
+) {
+    if let Some((terminal, core)) = proof {
         let owner = LegacyOwner {
-            tab,
+            tab: tab.id,
             terminal: terminal.clone(),
             core: core.to_owned(),
         };
-        if owner.valid(&self.tabs) && self.terminal_core(tab, terminal).is_none() {
-            self.legacy_owners.push(owner);
-            self.save();
+        if owner.valid(std::slice::from_ref(tab)) {
+            owners.push(owner);
         }
     }
+    withdraw(endings, owners, tab);
+}
 
+impl Store {
     pub fn terminal_core(&self, tab: TabId, terminal: &TerminalId) -> Option<&str> {
-        self.owner(self.get(tab)?, terminal)
-    }
-
-    fn owner<'a>(&'a self, tab: &'a Tab, terminal: &TerminalId) -> Option<&'a str> {
-        if !drives(tab, terminal) || terminal.as_str().contains('/') {
-            return None;
-        }
-        match &tab.scope {
-            Scope::Core(scope)
-                if scope.machine_id.is_none() && tab.scope.valid_workspace(&tab.workspace_id) =>
-            {
-                Some(&scope.hub_core_id)
-            }
-            Scope::Core(_) => None,
-            Scope::Legacy(_) => self
-                .legacy_owners
-                .iter()
-                .find(|owner| owner.tab == tab.id && owner.terminal == *terminal)
-                .map(|owner| owner.core.as_str()),
-        }
+        owner(&self.legacy_owners, self.get(tab)?, terminal)
     }
 
     // An unproven driver could still be on this Core. Never assume it is elsewhere.
     fn shared(&self, core: &str, terminal: &TerminalId) -> bool {
         self.tabs.iter().any(|tab| {
-            drives(tab, terminal) && self.owner(tab, terminal).is_none_or(|other| other == core)
+            drives(tab, terminal)
+                && owner(&self.legacy_owners, tab, terminal).is_none_or(|other| other == core)
         })
     }
 
@@ -112,7 +197,10 @@ impl Store {
             return;
         };
         for terminal in panes.terminals() {
-            let Some(core) = self.owner(tab, terminal).map(str::to_owned) else {
+            if !local_candidate(terminal) {
+                continue;
+            }
+            let Some(core) = owner(&self.legacy_owners, tab, terminal).map(str::to_owned) else {
                 continue;
             };
             if self.shared(&core, terminal) {
@@ -123,8 +211,10 @@ impl Store {
                 .iter_mut()
                 .find(|e| e.core == core && e.terminal == *terminal)
             {
-                if let State::InFlight { retry, .. } = &mut ending.state {
-                    *retry = true;
+                if let State::InFlight { next, .. } = &mut ending.state
+                    && matches!(next, Next::Withdraw)
+                {
+                    *next = Next::FreshClose;
                 }
                 continue;
             }
@@ -133,34 +223,6 @@ impl Store {
                 terminal: terminal.clone(),
                 delay: Duration::from_secs(1),
                 state: State::Pending,
-            });
-        }
-    }
-
-    // A tab reopened and then detached before the next tick still protects
-    // its terminals. Count an already-running worker until it answers.
-    pub(super) fn withdraw_endings(&mut self, tab: &Tab) {
-        let Some(Location::CoreTerminal {
-            panes,
-            observe: false,
-            ..
-        }) = &tab.location
-        else {
-            return;
-        };
-        for terminal in panes.terminals() {
-            let core = self.owner(tab, terminal).map(str::to_owned);
-            self.ending.retain_mut(|ending| {
-                if ending.terminal != *terminal
-                    || core.as_ref().is_some_and(|id| id != &ending.core)
-                {
-                    return true;
-                }
-                if let State::InFlight { retry, .. } = &mut ending.state {
-                    *retry = false;
-                    return true;
-                }
-                false
             });
         }
     }
@@ -180,24 +242,36 @@ impl Store {
         self.ending.iter().any(|e| e.ready(core, now))
     }
 
-    /// Only a positive acknowledgment retires an attempt. A failed launch,
-    /// request or worker drops its sender, making the close retryable.
-    pub fn poll_endings(&mut self, now: Instant) {
+    /// Return the number revoked without confirmation. An old attempt can
+    /// never confirm, retry or suppress a later explicit close.
+    pub fn poll_endings(&mut self, now: Instant) -> usize {
+        let mut revoked = 0;
         self.ending.retain_mut(|ending| {
-            let State::InFlight { done, retry } = &ending.state else {
+            let State::InFlight { done, next, .. } = &ending.state else {
                 return true;
             };
-            match done.try_recv() {
-                Ok(()) => return false,
-                Err(TryRecvError::Empty) => {}
-                Err(TryRecvError::Disconnected) if !retry => return false,
-                Err(TryRecvError::Disconnected) => {
+            let outcome = done.try_recv();
+            if matches!(outcome, Err(TryRecvError::Empty)) {
+                return true;
+            }
+            if matches!(outcome, Ok(Completion::Revoked)) {
+                revoked += 1;
+            }
+            match next {
+                Next::Withdraw => return false,
+                Next::FreshClose => {
+                    ending.state = State::Pending;
+                    ending.delay = Duration::from_secs(1);
+                }
+                Next::RetryOnFailure if outcome.is_ok() => return false,
+                Next::RetryOnFailure => {
                     ending.state = State::Retry(now + ending.delay);
                     ending.delay = (ending.delay * 2).min(MAX_BACKOFF);
                 }
             }
             true
         });
+        revoked
     }
 
     /// Claims one attempt across all windows. A driver opened during the
@@ -206,7 +280,7 @@ impl Store {
         &mut self,
         core: &str,
         now: Instant,
-    ) -> Option<(TerminalId, SyncSender<()>)> {
+    ) -> Option<(TerminalId, EndingAttempt)> {
         if self.endings_in_flight() >= MAX_IN_FLIGHT {
             return None;
         }
@@ -216,8 +290,19 @@ impl Store {
                 continue;
             }
             let (ack, done) = mpsc::sync_channel(1);
-            self.ending[index].state = State::InFlight { done, retry: true };
-            return Some((self.ending[index].terminal.clone(), ack));
+            let permission = Arc::new(AtomicU8::new(PENDING));
+            self.ending[index].state = State::InFlight {
+                done,
+                permission: permission.clone(),
+                next: Next::RetryOnFailure,
+            };
+            return Some((
+                self.ending[index].terminal.clone(),
+                EndingAttempt {
+                    done: ack,
+                    permission,
+                },
+            ));
         }
         None
     }
