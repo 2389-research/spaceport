@@ -37,6 +37,7 @@ fn every_client_command_is_refused_without_changing_the_transcript() {
         conn,
         local: false,
         outbox,
+        questions: false,
         since: None,
     }));
     assert!(
@@ -113,6 +114,7 @@ fn slow_clients_are_dropped_instead_of_growing_the_queue() {
         conn: ConnId(1),
         local: false,
         outbox,
+        questions: false,
         since: None,
     }));
     mirror.update(transcript(&["one", "two"]));

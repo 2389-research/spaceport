@@ -4,8 +4,8 @@
 use acp::v1 as wire;
 use serde_json::Value;
 use spaceport_chat_protocol::{
-    Change, NoticeLevel, Permission, PermissionId, PermissionKind, PermissionOption, Status,
-    TurnEnd, TurnSummary,
+    Change, NoticeLevel, Permission, PermissionId, PermissionKind, PermissionOption, QueueHold,
+    Status, TurnEnd, TurnSummary,
 };
 
 use super::{Asked, Pending, Phase, Session, Unsent, Update, now_ms};
@@ -24,6 +24,7 @@ impl<R: FnMut(Update)> Session<R> {
             }
             Inbound::Notification { method, params } => match method.as_str() {
                 "session/update" => self.session_update(params),
+                crate::harness::omitted::METHOD => self.pictures_omitted(params),
                 crate::harness::reset::METHOD => self.conversation_reset(params),
                 _ => {}
             },
@@ -182,6 +183,32 @@ impl<R: FnMut(Update)> Session<R> {
         self.next_queued();
     }
 
+    /// The agent left pictures out of the request it was given, to keep that
+    /// request inside the bytes its provider takes: the transcript names
+    /// them, so the pictures it shows are not taken for ones the agent saw.
+    fn pictures_omitted(&mut self, params: Value) {
+        let Ok(omitted) = serde_json::from_value::<crate::harness::omitted::Omitted>(params) else {
+            return;
+        };
+        if self
+            .phase
+            .session()
+            .is_none_or(|ours| *ours.0 != *omitted.session_id)
+        {
+            return;
+        }
+        let unsent: Vec<(String, crate::files::Loss)> = std::mem::take(&mut self.sent_pictures)
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| omitted.pictures.contains(index))
+            .map(|(_, name)| (name, crate::files::Loss::Omitted))
+            .collect();
+        if unsent.is_empty() {
+            return;
+        }
+        self.notice(NoticeLevel::Warning, crate::files::unsent(&unsent));
+    }
+
     fn session_update(&mut self, params: Value) {
         let ours = params
             .get("sessionId")
@@ -210,18 +237,27 @@ impl<R: FnMut(Update)> Session<R> {
     }
 
     fn agent_request(&mut self, id: wire::RequestId, method: &str, params: Value) {
+        if method == "elicitation/create" {
+            return self.elicitation(id, params);
+        }
         if method != "session/request_permission" {
-            // The session advertises no file system, terminal, or elicitation
-            // support, so the agent has nothing else to ask for.
-            let _ = self
+            // The session advertises no file system, terminal or elicitation
+            // support: a question reaches it only from an agent that sends one
+            // anyway, and is refused when no attached client shows questions.
+            if let Err(error) = self
                 .outbox
-                .respond(&id, Err(wire::Error::method_not_found()));
+                .respond(&id, Err(wire::Error::method_not_found()))
+            {
+                self.fail(&error.to_string());
+            }
             return;
         }
         let request = match serde_json::from_value::<wire::RequestPermissionRequest>(params) {
             Ok(request) if self.phase.session() == Some(&request.session_id) => request,
             _ => {
-                let _ = self.outbox.respond(&id, Err(wire::Error::invalid_params()));
+                if let Err(error) = self.outbox.respond(&id, Err(wire::Error::invalid_params())) {
+                    self.fail(&error.to_string());
+                }
                 return;
             }
         };
@@ -284,10 +320,12 @@ impl<R: FnMut(Update)> Session<R> {
         self.auto_answer(permission);
     }
 
-    /// Answers one permission request, with an option or as cancelled.
-    pub(super) fn resolve(&mut self, permission: PermissionId, option: Option<&str>) {
+    /// Answers one permission request, with an option or as cancelled. Says
+    /// whether the agent was told: a response it never got fails the session,
+    /// and the question is closed either way.
+    pub(super) fn resolve(&mut self, permission: PermissionId, option: Option<&str>) -> bool {
         let Some(asked) = self.asked.remove(&permission) else {
-            return;
+            return true;
         };
         let outcome = match option {
             Some(option) => wire::RequestPermissionOutcome::Selected(
@@ -297,10 +335,15 @@ impl<R: FnMut(Update)> Session<R> {
         };
         let response = wire::RequestPermissionResponse::new(outcome);
         let result = serde_json::to_value(response).map_err(|_| wire::Error::internal_error());
-        if let Err(error) = self.outbox.respond(&asked.request, result) {
-            self.fail(&error.to_string());
-        }
+        let told = match self.outbox.respond(&asked.request, result) {
+            Ok(()) => true,
+            Err(error) => {
+                self.fail(&error.to_string());
+                false
+            }
+        };
         self.emit(Change::PermissionResolved { id: permission });
+        told
     }
 
     pub(super) fn resolve_all(&mut self) {
@@ -309,6 +352,7 @@ impl<R: FnMut(Update)> Session<R> {
         for permission in asked {
             self.resolve(permission, None);
         }
+        self.withdraw_questions();
     }
 
     fn turn_ended(&mut self, id: i64, result: Result<Value, wire::Error>) {
@@ -316,9 +360,17 @@ impl<R: FnMut(Update)> Session<R> {
             return;
         }
         self.phase.set_turn(None);
+        self.sent_pictures.clear();
         self.resolve_all();
         self.projector.close();
         let tokens = result.as_ref().ok().and_then(project::tokens);
+        // A provider with no credentials left fails the turn: what waits
+        // behind it is held rather than sent at an agent that would refuse
+        // it as well.
+        let signed_out = result
+            .as_ref()
+            .err()
+            .is_some_and(|error| error.code == wire::Error::auth_required().code);
         let (end, tokens, error) = match result.map(serde_json::from_value::<wire::PromptResponse>)
         {
             Ok(Ok(response)) => {
@@ -363,6 +415,9 @@ impl<R: FnMut(Update)> Session<R> {
         });
         self.emit(summary);
         self.emit(Change::Turn { turn: None });
+        if signed_out {
+            self.hold_queue(Some(QueueHold::SignIn));
+        }
         if matches!(self.transcript.status, Status::Working) {
             self.status(Status::Idle);
         }

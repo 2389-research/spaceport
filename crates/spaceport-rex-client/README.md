@@ -2,15 +2,28 @@
 
 This diagnostic reads Rex 1.0.1 session and program metadata at API revision 31.
 Rust can read the control WebSocket directly. A separate mode checks samples from the official CLI.
-The opt-in macOS preview uses the control reader. Mobile clients do not use this crate.
+The opt-in desktop preview uses the control reader. Mobile clients do not use this crate.
 
-## Connect to an existing Linux Rex from macOS
+## Connect to an existing Linux Rex from macOS or Linux
 
 Use a trusted SSH host or `user@host` with a known host key and a noninteractive login.
 The host needs Bash, `/bin/socat`, `/bin/rex`, `ss`, and user systemd.
 Rex must already own `/run/user/UID/rex/server.sock` with its socket unit inactive.
 Spaceport checks both SSH logins and server identities before opening the control channels.
 It opens no local listener and starts no Rex service.
+
+Enable **Use Rex** and restart Spaceport. Open **Devices → Add Device** and choose Rex.
+Select a workspace, tab or pane to type in its terminal. Other clients can also type.
+Spaceport verifies the saved device again before attaching. It keeps the server's grid size.
+Switching panes or returning to Herdr stops keyboard input to the hidden pane.
+Spaceport keeps up to four recent, idle terminal connections, including the selected one.
+If a write is pending, Spaceport drops the connection on departure. It never replays keys.
+Disconnecting releases the attachments and leaves the shells running.
+If the device goes offline, choose **Reconnect** in the workspace to verify the host again.
+
+Passive text exports omit images. Click an image-only pane once to load its terminal stream.
+The decoder supports full-screen RGBA snapshots and direct RGBA tile updates on the alternate grid.
+It refuses file and shared-memory transfers. Other graphical layouts can still fail to open.
 
 To check both channels on an authorized test host, set `test_host` explicitly and run this command.
 

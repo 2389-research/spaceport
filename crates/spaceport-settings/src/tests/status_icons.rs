@@ -1,4 +1,5 @@
 use super::*;
+use crate::preferences::Preference;
 
 /// An unset key draws Dots, whatever Herdr's own `ui.status_indicators`
 /// says; every set reads back from its own spelling.
@@ -51,8 +52,31 @@ fn retired_status_icons_keep_what_they_drew() -> anyhow::Result<()> {
 }
 
 #[test]
+fn the_2389_sets_round_trip_their_own_spellings() -> anyhow::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("local.toml");
+    for (set, spelling) in [
+        (StatusIcons::Warp, "warp"),
+        (StatusIcons::Radar, "radar"),
+        (StatusIcons::Saucer, "saucer"),
+    ] {
+        assert_eq!(set.as_str(), spelling);
+        fs::write(&path, "")?;
+        Config::save_preference_path(Preference::StatusIcons(set), &path)?;
+        let text = fs::read_to_string(&path)?;
+        assert!(
+            text.contains(&format!("status_icons = \"{spelling}\"")),
+            "{text}"
+        );
+        let config = Config::parse(&text)?;
+        assert_eq!(config.status_icons, set);
+        assert!(!config.edge_rail, "{spelling} turned the edge rail on");
+    }
+    Ok(())
+}
+
+#[test]
 fn status_icon_preferences_write_their_keys_in_place() -> anyhow::Result<()> {
-    use crate::preferences::Preference;
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("local.toml");
     fs::write(&path, "# keep\nfuture = 1\nstatus_icons = 'rail' # mine\n")?;

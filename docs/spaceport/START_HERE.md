@@ -44,6 +44,8 @@ D58 permits Herdr 1 alongside Core and supersedes D55. Preserve the working desk
 
 D81 adds [opt-in Rex qualification](docs/09-rex-contract.md). See [R0 findings](evidence/rex-r0.md) before starting client work. No Rex client has passed acceptance.
 
+Native chat's identity, acknowledgement, reconnect and provider-capability contract is [the ACP chat contract](docs/10-acp-chat-contract.md). Its §10 records one open decision: whether composing a prompt while disconnected may still go out on reconnect, which SP-013's wording forbids and the shipped client does. That needs owner sign-off before either side changes.
+
 Terminal links open read-only (D72). Spaceport reads the target itself — a URL to the browser, a file to the default app — and no Herdr `[[link_handlers]]` plugin runs from a click. The inherited plugin link handler stays removed as deliberate fork scope, not as an incidental simplification.
 
 ## Three corrections carried into the plan

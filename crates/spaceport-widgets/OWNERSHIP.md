@@ -21,7 +21,7 @@ spaceport-settings-window · spaceport-browser
         ↓
 spaceport-widgets
         ↓
-spaceport-settings · spaceport-i18n · spaceport-motion
+spaceport-settings · spaceport-i18n · spaceport-motion · spaceport-icons
 ```
 
 - This crate never depends on an app or window crate. A window, an entity, a
@@ -30,9 +30,11 @@ spaceport-settings · spaceport-i18n · spaceport-motion
   this crate may not depend on it.
 - Do not import the app into a library to share a control. Pass prepared values
   down and report intent up.
-- Direction reads `spaceport-sidebar`'s rules, the one sideways edge in the
-  graph. [#614](https://github.com/2389-research/spaceport/issues/614) removes
-  it. Do not add a second edge like it.
+- Direction's rules live in `spaceport-icons::direction`, beside the artwork
+  their icon table names, and take the direction in as a `bool`. This crate
+  reads them with the shown locale; `spaceport-sidebar` re-exports them at its
+  own path. Neither crate depends on the other, so a control and a row mirror
+  the same way without a sideways edge. Do not add one.
 
 ## What a shared control may take
 

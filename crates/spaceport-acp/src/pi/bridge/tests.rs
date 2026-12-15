@@ -7,10 +7,12 @@ use serde_json::{Value, json};
 use super::*;
 use crate::harness::tests::{file_name, file_uri};
 
+mod dialogs;
 mod opening;
 mod pictures;
 mod settle;
 mod signed_out;
+mod tool_records;
 mod turn_ended;
 mod turn_state;
 
@@ -328,13 +330,6 @@ fn an_extensions_questions_become_permission_requests() {
     });
     assert_eq!(harness(&answer[0])["cancelled"], true);
 
-    let typed = bridge.on_harness(
-        &json!({"type": "extension_ui_request", "id": "ui-3", "method": "input", "title": "Name?"}),
-    );
-    assert_eq!(
-        harness(&typed[0]),
-        &json!({"type": "extension_ui_response", "id": "ui-3", "cancelled": true})
-    );
     let note = bridge.on_harness(&json!({"type": "extension_ui_request", "id": "ui-4", "method": "notify", "message": "Saved"}));
     assert_eq!(update(&note[0])["title"], "Saved");
 }

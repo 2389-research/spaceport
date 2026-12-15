@@ -3,9 +3,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Activity, ConfigOption, Entry, EntryId, EntryKind, Error, MAX_ACTIVITIES, Modes, Permission,
-    PermissionId, PlanEntry, Queued, Result, SessionInfo, SlashCommand, Status, Transcript, Turn,
-    Usage, valid_question_answers,
+    Activity, ConfigOption, Entry, EntryId, EntryKind, Error, MAX_ACTIVITIES,
+    MAX_PENDING_QUESTIONS, Modes, Permission, PermissionId, PlanEntry, Question, QuestionId,
+    QueueHold, Queued, Result, SessionInfo, SlashCommand, Status, Transcript, Turn, Usage,
+    valid_question_answers,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -38,6 +39,14 @@ pub enum Change {
     PermissionResolved {
         id: PermissionId,
     },
+    /// The agent asked a structured question, which a client answers.
+    QuestionAsked {
+        question: Question,
+    },
+    /// The question was answered, declined, cancelled, or ended with its turn.
+    QuestionResolved {
+        id: QuestionId,
+    },
     Plan {
         plan: Vec<PlanEntry>,
     },
@@ -56,6 +65,10 @@ pub enum Change {
     },
     Queue {
         queued: Vec<Queued>,
+        /// Why the queue waits, when it does; a program that never holds one
+        /// leaves it out, and a client reads that as a queue that flows.
+        #[serde(default)]
+        hold: Option<QueueHold>,
     },
     Clients {
         count: u32,
@@ -102,6 +115,8 @@ impl Change {
             Self::Status { .. }
             | Self::PermissionAsked { .. }
             | Self::PermissionResolved { .. }
+            | Self::QuestionAsked { .. }
+            | Self::QuestionResolved { .. }
             | Self::Plan { .. }
             | Self::Modes { .. }
             | Self::CurrentMode { .. }
@@ -177,6 +192,26 @@ impl Transcript {
                     .ok_or(Error::UnknownPermission(*id))?;
                 self.permissions.remove(index);
             }
+            Change::QuestionAsked { question } => {
+                if self.question(question.id).is_some() {
+                    return Err(Error::DuplicateQuestion(question.id));
+                }
+                if !question.fits() {
+                    return Err(Error::QuestionSize(question.id));
+                }
+                if self.questions.len() >= MAX_PENDING_QUESTIONS {
+                    return Err(Error::QuestionLimit);
+                }
+                self.questions.push(question.clone());
+            }
+            Change::QuestionResolved { id } => {
+                let index = self
+                    .questions
+                    .iter()
+                    .position(|question| question.id == *id)
+                    .ok_or(Error::UnknownQuestion(*id))?;
+                self.questions.remove(index);
+            }
             Change::Plan { plan } => self.plan.clone_from(plan),
             Change::Modes { modes } => self.modes.clone_from(modes),
             Change::CurrentMode { id } => {
@@ -188,7 +223,10 @@ impl Transcript {
             }
             Change::Options { options } => self.options.clone_from(options),
             Change::Turn { turn } => self.turn = *turn,
-            Change::Queue { queued } => self.queued.clone_from(queued),
+            Change::Queue { queued, hold } => {
+                self.queued.clone_from(queued);
+                self.hold = *hold;
+            }
             Change::Clients { count } => self.clients = *count,
             Change::Session { session } => self.session.clone_from(session),
             Change::Commands { commands } => self.commands.clone_from(commands),

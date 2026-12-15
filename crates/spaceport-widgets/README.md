@@ -14,6 +14,8 @@ python3 scripts/widget-catalog.py > /tmp/spaceport-widgets.html
 
 Open that file in a browser. It works offline except for GitHub links. The catalog shows Rust source, not simulated native controls. To publish, run the generator from a clean, pushed commit with `--revision` set to its full SHA. The script checks every entry against the source tree. Add a row here when moving a component; do not edit generated HTML.
 
+`just check-widget-catalog` runs the same checks without writing a page: each row names a symbol its file still declares, and each source file in `src/` is either a row or listed under [Modules without a row](#modules-without-a-row) with its reason. It reads the Git tree, so a new module or a renamed symbol fails until this table follows it.
+
 ## Choosing a control
 
 - **Shared**: use directly. A painted mark alone does not provide a label, focus or activation. For example, `toggles::checkbox(theme, 16., checked)` belongs inside a named, keyboard-operable control.
@@ -33,8 +35,8 @@ The last column lists what to check at a new call site, not a claim that native 
 
 | Control | Scope | Owner | Source | Symbol | Use and verification |
 |---|---|---|---|---|---|
-| Bordered button | Shared | widgets | controls.rs | button | Provide a stable ID and localized label. Attach the click handler only when enabled. |
-| Switch control | Shared | widgets | controls.rs | switch_track | Name it where the role is: the row's label, or the track's own when the label sits outside it. Check that only the track activates it. |
+| Bordered button | Shared | widgets | controls.rs | button | Use a stable ID and a translated label. A disabled button must do nothing when pressed. Log overrides the default padding and removes the border. |
+| Switch control | Shared | widgets | controls.rs | switch_track | Give the switch a name even when its label sits outside the track. Check that only the track activates it. |
 | Switch row | Shared | widgets | controls.rs | switch_row | Use one whole-row hit target. Never add a second handler on the mark. |
 | Checkbox | Shared | widgets | toggles.rs | checkbox | Draw an independent choice. Check both states and announce the checked value. |
 | Radio mark | Shared | widgets | toggles.rs | radio | Draw one choice in a group. The host enforces exclusivity and arrow navigation. |
@@ -46,7 +48,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Popup anchor | Shared | widgets | direction.rs | anchor | Flip the popup’s attachment point for right-to-left text. Check placement at both window edges. |
 | Font selection | Shared | widgets | fonts.rs | font_for | Choose a font without Japanese characters and set a fallback font that includes them. Check that “Tokyo 東京” shows both scripts instead of empty boxes. |
 | Entrance motion | Shared | widgets | motion.rs | pop_in | Animate a styled element with a stable ID. Check QA slow animations and dismissal. |
-| Scroll thumb | Shared | widgets | thumb.rs | Thumb | Compute geometry with Thumb::of. Check empty content and drag to both limits. |
+| Scroll thumb | Shared | widgets | thumb.rs | Thumb | Grab near either end of the scrollbar in tabs or Settings. The same spot stays under the pointer until you reach the start or end. When everything fits, no scrollbar appears. |
 | Icon | Shared | icons | icons.rs | icon | Draw an embedded asset. Supply a name for icon-only actions and check contrast. |
 | Agent identity | Shared | icons | icons.rs | AgentIcon | Map a known identity to artwork. Do not infer permissions from an icon. |
 | Search field | Specialized | textfield | search_input.rs | SearchInput | Filter a list. Check keyboard focus, composition and clearing the query. |
@@ -75,3 +77,11 @@ The last column lists what to check at a new call site, not a claim that native 
 | Rich transcript | Local | gpui | chat/view/rich.rs | render_chat_rich | Render prepared rich content. Check link handling, selection and code wrapping. |
 | Pinned prompt | Local | gpui | chat/view/pinned.rs | render_chat_pinned | Keep the active prompt visible. Check scroll follow and selection together. |
 | Transcript selection | Local | gpui | chat/view/selection.rs | Geometry | Map pointer hits to text. Check multi-line selection after reflow. |
+
+## Modules without a row
+
+Every `.rs` file in `src/` that Git tracks has a row above, unless its path appears here with the reason the catalog skips it. This is the only way to leave a module out, so a new file fails `just check-widget-catalog` until somebody adds the row or the reason.
+
+| Module | Reason |
+|---|---|
+| lib.rs | The crate root: documentation and `pub mod` declarations, with nothing to draw or call. |

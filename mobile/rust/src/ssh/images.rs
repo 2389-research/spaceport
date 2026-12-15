@@ -161,7 +161,7 @@ impl ImageStager {
             let _permit = permit;
             let open = tokio::select! {
                 _ = cancelled.changed() => { let _ = result.send(Err(MobileError::FileCancelled)); return; }
-                open = timeout(LIMIT, exec(&session, command(&name, bytes.len()))) => open,
+                open = timeout(LIMIT, exec(&session, command(&name, bytes.len()), None)) => open,
             };
             let Ok(Ok(mut channel)) = open else {
                 let _ = result.send(Err(UNAVAILABLE));

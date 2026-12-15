@@ -152,6 +152,11 @@ layout = "normal"
 # between tabs), or "compact" (icons only, the chosen tab named). View > Tab
 # Layout lists them all.
 tab_layout = "classic"
+# The app icon: "default" (the shipped saucer), "green-alien", "ufo-saucer",
+# "holiday-winter", "holiday-halloween", or "astro-cat". Also under
+# Settings > General. macOS redraws its Dock icon as the value changes; Linux
+# and Windows take their icon from the desktop entry and the executable.
+app_icon = "default"
 # Core integration, on by default. Turn it off to hide Core and stop connecting to
 # it; either change takes effect after restarting Spaceport. Also under
 # Settings > General.

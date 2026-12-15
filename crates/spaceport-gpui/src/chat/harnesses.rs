@@ -185,6 +185,14 @@ impl SpaceportWindow {
             .unwrap_or_default()
     }
 
+    /// Whether the selected host answered which agents it has.
+    pub(crate) fn chat_agents_known(&self) -> bool {
+        self.endpoints
+            .get(self.selected_endpoint)
+            .and_then(|endpoint| self.chats.agents.agents(&endpoint.id))
+            .is_some()
+    }
+
     /// Whether `agent` is known not to be installed on the selected host.
     pub(super) fn chat_agent_missing(&self, agent: Agent) -> bool {
         self.endpoints

@@ -4,7 +4,7 @@
 use serde_json::Value;
 use spaceport_chat_protocol::{Author, EntryId, EntryKind, Image, MAX_IMAGE_DATA};
 
-use super::{BLOCKS, Projection, Role, TEXT, notices, string, text_block};
+use super::{BLOCKS, MAX_ENTRY_TEXT, Projection, Role, notices, string, text_block};
 
 /// Larger records are useful only for inline image bytes, never arbitrary
 /// tool output or text. The caller still enforces the bounded tail size.
@@ -52,7 +52,7 @@ impl Projection {
                 && index + attachment.consumed <= BLOCKS
             {
                 flush(self, &mut pending);
-                self.transcript.truncated |= attachment.source.len() > TEXT;
+                self.transcript.truncated |= attachment.source.len() > MAX_ENTRY_TEXT;
                 self.push(
                     id,
                     notices::source(
@@ -62,7 +62,7 @@ impl Projection {
                 );
                 self.push(EntryId(id.0 + 1), picture(attachment.image, Author::User));
                 if let Some(caption) = attachment.caption {
-                    let caption = self.clip(caption, TEXT);
+                    let caption = self.clip(caption, MAX_ENTRY_TEXT);
                     self.message(EntryId(id.0 + 3), role, caption);
                 }
                 index += attachment.consumed;
@@ -81,14 +81,14 @@ impl Projection {
                         && let Some(label) = context_label(record, index, blocks.len())
                     {
                         flush(self, &mut pending);
-                        self.transcript.truncated |= content.len() > TEXT;
+                        self.transcript.truncated |= content.len() > MAX_ENTRY_TEXT;
                         self.push(id, notices::source(label.into(), content));
                     } else if !content.is_empty() {
                         let (_, pending) = pending.get_or_insert_with(|| (id, String::new()));
-                        if !pending.is_empty() && pending.len() < TEXT {
+                        if !pending.is_empty() && pending.len() < MAX_ENTRY_TEXT {
                             pending.push('\n');
                         }
-                        let remaining = TEXT.saturating_sub(pending.len());
+                        let remaining = MAX_ENTRY_TEXT.saturating_sub(pending.len());
                         pending.push_str(&self.clip(content, remaining));
                     }
                 }

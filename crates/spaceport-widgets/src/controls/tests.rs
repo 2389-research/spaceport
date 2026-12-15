@@ -1,5 +1,6 @@
 //! The controls draw where a caller puts them, and the switch keeps the
-//! shared mark's scale and the row's height.
+//! shared mark's scale and the row's height. The button's caller decides
+//! whether a press does anything.
 
 use super::*;
 use core::prelude::v1::test;
@@ -71,6 +72,55 @@ fn a_button_draws_its_label_and_answers_its_caller(cx: &mut TestAppContext) {
         view.read_with(cx, |harness, _| harness.pressed.get()),
         pressed + 1
     );
+}
+
+/// One button whose caller words it once and attaches its handler only while it
+/// is enabled, as the settings pages do.
+#[derive(Default)]
+struct GatedButton {
+    enabled: bool,
+    presses: Rc<Cell<u8>>,
+}
+
+impl Render for GatedButton {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::default();
+        let enabled = self.enabled;
+        let presses = self.presses.clone();
+        div().size_full().child(
+            button(&theme, "gated-button", "Save", enabled).when(enabled, |button| {
+                button.on_click(move |_, _, _| presses.set(presses.get() + 1))
+            }),
+        )
+    }
+}
+
+#[gpui::test]
+fn a_disabled_button_answers_no_click(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(|_, _| GatedButton::default());
+    draw(cx);
+    draw(cx);
+
+    // The disabled flag is an announcement; the caller's missing handler is
+    // what leaves the press with nothing to run.
+    let off = bounds(cx, "gated-button");
+    cx.simulate_click(off.center(), Default::default());
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |gate, _| gate.presses.get()), 0);
+
+    view.update(cx, |gate, cx| {
+        gate.enabled = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    draw(cx);
+    draw(cx);
+    // Enabling the button changes the paint and the handler, not its room.
+    let on = bounds(cx, "gated-button");
+    assert_eq!(on.size, off.size);
+    cx.simulate_click(on.center(), Default::default());
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |gate, _| gate.presses.get()), 1);
 }
 
 #[gpui::test]

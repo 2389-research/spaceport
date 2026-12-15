@@ -373,7 +373,7 @@ pub(super) fn command(call: Call<CommandOp>, cx: &mut App) -> Response {
     let Some(info) = COMMANDS.iter().find(|info| info.name == name) else {
         return super::not_found(format!("No command is named {name}"));
     };
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
     if SpaceportWindow::rex_visible(cx) && !crate::rex::allows(info.command) {
         return Response::error(
             ErrorCode::Unsupported,

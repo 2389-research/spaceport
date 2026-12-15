@@ -1,11 +1,13 @@
 use super::*;
 use core::prelude::v1::test;
 
+mod buttons;
 mod en_xa;
 #[cfg(unix)]
 mod export_mode;
 mod line_height;
 mod window_commands;
+mod window_options;
 
 fn records() -> Vec<Arc<Record>> {
     [

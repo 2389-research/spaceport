@@ -344,6 +344,9 @@ fn run(
     socket.attach(&closer);
     let hello = ClientMessage::Hello {
         client: ClientKind::Gui,
+        // The window draws a structured question as a native form and sends
+        // its answer, so the program asks it one.
+        questions: true,
         revision: REVISION,
         since,
         version: VERSION,

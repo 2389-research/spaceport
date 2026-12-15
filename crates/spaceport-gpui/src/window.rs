@@ -369,11 +369,11 @@ pub(crate) struct SurfaceSignal;
 
 impl SpaceportWindow {
     pub(crate) fn rex_visible(_cx: &App) -> bool {
-        #[cfg(any(target_os = "macos", test))]
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
         return _cx
             .try_global::<crate::rex::Monitor>()
             .is_some_and(crate::rex::Monitor::visible);
-        #[cfg(not(any(target_os = "macos", test)))]
+        #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
         false
     }
 
@@ -449,6 +449,9 @@ impl SpaceportWindow {
                     || view.core_terminals.updated(cx)
                 {
                     view.tick(window, cx);
+                } else {
+                    #[cfg(any(target_os = "macos", target_os = "linux"))]
+                    crate::rex::input::poll_frame(cx);
                 }
             });
             if alive.is_ok() {
@@ -488,6 +491,8 @@ impl SpaceportWindow {
 
     #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 116 lines")]
     fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        crate::rex::input::poll(self, cx);
         #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
         if cx.has_global::<crate::rex::desktop::Fixture>() {
             if let Some(pane) = &self.rex_terminal {
@@ -495,7 +500,7 @@ impl SpaceportWindow {
             }
             return;
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         if cx
             .try_global::<crate::rex::Monitor>()
             .is_some_and(crate::rex::Monitor::standalone)

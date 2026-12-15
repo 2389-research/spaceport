@@ -60,6 +60,7 @@ pub(crate) fn run(options: ObserveOptions) -> anyhow::Result<()> {
         conn: CONN,
         local: false,
         outbox,
+        questions: false,
         since: None,
     }));
     let mut stdout = io::stdout().lock();

@@ -17,6 +17,9 @@ use crate::section::Section;
 use crate::theme::Scope;
 use crate::{Feature, FontFace};
 
+/// The desktop builds with the Rex SSH transport.
+pub const REX_SUPPORTED: bool = cfg!(any(target_os = "macos", target_os = "linux"));
+
 pub struct Entry {
     pub section: Section,
     pub id: &'static str,
@@ -42,8 +45,8 @@ pub enum Availability {
     LimitedChatWidth,
     /// Only on Linux, where the app can draw its own window controls.
     Linux,
-    /// Only on macOS, where the app supports Rex.
-    Macos,
+    /// Only on platforms with the Rex SSH transport.
+    Rex,
     /// Only on Windows, which has the only platform code for it.
     Windows,
 }
@@ -142,12 +145,13 @@ catalog! {
     STATUS_SHORTCUTS = entry(Section::StatusBar, "status-shortcuts", "settings-status-shortcuts", "");
     STATUS_REPORT_ISSUE = entry(Section::StatusBar, "status-report-issue", "settings-status-report-issue", "");
     GENERAL_LANGUAGE = entry(Section::General, "general-language", "settings-general-language", "settings-general-language-description");
+    GENERAL_APP_ICON = entry(Section::General, "general-app-icon", "settings-general-app-icon", "settings-general-app-icon-description");
     GENERAL_HOST_LOAD = entry(Section::General, "general-host-load", "settings-general-host-load", "settings-general-host-load-description");
     GENERAL_PORTS = entry(Section::General, "general-ports", "settings-general-ports", "settings-general-ports-description");
     GENERAL_SMOOTH_SCROLL = entry(Section::General, "general-smooth-scroll", "settings-general-smooth-scroll", "settings-general-smooth-scroll-description");
     GENERAL_WINDOW_CONTROLS = entry(Section::General, "general-window-controls", "settings-general-window-controls", "settings-general-window-controls-description").only(Availability::Linux);
     GENERAL_HERDR_CORE = entry(Section::General, "general-herdr-core", "settings-general-herdr-core", "settings-general-herdr-core-description");
-    GENERAL_REX = entry(Section::General, "general-rex", "settings-general-rex", "settings-general-rex-description").only(Availability::Macos);
+    GENERAL_REX = entry(Section::General, "general-rex", "settings-general-rex", "settings-general-rex-description").only(Availability::Rex);
     // One per `[features]` flag; a test checks none is missing.
     // keep-sorted start
     FEATURE_ACP_CHATS = feature(Feature::AcpChats);

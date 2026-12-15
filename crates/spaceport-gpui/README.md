@@ -628,6 +628,16 @@ sidebar's own marks:
   empties and fills dot by dot.
 - **Orca**: after Orca, a stepping ring, a question bubble when blocked, and a
   ringed check when done.
+- **2389 Warp**: a plasma ring turning round its core while working, a hazard
+  prism pulsing when blocked, a star locked in its orbit when done, a dormant
+  cryo-ring when idle, and a burst of static when the status is unknown.
+- **2389 Radar**: a phosphor sweep turning round a blip while working, a reticle
+  pulsing on its target when blocked, a locked check when done, a standby ring
+  when idle, and a lost scanline when the status is unknown.
+- **2389 Saucer**: a saucer wobbling over its tractor beam while working, an
+  urgent beacon pulsing when blocked, the saucer docked under a star when done,
+  a dim silhouette hovering when idle, and a crop circle when the status is
+  unknown.
 
 Working always moves, and moving marks turn in step on one shared clock. They
 hold still when the system asks to reduce motion. Drawn icons are about a line
