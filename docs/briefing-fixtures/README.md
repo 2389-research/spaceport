@@ -52,7 +52,7 @@ silently.
 
 - [`journeys.json`](journeys.json) — the versioned set: twelve journeys and
   their bounds.
-- [`malformed.json`](malformed.json) — thirty-three examples the checker must
+- [`malformed.json`](malformed.json) — thirty-eight examples the checker must
   refuse, each naming the code it expects.
 - [`../../scripts/test_briefing_fixtures.py`](../../scripts/test_briefing_fixtures.py)
   — the offline checker and its tests.
@@ -69,7 +69,8 @@ unknown version, an unknown field, a pane id that names no fixture, a home
 directory, a direction override, a draft carried to a reading that differs in
 any identity part, a reading compared across a restart of the connection, a
 terminal in a place the recording does not name, an observation of a session
-with no place that offers a terminal, a stale reading that still opens
+with no place that offers a terminal, an observation with no request that
+offers editing, deferral or submission, a stale reading that still opens
 something, an expired request that offers editing, deferral or
 submission, an empty history that claims coverage, an event outside the delta
 it was read in, a journey that sends input, and every other example in
@@ -243,6 +244,10 @@ and may still edit, defer, review and submit, while every other rule — its kin
 its fields and its offered actions — still applies to it. The pending survey
 keeps every field, its options and its expiry; nothing submits a partial form.
 
+When `request` is `null`, the checker rejects `edit`, `defer` and `submit`
+(`no-request-offers-action`). It still permits `review`: a person can mark
+an observation reviewed even when there is no question to answer.
+
 ## Invariants the checker enforces
 
 Beyond the schema, the closed vocabularies and the bounds, a set is refused when
@@ -265,6 +270,8 @@ Beyond the schema, the closed vocabularies and the bounds, a set is refused when
 - the flags disagree with the expectation table (`match-carries-mismatch`);
 - a journey offers an action outside its vocabulary, a forbidden one, or the
   same one twice (`unknown-action`, `forbidden-action`, `duplicate-action`);
+- an observation with no request offers `edit`, `defer` or `submit`
+  (`no-request-offers-action`);
 - an identifier does not start with `fixture-` (`synthetic-ids`), a home
   directory or `~/` appears (`personal-data`), or text carries a control or a
   direction override (`control-char`, `bidi-control`);
@@ -290,6 +297,8 @@ misses, whose document is accepted, or whose code differs fails the check.
 | A pane-less conversation recorded as a terminal | `terminal-elsewhere` |
 | A pane-less conversation that opens a terminal | `no-place-to-navigate` |
 | An observation with no place that offers a terminal | `no-place-to-navigate` |
+| A request-less observation that still edits | `no-request-offers-action` |
+| A request-less observation that still defers and submits | `no-request-offers-action` |
 | A pane-less conversation that drops the draft it kept | `match-carries-mismatch` |
 | A generation below zero | `generation-order` |
 | An expired question that still submits | `expired-offers-action` |
@@ -307,6 +316,9 @@ misses, whose document is accepted, or whose code differs fails the check.
 | A place kind this checker does not know | `unknown-place` |
 | A journey kind this checker does not know | `unknown-kind` |
 | An invented expectation field | `unknown-field` |
+| A provider named as a list | `wrong-type` |
+| A match named as a list | `wrong-type` |
+| A meaning written as a number | `wrong-type` |
 | A journey with no question | `missing-field` |
 | A meaning in a direction override | `bidi-control` |
 | A meaning with nothing in it | `empty-meaning` |
@@ -318,13 +330,21 @@ misses, whose document is accepted, or whose code differs fails the check.
 The tests also refuse what cannot be written as a fixture: unparseable JSON, a
 repeated key, a list instead of a set, a bare set with no journeys, and two
 journeys with one id (`unparseable`, `duplicate-key`, `wrong-type`,
-`missing-field`, `duplicate-id`). The codes the checker can print are those in
-the table plus `wrong-type`, `unknown-id`, `unknown-provider`,
-`unknown-coverage`, `unknown-request`, `duplicate-option`, `duplicate-action`,
-`duplicate-event`, `time-order`, `request-first-mismatch`,
-`match-carries-mismatch`, `same-place-stale`, `generation-order`,
-`terminal-elsewhere`, `delivery-claimed`, `control-char`, `duplicate-key`,
-`missing-coverage`, `unknown-path`, `unknown-journey` and `expected-error`.
+`missing-field`, `duplicate-id`). Every closed vocabulary and every typed slot is
+looked up only once its value is text or a whole number, so a list where a
+provider, a place kind, a match, a coverage, a request kind, a journey kind or a
+meaning belongs is refused by type (`wrong-type`) rather than reaching the
+lookup as an unhashable key or drawing an attribute error. In `malformed.json`
+the same holds for an edit whose `path` is not text or is missing: it is reported
+as `unknown-path` instead of a bare `AttributeError` or `KeyError`. The codes the
+checker can print are those in the table plus `wrong-type`, `unknown-id`,
+`unknown-provider`, `unknown-coverage`, `unknown-request`, `unknown-action`,
+`duplicate-option`,
+`duplicate-action`, `duplicate-event`, `time-order`,
+`request-first-mismatch`, `match-carries-mismatch`, `same-place-stale`,
+`generation-order`, `terminal-elsewhere`, `delivery-claimed`, `control-char`,
+`duplicate-key`, `missing-coverage`, `unknown-path`, `unknown-journey` and
+`expected-error`.
 `unknown-path` is a malformed example whose edit names no place in the journey
 it edits, and `unknown-journey` is one whose `from` names a journey the set does
 not hold; both are reported with a code rather than raised as a bare `KeyError`.
@@ -343,8 +363,9 @@ edit a journey to match a bug.
 
 ## Record
 
-- Revision: `f1ad2cc15113082a94280fe12fbc9c01e710e5c9`, the commit this set was
-  written against in the `briefing-722` worktree. Re-record it when the set
+- Revision: `e73755745a`, the commit the #830 follow-up was written against in
+  the `briefing-722` worktree. The set was first recorded at
+  `f1ad2cc15113082a94280fe12fbc9c01e710e5c9`; re-record this line when the set
   changes.
 - Commands run: `python3 scripts/test_briefing_fixtures.py`,
   `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.test_briefing_fixtures -v`,
@@ -360,11 +381,23 @@ edit a journey to match a bug.
   copy: the pane-less `missing-history` edit is refused while it offers
   `open_terminal` and accepted once that offer is dropped, so the place is its
   only objection.
+- Evidence, #830 follow-up: the checker now accepts the same twelve journeys and
+  refuses all thirty-eight malformed examples, and the seventeen offline tests
+  pass. Without the request check, both invalid offers passed. The type guards were seen red
+  before they were added: a provider list, a place-kind list, a match list, a
+  coverage list, a request-kind list, a history-statement list, a journey-kind
+  list and a numeric meaning each raised `TypeError: unhashable type` or
+  `AttributeError` out of `validate`, and a numeric or absent edit `path`
+  raised `AttributeError` or `KeyError` out of `edit`; each now draws
+  `wrong-type` or `unknown-path` and no traceback. A deterministic sweep
+  replaced one value at a time in the accepted set with `null`, a bool, a
+  negative number, a large number, a float, an empty string, a short string, an
+  empty list, an empty object, a one-item list and a one-key object, then
+  re-validated: no exception other than `FixtureError` was raised.
 - Not run, and not claimed: no cargo build or test, no GPUI, SwiftUI, Android
   or herdr-core client, no daemon, no session, no device, no network, and no
   live route. Nothing here is a screen-reader, keyboard or capture pass.
-  Mobile delivery stays blocked until #720 approves a transport; these journeys
-  offer no phone submission.
+  The transport review in #720 ruled out mobile submission for now.
 - Visible change: none. This set adds no control, state or layout, so it needs
   no mockup and no before-and-after capture.
 - Fixed in place after the first fixture review, before acceptance: the
@@ -378,3 +411,37 @@ edit a journey to match a bug.
 ## Addenda
 
 Newest first. Keep the original contract above and explain what changed.
+
+### #830 follow-up: a request-less answer, and types that are not words
+
+Two gaps survived the merge, both in the checker rather than in the journeys.
+
+1. **An observation with no request could still offer `edit`, `defer` or
+   `submit`.** `missing-history` has `request: null` and offers only
+   `open_terminal`, and nothing refused a copy of it that added an answering
+   action: the offer would tell a client to fill a form and send an answer that
+   nothing asked for. The checker now refuses it
+   (`no-request-offers-action`). `review` is not in that set: marking a reading
+   reviewed is a mark on the reading, not an answer to a question, and the
+   refusal names only the actions that would answer. The rule reuses the set of
+   answering actions the expiry rule already held (`defer`, `edit`, `submit`),
+   so one spelling covers both.
+2. **A value of the wrong type crashed instead of being refused.** The closed
+   vocabularies were looked up with a membership test against a `frozenset`,
+   and JSON can put a list in any slot: a provider list, a place kind, a match, a
+   coverage, a request kind, a history statement or a journey kind each raised
+   `TypeError: unhashable type: 'list'` out of the checker, and a numeric
+   `meaning` raised `AttributeError` from the blank check. A crash is not a
+   refusal: it prints a traceback where the README promises a code and a place,
+   and a harness reading the exit status cannot tell it from a broken checker.
+   Every one of those slots now goes through one helper that refuses a value
+   that is not text by type (`wrong-type`) before the vocabulary is consulted,
+   and the meaning is checked for text before it is checked for content. The
+   same holds for the edits a malformed example carries: a `path` that is not
+   text, or is missing, is reported as `unknown-path` rather than raising
+   `AttributeError` or `KeyError`.
+
+What did not change: the twelve journeys, the schema, the bounds, the
+vocabularies, and every code the set already drew. Five examples were added to
+`malformed.json` — the two request-less offers and the three wrong-typed values
+— and no valid journey moved.

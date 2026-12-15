@@ -128,6 +128,38 @@
       ]
     },
     {
+      "name": "a request-less observation that still edits",
+      "why": "Editing answers a request. With no request open there is no form to fill, so the offer names an action nothing can carry.",
+      "expect_error": "no-request-offers-action",
+      "from": "missing-history",
+      "edits": [
+        {
+          "path": "expect.offered",
+          "value": [
+            "open_terminal",
+            "edit"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a request-less observation that still defers and submits",
+      "why": "Deferral and submission answer a request too. Both are refused beside an absent request while a review stays a mark on the reading itself.",
+      "expect_error": "no-request-offers-action",
+      "from": "missing-history",
+      "edits": [
+        {
+          "path": "expect.offered",
+          "value": [
+            "open_terminal",
+            "review",
+            "defer",
+            "submit"
+          ]
+        }
+      ]
+    },
+    {
       "name": "a pane-less conversation recorded as a terminal",
       "why": "A conversation with no pane has no terminal at all, so nothing there may be opened even when nothing is carried.",
       "expect_error": "terminal-elsewhere",
@@ -355,6 +387,46 @@
         {
           "path": "expect.deliver",
           "value": true
+        }
+      ]
+    },
+    {
+      "name": "a provider named as a list",
+      "why": "A provider is one word from a closed set. A list in that slot is refused by type rather than reaching the lookup as an unhashable key.",
+      "expect_error": "wrong-type",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "recorded.conversation.provider",
+          "value": [
+            "claude"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a match named as a list",
+      "why": "A match is one word. A list holding the right word is still not a word, so it is refused by type and not read as the answer it contains.",
+      "expect_error": "wrong-type",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "expect.match",
+          "value": [
+            "stale"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a meaning written as a number",
+      "why": "The meaning is the sentence a report quotes. A number is refused by type instead of drawing an attribute error from the blank check.",
+      "expect_error": "wrong-type",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "expect.meaning",
+          "value": 7
         }
       ]
     },
