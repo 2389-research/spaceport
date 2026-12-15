@@ -45,6 +45,14 @@ impl SpaceportWindow {
         Run::Done
     }
 
+    /// Inherit the selected endpoint, falling back to the first if the selection is stale.
+    pub(crate) fn legacy_new_window_target(&self) -> Option<spaceport_client::ConnectTarget> {
+        self.endpoints
+            .get(self.selected_endpoint)
+            .or_else(|| self.endpoints.first())
+            .map(|endpoint| endpoint.connection.target.clone())
+    }
+
     pub(super) fn command_new_window(
         &mut self,
         _command: Command,
@@ -53,8 +61,8 @@ impl SpaceportWindow {
     ) -> Run {
         if let Some(key) = self.selected_core_group() {
             crate::app::open_additional_core_window(key.clone(), cx);
-        } else if let Some(endpoint) = self.endpoints.first() {
-            open_additional_window(endpoint.connection.target.clone(), cx);
+        } else if let Some(target) = self.legacy_new_window_target() {
+            open_additional_window(target, cx);
         }
         Run::Done
     }

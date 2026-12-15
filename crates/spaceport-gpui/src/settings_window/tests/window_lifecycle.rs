@@ -199,6 +199,7 @@ fn categories_reset_scroll_without_touching_main_menu(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn new_window_target_survives_source_close_and_tracks_live_source(cx: &mut TestAppContext) {
+    use crate::sidebar::layout_tests::layout_host;
     use spaceport_client::ConnectTarget;
     let source = cx.add_window(crate::sidebar::layout_tests::fixture_window);
     let original = ConnectTarget::Socket("/unused-original.sock".into());
@@ -206,7 +207,9 @@ fn new_window_target_survives_source_close_and_tracks_live_source(cx: &mut TestA
     cx.update(|cx| {
         let weak = source
             .update(cx, |view, _, cx| {
-                view.endpoints[0].connection.target = original.clone();
+                view.endpoints
+                    .push(layout_host("second", "Second", original.clone()));
+                view.selected_endpoint = 1;
                 cx.weak_entity()
             })
             .unwrap();
@@ -217,7 +220,7 @@ fn new_window_target_survives_source_close_and_tracks_live_source(cx: &mut TestA
         let settings = cx.global::<SettingsWindowHandle>().window.unwrap();
         source
             .update(cx, |view, _, _| {
-                view.endpoints[0].connection.target = current.clone()
+                view.endpoints[1].connection.target = current.clone()
             })
             .unwrap();
         assert_eq!(

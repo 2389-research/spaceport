@@ -9,6 +9,7 @@ mod core_catalog;
 mod core_flag;
 mod core_window;
 mod core_window_new;
+mod new_window;
 mod refusal;
 mod window_size;
 mod workspaces;
