@@ -18,7 +18,8 @@ checker refuses a set that contradicts itself or the Briefing boundaries:
   - a reading compared across a restart of the connection is stale, whatever
     else still agrees;
   - a stale reading opens nothing, and a terminal is only opened where the
-    fresh reading still has the place the recording named;
+    reading still has a place: the place the recording named for a compared
+    reading, and the observed session's own place for an observation;
   - a reading that is the same session is never recorded as a replacement, and
     the same place in one generation is never recorded as stale;
   - selecting a journey never sends, and no journey offers raw input;
@@ -472,7 +473,9 @@ def _history(history: dict, window: tuple[int, int], limits: dict, where: str) -
 
 def _observation_expect(journey: dict, limits: dict) -> None:
     where = journey["id"]
-    key_shape(journey["observed_session"], f"{where}.observed_session", limits)
+    session = key_shape(
+        journey["observed_session"], f"{where}.observed_session", limits
+    )
     observation = journey["observation"]
     _fields_of([observation], where, OBSERVATION_FIELDS, OBSERVATION_FIELDS)
     evaluated = _int(observation["evaluated_at_ms"], f"{where}.evaluated_at_ms")
@@ -497,6 +500,11 @@ def _observation_expect(journey: dict, limits: dict) -> None:
             raise FixtureError("unknown-action", f"{at} {action!r}")
     if len(set(offered)) != len(offered):
         raise FixtureError("duplicate-action", f"{where}.expect.offered")
+    # One observation is one session, so a terminal is offered only where that
+    # session has a place: a conversation with no pane has no terminal to open,
+    # and its offer would prescribe opening something nothing identified.
+    if session["place"]["kind"] == "none" and "open_terminal" in offered:
+        raise FixtureError("no-place-to-navigate", f"{where}.expect.offered")
     stated = expect["history_stated"]
     if stated not in STATED:
         raise FixtureError("unknown-coverage", f"{where}.expect {stated!r}")
@@ -784,6 +792,7 @@ class ContractTests(unittest.TestCase):
             "carried-across-sessions",
             "expired-offers-action",
             "generation-changed",
+            "no-place-to-navigate",
             "terminal-elsewhere",
             "unsupported-version",
         ):
@@ -801,6 +810,23 @@ class ContractTests(unittest.TestCase):
                 changed = edit(source, example["edits"])
                 self.assertEqual(changed["id"], source["id"])
                 self.assertNotEqual(changed, source)
+
+    def test_an_observation_with_no_place_offers_no_terminal(self) -> None:
+        document = self.accepted()
+        journey = next(j for j in document["journeys"] if j["id"] == "missing-history")
+        # An observation reads one session, so the place it names decides the
+        # terminal the same way a compared reading does: pane-less, its only
+        # offer names nothing to open.
+        journey["observed_session"]["place"] = {
+            "kind": "none",
+            "boot": None,
+            "pane": None,
+        }
+        with self.assertRaises(FixtureError) as raised:
+            validate(document)
+        self.assertEqual(raised.exception.code, "no-place-to-navigate")
+        journey["expect"]["offered"] = ["review"]
+        validate(document)
 
     def test_a_repeated_journey_id_is_refused(self) -> None:
         document = self.accepted()

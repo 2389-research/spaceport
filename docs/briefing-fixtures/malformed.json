@@ -108,6 +108,26 @@
       ]
     },
     {
+      "name": "an observation with no place that offers a terminal",
+      "why": "An observation reads one session, and a session with no pane has no terminal to open, so the offer cannot stand whatever the action vocabulary allows.",
+      "expect_error": "no-place-to-navigate",
+      "from": "missing-history",
+      "edits": [
+        {
+          "path": "observed_session.place.kind",
+          "value": "none"
+        },
+        {
+          "path": "observed_session.place.boot",
+          "value": null
+        },
+        {
+          "path": "observed_session.place.pane",
+          "value": null
+        }
+      ]
+    },
+    {
       "name": "a pane-less conversation recorded as a terminal",
       "why": "A conversation with no pane has no terminal at all, so nothing there may be opened even when nothing is carried.",
       "expect_error": "terminal-elsewhere",

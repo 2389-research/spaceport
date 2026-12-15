@@ -52,7 +52,7 @@ silently.
 
 - [`journeys.json`](journeys.json) — the versioned set: twelve journeys and
   their bounds.
-- [`malformed.json`](malformed.json) — thirty-two examples the checker must
+- [`malformed.json`](malformed.json) — thirty-three examples the checker must
   refuse, each naming the code it expects.
 - [`../../scripts/test_briefing_fixtures.py`](../../scripts/test_briefing_fixtures.py)
   — the offline checker and its tests.
@@ -68,8 +68,9 @@ The checker fails, with one code and the place it found the fault, on an
 unknown version, an unknown field, a pane id that names no fixture, a home
 directory, a direction override, a draft carried to a reading that differs in
 any identity part, a reading compared across a restart of the connection, a
-terminal in a place the recording does not name, a stale reading that still
-opens something, an expired request that offers editing, deferral or
+terminal in a place the recording does not name, an observation of a session
+with no place that offers a terminal, a stale reading that still opens
+something, an expired request that offers editing, deferral or
 submission, an empty history that claims coverage, an event outside the delta
 it was read in, a journey that sends input, and every other example in
 `malformed.json`.
@@ -215,7 +216,10 @@ A request is `kind` `question` or `survey`, an `expires_at_ms` (or `null`), an
 `summary`.
 
 - `open_terminal` opens the live terminal through the existing navigation path.
-  It is never a preview, a new process or injected input.
+  It is never a preview, a new process or injected input. An observation reads
+  one session, so it is offered only where that session has a place: a
+  pane-less observation that offers it is refused (`no-place-to-navigate`),
+  because there is no terminal to open and nothing identified to open one at.
 - `edit`, `review`, `submit` and `defer` are the survey actions the design
   allows. No journey offers `send_input`, `approve`, `confirm`, `reply`, `retry`
   or `replay`: selecting a row never sends, and a fixture may not name an answer
@@ -255,8 +259,9 @@ Beyond the schema, the closed vocabularies and the bounds, a set is refused when
   reachable;
 - a `terminal` names another host, boot or pane than the recording
   (`terminal-elsewhere`);
-- a stale reading opens anything (`stale-navigates`), or a reading with no place
-  navigates (`no-place-to-navigate`);
+- a stale reading opens anything (`stale-navigates`), a reading with no place
+  navigates (`no-place-to-navigate`), or an observation of a session with no
+  place offers `open_terminal` (`no-place-to-navigate`);
 - the flags disagree with the expectation table (`match-carries-mismatch`);
 - a journey offers an action outside its vocabulary, a forbidden one, or the
   same one twice (`unknown-action`, `forbidden-action`, `duplicate-action`);
@@ -284,6 +289,7 @@ misses, whose document is accepted, or whose code differs fails the check.
 | A terminal in the boot that reused the pane id | `terminal-elsewhere` |
 | A pane-less conversation recorded as a terminal | `terminal-elsewhere` |
 | A pane-less conversation that opens a terminal | `no-place-to-navigate` |
+| An observation with no place that offers a terminal | `no-place-to-navigate` |
 | A pane-less conversation that drops the draft it kept | `match-carries-mismatch` |
 | A generation below zero | `generation-order` |
 | An expired question that still submits | `expired-offers-action` |
@@ -345,12 +351,15 @@ edit a journey to match a bug.
   `ruff check scripts/test_briefing_fixtures.py` and
   `ruff format --check scripts/test_briefing_fixtures.py`.
 - Evidence: the checker accepted all twelve journeys and refused all
-  thirty-two malformed examples with the codes above; the thirteen offline tests
-  pass. Each rule the new journeys rest on was then removed from a scratch copy
-  of the checker in turn — the generation comparison, the terminal's place, the
-  place that drives `navigate`, the expiry boundary, the refusal of `defer` —
-  and in each case the malformed example that holds it was accepted: red
-  without the rule, green with it.
+  thirty-three malformed examples with the codes above; the fourteen offline
+  tests pass. Each rule the new journeys rest on was then removed from a scratch
+  copy of the checker in turn — the generation comparison, the terminal's place,
+  the place that drives `navigate`, the expiry boundary, the refusal of `defer`
+  — and in each case the malformed example that holds it was accepted: red
+  without the rule, green with it. The observation rule was checked without a
+  copy: the pane-less `missing-history` edit is refused while it offers
+  `open_terminal` and accepted once that offer is dropped, so the place is its
+  only objection.
 - Not run, and not claimed: no cargo build or test, no GPUI, SwiftUI, Android
   or herdr-core client, no daemon, no session, no device, no network, and no
   live route. Nothing here is a screen-reader, keyboard or capture pass.
@@ -362,8 +371,9 @@ edit a journey to match a bug.
   generation axis a restart needs (rather than forbidding a faithful #717
   client's `stale`), `terminal` tied to the recorded place, expiry at the
   deadline, `defer` refused on a dead request, an unchanged pane-less
-  conversation that keeps its draft, a request with no expiry, and the history
-  window stated as the delta rather than a session's whole life.
+  conversation that keeps its draft, a request with no expiry, the history
+  window stated as the delta rather than a session's whole life, and
+  `open_terminal` refused on an observation whose session has no place.
 
 ## Addenda
 
