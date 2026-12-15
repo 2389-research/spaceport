@@ -130,11 +130,37 @@ fn since_range_reads_facts_read_from_that_time() {
 }
 
 #[test]
-fn since_range_at_the_oldest_kept_fact_covers_the_record() {
+fn since_range_at_the_oldest_kept_fact_of_an_evicted_record_states_eviction() {
     let record = retained(Origin::Evicted, kept(4));
     let answer = read(&record, since(FIRST_MS));
     assert_eq!(stretch(&answer), (0, 4));
-    assert_eq!(answer.cutoff(), None);
+    assert_eq!(answer.cutoff(), Some(Cutoff::Evicted));
+}
+
+#[test]
+fn since_range_at_the_oldest_kept_fact_covers_a_record_that_began_there() {
+    for origin in [Origin::First, Origin::Restarted] {
+        let record = retained(origin, kept(4));
+        let answer = read(&record, since(FIRST_MS));
+        assert_eq!(stretch(&answer), (0, 4), "{origin:?}");
+        assert_eq!(answer.cutoff(), None, "{origin:?}");
+    }
+}
+
+#[test]
+fn since_range_at_the_oldest_of_two_facts_sharing_one_time_states_eviction() {
+    let record = retained(
+        Origin::Evicted,
+        vec![
+            Kept::new(FIRST_MS, true),
+            Kept::new(FIRST_MS, false),
+            Kept::new(FIRST_MS + 1_000, true),
+        ],
+    );
+    let answer = read(&record, since(FIRST_MS));
+    assert_eq!(stretch(&answer), (0, 3));
+    assert_eq!(answer.cutoff(), Some(Cutoff::Evicted));
+    assert_eq!(answer.boot(), Some(BOOT));
 }
 
 #[test]

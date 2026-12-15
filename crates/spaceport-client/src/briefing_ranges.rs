@@ -53,6 +53,14 @@
 //! what came before that fact: nothing was ever observed there, facts were
 //! dropped to stay within the ceilings, or the daemon boot started again.
 //!
+//! Eviction can split one observed time, because two facts may share one time
+//! and the record counts neither the facts it dropped nor their times. A
+//! [`Range::Since`] that begins exactly at the oldest kept fact's time may
+//! therefore still ask for a fact the record no longer holds, so an evicted
+//! record states [`Cutoff::Evicted`] there instead of claiming the whole
+//! stretch was read. A record that began at its own first observation, or at a
+//! daemon boot, begins exactly where it says, and states nothing at that time.
+//!
 //! An empty window is not by itself a quiet one. A caller that retains
 //! nothing, and a range that begins after everything kept, are different
 //! answers: the first states [`Cutoff::NoRecord`], because nothing was ever
@@ -84,6 +92,10 @@ pub enum Range {
     },
     /// Every kept fact read at or after `from_ms`, through the newest kept
     /// fact.
+    ///
+    /// A record that evicted facts may still report [`Cutoff::Evicted`] when
+    /// `from_ms` equals its oldest kept fact's time, because an evicted fact
+    /// may have been read at that same time.
     Since {
         /// When the range begins, on the same clock as
         /// [`Kept::observed_at_ms`].
@@ -132,7 +144,9 @@ pub enum Origin {
     /// Observation began here: this client never read the session earlier.
     First,
     /// Facts older than the oldest kept one were dropped to stay inside the
-    /// record's ceilings.
+    /// record's ceilings. A dropped fact may have shared the oldest kept
+    /// fact's observed time, so a range that begins exactly there cannot be
+    /// answered as complete.
     Evicted,
     /// The daemon boot started again, so the record begins at the first fact
     /// read under the new boot.
@@ -201,15 +215,27 @@ impl Retained {
             // lies after everything retained and nothing inside it was lost.
             return self.covering(kept, kept, None);
         };
-        // The range reaches back past the oldest kept fact exactly when the
-        // window starts at it.
-        let began_earlier = start == 0
-            && self
-                .facts
-                .first()
-                .is_some_and(|oldest| oldest.observed_at_ms() > from_ms);
-        let cutoff = began_earlier.then(|| self.start_cutoff());
+        // The range only reaches past the oldest kept fact when the window
+        // starts at it; the record then says what lies before that fact.
+        let cutoff = (start == 0 && self.reaches_past_oldest(from_ms)).then(|| self.start_cutoff());
         self.covering(start, kept, cutoff)
+    }
+
+    /// Whether a range beginning at `from_ms` reaches facts this record no
+    /// longer keeps, given that the window over it starts at the oldest one.
+    ///
+    /// An observed time can be split by eviction: the oldest kept fact and a
+    /// dropped fact may both have been read at that time, and the record keeps
+    /// neither a count of what left nor the times it left. So a range that
+    /// begins exactly at the oldest kept time is answered conservatively as
+    /// reaching past it. A record beginning at its own first observation kept
+    /// everything from that time on, and a restart begins at a boot boundary
+    /// rather than inside one time, so neither claims a loss at equality.
+    fn reaches_past_oldest(&self, from_ms: u64) -> bool {
+        self.facts.first().is_some_and(|oldest| {
+            let kept_at = oldest.observed_at_ms();
+            kept_at > from_ms || (kept_at == from_ms && matches!(self.origin, Origin::Evicted))
+        })
     }
 
     /// The window `start..end` of this record, with what it cannot cover.
@@ -331,8 +357,10 @@ impl Window {
         self.start == self.end
     }
 
-    /// Why the window begins after the range did, or `None` when the range's
-    /// whole interval is covered.
+    /// Why the window covers less of the range than the range asked for, or
+    /// `None` when the range's whole interval is covered. An evicted record can
+    /// state this while starting exactly where the range does, because a fact
+    /// read at that same time was dropped.
     pub fn cutoff(&self) -> Option<Cutoff> {
         self.cutoff
     }
