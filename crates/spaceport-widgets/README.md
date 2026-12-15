@@ -28,7 +28,7 @@ Open that file in a browser. It works offline except for GitHub links. The catal
 - The [Settings scrollbar](../spaceport-settings-window/src/scrollbar.rs) owns the scroll handle and delegates thumb geometry to `Thumb::of`. Keep pointer capture and drag state with the host.
 - [Chat card controls](../spaceport-gpui/src/chat/view/widgets/components.rs) mix general marks with card-specific actions. Share the mark, not the submission path. Do not lift chart or table renderers until another surface needs them.
 - [Choice notes](CHOICES.md) compare the settings strip, the menu rows, a card choice and an ACP answer. Settings and cards both let you pick one value. Menu actions and ACP answers stay separate.
-- [Direction tests](src/direction/tests.rs) cover mirroring. [Toggle tests](src/toggles/tests.rs) exercise contrast, not visual placement. Check switch position and focus with native fixtures before changing geometry. [Accessibility tests](src/accessibility/tests.rs) check disabled and expanded states. The catalog checks declarations, not behavior.
+- [Direction tests](src/direction/tests.rs) cover mirroring. [Toggle tests](src/toggles/tests.rs) exercise contrast, not visual placement. Check switch position and focus with native fixtures before changing geometry. [Accessibility tests](src/accessibility/tests.rs) check expansion. GPUI’s debug output omits the disabled flag. Use a screen reader in a native window to verify that disabled controls are announced as unavailable and cannot be activated. The catalog checks declarations, not behavior.
 
 ## Audit
 

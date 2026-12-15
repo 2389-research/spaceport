@@ -9,8 +9,8 @@ Catalog notes for [#622](https://github.com/2389-research/spaceport/issues/622):
 | Source | [ui.rs:242](../spaceport-settings-window/src/ui.rs#L242), strip at [ui.rs:296](../spaceport-settings-window/src/ui.rs#L296) | [bar.rs:375](../spaceport-menu/src/bar.rs#L375), [rows.rs:57](../spaceport-menu/src/rows.rs#L57) | [components.rs:71](../spaceport-gpui/src/chat/view/widgets/components.rs#L71) | [panels.rs:18](../spaceport-gpui/src/chat/view/panels.rs#L18), [questions.rs:7](../spaceport-gpui/src/chat/view/entries/questions.rs#L7) |
 | Selection rule and mark | one of N; `selected: Option<T>`, reports `on_pick(value)`; chosen = `bg(theme.active)` plus `aria_toggled` ([ui.rs:324](../spaceport-settings-window/src/ui.rs#L324)) | one row's cursor, `selected: Option<usize>`, picked on Enter; chosen = row fill plus `aria_active_descendant` ([bar.rs:382](../spaceport-menu/src/bar.rs#L382)) | one of N; the pick becomes this card's edit; chosen = button fill swaps to `theme.primary()` ([widgets.rs:50](../spaceport-gpui/src/chat/view/widgets.rs#L50)) | permission: one option, sent as `Command::Answer`, coloured by `PermissionKind`; history: several answers, no control |
 | Focus movement | none: no `FocusHandle`, no key handler | cursor is model state; `step()` wraps over selectable rows ([bar.rs:93](../spaceport-menu/src/bar.rs#L93)) | none: card buttons are not tab stops | none |
-| Labels | row title names the row ([ui.rs:105](../spaceport-settings-window/src/ui.rs#L105)); segment text names the segment, `aria_label` only for element segments ([ui.rs:323](../spaceport-settings-window/src/ui.rs#L323)) | `aria_label` joins name and shortcut, "Rename, ⌘R" ([bar.rs:379](../spaceport-menu/src/bar.rs#L379)) | `field` draws a text label with no role or name ([widgets.rs:89](../spaceport-gpui/src/chat/view/widgets.rs#L89)); option text names the option | the request title; answer rows as text |
-| Group roles | `Role::RadioButton` per segment ([ui.rs:322](../spaceport-settings-window/src/ui.rs#L322)); no group role or name | `Role::MenuItem`, and `Role::MenuItemCheckBox` only while checked ([bar.rs:375](../spaceport-menu/src/bar.rs#L375)) | `Role::Button` per option, no toggled state ([widgets.rs:66](../spaceport-gpui/src/chat/view/widgets.rs#L66)) | none published |
+| Labels | [Text options](../spaceport-settings-window/src/ui.rs#L250) each get an explicit `aria_label`. The [test-only element variant](../spaceport-settings-window/src/ui.rs#L272) supplies none. | `aria_label` joins name and shortcut, "Rename, ⌘R" ([bar.rs:379](../spaceport-menu/src/bar.rs#L379)) | `field` draws a text label with no role or name ([widgets.rs:89](../spaceport-gpui/src/chat/view/widgets.rs#L89)); option text names the option | the request title; answer rows as text |
+| Group roles | `Role::RadioButton` per segment ([ui.rs:322](../spaceport-settings-window/src/ui.rs#L322)); the [surrounding row](../spaceport-settings-window/src/ui.rs#L158) is a named `Role::Group`, not a radio group | `Role::MenuItem`, and `Role::MenuItemCheckBox` only while checked ([bar.rs:375](../spaceport-menu/src/bar.rs#L375)) | `Role::Button` per option, no toggled state ([widgets.rs:66](../spaceport-gpui/src/chat/view/widgets.rs#L66)) | none published |
 | Read-only | built disabled: `enabled` and per-segment `live`, `accessibility::disabled` ([ui.rs:325](../spaceport-settings-window/src/ui.rs#L325)), no `.on_click` | `accessibility::disabled` and no pointer cursor; the app gates the press | local choices remain editable, sending is disabled; `request.live` rejects stale cards ([widgets.rs:274](../spaceport-gpui/src/chat/view/widgets.rs#L274)) | the option row is gone once answered |
 
 ## Single choice is not multi-answer
@@ -39,12 +39,11 @@ the state ([wsl.rs:179](../spaceport-menu/src/devices/wsl.rs#L179));
 `toggles::checkbox` ([toggles.rs:31](src/toggles.rs#L31)) is for independent
 options; `toggles::switch` ([toggles.rs:75](src/toggles.rs#L75)) is no choice mark.
 
-**Groups.** A strip publishes one radio per option and says which is selected; a
-menu publishes menu items; neither borrows the other's role. The gap is the
-group: no caller publishes a group role or name, so segment radios arrive as five
-ungrouped radios under an unrelated text label, and card options as five plain
-buttons with colour-only selection. Name that group from the caller's label, in
-the shared implementation.
+**Groups.** Settings names the surrounding row with its title. Each option in
+that row is a radio button with a checked state. The strip has no separate
+radio group. Card options are buttons that show selection only through color.
+A shared strip should name its radio group from the caller’s label. Menu items
+keep their menu roles.
 
 **Keyboard.** The Settings and card choices lack their own focus stops. Tab skips a
 settings strip, arrows do nothing, and a card's keyboard path is the composer.
