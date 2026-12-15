@@ -5,6 +5,7 @@
 //! as it has one definition. The messages are `error-chat.ftl`.
 // i18n: migrated
 
+mod briefing;
 mod cards;
 mod environment;
 mod refusal;

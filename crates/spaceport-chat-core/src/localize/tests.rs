@@ -1,8 +1,8 @@
 //! Every variant of this crate's failures words itself for a window.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use crate::{Error, env, session::Refusal, widgets};
-use spaceport_chat_protocol::{ByeReason, Cursor, Rejection};
+use crate::{Error, briefing_request, env, session::Refusal, widgets};
+use spaceport_chat_protocol::{AnswerError, ByeReason, Cursor, Rejection};
 use spaceport_i18n::assertions::assert_localized;
 use std::io;
 
@@ -21,6 +21,7 @@ fn cursor(seq: u64) -> Cursor {
 fn every_chat_variant_has_a_message() {
     let mut errors = vec![
         Error::Apply(protocol()),
+        Error::BriefingRequest(briefing_request::Error::Generation { read: 4, now: 5 }),
         Error::Busy,
         Error::Closed,
         Error::Connect(io::Error::other("refused")),
@@ -84,6 +85,22 @@ fn every_delivery_refusal_has_an_honest_localized_message() {
         Refusal::DeliveryUnconfirmed,
         Refusal::Remote(Rejection::Unsupported),
         Refusal::SessionChanged,
+    ]);
+}
+
+#[test]
+fn every_briefing_request_refusal_has_a_message() {
+    assert_localized(&[
+        briefing_request::Error::Answer(AnswerError::MissingField {
+            field: "scope".into(),
+        }),
+        briefing_request::Error::Expired {
+            expires_at_ms: 1_000,
+        },
+        briefing_request::Error::Generation { read: 4, now: 5 },
+        briefing_request::Error::Unsupported {
+            field: "attachment".into(),
+        },
     ]);
 }
 
