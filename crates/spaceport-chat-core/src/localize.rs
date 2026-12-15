@@ -7,6 +7,7 @@
 
 mod briefing;
 mod cards;
+mod confirmation;
 mod environment;
 mod refusal;
 mod root;

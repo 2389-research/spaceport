@@ -37,6 +37,18 @@ error-chat-briefing-expired = the request expired at { $expires } ms
 error-chat-briefing-unsupported = this window cannot show the requested field { $field }
 error-chat-briefing-answer = the answer does not match the requested fields
 
+# The action a person confirmed in a briefing detail, refused before it is
+# written. None of these words names the request, its fields or its identity.
+error-chat-confirmation-action = the detail offers a different action now than the one you confirmed
+error-chat-confirmation-edited = the draft or its request changed since you reviewed it
+error-chat-confirmation-expired = the request expired before you confirmed it
+error-chat-confirmation-generation = the connection to the session restarted since you reviewed it
+error-chat-confirmation-incarnation = a different agent now holds the session you reviewed
+error-chat-confirmation-payload = the detail no longer holds what you confirmed
+error-chat-confirmation-replaced = another request took the place of the one you reviewed
+error-chat-confirmation-session = you are no longer looking at the session you reviewed
+error-chat-confirmation-withdrawn = the request you reviewed was withdrawn
+
 # $agent is an agent's name, such as Claude Code.
 error-chat-start-agent-missing = { $agent } is not installed on this host
 error-chat-start-core-terminal-required = Select a Core terminal tab before starting a chat in this group
