@@ -4,6 +4,7 @@
 //! would refuse never reaches the disk. The Settings window's writer
 //! (`preferences`) shares the table editing and that check.
 use super::Error;
+use super::config::ParseMode;
 use super::{
     Config, DEFAULT_CONFIG, Daemon, daemon_settings, files::write_config, view_settings_path,
 };
@@ -84,12 +85,11 @@ impl Config {
         Self::parse_layers([DEFAULT_CONFIG, &text], &base).map_err(|error| error.at_path(&source))
     }
 
-    /// The overrides in `text` as loading checks them: alone, so a bad type
+    /// Validate edits without load-time clamping, first alone so a bad type
     /// or unknown key cannot hide inside the merge, then over the defaults.
-    /// Every writer of the overrides file asks this before it writes.
     pub fn check_overrides(text: &str, base: &Daemon) -> crate::Result<Self> {
-        let checked = Self::parse_over(text, base)?;
-        Self::parse_layers([DEFAULT_CONFIG, text], base)?;
+        let checked = Self::parse_layers_for([text], base, ParseMode::Edit)?;
+        Self::parse_layers_for([DEFAULT_CONFIG, text], base, ParseMode::Edit)?;
         Ok(checked)
     }
 

@@ -260,6 +260,12 @@ impl Default for Config {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum ParseMode {
+    Load,
+    Edit,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Settings {
@@ -466,10 +472,18 @@ impl Config {
         Ok(loaded.try_deserialize()?)
     }
 
-    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 139 lines")]
     pub(crate) fn parse_layers<'a>(
         texts: impl IntoIterator<Item = &'a str>,
         base: &Daemon,
+    ) -> Result<Self> {
+        Self::parse_layers_for(texts, base, ParseMode::Load)
+    }
+
+    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 139 lines")]
+    pub(crate) fn parse_layers_for<'a>(
+        texts: impl IntoIterator<Item = &'a str>,
+        base: &Daemon,
+        mode: ParseMode,
     ) -> Result<Self> {
         let value = Self::merged(texts)?;
         let mut unknown_keys = Vec::new();
@@ -581,6 +595,10 @@ impl Config {
         config.edge_rail = settings.edge_rail.unwrap_or(legacy_rail);
         config.zen = settings.zen.try_into()?;
         config.worktrees = settings.worktrees.resolve()?;
+        // Match the Settings slider on load, but validate edits as written.
+        if matches!(mode, ParseMode::Load) && settings.backdrop.opacity.is_finite() {
+            settings.backdrop.opacity = settings.backdrop.opacity.clamp(0.1, 1.0);
+        }
         settings.backdrop.validate()?;
         config.backdrop = settings.backdrop;
         config.accent = settings.accent;
