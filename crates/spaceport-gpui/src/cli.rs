@@ -6,6 +6,37 @@ pub mod control;
 use spaceport_client::ConnectTarget;
 use std::ffi::OsString;
 
+/// What `spaceport --help` prints: the control overview, with its commands,
+/// their shared options and the exit statuses, then the options that launch
+/// the app itself.
+pub(crate) fn help_text() -> String {
+    let mut text = crate::control::help::usage(None);
+    let launch = [
+        "spaceport [--socket CLIENT_SOCKET]",
+        "Connects to Local and saved SSH hosts; never installs remote software.",
+        "Starts the local Herdr daemon if needed; never stops it.",
+        "Explicit --socket targets are attach-only and isolate the GUI to one existing daemon.",
+        "  --socket CLIENT_SOCKET  Attach only to that existing daemon",
+        "  --help, -h              Print this without starting the GUI",
+        "  --build-info            Print the executable's build identity without starting the GUI",
+    ];
+    // The native test flags belong to a build that has them.
+    #[cfg(feature = "integration-test")]
+    let test_flags = [
+        "  --integration-test      Run native GUI checks (requires explicit --socket)",
+        "  --sidebar-test          Run native sidebar fixtures without connecting to a daemon",
+        "  --performance-test      Measure native dense-terminal hover/scroll without a daemon (macOS/Windows)",
+    ];
+    #[cfg(not(feature = "integration-test"))]
+    let test_flags: [&str; 0] = [];
+    text.push_str("\n\n");
+    for line in launch.into_iter().chain(test_flags) {
+        text.push_str(line);
+        text.push('\n');
+    }
+    text
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum LaunchMode {
     #[default]

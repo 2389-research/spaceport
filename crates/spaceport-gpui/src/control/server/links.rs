@@ -14,7 +14,10 @@ pub(super) fn serve(call: Call<LinkOp>, cx: &mut App) -> Response {
     let link = match Link::parse(&call.op.url) {
         Ok(link) => link,
         Err(error) => {
-            return Response::error(ErrorCode::InvalidRequest, format!("Invalid link: {error}"));
+            // A refused link is a bad link rather than a refused change, so it
+            // carries the code the command line reports as exit 2, as its own
+            // parse of the link does.
+            return Response::error(ErrorCode::InvalidUrl, format!("Invalid link: {error}"));
         }
     };
     if let Link::Notification { tag } = &link {

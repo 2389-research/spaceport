@@ -4,7 +4,7 @@
 mod app;
 mod chat;
 mod events;
-mod help;
+pub(crate) mod help;
 mod hosts;
 mod local;
 mod rex;
@@ -392,7 +392,7 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
     let context = Context::new(invocation.json, invocation.window);
     let result = match invocation.command {
         ControlCommand::Help(family) => {
-            println!("{}", help::usage(family));
+            println!("{}", help::usage(Some(family)));
             return ExitCode::SUCCESS;
         }
         ControlCommand::Skill => {

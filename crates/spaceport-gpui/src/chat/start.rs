@@ -20,6 +20,7 @@ use gpui::{prelude::*, *};
 use serde_json::json;
 use spaceport_chat_protocol::Agent;
 use spaceport_client::Method;
+use spaceport_control_protocol::protocol::chat::CREATION_WAIT_SECONDS;
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, mpsc},
@@ -38,8 +39,6 @@ const PROGRAM: &str = if cfg!(windows) {
 } else {
     "herdr-acp"
 };
-/// How long a start may wait for the daemon to make its tab.
-const DEADLINE: Duration = Duration::from_secs(15);
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -189,7 +188,9 @@ pub(crate) struct Starting {
     /// own program.
     remote: bool,
     boot: String,
-    deadline: Instant,
+    /// When the start gives up waiting for the tab, the same wait `chat new`
+    /// promises its caller.
+    pub(crate) deadline: Instant,
     endpoint: (u64, u64),
     endpoint_id: String,
     request: String,
@@ -362,7 +363,7 @@ impl SpaceportWindow {
             agent,
             remote: program.is_none(),
             boot,
-            deadline: Instant::now() + DEADLINE,
+            deadline: Instant::now() + Duration::from_secs(CREATION_WAIT_SECONDS),
             endpoint: (self.selection_epoch, endpoint.generation),
             endpoint_id: endpoint.id.clone(),
             request,
