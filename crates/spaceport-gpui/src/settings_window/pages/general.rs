@@ -31,6 +31,7 @@ impl SettingsWindow {
                 position: shared.clipboard.position,
             });
         let values = general::Values {
+            app_icon: page.config.app_icon,
             chat: general::Chat {
                 glide: page.config.chat.glide,
                 launcher: page.config.chat.launcher,
@@ -59,6 +60,10 @@ impl SettingsWindow {
             smooth_scroll: page.config.smooth_scroll,
         };
         let supplied = general::Supplied {
+            app_icon_keys: general::app_icon::Keys {
+                focus: self.controls.app_icon_focus.clone(),
+                on_key_down: Box::new(cx.listener(Self::app_icon_key)),
+            },
             chat_env: self.chat_env_values(),
             language: self.language_row(page, cx).into_any_element(),
             startup: self.startup_rows(page, cx),
@@ -84,6 +89,7 @@ impl SettingsWindow {
     /// Answers what one of the page's controls reported.
     fn answer_general(&mut self, report: Report, window: &mut Window, cx: &mut Context<Self>) {
         match report {
+            Report::AppIcon(icon) => self.choose_app_icon(icon, cx),
             Report::ChatEnv => self.apply_chat_env(cx),
             Report::Dropdown(open) => self.answer_dropdown(open, window, cx),
             Report::Preference(preference) => self.save_preference(preference, cx),

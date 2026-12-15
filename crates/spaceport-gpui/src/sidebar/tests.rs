@@ -36,5 +36,6 @@ mod mark_sizes;
 mod pane_names;
 mod row_text;
 mod statuses;
+mod vibes_cases;
 mod working_marks;
 mod workspace_marks;

@@ -1,8 +1,9 @@
-//! Claude Code's `can_use_tool` questions as ACP permission requests, and
-//! the answers back.
+//! Claude Code's `can_use_tool` permissions as ACP permission requests, and
+//! the answers back. A question is not a permission: it is the shared
+//! question model's, in `question.rs`.
 
 use acp::v1 as wire;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::tools;
 use crate::harness::out;
@@ -21,7 +22,7 @@ enum Choice {
     },
 }
 
-/// A question waiting for its answer.
+/// A permission waiting for its answer.
 #[derive(Debug)]
 pub(super) struct Ask {
     choices: Vec<(String, Choice)>,
@@ -30,7 +31,7 @@ pub(super) struct Ask {
     input: Value,
 }
 
-/// The options to offer for one `can_use_tool` request, and the question
+/// The options to offer for one `can_use_tool` request, and the permission
 /// that keeps them.
 pub(super) fn ask(control: String, request: &Value) -> (Vec<wire::PermissionOption>, Ask) {
     let tool = request
@@ -44,7 +45,6 @@ pub(super) fn ask(control: String, request: &Value) -> (Vec<wire::PermissionOpti
         .filter(|suggestions| !suggestions.is_empty());
     let options = match tool {
         tools::EXIT_PLAN => exit_plan(),
-        tools::QUESTION => question(&input),
         _ => {
             let mut options = vec![allow_once("allow", "Yes")];
             if let Some(suggestions) = suggestions {
@@ -83,7 +83,7 @@ pub(super) fn ask(control: String, request: &Value) -> (Vec<wire::PermissionOpti
 
 impl Ask {
     /// The control response for the session's answer: the chosen option,
-    /// or a refusal that also stops the turn when the question was dropped.
+    /// or a refusal that also stops the turn when the permission was dropped.
     pub(super) fn answer(self, result: &Result<Value, wire::Error>) -> Value {
         let chosen = out::selected(result).and_then(|id| {
             self.choices
@@ -165,55 +165,6 @@ fn exit_plan() -> Vec<Offered> {
             "The user wants to keep planning.",
         ),
     ]
-}
-
-/// One question's choices become the options; the answer goes back as the
-/// tool's input, as Claude Code expects. Several questions at once are
-/// left to the chat.
-fn question(input: &Value) -> Vec<Offered> {
-    let Some(asked) = tools::question(input) else {
-        return vec![reject(
-            "reject",
-            "Answer in the chat",
-            "Ask these questions in your reply instead; the user will answer there.",
-        )];
-    };
-    let labels: Vec<&str> = input
-        .get("questions")
-        .and_then(|questions| questions.get(0))
-        .filter(|question| question.get("multiSelect") != Some(&Value::Bool(true)))
-        .and_then(|question| question.get("options"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|option| option.get("label").and_then(Value::as_str))
-        .collect();
-    let mut options: Vec<Offered> = labels
-        .iter()
-        .enumerate()
-        .map(|(index, label)| {
-            let mut answered = input.as_object().cloned().unwrap_or_else(Map::new);
-            answered.insert("answers".to_owned(), json!({ asked: label }));
-            (
-                out::manual(wire::PermissionOption::new(
-                    format!("answer-{index}"),
-                    *label,
-                    wire::PermissionOptionKind::AllowOnce,
-                )),
-                Choice::Allow {
-                    input: Some(Value::Object(answered)),
-                    updates: None,
-                },
-            )
-        })
-        .collect();
-    let refusal = if options.is_empty() {
-        "Ask this question in your reply instead; the user will answer there."
-    } else {
-        "The user chose not to answer."
-    };
-    options.push(reject("reject", "Answer in the chat", refusal));
-    options
 }
 
 /// What "always" means for the updates Claude suggests.

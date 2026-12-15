@@ -6,9 +6,9 @@ use gpui::{
     accesskit::ActionData,
 };
 
-/// Marks an element unavailable, so a screen reader says so and offers none
-/// of its actions. GPUI has no setter for it, so the node is changed directly
-/// once built.
+/// Tell assistive technology that the control is unavailable. The platform
+/// decides how to announce it. This flag does not remove GPUI actions, so
+/// callers must also prevent activation when the control is disabled.
 pub fn disabled<E: StatefulInteractiveElement>(element: E, disabled: bool) -> E {
     if !disabled {
         return element;
@@ -43,3 +43,6 @@ pub fn expandable<T: 'static, E: StatefulInteractiveElement>(
         )
         .on_a11y_action(AccessibleAction::Collapse, update(view, toggle))
 }
+
+#[cfg(test)]
+mod tests;

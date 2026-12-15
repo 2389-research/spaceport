@@ -196,6 +196,26 @@ pub(crate) struct Starting {
     report: Reporter,
 }
 
+/// Where a new chat would run, before it starts: the host a launcher states
+/// and the folder the daemon gives the focused pane.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Entry {
+    pub(crate) folder: Option<String>,
+    pub(crate) host: super::identity::Host,
+}
+
+impl Entry {
+    /// The tooltip a New Chat launcher shows for `agent`.
+    pub(crate) fn line(&self, agent: &str) -> String {
+        super::identity::entry_line(agent, &self.host, self.folder.as_deref())
+    }
+
+    /// The dimmed text a New Chat menu row shows.
+    pub(crate) fn detail(&self) -> String {
+        super::identity::entry_detail(&self.host, self.folder.as_deref())
+    }
+}
+
 impl SpaceportWindow {
     /// Looks for the program once, off the UI thread.
     pub(super) fn locate_chat_program(&mut self, cx: &mut Context<Self>) {
@@ -232,6 +252,53 @@ impl SpaceportWindow {
         self.endpoints
             .get(self.selected_endpoint)
             .and_then(|endpoint| super::discovery::route(&endpoint.connection.target, &self.live))
+    }
+
+    /// The host and folder a new chat from `group` would use, or why none can
+    /// start there. Read-only: the launchers state it before the first send.
+    pub(crate) fn chat_entry(&self, group: Option<GroupId>, cx: &App) -> Result<Entry, Error> {
+        if !self.config.features.acp_chats {
+            return Err(Error::Disabled);
+        }
+        if self.core_chat_group_tab(group, cx).is_some() {
+            // A herdr-core split inherits the tab's pane on this machine.
+            self.chats.program.found()?;
+            return Ok(Entry {
+                folder: None,
+                host: super::identity::Host::Local,
+            });
+        }
+        if self.selected_core_group().is_some() {
+            return Err(Error::CoreTerminalRequired);
+        }
+        let host = match self.chat_route().ok_or(Error::NotLocal)? {
+            super::Route::Local => {
+                self.chats.program.found()?;
+                super::identity::Host::Local
+            }
+            super::Route::Ssh(host) => super::identity::Host::Ssh(host),
+        };
+        let snapshot = self
+            .live
+            .snapshot
+            .as_deref()
+            .filter(|_| self.live.status.is_connected())
+            .ok_or(Error::NotConnected)?;
+        let pane = snapshot
+            .focused_pane_id
+            .as_deref()
+            .and_then(|id| snapshot.panes.iter().find(|pane| pane.pane_id == id));
+        if pane
+            .map(|pane| pane.workspace_id.clone())
+            .or_else(|| snapshot.focused_workspace_id.clone())
+            .is_none()
+        {
+            return Err(Error::NoWorkspace);
+        }
+        Ok(Entry {
+            folder: pane.and_then(|pane| pane.foreground_cwd.clone().or_else(|| pane.cwd.clone())),
+            host,
+        })
     }
 
     pub(crate) fn chat_starting(&self) -> bool {

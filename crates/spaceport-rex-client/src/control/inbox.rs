@@ -16,6 +16,7 @@ pub(crate) enum Outcome {
 #[derive(Default)]
 pub(crate) struct Inbox {
     bytes: usize,
+    discarded: Option<usize>,
     events: Vec<(u64, Box<RawValue>)>,
     pub(super) last: u64,
     watermark: u64,
@@ -62,11 +63,25 @@ impl Inbox {
                 if kind.name == "event_dropped" {
                     return Err(Error::Sequence);
                 }
-                if self.events.len() >= 256 || self.bytes + body.get().len() > MAX_ROSTER_BYTES {
+                // A screen read can cross more than 256 events without storing
+                // any. Bound that work per reply as well as the retained queue.
+                let bytes = if self.discarded.is_some() {
+                    text.len()
+                } else {
+                    body.get().len()
+                };
+                if self.events.len() >= 256
+                    || self.discarded == Some(1024)
+                    || self.bytes + bytes > MAX_ROSTER_BYTES
+                {
                     return Err(Error::Backlog);
                 }
-                self.bytes += body.get().len();
-                self.events.push((seq, body));
+                self.bytes += bytes;
+                if let Some(discarded) = &mut self.discarded {
+                    *discarded += 1;
+                } else {
+                    self.events.push((seq, body));
+                }
                 self.last = seq;
                 Ok(None)
             }
@@ -79,6 +94,9 @@ impl Inbox {
                     return Err(Error::Sequence);
                 }
                 self.watermark = seq;
+                if self.discarded.is_some() {
+                    self.discard_observations();
+                }
                 if let Some(Object(failure)) = message.error {
                     return Err(if message.payload.is_some() {
                         Error::Invalid
@@ -105,8 +123,8 @@ impl Inbox {
 
     // The terminal stream owns paint and resizes, and the separate observer
     // owns the roster. The attachment checks event order but keeps no copy.
-    #[cfg(all(target_os = "macos", feature = "terminal"))]
     pub(super) fn discard_observations(&mut self) {
+        self.discarded = Some(0);
         self.events.clear();
         self.bytes = 0;
     }

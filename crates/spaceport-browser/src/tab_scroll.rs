@@ -117,7 +117,7 @@ impl TabScroll {
         let Some(strip) = self.strips.get_mut(&group) else {
             return;
         };
-        strip.grab = f32::from(x - strip.handle.bounds().left()) - thumb.left;
+        strip.grab = thumb.grabbed_at(f32::from(strip.handle.bounds().left()), f32::from(x));
     }
 
     /// Moves `group`'s thumb with the pointer at `x`; whether it scrolled.
@@ -129,11 +129,12 @@ impl TabScroll {
             return false;
         };
         let bounds = strip.handle.bounds();
-        let left = f32::from(x - bounds.left()) - strip.grab;
-        let scrolled = thumb.scrolled_at(
+        let scrolled = thumb.dragged_to(
             f32::from(bounds.size.width),
             f32::from(strip.handle.max_offset().x),
-            left,
+            f32::from(bounds.left()),
+            f32::from(x),
+            strip.grab,
         );
         let offset = strip.handle.offset();
         if (f32::from(offset.x) + scrolled).abs() < 0.5 {
@@ -156,5 +157,6 @@ mod tests {
     use super::*;
     use core::prelude::v1::test;
 
+    mod drag;
     mod reveal;
 }

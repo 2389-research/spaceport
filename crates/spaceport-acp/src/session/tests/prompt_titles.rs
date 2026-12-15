@@ -39,8 +39,7 @@ fn a_refused_prompt_is_not_passed_on() {
 #[test]
 fn a_prompt_the_agent_never_got_is_not_passed_on() {
     let mut harness = ready();
-    let (_, gone) = bounded(1);
-    drop(std::mem::replace(&mut harness.agent, gone));
+    harness.stop_reading();
     harness.command(
         0,
         Command::Prompt {

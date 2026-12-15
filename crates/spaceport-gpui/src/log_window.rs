@@ -85,6 +85,12 @@ pub(super) fn open(cx: &mut App) {
     cx.defer(open_deferred);
 }
 
+/// The size and title of the singleton log window, with the app id that lets a
+/// hidden one be raised on Wayland.
+fn window_options(bounds: Bounds<Pixels>) -> WindowOptions {
+    crate::aux_window::options(bounds, size(px(620.), px(360.)), &fl!("log-window-title"))
+}
+
 fn open_deferred(cx: &mut App) {
     let (opening, existing) = {
         let state = cx.default_global::<LogWindowHandle>();
@@ -102,19 +108,10 @@ fn open_deferred(cx: &mut App) {
     }
     cx.default_global::<LogWindowHandle>().opening = true;
     let bounds = Bounds::centered(None, size(px(1100.), px(650.)), cx);
-    let opened = cx.open_window(
-        WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(px(620.), px(360.))),
-            titlebar: Some(crate::titlebar::options(&fl!("log-window-title"))),
-            app_owns_titlebar_drag: cfg!(target_os = "macos"),
-            ..Default::default()
-        },
-        |window, cx| {
-            crate::taskbar::mark(window, cx);
-            cx.new(|cx| LogWindow::new(window, cx))
-        },
-    );
+    let opened = cx.open_window(window_options(bounds), |window, cx| {
+        crate::taskbar::mark(window, cx);
+        cx.new(|cx| LogWindow::new(window, cx))
+    });
     cx.spawn(async move |cx| {
         let outcome = opened.await;
         cx.update(move |cx| {
@@ -460,27 +457,19 @@ impl LogWindow {
     }
 }
 
+/// The console's own metrics on the kit's button: flat, and tight enough that
+/// four sit in one header row without taking the room the entries need.
 fn button(
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let active = theme.active;
-    let label = label.into();
-    let id = id.into();
-    let selector = id.clone();
-    div()
-        .id(id)
-        .debug_selector(move || selector.to_string())
-        .role(Role::Button)
-        .aria_label(label.clone())
+    spaceport_widgets::controls::button(theme, id, label, true)
+        .flex_initial()
+        .whitespace_normal()
         .px_2()
         .py_1()
-        .rounded(px(crate::config::corners::CONTROL))
-        .bg(rgb(theme.surface))
-        .cursor_pointer()
-        .hover(move |style| style.bg(rgb(active)))
-        .child(label)
+        .border_0()
 }
 
 fn styled_body(record: &Record, theme: &Theme) -> StyledText {

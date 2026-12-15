@@ -4,6 +4,35 @@ use super::super::attachment::{check_members, check_owner, hello, nonce};
 use super::*;
 
 #[test]
+fn discarded_events_are_bounded_per_reply() -> Result<()> {
+    let mut inbox = Inbox::default();
+    inbox.discard_observations();
+    let event = |seq| json!({"type":"event","seq":seq,"payload":{"type":"status"}}).to_string();
+    for seq in 1..=1024 {
+        inbox.receive(&event(seq), "1")?;
+    }
+    inbox.receive(
+        r#"{"type":"response","seq":1024,"id":"1","payload":{}}"#,
+        "1",
+    )?;
+    for seq in 1025..=2048 {
+        inbox.receive(&event(seq), "2")?;
+    }
+    assert!(matches!(
+        inbox.receive(&event(2049), "2"),
+        Err(Error::Backlog)
+    ));
+    let mut inbox = Inbox::default();
+    inbox.discard_observations();
+    let event = |seq| {
+        json!({"type":"event","seq":seq,"payload":{"type":"status","data":"x".repeat(MAX_ROSTER_BYTES / 2)}}).to_string()
+    };
+    inbox.receive(&event(1), "1")?;
+    assert!(matches!(inbox.receive(&event(2), "1"), Err(Error::Backlog)));
+    Ok(())
+}
+
+#[test]
 fn admission_requires_only_this_client_and_the_exact_block() {
     for members in [
         json!({"clients":[]}),

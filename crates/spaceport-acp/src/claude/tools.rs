@@ -3,8 +3,9 @@
 
 use acp::v1 as wire;
 use serde_json::Value;
+use spaceport_chat_protocol::{QuestionField, QuestionKind, QuestionOption};
 
-use crate::{harness::out, project::todos};
+use crate::{harness::out, project::todos, question::Unread};
 
 /// The tool that keeps Claude's to-do list, shown as the plan rather than
 /// as a call.
@@ -145,12 +146,101 @@ fn path(input: &Value) -> Option<&str> {
         .find_map(|key| input.get(*key).and_then(Value::as_str))
 }
 
-/// The question of an `AskUserQuestion` call that asks exactly one.
+/// The first question an `AskUserQuestion` call asks, for its card's title.
 pub(super) fn question(input: &Value) -> Option<&str> {
-    match input.get("questions")?.as_array()?.as_slice() {
-        [only] => only.get("question")?.as_str(),
-        _ => None,
+    input
+        .get("questions")?
+        .as_array()?
+        .first()?
+        .get("question")?
+        .as_str()
+}
+
+/// Every question an `AskUserQuestion` call asks, as the shared model's
+/// fields: one field per question, named by the question's own text, which is
+/// the key Claude's answers use. A question of a kind this chat does not show
+/// is named rather than guessed at.
+pub(super) fn questions(input: &Value) -> Result<Vec<QuestionField>, Unread> {
+    let asked = input
+        .get("questions")
+        .and_then(Value::as_array)
+        .filter(|asked| !asked.is_empty())
+        .ok_or(Unread::Malformed)?;
+    let mut fields: Vec<QuestionField> = Vec::with_capacity(asked.len());
+    for question in asked {
+        let field = field(question)?;
+        // Claude asks its questions by text, so two of them are one answer.
+        if fields.iter().any(|earlier| earlier.id == field.id) {
+            return Err(Unread::Malformed);
+        }
+        fields.push(field);
     }
+    Ok(fields)
+}
+
+/// One question of the call, as the shared model's field.
+fn field(question: &Value) -> Result<QuestionField, Unread> {
+    let text = question
+        .get("question")
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+        .ok_or(Unread::Malformed)?;
+    let multi = question.get("multiSelect") == Some(&Value::Bool(true));
+    let options = options(question)?;
+    let kind = match question.get("kind").and_then(Value::as_str) {
+        None | Some("choice") if !options.is_empty() => {
+            if multi {
+                QuestionKind::MultiSelect { options, max: None }
+            } else {
+                QuestionKind::Select { options }
+            }
+        }
+        Some("text") if options.is_empty() && !multi => QuestionKind::Text { max_length: None },
+        // A choice with nothing to choose, and a text question that takes
+        // choices, are shapes Claude's own schema rejects.
+        None | Some("choice") | Some("text") => return Err(Unread::Malformed),
+        // A kind this chat does not show, such as the `number` question this
+        // version of Claude Code can ask.
+        Some(kind) => return Err(Unread::Kind(kind.to_owned())),
+    };
+    Ok(QuestionField {
+        id: text.to_owned(),
+        kind,
+        label: text.to_owned(),
+        // The agent waits for every question it asked.
+        required: true,
+    })
+}
+
+/// The choices `question` offers, each named by its label as Claude answers.
+fn options(question: &Value) -> Result<Vec<QuestionOption>, Unread> {
+    let mut options: Vec<QuestionOption> = Vec::new();
+    for option in question
+        .get("options")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let label = option
+            .get("label")
+            .and_then(Value::as_str)
+            .filter(|label| !label.is_empty())
+            .ok_or(Unread::Malformed)?;
+        if options.iter().any(|earlier| earlier.id == label) {
+            return Err(Unread::Malformed);
+        }
+        let description = option
+            .get("description")
+            .and_then(Value::as_str)
+            .filter(|description| !description.is_empty())
+            .map(str::to_owned);
+        options.push(QuestionOption {
+            description,
+            id: label.to_owned(),
+            label: label.to_owned(),
+        });
+    }
+    Ok(options)
 }
 
 /// Claude's to-do list as the plan.

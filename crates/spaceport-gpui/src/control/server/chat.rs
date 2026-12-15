@@ -267,34 +267,36 @@ fn start_code(error: &crate::chat::StartError) -> ErrorCode {
 mod info {
     use crate::{
         SpaceportWindow,
-        chat::{ChatInput, Source},
+        chat::ChatInput,
         control::protocol::chat::{ChatInfo, InputMode},
     };
+    use spaceport_chat_core::status::Primary;
     use spaceport_chat_protocol::Status;
+
+    /// The word `chat status` prints for a settled program status.
+    fn settled(status: &Status) -> &'static str {
+        match status {
+            Status::Starting => "starting",
+            Status::Idle => "idle",
+            // A settled status is never a running turn; [`Primary`] reports
+            // that case itself.
+            Status::Working => "working",
+            Status::Failed { .. } => "failed",
+            Status::Exited { .. } => "exited",
+        }
+    }
 
     pub(super) fn infos(view: &SpaceportWindow) -> Vec<ChatInfo> {
         view.chats
             .panes()
             .map(|chat| {
                 let transcript = chat.session.transcript();
-                let mut status = match transcript.status {
-                    Status::Starting => "starting",
-                    Status::Idle => "idle",
-                    Status::Working => "working",
-                    Status::Failed { .. } => "failed",
-                    Status::Exited { .. } => "exited",
+                let status = match view.chat_primary(chat) {
+                    Primary::NeedsAnswer => "blocked",
+                    Primary::Stopping => "stopping",
+                    Primary::Working => "working",
+                    Primary::Settled(status) => settled(&status),
                 };
-                if matches!(chat.target.source, Source::Observed(_))
-                    && view.live.snapshot.as_ref().is_some_and(|snapshot| {
-                        snapshot.agents.iter().any(|agent| {
-                            agent.pane_id == chat.target.pane_id
-                                && agent.agent_status
-                                    == spaceport_client::protocol::AgentStatus::Blocked
-                        })
-                    })
-                {
-                    status = "blocked";
-                }
                 ChatInfo {
                     pane_id: chat.target.pane_id.clone(),
                     agent: chat.session.agent().to_owned(),

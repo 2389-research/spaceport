@@ -23,6 +23,7 @@ struct Scripted {
     /// Updates for the terminal to hand out, one batch per `next`.
     updates: Arc<Mutex<Vec<Vec<SurfaceUpdate>>>>,
     fail_attach: bool,
+    writing: Option<std::sync::mpsc::Sender<()>>,
     write: Option<std::sync::mpsc::SyncSender<()>>,
 }
 
@@ -50,6 +51,9 @@ impl Terminal for ScriptedTerminal {
             .lock()
             .unwrap()
             .push(Command::Input(input.clone()));
+        if let Some(writing) = &self.0.writing {
+            writing.send(()).map_err(|_| Failure)?;
+        }
         if let Some(write) = &self.0.write {
             write.send(()).map_err(|_| Failure)?;
         }
@@ -234,4 +238,61 @@ fn an_ended_terminal_keeps_its_screen_and_stops_its_worker() {
     assert!(link.mailbox.stopped());
     until(|| (Arc::strong_count(&backend.received) == 1).then_some(()));
     drop(link);
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn hidden_input_is_refused_and_unsent_keys_prevent_reuse() {
+    let (link, queue) = worker::Link::test_queue(2);
+    let key = Command::Input(ClientPaneInputEvent::TextCommit("x".into()));
+    assert!(link.mailbox.park());
+    assert!(!link.send(key.clone()));
+    assert!(queue.try_recv().is_err());
+    link.mailbox.resume();
+    assert!(link.send(key));
+    assert!(!link.mailbox.park());
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn grouped_writes_publish_output_and_cancel_the_pending_boundary() {
+    let (writing, started) = std::sync::mpsc::channel();
+    let (write, release) = std::sync::mpsc::sync_channel(0);
+    let backend = Scripted {
+        writing: Some(writing),
+        write: Some(write),
+        ..Default::default()
+    };
+    let received = backend.received.clone();
+    let updates = backend.updates.clone();
+    let link = worker::spawn_with(
+        backend,
+        TerminalId::new("t1").unwrap(),
+        size(80, 24),
+        Role::Active,
+        worker::Writes::GroupText,
+    )
+    .unwrap();
+    let text = |s: &str| Command::Input(ClientPaneInputEvent::TextCommit(s.into()));
+    let limit = Duration::from_secs(5);
+    assert!(link.send(text("first")));
+    started.recv_timeout(limit).unwrap();
+    updates
+        .lock()
+        .unwrap()
+        .push(vec![SurfaceUpdate::Title("echo".into())]);
+    for key in ["a", "b", "\r"] {
+        assert!(link.send(text(key)));
+    }
+    release.recv_timeout(limit).unwrap();
+    started.recv_timeout(limit).unwrap();
+    assert_eq!(link.mailbox.take().unwrap().title.as_deref(), Some("echo"));
+    assert!(!link.mailbox.park());
+    drop(link);
+    release.recv_timeout(limit).unwrap();
+    assert_eq!(
+        started.recv_timeout(limit),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
+    );
+    assert_eq!(&received.lock().unwrap()[1..], &[text("first"), text("ab")]);
 }

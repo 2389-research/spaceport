@@ -1,15 +1,15 @@
-// ABOUTME: Decode passive Rex observations and connect through SSH on macOS.
+// ABOUTME: Decode passive Rex observations and connect through SSH on macOS and Linux.
 // ABOUTME: Keep terminal status independent from process and connection state.
 //! Passive Rex control observations and independent Lua samples.
-//! The observer never joins a session. The optional Mac terminal worker
-//! attaches to one explicitly selected fixture and accepts input there.
+//! The observer never joins a session. The desktop terminal worker attaches to
+//! the selected device pane for shared input. Only fixtures claim size ownership.
 
 mod api;
 pub mod control;
 mod error;
 mod events;
 mod object;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod ssh;
 #[cfg(feature = "terminal")]
 pub mod surface;

@@ -4,8 +4,8 @@ use crate::session::entry_size;
 
 #[test]
 fn a_mirrored_transcript_keeps_no_more_than_a_live_chat() {
-    let input = "x".repeat(TEXT);
-    let records = (0..MAX_TRANSCRIPT_TEXT / TEXT + 4)
+    let input = "x".repeat(MAX_ENTRY_TEXT);
+    let records = (0..MAX_TRANSCRIPT_TEXT / MAX_ENTRY_TEXT + 4)
         .map(|index| {
             json!({"type":"assistant","uuid":format!("a{index}"),"message":{"content":[
                 {"type":"tool_use","id":format!("t{index}"),"name":"Read","input":input}
@@ -22,7 +22,7 @@ fn a_mirrored_transcript_keeps_no_more_than_a_live_chat() {
 
 #[test]
 fn every_cut_shown_text_marks_the_transcript_truncated() {
-    let long = "x".repeat(TEXT + 1);
+    let long = "x".repeat(MAX_ENTRY_TEXT + 1);
     for record in [
         json!({"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":long}]}}),
         json!({"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Read","input":long}]}}),

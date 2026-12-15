@@ -1,6 +1,7 @@
 // ABOUTME: Reject partial screen exports and malformed terminal dimensions.
 // ABOUTME: Verify independent redraws keep colors but cannot carry parser state forward.
 use super::*;
+#[cfg(target_os = "macos")]
 mod live;
 
 #[test]
@@ -80,4 +81,62 @@ fn partial_exports_never_reach_the_painter() {
         frame(json!({"content":"x".repeat(MAX_EXPORT+1)})),
         Err(crate::Error::TooLarge)
     ));
+}
+
+#[test]
+fn screen_read_checks_order_without_buffering_idle_roster_events() -> Result<()> {
+    use tungstenite::{Message, WebSocket, protocol::Role};
+    let (a, b) = UnixStream::pair()?;
+    for s in [&a, &b] {
+        s.set_read_timeout(Some(Duration::from_secs(4)))?;
+        s.set_write_timeout(Some(Duration::from_secs(4)))?;
+    }
+    let mut screen = Screens(Control {
+        socket: WebSocket::from_raw_socket(a, Role::Client, None),
+        inbox: Default::default(),
+        limit: MAX_EXPORT,
+        request: 0,
+    });
+    let mut peer = WebSocket::from_raw_socket(b, Role::Server, None);
+    for seq in 1..=34 {
+        let event = json!({"type":"event","seq":seq,"payload":{"type":"session_event"}});
+        peer.send(Message::text(event.to_string()))
+            .map_err(Error::from)?;
+    }
+    peer.send(Message::Ping(vec![1].into()))
+        .map_err(Error::from)?;
+    screen.service()?;
+    screen.service()?;
+    assert_eq!(
+        peer.read().map_err(Error::from)?,
+        Message::Pong(vec![1].into())
+    );
+    let server = std::thread::spawn(move || -> Result<()> {
+        peer.read().map_err(Error::from)?;
+        for seq in 35..=300 {
+            let event = json!({"type":"event","seq":seq,"payload":{"type":"session_event"}});
+            peer.send(Message::text(event.to_string()))
+                .map_err(Error::from)?;
+        }
+        let reply = json!({"type":"response","id":"1","seq":300,"payload":{}});
+        peer.send(Message::text(reply.to_string()))
+            .map_err(Error::from)?;
+        let gap = json!({"type":"event","seq":302,"payload":{"type":"session_event"}});
+        peer.send(Message::text(gap.to_string()))
+            .map_err(Error::from)?;
+        peer.read().map_err(Error::from)?;
+        Ok(())
+    });
+    let result = screen.call("session.view", json!({}));
+    assert!(
+        result.is_ok(),
+        "read after burst failed: {:?}",
+        result.err()
+    );
+    assert!(matches!(
+        screen.call("session.view", json!({})),
+        Err(crate::Error::Control(Error::Sequence))
+    ));
+    assert!(server.join().is_ok_and(|r| r.is_ok()));
+    Ok(())
 }

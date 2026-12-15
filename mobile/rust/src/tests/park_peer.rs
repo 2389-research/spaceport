@@ -43,7 +43,7 @@ fn interest(active: bool) -> Value {
     json!({"type":"client_shell_surface_set", "active":active, "projection_revision":7})
 }
 
-fn peer() -> (Arc<MobileSession>, Stream) {
+pub(super) fn peer() -> (Arc<MobileSession>, Stream) {
     peer_with_surface(surface())
 }
 
@@ -63,6 +63,7 @@ fn peer_with_surface(frame: PaneSurfaceFrame) -> (Arc<MobileSession>, Stream) {
         Arc::new(Mutex::new(Projection::new(options))),
         None,
         Arc::default(),
+        None,
     )
     .unwrap();
     assert!(matches!(

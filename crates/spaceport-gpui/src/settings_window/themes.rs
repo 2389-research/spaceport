@@ -713,48 +713,38 @@ impl SettingsWindow {
         }
     }
 
+    /// The grid's keys: Escape dismisses the query, Up and Down step a row,
+    /// Enter takes the row already shown. Where a key lands is the browser's;
+    /// the text, the libraries listed and the preview stay with the field,
+    /// the sources and the draft.
     fn theme_browser_key(
         &mut self,
         event: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(key) = browser::Key::parse(&event.keystroke.key) else {
+            return;
+        };
         if self.themes.search.read(cx).is_composing() {
             // Do not let the window's Escape action close during IME composition.
-            if event.keystroke.key == "escape" {
+            if key == browser::Key::Escape {
                 cx.stop_propagation();
             }
             return;
         }
-        match event.keystroke.key.as_str() {
-            "escape" => {
-                cx.stop_propagation();
-                window.prevent_default();
+        cx.stop_propagation();
+        window.prevent_default();
+        match key.intent(
+            self.themes.selected,
+            self.themes.filtered.len(),
+            self.themes.grid.columns,
+        ) {
+            Some(browser::Intent::Select(index)) => self.select_settings_theme(index, cx),
+            Some(browser::Intent::Dismiss) => {
                 self.themes.search.update(cx, |search, cx| search.clear(cx));
             }
-            "up" | "down" => {
-                cx.stop_propagation();
-                window.prevent_default();
-                let count = self.themes.filtered.len();
-                if count > 0 {
-                    let index = self.themes.selected.unwrap_or(0);
-                    let next = grid::navigate(
-                        index,
-                        count,
-                        self.themes.grid.columns,
-                        event.keystroke.key == "up",
-                    );
-                    self.select_settings_theme(next, cx);
-                }
-            }
-            "enter" => {
-                cx.stop_propagation();
-                window.prevent_default();
-                if let Some(index) = self.themes.selected {
-                    self.select_settings_theme(index, cx);
-                }
-            }
-            _ => {}
+            None => {}
         }
     }
 }

@@ -6,7 +6,7 @@ fn chats(actions: &[Action]) -> Vec<Agent> {
     actions
         .iter()
         .filter_map(|action| match action {
-            Action::Chat(agent) => Some(*agent),
+            Action::Chat { agent, .. } => Some(*agent),
             _ => None,
         })
         .collect()
@@ -51,7 +51,7 @@ fn the_menu_offers_a_chat_per_installed_agent(cx: &mut TestAppContext) {
     assert_eq!(chats(&listed), Agent::ALL);
     let first = listed
         .iter()
-        .position(|action| matches!(action, Action::Chat(_)))
+        .position(|action| matches!(action, Action::Chat { .. }))
         .unwrap();
     // After the tabs to open, under a heading of their own.
     assert!(listed[..first].iter().all(|action| action.section() == 0));
@@ -89,8 +89,14 @@ fn an_ssh_host_offers_the_agents_it_has_once_it_answered(cx: &mut TestAppContext
 #[test]
 fn each_headed_section_adds_one_child_before_its_rows() {
     let actions = [
-        Action::Chat(Agent::Claude),
-        Action::Chat(Agent::Codex),
+        Action::Chat {
+            agent: Agent::Claude,
+            detail: String::new(),
+        },
+        Action::Chat {
+            agent: Agent::Codex,
+            detail: String::new(),
+        },
         Action::Port {
             number: 3000,
             process: "node".into(),
@@ -103,4 +109,77 @@ fn each_headed_section_adds_one_child_before_its_rows() {
     assert_eq!(child_index(&actions, 2), 4);
     assert_eq!(child_index(&actions, 3), 5);
     assert_eq!(child_index(&actions, 4), 6);
+}
+
+#[gpui::test]
+fn a_chat_row_states_where_it_will_run_before_the_first_send(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    local(&view, cx);
+    let group = groups(&view, cx)[0];
+    view.update(cx, |view, _| {
+        view.chats.program = Program::Found("/opt/herdr-acp".into());
+    });
+    installed(&view, cx, &[Agent::Claude]);
+    let listed = actions(&view, cx, group);
+    let row = listed
+        .iter()
+        .find(|action| matches!(action, Action::Chat { .. }))
+        .unwrap();
+    let detail = row.detail().unwrap();
+    assert!(detail.contains("this machine"), "{detail}");
+    assert!(detail.contains("You type here"), "{detail}");
+}
+
+#[gpui::test]
+fn a_new_chat_that_cannot_start_states_the_reason(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    local(&view, cx);
+    let group = groups(&view, cx)[0];
+    view.update(cx, |view, _| view.chats.program = Program::Missing);
+    let listed = actions(&view, cx, group);
+    assert!(chats(&listed).is_empty());
+    let row = listed
+        .iter()
+        .find(|action| matches!(action, Action::ChatUnavailable(_)))
+        .unwrap();
+    assert_eq!(row.label(), "New Chat");
+    assert!(
+        row.detail().is_some_and(|detail| !detail.is_empty()),
+        "the row says why"
+    );
+}
+
+#[gpui::test]
+fn a_host_with_no_installed_agent_states_that_reason_too(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    local(&view, cx);
+    let group = groups(&view, cx)[0];
+    view.update(cx, |view, _| {
+        view.chats.program = Program::Found("/opt/herdr-acp".into());
+    });
+    installed(&view, cx, &[]);
+    let listed = actions(&view, cx, group);
+    let row = listed
+        .iter()
+        .find(|action| matches!(action, Action::ChatUnavailable(_)))
+        .unwrap();
+    let detail = row.detail().unwrap();
+    assert!(detail.contains("this machine"), "{detail}");
+}
+
+#[gpui::test]
+fn acp_chats_turned_off_leave_no_chat_row(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    local(&view, cx);
+    let group = groups(&view, cx)[0];
+    view.update(cx, |view, _| {
+        view.config.features.acp_chats = false;
+        view.chats.program = Program::Found("/opt/herdr-acp".into());
+    });
+    installed(&view, cx, Agent::ALL);
+    assert!(
+        !actions(&view, cx, group)
+            .iter()
+            .any(|action| matches!(action, Action::Chat { .. } | Action::ChatUnavailable(_)))
+    );
 }

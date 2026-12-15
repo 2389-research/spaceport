@@ -33,7 +33,7 @@ impl MobileRoster {
         let state = Arc::new(Mutex::new(Projection::new(options)));
         let connecting = state.clone();
         let client = spaceport_client::observe_embedded_bridge(&session, move |command, stop| {
-            open_bridge(host, auth, command.to_owned(), stop, None, None)
+            open_bridge(host, auth, command.to_owned(), stop, None, None, None)
                 .map_err(|error| connection_error(&connecting, error))
         })?;
         let roster = Arc::new(Self {

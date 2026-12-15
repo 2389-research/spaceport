@@ -5,6 +5,7 @@ use super::*;
 use crate::config::Config;
 use core::prelude::v1::test;
 
+mod keyboard;
 mod scrolling;
 
 #[test]

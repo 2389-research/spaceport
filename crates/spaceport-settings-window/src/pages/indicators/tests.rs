@@ -141,6 +141,22 @@ fn a_card_draws_the_marks_it_is_handed_in_order(cx: &mut TestAppContext) {
     }
 }
 
+/// The three 2389 sets are cards of their own, each wearing its own name and
+/// its own line, so a set cannot show another's words on the page.
+#[test]
+fn each_2389_card_names_its_own_set() {
+    for (set, name) in [
+        (StatusIcons::Warp, "2389 Warp"),
+        (StatusIcons::Radar, "2389 Radar"),
+        (StatusIcons::Saucer, "2389 Saucer"),
+    ] {
+        let (name_id, description_id) = set_messages(set);
+        assert_eq!(spaceport_i18n::english(name_id, &[]), name);
+        let line = spaceport_i18n::english(description_id, &[]);
+        assert!(line.ends_with("when blocked."), "{name}: {line}");
+    }
+}
+
 /// Every id the page names is a message in English, so none can go missing
 /// from a language: each set's two, and each status a card previews.
 #[test]
