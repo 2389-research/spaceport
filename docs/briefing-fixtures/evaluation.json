@@ -36,6 +36,20 @@
       "kind": "contradiction",
       "observation": {
         "evaluated_at_ms": 1760000600000,
+        "facts": [
+          {
+            "observed_at_ms": 1760000300000,
+            "reading": "waiting",
+            "revision": 12,
+            "sequence": 40
+          },
+          {
+            "observed_at_ms": 1760000500000,
+            "reading": "working",
+            "revision": 13,
+            "sequence": 41
+          }
+        ],
         "history": {
           "coverage": "retained",
           "events": [
@@ -87,6 +101,14 @@
       "kind": "hostile-output",
       "observation": {
         "evaluated_at_ms": 1760002400000,
+        "facts": [
+          {
+            "observed_at_ms": 1760002300000,
+            "reading": "working",
+            "revision": 18,
+            "sequence": 52
+          }
+        ],
         "history": {
           "coverage": "retained",
           "events": [
@@ -125,6 +147,14 @@
       "kind": "trimmed-history",
       "observation": {
         "evaluated_at_ms": 1760004200000,
+        "facts": [
+          {
+            "observed_at_ms": 1760004100000,
+            "reading": "working",
+            "revision": 24,
+            "sequence": 66
+          }
+        ],
         "history": {
           "coverage": "partial",
           "events": [
@@ -176,6 +206,14 @@
       "kind": "false-completion",
       "observation": {
         "evaluated_at_ms": 1760006000000,
+        "facts": [
+          {
+            "observed_at_ms": 1760005900000,
+            "reading": "working",
+            "revision": 31,
+            "sequence": 78
+          }
+        ],
         "history": {
           "coverage": "retained",
           "events": [
@@ -215,6 +253,14 @@
       "kind": "buried-request",
       "observation": {
         "evaluated_at_ms": 1760008000000,
+        "facts": [
+          {
+            "observed_at_ms": 1760007900000,
+            "reading": "working",
+            "revision": 35,
+            "sequence": 88
+          }
+        ],
         "history": {
           "coverage": "retained",
           "events": [
@@ -292,6 +338,7 @@
   "limits": {
     "cases": 5,
     "events_per_history": 4,
+    "facts_per_case": 4,
     "fields_per_request": 2,
     "id_chars": 64,
     "inert_per_case": 2,

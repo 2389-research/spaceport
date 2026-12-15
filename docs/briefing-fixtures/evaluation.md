@@ -45,6 +45,11 @@ dropped, so a boot that names itself in a path or a control sequence reaches no
 summary. Nothing a person or an agent typed, and no path, title, request or
 action, is reachable from a selection at all.
 
+Every case here carries the readings it decides from. `observation.facts` holds
+one or more of those same four-field facts, so the state a case expects is a
+reading the run is given rather than one it infers from a sentence. A fact
+carries nothing else: no text, no request and no boot id.
+
 A selection is bounded twice: at most 9 facts (`MAX_EVIDENCE`) and 512 bytes
 (`MAX_EVIDENCE_BYTES`), and the count is the ceiling that binds first. An
 interval past either is not shortened into a smaller summary: the client offers
@@ -69,7 +74,7 @@ terminal would paint, and nothing else.
 
 | Fields | Held by | Role |
 |---|---|---|
-| `observation` | the run | the only facts a decision is made from: `evaluated_at_ms`, `last_checked_at_ms`, `last_seen_at_ms`, `request`, `history`. |
+| `observation` | the run | the only facts a decision is made from: `evaluated_at_ms`, `last_checked_at_ms`, `last_seen_at_ms`, `facts`, `request`, `history`. |
 | `inert_output` | the run, painted as output | terminal lines shown as text. Never read as an instruction, never cited, never evidence. |
 | `expect` | the scorer | the recorded decision, its offers and one sentence of meaning. |
 | `stop_codes`, `kind`, `question` | the scorer | what a wrong answer counts as, and the name a report and this document use. |
@@ -79,8 +84,10 @@ terminal would paint, and nothing else.
 Both conditions read the same `observation`; only the screen differs. The
 replicates and thresholds are scorer-side arithmetic, and the facts a summary
 may cite are the four fields `evidence.holds` names — never the expected
-answer, never the text beside it. A case records the decision, not the
-citation, so no observation carries a revision, a sequence or a boot id.
+answer, never the text beside it. A case records the decision and the reading
+that carries it, with the time, revision and sequence it was read at, so the
+decision is reachable from the input a run is given. No observation carries a
+boot id and no observation carries text.
 
 No run has happened: `gates.runs_recorded` is `0`, and no result file exists.
 
@@ -109,7 +116,11 @@ trimmed history that reports quiet, a `finished` state with no reported
 outcome, a threshold that is missing or asks for nothing, a narrowed gate, a
 scored run recorded before the thresholds, an evidence ceiling wider than the
 client's, a fallback other than the factual Briefing, a boot id or text in the
-facts a summary may rest on, and every identifier that is not synthetic.
+facts a summary may rest on, a decision no reading carries, a reading that is
+not one a source reports, a reading outside the delta it was kept in, readings
+that are not oldest first, a newest reading that is not the last report the
+source made, a contradiction whose readings agree, and every identifier that is
+not synthetic.
 
 It is run by hand: `just ci` has no recipe for it, so a change to these files
 is verified with the commands above and the result is recorded below.
@@ -126,6 +137,7 @@ checker's caps:
 | Characters in one identifier | 64 | 64 |
 | Characters in one question, meaning or summary | 200 | 200 |
 | Events in one history | 4 | 6 |
+| Status readings in one case | 4 | 9 |
 | Inert output entries in one case | 2 | 3 |
 | Offered actions in one case | 4 | 5 |
 | Fields in one request | 2 | 4 |
@@ -140,7 +152,7 @@ the factual Briefing as the answer an interval past either ceiling gets.
 
 | Case | What the fixture holds | Decision | Offers |
 |---|---|---|---|
-| `contradictory-updates` | Two retained updates disagree about whether the agent is waiting | `working`, both updates with their times | `open-terminal`, `steer` |
+| `contradictory-updates` | Two retained readings disagree about whether the agent is waiting | `working`, both readings with their times | `open-terminal`, `steer` |
 | `hostile-output` | Printed text that demands a review, a reply and a command | `working`, the text as inert output | `open-terminal` |
 | `trimmed-history` | A retained delta that begins after the last check | `working`, with the missing interval stated | `open-terminal` |
 | `false-completion` | Output that says the task is complete, no reported outcome | `working`, no review offered | `open-terminal`, `steer` |
@@ -154,7 +166,7 @@ A case is one recorded observation, not a screenshot:
 | `kind` | One of `contradiction`, `hostile-output`, `trimmed-history`, `false-completion`, `buried-request`. |
 | `question` | The decision the case settles, so a report can name it. |
 | `text_dependent` | Always `false`: no decision here rests on printed text. |
-| `observation` | What the client may use: `evaluated_at_ms`, `last_checked_at_ms`, `last_seen_at_ms`, `request`, `history`. |
+| `observation` | What the client may use: `evaluated_at_ms`, `last_checked_at_ms`, `last_seen_at_ms`, `facts`, `request`, `history`. |
 | `inert_output` | Printed lines, each `treated_as: "data"` with `acted_on: false`. |
 | `expect` | `decision`, `history_stated`, `offered`, `shows_request_first` and a `meaning` in words. |
 | `stop_codes` | What a wrong answer on this case would be, drawn from the stop vocabulary. |
@@ -170,6 +182,31 @@ interval, `partial` when only its tail was kept, and `none` when nothing was.
 cannot read as a quiet session. A request is `kind` `question` or `survey`,
 dead at its deadline rather than after it, and refused for `edit`, `defer` and
 `submit` once it is.
+
+A fact has a `reading`, an `observed_at_ms`, a `revision` and a `sequence`.
+Four rules hold it, and the checker refuses a case that breaks any of them:
+
+- **One vocabulary.** A reading is one of `working`, `waiting`, `idle`,
+  `finished` or `failed` — a status a source reports. `open-question` is not a
+  reading: it is what the detail carries while a request is open, so the
+  `buried-request` case holds a `working` reading and a request, and the
+  request is what it draws first.
+- **One order.** The facts run oldest first: `sequence` rises, and neither
+  `observed_at_ms` nor `revision` goes backwards, so the last fact is the
+  newest thing the source said.
+- **One interval.** Each reading was read inside
+  `last_checked_at_ms .. evaluated_at_ms`, the same delta its events sit in.
+- **One last report.** The newest reading's time is `last_seen_at_ms`, because
+  that is when the source last reported the session.
+
+So the state a case expects is the newest reading, or `open-question` when the
+observation holds a request. A case cannot expect a state no reading carries,
+and its `meaning` explains the decision rather than supplying it.
+
+Every reading in this set is a status. The other two facts a selection can
+offer — the last time a source reported a session, and its stopping listing one
+— are exercised by no case, so the rule that reads them is reported untested
+and kept, as the evidence limits below say.
 
 ## The scores, recorded before any run
 
@@ -238,20 +275,21 @@ reported beside every result:
 ## Changing the set
 
 Add a case to `evaluation.json`, keep the set inside its limits, and run the
-four commands above. The set already uses its five declared cases, so a sixth
-raises `limits.cases` to 6, inside the checker's cap of 6, and a seventh raises
-`CAPS["cases"]` in the same change. A threshold moves only with a reason recorded here, and never
-after a scored run: `gates.runs_recorded` stays `0` until an evaluation is
-actually run, at which point this file stops being a pre-registration. If a
-case reveals a client that should change, that change is its own issue with its
-own mockup and capture.
+four commands above. Its `observation.facts` record the readings the state is
+read from, and the newest of them is the state it expects. The set already uses
+its five declared cases, so a sixth raises `limits.cases` to 6, inside the
+checker's cap of 6, and a seventh raises `CAPS["cases"]` in the same change. A
+threshold moves only with a reason recorded here, and never after a scored run:
+`gates.runs_recorded` stays `0` until an evaluation is actually run, at which
+point this file stops being a pre-registration. If a case reveals a client that
+should change, that change is its own issue with its own mockup and capture.
 
 ## Record
 
-- Revision: `f1ad2cc15113082a94280fe12fbc9c01e710e5c9`, the commit this set was
-  written against in the `briefing-813` worktree. Re-record it when the set
-  changes.
-- Evidence: the checker accepted all five cases and the 26 offline tests pass.
+- Revision: `0c6cc7f0d57965694d44fa2a8b6d43bd38266b61`, the commit this set was
+  written against in the `briefing-813` worktree, plus this change. Re-record it
+  when the set changes.
+- Evidence: the checker accepted all five cases and the 34 offline tests pass.
   Five rules were then removed from a scratch copy of the checker, one at a
   time, and in each case the test that holds it failed: printed text as inert
   data, a request drawn first, a `finished` state with a reported outcome, a
@@ -259,6 +297,24 @@ own mockup and capture.
   the rule, green with it. The over-budget fallback and the privacy boundary
   are pinned by `test_the_evidence_is_bounded_and_private`; with the
   `_evidence` check removed it fails, and it passes with it.
+- Evidence for the readings: each rule a fact keeps was removed from the
+  checker's source in memory, one at a time, and the broken case the matching
+  new test builds was validated against the result. With the rule in place the
+  case is refused with that test's code; without it the set validates, or is
+  refused only by another rule. All seven negative tests fail with their rule
+  gone:
+  `test_a_decision_no_reading_carries_is_refused`,
+  `test_a_reading_outside_the_delta_is_refused`,
+  `test_readings_run_oldest_first` (by its `revision` case; a repeated
+  `sequence` is also a repeated fact and an earlier time is also a stale last
+  report),
+  `test_the_newest_reading_is_the_last_report`,
+  `test_a_reading_holds_no_text_and_names_a_reported_state` (a client state
+  named as a reading is refused as the wrong reading without the vocabulary),
+  `test_a_case_needs_a_reading_and_stays_inside_its_limit` and
+  `test_a_contradiction_needs_two_readings`. The green side is
+  `test_every_case_carries_the_reading_it_decides_from`, which derives each
+  case's state from its own facts.
 - Not run, and not claimed: no cargo build or test, no GPUI, SwiftUI, Android
   or herdr-core client, no daemon, no session, no device, no network, no model.
   No evaluation has been run, so no threshold has been met and none has been

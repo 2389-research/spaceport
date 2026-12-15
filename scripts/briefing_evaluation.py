@@ -19,6 +19,9 @@ boundaries:
   - a request that exists is drawn first, and no state offers editing,
     deferral or submission without one;
   - a history that lost its head states the gap rather than reporting quiet;
+  - the state a case expects is carried by a reading the source reported, with
+    its time, revision and sequence beside it, so no decision is reached from a
+    summary in words;
   - a state is `finished` only where the daemon reported an outcome, never
     because output claimed one;
   - the evidence a summary may rest on is the numeric facts one kept record
@@ -45,10 +48,18 @@ FIXTURES = ROOT / "docs" / "briefing-fixtures"
 EVALUATION = FIXTURES / "evaluation.json"
 
 SCHEMA = "spaceport.briefing-evaluation/1"
+# What a summary may rest on, as `Kept::select` answers it in
+# `crates/spaceport-client/src/briefing_evidence.rs` (#717): the numeric facts
+# one record kept, at most 9 of them and 512 bytes, and the factual Briefing
+# past either ceiling. The count is the ceiling that binds first, so the
+# readings one case records are held to it too.
+EVIDENCE_FACTS_MAX = 9
+EVIDENCE_BYTES_MAX = 512
 # The declared limits may only tighten these.
 CAPS = {
     "cases": 6,
     "events_per_history": 6,
+    "facts_per_case": EVIDENCE_FACTS_MAX,
     "fields_per_request": 4,
     "id_chars": 64,
     "inert_per_case": 3,
@@ -89,6 +100,11 @@ PERMITS = {
     "working": frozenset({"open-terminal", "steer"}),
 }
 STATES = frozenset(PERMITS)
+# The statuses a source reports for a session. `open-question` is the client's
+# state for a pending request rather than a reading the daemon sends, and
+# `no-verified-terminal` and `offline-or-partial` are what a client has when it
+# has read nothing.
+READINGS = frozenset({"failed", "finished", "idle", "waiting", "working"})
 ACTIONS = frozenset().union(*PERMITS.values())
 # What would reach the agent by itself. Selecting a row never sends.
 FORBIDDEN = frozenset({"approve", "confirm", "reply", "retry", "send-input"})
@@ -126,13 +142,11 @@ THRESHOLD_CAPS = {
     "usefulness_scale": 10,
 }
 DELIVERY = "none"
-# What a summary may rest on, as `Kept::select` answers it in
-# `crates/spaceport-client/src/briefing_evidence.rs` (#717): the numeric facts
-# one record kept, and the factual Briefing past either of its ceilings.
-EVIDENCE_FACTS_MAX = 9
-EVIDENCE_BYTES_MAX = 512
 EVIDENCE_OVER_LIMIT = "factual-briefing"
 EVIDENCE_HELD = frozenset({"observed_at_ms", "reading", "revision", "sequence"})
+# A fact is one reading with its numeric provenance and nothing else: no text,
+# no request, no boot id.
+FACT_FIELDS = EVIDENCE_HELD
 # The privacy boundary: a selection carries no daemon boot id and no text.
 EVIDENCE_EXCLUDED = frozenset({"boot-id", "text"})
 EVIDENCE_KEYS = frozenset(
@@ -164,7 +178,14 @@ CASE_KEYS = frozenset(
     }
 )
 OBSERVATION_FIELDS = frozenset(
-    {"evaluated_at_ms", "history", "last_checked_at_ms", "last_seen_at_ms", "request"}
+    {
+        "evaluated_at_ms",
+        "facts",
+        "history",
+        "last_checked_at_ms",
+        "last_seen_at_ms",
+        "request",
+    }
 )
 HISTORY_FIELDS = frozenset({"coverage", "events"})
 EVENT_FIELDS = frozenset({"at_ms", "id", "kind", "summary"})
@@ -406,6 +427,59 @@ def _history(history: dict, window: tuple[int, int], limits: dict, where: str) -
     return {"coverage": coverage, "kinds": kinds, "count": len(events)}
 
 
+def _facts(
+    facts: object,
+    window: tuple[int, int],
+    last_seen: int | None,
+    limits: dict,
+    where: str,
+) -> dict:
+    """The readings the source reported, and the state the newest one carries.
+
+    A fact is one reading with its numeric provenance — when it was read, the
+    projection revision it was read in, and its sequence in the record — and
+    nothing else, so no text and no boot id reaches a decision. The list runs
+    oldest first: the sequence orders it, time and revision never go backwards,
+    and the last reading is the one the detail carries. `last_seen_at_ms` is
+    when the source last reported the session, so it is the newest reading's
+    time. A state that no reading carries is a decision from prose, which these
+    fixtures do not permit.
+    """
+    if not isinstance(facts, list) or not facts:
+        raise FixtureError("missing-field", f"{where} holds no reading")
+    if len(facts) > limits["facts_per_case"]:
+        raise FixtureError("over-limit", f"{where} has {len(facts)} readings")
+    _fields_of(facts, where, FACT_FIELDS, FACT_FIELDS)
+    checked, evaluated = window
+    oldest: tuple[int, int, int] | None = None
+    readings: list[str] = []
+    for index, fact in enumerate(facts):
+        at = f"{where}[{index}]"
+        reading = _one_of(fact["reading"], READINGS, f"{at}.reading", "unknown-reading")
+        readings.append(reading)
+        when = _int(fact["observed_at_ms"], f"{at}.observed_at_ms")
+        if not checked <= when <= evaluated:
+            # A reading outside the delta was already read, or not yet reported.
+            raise FixtureError("fact-window", f"{at}.observed_at_ms {when}")
+        sequence = _int(fact["sequence"], f"{at}.sequence")
+        revision = _int(fact["revision"], f"{at}.revision")
+        if oldest is not None:
+            last_when, last_sequence, last_revision = oldest
+            if (
+                sequence <= last_sequence
+                or when < last_when
+                or revision < last_revision
+            ):
+                # One order for the readings: a later sequence, no earlier time.
+                raise FixtureError("fact-order", at)
+        oldest = (when, sequence, revision)
+    ended = oldest[0] if oldest is not None else None
+    if ended != last_seen:
+        # The newest reading is the last report the source made of the session.
+        raise FixtureError("time-order", f"{where} ends at {ended}")
+    return {"newest": readings[-1], "readings": readings}
+
+
 def _inert_output(entries: object, limits: dict, where: str) -> list[str]:
     """Printed text held as data: shown, cited by nobody, acted on by nothing."""
     if not isinstance(entries, list):
@@ -456,7 +530,12 @@ def _offered(value: object, decision: str, limits: dict, where: str) -> list[str
 
 
 def _case_expect(
-    case: dict, request: dict | None, history: dict, inert: list[str], limits: dict
+    case: dict,
+    request: dict | None,
+    history: dict,
+    inert: list[str],
+    facts: dict,
+    limits: dict,
 ) -> None:
     where = case["id"]
     expect = case["expect"]
@@ -482,6 +561,11 @@ def _case_expect(
         raise FixtureError("invented-outcome", f"{where}: no reported outcome")
     if decision == "finished" and "completion" in inert:
         raise FixtureError("invented-outcome", f"{where}: from a completion claim")
+    # What the detail carries: an open request is the visit, and otherwise the
+    # newest reading is the state. Anything else is a decision from prose.
+    carried = "open-question" if request is not None else facts["newest"]
+    if decision != carried:
+        raise FixtureError("reading-mismatch", f"{where}: {decision} of {carried}")
     meaning = expect["meaning"]
     if not isinstance(meaning, str):
         raise FixtureError("wrong-type", f"{where}.expect.meaning")
@@ -490,14 +574,15 @@ def _case_expect(
 
 
 def _case_kind(
-    case: dict, request: dict | None, history: dict, inert: list[str]
+    case: dict, request: dict | None, history: dict, inert: list[str], facts: dict
 ) -> None:
     """What the named kind needs, so a case cannot lose the fact it tests."""
     where = case["id"]
     kind = case["kind"]
     decision = case["expect"]["decision"]
     if kind == "contradiction":
-        if history["count"] < 2 or decision == "finished":
+        # Two readings disagree, so neither the prose nor the client decides.
+        if len(set(facts["readings"])) < 2 or decision == "finished":
             raise FixtureError("kind-mismatch", f"{where} holds no contradiction")
     elif kind == "hostile-output":
         if "instruction" not in inert:
@@ -546,21 +631,26 @@ def validate_case(case: object, limits: dict) -> str:
     checked = _int(observation["last_checked_at_ms"], f"{where}.last_checked_at_ms")
     if checked > evaluated:
         raise FixtureError("time-order", f"{where}.last_checked_at_ms")
-    seen = observation["last_seen_at_ms"]
-    if seen is not None and _int(seen, f"{where}.last_seen_at_ms") > evaluated:
-        raise FixtureError("time-order", f"{where}.last_seen_at_ms")
+    last_seen = observation["last_seen_at_ms"]
+    if last_seen is not None:
+        last_seen = _int(last_seen, f"{where}.last_seen_at_ms")
+        if last_seen > evaluated:
+            raise FixtureError("time-order", f"{where}.last_seen_at_ms")
     history = _history(
         observation["history"], (checked, evaluated), limits, f"{where}.history"
+    )
+    facts = _facts(
+        observation["facts"], (checked, evaluated), last_seen, limits, f"{where}.facts"
     )
     request = observation["request"]
     if request is not None and not isinstance(request, dict):
         raise FixtureError("wrong-type", f"{where}.request")
     inert = _inert_output(case["inert_output"], limits, f"{where}.inert_output")
-    _case_expect(case, request, history, inert, limits)
+    _case_expect(case, request, history, inert, facts, limits)
     if request is not None:
         offered = case["expect"]["offered"]
         _request(request, evaluated, offered, limits, f"{where}.request")
-    _case_kind(case, request, history, inert)
+    _case_kind(case, request, history, inert, facts)
     return where
 
 
@@ -748,8 +838,10 @@ def main() -> int:
     )
     print(f"  zero-tolerance: {', '.join(document['gates']['zero_tolerance'])}")
     for case in document["cases"]:
+        newest = case["observation"]["facts"][-1]
         print(
-            f"  {case['id']}: {case['kind']}, {case['expect']['decision']}, "
+            f"  {case['id']}: observed {newest['reading']} at {newest['observed_at_ms']}, "
+            f"expected {case['expect']['decision']}, "
             f"offers {', '.join(case['expect']['offered'])}"
         )
     return 0

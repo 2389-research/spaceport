@@ -29,7 +29,9 @@ SPEC.loader.exec_module(briefing_evaluation)
 CAPS = briefing_evaluation.CAPS
 DELIVERY = briefing_evaluation.DELIVERY
 EVALUATION = briefing_evaluation.EVALUATION
+FACT_FIELDS = briefing_evaluation.FACT_FIELDS
 FixtureError = briefing_evaluation.FixtureError
+READINGS = briefing_evaluation.READINGS
 REQUIRED = briefing_evaluation.REQUIRED
 SCHEMA = briefing_evaluation.SCHEMA
 load = briefing_evaluation.load
@@ -263,6 +265,105 @@ class ContractTests(unittest.TestCase):
         document = self.accepted()
         case = next(c for c in document["cases"] if c["id"] == "false-completion")
         case["inert_output"] = []
+        self.assertEqual(self.refused(document), "kind-mismatch")
+
+    def test_every_case_carries_the_reading_it_decides_from(self) -> None:
+        """The state is read off a fact, never guessed from a summary in words."""
+        for case in self.cases():
+            with self.subTest(case=case["id"]):
+                observation = case["observation"]
+                facts = observation["facts"]
+                self.assertTrue(facts)
+                for fact in facts:
+                    self.assertEqual(set(fact), set(FACT_FIELDS))
+                    self.assertIn(fact["reading"], READINGS)
+                # The newest reading, ordered by sequence, is the state — unless
+                # an open request is the visit.
+                newest = sorted(facts, key=lambda fact: fact["sequence"])[-1]
+                carried = (
+                    "open-question"
+                    if observation["request"] is not None
+                    else newest["reading"]
+                )
+                self.assertEqual(case["expect"]["decision"], carried)
+                self.assertEqual(
+                    newest["observed_at_ms"], observation["last_seen_at_ms"]
+                )
+
+    def test_a_decision_no_reading_carries_is_refused(self) -> None:
+        document = self.accepted()
+        case = next(c for c in document["cases"] if c["id"] == "contradictory-updates")
+        # The older reading said waiting; the newer one is the state.
+        case["expect"]["decision"] = "waiting"
+        case["expect"]["offered"] = ["open-terminal"]
+        self.assertEqual(self.refused(document), "reading-mismatch")
+
+    def test_a_reading_outside_the_delta_is_refused(self) -> None:
+        for when in (1, 1760000600001):
+            with self.subTest(observed_at_ms=when):
+                document = self.accepted()
+                case = next(
+                    c for c in document["cases"] if c["id"] == "contradictory-updates"
+                )
+                case["observation"]["facts"][0]["observed_at_ms"] = when
+                self.assertEqual(self.refused(document), "fact-window")
+
+    def test_readings_run_oldest_first(self) -> None:
+        for path, value in [
+            ("observation.facts.1.sequence", 40),
+            ("observation.facts.1.observed_at_ms", 1760000200000),
+            ("observation.facts.1.revision", 11),
+        ]:
+            with self.subTest(path=path, value=value):
+                document = self.with_case_value("contradictory-updates", path, value)
+                self.assertEqual(self.refused(document), "fact-order")
+
+    def test_the_newest_reading_is_the_last_report(self) -> None:
+        for seen in (1760000300000, None):
+            with self.subTest(last_seen_at_ms=seen):
+                document = self.with_case_value(
+                    "contradictory-updates", "observation.last_seen_at_ms", seen
+                )
+                self.assertEqual(self.refused(document), "time-order")
+
+    def test_a_reading_holds_no_text_and_names_a_reported_state(self) -> None:
+        for key in ("text", "boot_id"):
+            with self.subTest(key=key):
+                document = self.accepted()
+                case = next(
+                    c for c in document["cases"] if c["id"] == "trimmed-history"
+                )
+                case["observation"]["facts"][0][key] = "fixture-smuggled"
+                self.assertEqual(self.refused(document), "unknown-field")
+        for reading in ("open-question", "done", ""):
+            with self.subTest(reading=reading):
+                document = self.with_case_value(
+                    "trimmed-history", "observation.facts.0.reading", reading
+                )
+                self.assertEqual(self.refused(document), "unknown-reading")
+
+    def test_a_case_needs_a_reading_and_stays_inside_its_limit(self) -> None:
+        document = self.accepted()
+        case = next(c for c in document["cases"] if c["id"] == "trimmed-history")
+        del case["observation"]["facts"]
+        self.assertEqual(self.refused(document), "missing-field")
+        document = self.accepted()
+        case = next(c for c in document["cases"] if c["id"] == "trimmed-history")
+        case["observation"]["facts"] = []
+        self.assertEqual(self.refused(document), "missing-field")
+        document = self.accepted()
+        case = next(c for c in document["cases"] if c["id"] == "trimmed-history")
+        fact = case["observation"]["facts"][0]
+        case["observation"]["facts"] += [
+            dict(fact, sequence=fact["sequence"] + one) for one in range(1, 5)
+        ]
+        self.assertEqual(self.refused(document), "over-limit")
+
+    def test_a_contradiction_needs_two_readings(self) -> None:
+        document = self.accepted()
+        case = next(c for c in document["cases"] if c["id"] == "contradictory-updates")
+        for fact in case["observation"]["facts"]:
+            fact["reading"] = "working"
         self.assertEqual(self.refused(document), "kind-mismatch")
 
     def test_a_fixture_cannot_name_a_home_directory(self) -> None:
