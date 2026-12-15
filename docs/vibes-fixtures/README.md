@@ -19,7 +19,10 @@ fixture cannot describe a field or a state that the clients do not carry.
 - [`evidence.json`](evidence.json) — what reviewers checked for each case on each
   platform at the recorded revision. `source-only` means someone read the code,
   not that they ran the app. Explain what you read or what blocked a check in
-  `note`. Run `just check-widget-catalog` before publishing the catalog.
+  `note`. A note describes what the source configures; a layout, clip or
+  screen-reader result nobody observed is marked not checked instead of stated
+  as seen or heard, because the catalog shows the note as written. Run
+  `just check-widget-catalog` before publishing the catalog.
 - [`malformed.json`](malformed.json) — fifteen examples the checker must refuse,
   each naming the code it expects.
 - [`../../scripts/test_vibes_fixtures.py`](../../scripts/test_vibes_fixtures.py)

@@ -209,6 +209,22 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render(index, "../main")
 
+    def test_the_evidence_shortcut_requires_a_modifier(self):
+        """WCAG 2.1 SC 2.1.4: one printable key alone may not move focus."""
+        template = Path(__file__).with_name("widget-catalog.html").read_text(
+            encoding="utf-8"
+        )
+        slashes = [
+            line for line in template.splitlines() if "event.key === '/'" in line
+        ]
+        self.assertEqual(len(slashes), 1)
+        self.assertIn("event.metaKey", slashes[0])
+        self.assertIn("event.ctrlKey", slashes[0])
+        field = re.search(r'<input id="evidence-search"[^>]*>', page(recorded())).group(0)
+        self.assertIn('aria-keyshortcuts="Control+/ Meta+/"', field)
+        for hint in ("Ctrl", "\u2318"):
+            self.assertIn(hint, field)
+
 
 class EvidencePilotTests(unittest.TestCase):
     def test_the_pilot_covers_every_case_on_every_platform(self):
@@ -348,6 +364,26 @@ class EvidencePilotTests(unittest.TestCase):
         drawn = page(written)
         self.assertNotIn("<script>alert", drawn)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", drawn)
+
+    def test_the_long_name_cells_mark_rendering_and_speech_unverified(self):
+        """A note is drawn as written, so an unchecked clip or announcement is
+        described as source configuration, never as seen or heard."""
+        records = [
+            record
+            for record in recorded()["records"]
+            if record["case"] == "long-right-to-left-name"
+        ]
+        self.assertEqual(len(records), len(catalog["PLATFORM_LABEL"]))
+        unobserved = ("clipped", "whole and once", "spoken once", "announced once")
+        hedges = ("not checked", "not observed", "unverified")
+        for record in records:
+            with self.subTest(platform=record["platform"]):
+                self.assertIn(record["outcome"], (RULES.SOURCE_ONLY, RULES.NOT_RUN))
+                note = record.get("note", "")
+                for claim in unobserved:
+                    self.assertNotIn(claim, note)
+                if record["outcome"] == RULES.SOURCE_ONLY:
+                    self.assertTrue(any(hedge in note for hedge in hedges), note)
 
     def test_verified_outcome_is_on_the_cell_counted_by_the_filter(self):
         written = recorded()

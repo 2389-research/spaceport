@@ -61,10 +61,10 @@
     {"case": "missing-state", "note": "the workspace row only", "outcome": "source-only", "platform": "desktop-macos"},
     {"case": "missing-state", "outcome": "not-run", "platform": "desktop-linux"},
     {"case": "missing-state", "outcome": "not-run", "platform": "desktop-windows"},
-    {"case": "long-right-to-left-name", "note": "name whole and once; a phone has no rail", "outcome": "source-only", "platform": "iphone"},
-    {"case": "long-right-to-left-name", "note": "name whole and once on the sidebar and the rail", "outcome": "source-only", "platform": "ipad"},
-    {"case": "long-right-to-left-name", "note": "word: Working; the drawn title is clipped, the node text is not", "outcome": "source-only", "platform": "android"},
-    {"case": "long-right-to-left-name", "note": "name unchanged, spoken once, with the state after it", "outcome": "source-only", "platform": "desktop-macos"},
+    {"case": "long-right-to-left-name", "note": "Sheet row value carries the name and the word; a phone has no rail. Announcement not checked.", "outcome": "source-only", "platform": "iphone"},
+    {"case": "long-right-to-left-name", "note": "Sidebar and rail hold the name and the word. Screen-reader output not checked.", "outcome": "source-only", "platform": "ipad"},
+    {"case": "long-right-to-left-name", "note": "Title TextView allows two lines with end ellipsis; row word: Working. No layout run: clipping and node text were not observed.", "outcome": "source-only", "platform": "android"},
+    {"case": "long-right-to-left-name", "note": "Row composes the name unchanged, with no direction control, then the word. Speech not checked, so whole, once and order are unverified.", "outcome": "source-only", "platform": "desktop-macos"},
     {"case": "long-right-to-left-name", "outcome": "not-run", "platform": "desktop-linux"},
     {"case": "long-right-to-left-name", "outcome": "not-run", "platform": "desktop-windows"}
   ]
