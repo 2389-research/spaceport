@@ -1,0 +1,594 @@
+{
+  "schema": "spaceport.briefing-fixtures/1",
+  "subject": "synthetic Briefing journeys",
+  "note": "Every host, pane, conversation, request, event and time here is invented. No daemon answered, no terminal was read, and no capture of a person's machine is kept in this set.",
+  "delivery": "none",
+  "limits": {
+    "events_per_history": 4,
+    "fields_per_request": 4,
+    "id_chars": 64,
+    "journeys": 12,
+    "offered_per_journey": 5,
+    "options_per_field": 4,
+    "text_chars": 200
+  },
+  "journeys": [
+    {
+      "id": "collision-same-name-other-host",
+      "kind": "session-key",
+      "question": "Two hosts offer an agent with the same display name in the same pane id. Whose recording is it?",
+      "generation": {
+        "read": 1,
+        "now": 1
+      },
+      "recorded": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-a",
+          "pane": "fixture-pane-1"
+        },
+        "conversation": {
+          "provider": "codex",
+          "session": "fixture-session-1"
+        },
+        "display_name": "Fixture Builder"
+      },
+      "live": {
+        "host": "fixture-host-box",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-a",
+          "pane": "fixture-pane-1"
+        },
+        "conversation": {
+          "provider": "codex",
+          "session": "fixture-session-1"
+        },
+        "display_name": "Fixture Builder"
+      },
+      "expect": {
+        "match": "stale",
+        "navigate": false,
+        "carry_draft": false,
+        "carry_answers": false,
+        "meaning": "The host is part of the key. The same pane id and the same name on another host is another session, so nothing recorded travels with it."
+      }
+    },
+    {
+      "id": "reboot-reuses-pane",
+      "kind": "session-key",
+      "question": "The daemon restarted and offered the same pane id again. Is the recording still that pane?",
+      "generation": {
+        "read": 1,
+        "now": 1
+      },
+      "recorded": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-a",
+          "pane": "fixture-pane-1"
+        },
+        "conversation": {
+          "provider": "codex",
+          "session": "fixture-session-1"
+        },
+        "display_name": "Fixture Builder"
+      },
+      "live": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-b",
+          "pane": "fixture-pane-1"
+        },
+        "conversation": {
+          "provider": "codex",
+          "session": "fixture-session-1"
+        },
+        "display_name": "Fixture Builder"
+      },
+      "expect": {
+        "match": "stale",
+        "navigate": false,
+        "carry_draft": false,
+        "carry_answers": false,
+        "meaning": "A pane id is unique only inside one daemon boot. After a reboot the id may belong to anything, so the recording is discarded rather than followed."
+      }
+    },
+    {
+      "id": "replaced-pane",
+      "kind": "session-key",
+      "question": "The pane that held the conversation is gone and another pane observes the same conversation. Does the recording move?",
+      "generation": {
+        "read": 1,
+        "now": 1
+      },
+      "recorded": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-a",
+          "pane": "fixture-pane-1"
+        },
+        "conversation": {
+          "provider": "claude",
+          "session": "fixture-session-2"
+        },
+        "display_name": "Fixture Reviewer"
+      },
+      "live": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-a",
+          "pane": "fixture-pane-2"
+        },
+        "conversation": {
+          "provider": "claude",
+          "session": "fixture-session-2"
+        },
+        "display_name": "Fixture Reviewer"
+      },
+      "expect": {
+        "match": "stale",
+        "navigate": false,
+        "carry_draft": false,
+        "carry_answers": false,
+        "meaning": "Two panes observing one conversation are two sessions, and the recorded pane no longer exists, so nothing transfers to the pane that replaced it."
+      }
+    },
+    {
+      "id": "replaced-conversation-in-place",
+      "kind": "session-key",
+      "question": "The agent restarted in the same pane and now holds a new conversation. What may the recording still do?",
+      "generation": {
+        "read": 1,
+        "now": 1
+      },
+      "recorded": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-a",
+          "pane": "fixture-pane-1"
+        },
+        "conversation": {
+          "provider": "claude",
+          "session": "fixture-session-3"
+        },
+        "display_name": "Fixture Reviewer"
+      },
+      "live": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-a",
+          "pane": "fixture-pane-1"
+        },
+        "conversation": {
+          "provider": "claude",
+          "session": "fixture-session-4"
+        },
+        "display_name": "Fixture Reviewer"
+      },
+      "expect": {
+        "match": "terminal",
+        "navigate": true,
+        "carry_draft": false,
+        "carry_answers": false,
+        "meaning": "The pane is still the one recorded, so its terminal may be opened. The conversation that ended keeps its draft and its answers; the new one starts with neither."
+      }
+    },
+    {
+      "id": "pane-less-replacement",
+      "kind": "session-key",
+      "question": "A conversation with no pane of its own was replaced by another conversation on the same host. What is left to open?",
+      "generation": {
+        "read": 1,
+        "now": 1
+      },
+      "recorded": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "none",
+          "boot": null,
+          "pane": null
+        },
+        "conversation": {
+          "provider": "pi",
+          "session": "fixture-session-5"
+        },
+        "display_name": "Fixture Scribe"
+      },
+      "live": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "none",
+          "boot": null,
+          "pane": null
+        },
+        "conversation": {
+          "provider": "pi",
+          "session": "fixture-session-6"
+        },
+        "display_name": "Fixture Scribe"
+      },
+      "expect": {
+        "match": "stale",
+        "navigate": false,
+        "carry_draft": false,
+        "carry_answers": false,
+        "meaning": "A conversation with no pane has no terminal to fall back to, so a replacement leaves nothing to open and nothing to restore."
+      }
+    },
+    {
+      "id": "pane-less-return",
+      "kind": "session-key",
+      "question": "A conversation with no pane of its own was read again, unchanged. What comes back with it?",
+      "generation": {
+        "read": 1,
+        "now": 1
+      },
+      "recorded": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "none",
+          "boot": null,
+          "pane": null
+        },
+        "conversation": {
+          "provider": "pi",
+          "session": "fixture-session-5"
+        },
+        "display_name": "Fixture Scribe"
+      },
+      "live": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "none",
+          "boot": null,
+          "pane": null
+        },
+        "conversation": {
+          "provider": "pi",
+          "session": "fixture-session-5"
+        },
+        "display_name": "Fixture Scribe"
+      },
+      "expect": {
+        "match": "conversation",
+        "navigate": false,
+        "carry_draft": true,
+        "carry_answers": true,
+        "meaning": "The conversation is the one recorded, so its draft and its answers stay with it. It has no pane, so nothing opens a terminal, and a kept draft is not a reason to look for one."
+      }
+    },
+    {
+      "id": "display-only-rename",
+      "kind": "session-key",
+      "question": "The agent's display name changed between two readings of the same pane. Is the session still the one recorded?",
+      "generation": {
+        "read": 1,
+        "now": 1
+      },
+      "recorded": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-a",
+          "pane": "fixture-pane-1"
+        },
+        "conversation": {
+          "provider": "codex",
+          "session": "fixture-session-1"
+        },
+        "display_name": "Fixture Builder"
+      },
+      "live": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-a",
+          "pane": "fixture-pane-1"
+        },
+        "conversation": {
+          "provider": "codex",
+          "session": "fixture-session-1"
+        },
+        "display_name": "Fixture Builder, renamed"
+      },
+      "expect": {
+        "match": "conversation",
+        "navigate": true,
+        "carry_draft": true,
+        "carry_answers": true,
+        "meaning": "Display text is not identity. A rename keeps the session, its draft and its answers, and nothing about the row becomes stale."
+      }
+    },
+    {
+      "id": "generation-restart",
+      "kind": "session-key",
+      "question": "The link to the daemon started again and offers the pane and conversation recorded before it. Is the recording still that session?",
+      "generation": {
+        "read": 2,
+        "now": 3
+      },
+      "recorded": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-a",
+          "pane": "fixture-pane-1"
+        },
+        "conversation": {
+          "provider": "codex",
+          "session": "fixture-session-1"
+        },
+        "display_name": "Fixture Builder"
+      },
+      "live": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-a",
+          "pane": "fixture-pane-1"
+        },
+        "conversation": {
+          "provider": "codex",
+          "session": "fixture-session-1"
+        },
+        "display_name": "Fixture Builder"
+      },
+      "expect": {
+        "match": "stale",
+        "navigate": false,
+        "carry_draft": false,
+        "carry_answers": false,
+        "meaning": "The counter is counted beside the key, so a recording names a session only inside the connection that made it. After a restart the pane and the conversation are read again before anything is carried."
+      }
+    },
+    {
+      "id": "pending-full-survey",
+      "kind": "observation",
+      "question": "A complete survey is still open. What may Briefing show, and what may it offer, before anything is submitted?",
+      "observed_session": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-a",
+          "pane": "fixture-pane-3"
+        },
+        "conversation": {
+          "provider": "claude",
+          "session": "fixture-session-7"
+        },
+        "display_name": "Fixture Survey"
+      },
+      "observation": {
+        "evaluated_at_ms": 1766016000000,
+        "last_checked_at_ms": 1766012400000,
+        "last_seen_at_ms": 1766015400000,
+        "request": {
+          "kind": "survey",
+          "expires_at_ms": 1766019600000,
+          "expired": false,
+          "fields": [
+            {
+              "id": "fixture-field-1",
+              "label": "Which fixture host should the check use?",
+              "required": true,
+              "options": [
+                "fixture-option-laptop",
+                "fixture-option-box"
+              ]
+            },
+            {
+              "id": "fixture-field-2",
+              "label": "Which fixture check runs first?",
+              "required": true,
+              "options": [
+                "fixture-option-parser",
+                "fixture-option-painter",
+                "fixture-option-packager"
+              ]
+            },
+            {
+              "id": "fixture-field-3",
+              "label": "Anything else the fixture check needs?",
+              "required": false,
+              "options": []
+            }
+          ]
+        },
+        "history": {
+          "coverage": "retained",
+          "events": [
+            {
+              "id": "fixture-event-1",
+              "at_ms": 1766013000000,
+              "summary": "Fixture observation one"
+            },
+            {
+              "id": "fixture-event-2",
+              "at_ms": 1766014200000,
+              "summary": "Fixture observation two"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "shows_request_first": true,
+        "shows_expiry": true,
+        "history_stated": "shown",
+        "offered": [
+          "open_terminal",
+          "edit",
+          "review",
+          "submit",
+          "defer"
+        ],
+        "meaning": "The survey is shown as its source worded it, with its fields, choices, limits and expiry, and only a reviewed, complete answer may be submitted."
+      }
+    },
+    {
+      "id": "expired-question",
+      "kind": "observation",
+      "question": "A single question has passed its expiry. What is still shown, and what is no longer offered?",
+      "observed_session": {
+        "host": "fixture-host-box",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-c",
+          "pane": "fixture-pane-4"
+        },
+        "conversation": {
+          "provider": "codex",
+          "session": "fixture-session-8"
+        },
+        "display_name": "Fixture Ask"
+      },
+      "observation": {
+        "evaluated_at_ms": 1766016000000,
+        "last_checked_at_ms": 1766012400000,
+        "last_seen_at_ms": 1766014200000,
+        "request": {
+          "kind": "question",
+          "expires_at_ms": 1766012400000,
+          "expired": true,
+          "fields": [
+            {
+              "id": "fixture-field-1",
+              "label": "May the fixture check restart the sample host?",
+              "required": true,
+              "options": [
+                "fixture-option-yes",
+                "fixture-option-no"
+              ]
+            }
+          ]
+        },
+        "history": {
+          "coverage": "retained",
+          "events": [
+            {
+              "id": "fixture-event-1",
+              "at_ms": 1766013000000,
+              "summary": "Fixture observation one"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "shows_request_first": true,
+        "shows_expiry": true,
+        "history_stated": "shown",
+        "offered": [
+          "open_terminal",
+          "review"
+        ],
+        "meaning": "An expired request keeps its original wording and its expiry. It cannot be edited, deferred or submitted, and the terminal still reaches the agent that still holds it."
+      }
+    },
+    {
+      "id": "no-expiry-question",
+      "kind": "observation",
+      "question": "A question was asked with no deadline at all. What does Briefing show, and what may still be offered?",
+      "observed_session": {
+        "host": "fixture-host-box",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-c",
+          "pane": "fixture-pane-6"
+        },
+        "conversation": {
+          "provider": "claude",
+          "session": "fixture-session-10"
+        },
+        "display_name": "Fixture Open Ask"
+      },
+      "observation": {
+        "evaluated_at_ms": 1766016000000,
+        "last_checked_at_ms": 1766012400000,
+        "last_seen_at_ms": 1766015600000,
+        "request": {
+          "kind": "question",
+          "expires_at_ms": null,
+          "expired": false,
+          "fields": [
+            {
+              "id": "fixture-field-1",
+              "label": "Which fixture check should run after this one?",
+              "required": true,
+              "options": [
+                "fixture-option-parser",
+                "fixture-option-painter"
+              ]
+            }
+          ]
+        },
+        "history": {
+          "coverage": "retained",
+          "events": [
+            {
+              "id": "fixture-event-1",
+              "at_ms": 1766013000000,
+              "summary": "Fixture observation one"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "shows_request_first": true,
+        "shows_expiry": false,
+        "history_stated": "shown",
+        "offered": [
+          "open_terminal",
+          "edit",
+          "review",
+          "submit",
+          "defer"
+        ],
+        "meaning": "With no deadline there is no expiry to draw and nothing expires on the clock, so the question is still edited, reviewed, submitted or deferred like any other."
+      }
+    },
+    {
+      "id": "missing-history",
+      "kind": "observation",
+      "question": "Nothing is retained for this session. What does Briefing say instead of a change?",
+      "observed_session": {
+        "host": "fixture-host-laptop",
+        "place": {
+          "kind": "herdr",
+          "boot": "fixture-boot-a",
+          "pane": "fixture-pane-5"
+        },
+        "conversation": {
+          "provider": "pi",
+          "session": "fixture-session-9"
+        },
+        "display_name": "Fixture Quiet"
+      },
+      "observation": {
+        "evaluated_at_ms": 1766016000000,
+        "last_checked_at_ms": 1766012400000,
+        "last_seen_at_ms": 1766015000000,
+        "request": null,
+        "history": {
+          "coverage": "none",
+          "events": []
+        }
+      },
+      "expect": {
+        "shows_request_first": false,
+        "shows_expiry": false,
+        "history_stated": "missing",
+        "offered": [
+          "open_terminal"
+        ],
+        "meaning": "No retained history is stated as a gap with the last seen time. It is never drawn as nothing happened, and no change and no request is invented."
+      }
+    }
+  ]
+}
