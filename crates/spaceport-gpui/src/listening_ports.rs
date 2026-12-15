@@ -21,7 +21,7 @@ pub(crate) use error::Error;
 mod tests;
 
 use crate::{Result, worker_stop::Stop};
-pub(crate) use render::{Place, chips, close_button};
+pub(crate) use render::{Place, PortOpen, chips, close_button};
 #[cfg(test)]
 pub(crate) use scan::{Bind, Owner};
 pub(crate) use scan::{Link, Origin, Port, Scan, parse};

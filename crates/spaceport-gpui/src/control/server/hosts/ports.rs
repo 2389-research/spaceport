@@ -8,7 +8,7 @@ use crate::{
         Caller, ErrorCode, Response,
         hosts::{FORWARD_WAIT_SECONDS, ForwardInfo, PortInfo, Ports, Reply},
     },
-    listening_ports::{Daemon, Link, Origin, Port, Tunnels},
+    listening_ports::{Daemon, Key, Link, Origin, Port, PortOpen, Tunnels},
     port_forward::{Forward, State},
 };
 use gpui::{App, Context, Window};
@@ -229,24 +229,53 @@ pub(super) fn unforward(
     }
 }
 
-/// What `ports open` does next: answered, or waiting for a forward of
-/// `port` on `target` to listen before opening its page.
-enum Opening {
+/// What `ports open` does next: answered, or waiting for the page that opens
+/// once the port's connection is up.
+#[derive(Debug)]
+pub(super) enum Opening {
     Answered(Response),
-    Forwarding {
+    Waiting {
         place: Place,
-        target: String,
-        port: NonZeroU16,
+        connection: Connection,
     },
 }
 
-fn opened(port: u16, place: &Place, how: Option<PageOpened>) -> Response {
+/// What a waiting page waits on: the SSH tunnel this window opens a remote
+/// port through, as clicking it does, or a hand-started forward of it.
+#[derive(Debug)]
+pub(super) enum Connection {
+    Tunnel(Key),
+    Forward { target: String, port: NonZeroU16 },
+}
+
+fn opened(port: u16, place: &Place, how: PageOpened) -> Response {
     super::page_answer(how, || {
         format!("Opened port {port} in workspace {}", place.workspace)
     })
 }
 
-fn start_open(
+/// The answer to a port whose tunnel or forward never opened it.
+fn unopened(port: u16, place: &Place) -> Response {
+    Response::error(
+        ErrorCode::Failed,
+        format!("No tunnel or forward opened port {port} of {}", place.label),
+    )
+}
+
+/// The answer to a port still connecting when its request stops waiting.
+/// Only a forward reaches this: a tunnel's own SSH attempt is bounded first.
+pub(super) fn still_connecting(port: u16, connection: &Connection) -> Response {
+    let what = match connection {
+        Connection::Tunnel(_) => "tunnel",
+        Connection::Forward { .. } => "forward",
+    };
+    Response::error(
+        ErrorCode::Timeout,
+        format!("The {what} of port {port} is still connecting; try `spaceport ports` later"),
+    )
+}
+
+pub(super) fn start_open(
     view: &mut SpaceportWindow,
     caller: &Caller,
     port: u16,
@@ -267,14 +296,22 @@ fn start_open(
             port.link(listed.origin)
         });
     if let Some(link) = link {
-        let how = view.open_port_link(&place.endpoint, &place.workspace, &link, window, cx);
-        return Ok(Opening::Answered(opened(port, &place, how)));
+        return Ok(
+            match view.open_port_link(&place.endpoint, &place.workspace, &link, window, cx) {
+                PortOpen::Opened(how) => Opening::Answered(opened(port, &place, how)),
+                PortOpen::Connecting(key) => Opening::Waiting {
+                    place,
+                    connection: Connection::Tunnel(key),
+                },
+                PortOpen::Ended => Opening::Answered(unopened(port, &place)),
+            },
+        );
     }
     if local(view, &place) {
         let url = WebUrl::try_from(format!("http://localhost:{port}/").as_str())
             .map_err(|error| Response::error(ErrorCode::InvalidUrl, error.to_string()))?;
         let how = view.open_workspace_page(&place.endpoint, &place.workspace, url, window, cx);
-        return Ok(Opening::Answered(opened(port, &place, Some(how))));
+        return Ok(Opening::Answered(opened(port, &place, how)));
     }
     let target = forwarding_target(view, &place)?.to_owned();
     let running = view
@@ -288,10 +325,12 @@ fn start_open(
             .map_err(|error| Response::error(ErrorCode::Failed, error.to_string()))?;
         cx.notify();
     }
-    Ok(Opening::Forwarding {
+    Ok(Opening::Waiting {
         place,
-        target,
-        port: number,
+        connection: Connection::Forward {
+            target,
+            port: number,
+        },
     })
 }
 
@@ -324,7 +363,30 @@ fn open_forwarded(
         State::Listening { .. } => {
             let url = forward.url()?;
             let how = view.open_workspace_page(&place.endpoint, &place.workspace, url, window, cx);
-            Some(opened(port.get(), place, Some(how)))
+            Some(opened(port.get(), place, how))
+        }
+    }
+}
+
+/// Opens the page once the port's connection is up: the answer then, or
+/// `None` while it still connects.
+pub(super) fn wait_open(
+    view: &mut SpaceportWindow,
+    place: &Place,
+    connection: &Connection,
+    window: &mut Window,
+    cx: &mut Context<SpaceportWindow>,
+) -> Option<Response> {
+    match connection {
+        Connection::Tunnel(key) => {
+            match view.wait_port_open(&place.endpoint, &place.workspace, key, window, cx) {
+                PortOpen::Opened(how) => Some(opened(key.port, place, how)),
+                PortOpen::Connecting(_) => None,
+                PortOpen::Ended => Some(unopened(key.port, place)),
+            }
+        }
+        Connection::Forward { target, port } => {
+            open_forwarded(view, place, target, *port, window, cx)
         }
     }
 }
@@ -345,28 +407,22 @@ pub(super) fn open(
             start_open(view, &caller, port, window, cx)
         })
         .unwrap_or_else(|_| Err(Response::error(ErrorCode::NoWindow, "The window closed")));
-    let (place, target, number) = match started {
-        Ok(Opening::Forwarding {
-            place,
-            target,
-            port,
-        }) => (place, target, port),
+    let (place, connection) = match started {
+        Ok(Opening::Waiting { place, connection }) => (place, connection),
         Ok(Opening::Answered(response)) | Err(response) => return incoming.respond(response),
     };
+    let expired = still_connecting(port, &connection);
     watches.add(
         incoming,
         Duration::from_secs(FORWARD_WAIT_SECONDS),
         move |cx| {
             handle
                 .update(cx, |view, window, cx| {
-                    open_forwarded(view, &place, &target, number, window, cx)
+                    wait_open(view, &place, &connection, window, cx)
                 })
                 .unwrap_or_else(|_| Some(Response::error(ErrorCode::NoWindow, "The window closed")))
         },
-        Response::error(
-            ErrorCode::Timeout,
-            format!("The forward of port {port} is still connecting; try `spaceport ports` later"),
-        ),
+        expired,
         cx,
     );
 }

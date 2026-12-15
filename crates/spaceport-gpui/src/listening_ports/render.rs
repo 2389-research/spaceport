@@ -151,18 +151,66 @@ impl SpaceportWindow {
         link: &Link,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<crate::browser::PageOpened> {
+    ) -> PortOpen {
         match link {
-            Link::Page(url) => {
-                Some(self.open_workspace_page(endpoint, workspace, url.clone(), window, cx))
-            }
-            // Opened once the tunnel is up, later.
+            Link::Page(url) => PortOpen::Opened(self.open_workspace_page(
+                endpoint,
+                workspace,
+                url.clone(),
+                window,
+                cx,
+            )),
             Link::Tunnel(key) => {
-                self.open_tunneled_page(endpoint, workspace, key.clone(), window, cx);
-                None
+                self.open_tunneled_page(endpoint, workspace, key.clone(), window, cx)
             }
         }
     }
+
+    /// What a request waiting for `key`'s page finds: the page it opens now
+    /// that a tunnel or forward is up, its connection still starting, or
+    /// nothing left to wait for.
+    pub(crate) fn wait_port_open(
+        &mut self,
+        endpoint: &str,
+        workspace: &str,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> PortOpen {
+        if self.tunnels.live(key).is_some()
+            || matches!(
+                forwarded(&self.port_forwards, key),
+                Some(Reuse::Listening { .. })
+            )
+        {
+            // The connection is up: the page opens as a second click's would.
+            return self.open_port_link(
+                endpoint,
+                workspace,
+                &Link::Tunnel(key.clone()),
+                window,
+                cx,
+            );
+        }
+        if self.tunnels.attempt(key).is_some()
+            || matches!(forwarded(&self.port_forwards, key), Some(Reuse::Starting))
+        {
+            return PortOpen::Connecting(key.clone());
+        }
+        PortOpen::Ended
+    }
+}
+
+/// What opening a port's link did, as `ports open` reports it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PortOpen {
+    /// The page opened with the system handler.
+    Opened(crate::browser::PageOpened),
+    /// Its page opens once the SSH tunnel, or the hand-started forward, now
+    /// connecting for `key` is up.
+    Connecting(Key),
+    /// No page opens for it: nothing is connecting for the port.
+    Ended,
 }
 
 /// A globe and one clickable number per port. `place` is where a click opens
@@ -337,26 +385,31 @@ impl SpaceportWindow {
         key: Key,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> PortOpen {
         if let Some(local) = self.tunnels.local(&key) {
-            self.open_local_port(endpoint, workspace, local, window, cx);
-            return;
+            return self.open_local_port(endpoint, workspace, local, window, cx);
         }
         match forwarded(&self.port_forwards, &key) {
             Some(Reuse::Listening { local_port }) => {
-                self.open_local_port(endpoint, workspace, local_port, window, cx);
-                return;
+                return self.open_local_port(endpoint, workspace, local_port, window, cx);
             }
             Some(Reuse::Starting) => {
                 self.show_flash(Flash::warning(fl!("listening-ports-tunnel-opening")), cx);
-                return;
+                return PortOpen::Connecting(key);
             }
             None => {}
         }
         let Some(preferred) = self.tunnels.begin(&key) else {
+            // The attempt this click found already running opens the page; a
+            // window already opening as many tunnels as it may opens none.
             self.show_flash(Flash::warning(fl!("listening-ports-tunnel-opening")), cx);
-            return;
+            return match self.tunnels.attempt(&key) {
+                Some(_) => PortOpen::Connecting(key),
+                None => PortOpen::Ended,
+            };
         };
+        // The tunnel and the page it opens take their own copies of the key.
+        let waiting = key.clone();
         let opening = key.clone();
         let attempt = self.tunnels.attempt(&key).unwrap_or_default();
         let worker_attempt = attempt.clone();
@@ -389,8 +442,11 @@ impl SpaceportWindow {
             });
         })
         .detach();
+        PortOpen::Connecting(waiting)
     }
 
+    /// Opens the page of a port this window reaches at `local`, the loopback
+    /// port a tunnel or forward holds open.
     fn open_local_port(
         &mut self,
         endpoint: &str,
@@ -398,12 +454,15 @@ impl SpaceportWindow {
         local: u16,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> PortOpen {
         match WebUrl::try_from(format!("http://127.0.0.1:{local}/").as_str()) {
             Ok(url) => {
-                self.open_workspace_page(endpoint, workspace, url, window, cx);
+                PortOpen::Opened(self.open_workspace_page(endpoint, workspace, url, window, cx))
             }
-            Err(error) => self.show_flash(Flash::warning(error.to_string()), cx),
+            Err(error) => {
+                self.show_flash(Flash::warning(error.to_string()), cx);
+                PortOpen::Ended
+            }
         }
     }
 }
