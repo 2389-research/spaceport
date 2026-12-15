@@ -1,11 +1,16 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::{io::Cursor, time::Duration};
+use std::{
+    io::{self, Cursor},
+    time::Duration,
+};
 
 use crossbeam_channel::bounded;
 use serde_json::Value;
 
 use super::*;
+
+mod writer;
 
 #[test]
 fn lines_are_classified_by_their_shape() {
@@ -133,6 +138,62 @@ fn a_full_outbox_reports_a_stalled_agent() {
     assert!(matches!(outbox.notify("b", &()), Err(Error::AgentStalled)));
 }
 
+#[test]
+fn a_line_split_by_read_timeouts_is_read_once_its_rest_arrives() {
+    /// Output that arrives a piece at a time, pausing as a reader bounded by
+    /// a timeout does between reads.
+    struct Paced {
+        pieces: std::vec::IntoIter<Option<&'static [u8]>>,
+        held: &'static [u8],
+    }
+
+    impl Read for Paced {
+        fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+            loop {
+                if !self.held.is_empty() {
+                    let take = self.held.len().min(out.len());
+                    out[..take].copy_from_slice(&self.held[..take]);
+                    self.held = &self.held[take..];
+                    return Ok(take);
+                }
+                match self.pieces.next() {
+                    Some(Some(piece)) => self.held = piece,
+                    Some(None) => return Err(io::ErrorKind::WouldBlock.into()),
+                    None => return Ok(0),
+                }
+            }
+        }
+    }
+
+    let message = br#"{"jsonrpc":"2.0","method":"session/update","params":{"n":1}}"#;
+    let (head, tail) = message.split_at(20);
+    let pieces = vec![
+        Some(head),
+        None,
+        Some(tail),
+        None,
+        None,
+        Some(b"\n{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}\n"),
+    ];
+    let output = Paced {
+        pieces: pieces.into_iter(),
+        held: &[],
+    };
+    let (sender, receiver) = bounded(8);
+    spawn_reader(output, move |inbound| sender.send(inbound).is_ok()).unwrap();
+    let next = || receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert!(matches!(next(), Inbound::Notification { method, params }
+        if method == "session/update" && params["n"] == 1));
+    assert!(matches!(
+        next(),
+        Inbound::Response {
+            id: wire::RequestId::Number(1),
+            ..
+        }
+    ));
+    assert!(matches!(next(), Inbound::Closed(None)));
+}
+
 #[cfg(unix)]
 #[test]
 fn a_real_child_round_trips_through_reader_and_writer() {
@@ -141,7 +202,10 @@ fn a_real_child_round_trips_through_reader_and_writer() {
         .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    let (outbox, _writer) = spawn_writer(child.stdin.take().unwrap()).unwrap();
+    let (outbox, _writer) = spawn_writer(child.stdin.take().unwrap(), |error| {
+        panic!("the child's input failed: {error}")
+    })
+    .unwrap();
     let (sender, receiver) = bounded(8);
     spawn_reader(child.stdout.take().unwrap(), move |inbound| {
         sender.send(inbound).is_ok()

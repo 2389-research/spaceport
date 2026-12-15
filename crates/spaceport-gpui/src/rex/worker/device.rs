@@ -8,8 +8,9 @@ use std::sync::Weak;
 pub(crate) struct Ready {
     guard: ssh::Guard,
     pub(crate) host: Host,
+    identity: control::Pin,
     initial: Observation,
-    receive: mpsc::Receiver<Result<Observation>>,
+    receive: Feed,
     screens: screens::Channel,
 }
 
@@ -37,23 +38,23 @@ impl Ready {
         } else {
             Host::new(target, label, &pin).map_err(|_| Error::Identity)?
         };
+        let identity = control::Pin::decode(&pin)?;
         let screens = screens::Channel::start(control::Screens::open(screens, &pin)?)?;
-        let (send, receive) = mpsc::sync_channel(4);
+        let (send, receive) = feed();
         std::thread::Builder::new()
             .name("rex-device".into())
             .spawn(move || {
                 if let Err(error) = watch(&observer, &pin, &send) {
-                    let _ = send.try_send(Err(error));
+                    let _ = send.publish(Err(error));
                 }
             })?;
-        let initial = receive
-            .recv_timeout(Duration::from_secs(30))
-            .map_err(|_| Error::Disconnected)??;
+        let initial = receive.initial()?;
         let _authorized = ticket.upgrade().ok_or(Error::Disconnected)?;
         guard.activate()?;
         Ok(Self {
             host,
             guard,
+            identity,
             initial,
             receive,
             screens,
@@ -68,6 +69,7 @@ impl Ready {
         let mut monitor = Monitor::alongside_herdr();
         monitor.guard = Some(self.guard);
         monitor.device = Some(self.host.target);
+        monitor.pin = Some(self.identity.into());
         monitor.publish(self.initial);
         cx.set_global(monitor);
         self.screens.install(cx);

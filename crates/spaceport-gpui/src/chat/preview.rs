@@ -228,7 +228,7 @@ async fn run(
                     .as_ref()
                     .map(|input| input.read(cx).text().to_owned())
                     .unwrap_or_default();
-                pane.send = pane.send_button(&text);
+                pane.buttons = pane.buttons(&text);
             }
             view.prepare_chat_visuals(window, cx);
             cx.notify();
@@ -809,6 +809,7 @@ fn tool_entries() -> Vec<Entry> {
             started_ms: None,
             status,
             title: title.into(),
+            detail: None,
         }),
     };
     let text = |text: &str| vec![ToolContent::Text { text: text.into() }];
@@ -832,7 +833,7 @@ fn tool_entries() -> Vec<Entry> {
             ToolStatus::Completed,
             "`cargo test -p spaceport-gpui --bins chat::tests::stop`", // i18n: data
             &[],
-            text("running 3 tests\ntest chat::tests::stop::the_send_button_stops_a_running_turn ... ok\ntest chat::tests::stop::a_written_prompt_turns_stop_back_into_send ... ok\ntest chat::tests::stop::send_stays_off_until_something_is_written ... FAILED\n\nfailures:\n    send button was Send, expected Off\n\ntest result: FAILED. 2 passed; 1 failed"), // i18n: data
+            text("running 3 tests\ntest chat::tests::stop::the_stop_button_stops_a_running_turn ... ok\ntest chat::tests::stop::a_draft_keeps_both_stop_and_send ... ok\ntest chat::tests::stop::send_stays_off_until_something_is_written ... FAILED\n\nfailures:\n    send button was Send, expected Off\n\ntest result: FAILED. 2 passed; 1 failed"), // i18n: data
         ),
         tool(
             4,
@@ -840,7 +841,7 @@ fn tool_entries() -> Vec<Entry> {
             ToolStatus::Completed,
             "Read crates/spaceport-gpui/src/chat/view/composer.rs", // i18n: data
             &["crates/spaceport-gpui/src/chat/view/composer.rs:191"],
-            text("let send = match chat.send {\n    SendButton::Stop => round(\"chat-stop\"),\n    SendButton::Send | SendButton::Off => round(\"chat-send\"),\n};"), // i18n: data
+            text("let mut row = div().flex().gap(px(6.));\nif chat.buttons.show_stop {\n    row = row.child(round(\"chat-stop\"));\n}\nif chat.buttons.show_send {\n    row = row.child(round(\"chat-send\"));\n}"), // i18n: data
         ),
         tool(
             5,

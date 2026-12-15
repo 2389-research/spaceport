@@ -278,3 +278,61 @@ fn search_opens_rex_workspace_without_navigating_herdr(cx: &mut gpui::TestAppCon
         assert!(v.pending_navigation.is_none());
     });
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn saved_rex_host_groups_sessions_above_core_and_keeps_stale_rows_selectable(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let view = fixture_core_window(window, cx);
+        let mut monitor = crate::rex::Monitor::alongside_herdr();
+        monitor.device = Some("fixture.example".into());
+        monitor.publish(sessions());
+        cx.set_global(monitor);
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        view
+    });
+    cx.simulate_resize(size(px(1280.), px(900.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let scroll_to_device = |cx: &mut gpui::VisualTestContext| {
+        view.read_with(cx, |host, _| {
+            host.sidebar_scroll[0].set_offset(point(px(0.), px(-1_000_000.)))
+        });
+        cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    };
+    scroll_to_device(cx);
+    let host = cx.debug_bounds("rex-device-header").unwrap();
+    let second = cx.debug_bounds("rex-row-1").unwrap();
+    let viewport = cx.debug_bounds("spaces-scroll").unwrap();
+    assert!(
+        viewport.contains(&host.center()),
+        "host {host:?} outside {viewport:?}, second {second:?}"
+    );
+    assert!(host.bottom() <= second.top());
+    assert!(second.bottom() <= cx.debug_bounds("core-workspaces").unwrap().top());
+    cx.simulate_click(host.center(), Modifiers::default());
+    cx.run_until_parked();
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    cx.update(|_, cx| {
+        assert!(
+            cx.global::<crate::rex::Monitor>().collapsed,
+            "click missed {host:?} in {viewport:?}"
+        )
+    });
+    assert!(cx.debug_bounds("rex-row-1").is_none());
+    let folded = cx.debug_bounds("rex-device-header").unwrap();
+    cx.simulate_click(folded.center(), Modifiers::default());
+    cx.update(|window, cx| {
+        cx.global_mut::<crate::rex::Monitor>().health = crate::rex::Health::Stale;
+        view.update(cx, |_, cx| cx.notify());
+        full_draw(window, cx).clear(cx);
+    });
+    scroll_to_device(cx);
+    let point = cx.debug_bounds("rex-row-1").unwrap().center();
+    cx.simulate_click(point, Modifiers::default());
+    cx.run_until_parked();
+    view.read_with(cx, |host, cx| assert_eq!(host.rex_space_id(cx), Some("r")));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    assert!(cx.debug_bounds("rex-reconnect").is_some());
+}

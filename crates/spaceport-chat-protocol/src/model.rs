@@ -10,9 +10,15 @@ use serde::{Deserialize, Serialize};
 use crate::{Author, CommandId, Image};
 
 mod activity;
+mod question;
 mod question_answers;
 pub use activity::{
     Activity, ActivityKind, ActivityState, MAX_ACTIVITIES, MAX_ACTIVITY_TEXT, Running,
+};
+pub use question::{
+    Answer, AnswerError, FieldAnswer, MAX_ANSWER_SIZE, MAX_PENDING_QUESTIONS, MAX_QUESTION_FIELDS,
+    MAX_QUESTION_OPTIONS, MAX_QUESTION_SIZE, Question, QuestionField, QuestionId, QuestionKind,
+    QuestionOption, QuestionValue,
 };
 pub use question_answers::{MAX_QUESTION_ANSWERS, MAX_QUESTION_TEXT, valid_question_answers};
 
@@ -46,6 +52,11 @@ pub struct Transcript {
     pub commands: Vec<SlashCommand>,
     #[serde(default)]
     pub entries: Vec<Entry>,
+    /// Why queued prompts wait instead of going to the agent, when they do.
+    /// Absent from a program that holds no queue, which a client reads as a
+    /// queue that flows.
+    #[serde(default)]
+    pub hold: Option<QueueHold>,
     #[serde(default)]
     pub modes: Option<Modes>,
     /// The session's settings the agent lets a client change, such as the
@@ -61,6 +72,10 @@ pub struct Transcript {
     /// for the running turn to end, or for the agent to start again.
     #[serde(default)]
     pub queued: Vec<Queued>,
+    /// Structured questions waiting for an answer, oldest first. A question is
+    /// not a permission request: nothing answers it without a person.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub questions: Vec<Question>,
     /// A transcript viewer: prompts, permissions, and settings stay in the
     /// original agent terminal. The server refuses every command as well.
     #[serde(default)]
@@ -122,9 +137,15 @@ impl Transcript {
         self.entries.last().map(|entry| entry.id)
     }
 
-    /// The agent is waiting on the user to answer a permission request.
+    /// The agent is waiting on the user to answer a permission request or a
+    /// structured question.
     pub fn is_blocked(&self) -> bool {
-        !self.permissions.is_empty()
+        !self.permissions.is_empty() || !self.questions.is_empty()
+    }
+
+    /// The question with this id, while it waits for an answer.
+    pub fn question(&self, id: QuestionId) -> Option<&Question> {
+        self.questions.iter().find(|question| question.id == id)
     }
 
     /// The first setting of `category`, such as the model.
@@ -292,6 +313,13 @@ pub struct Tool {
     pub call_id: String,
     #[serde(default)]
     pub content: Vec<ToolContent>,
+    /// What the agent said about the call beyond the card ACP asks for.
+    /// Absent for a call that said only a title, a kind and a status.
+    ///
+    /// Boxed so a message carrying an entry keeps its size: most calls have
+    /// no record, and one that does is read once, when the card is opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<Box<ToolDetail>>,
     #[serde(default)]
     pub kind: ToolKind,
     /// Files the call touches.
@@ -307,6 +335,50 @@ pub struct Tool {
     #[serde(default)]
     pub status: ToolStatus,
     pub title: String,
+}
+
+/// A call's own record of what it ran and what came back, as the agent sent
+/// it: its structured input and output, the command it named, the program it
+/// called, and how its process ended.
+///
+/// Every part is bounded when it is projected, and none of it is
+/// interpreted: a client draws it, and never opens a path, runs a command or
+/// repeats a value it holds.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ToolDetail {
+    /// The command the call's input named, when it named one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// How the call's process ended, when the agent reported it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    /// What the call was given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<ToolPayload>,
+    /// The program's own name for the call, when the agent named one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// What the call returned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<ToolPayload>,
+}
+
+impl ToolDetail {
+    /// Whether it says nothing at all, which is not worth keeping.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// A call's structured input or output as text to inspect: a string's own
+/// text, or indented JSON so its shape can be followed.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ToolPayload {
+    /// Whether the agent sent more than this text holds; the text ends
+    /// where the rest began, and the client marks the cut.
+    #[serde(default)]
+    pub cut: bool,
+    pub text: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -466,6 +538,19 @@ pub struct Queued {
     pub text: String,
 }
 
+/// Why queued prompts wait instead of going to the agent. Only a client that
+/// asks for it holds a queue, so a program older than that never sends one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QueueHold {
+    /// A client stopped the running turn: the prompts behind it wait for the
+    /// user to resume them.
+    Stopped,
+    /// The agent's provider refused a turn for want of credentials: the
+    /// prompts behind it wait for a sign-in and a resume.
+    SignIn,
+}
+
 /// Starts each line the transcript adds after a prompt's text, one per file
 /// the prompt carried.
 pub const ATTACHED: &str = "\u{1f4ce} ";
@@ -480,6 +565,17 @@ fn is_zero(count: &usize) -> bool {
 
 /// The most files one prompt carries.
 pub const MAX_ATTACHMENTS: usize = 10;
+
+/// The most text one entry keeps. The program caps what it projects into an
+/// entry at this, and a client draws no more of one answer: one bound, so a
+/// view never holds text the program would not send.
+pub const MAX_ENTRY_TEXT: usize = 256 * 1024;
+
+/// The most text one tool card keeps: twice an entry's, for its own output
+/// and the diff or output beside it. A transcript's text budget is measured
+/// against [`MAX_ENTRY_TEXT`], so a snapshot holds one card of this size
+/// beyond it.
+pub const MAX_TOOL_TEXT: usize = 2 * MAX_ENTRY_TEXT;
 
 /// A file sent with a prompt, by its absolute path on the machine the
 /// program runs on; the program reads it when the prompt goes out.

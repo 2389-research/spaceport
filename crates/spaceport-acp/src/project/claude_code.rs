@@ -46,5 +46,9 @@ pub(super) fn tag(
         };
         Report::new(ActivityKind::Subagent, state)
     });
-    Tag { activity, parent }
+    Tag {
+        activity,
+        parent,
+        ..Tag::default()
+    }
 }

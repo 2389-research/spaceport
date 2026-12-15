@@ -5,6 +5,7 @@ use crate::link::WriteOutcome;
 use spaceport_chat_protocol::{ByeReason, Change, Command, Entry, EntryKind, Status, Transcript};
 
 mod delivery;
+mod stopping;
 mod stream;
 
 fn epoch(n: u128) -> uuid::Uuid {
@@ -22,6 +23,7 @@ fn welcome() -> ServerMessage {
     ServerMessage::Welcome {
         agent: "Claude".into(),
         pane: Some("p1".into()),
+        questions: None,
         version: VERSION,
     }
 }
@@ -145,6 +147,7 @@ fn another_protocol_version_is_permanent() {
         .receive(ServerMessage::Welcome {
             agent: "x".into(),
             pane: None,
+            questions: None,
             version: VERSION + 1,
         })
         .unwrap_err();

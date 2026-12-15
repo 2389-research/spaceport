@@ -213,13 +213,7 @@ impl Pane {
         let id = backend.block.clone();
         let link = worker::spawn(backend, id.clone(), Size::new(80, 24)?, Role::Active)?;
         let mailbox = link.mailbox.clone();
-        let look = host.core_look();
-        let painter = host.painter.clone();
-        let view = cx.new(|cx| {
-            let mut view = CoreTerminalView::new(id, link, look, painter, false, cx);
-            view.wait_for_frame = true;
-            view
-        });
+        let view = super::input::terminal_view(host, id, link, cx);
         Ok(Self { key, view, mailbox })
     }
 

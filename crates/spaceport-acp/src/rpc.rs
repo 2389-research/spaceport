@@ -38,7 +38,8 @@ pub(crate) enum Inbound {
         id: wire::RequestId,
         result: std::result::Result<Value, wire::Error>,
     },
-    /// The agent closed its output, or it could not be read.
+    /// The agent's output closed or could not be read, or a line could not be
+    /// written to its input: either way nothing more passes between them.
     Closed(Option<Error>),
 }
 
@@ -114,9 +115,7 @@ pub(crate) fn spawn_lines(
         let mut line = Vec::new();
         let error = loop {
             line.clear();
-            let read = (&mut reader)
-                .take(BUFFERED_LINE as u64 + 1)
-                .read_until(b'\n', &mut line);
+            let read = read_line(&mut reader, &mut line);
             let handled = match read {
                 Ok(0) => break None,
                 Ok(_) if line.len() > BUFFERED_LINE && line.last() != Some(&b'\n') => {
@@ -139,6 +138,33 @@ pub(crate) fn spawn_lines(
         };
         handle(Lines::End(error));
     })
+}
+
+/// Reads one line into `line`, which keeps what it read before a read timed
+/// out: a reader that bounds each read, such as a socket one, hands the rest
+/// of the line on its next read rather than losing the line mid-way. Only a
+/// read that fails for another reason, or the end of the output, ends it.
+fn read_line(reader: &mut impl BufRead, line: &mut Vec<u8>) -> std::io::Result<usize> {
+    loop {
+        let room = (BUFFERED_LINE as u64 + 1).saturating_sub(line.len() as u64);
+        match (&mut *reader).take(room).read_until(b'\n', line) {
+            // The output ended, or the room the line has left did.
+            Ok(read) => return Ok(read),
+            Err(error) if paused(&error) => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// Whether `error` only says no bytes were ready yet, so the line it was
+/// reading is still coming.
+fn paused(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::Interrupted
+            | std::io::ErrorKind::WouldBlock
+            | std::io::ErrorKind::TimedOut
+    )
 }
 
 /// The rest of a line, up to and including its newline, which is consumed
@@ -187,20 +213,54 @@ impl<R: BufRead> Read for LineRest<'_, R> {
 }
 
 /// Writes queued lines to the agent's input in order, until the queue closes.
+/// `failed` hears about a line the input would not take: the writer then stops,
+/// dropping what was still queued rather than sending any of it again.
 pub(crate) fn spawn_writer(
     mut input: impl Write + Send + 'static,
+    failed: impl Fn(Error) + Send + 'static,
 ) -> std::io::Result<(Outbox, thread::JoinHandle<()>)> {
     let (sender, receiver): (Sender<Vec<u8>>, Receiver<Vec<u8>>) = bounded(OUTBOX);
     let handle = thread::Builder::new()
         .name("acp-writer".to_owned())
         .spawn(move || {
             for line in receiver {
-                if input.write_all(&line).and_then(|()| input.flush()).is_err() {
+                if let Err(error) = write_line(&mut input, &line) {
+                    failed(error);
                     return;
                 }
             }
         })?;
     Ok((Outbox(sender), handle))
+}
+
+/// Writes one line and flushes it. A line that stops partway through leaves
+/// the agent reading a message that never ends, so the failure says how far it
+/// got and the line is not tried again.
+fn write_line(input: &mut impl Write, line: &[u8]) -> Result<()> {
+    let mut written = 0;
+    while written < line.len() {
+        match input.write(&line[written..]) {
+            Ok(0) => {
+                return Err(Error::AgentWrite {
+                    partial: written > 0,
+                    source: std::io::ErrorKind::WriteZero.into(),
+                });
+            }
+            Ok(count) => written += count,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(source) => {
+                return Err(Error::AgentWrite {
+                    partial: written > 0,
+                    source,
+                });
+            }
+        }
+    }
+    // What a failed flush leaves the agent with cannot be known either.
+    input.flush().map_err(|source| Error::AgentWrite {
+        partial: !line.is_empty(),
+        source,
+    })
 }
 
 /// The queue of lines for the agent. Never blocks: an agent that stops

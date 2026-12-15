@@ -8,11 +8,14 @@ fn rex_is_off_without_an_explicit_supported_opt_in(cx: &mut TestAppContext) {
     cx.update(|cx| {
         assert!(!crate::rex_feature::enabled(cx));
         crate::rex_feature::install(true, cx);
-        assert_eq!(crate::rex_feature::enabled(cx), cfg!(target_os = "macos"));
+        assert_eq!(
+            crate::rex_feature::enabled(cx),
+            cfg!(any(target_os = "macos", target_os = "linux"))
+        );
     });
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[gpui::test]
 fn rex_clicks_save_both_directions_and_only_change_the_next_launch(cx: &mut TestAppContext) {
     use crate::settings_window::controls::preferences::PreferenceIo;
@@ -56,7 +59,7 @@ fn rex_clicks_save_both_directions_and_only_change_the_next_launch(cx: &mut Test
 }
 
 #[gpui::test]
-fn rex_switch_and_search_result_are_available_only_on_macos(cx: &mut TestAppContext) {
+fn rex_switch_and_search_follow_desktop_support(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(skill_fixture);
     view.update(cx, |view, cx| {
         view.set_search_query("rex", cx);
@@ -64,7 +67,7 @@ fn rex_switch_and_search_result_are_available_only_on_macos(cx: &mut TestAppCont
             .visible_results(cx)
             .iter()
             .any(|index| catalog::CATALOG[*index].id == "general-rex");
-        assert_eq!(found, cfg!(target_os = "macos"));
+        assert_eq!(found, cfg!(any(target_os = "macos", target_os = "linux")));
         view.clear_search(cx);
         view.section = Section::General;
         cx.notify();
@@ -74,6 +77,6 @@ fn rex_switch_and_search_result_are_available_only_on_macos(cx: &mut TestAppCont
     assert!(cx.debug_bounds("general-herdr-core-toggle").is_some());
     assert_eq!(
         cx.debug_bounds("general-rex-toggle").is_some(),
-        cfg!(target_os = "macos")
+        cfg!(any(target_os = "macos", target_os = "linux"))
     );
 }

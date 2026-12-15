@@ -39,6 +39,7 @@ pub(super) fn conversation(plan: bool) -> ServerMessage {
                 started_ms: None,
                 status: ToolStatus::Completed,
                 title: "Edit view.rs".into(),
+                detail: None,
             }),
         },
         agent(4, "Done."),

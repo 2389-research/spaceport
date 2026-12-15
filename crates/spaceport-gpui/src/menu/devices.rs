@@ -7,7 +7,7 @@
 //! `spaceport_sidebar::device_scope`; connection ownership stays in `endpoint`.
 mod activity_card;
 mod add_device;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) use add_device::rex::Devices as RexDevices;
 mod core_catalog;
 pub(crate) use add_device::enter;

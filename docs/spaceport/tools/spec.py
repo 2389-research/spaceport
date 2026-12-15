@@ -29,6 +29,7 @@ READ_ORDER = [
     'docs/03-fork-and-deletion.md', 'docs/04-delivery-plan.md',
     'docs/05-verification.md', 'docs/06-security-and-resources.md',
     'docs/07-reconciliation.md', 'docs/08-agent-journeys.md', 'docs/09-rex-contract.md',
+    'docs/10-acp-chat-contract.md',
     'docs/DECISIONS.md', 'docs/IMPLEMENTATION_TASKS.md',
     'docs/SOURCES.md', 'docs/VALIDATION.md', 'BOOTSTRAP_PROMPT.md',
 ]

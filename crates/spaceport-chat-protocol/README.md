@@ -39,11 +39,35 @@ or part of a tool call's content. The program keeps other media as a named
 placeholder such as `[image]`, and so does its own terminal view for every
 image; a graphical client decodes the bytes itself, with its own bounds.
 
+`questions` holds the structured questions the agent asked and no client has
+answered yet. A question is not a permission request: it is a message and one
+or more fields, each one choice, several choices, free text, or free text over
+several lines, and each required or optional. A client answers it by
+submitting its fields, declining, or cancelling; `Question::validate` is the
+one place that says whether a submitted answer fits, naming the field that does
+not. The model follows ACP v1 form elicitation (`elicitation/create`, as
+published by `agent-client-protocol-schema` 1.24.0), narrowed to what this
+program shows; `QUESTIONS` names the revision this program implements, and this
+crate owns the model. An adapter translates its provider's own question schema
+into it rather than inventing a second one, and a field of a kind the model
+does not carry is `QuestionKind::Unsupported`, so the program refuses the whole
+question instead of showing part of it. Nothing answers a question without a
+person: not auto-accept, which answers permission requests only, and not a
+program whose attached clients do not show questions.
+
 A prompt may carry files as `Attachment`s, by absolute path on the machine
 the program runs on, at most `MAX_ATTACHMENTS`. The program reads them when
 the prompt goes out: a picture as an image when the agent takes images, a
 text file as embedded text when it takes embedded context, and anything else
 as a link to the file.
+
+The prompts the program accepted and has not sent wait in `queued`, oldest
+first, and `hold` says why they wait instead of going to the agent: `stopped`
+when a client asked to stop the running turn, `sign_in` when the provider
+refused it for want of credentials. A held queue sends nothing, not even a
+prompt written after it, until a client asks to resume: `Command::Stop` holds
+the queue, where `Command::Cancel` drops it as it always has. Dropping a
+prompt names it in a warning, so its words are never lost in silence.
 
 Sub-agents and background shells the agent started are `Activity` records
 in `activities`, keyed by the tool call that started them: a label (the
@@ -59,6 +83,15 @@ sub-agent's call as its `parent`, and the sub-agent's own call has the
 `subagent` kind. An unknown activity kind reads as `other` and an unknown
 state as `finished`, so a newer program never leaves an older client showing
 something as running forever.
+
+A tool call's `detail`, when its agent said more than ACP's title, kind and
+status, holds what it was given and what it returned, the command its input
+named, how its process ended, and the program's own name for the call. Its
+input and output are `ToolPayload`s: a string's own text, or indented JSON,
+with `cut` marking one past the bytes the program keeps. A client draws a
+detail as text, never something it acts on: no path in it is followed and no
+command in it is run. A call whose agent said nothing beyond the card has no
+`detail`.
 
 `assist` holds what every client does the same way with that model:
 completing the agent's slash commands, recalling earlier prompts, and stepping
@@ -79,6 +112,18 @@ protocol version that an older client could not decode. Revision 1 adds
 `Change::Activity`. A client that sends no revision always starts from a
 snapshot, and each change it could not read reaches it as `Change::Clients`
 with the count it already holds, so its cursor still moves one step at a time.
+
+`Hello` says whether the client shows structured questions, and `Welcome`
+answers with the `QUESTIONS` revision the program offers that client, or says
+nothing when it asks it nothing. A question is sent only to a client that
+declared it, and a client that did not is never sent one, in a snapshot either:
+a question change reaches it as the status it already has, so its stream still
+moves one step at a time. `Command::AnswerQuestion` answers one question, and
+the first answer settles it: the agent hears one outcome, every client drops
+the question, and a second answer — from another client, after a cancel, or
+after the conversation reset — is refused as `Rejection::UnknownQuestion`. A
+client that did not declare questions is refused as `Rejection::Unsupported`,
+and an answer that does not fit the question as `Rejection::InvalidAnswer`.
 
 Clients send `Command`s with a client-chosen `CommandId`; the program answers
 each once with `Ack`, and remembers recent command IDs in a bounded cache.

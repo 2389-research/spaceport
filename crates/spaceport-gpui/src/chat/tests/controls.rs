@@ -229,7 +229,8 @@ fn a_running_turn_shows_how_long_it_has_taken(cx: &mut TestAppContext) {
         })
     });
     let text = view.read_with(cx, |view, _| {
-        view::status_text(view.chats.pane("w1:p1").unwrap().session.transcript())
+        let pane = view.chats.pane("w1:p1").unwrap();
+        view::status_text(&view.chat_primary(pane), pane.session.transcript().turn)
             .replace(['\u{2068}', '\u{2069}'], "")
     });
     assert!(

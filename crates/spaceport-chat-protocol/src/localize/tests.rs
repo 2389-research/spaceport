@@ -1,7 +1,7 @@
 //! Every variant of this crate's failures words itself for a window.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use crate::{Cursor, EntryId, Error, PermissionId, Rejection};
+use crate::{Cursor, EntryId, Error, PermissionId, QuestionId, Rejection};
 use spaceport_i18n::assertions::assert_localized;
 
 #[test]
@@ -10,6 +10,7 @@ fn every_chat_protocol_variant_has_a_message() {
         Error::ActivityLimit,
         Error::ActivityText,
         Error::DuplicatePermission(PermissionId(4)),
+        Error::DuplicateQuestion(QuestionId(6)),
         Error::EmptyFrame,
         Error::EntryOrder {
             id: EntryId(2),
@@ -22,6 +23,8 @@ fn every_chat_protocol_variant_has_a_message() {
         Error::NoModes,
         Error::NotText(EntryId(3)),
         Error::QuestionAnswersLimit(EntryId(7)),
+        Error::QuestionLimit,
+        Error::QuestionSize(QuestionId(10)),
         Error::StreamGap {
             after: None,
             got: Cursor {
@@ -31,6 +34,7 @@ fn every_chat_protocol_variant_has_a_message() {
         },
         Error::UnknownEntry(EntryId(8)),
         Error::UnknownPermission(PermissionId(9)),
+        Error::UnknownQuestion(QuestionId(11)),
     ]);
 }
 
@@ -43,9 +47,12 @@ fn every_chat_rejection_has_a_message() {
         Rejection::NotWorking,
         Rejection::UnknownPermission,
         Rejection::UnknownOption,
+        Rejection::InvalidAnswer,
         Rejection::UnknownMode,
         Rejection::UnknownSetting,
         Rejection::UnknownQueued,
+        Rejection::UnknownQuestion,
+        Rejection::NoQuestions,
         Rejection::AgentUnavailable,
         Rejection::TooManyAttachments,
         Rejection::QueueFull,

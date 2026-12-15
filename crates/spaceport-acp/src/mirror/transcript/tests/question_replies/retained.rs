@@ -178,13 +178,13 @@ fn retained_rows_are_typed_bounded_and_not_inferred_from_pasted_json() {
     ]);
     invalid.push(oversized);
     let mut oversized = record.clone();
-    oversized["payload"]["questions"][0]["answer"] = json!("α".repeat(TEXT));
+    oversized["payload"]["questions"][0]["answer"] = json!("α".repeat(MAX_ENTRY_TEXT));
     invalid.push(oversized);
     for record in invalid {
         let transcript = parse(TranscriptAgent::Codex, &lines(&[record]), 0);
         assert!(matches!(&transcript.entries[0].kind,
             EntryKind::Notice { answers, text, details: Some(source), .. }
-            if answers.is_empty() && text == "Retained question context" && source.len() <= TEXT
+            if answers.is_empty() && text == "Retained question context" && source.len() <= MAX_ENTRY_TEXT
         ));
     }
     let source = record.to_string();
@@ -195,7 +195,7 @@ fn retained_rows_are_typed_bounded_and_not_inferred_from_pasted_json() {
 #[test]
 fn compaction_only_exposes_its_bounded_message_and_preserves_later_entries() {
     let record = json!({"type":"compacted", "payload":{
-        "message":"α".repeat(TEXT),
+        "message":"α".repeat(MAX_ENTRY_TEXT),
         "replacement_history":[{"type":"message", "role":"user", "content":[{"type":"input_text","text":"Hidden history"}]}]
     }});
     let transcript = parse(
@@ -205,7 +205,7 @@ fn compaction_only_exposes_its_bounded_message_and_preserves_later_entries() {
     );
     assert!(matches!(&transcript.entries[0].kind,
         EntryKind::Notice { text, details: Some(details), .. }
-        if text == "Context compacted" && details.len() <= TEXT && !details.contains("Hidden history")
+        if text == "Context compacted" && details.len() <= MAX_ENTRY_TEXT && !details.contains("Hidden history")
     ));
     assert!(
         matches!(&transcript.entries[1].kind, EntryKind::User { text, .. } if text == "Later message")

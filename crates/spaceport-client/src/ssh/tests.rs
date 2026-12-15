@@ -1,5 +1,7 @@
 use super::*;
 
+#[cfg(unix)]
+mod early_exit;
 mod forward;
 #[cfg(unix)]
 mod host_key_outcome;

@@ -173,23 +173,16 @@ enum Card {
     // keep-sorted end
 }
 
-/// A button on the card, named for screen readers by its visible label.
+/// A button on the card, named for screen readers by its visible label, at the
+/// card's own height: the kit's button with four pixels of padding above and
+/// below the line of text.
 pub(super) fn card_button(
     id: &'static str,
     label: String,
     theme: &crate::config::Theme,
 ) -> Stateful<Div> {
-    div()
-        .id(id)
-        .debug_selector(move || id.into())
-        .role(Role::Button)
-        .aria_label(label.clone())
-        .px(px(10.))
+    spaceport_widgets::controls::button(theme, id, label, true)
+        .flex_initial()
+        .whitespace_normal()
         .py(px(4.))
-        .rounded(px(crate::config::corners::CONTROL))
-        .border_1()
-        .border_color(rgb(theme.active))
-        .cursor_pointer()
-        .hover(|s| s.bg(rgb(theme.active)))
-        .child(label)
 }

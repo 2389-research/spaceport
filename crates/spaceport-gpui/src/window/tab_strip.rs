@@ -422,7 +422,7 @@ impl SpaceportWindow {
                 && self.folding_groups().is_empty()
                 && !self.tab_drag_in(group)
                 && {
-                    #[cfg(any(target_os = "macos", test))]
+                    #[cfg(any(target_os = "macos", target_os = "linux", test))]
                     if let Some(space) = cx
                         .try_global::<crate::rex::Monitor>()
                         .and_then(|m| m.space())

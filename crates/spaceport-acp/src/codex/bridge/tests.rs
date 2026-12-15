@@ -12,6 +12,7 @@ mod branding;
 mod opening;
 mod reopening;
 mod signed_out;
+mod tool_records;
 mod turn_ended;
 mod turn_state;
 
@@ -457,32 +458,69 @@ fn a_dropped_approval_cancels_and_unknown_requests_are_refused() {
 }
 
 #[test]
-fn a_question_with_choices_is_answered_by_its_id() {
+fn every_question_is_asked_and_answered_by_its_id() {
     let mut bridge = opened();
     let outs = bridge.on_harness(&json!({
         "id": 3,
         "method": "item/tool/requestUserInput",
         "params": {"threadId": THREAD, "turnId": "t", "itemId": "ask-1", "questions": [
             {"id": "db", "header": "Database", "question": "Which one?", "options": [{"label": "Postgres"}, {"label": "SQLite"}]},
+            {"id": "model", "header": "Model", "question": "Which model?", "options": [{"label": "Sol"}, {"label": "Luna"}]},
         ]},
     }));
     let Out::Session(Inbound::Request {
         id: wire::RequestId::Number(asked),
+        method,
         params,
+    }) = &outs[0]
+    else {
+        panic!("{:?}", outs[0]);
+    };
+    assert_eq!(method, "elicitation/create");
+    assert_eq!(params["sessionId"], THREAD);
+    assert_eq!(params["toolCallId"], "ask-1");
+    assert_eq!(
+        params["requestedSchema"]["required"],
+        json!(["db", "model"])
+    );
+    let reply = bridge.on_session(Inbound::Response {
+        id: wire::RequestId::Number(*asked),
+        result: Ok(json!({"action": "accept", "content": {"db": "SQLite", "model": "Sol"}})),
+    });
+    assert_eq!(
+        harness(&reply[0]),
+        &json!({"id": 3, "result": {"answers": {
+            "db": {"answers": ["SQLite"]},
+            "model": {"answers": ["Sol"]},
+        }}})
+    );
+}
+
+#[test]
+fn a_question_with_no_answer_is_an_error_not_an_empty_answer() {
+    let mut bridge = opened();
+    let outs = bridge.on_harness(&json!({
+        "id": 4,
+        "method": "item/tool/requestUserInput",
+        "params": {"threadId": THREAD, "turnId": "t", "itemId": "ask-1", "questions": [
+            {"id": "db", "header": "Database", "question": "Which one?", "options": [{"label": "Postgres"}]},
+        ]},
+    }));
+    let Out::Session(Inbound::Request {
+        id: wire::RequestId::Number(asked),
         ..
     }) = &outs[0]
     else {
         panic!("{:?}", outs[0]);
     };
-    assert_eq!(params["toolCall"]["title"], "Which one?");
     let reply = bridge.on_session(Inbound::Response {
         id: wire::RequestId::Number(*asked),
-        result: Ok(json!({"outcome": {"outcome": "selected", "optionId": "answer-1"}})),
+        result: Ok(json!({"action": "decline"})),
     });
-    assert_eq!(
-        harness(&reply[0])["result"],
-        json!({"answers": {"db": {"answers": ["SQLite"]}}})
-    );
+    let error = &harness(&reply[0])["error"];
+    assert_eq!(error["code"], -32000);
+    assert_eq!(error["message"], "The user chose not to answer.");
+    assert!(harness(&reply[0]).get("result").is_none());
 }
 
 #[test]

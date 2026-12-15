@@ -62,7 +62,7 @@ fn thumb(handle: &ScrollHandle) -> Option<(Thumb, Bounds<Pixels>, f32)> {
 /// keeps this for the drag that follows.
 pub fn grab(handle: &ScrollHandle, y: Pixels) -> f32 {
     thumb(handle).map_or(0., |(thumb, bounds, _)| {
-        f32::from(y - bounds.top()) - thumb.left
+        thumb.grabbed_at(f32::from(bounds.top()), f32::from(y))
     })
 }
 
@@ -72,8 +72,13 @@ pub fn drag(handle: &ScrollHandle, grab: f32, y: Pixels) -> bool {
     let Some((thumb, bounds, max)) = thumb(handle) else {
         return false;
     };
-    let top = f32::from(y - bounds.top()) - grab;
-    let scrolled = thumb.scrolled_at(f32::from(bounds.size.height), max, top);
+    let scrolled = thumb.dragged_to(
+        f32::from(bounds.size.height),
+        max,
+        f32::from(bounds.top()),
+        f32::from(y),
+        grab,
+    );
     let offset = handle.offset();
     if (f32::from(offset.y) + scrolled).abs() < 0.5 {
         return false;

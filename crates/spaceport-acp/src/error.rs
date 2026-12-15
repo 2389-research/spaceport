@@ -4,6 +4,15 @@ use std::io;
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
+/// What a failed write to the agent says, given how far it got.
+fn agent_write(partial: bool) -> &'static str {
+    if partial {
+        "could not finish writing to the agent, so what it read is unknown"
+    } else {
+        "could not write to the agent"
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("the agent or its chat session ended unexpectedly")]
@@ -18,6 +27,14 @@ pub enum Error {
     },
     #[error("the agent stopped reading its input")]
     AgentStalled,
+    #[error("{}", agent_write(*partial))]
+    AgentWrite {
+        /// Whether any of the line reached the agent before the write failed,
+        /// so neither its input nor the line is in a known state.
+        partial: bool,
+        #[source]
+        source: io::Error,
+    },
     #[error("could not listen for {app} at {path}", app = spaceport_client::APP_NAME)]
     Bind {
         path: std::path::PathBuf,

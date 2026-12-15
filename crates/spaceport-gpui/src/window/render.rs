@@ -509,7 +509,7 @@ impl SpaceportWindow {
         if let Some(pane) = &self.rex_terminal {
             return pane.active.view.clone().into_any_element();
         }
-        #[cfg(any(target_os = "macos", test))]
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if Self::rex_visible(_cx) {
             return self.rex_body(_cx);
         }
