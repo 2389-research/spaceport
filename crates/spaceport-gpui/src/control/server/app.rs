@@ -18,6 +18,7 @@ use crate::{
     controls::{COMMANDS, Command},
     core_terminals,
     endpoint::Phase,
+    window::Refusal,
 };
 use gpui::{App, Window, px, size};
 use spaceport_client::ConnectTarget;
@@ -291,8 +292,10 @@ pub(super) fn window(call: Call<WindowOp>, cx: &mut App) -> Response {
             Response::done("Detached from the selected host; it keeps running")
         }),
         WindowOp::Reconnect => in_free_window(caller, cx, |view, window, cx| {
-            view.command(Command::Reconnect, window, cx);
-            Response::done("Reconnecting to the selected host")
+            match view.run_command(Command::Reconnect, window, cx) {
+                Ok(()) => Response::done("Reconnecting to the selected host"),
+                Err(refusal) => refused("Reconnect", refusal),
+            }
         }),
     }
 }
@@ -407,10 +410,30 @@ pub(super) fn command(call: Call<CommandOp>, cx: &mut App) -> Response {
             cx,
         ),
         command => in_free_window(&call.caller, cx, |view, window, cx| {
-            view.command(command, window, cx);
-            Response::done(format!("Ran {}", crate::i18n::command_english(info)))
+            match view.run_command(command, window, cx) {
+                Ok(()) => Response::done(format!("Ran {}", crate::i18n::command_english(info))),
+                Err(refusal) => refused(&crate::i18n::command_english(info), refusal),
+            }
         }),
     }
+}
+
+/// What the window's refusal answers the control socket: the command did not
+/// run, so the answer says why instead of claiming it did.
+fn refused(name: &str, refusal: Refusal) -> Response {
+    let message = match refusal {
+        Refusal::Fenced => {
+            format!("{name} not sent: the window is still activating a terminal")
+        }
+        Refusal::NotConnected => format!("{name} not sent: the window has no connected host"),
+        Refusal::NoTarget => format!("{name} not sent: no focused target for this command"),
+        Refusal::QueueFailed => format!("{name} not sent: the client could not queue the request"),
+        Refusal::Unsupported(reason) => reason,
+        Refusal::HostDisabled => {
+            "The selected host is disabled, so it will not reconnect".to_owned()
+        }
+    };
+    Response::error(ErrorCode::Failed, message)
 }
 
 fn update_error(error: crate::updates::Error) -> Response {

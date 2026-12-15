@@ -5,6 +5,7 @@ mod control_commands;
 mod development_links;
 mod language;
 mod links;
+mod overview;
 mod ui_panel;
 
 #[test]

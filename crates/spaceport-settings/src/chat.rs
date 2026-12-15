@@ -1,12 +1,14 @@
 //! The `[chat]` table: what chats started from the app run with.
 //!
 //! ```toml
+//! # Chat defaults:
 //! [chat]
-//! glide = true
+//! glide = false
 //! launcher = "plus"
-//! layout = "cards"
+//! layout = "timeline"
 //! max_width = 800 # logical pixels; 0 uses the full available width
 //!
+//! # Optional example overrides for the agent's environment:
 //! [chat.env]
 //! GH_HOST = "mycompany.ghe.com"
 //! ANTHROPIC_BASE_URL = "https://llm.example.com"

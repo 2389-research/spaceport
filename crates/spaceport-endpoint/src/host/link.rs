@@ -156,16 +156,16 @@ fn needs_user(live: &LiveState) -> bool {
     live.missing_installation || live.ssh_failure.is_some_and(|failure| failure.needs_user())
 }
 
-/// The backoff before attempt `attempts` + 1: half a second, doubling per
-/// attempt, capped at thirty seconds.
+/// `Connect` counts the first dial before scheduling a retry, so the first
+/// retry's base delay is one second. It doubles with each attempt up to
+/// 30 seconds. Only a zero count (for example, after a reset) gives 500 ms.
 pub(super) fn base_retry_delay(attempts: u32) -> Duration {
     Duration::from_millis(500u64 << attempts.min(8)).min(MAX_RETRY_DELAY)
 }
 
-/// [`base_retry_delay`] less up to a quarter of it, by `share`, from the second
-/// attempt on: hosts that dropped together do not all dial on one frame. The
-/// wait before a first attempt is unchanged, so a first try still goes out at
-/// once.
+/// After each dial, `share` shortens the [`base_retry_delay`] by up to a
+/// quarter so hosts that dropped together retry at different times. The
+/// initial dial is immediate.
 pub(super) fn retry_delay(attempts: u32, share: f32) -> Duration {
     let base = base_retry_delay(attempts);
     if attempts == 0 {

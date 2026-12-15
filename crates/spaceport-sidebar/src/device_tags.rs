@@ -8,7 +8,7 @@ mod error;
 mod rules;
 
 pub use error::Error;
-pub use rules::{normalized, same};
+pub use rules::{MAX_TAG_CHARS, MAX_TAGS, normalized, same, within_limits};
 
 use crate::{Result, tag_groups::same_section};
 use rules::ComputerTags;

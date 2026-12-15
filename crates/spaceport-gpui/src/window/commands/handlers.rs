@@ -1,6 +1,7 @@
 //! What each row of the command table does: the window's side of a command
 //! that needs no daemon request, and the request the rest fall through to.
 
+use super::Refusal;
 use super::SpaceportWindow;
 use super::dispatch::Run;
 use crate::{
@@ -44,6 +45,7 @@ impl SpaceportWindow {
         Run::Done
     }
 
+    /// Inherit the selected endpoint, falling back to the first if the selection is stale.
     pub(crate) fn legacy_new_window_target(&self) -> Option<spaceport_client::ConnectTarget> {
         self.endpoints
             .get(self.selected_endpoint)
@@ -304,21 +306,19 @@ impl SpaceportWindow {
         if self.live.supports_edit_scrollback {
             return Run::FallsThrough;
         }
-        self.show_flash(
-            super::Flash::warning(fl!("window-notices-scrollback-needs-newer")),
-            cx,
-        );
-        Run::Done
+        let reason = fl!("window-notices-scrollback-needs-newer");
+        self.show_flash(super::Flash::warning(reason.clone()), cx);
+        Run::Refused(Refusal::Unsupported(reason))
     }
 
     pub(super) fn command_toggle_sidebar(
         &mut self,
         _command: Command,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> Run {
         self.toggle_sidebar();
-        Run::FallsThrough
+        self.finish_local_command(window, cx)
     }
 
     pub(super) fn command_focus_next_region(
@@ -432,12 +432,11 @@ impl SpaceportWindow {
         if self.live.supports_pane_clear {
             return Run::FallsThrough;
         }
-        self.notices.show(
-            crate::notice::Cause::Command,
-            fl!("window-notices-clear-needs-newer"),
-        );
+        let reason = fl!("window-notices-clear-needs-newer");
+        self.notices
+            .show(crate::notice::Cause::Command, reason.clone());
         cx.notify();
-        Run::Done
+        Run::Refused(Refusal::Unsupported(reason))
     }
 
     pub(super) fn command_detach(
@@ -454,11 +453,14 @@ impl SpaceportWindow {
     pub(super) fn command_reconnect(
         &mut self,
         _command: Command,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Run {
+        if !self.endpoints[self.selected_endpoint].enabled() {
+            return Run::Refused(Refusal::HostDisabled);
+        }
         self.reconnect(cx);
-        Run::FallsThrough
+        self.finish_local_command(window, cx)
     }
 
     pub(super) fn command_quit(
@@ -606,40 +608,70 @@ impl SpaceportWindow {
         if self.live.supports_tab_move {
             return Run::FallsThrough;
         }
-        self.notices.show(
-            crate::notice::Cause::Command,
-            fl!("window-notices-move-tabs-needs-newer"),
-        );
+        let reason = fl!("window-notices-move-tabs-needs-newer");
+        self.notices
+            .show(crate::notice::Cause::Command, reason.clone());
         cx.notify();
+        Run::Refused(Refusal::Unsupported(reason))
+    }
+
+    fn command_surface(&self) -> Result<(), Refusal> {
+        if self.live.activation.fenced() {
+            return Err(Refusal::Fenced);
+        }
+        if !self.endpoints[self.selected_endpoint].surface_requested() {
+            return Err(Refusal::NotConnected);
+        }
+        Ok(())
+    }
+
+    /// The command already ran locally. Only returning the keyboard depends
+    /// on whether the terminal can take it.
+    fn finish_local_command(&self, window: &mut Window, cx: &mut Context<Self>) -> Run {
+        if !Self::rex_visible(cx) && self.command_surface().is_ok() {
+            self.return_keyboard(window, cx);
+            cx.notify();
+        }
         Run::Done
     }
 
-    /// The daemon request a command still needs, when the window has a
-    /// surface to make it against.
+    /// Only commands that still need a daemon request reach this point.
     pub(super) fn request_daemon_command(
         &mut self,
         command: Command,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
-        if self.live.activation.fenced()
-            || !self.endpoints[self.selected_endpoint].surface_requested()
-        {
-            return;
-        }
-        if let Some(snapshot) = &self.live.snapshot
-            && let Some((method, params)) = controls::request(command, snapshot)
-        {
-            self.request_focus_change(method.as_str(), None, |handle, boot| {
-                handle.request(boot, method, params)
-            });
-            self.discard_composition(cx);
-            // The daemon's answer moves the keyboard to the pane it focused.
-            window.focus(&self.focus, cx);
-        } else {
+    ) -> Result<(), Refusal> {
+        self.command_surface()?;
+        let Some((method, params)) = self
+            .live
+            .snapshot
+            .as_deref()
+            .and_then(|snapshot| controls::request(command, snapshot))
+        else {
             self.return_keyboard(window, cx);
+            cx.notify();
+            return Err(if self.live.snapshot.is_some() {
+                Refusal::NoTarget
+            } else {
+                Refusal::NotConnected
+            });
+        };
+        if self.endpoints[self.selected_endpoint]
+            .connection
+            .handle
+            .is_none()
+        {
+            return Err(Refusal::NotConnected);
         }
+        let queued = self.request_focus_change(method.as_str(), None, |handle, boot| {
+            handle.request(boot, method, params)
+        });
+        self.discard_composition(cx);
+        // The daemon's answer moves the keyboard to the pane it focused.
+        window.focus(&self.focus, cx);
         cx.notify();
+        queued.then_some(()).ok_or(Refusal::QueueFailed)
     }
 
     /// Gives the keyboard back to Herdr 1's terminal after a command that

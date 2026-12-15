@@ -41,7 +41,7 @@ const MAX_MUTES: usize = 512;
 const MAX_HOSTS: usize = 512;
 /// Bytes in each saved field. A longer ID is not muted, and a longer label
 /// is kept cut to this, so every mute the store accepts fits in its file.
-const MAX_FIELD_BYTES: usize = 1024;
+pub(crate) const MAX_FIELD_BYTES: usize = 1024;
 /// Room for the most mutes the store keeps, each as large as it accepts. No
 /// field holds a control character, so JSON escapes at most double a
 /// string's bytes; plus the field names, the time, and punctuation.

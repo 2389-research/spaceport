@@ -1,5 +1,6 @@
 //! The attach side's failures, from `error-chat.ftl`: the transcript a chat
-//! holds, the program it reaches, and the environment its tab is created with.
+//! holds, the program it reaches, the environment its tab is created with, and
+//! the briefing request it answers.
 
 use crate::Error;
 use spaceport_i18n::{Localize, fl};
@@ -9,6 +10,7 @@ impl Localize for Error {
         match self {
             // keep-sorted start
             Self::Apply(_) => fl!("error-chat-apply"),
+            Self::BriefingRequest(error) => error.localize(),
             Self::Busy => fl!("error-chat-busy"),
             // The chat protocol's own name for the reason.
             Self::Bye(reason) => fl!("error-chat-bye", reason = format!("{reason:?}")),

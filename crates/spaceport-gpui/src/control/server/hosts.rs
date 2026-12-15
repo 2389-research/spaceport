@@ -152,13 +152,13 @@ fn select(
     Response::error(ErrorCode::Failed, reason)
 }
 
-/// The answer to a request that opened a URL with the system handler.
-/// `None` is a page that opens later, through a tunnel still connecting.
-pub(super) fn page_answer(how: Option<PageOpened>, done: impl FnOnce() -> String) -> Response {
+/// The answer to a request that opened a page with the system handler: the
+/// page it opened, or this window not showing the host. A page that opens
+/// later is answered by whatever waits for it, never here.
+pub(super) fn page_answer(how: PageOpened, done: impl FnOnce() -> String) -> Response {
     match how {
-        Some(PageOpened::SystemBrowser) => Response::done(done()),
-        None => Response::done(format!("{}, once its tunnel connects", done())),
-        Some(PageOpened::Unreachable) => {
+        PageOpened::SystemBrowser => Response::done(done()),
+        PageOpened::Unreachable => {
             Response::error(ErrorCode::Failed, "This window does not show that host")
         }
     }
