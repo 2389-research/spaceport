@@ -80,6 +80,9 @@ impl SpaceportWindow {
                     .await;
                 theme = sampled;
                 let updated = this.update(cx, |this, cx| {
+                    // This window owns the Dock icon, and the system's icon style
+                    // reaches an alternate only by drawing it again.
+                    crate::app_icon::follow_system_style(this.config.app_icon);
                     if theme_watch.observe(&theme, theme_sample, &this.config.theme)
                         && this.config_load.is_none()
                         && this.reload_theme(cx)

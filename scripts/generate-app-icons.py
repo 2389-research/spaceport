@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # ABOUTME: Derive the alternate app icons the embedded artwork ships.
 # ABOUTME: Mask each generated tile, keep its master, write the 512px copies.
+# ABOUTME: Write the Dark and Tinted appearances of the iOS Home Screen icon.
 """Write the alternate app icons `assets/icons/app-icon-*.png`.
 
 Each alternate was drawn on an opaque white field. This clears that field
@@ -12,10 +13,15 @@ embeds for the Dock and the Settings picker.
 The default icon is drawn from the shipped `spaceport-icon.png`, so every
 choice in the picker is a 512px image.
 
-    python3 scripts/generate-app-icons.py PATH_TO_SOURCE_DIR
+It also writes the Dark and Tinted appearances iOS 18 and later draw the
+Home Screen icon in, beside the default one in the mobile app icon set.
 
-`PATH_TO_SOURCE_DIR` holds the generated files SOURCES names. Needs Pillow,
-and pngquant to quantize the copies the app embeds.
+    python3 scripts/generate-app-icons.py PATH_TO_SOURCE_DIR
+    python3 scripts/generate-app-icons.py --mobile
+
+`PATH_TO_SOURCE_DIR` holds the generated files SOURCES names, and is read only
+for the alternates; `--mobile` writes the Home Screen icon's appearances alone.
+Both need Pillow, and pngquant to quantize the copies the app embeds.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ from PIL import Image, ImageChops, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 ICONS = ROOT / "assets" / "icons"
 MASTERS = ROOT / "design" / "spaceport-icon" / "alternates"
+MOBILE = ROOT / "mobile" / "apple" / "Assets.xcassets" / "AppIcon.appiconset"
 # The macOS template: an 824px tile centred on 1024, 100px a side.
 CANVAS = 1024
 TILE = 824
@@ -38,6 +45,8 @@ EMBEDDED = 512
 WHITE = 40
 # The value the flood fill leaves on the white field it reached.
 REACHED = 128
+# How far the Dark appearance deepens the icon's field, at its darkest.
+TOWARD_BLACK = 0.45
 
 # Each alternate: the name its app icon key is written with, and the
 # generated file it was drawn to.
@@ -96,7 +105,8 @@ def quantize(path: Path) -> None:
     print(f"{path.relative_to(ROOT)} {path.stat().st_size // 1024} KiB quantized")
 
 
-def main(sources: Path) -> int:
+def alternates(sources: Path) -> None:
+    """Write every choice the Settings picker offers."""
     for name, source in SOURCES.items():
         master = tile(Image.open(sources / source))
         write(master, MASTERS / f"{name}.png")
@@ -107,10 +117,53 @@ def main(sources: Path) -> int:
     default = ICONS / "app-icon-default.png"
     write(shipped.resize((EMBEDDED, EMBEDDED), Image.LANCZOS), default)
     quantize(default)
+
+
+def deepened(picture: Image.Image) -> Image.Image:
+    """The icon drawn for the Home Screen's Dark appearance.
+
+    iOS darkens an icon's field and leaves its subject at its own lightness.
+    Each pixel is scaled by how dark it already was, so the field deepens
+    toward black and the artwork on top of it barely moves.
+    """
+    table = [
+        round(255 * (1 - TOWARD_BLACK * (1 - value / 255) ** 2)) for value in range(256)
+    ]
+    shade = picture.convert("L").point(table)
+    return Image.merge(
+        "RGB", [ImageChops.multiply(band, shade) for band in picture.split()]
+    )
+
+
+def monochrome(picture: Image.Image) -> Image.Image:
+    """The icon drawn for the Home Screen's Tinted appearance.
+
+    iOS tints a monochrome icon in the colour the user picked, so the artwork
+    keeps its own lightness and loses its hues.
+    """
+    lightness = picture.convert("L")
+    return Image.merge("RGB", (lightness, lightness, lightness))
+
+
+def mobile_styles() -> None:
+    """Write the appearances the mobile app icon set names."""
+    source = Image.open(MOBILE / "Spaceport.png").convert("RGB")
+    write(deepened(source), MOBILE / "Spaceport-dark.png")
+    write(monochrome(source), MOBILE / "Spaceport-tinted.png")
+
+
+def main(argv: list[str]) -> int:
+    if argv == ["--mobile"]:
+        mobile_styles()
+        return 0
+    if len(argv) != 1:
+        sys.exit(__doc__)
+    alternates(Path(argv[0]))
+    mobile_styles()
     return 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) < 2:
         sys.exit(__doc__)
-    sys.exit(main(Path(sys.argv[1])))
+    sys.exit(main(sys.argv[1:]))
