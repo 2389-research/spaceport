@@ -122,19 +122,17 @@ pub(super) fn draw(icon: AppIcon) {
     remember(Some(Drawn { icon, recorded }));
 }
 
-/// Draws the saved choice again when the style or accent the Mac records
-/// changed under it. The bundle's own icon is styled by the system, so it
-/// needs nothing.
-pub(super) fn follow_system_style(icon: AppIcon) {
-    if clears(icon, bundled()) {
+/// Draws the Dock's icon again when the style or accent the Mac records changed
+/// under it. The icon is the one already drawn, so a window that has not yet
+/// reloaded the choice cannot revert what another window applied. The bundle's
+/// own icon is styled by the system, and a draw that left it in place recorded
+/// nothing to follow.
+pub(super) fn follow_system_style() {
+    let Some(current) = drawn() else {
         return;
-    }
-    let wanted = Drawn {
-        icon,
-        recorded: recorded(),
     };
-    if drawn() != Some(wanted) {
-        draw(icon);
+    if current.recorded != recorded() {
+        draw(current.icon);
     }
 }
 

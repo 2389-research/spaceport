@@ -81,17 +81,21 @@ pub fn apply(icon: AppIcon) {
 #[cfg(not(target_os = "macos"))]
 pub fn apply(_icon: AppIcon) {}
 
-/// Draws the saved choice again when the icon style or accent the Mac records
+/// Draws the Dock's icon again when the icon style or accent the Mac records
 /// changed under it. The Dock keeps the last image the app set, so a switch to
 /// Dark, Tinted, or Clear reaches an alternate only through this; the bundle's
 /// own icon follows the system by itself.
+///
+/// The icon is the one already drawn, never one a caller names: two windows
+/// watch the style, and a caller's own copy of the choice can trail the change
+/// another window already applied.
 #[cfg(target_os = "macos")]
-pub fn follow_system_style(icon: AppIcon) {
-    native::follow_system_style(icon);
+pub fn follow_system_style() {
+    native::follow_system_style();
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn follow_system_style(_icon: AppIcon) {}
+pub fn follow_system_style() {}
 
 /// The artwork `icon` is drawn from: the bundled multi-resolution ICNS for the
 /// shipped choice, and the embedded 512px PNG for an alternate.
