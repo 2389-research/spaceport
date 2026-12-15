@@ -1,8 +1,22 @@
 // ABOUTME: Characterizes the conversation contract at its failure seams.
 // ABOUTME: Proves submitted payloads, acknowledgements and epochs across refusal, loss and reconnect.
+mod trace;
+
 use super::*;
 use spaceport_chat_core::session::Refusal;
 use spaceport_chat_protocol::{MAX_PROMPT_SIZE, Rejection};
+use trace::{
+    EXPORT_LINE, Signal, TRACE_BYTES, TRACE_EVENTS, Trace, Wire, framed, line, record_client,
+    record_delivered, record_dispatched, record_provider, request_id, script,
+};
+
+/// A prompt with no attachments, as the composer sends one.
+fn prompt_command(text: &str) -> Command {
+    Command::Prompt {
+        text: text.to_owned(),
+        attachments: Vec::new(),
+    }
+}
 
 /// A prompt whose bytes must survive the wire unchanged: two lines, a tab,
 /// and text outside ASCII.
@@ -335,4 +349,510 @@ fn a_client_too_far_behind_is_dropped_and_catches_up() {
         })
         .collect();
     assert_eq!(words.matches(" step 39").count(), 1);
+}
+
+// The traced journeys below run the same seams again through `trace`, which
+// records provider bytes, re-encoded client messages, session dispatches
+// and the faults the fixture injected. They add no new behavior: each asserts
+// what the journey above it pins, with the bytes and the count beside it.
+
+/// The harness delivers typed messages; the trace records their protocol encoding.
+#[test]
+fn a_refused_prompt_records_the_encoded_frame_and_one_dispatch() {
+    let mut host = ready();
+    let mut client = host.connect(1, UNDELIVERED);
+    let mut trace = Trace::default();
+    let message = client.send(Command::Prompt {
+        text: "x".repeat(MAX_PROMPT_SIZE + 1),
+        attachments: Vec::new(),
+    });
+    record_client(&mut trace, &message);
+    let written = framed(&message);
+    let ClientMessage::Command { id, .. } = &message else {
+        panic!("a command");
+    };
+    let id = *id;
+    client.write(&mut host, message);
+    record_dispatched(&mut trace, &host);
+    record_provider(&mut trace, &host);
+    record_delivered(&mut trace, &client.pump());
+
+    let ack = ServerMessage::Ack {
+        id,
+        rejected: Some(Rejection::PromptTooLong),
+    };
+    assert_eq!(
+        trace.frames(Wire::Delivery),
+        [framed(&ack)],
+        "the delivered acknowledgement encodes as expected"
+    );
+    assert_eq!(
+        trace.lengths(Wire::Command),
+        [written.len()],
+        "the trace retains the encoded length even when it drops the tail"
+    );
+    assert_eq!(
+        trace.frames(Wire::Command),
+        [written[..TRACE_BYTES].to_vec()],
+        "a frame past the bound keeps its head"
+    );
+    assert!(
+        trace.frames(Wire::Request).is_empty(),
+        "a refused prompt never reaches the provider"
+    );
+    assert_eq!(trace.dispatches(), [(id, Some(Rejection::PromptTooLong))]);
+    assert_eq!(
+        trace.dispatches().len(),
+        host.session.handled.len(),
+        "one dispatch, counted once"
+    );
+}
+
+/// An acknowledgement lost with the connection leaves one dispatch in the
+/// trace, and the reconnect that follows dispatches nothing.
+#[test]
+fn a_lost_acknowledgement_is_traced_once_and_not_dispatched_again() {
+    let mut host = ready();
+    let mut client = host.connect(1, UNDELIVERED);
+    let mut trace = Trace::default();
+    let asked = text();
+    let message = client.send(prompt_command(&asked));
+    record_client(&mut trace, &message);
+    let written = framed(&message);
+    let ClientMessage::Command { id, .. } = &message else {
+        panic!("a command");
+    };
+    let id = *id;
+    client.write(&mut host, message);
+    record_dispatched(&mut trace, &host);
+    record_provider(&mut trace, &host);
+    // The turn started; its acknowledgement was on the connection that ended.
+    client.lost(&mut host);
+    trace.signal(Signal::LostAcknowledgement);
+    client.reconnect(&mut host, UNDELIVERED);
+    record_provider(&mut trace, &host);
+
+    assert_eq!(
+        trace.frames(Wire::Command),
+        [written],
+        "the encoded prompt is complete"
+    );
+    assert_eq!(trace.dispatches(), [(id, None)]);
+    assert_eq!(trace.dispatches().len(), host.session.handled.len());
+    let requests = trace.frames(Wire::Request);
+    assert_eq!(requests.len(), 1, "the provider ran it once");
+    let prompt: Value = serde_json::from_slice(&requests[0]).expect("a prompt line");
+    assert_eq!(
+        requests[0],
+        line(&json!({
+            "jsonrpc": "2.0",
+            "id": prompt["id"],
+            "method": "session/prompt",
+            "params": {"sessionId": "s1", "prompt": [{"type": "text", "text": asked}]},
+        })),
+        "the bytes the provider read are the fixture's, request id and all"
+    );
+    assert_eq!(trace.signals(), [Signal::LostAcknowledgement]);
+    assert!(
+        client.outbox().is_empty(),
+        "a command that may have run is never resent"
+    );
+}
+
+/// A provider line that stopped partway through is one dispatch the trace
+/// never shows twice, and the session says the write's fate is unknown.
+#[test]
+fn a_partial_write_is_traced_as_one_dispatch_and_no_replay() {
+    let mut host = ready();
+    let mut client = host.connect(1, UNDELIVERED);
+    let mut trace = Trace::default();
+    let message = client.send(prompt_command("go"));
+    record_client(&mut trace, &message);
+    let ClientMessage::Command { id, .. } = &message else {
+        panic!("a command");
+    };
+    let id = *id;
+    client.write(&mut host, message);
+    record_dispatched(&mut trace, &host);
+    record_provider(&mut trace, &host);
+    record_delivered(&mut trace, &client.pump());
+
+    trace.signal(Signal::PartialWrite);
+    host.input(Input::Agent(Inbound::Closed(Some(
+        crate::Error::AgentWrite {
+            partial: true,
+            source: std::io::ErrorKind::BrokenPipe.into(),
+        },
+    ))));
+    record_delivered(&mut trace, &client.pump());
+
+    client.lost(&mut host);
+    trace.signal(Signal::Disconnect);
+    client.reconnect(&mut host, UNDELIVERED);
+    record_provider(&mut trace, &host);
+
+    assert_eq!(trace.dispatches(), [(id, None)], "dispatched once");
+    assert_eq!(trace.dispatches().len(), host.session.handled.len());
+    assert_eq!(
+        trace.lengths(Wire::Request).len(),
+        1,
+        "the provider saw one line, whole or not"
+    );
+    assert_eq!(trace.signals(), [Signal::PartialWrite, Signal::Disconnect]);
+    assert!(
+        client.outbox().is_empty(),
+        "a half-written command is never resent"
+    );
+    let Status::Failed { message } = &host.transcript().status else {
+        panic!("expected a failure");
+    };
+    assert!(message.contains("what it read is unknown"), "{message}");
+}
+
+/// A provider that refuses the sign-in is scripted byte for byte, and the
+/// prompt that follows is one refused dispatch that reaches no provider.
+#[test]
+fn authentication_failure_records_provider_bytes_and_rejects_the_prompt() {
+    let mut host = harness_with(config());
+    let mut trace = Trace::default();
+    host.session.start();
+    record_provider(&mut trace, &host);
+    let initialize = request_id(&trace, "initialize");
+    script(
+        &mut trace,
+        &mut host,
+        &json!({
+            "jsonrpc": "2.0",
+            "id": initialize,
+            "result": {"protocolVersion": 1, "agentCapabilities": {}},
+        }),
+    );
+    record_provider(&mut trace, &host);
+    let opened = request_id(&trace, "session/new");
+    let refusal = json!({"jsonrpc": "2.0", "id": opened, "error": wire::Error::auth_required()});
+    trace.signal(Signal::AuthRefused);
+    script(&mut trace, &mut host, &refusal);
+
+    let mut client = host.connect(1, UNDELIVERED);
+    let message = client.send(prompt_command(&text()));
+    record_client(&mut trace, &message);
+    let ClientMessage::Command { id, .. } = &message else {
+        panic!("a command");
+    };
+    let id = *id;
+    client.write(&mut host, message);
+    record_dispatched(&mut trace, &host);
+    record_provider(&mut trace, &host);
+    record_delivered(&mut trace, &client.pump());
+
+    let answers = trace.frames(Wire::Answer);
+    assert_eq!(answers.len(), 2, "the handshake and its refusal");
+    assert_eq!(
+        answers[1],
+        line(&refusal),
+        "the refusal is the fixture's bytes"
+    );
+    let requests = trace.frames(Wire::Request);
+    assert_eq!(requests.len(), 2, "a refused prompt adds no provider line");
+    let asked: Value = serde_json::from_slice(&requests[1]).expect("a session/new line");
+    assert_eq!(asked["id"], opened);
+    assert_eq!(asked["params"]["cwd"], "/work");
+    let Status::Failed { message } = &host.transcript().status else {
+        panic!("expected a failure");
+    };
+    assert_eq!(
+        message,
+        "Claude needs you to sign in: run `claude` and use /login"
+    );
+    assert_eq!(trace.dispatches(), [(id, Some(Rejection::NotReady))]);
+    assert_eq!(trace.dispatches().len(), host.session.handled.len());
+    assert_eq!(trace.signals(), [Signal::AuthRefused]);
+}
+
+/// A command composed for a conversation that has since been replaced is
+/// refused, and the next conversation's trace holds no dispatch and no
+/// provider frame.
+#[test]
+fn a_stale_epoch_is_traced_with_nothing_on_the_next_conversation() {
+    let mut first = ready();
+    let mut client = first.connect(1, UNDELIVERED);
+    let mut trace = Trace::default();
+    client.lost(&mut first);
+    trace.signal(Signal::Disconnect);
+    let queued = client
+        .session
+        .submit(prompt_command(&text()))
+        .expect("a command while away is held");
+    assert!(matches!(queued, ClientMessage::Command { .. }));
+    let epoch = first.session.epoch;
+
+    let mut second = ready();
+    assert_ne!(
+        second.session.epoch, epoch,
+        "a new conversation carries a new epoch"
+    );
+    client.reconnect(&mut second, UNDELIVERED);
+    trace.signal(Signal::StaleEpoch);
+    record_dispatched(&mut trace, &second);
+    record_provider(&mut trace, &second);
+
+    assert_eq!(client.session.rejection(), Some(Refusal::SessionChanged));
+    assert!(
+        client.outbox().is_empty(),
+        "a command of another epoch is never sent"
+    );
+    assert!(
+        trace.frames(Wire::Command).is_empty(),
+        "nothing crossed for it"
+    );
+    assert!(
+        trace.dispatches().is_empty(),
+        "the new conversation dispatched nothing"
+    );
+    assert_eq!(trace.dispatches().len(), second.session.handled.len());
+    assert!(
+        trace.frames(Wire::Request).is_empty(),
+        "and the provider saw nothing"
+    );
+    assert_eq!(trace.signals(), [Signal::Disconnect, Signal::StaleEpoch]);
+}
+
+/// A prompt composed while the connection is down is traced once when the same
+/// epoch's next connection takes it, and never a second time.
+#[test]
+fn a_prompt_kept_across_a_disconnect_is_traced_once() {
+    let mut host = ready();
+    let mut client = host.connect(1, UNDELIVERED);
+    let mut trace = Trace::default();
+    client.lost(&mut host);
+    trace.signal(Signal::Disconnect);
+    let asked = text();
+    let queued = client
+        .session
+        .submit(prompt_command(&asked))
+        .expect("a command while away is held");
+    let ClientMessage::Command { id, .. } = &queued else {
+        panic!("a command");
+    };
+    let id = *id;
+    assert!(
+        trace.lengths(Wire::Request).is_empty(),
+        "nothing was written away"
+    );
+
+    client.reconnect(&mut host, UNDELIVERED);
+    for message in client.outbox() {
+        assert_eq!(
+            message, queued,
+            "the command whose frames never reached a writer is resent"
+        );
+        record_client(&mut trace, &message);
+        client.write(&mut host, message);
+    }
+    record_dispatched(&mut trace, &host);
+    record_provider(&mut trace, &host);
+
+    assert_eq!(trace.signals(), [Signal::Disconnect]);
+    assert_eq!(
+        trace.frames(Wire::Command),
+        [framed(&queued)],
+        "one frame, written once"
+    );
+    assert_eq!(
+        trace.lengths(Wire::Request).len(),
+        1,
+        "the provider saw it once"
+    );
+    assert_eq!(trace.dispatches(), [(id, None)]);
+    assert_eq!(trace.dispatches().len(), host.session.handled.len());
+    assert_eq!(client.session.rejection(), None);
+}
+
+/// Two clients sending at once are two command frames and two
+/// acknowledgements; the provider sees the first prompt once and the second
+/// waits behind it.
+#[test]
+fn two_clients_are_traced_with_two_dispatches_and_one_provider_line() {
+    let mut host = ready();
+    let mut first = host.connect(1, UNDELIVERED);
+    let mut second = host.connect(2, UNDELIVERED);
+    let mut trace = Trace::default();
+    let one = first.send(prompt_command("one"));
+    let two = second.send(prompt_command("two"));
+    record_client(&mut trace, &one);
+    record_client(&mut trace, &two);
+    let written = [framed(&one), framed(&two)];
+    let ClientMessage::Command { id: first_id, .. } = &one else {
+        panic!("a command");
+    };
+    let ClientMessage::Command { id: second_id, .. } = &two else {
+        panic!("a command");
+    };
+    let (first_id, second_id) = (*first_id, *second_id);
+    first.write(&mut host, one);
+    second.write(&mut host, two);
+    record_dispatched(&mut trace, &host);
+    record_provider(&mut trace, &host);
+    record_delivered(&mut trace, &first.pump());
+    record_delivered(&mut trace, &second.pump());
+
+    assert_eq!(
+        trace.frames(Wire::Command),
+        written,
+        "both clients' re-encoded command frames match"
+    );
+    let delivered = trace.frames(Wire::Delivery);
+    for id in [first_id, second_id] {
+        let ack = framed(&ServerMessage::Ack { id, rejected: None });
+        assert!(
+            delivered.contains(&ack),
+            "each client's acknowledgement is kept whole"
+        );
+    }
+    assert_eq!(trace.dispatches(), [(first_id, None), (second_id, None)]);
+    assert_eq!(trace.dispatches().len(), host.session.handled.len());
+    let requests = trace.frames(Wire::Request);
+    assert_eq!(requests.len(), 1, "the second prompt waits behind the turn");
+    let sent: Value = serde_json::from_slice(&requests[0]).expect("a prompt line");
+    assert_eq!(sent["params"]["prompt"][0]["text"], "one");
+}
+
+/// A long stream is traced only as far as its bound, says what fell off, and
+/// leaves the client's transcript whole.
+#[test]
+fn a_long_stream_is_traced_within_bounds_and_reports_what_it_dropped() {
+    let mut host = ready();
+    prompt(&mut host, 0, "count the files");
+    let mut watching = host.connect(1, UNDELIVERED);
+    let mut trace = Trace::default();
+    let mut delivered = 0;
+    for step in 0..TRACE_EVENTS + 8 {
+        host.agent_says(&format!(" step {step}"));
+        let pumped = watching.pump();
+        delivered += pumped.len();
+        record_delivered(&mut trace, &pumped);
+    }
+    let last = TRACE_EVENTS + 7;
+    assert!(delivered > TRACE_EVENTS, "the stream outran the trace");
+    assert_eq!(trace.frames(Wire::Delivery).len(), TRACE_EVENTS);
+    assert_eq!(trace.dropped(), delivered - TRACE_EVENTS);
+
+    let exported = trace.export();
+    assert_eq!(
+        exported.lines().count(),
+        TRACE_EVENTS + 1,
+        "a line per kept event, and one for what fell off"
+    );
+    assert!(exported.lines().all(|line| line.len() <= EXPORT_LINE));
+    assert!(
+        exported.contains("\"dropped\":"),
+        "the export says what it lost"
+    );
+    assert!(
+        exported.contains(&format!(" step {last}")),
+        "the tail is the part that is kept"
+    );
+
+    let words: String = watching
+        .session
+        .transcript()
+        .entries
+        .iter()
+        .filter_map(|entry| match &entry.kind {
+            EntryKind::Agent { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(words.matches(&format!(" step {last}")).count(), 1);
+    assert!(
+        words.contains(" step 0"),
+        "the client kept the whole stream"
+    );
+}
+
+#[test]
+fn eviction_does_not_replay_dispatches_from_the_session_ledger() {
+    let mut host = ready();
+    let mut client = host.connect(1, UNDELIVERED);
+    let mut trace = Trace::default();
+    let message = client.send(prompt_command("first"));
+    client.write(&mut host, message);
+    record_dispatched(&mut trace, &host);
+    assert_eq!(trace.dispatches().len(), 1);
+    for _ in 0..TRACE_EVENTS {
+        trace.frame(Wire::Answer, b"{}\n");
+    }
+    record_dispatched(&mut trace, &host);
+    assert!(trace.dispatches().is_empty());
+    assert_eq!(trace.dropped(), 1);
+}
+
+#[test]
+fn control_characters_at_the_wire_limit_export_as_bounded_json() {
+    let mut trace = Trace::default();
+    let bytes = line(&json!("\u{1}".repeat((TRACE_BYTES - 3) / 6)));
+    assert!(bytes.len() <= TRACE_BYTES);
+    trace.frame(Wire::Answer, &bytes);
+    let exported = trace.export();
+    assert!(exported.len() <= EXPORT_LINE);
+    let event: Value = serde_json::from_str(&exported).expect("one JSON event");
+    assert_eq!(event["len"], bytes.len());
+}
+
+/// Filter known synthetic markers, not arbitrary real-world credentials.
+#[test]
+fn redact_header_names_and_embedded_fixture_markers() {
+    let mut trace = Trace::default();
+    trace.frame(Wire::Answer, &line(&json!({
+        "Authorization": "fixture-one", "X-Api-Key": "fixture-two",
+        "details": ["key: sk-fixture-three", "read /home/fixture-four", "got bearer fixture-five"]
+    })));
+    let exported = trace.export();
+    assert!(!exported.contains("fixture-"));
+    assert_eq!(exported.matches("[redacted]").count(), 5);
+}
+
+/// A long frame exports a marker instead of a partial payload.
+#[test]
+fn an_export_is_redacted_and_bounded() {
+    let mut trace = Trace::default();
+    let answer = json!({"jsonrpc": "2.0", "id": 0, "result": {
+        "authorization": "Bearer fixture",
+        "home": "/Users/fixture/notes.md",
+        "kept": "line one",
+        "token": "sk-fixture-not-a-real-key",
+    }});
+    trace.frame(Wire::Answer, &line(&answer));
+    trace.frame(
+        Wire::Request,
+        &line(&json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "session/prompt",
+            "params": {"sessionId": "s1", "prompt": [
+                {"type": "text", "text": "x".repeat(2 * TRACE_BYTES)}]},
+        })),
+    );
+
+    let exported = trace.export();
+    for secret in [
+        "sk-fixture-not-a-real-key",
+        "Bearer fixture",
+        "/Users/fixture",
+    ] {
+        assert!(!exported.contains(secret), "{secret} is redacted");
+    }
+    assert_eq!(
+        exported.matches("[redacted]").count(),
+        3,
+        "the token, the header and the home"
+    );
+    assert!(exported.contains("line one"), "a fixture's own words stay");
+    assert!(
+        exported.contains("[truncated]"),
+        "a frame past the bound keeps its length only"
+    );
+    assert_eq!(exported.lines().count(), 2);
+    assert!(exported.lines().all(|line| line.len() <= EXPORT_LINE));
+    assert!(exported.len() <= (TRACE_EVENTS + 1) * EXPORT_LINE);
 }
