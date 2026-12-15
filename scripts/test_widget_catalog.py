@@ -4,9 +4,13 @@ Every path is resolved from the repository root, so nothing here needs a
 particular working directory or the network.
 """
 
+import atexit
+import json
 import re
 import runpy
+import tempfile
 import unittest
+from html import escape
 from pathlib import Path
 
 catalog = runpy.run_path(str(Path(__file__).with_name("widget-catalog.py")))
@@ -15,6 +19,27 @@ index = catalog["INDEX"].read_text(encoding="utf-8")
 charter = catalog["CHARTER"].read_text(encoding="utf-8")
 EXCLUSIONS = catalog["EXCLUSIONS"]
 TABLE = "\n| Module | Reason |\n|---|---|"
+RULES = catalog["checker"]()
+# Written documents live here for the length of the run, never beside the repo.
+TEMP = tempfile.TemporaryDirectory(prefix="widget-catalog-")
+atexit.register(TEMP.cleanup)
+
+
+def recorded():
+    """The recorded evidence document, ready for a test to break."""
+    return json.loads(catalog["EVIDENCE"].read_text(encoding="utf-8"))
+
+
+def read_pilot(written):
+    """The pilot a written document records, through the catalog's own reader."""
+    path = Path(TEMP.name) / "evidence.json"
+    path.write_text(json.dumps(written), encoding="utf-8")
+    return catalog["Pilot"].read(catalog["FIXTURES"], path)
+
+
+def page(written):
+    """The rendered page, with `written` in place of the recorded document."""
+    return render(index, "main", charter, read_pilot(written))
 
 
 def row(control):
@@ -183,6 +208,155 @@ class CatalogTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             render(index, "../main")
+
+
+class EvidencePilotTests(unittest.TestCase):
+    def test_the_pilot_covers_every_case_on_every_platform(self):
+        pilot = catalog["Pilot"].read()
+        self.assertEqual(pilot.cases, catalog["case_ids"]())
+        self.assertEqual(
+            set(pilot.cells),
+            {
+                (case, platform)
+                for case in pilot.cases
+                for platform in catalog["PLATFORM_LABEL"]
+            },
+        )
+
+    def test_the_recorded_pilot_claims_no_native_run(self):
+        """No capture exists, so no cell may say a run happened."""
+        written = recorded()
+        self.assertEqual(written["limits"]["capture_chars"], 0)
+        self.assertEqual(
+            [r for r in written["records"] if r["outcome"] in RULES.NATIVE], []
+        )
+
+    def test_a_cell_that_was_read_says_what_it_read(self):
+        pilot = catalog["Pilot"].read()
+        for (case, platform), record in pilot.cells.items():
+            observed = record["outcome"] != RULES.NOT_RUN
+            with self.subTest(case=case, platform=platform):
+                self.assertEqual(bool(record.get("note")), observed)
+
+    def test_the_page_draws_one_cell_per_record(self):
+        pilot = catalog["Pilot"].read()
+        drawn = render(index, "main", charter, pilot)
+        self.assertEqual(drawn.count('<th scope="row">'), len(pilot.cases))
+        for outcome in catalog["OUTCOME_LABEL"]:
+            with self.subTest(outcome=outcome):
+                self.assertEqual(
+                    drawn.count(f'data-outcome="{outcome}"'), pilot.counts[outcome]
+                )
+        for (case, platform), record in pilot.cells.items():
+            if record.get("note"):
+                with self.subTest(case=case, platform=platform):
+                    self.assertIn(escape(record["note"]), drawn)
+
+    def test_iphone_and_ipad_are_separate_columns(self):
+        labels = catalog["PLATFORM_LABEL"]
+        self.assertEqual(set(labels), set(RULES.PLATFORMS))
+        self.assertEqual(len(set(labels.values())), len(labels))
+        drawn = render(index, "main", charter)
+        boxes = re.findall(r'<input type="checkbox" data-platform="([^"]+)"', drawn)
+        columns = re.findall(r'<th scope="col" data-platform="([^"]+)"', drawn)
+        self.assertEqual(boxes, list(labels))
+        self.assertEqual(columns, list(labels))
+        row = re.findall(r'<tr><th scope="row">[^<]+</th>(.*?)</tr>', drawn)[0]
+        self.assertEqual(re.findall(r'<td data-platform="([^"]+)"', row), list(labels))
+
+    def test_the_evidence_matrix_stays_outside_the_inventory_grid(self):
+        drawn = page(recorded())
+        self.assertIn('.inventory {display:grid;', drawn)
+        self.assertNotIn('section {display:grid;', drawn)
+        self.assertIn('<section class="inventory" aria-label="Control inventory">', drawn)
+        self.assertIn('<section aria-labelledby="evidence-title">', drawn)
+
+    def test_the_inventory_filters_stay_as_they_were(self):
+        drawn = render(index, "main", charter)
+        self.assertIn('<nav aria-label="Filter controls">', drawn)
+        self.assertIn("<option>iPhone + iPad</option>", drawn)
+        for scope in ("All", "Shared", "Specialized", "Local"):
+            self.assertIn(f">{scope}</button>", drawn)
+
+    def test_missing_stale_and_unproven_cells_are_refused(self):
+        written = recorded()
+        del written["records"][0]
+        with self.assertRaises(ValueError) as caught:
+            read_pilot(written)
+        self.assertIn("missing-coverage", str(caught.exception))
+        self.assertIn("working on iphone", str(caught.exception))
+
+        written = recorded()
+        written["records"][0].update(
+            outcome=RULES.VERIFIED,
+            build_revision="0" * 40,
+            capture="https://example.test/run.png",
+            device="invented",
+            input="invented",
+            os="invented",
+        )
+        # A document that records a run has to allow a capture first.
+        written["limits"]["capture_chars"] = RULES.CAPS["capture_chars"]
+        with self.assertRaises(ValueError) as caught:
+            read_pilot(written)
+        self.assertIn("stale-revision", str(caught.exception))
+
+        written = recorded()
+        written["records"][0].update(
+            outcome=RULES.VERIFIED, build_revision=written["revision"]
+        )
+        written["limits"]["capture_chars"] = RULES.CAPS["capture_chars"]
+        with self.assertRaises(ValueError) as caught:
+            read_pilot(written)
+        self.assertIn("missing-proof", str(caught.exception))
+
+    def test_the_recorded_document_refuses_a_capture(self):
+        written = recorded()
+        written["records"][0]["capture"] = "https://example.test/run.png"
+        with self.assertRaises(ValueError) as caught:
+            read_pilot(written)
+        self.assertIn("over-limit", str(caught.exception))
+        self.assertIn("capture", str(caught.exception))
+
+    def test_source_and_blocked_cells_must_explain_the_outcome(self):
+        for outcome in (RULES.SOURCE_ONLY, RULES.BLOCKED):
+            with self.subTest(outcome=outcome):
+                written = recorded()
+                record = written["records"][0]
+                record["outcome"] = outcome
+                record.pop("note", None)
+                with self.assertRaisesRegex(ValueError, "missing-note"):
+                    read_pilot(written)
+                record["note"] = "   "
+                with self.assertRaisesRegex(ValueError, "missing-note"):
+                    read_pilot(written)
+
+    def test_a_blocked_cell_is_drawn_and_counted(self):
+        written = recorded()
+        records = written["records"]
+        records[0].update(outcome=RULES.BLOCKED, note="No test device available")
+        drawn = page(written)
+        self.assertIn('data-outcome="blocked"', drawn)
+        self.assertIn("No test device available", drawn)
+        for outcome in (RULES.BLOCKED, RULES.SOURCE_ONLY):
+            count = sum(record["outcome"] == outcome for record in records)
+            self.assertIn(f"{count} {outcome}", drawn)
+
+    def test_a_note_cannot_bring_markup_into_the_page(self):
+        written = recorded()
+        written["records"][0]["note"] = "<script>alert(1)</script>"
+        drawn = page(written)
+        self.assertNotIn("<script>alert", drawn)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", drawn)
+
+    def test_the_page_names_the_revision_it_read(self):
+        pilot = catalog["Pilot"].read()
+        drawn = render(index, "main", charter, pilot)
+        self.assertIn(pilot.revision[:10], drawn)
+        for path in catalog["EVIDENCE_SOURCES"]:
+            with self.subTest(path=path):
+                self.assertTrue((catalog["ROOT"] / path).is_file(), path)
+                self.assertIn(f"/blob/{pilot.revision}/{path}", drawn)
 
 
 if __name__ == "__main__":

@@ -252,8 +252,9 @@ def validate(document: dict, cases: list[str]) -> list[Evidence]:
         for field in ("device", "input", "os"):
             if field in record:
                 _text(record[field], f"{where}.{field}", limits["field_chars"])
-        if "note" in record:
-            _text(record["note"], f"{where}.note", limits["note_chars"])
+        note = _text(record.get("note", ""), f"{where}.note", limits["note_chars"])
+        if outcome in (SOURCE_ONLY, BLOCKED) and not note.strip():
+            raise EvidenceError("missing-note", f"{where}.note: {case} on {platform}")
         link = _link(record, where, limits["capture_chars"])
         if outcome in NATIVE:
             _proven(record, where)

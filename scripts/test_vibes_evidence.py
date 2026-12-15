@@ -99,6 +99,14 @@ class NativeResultTests(EvidenceTests):
             [row.is_native_pass for row in rows].count(True), len(rows) - len(honest)
         )
 
+    def test_source_and_blocked_results_need_an_explanation(self) -> None:
+        for outcome in (vibes_evidence.SOURCE_ONLY, vibes_evidence.BLOCKED):
+            with self.subTest(outcome=outcome):
+                written = self.one(outcome=outcome)
+                del written["records"][0]["note"]
+                self.assertEqual(self.refused(written), "missing-note")
+                self.assertEqual(self.refused(self.one(outcome=outcome, note="  ")), "missing-note")
+
     def test_a_native_failure_needs_proof_but_is_not_a_pass(self) -> None:
         records = runs()
         records[0]["outcome"] = vibes_evidence.FAILED

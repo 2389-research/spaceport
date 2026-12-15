@@ -21,7 +21,7 @@ recipe rather than a note.
 | `just check-conventions` | crate conventions in `scripts/check-conventions.py`, with a shrink-only baseline |
 | `just crates` | the architecture map: every crate and its manifest `description` |
 | `just check-i18n` | Fluent catalog: messages valid and used |
-| `just check-widget-catalog` | the Vibes control catalog: every toolkit source has a row or a reason, and every row a declaration its file still has |
+| `just check-widget-catalog` | the Vibes catalog: check toolkit inventory and declarations, plus platform coverage, proof and notes for agent status |
 | `just check-spec` | the `docs/spaceport` package's validator + tool tests |
 | `just check-just-operations` | every recipe is documented in this guide (self-enforcing) |
 | `just check-artwork` | generated icon sources match their inputs |
