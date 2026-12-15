@@ -4,12 +4,14 @@ mod creation;
 mod go_to;
 use creation::Creation;
 pub(crate) use creation::FocusAction;
+mod observations;
 mod pane_map;
 mod pane_trail;
 use crate::controller::pane_tools::MobilePaneActions;
 use spaceport_client::pane_history::{History, Step};
 mod resume;
 mod wheel;
+pub use observations::{MobileAgentObservation, MobileCoverage, MobileReading};
 pub use pane_map::{MobilePaneMap, MobilePaneRect};
 pub(crate) use spaceport_activation::OwnedNavigationTarget;
 use spaceport_activation::{Failure, Fence, Transition};
@@ -148,6 +150,11 @@ pub struct MobileView {
     pub can_create_workspace: bool,
     #[uniffi(default = false)]
     pub can_create_tab: bool,
+    /// One read-only reading per agent session: identity, the daemon's status
+    /// and the source it came from, with no cells, provider tokens or input
+    /// authorization.
+    #[uniffi(default = [])]
+    pub observations: Vec<MobileAgentObservation>,
 }
 
 #[derive(Clone)]
@@ -177,6 +184,11 @@ pub(crate) struct Projection {
     pub(crate) history: crate::history::HistoryInbox,
     pane_trail: History,
     pub(crate) trail_host: Option<crate::controller::pane_tools::TrailHost>,
+    /// The saved SSH connection this reader reads, as the opaque key
+    /// `TrailHost::identity` made once when the caller opened it: a pane id
+    /// names a session only inside one account, port and daemon, so a bare
+    /// hostname would join two of them.
+    pub(crate) host: Option<String>,
     pub(crate) pane_actions: MobilePaneActions,
     pub(crate) can_create_workspace: bool,
     pub(crate) can_create_tab: bool,
@@ -218,6 +230,7 @@ impl Projection {
             history: Default::default(),
             pane_trail: History::default(),
             trail_host: None,
+            host: None,
             pane_actions: Default::default(),
             idle: IdleTracker::default(),
             connection: NEXT.fetch_add(1, Ordering::Relaxed),
@@ -778,6 +791,7 @@ impl Projection {
             error: self.error.clone(),
             disconnected: self.disconnected,
             host_challenge: self.challenge.clone(),
+            observations: self.observations(),
         }
     }
 }
