@@ -693,7 +693,7 @@ fn no_selection_owns_more_bytes_than_it_may() {
     );
     let kept = owner_of(MAX_EVIDENCE as u64);
     let evidence = offered(&kept, &Review::new()).expect("as many as a summary may cite");
-    assert!(std::mem::size_of_val(evidence.items()) <= MAX_EVIDENCE_BYTES);
+    assert!(size_of_val(evidence.items()) <= MAX_EVIDENCE_BYTES);
 }
 
 #[test]
