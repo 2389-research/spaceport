@@ -23,6 +23,7 @@
 mod error;
 mod localize;
 
+pub mod briefing_request;
 pub mod discovery;
 pub mod env;
 pub mod existing;
