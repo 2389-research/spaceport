@@ -1,5 +1,7 @@
 use super::*;
+use crate::i18n::Localize;
 use crate::pane_move::{self, Destination};
+use spaceport_i18n::{Locale, Pseudo};
 
 fn snapshot() -> ClientShellSnapshot {
     let mut snapshot: ClientShellSnapshot = serde_json::from_str(include_str!(
@@ -30,10 +32,19 @@ fn snapshot() -> ClientShellSnapshot {
 }
 
 #[gpui::test]
-#[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 116 lines")]
 fn tab_moves_offer_workspaces_and_settle_once(cx: &mut TestAppContext) {
+    cx.update(crate::bind_keys);
+    for pseudo in Pseudo::ALL {
+        crate::i18n::show(&pseudo.locale());
+        check_tab_moves(cx);
+    }
+    crate::i18n::show(&Locale::FALLBACK);
+    check_tab_moves(cx);
+}
+
+#[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 116 lines")]
+fn check_tab_moves(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
-        crate::bind_keys(cx);
         let mut view = crate::sidebar::layout_tests::fixture_window(window, cx);
         view.live.snapshot = Some(Arc::new(snapshot()));
         view
@@ -64,7 +75,7 @@ fn tab_moves_offer_workspaces_and_settle_once(cx: &mut TestAppContext) {
                 .iter()
                 .map(|choice| choice.place.as_str())
                 .collect();
-            assert_eq!(places, ["New Workspace", "other"]);
+            assert_eq!(places, [fl!("pane-menu-new-workspace").as_str(), "other"]);
         });
         window.draw(cx).clear(cx);
     });
@@ -90,10 +101,7 @@ fn tab_moves_offer_workspaces_and_settle_once(cx: &mut TestAppContext) {
             );
             let tab = v.menu.tab.as_ref().unwrap();
             assert!(tab.moving.is_none());
-            assert_eq!(
-                tab.error.as_deref(),
-                Some(crate::Error::StaleWorkspace.to_string().as_str())
-            );
+            assert_eq!(tab.error, Some(crate::Error::StaleWorkspace.localize()));
 
             // A pane in the tab closed after the menu opened: refused as stale.
             Arc::make_mut(v.live.snapshot.as_mut().unwrap())
@@ -102,10 +110,7 @@ fn tab_moves_offer_workspaces_and_settle_once(cx: &mut TestAppContext) {
             v.move_tab(Destination::NewWorkspace, window, cx);
             let tab = v.menu.tab.as_ref().unwrap();
             assert!(tab.moving.is_none());
-            assert_eq!(
-                tab.error.as_deref(),
-                Some(crate::Error::StaleTab.to_string().as_str())
-            );
+            assert_eq!(tab.error, Some(crate::Error::StaleTab.localize()));
 
             // While a move runs, the menu starts no other.
             v.menu.tab.as_mut().unwrap().moving = Some(7);
@@ -121,7 +126,10 @@ fn tab_moves_offer_workspaces_and_settle_once(cx: &mut TestAppContext) {
                 cx,
             );
             assert_eq!(v.menu.tab.as_ref().unwrap().moving, Some(7));
-            assert_eq!(v.notices.text(), Some("The pane is already in that tab."));
+            assert_eq!(
+                v.notices.text(),
+                Some(pane_move::Unchanged::SameTab.localize().as_str())
+            );
             v.finish_tab_move(
                 7,
                 Err(pane_move::Error::Unchanged(pane_move::Unchanged::ZoomedTab)),
@@ -130,7 +138,7 @@ fn tab_moves_offer_workspaces_and_settle_once(cx: &mut TestAppContext) {
             );
             let tab = v.menu.tab.as_ref().unwrap();
             assert!(tab.moving.is_none());
-            assert!(tab.error.as_ref().unwrap().contains("Unzoom"));
+            assert_eq!(tab.error, Some(pane_move::Unchanged::ZoomedTab.localize()));
             assert_eq!(v.menu.page, Some(Page::MoveTab));
             v.menu.tab.as_mut().unwrap().moving = Some(8);
             v.finish_tab_move(8, Ok(pane_move::TabMoved::default()), window, cx);
@@ -148,14 +156,10 @@ fn tab_moves_offer_workspaces_and_settle_once(cx: &mut TestAppContext) {
                     source: Box::new(pane_move::Error::Unchanged(pane_move::Unchanged::Other)),
                 }),
             };
+            let warning = moved.warning.as_ref().unwrap().localize();
             v.finish_tab_move(10, Ok(moved), window, cx);
             assert!(v.menu.tab.is_none());
-            assert!(
-                v.notices
-                    .text()
-                    .unwrap()
-                    .starts_with("Moved the tab, but could not keep its name")
-            );
+            assert_eq!(v.notices.text(), Some(warning.as_str()));
         })
     });
 }
@@ -219,9 +223,6 @@ fn double_click_into_the_tab_move_picker_moves_nothing(cx: &mut TestAppContext) 
     view.read_with(cx, |v, _| {
         let tab = v.menu.tab.as_ref().unwrap();
         assert!(tab.moving.is_none());
-        assert_eq!(
-            tab.error.as_deref(),
-            Some(crate::Error::StaleTab.to_string().as_str())
-        );
+        assert_eq!(tab.error, Some(crate::Error::StaleTab.localize()));
     });
 }

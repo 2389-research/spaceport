@@ -1,4 +1,5 @@
 use super::*;
+use spaceport_i18n::{Locale, Pseudo};
 
 #[test]
 fn entries_are_device_links_with_safe_short_titles() {
@@ -49,4 +50,37 @@ fn refused_entries_are_sent_again_once_the_retry_is_due() {
     assert!(due(Some(&list), &list, Some(now), now));
     let other = entries(&[("ssh:box".into(), "Box".into())]);
     assert!(due(Some(&list), &other, Some(now + RETRY), now));
+}
+
+#[test]
+fn english_title_fits_all_75_device_name_characters() {
+    let name = "é".repeat(75);
+    let list = entries(&[("ssh:boat".into(), name.clone())]);
+    assert_eq!(list.devices[0].title, format!("Show {name}"));
+}
+
+#[test]
+fn localized_titles_keep_the_actions_marks_but_not_injected_controls() {
+    let id = "ssh:boat";
+    let name = "Blue\u{202e} \u{2068}Boat\u{2069}\u{202c}";
+    for pseudo in Pseudo::ALL {
+        crate::i18n::show(&pseudo.locale());
+        let list = entries(&[(id.into(), name.into())]);
+        let item = &list.devices[0];
+        let expected = match pseudo {
+            Pseudo::Accented => "[Şħǿǿẇ Blue Boat]",
+            Pseudo::Bidi => "\u{202e}Show \u{202c}Blue Boat",
+        };
+        assert_eq!(item.title, expected);
+        assert_eq!(item.link, Link::Device { id: id.into() });
+
+        let long = entries(&[(id.into(), "x".repeat(200))]);
+        let title = &long.devices[0].title;
+        assert_eq!(title.chars().count(), MAX_LABEL);
+        match pseudo {
+            Pseudo::Accented => assert!(spaceport_i18n::pseudo::is_marked(title)),
+            Pseudo::Bidi => assert_eq!(title, &format!("\u{202e}Show \u{202c}{}", "x".repeat(73))),
+        }
+    }
+    crate::i18n::show(&Locale::FALLBACK);
 }

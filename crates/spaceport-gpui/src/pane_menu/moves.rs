@@ -5,7 +5,7 @@
 
 use super::{Action, PaneMenu};
 use crate::direction::Logical;
-use crate::i18n::fl;
+use crate::i18n::{Localize, fl};
 use crate::{
     SpaceportWindow,
     menu::Page,
@@ -100,7 +100,7 @@ impl SpaceportWindow {
                 // rather than a custom socket.
                 let error = refusal(&self.endpoints[self.selected_endpoint].connection.target)
                     .unwrap_or(pane_move::Error::UnsupportedHost);
-                self.pane_error(error, cx);
+                self.pane_error(error.localize(), cx);
                 return;
             }
             self.activate_pane_menu(Action::MoveTo, window, cx);
@@ -155,7 +155,7 @@ impl SpaceportWindow {
         let (request, host) = match started {
             Ok(started) => started,
             Err(error) => {
-                self.pane_error(error, cx);
+                self.pane_error(error.localize(), cx);
                 return;
             }
         };
@@ -197,11 +197,11 @@ impl SpaceportWindow {
                 if let Some(pane) = &mut self.menu.pane {
                     pane.moving = None;
                 }
-                self.pane_error(error, cx);
+                self.pane_error(error.localize(), cx);
             }
             Err(error) => {
                 self.notices
-                    .show(crate::notice::Cause::Command, error.to_string());
+                    .show(crate::notice::Cause::Command, error.localize());
                 cx.notify();
             }
         }

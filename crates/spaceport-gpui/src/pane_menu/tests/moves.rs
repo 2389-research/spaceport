@@ -1,14 +1,25 @@
 use super::*;
+use crate::i18n::Localize;
 use crate::pane_move::{self, Destination};
+use spaceport_i18n::{Locale, Pseudo};
 
 /// Moves run the `herdr` CLI, so they are offered only where it can run,
 /// list every destination, refuse a destination that vanished, and let
 /// only the move a menu is waiting for settle it.
 #[gpui::test]
-#[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 136 lines")]
 fn pane_moves_offer_destinations_and_settle_once(cx: &mut TestAppContext) {
+    cx.update(crate::bind_keys);
+    for pseudo in Pseudo::ALL {
+        crate::i18n::show(&pseudo.locale());
+        check_pane_moves(cx);
+    }
+    crate::i18n::show(&Locale::FALLBACK);
+    check_pane_moves(cx);
+}
+
+#[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 136 lines")]
+fn check_pane_moves(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
-        crate::bind_keys(cx);
         let mut view = crate::sidebar::layout_tests::fixture_window(window, cx);
         view.live.snapshot = Some(Arc::new(snapshot()));
         view
@@ -30,15 +41,9 @@ fn pane_moves_offer_destinations_and_settle_once(cx: &mut TestAppContext) {
             v.dismiss_menu(window, cx);
             v.move_focused_pane(window, cx);
             assert_eq!(v.menu.page, Some(Page::Pane));
-            assert!(
-                v.menu
-                    .pane
-                    .as_ref()
-                    .unwrap()
-                    .error
-                    .as_ref()
-                    .unwrap()
-                    .contains("custom socket")
+            assert_eq!(
+                v.menu.pane.as_ref().unwrap().error,
+                Some(pane_move::Error::UnsupportedHost.localize())
             );
             v.dismiss_menu(window, cx);
 
@@ -82,8 +87,8 @@ fn pane_moves_offer_destinations_and_settle_once(cx: &mut TestAppContext) {
             assert_eq!(
                 labels,
                 [
-                    (None, "New Tab".to_owned()),
-                    (None, "New Workspace".to_owned()),
+                    (None, fl!("pane-menu-new-tab")),
+                    (None, fl!("pane-menu-new-workspace")),
                     (Some("repo".to_owned()), "logs".to_owned()),
                 ]
             );
@@ -113,10 +118,7 @@ fn pane_moves_offer_destinations_and_settle_once(cx: &mut TestAppContext) {
             );
             let pane = v.menu.pane.as_ref().unwrap();
             assert!(pane.moving.is_none());
-            assert_eq!(
-                pane.error.as_deref(),
-                Some(crate::Error::StaleTab.to_string().as_str())
-            );
+            assert_eq!(pane.error, Some(crate::Error::StaleTab.localize()));
 
             // While a move runs, the menu starts no other.
             v.menu.pane.as_mut().unwrap().moving = Some(7);
@@ -132,7 +134,10 @@ fn pane_moves_offer_destinations_and_settle_once(cx: &mut TestAppContext) {
                 cx,
             );
             assert_eq!(v.menu.pane.as_ref().unwrap().moving, Some(7));
-            assert_eq!(v.notices.text(), Some("The pane is already in that tab."));
+            assert_eq!(
+                v.notices.text(),
+                Some(pane_move::Unchanged::SameTab.localize().as_str())
+            );
             v.finish_pane_move(
                 7,
                 Err(pane_move::Error::Unchanged(pane_move::Unchanged::ZoomedTab)),
@@ -141,7 +146,7 @@ fn pane_moves_offer_destinations_and_settle_once(cx: &mut TestAppContext) {
             );
             let pane = v.menu.pane.as_ref().unwrap();
             assert!(pane.moving.is_none());
-            assert!(pane.error.as_ref().unwrap().contains("Unzoom"));
+            assert_eq!(pane.error, Some(pane_move::Unchanged::ZoomedTab.localize()));
             assert_eq!(v.menu.page, Some(Page::MovePane));
             v.menu.pane.as_mut().unwrap().moving = Some(8);
             v.finish_pane_move(8, Ok(()), window, cx);
@@ -228,10 +233,7 @@ fn double_click_into_the_picker_moves_nothing(cx: &mut TestAppContext) {
     view.read_with(cx, |v, _| {
         let pane = v.menu.pane.as_ref().unwrap();
         assert!(pane.moving.is_none());
-        assert_eq!(
-            pane.error.as_deref(),
-            Some(crate::Error::StalePane.to_string().as_str())
-        );
+        assert_eq!(pane.error, Some(crate::Error::StalePane.localize()));
     });
 }
 
@@ -370,8 +372,8 @@ fn development_sessions_explain_why_panes_cannot_move(cx: &mut TestAppContext) {
             v.move_focused_pane(window, cx);
             assert_eq!(v.menu.page, Some(Page::Pane));
             assert_eq!(
-                v.menu.pane.as_ref().unwrap().error.as_deref(),
-                Some(pane_move::Error::DevelopmentSession.to_string().as_str())
+                v.menu.pane.as_ref().unwrap().error,
+                Some(pane_move::Error::DevelopmentSession.localize())
             );
         })
     });
