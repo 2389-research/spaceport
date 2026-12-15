@@ -33,9 +33,7 @@ impl ConfigDiagnostic {
     /// direction characters.
     pub(crate) fn sync(&mut self, text: Option<&str>) {
         self.locale = None;
-        self.follow(text, |line| {
-            crate::notifications::safe_text(line, MAX_LINE_CHARS)
-        });
+        self.follow(text, daemon_line);
     }
 
     /// Follows the app's own text, built from messages whose placeables
@@ -117,6 +115,30 @@ impl ConfigDiagnostic {
     }
 }
 
+/// Remove complete SGR sequences before `safe_text` drops their introducers
+/// and counts the printable parameters against the line limit.
+fn daemon_line(line: &str) -> String {
+    let mut plain = String::with_capacity(line.len());
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        let params = match c {
+            '\x1b' => chars.as_str().strip_prefix('['),
+            '\u{9b}' => Some(chars.as_str()),
+            _ => None,
+        };
+        if let Some(params) = params
+            && let Some(rest) = params
+                .trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, ';' | ':'))
+                .strip_prefix('m')
+        {
+            chars = rest.chars();
+        } else {
+            plain.push(c);
+        }
+    }
+    crate::notifications::safe_text(&plain, MAX_LINE_CHARS)
+}
+
 fn own_line(line: &str) -> String {
     spaceport_truncate::cut_chars(line, MAX_LINE_CHARS)
         .unwrap_or(line)
@@ -143,6 +165,7 @@ mod tests {
     mod expansion;
     mod own_text;
     mod relocale;
+    mod sgr;
 
     fn shown(state: &ConfigDiagnostic) -> Option<Vec<String>> {
         state.visible().map(|lines| lines.to_vec())
@@ -205,7 +228,7 @@ mod tests {
         );
         state.sync(Some(&text));
         let lines = shown(&state).unwrap();
-        assert_eq!(lines[0], "client: bad[31m key x");
+        assert_eq!(lines[0], "client: bad key x");
         assert!(lines.iter().all(|line| !line.chars().any(char::is_control)));
         assert!(lines.len() <= MAX_LINES);
         assert_eq!(lines[1].chars().count(), MAX_LINE_CHARS);
