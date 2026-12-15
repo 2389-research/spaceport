@@ -44,6 +44,11 @@ fn do_not_ask_again_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
         is_held: false,
         prefer_character_input: false,
     };
+    let tab = KeyDownEvent {
+        keystroke: Keystroke::parse("tab").unwrap(),
+        is_held: false,
+        prefer_character_input: false,
+    };
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.open_close_confirmation(Command::CloseTab, window, cx);
@@ -61,7 +66,14 @@ fn do_not_ask_again_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
             assert!(!ticked(view));
             view.close_confirmation_key(&space, window, cx);
             assert!(ticked(view));
-            // Cancel stays selected: Space must not move the button selection.
+            // Space ticks the box without closing the pane or moving the
+            // buttons off Cancel, the safe default.
+            assert_eq!(view.menu.page, Some(Page::ConfirmClose));
+            assert!(!view.menu.close.as_ref().unwrap().confirm_selected);
+            view.close_confirmation_key(&tab, window, cx);
+            assert!(view.menu.close.as_ref().unwrap().confirm_selected);
+            assert!(ticked(view), "Tab moves the buttons, not the box");
+            view.close_confirmation_key(&tab, window, cx);
             assert!(!view.menu.close.as_ref().unwrap().confirm_selected);
         })
     });
@@ -73,11 +85,16 @@ fn do_not_ask_again_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             assert!(ticked(view));
+            // The clicks set the option and closed nothing.
+            assert_eq!(view.menu.page, Some(Page::ConfirmClose));
             assert_eq!(view.send_close(window, cx), None);
             assert!(view.menu.close.as_ref().unwrap().error.is_some());
             assert!(view.config.confirm_close_pane);
+            view.dismiss_menu(window, cx);
         })
     });
+    // The keyboard comes back to the window, not to the closed panel.
+    cx.update(|window, cx| assert!(view.read(cx).focus.is_focused(window)));
 }
 
 #[gpui::test]

@@ -10,7 +10,7 @@ use crate::{
     config::corners,
 };
 use gpui::{prelude::*, *};
-use spaceport_widgets::{controls, metric};
+use spaceport_widgets::{controls, metric, slider};
 
 /// A control that edits one value of the card's form: its element id, the
 /// value's name in the form, and its label.
@@ -179,11 +179,10 @@ impl SpaceportWindow {
                     if event.drag(cx).0 != target_id {
                         return;
                     }
-                    let width = f32::from(event.bounds.size.width).max(1.);
-                    let fraction = f64::from(
-                        (f32::from(event.event.position.x) - f32::from(event.bounds.left()))
-                            / width,
-                    );
+                    let fraction = f64::from(slider::pointer_fraction(
+                        event.event.position.x,
+                        event.bounds,
+                    ));
                     this.change_widget(
                         &request_drag,
                         &field_name,

@@ -1,7 +1,8 @@
-//! Shared desktop buttons and switches ([`controls`]), selection marks
+//! Shared desktop buttons, switches and checkbox rows ([`controls`]), selection marks
 //! ([`toggles`]), the metric a chat card and the Devices totals both draw
-//! ([`metric`]), scroll thumbs ([`thumb`]), fonts ([`fonts`]), animations
-//! ([`motion`]) and AccessKit helpers ([`accessibility`]).
+//! ([`metric`]), where a pointer sits along a slider's track ([`slider`]),
+//! scroll thumbs ([`thumb`]), fonts ([`fonts`]), animations ([`motion`]) and
+//! AccessKit helpers ([`accessibility`]).
 //!
 //! [`direction`] mirrors rows, spacing and alignment for right-to-left
 //! languages. For example, a row starts on the left in English and on the
@@ -19,5 +20,6 @@ pub mod direction;
 pub mod fonts;
 pub mod metric;
 pub mod motion;
+pub mod slider;
 pub mod thumb;
 pub mod toggles;

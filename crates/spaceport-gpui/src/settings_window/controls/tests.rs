@@ -16,6 +16,7 @@ mod features;
 mod focus_follows_mouse;
 mod font_aliases;
 mod indicators;
+mod number_text;
 mod quiet_after;
 mod repository_icons;
 mod rex_flag;
@@ -416,7 +417,7 @@ fn numeric_size_accepts_only_bounded_ascii_integers() {
         ("999999", None),
     ] {
         assert_eq!(
-            crate::settings_window::ui::parse_number(text, &FONT_SIZE_RANGE),
+            spaceport_settings_window::ui::parse_number(text, &FONT_SIZE_RANGE),
             expected,
             "{text:?}"
         );

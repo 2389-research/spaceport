@@ -18,7 +18,7 @@ Open that file in a browser. It works offline except for GitHub links. The catal
 
 ## Choosing a control
 
-- **Shared**: use directly. A painted mark alone does not provide a label, focus or activation. For example, `toggles::checkbox(theme, 16., checked)` belongs inside a named, keyboard-operable control.
+- **Shared**: use directly. A painted mark alone does not provide a label, focus or activation. For example, `toggles::checkbox(theme, 16., checked)` belongs inside a named, keyboard-operable control: `controls::checkbox_row` is one, whether the row sits in a menu or a dialog.
 - **Specialized**: reuse the owning crate when its model fits. For example, use `cx.new(SearchInput::new)` for a filter, not a second editor. Keep composition in the entity and do not submit while the IME is composing.
 - **Local**: inspect for patterns, not a public API. Chat cards edit local state and send through the composer. They cannot answer a pending ACP request. The [question form](../../docs/vibes-question-forms.md) reuses fields and choice marks. It binds answers to a specific request and distinguishes Decline from Cancel.
 
@@ -39,7 +39,8 @@ The last column lists what to check at a new call site, not a claim that native 
 | Bordered button | Shared | widgets | controls.rs | button | Use a stable ID and a translated label. A disabled button must do nothing when pressed. Log overrides the default padding and removes the border. |
 | Switch control | Shared | widgets | controls.rs | switch_track | Give the switch a name even when its label sits outside the track. Check that only the track activates it. |
 | Switch row | Shared | widgets | controls.rs | switch_row | Use one whole-row hit target. Never add a second handler on the mark. |
-| Checkbox | Shared | widgets | toggles.rs | checkbox | Draw an independent choice. Check both states and announce the checked value. |
+| Checkbox | Shared | widgets | toggles.rs | checkbox | Draw the mark for an independent choice. The tag picker still builds its own row. Check both states. |
+| Checkbox row | Shared | widgets | controls.rs | checkbox_row | Mark one independent choice. Name the row, append its label and click, and say whether it sits in a menu or a dialog. Check both states, the whole-row target and the announced checked value. |
 | Radio mark | Shared | widgets | toggles.rs | radio | Draw one choice in a group. The host enforces exclusivity and arrow navigation. |
 | Switch track | Shared | widgets | toggles.rs | switch | Paint on or off. Ensure the interactive parent has one switch role, not two. |
 | Metric | Shared | widgets | metric.rs | metric | Arrange a label, a number and a detail line. Pass the sizes, inks and whether the detail wraps or is cut short. Check a missing detail, a long number at a narrow width, and that a status dot still draws beside the number. |
@@ -49,6 +50,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Popup anchor | Shared | widgets | direction.rs | anchor | Flip the popup’s attachment point for right-to-left text. Check placement at both window edges. |
 | Font selection | Shared | widgets | fonts.rs | font_for | Choose a font without Japanese characters and set a fallback font that includes them. Check that “Tokyo 東京” shows both scripts instead of empty boxes. |
 | Entrance motion | Shared | widgets | motion.rs | pop_in | Animate a styled element with a stable ID. Check QA slow animations and dismissal. |
+| Slider position | Shared | widgets | slider.rs | pointer_fraction | Drag halfway across the track, then past each end. Settings rounds the value to a whole number. Chat uses the step set by the card. |
 | Scroll thumb | Shared | widgets | thumb.rs | Thumb | Grab near either end of the scrollbar in tabs or Settings. The same spot stays under the pointer until you reach the start or end. When everything fits, no scrollbar appears. |
 | Icon | Shared | icons | icons.rs | icon | Draw an embedded asset. Supply a name for icon-only actions and check contrast. |
 | Agent identity | Shared | icons | icons.rs | AgentIcon | Map a known identity to artwork. Do not infer permissions from an icon. |
@@ -67,7 +69,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Scroll area | Specialized | settings-window | scrollbar.rs | scroll_area | Attach settings scrolling to its handle. Test short panes and dragging after resize. |
 | Card choice | Local | gpui | chat/view/widgets/components.rs | widget_choice | Choose a value locally. Keep the card key. A read-only mirror can change its choice but cannot send it. |
 | Card toggle | Local | gpui | chat/view/widgets/components.rs | widget_toggle | Draw the shared switch track for a local boolean. Check that the label above it takes no click and that editing sends no message. |
-| Card slider | Local | gpui | chat/view/widgets/components.rs | widget_slider | Adjust a bounded value. Check keyboard increments and endpoints. |
+| Card slider | Local | gpui | chat/view/widgets/components.rs | widget_slider | Drag to the far right. The value should reach the maximum even when the last step is shorter than the others. |
 | Card input | Local | gpui | chat/view/widgets/components.rs | widget_input | Edit a card field. Check length limits and isolation between cards. |
 | Card action | Local | gpui | chat/view/widgets/components.rs | widget_action_button | Require explicit activation. Never treat a card action as an agent approval. |
 | Card note | Local | gpui | chat/view/widgets/components.rs | widget_note | Display contextual text. Check long untrusted labels and wrapping. |

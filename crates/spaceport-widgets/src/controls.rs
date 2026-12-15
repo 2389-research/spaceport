@@ -1,7 +1,8 @@
-//! The chrome's generic controls: a bordered text button, and the switch a
-//! setting is flipped with, alone as its track or with a label in its row.
-//! Each takes the theme and the values it draws; the caller names it, words it
-//! and adds `.on_click` for what pressing it does.
+//! The chrome's generic controls: a bordered text button, the switch a setting
+//! is flipped with, alone as its track or with a label in its row, and the row
+//! one independent checkbox choice sits in. Each takes the theme and the values
+//! it draws; the caller names it, words it and adds `.on_click` for what
+//! pressing it does.
 
 use crate::accessibility;
 use crate::direction::Logical;
@@ -113,6 +114,35 @@ pub fn switch_row(
                 .id(ElementId::Name(toggle.clone().into()))
                 .debug_selector(move || toggle.clone()),
         )
+}
+
+/// Marks the caller's row as a checkbox for one independent choice: the shared
+/// mark first, then the caller's own label child, with the checked state
+/// announced. The caller names the row, appends the label it words, adds
+/// `.on_click`, and keeps its own height, padding and colors. `size` is the
+/// mark's box, a caller's UI size plus two, and `role` says what the row is
+/// where it sits: `Role::MenuItemCheckBox` in a menu, `Role::CheckBox` in a
+/// dialog.
+pub fn checkbox_row(
+    theme: &Theme,
+    row: Stateful<Div>,
+    name: impl Into<SharedString>,
+    checked: bool,
+    size: f32,
+    role: Role,
+) -> Stateful<Div> {
+    row.role(role)
+        .aria_label(name)
+        .aria_toggled(if checked {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .cursor_pointer()
+        .child(toggles::checkbox(theme, size, checked))
 }
 
 #[cfg(test)]

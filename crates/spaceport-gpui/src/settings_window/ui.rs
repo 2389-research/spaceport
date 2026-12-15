@@ -24,7 +24,7 @@ pub(in crate::settings_window) use spaceport_settings_window::ui::toggle;
 #[cfg(all(feature = "integration-test", target_os = "macos"))]
 pub(in crate::settings_window) use spaceport_settings_window::ui::ROW_HEIGHT;
 pub(in crate::settings_window) use spaceport_settings_window::ui::{
-    Dropdown, NumberChange, Row, parse_hex_input, parse_number,
+    Dropdown, NumberChange, NumberFinish, Row, finish_typed, parse_hex_input, seed_text,
 };
 
 /// A section heading, tagged with the app that holds its settings. Only
