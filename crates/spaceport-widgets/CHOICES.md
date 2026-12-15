@@ -25,10 +25,12 @@ Catalog notes for [#622](https://github.com/2389-research/spaceport/issues/622):
   ([model.rs:264](../spaceport-chat-protocol/src/model.rs#L264)), as read-only
   history. A permission request lists several options. Picking one
   [sends `Command::Answer`](../spaceport-gpui/src/chat/view/panels.rs#L41-L61).
-- Many *options* is the other control: a checkbox row
-  ([tags.rs:152](../spaceport-gpui/src/menu/devices/host_menu/tags.rs#L152),
-  [close_modal.rs:417](../spaceport-gpui/src/close_modal.rs#L417)); never radio a
-  multi-select or tick a second value in one group.
+- A radio group allows at most one selected option. Checkboxes let people
+  choose independently. For example, they can check both `lint` and `test`
+  in a [multi-select field](../../docs/vibes-question-forms.md#try-two-questions-on-one-form)
+  unless the field sets a lower limit. The [tag picker](../spaceport-gpui/src/menu/devices/host_menu/tags.rs#L152)
+  allows several tags. The [close dialog](../spaceport-gpui/src/close_modal.rs#L417)
+  uses one checkbox for a yes-or-no preference.
 
 ## Decisions
 
@@ -47,12 +49,11 @@ keep their menu roles.
 
 **Keyboard.** The Settings and card choices lack their own focus stops. Tab skips a
 settings strip, arrows do nothing, and a card's keyboard path is the composer.
-The host owns the keys and the model returns intent — `stepped(selected, count,
-up)` already holds the wrapping arithmetic
-([picker.rs:91](../spaceport-menu/src/picker.rs#L91)) and the tag, theme and device pickers use it —
-not a `FocusHandle` on a paint-only control. In a menu Enter picks the cursor's
-row; in a multi-select the cursor stays, so Enter again clears the tick
-([tags.rs:74](../spaceport-menu/src/host/tags.rs#L74)).
+Keep focus and key handling in the host. The tag and theme pickers and the
+[device picker](../spaceport-gpui/src/menu/devices/picker.rs#L650) use
+[`stepped`](../spaceport-menu/src/picker.rs#L91) to wrap from the last row to the first.
+In the [tag picker](../spaceport-menu/src/host/tags.rs#L74), pressing Enter on a tag
+leaves the cursor on that row. Pressing Enter again clears the tick.
 
 ## What to share, and what not to
 
@@ -87,4 +88,5 @@ python3 -m unittest scripts.test_widget_catalog
 python3 scripts/widget-catalog.py > /tmp/spaceport-widgets.html
 ```
 
-Both catalog commands passed. No Rust tests ran for this documentation change. Source comparison: `8518ebf0e3`.
+Both commands passed. They check the catalog, not this guide’s source links.
+Those links were checked separately against `8518ebf0e3`. No Rust tests ran for this documentation change.
