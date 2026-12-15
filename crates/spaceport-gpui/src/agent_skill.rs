@@ -1,14 +1,14 @@
 //! The managed skill that tells agents about the app's client commands.
-//! Agents only use what they know about, so the app offers once to install
-//! it where Claude Code and other agents look for skills, and, once the user
-//! agrees, keeps it current on every start: the skill names this app's
-//! executable, which moves when the app does. Only files the app wrote,
-//! recognized by their marker, are ever rewritten or removed. `[agent_skill]
-//! install` in the settings limits all of this, whatever the saved answer.
+//! After an explicit install, production releases keep the skill current on
+//! startup: it names this app's executable, which moves when the app does.
+//! Only files carrying the app's marker are rewritten or removed. Setting
+//! `[agent_skill] install = "off"` blocks refresh regardless of the saved choice.
 // i18n: migrated
 use crate::config::SkillInstall;
+use crate::constants::{CHANNEL, Channel};
 use gpui::{App, Global};
 use serde::{Deserialize, Serialize};
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 const SKILL: &str = include_str!("../../../skills/spaceport/SKILL.md");
@@ -185,13 +185,12 @@ impl AgentSkill {
         crate::preferences::state_dir().map(|dir| dir.join("agent-skill.json"))
     }
 
-    /// Called before starting GPUI. A build that may manage the skill asks
-    /// while the user has not answered, and keeps the copy it wrote current
-    /// on every start: the skill names this executable, which moves when the
-    /// app does. A development build asks nothing and rewrites nothing,
-    /// since it would point agents at itself.
+    /// Read the saved choice before starting GPUI. Startup never prompts.
     pub(crate) fn load() -> Self {
-        let path = Self::path();
+        Self::load_from(Self::path(), CHANNEL, cfg!(debug_assertions))
+    }
+
+    fn load_from(path: Option<PathBuf>, channel: Channel, debug: bool) -> Self {
         let choice = path
             .as_deref()
             .and_then(|path| match spaceport_state_file::read(path, 4096) {
@@ -203,19 +202,13 @@ impl AgentSkill {
             })
             .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok())
             .map(|saved| saved.choice);
-        Self::starting(choice, path, automatic())
-    }
-
-    /// The state a start begins with, for the answer `choice`. `automatic`
-    /// is whether this build may ask about the skill, and rewrite it, on
-    /// its own.
-    fn starting(choice: Option<Choice>, path: Option<PathBuf>, automatic: bool) -> Self {
         Self {
             choice,
-            ask: automatic && choice.is_none(),
+            ask: false,
             install: None,
             path,
-            refresh: automatic && choice == Some(Choice::Installed),
+            // Preview signing does not grant automatic skill refresh.
+            refresh: !debug && channel == Channel::Production && choice == Some(Choice::Installed),
         }
     }
 
@@ -306,30 +299,45 @@ pub(crate) fn save_choice(choice: Choice) -> crate::Result<()> {
     spaceport_state_file::write(&path, &Saved { choice }).map_err(crate::Error::from)
 }
 
-/// Whether this build may ask about, and keep current, the skill on its
-/// own: a development build would point agents at itself.
-fn automatic() -> bool {
-    !cfg!(debug_assertions)
-}
-
 /// Rewrites the installed skill if this app's text or location changed.
 fn refresh_installed(cx: &mut App) {
     let Ok(home) = crate::config::home() else {
         return;
     };
     cx.background_executor()
-        .spawn(async move {
-            if let Err(error) = refresh(&home) {
-                tracing::warn!(%error, "Cannot refresh the agent skill");
-            }
-        })
+        .spawn(async move { refresh(&home) })
         .detach();
 }
 
-/// Writes this app's skill into the agent directories that exist under
-/// `home`, as an accepted start does. Blocking; run off the UI thread.
-fn refresh(home: &Path) -> crate::Result<Vec<PathBuf>> {
-    install(home, &text(executable().as_deref()))
+/// A stale saved choice must not reinstall a removed skill. Refresh each
+/// existing copy independently so a read or write error cannot block the rest.
+fn refresh(home: &Path) {
+    let text = text(executable().as_deref());
+    for root in ROOTS {
+        let path = file(&home.join(root), NAME);
+        if let Err(error) = refresh_copy(&path, &text)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(%error, %root, "Cannot refresh the agent skill");
+        }
+    }
+}
+
+fn refresh_copy(path: &Path, text: &str) -> std::io::Result<()> {
+    // Check the marker and update through the same handle, without creating
+    // or truncating anything when opening the file.
+    let mut copy = std::fs::File::options().read(true).write(true).open(path)?;
+    if !copy.metadata()?.is_file() {
+        return Ok(());
+    }
+    let mut current = String::new();
+    copy.read_to_string(&mut current)?;
+    if managed(&current) && current != text {
+        copy.rewind()?;
+        copy.write_all(text.as_bytes())?;
+        copy.set_len(text.len() as u64)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
