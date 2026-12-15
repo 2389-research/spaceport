@@ -46,6 +46,12 @@ pub enum CliError {
     DuplicateOption(&'static str),
     #[error("Invalid {0}")]
     InvalidValue(&'static str),
+    #[error(
+        "At most {} tags of {} characters each",
+        crate::device_tags::MAX_TAGS,
+        crate::device_tags::MAX_TAG_CHARS
+    )]
+    TagLimit,
     #[error("{command} requires {what}")]
     MissingArgument {
         command: &'static str,
