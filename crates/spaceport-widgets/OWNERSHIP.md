@@ -151,10 +151,10 @@ The guide asks: paint and semantics only, used by more than one surface. Both
 Settings and chat forms draw a switch labelled by a row, so it is **Shared**:
 `controls::switch_row`, or `controls::switch_track` when the caller's row
 already exists. Settings reaches it through
-`spaceport_settings_window::forms::control_switch`. Chat card forms still
-assemble their own row from `toggles::switch`, which
-[#617](https://github.com/2389-research/spaceport/issues/617) moves onto the
-shared switch semantics; do not copy that row into a third surface.
+`spaceport_settings_window::forms::control_switch`. A chat card form keeps its
+own field, a label line above the control, and names the `controls::switch_track`
+inside it; the track never learns the card's row. Do not copy that field into a
+third surface.
 
 Stays with the caller: the label text, which setting the row edits, its
 `ElementId`, the enabled rule, the write, and whether the write is immediate or
@@ -198,8 +198,9 @@ pending request by itself.
   also knows its catalog entry, its override and its save. Editing can be
   shared; the binding cannot. A filter field is an entity from that kit, not a
   second editor.
-- **Chart versus card.** `widget_chart`, `widget_metric` and `widget_table`
-  render prepared card content for one surface. Lift a chart only when a second
+- **Chart versus card.** Chat and Devices share the metric layout. Chat still
+  decides how to format the number. `widget_chart` and `widget_table` serve
+  only the chat card. Share a chart only when a second
   surface needs the same prepared data, and keep the scale, the empty state and
   the accessible alternative with it.
 

@@ -26,7 +26,7 @@ Open that file in a browser. It works offline except for GitHub links. The catal
 
 - The [command palette](../spaceport-gpui/src/palette.rs) and [theme picker](../spaceport-gpui/src/theme_picker.rs) both create `SearchInput` entities. Use that path for filter fields rather than copying the editing model.
 - The [Settings scrollbar](../spaceport-settings-window/src/scrollbar.rs) owns the scroll handle and delegates thumb geometry to `Thumb::of`. Keep pointer capture and drag state with the host.
-- [Chat card controls](../spaceport-gpui/src/chat/view/widgets/components.rs) mix general marks with card-specific actions. Share the mark, not the submission path. Do not lift chart or table renderers until another surface needs them.
+- [Chat card controls](../spaceport-gpui/src/chat/view/widgets/components.rs) mix general marks with card-specific actions. Share the mark, not the submission path: a card toggle already draws `controls::switch_track` and keeps only the edit of the card's own form. Do not lift chart or table renderers until another surface needs them.
 - [Choice notes](CHOICES.md) compare the settings strip, the menu rows, a card choice and an ACP answer. Settings and cards both let you pick one value. Menu actions and ACP answers stay separate.
 - [Direction tests](src/direction/tests.rs) cover mirroring. [Toggle tests](src/toggles/tests.rs) exercise contrast, not visual placement. Check switch position and focus with native fixtures before changing geometry. [Accessibility tests](src/accessibility/tests.rs) check expansion. GPUI’s debug output omits the disabled flag. Use a screen reader in a native window to verify that disabled controls are announced as unavailable and cannot be activated. The catalog checks declarations, not behavior.
 
@@ -37,11 +37,12 @@ The last column lists what to check at a new call site, not a claim that native 
 | Control | Scope | Owner | Source | Symbol | Use and verification |
 |---|---|---|---|---|---|
 | Bordered button | Shared | widgets | controls.rs | button | Use a stable ID and a translated label. A disabled button must do nothing when pressed. Log overrides the default padding and removes the border. |
-| Switch control | Shared | widgets | controls.rs | switch_track | Give the switch a label in its row. Check that only the track activates it. |
+| Switch control | Shared | widgets | controls.rs | switch_track | Give the switch a name even when its label sits outside the track. Check that only the track activates it. |
 | Switch row | Shared | widgets | controls.rs | switch_row | Use one whole-row hit target. Never add a second handler on the mark. |
 | Checkbox | Shared | widgets | toggles.rs | checkbox | Draw an independent choice. Check both states and announce the checked value. |
 | Radio mark | Shared | widgets | toggles.rs | radio | Draw one choice in a group. The host enforces exclusivity and arrow navigation. |
 | Switch track | Shared | widgets | toggles.rs | switch | Paint on or off. Ensure the interactive parent has one switch role, not two. |
+| Metric | Shared | widgets | metric.rs | metric | Arrange a label, a number and a detail line. Pass the sizes, inks and whether the detail wraps or is cut short. Check a missing detail, a long number at a narrow width, and that a status dot still draws beside the number. |
 | Disabled state | Shared | widgets | accessibility.rs | disabled | Expose a disabled element to AccessKit. Also prevent activation by pointer and keyboard. |
 | Expandable item | Shared | widgets | accessibility.rs | expandable | Expose disclosure state. Verify the accessible state changes as the panel opens. |
 | Right-to-left layout | Shared | widgets | direction.rs | Logical | Put padding at the start of a row: on the left in English, on the right in Arabic. Check both directions. |
@@ -65,12 +66,12 @@ The last column lists what to check at a new call site, not a claim that native 
 | Color swatches | Specialized | settings-window | ui/swatches.rs | swatch_row | Choose a host color. Check invalid hex and non-color selection cues. |
 | Scroll area | Specialized | settings-window | scrollbar.rs | scroll_area | Attach settings scrolling to its handle. Test short panes and dragging after resize. |
 | Card choice | Local | gpui | chat/view/widgets/components.rs | widget_choice | Choose a value locally. Keep the card key. A read-only mirror can change its choice but cannot send it. |
-| Card toggle | Local | gpui | chat/view/widgets/components.rs | widget_toggle | Change a local boolean. Avoid sending a message on edit. |
+| Card toggle | Local | gpui | chat/view/widgets/components.rs | widget_toggle | Draw the shared switch track for a local boolean. Check that the label above it takes no click and that editing sends no message. |
 | Card slider | Local | gpui | chat/view/widgets/components.rs | widget_slider | Adjust a bounded value. Check keyboard increments and endpoints. |
 | Card input | Local | gpui | chat/view/widgets/components.rs | widget_input | Edit a card field. Check length limits and isolation between cards. |
 | Card action | Local | gpui | chat/view/widgets/components.rs | widget_action_button | Require explicit activation. Never treat a card action as an agent approval. |
 | Card note | Local | gpui | chat/view/widgets/components.rs | widget_note | Display contextual text. Check long untrusted labels and wrapping. |
-| Card metric | Local | gpui | chat/view/widgets/components.rs | widget_metric | Show a value with a label, such as “Build time: 42 seconds”. Enlarge the text and check that both the number and its unit stay visible. |
+| Card metric | Local | gpui | chat/view/widgets/components.rs | widget_metric | Draw the shared metric in a card's own text sizes and inks, with no dot. Enlarge the text and check that both the number and its unit stay visible. |
 | Card table | Local | gpui | chat/view/widgets/components.rs | widget_table | Present card rows. Check long cells and column alignment. |
 | Card chart | Local | gpui | chat/view/widgets/components.rs | widget_chart | Present card points. Verify empty data and accessible alternatives. |
 | Answer history | Local | gpui | chat/view/entries/questions.rs | render_chat_answers | Display completed answers only. Do not mistake history for pending controls. |
