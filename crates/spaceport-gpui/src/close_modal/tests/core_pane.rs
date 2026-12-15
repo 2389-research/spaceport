@@ -165,6 +165,58 @@ fn cancelling_the_core_close_leaves_the_pane_running(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn cancelling_returns_to_the_current_view_of_the_same_pane(cx: &mut TestAppContext) {
+    let (view, cx, tab) = core_window(cx, split(&["t1", "t2"]), false);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.command(Command::ClosePane, window, cx);
+            asking(view, tab, &id("t1"));
+            view.draw_core_view_for_test(tab, id("t1"), cx);
+            assert!(view.core_terminals.set_active(tab, id("t2"), cx));
+            view.close_confirmation_key(&key("escape"), window, cx);
+            assert_eq!(
+                view.core_terminals.focused_pane(window, cx),
+                Some((tab, id("t1")))
+            );
+        })
+    });
+}
+
+#[gpui::test]
+fn cancelling_after_the_pane_ends_focuses_its_active_neighbor(cx: &mut TestAppContext) {
+    let (view, cx, tab) = core_window(cx, split(&["t1", "t2", "t3"]), false);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.command(Command::FocusRight, window, cx);
+            view.command(Command::FocusRight, window, cx);
+            view.command(Command::ClosePane, window, cx);
+            asking(view, tab, &id("t3"));
+            // Remove the view and choose its neighbor as a process exit does.
+            assert!(view.close_core_pane(tab, &id("t3"), window, cx));
+            view.close_confirmation_key(&key("enter"), window, cx);
+            assert_eq!(
+                view.core_terminals.focused_pane(window, cx),
+                Some((tab, id("t2")))
+            );
+        })
+    });
+}
+
+#[gpui::test]
+fn cancelling_after_the_owning_tab_closes_focuses_the_window(cx: &mut TestAppContext) {
+    let (view, cx, tab) = core_window(cx, Panes::single(id("t1")), false);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.command(Command::ClosePane, window, cx);
+            asking(view, tab, &id("t1"));
+            Store::update(cx, |store| store.close(tab));
+            view.close_confirmation_key(&key("escape"), window, cx);
+            assert!(view.focus.is_focused(window));
+        })
+    });
+}
+
+#[gpui::test]
 fn confirming_the_core_close_takes_only_that_pane_out_of_the_tab(cx: &mut TestAppContext) {
     let (view, cx, tab) = core_window(cx, split(&["t1", "t2"]), false);
     cx.update(|window, cx| {
@@ -291,6 +343,12 @@ fn a_close_of_a_pane_another_window_removed_refuses_and_says_so(cx: &mut TestApp
             assert!(
                 view.menu.close.as_ref().unwrap().error.is_some(),
                 "the dialog keeps the refusal in view"
+            );
+            // The window has not yet polled away the old view.
+            view.close_confirmation_key(&key("escape"), window, cx);
+            assert_eq!(
+                view.core_terminals.focused_pane(window, cx),
+                Some((tab, id("t2")))
             );
         })
     });

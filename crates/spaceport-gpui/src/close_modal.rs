@@ -30,10 +30,6 @@ pub(super) struct CloseConfirmation {
     /// Pane closes only: confirming also saves `confirm_close_pane = false`.
     do_not_ask_again: bool,
     error: Option<String>,
-    /// Where the keys go back to as the dialog closes unconfirmed, for a pane
-    /// this window draws itself: a Herdr pane's keys come through the window.
-    /// A confirmed close leaves the keys where closing the pane put them.
-    return_focus: Option<FocusHandle>,
 }
 
 /// What a close confirmation closes: a Herdr tab or pane by the ids its
@@ -136,7 +132,6 @@ impl CloseConfirmation {
             confirm_selected: false,
             do_not_ask_again: false,
             error: None,
-            return_focus: window.core_terminals.pane_focus(tab, terminal, cx),
         })
     }
 
@@ -149,13 +144,15 @@ impl CloseConfirmation {
             confirm_selected: false,
             do_not_ask_again: false,
             error: None,
-            return_focus: None,
         }
     }
 
-    /// Where the keys go back to as this dialog closes unconfirmed.
-    pub(super) fn return_focus(&self) -> Option<FocusHandle> {
-        self.return_focus.clone()
+    /// The Core pane this dialog names, even if its view has since changed.
+    pub(super) fn core_pane(&self) -> Option<(TabId, &TerminalId)> {
+        match &self.target {
+            CloseTarget::Core { tab, terminal } => Some((*tab, terminal)),
+            CloseTarget::Herdr(_) => None,
+        }
     }
 
     /// The Herdr target, while this closes one.
@@ -417,13 +414,8 @@ impl SpaceportWindow {
         };
         match sent {
             Ok(()) => {
-                // A Core close dismissed the dialog itself, to give the keys
-                // back to the pane it closes before taking it out of the tab;
-                // only a Herdr close still has it showing, and its keys stay
-                // where closing put them rather than going back to a pane that
-                // may be gone.
-                if let Some(close) = &mut self.menu.close {
-                    close.return_focus = None;
+                // A Core close already dismissed the dialog before removing the pane.
+                if self.menu.close.is_some() {
                     self.dismiss_menu(window, cx);
                 }
                 stop_asking.then_some(Preference::ConfirmClosePane(false))
