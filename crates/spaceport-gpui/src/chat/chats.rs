@@ -20,6 +20,7 @@ use std::{
 };
 
 mod connection;
+mod drafts;
 mod retained;
 
 use connection::Phase;
@@ -397,54 +398,18 @@ impl ChatPane {
     /// What a restart must keep of this chat, or `None` when it holds nothing
     /// a person could lose. `text` is what the composer held this poll.
     fn saved(&self, text: &str, now_ms: u64) -> Option<super::draft_store::Record> {
-        // A draft handed back before its composer existed is still this
-        // chat's to keep.
-        let mut text = self.draft.as_deref().unwrap_or(text);
-        // What the composer holds is what a send would carry; the files a
-        // browse keeps out of sight wait for the send that clears it, so the
-        // record holds them apart rather than in one list.
-        let mut files = self.attachments.clone();
-        let mut parked = self.parked.clone();
-        // A browse shows another prompt's words and files in place of the
-        // draft. What a restart must keep is the draft under them: the files
-        // it kept out of sight, and no words at all unless the person wrote
-        // into the prompt, since a browse only begins over an empty composer.
-        // The prompts themselves are kept apart, held below.
-        if let Some(recall) = &self.recall
-            && text == recall.text
-        {
-            // Nothing was written into the prompt it shows, so the draft is
-            // only the files it kept out of sight.
-            text = "";
-            files = std::mem::take(&mut parked);
+        drafts::Snapshot {
+            attachments: &self.attachments,
+            draft: self.draft.as_deref(),
+            epoch: self.session.since().map(|cursor| cursor.epoch),
+            now_ms,
+            outbox: &self.outbox,
+            parked: &self.parked,
+            recall: self.recall.as_ref(),
+            target: &self.target,
+            text,
         }
-        // Keep both references when two drafts use the same path. Sending
-        // the visible prompt must leave the parked attachment intact.
-        // A prompt the program has not answered yet is kept too: submitting
-        // it cleared the words and files it carried.
-        let unanswered: Vec<_> = self
-            .outbox
-            .held()
-            .map(super::draft_store::Recovery::of)
-            .collect();
-        if text.is_empty() && files.is_empty() && parked.is_empty() && unanswered.is_empty() {
-            return None;
-        }
-        // The newest prompt names the conversation its record was made for;
-        // an empty chat names the one it is attached to now.
-        let epoch = unanswered
-            .last()
-            .and_then(|recovery| recovery.epoch)
-            .or_else(|| self.session.since().map(|cursor| cursor.epoch));
-        Some(super::draft_store::Record {
-            attachments: files,
-            draft: text.to_owned(),
-            epoch,
-            parked,
-            target: self.target.clone(),
-            unanswered,
-            updated_ms: now_ms,
-        })
+        .record()
     }
 
     /// Takes back what a previous launch saved for this exact target: the
@@ -883,31 +848,6 @@ impl Chats {
             }
         }
         changed
-    }
-
-    /// Hands the drafts store what this window's chats would lose when it
-    /// ends. `drafted` carries the text each composer held this poll; a chat
-    /// whose composer is not there yet keeps the words the file already has.
-    pub(crate) fn save_drafts(
-        &mut self,
-        store: &mut super::draft_store::Store,
-        drafted: &[super::draft_store::Drafted],
-        now_ms: u64,
-    ) -> super::draft_store::Result<()> {
-        // Every chat's target is this window's to replace, so a discarded
-        // prompt or a cleared draft leaves the file with the next save.
-        let owned: Vec<Target> = self.panes.iter().map(|pane| pane.target.clone()).collect();
-        let mut records = Vec::with_capacity(self.panes.len());
-        for pane in &self.panes {
-            let text = drafted
-                .iter()
-                .find(|drafted| drafted.target == pane.target)
-                .map_or("", |drafted| drafted.text.as_str());
-            if let Some(record) = pane.saved(text, now_ms) {
-                records.push(record);
-            }
-        }
-        store.write(&owned, records, now_ms)
     }
 
     pub(crate) fn take_released(&mut self) -> Vec<std::sync::Arc<gpui::RenderImage>> {

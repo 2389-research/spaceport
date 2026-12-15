@@ -21,6 +21,8 @@ use std::{fs, path::Path};
 mod limits;
 mod parked;
 mod quit;
+mod removal;
+mod retained;
 
 /// A passed millisecond, so every stamp in these tests is chosen, not read.
 const NOW: u64 = 1_700_000_000_000;

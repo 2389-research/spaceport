@@ -269,6 +269,11 @@ impl Store {
         cx.has_global::<Self>().then(|| cx.global_mut::<Self>())
     }
 
+    /// The quit pass already saved every live window before stopping the writer.
+    pub(super) fn is_quitting(&self) -> bool {
+        self.quitting
+    }
+
     /// Writes whatever is still pending, then stops the worker. It blocks, so
     /// the app runs it off the UI thread: a test calls it to read the file it
     /// just wrote.

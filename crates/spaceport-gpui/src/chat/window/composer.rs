@@ -8,7 +8,7 @@
 
 use super::ChatInput;
 use crate::SpaceportWindow;
-use crate::chat::chats::ChatPane;
+use crate::chat::{chats::ChatPane, draft_store::Store};
 use crate::i18n::fl;
 use crate::multiline_input::MultilineInput;
 use gpui::{App, Context, prelude::*};
@@ -30,12 +30,23 @@ impl SpaceportWindow {
         }
     }
 
+    /// GPUI removes a closed window from the quit pass before it releases the
+    /// root view. The view still owns the composers here, even on last close.
+    pub(crate) fn save_chat_drafts_on_release(cx: &Context<Self>) {
+        cx.on_release(|view, cx| {
+            if Store::of(cx).is_some_and(|store| !store.is_quitting()) {
+                view.save_chat_drafts(cx);
+            }
+        })
+        .detach();
+    }
+
     /// Takes back the drafts a previous launch saved. A chat restores its own
     /// words before anything makes its composer, so no composer is ever drawn
     /// blank over words a person already wrote and are then replaced under
     /// their hands.
     pub(super) fn restore_chat_drafts(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(store) = super::super::draft_store::Store::of(cx) else {
+        let Some(store) = Store::of(cx) else {
             return false;
         };
         self.chats.restore_drafts(store)
@@ -138,24 +149,11 @@ impl SpaceportWindow {
     /// Hands the drafts file what each composer holds: the words a person
     /// would lose if this launch ended now. It reads each pane as it stands
     /// and changes nothing, so a poll landing between a paste and its send
-    /// leaves the prompt they are writing the same as it found it. A poll runs
-    /// it, and so does the store's quit hook
-    /// ([`Self::save_every_chat_draft`]), which is the last pass a launch
-    /// gets.
-    pub(super) fn save_chat_drafts(&mut self, cx: &mut Context<Self>) {
-        let drafted: Vec<super::super::draft_store::Drafted> = self
-            .chats
-            .panes()
-            .filter_map(|pane| {
-                pane.composer
-                    .as_ref()
-                    .map(|composer| super::super::draft_store::Drafted {
-                        target: pane.target.clone(),
-                        text: composer.read(cx).text().to_owned(),
-                    })
-            })
-            .collect();
-        let Some(store) = super::super::draft_store::Store::of_mut(cx) else {
+    /// leaves the prompt they are writing the same as it found it. A window
+    /// saves once more on close or in the store's quit pass, whichever comes first.
+    pub(super) fn save_chat_drafts(&mut self, cx: &mut App) {
+        let drafted = self.chats.drafted(cx);
+        let Some(store) = Store::of_mut(cx) else {
             return;
         };
         if let Err(error) = self
