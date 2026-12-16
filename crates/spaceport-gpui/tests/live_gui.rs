@@ -136,24 +136,8 @@ fn baseline_capture_directory(value: Option<OsString>) -> Option<std::path::Path
     Some(directory)
 }
 
-#[test]
-fn a_baseline_run_names_an_absolute_directory_it_creates() {
-    assert_eq!(baseline_capture_directory(None), None);
-    assert_eq!(baseline_capture_directory(Some(OsString::new())), None);
-    let sandbox = Sandbox::new();
-    let requested = sandbox.dir.join("baselines/native");
-    assert_eq!(
-        baseline_capture_directory(Some(requested.clone().into_os_string())),
-        Some(requested.clone())
-    );
-    assert!(requested.is_dir());
-}
-
-#[test]
-#[should_panic(expected = "HERDR_TEST_BASELINE_CAPTURE must name an absolute directory")]
-fn a_relative_baseline_directory_is_refused() {
-    let _ = baseline_capture_directory(Some(OsString::from("baselines/native")));
-}
+#[path = "live_gui/baseline.rs"]
+mod baseline;
 
 /// The frames a run's log says its fixture saved, in order.
 fn saved_frames(log: &str) -> Vec<&Path> {
@@ -161,20 +145,6 @@ fn saved_frames(log: &str) -> Vec<&Path> {
         .filter_map(|line| line.strip_prefix("SIDEBAR baseline saved: "))
         .map(|line| Path::new(line.rsplit_once(" (").map_or(line, |(path, _)| path)))
         .collect()
-}
-
-#[test]
-fn a_run_reports_each_saved_frame_with_its_size() {
-    assert_eq!(saved_frames(""), Vec::<&Path>::new());
-    assert_eq!(
-        saved_frames(
-            "noise\nSIDEBAR baseline saved: /run/a/sidebar-multi-host.png (480x600)\nSIDEBAR baseline saved: /run/b (copy)/second.png (480x600)"
-        ),
-        [
-            Path::new("/run/a/sidebar-multi-host.png"),
-            Path::new("/run/b (copy)/second.png")
-        ]
-    );
 }
 
 /// The routing fixture's core socket: inside the sandbox and bound by nothing.
@@ -203,50 +173,6 @@ fn sidebar_routing_environment(
         command.env(BASELINE_CAPTURE, root);
     }
     absent_core_socket(command, sandbox)
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn the_capture_route_leaves_its_core_socket_inside_the_sandbox_unbound() {
-    use std::{collections::BTreeMap, ffi::OsStr};
-
-    let sandbox = Sandbox::new();
-    let mut command = gui_command(&sandbox, |_| None);
-    let socket = sidebar_routing_environment(&mut command, &sandbox, None);
-    let env = command.get_envs().collect::<BTreeMap<_, _>>();
-    assert_eq!(
-        env[OsStr::new("HERDR_TEST_SIDEBAR_ROUTING")],
-        Some(OsStr::new("1"))
-    );
-    assert_eq!(env[OsStr::new("HC_SOCKET")], Some(socket.as_os_str()));
-    assert!(
-        socket.starts_with(&sandbox.dir),
-        "core socket outside the disposable sandbox: {}",
-        socket.display()
-    );
-    assert!(
-        !socket.exists(),
-        "core socket {} already exists",
-        socket.display()
-    );
-    assert!(!sandbox.socket().exists());
-    assert!(!env.contains_key(OsStr::new(BASELINE_CAPTURE)));
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn the_capture_route_names_the_directory_the_run_asked_for() {
-    use std::{collections::BTreeMap, ffi::OsStr};
-
-    let sandbox = Sandbox::new();
-    let requested = sandbox.dir.join("baselines/native");
-    let mut command = gui_command(&sandbox, |_| None);
-    let _socket = sidebar_routing_environment(&mut command, &sandbox, Some(requested.clone()));
-    let env = command.get_envs().collect::<BTreeMap<_, _>>();
-    assert_eq!(
-        env[OsStr::new(BASELINE_CAPTURE)],
-        Some(requested.as_os_str())
-    );
 }
 
 #[test]
@@ -441,7 +367,39 @@ fn native_fixture(fixture: Fixture) {
     }));
 }
 
-#[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 114 lines")]
+fn preview_environment(command: &mut Command, light: bool, narrow: bool) {
+    let theme = if light { "light" } else { "dark" };
+    let size = if narrow { "narrow" } else { "wide" };
+    command
+        .env("HERDR_TEST_RICH_CHAT", "conversation")
+        .env("HERDR_TEST_RICH_CHAT_THEME", theme)
+        .env("HERDR_TEST_RICH_CHAT_SIZE", size)
+        .env("HERDR_TEST_RICH_CHAT_HOLD_MS", "0");
+    if let Some(root) = std::env::var_os("HERDR_TEST_PREVIEW_CAPTURE") {
+        let root = std::path::PathBuf::from(root);
+        assert!(root.is_absolute(), "preview capture path must be absolute");
+        fs::create_dir_all(&root).unwrap();
+        command.env(
+            "HERDR_TEST_RICH_CHAT_CAPTURE",
+            root.join(format!("{theme}-{size}.png")),
+        );
+    }
+}
+
+fn local_controls_environment(command: &mut Command, light: bool) {
+    command.env("HERDR_TEST_LOCAL_CONTROLS_ONLY", "1");
+    if light {
+        command.env("HERDR_TEST_LOCAL_CONTROLS_LIGHT", "1");
+    }
+    if let Some(root) = std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_CAPTURE") {
+        assert!(
+            Path::new(&root).is_absolute(),
+            "local-controls capture root must be absolute"
+        );
+        command.env("HERDR_TEST_LOCAL_CONTROLS_CAPTURE", root);
+    }
+}
+
 fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
     let mut isolated = Isolated {
         sandbox: Sandbox::new(),
@@ -468,24 +426,7 @@ fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
         command.env("HERDR_TEST_CHAT_START_CAPTURE", path);
     }
     match fixture {
-        Fixture::Preview { light, narrow } => {
-            let theme = if *light { "light" } else { "dark" };
-            let size = if *narrow { "narrow" } else { "wide" };
-            command
-                .env("HERDR_TEST_RICH_CHAT", "conversation")
-                .env("HERDR_TEST_RICH_CHAT_THEME", theme)
-                .env("HERDR_TEST_RICH_CHAT_SIZE", size)
-                .env("HERDR_TEST_RICH_CHAT_HOLD_MS", "0");
-            if let Some(root) = std::env::var_os("HERDR_TEST_PREVIEW_CAPTURE") {
-                let root = std::path::PathBuf::from(root);
-                assert!(root.is_absolute(), "preview capture path must be absolute");
-                fs::create_dir_all(&root).unwrap();
-                command.env(
-                    "HERDR_TEST_RICH_CHAT_CAPTURE",
-                    root.join(format!("{theme}-{size}.png")),
-                );
-            }
-        }
+        Fixture::Preview { light, narrow } => preview_environment(&mut command, *light, *narrow),
         #[cfg(target_os = "macos")]
         Fixture::SidebarRouting => {
             let baselines = baseline_capture_directory(std::env::var_os(BASELINE_CAPTURE));
@@ -500,19 +441,7 @@ fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
         Fixture::ChatStart => {
             command.env("HERDR_TEST_CHAT_START_ERRORS", "1");
         }
-        Fixture::LocalControls { light } => {
-            command.env("HERDR_TEST_LOCAL_CONTROLS_ONLY", "1");
-            if *light {
-                command.env("HERDR_TEST_LOCAL_CONTROLS_LIGHT", "1");
-            }
-            if let Some(root) = std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_CAPTURE") {
-                assert!(
-                    Path::new(&root).is_absolute(),
-                    "local-controls capture root must be absolute"
-                );
-                command.env("HERDR_TEST_LOCAL_CONTROLS_CAPTURE", root);
-            }
-        }
+        Fixture::LocalControls { light } => local_controls_environment(&mut command, *light),
         Fixture::Sidebar => {}
         #[cfg(target_os = "linux")]
         Fixture::ApplicationMenus => {

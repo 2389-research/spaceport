@@ -25,9 +25,15 @@ pub(super) async fn save(
     cx: &mut AsyncApp,
     name: &str,
 ) -> Result<()> {
-    let Some(root) = std::env::var_os(DIRECTORY).map(PathBuf::from) else {
+    let Some(root) = std::env::var_os(DIRECTORY)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+    else {
         return Ok(());
     };
+    if !root.is_absolute() {
+        bail!("{DIRECTORY} requires an absolute path");
+    }
     let pixels = with_root(handle, cx, |_, window, cx| {
         draw(window, cx);
         window.render_to_image()
