@@ -390,6 +390,89 @@ fn a_reopened_visit_marks_nothing_until_its_own_display() {
 }
 
 #[test]
+fn a_visit_is_not_opened_onto_another_connections_records() {
+    let target = local();
+    let mut records = Records::default();
+    let roster = keep(
+        &mut records,
+        &target,
+        &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
+    );
+    let selection = selecting(&roster, "w1:p1");
+
+    // The link starts again over the same daemon boot and names the same pane,
+    // so only the counted connection start tells the two readings apart.
+    let mut restarted = attached(&target, 4);
+    read(
+        &mut restarted,
+        &target,
+        4,
+        &listing("boot-v1", 1, &[("w1:p1", AgentStatus::Working, 4)]),
+    );
+
+    assert_eq!(
+        Visit::open(&restarted, &mut records, &selection).err(),
+        Some(Refusal::Detached),
+        "the records in hand are the connection that was left"
+    );
+    assert_eq!(
+        unread(&records, &roster, selection.key()),
+        1,
+        "no record is kept from the reading the visit was refused in"
+    );
+}
+
+#[test]
+fn a_visit_whose_records_left_its_connection_shows_and_marks_nothing() {
+    let target = local();
+    let mut records = Records::default();
+    let roster = keep(
+        &mut records,
+        &target,
+        &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
+    );
+    let selection = selecting(&roster, "w1:p1");
+    let mut visit = opened_displayed(&roster, &mut records, &selection);
+    let shown = visit
+        .prepare(&roster, &records)
+        .expect("the detail it shows");
+
+    // The link starts again and the records in hand follow the new connection,
+    // while the visit still holds the roster it was opened from. The pane id and
+    // the daemon boot are the same, so only the records say the two readings are
+    // different.
+    let mut restarted = attached(&target, 4);
+    read(
+        &mut restarted,
+        &target,
+        4,
+        &listing("boot-v1", 1, &[("w1:p1", AgentStatus::Working, 4)]),
+    );
+    records.observe(restarted.held());
+
+    assert_eq!(
+        visit.prepare(&roster, &records).err(),
+        Some(Refusal::Detached),
+        "a detail is never prepared from another connection's record"
+    );
+    assert_eq!(
+        visit.display(&shown),
+        Err(Refusal::Unprepared),
+        "a detail shown against records that moved on is forgotten"
+    );
+    assert_eq!(
+        visit.review(&roster, &mut records),
+        Err(Refusal::Detached),
+        "a mark is never made in another connection's records"
+    );
+    assert_eq!(
+        unread(&records, &restarted, selection.key()),
+        1,
+        "the new connection's fact is still unread"
+    );
+}
+
+#[test]
 fn a_roster_read_on_another_host_ends_the_visit() {
     let here = local();
     let mut records = Records::default();

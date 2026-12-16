@@ -1,5 +1,5 @@
 // ABOUTME: Proves one selected session's status is the window's own reading.
-// ABOUTME: Pins the four refusals, and that asking keeps no record or marker.
+// ABOUTME: Pins the five refusals, and that asking keeps no record or marker.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 use super::*;
 use crate::briefing::{
@@ -203,6 +203,48 @@ fn a_session_the_newer_reading_stops_listing_is_stale() {
         status_of(true, &narrowed, &selection, &records, OBSERVED_MS).err(),
         Some(Refusal::Stale),
         "no status is reported for the row that now holds its place"
+    );
+}
+
+#[test]
+fn a_status_reports_nothing_from_another_connections_records() {
+    let target = local();
+    let mut records = Records::default();
+    let roster = keep(
+        &mut records,
+        &target,
+        &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
+    );
+    let selection = selecting(&roster, "w1:p1");
+
+    // The link starts again over the same daemon boot and names the same pane,
+    // so the session key is the one the records already hold and only the
+    // counted connection start differs.
+    let mut restarted = attached(&target, 4);
+    read(
+        &mut restarted,
+        &target,
+        4,
+        &listing("boot-v1", 1, &[("w1:p1", AgentStatus::Blocked, 9)]),
+    );
+
+    assert_eq!(
+        status_of(true, &restarted, &selection, &records, OBSERVED_MS).err(),
+        Some(Refusal::Detached),
+        "another connection's facts and marker are not this reading's"
+    );
+
+    // Followed into the new connection, the record is the one this reading
+    // started, so the status states the fact it reported rather than the one the
+    // connection that was left kept.
+    records.observe(restarted.held());
+    let status = status_of(true, &restarted, &selection, &records, OBSERVED_MS)
+        .expect("a session its own reading names");
+    assert_eq!(status.label(), Attention::Waiting);
+    assert_eq!(status.unread(), 1);
+    assert!(
+        status.gaps().is_empty(),
+        "a record kept from this reading states no gap"
     );
 }
 
