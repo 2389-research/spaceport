@@ -3,19 +3,19 @@
 //! draws. Pure rendering: they take the theme and return elements; state and
 //! saves stay on the view.
 // i18n: migrated
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use super::catalog::Entry;
 use super::inputs::NumberEdit;
 use gpui::{prelude::*, *};
 use spaceport_settings::Theme;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use spaceport_settings_window::ui::row as kit_row;
 use spaceport_settings_window::ui::{Editing, data_row as kit_data_row};
-// Windows' launch-at-login row draws its own section heading and switch; no
-// other platform's page does.
-#[cfg(windows)]
+// The launch-at-login row draws its own section heading and switch; no other
+// page does.
+#[cfg(any(windows, target_os = "macos"))]
 use spaceport_settings_window::ui::section as kit_section;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(in crate::settings_window) use spaceport_settings_window::ui::toggle;
 
 /// The row height only the native check and the font tests name. The
@@ -27,9 +27,9 @@ pub(in crate::settings_window) use spaceport_settings_window::ui::{
     Dropdown, NumberChange, NumberFinish, Row, finish_typed, parse_hex_input, seed_text,
 };
 
-/// A section heading, tagged with the app that holds its settings. Only
-/// Windows' launch-at-login row opens one; the crate pages word their own.
-#[cfg(windows)]
+/// A section heading, tagged with the app that holds its settings. Only the
+/// launch-at-login row opens one; the crate pages word their own.
+#[cfg(any(windows, target_os = "macos"))]
 pub(in crate::settings_window) fn section(
     theme: &Theme,
     title: &str,
@@ -39,7 +39,7 @@ pub(in crate::settings_window) fn section(
 }
 
 /// A catalogued row, its title and description read from the catalog.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(in crate::settings_window) fn row(theme: &Theme, entry: &Entry) -> Row {
     kit_row(theme, entry)
 }

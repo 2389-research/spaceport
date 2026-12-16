@@ -40,4 +40,5 @@ settings-general-browser-skill-install = Install
 settings-general-browser-skill-remove = Remove
 # Windows' own Startup switch has turned the entry off.
 settings-general-launch-at-login-disabled = Turned off in Settings > Apps > Startup. Turn it back on there.
+settings-general-launch-at-login-needs-approval = Allow Spaceport in System Settings > General > Login Items, then try again.
 settings-general-error-launch-at-login = Launch at login: { $error }

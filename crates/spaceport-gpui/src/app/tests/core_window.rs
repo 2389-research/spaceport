@@ -38,7 +38,7 @@ fn additional_core_window_keeps_exact_group_without_legacy_endpoint(cx: &mut gpu
         view.endpoints.clear();
         view.live.snapshot = None;
         super::super::open_additional_core_window_then(
-            key.clone(),
+            super::super::WindowLaunch::Core(key.clone()),
             None,
             |view, _, _| {
                 view.core_terminals.hub.set_join_for_test(private_join);
@@ -121,7 +121,7 @@ fn rejected_core_window_handoff_skips_join(cx: &mut gpui::TestAppContext) {
             },
         );
         super::super::open_additional_core_window_then(
-            key,
+            super::super::WindowLaunch::Core(key),
             None,
             |view, _, _| {
                 view.core_terminals.hub.set_join_for_test(private_join);
@@ -142,6 +142,39 @@ fn rejected_core_window_handoff_skips_join(cx: &mut gpui::TestAppContext) {
         .update(cx, |view, window, _| {
             assert!(matches!(view.core_terminals.hub.state(), State::Idle));
             window.remove_window();
+        })
+        .unwrap();
+}
+
+/// A launch restores a saved Core window before the app has observed Core: the
+/// group is unknown rather than gone, so the window opens on it instead of
+/// being refused, and joins its Core from its own tick.
+#[gpui::test]
+async fn a_restored_core_window_opens_before_any_observation(cx: &mut gpui::TestAppContext) {
+    let group = Uuid::from_u128(75);
+    let key = CoreGroupKey::new("hub-a", None, "spaceport", group).unwrap();
+    let (_, cx) = cx.add_window_view(fixture_core_window);
+    let before = cx.update(|_, cx| main_windows(cx));
+    let opened = cx.update(|_, cx| {
+        assert!(
+            !core_terminals::core_observed(cx),
+            "something observed Core before the restore"
+        );
+        super::super::open_window_placed(
+            super::super::WindowLaunch::Core(key.clone()),
+            None,
+            cx,
+            true,
+        )
+    });
+    let opened = opened
+        .await
+        .unwrap_or_else(|error| panic!("a restored Core window was refused: {error}"));
+    assert_eq!(cx.update(|_, cx| main_windows(cx)).len(), before.len() + 1);
+    opened
+        .update(cx, |view, _, _| {
+            view.core_terminals.hub.set_join_for_test(private_join);
+            assert_eq!(view.selected_core_group(), Some(&key));
         })
         .unwrap();
 }

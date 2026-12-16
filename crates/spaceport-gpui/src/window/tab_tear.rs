@@ -128,7 +128,7 @@ impl SpaceportWindow {
                     cx,
                 ),
                 TornRoute::Core { key, .. } => crate::app::open_additional_core_window_then(
-                    key,
+                    crate::app::WindowLaunch::Core(key),
                     Some(placement),
                     move |view, window, cx| view.arrive(torn, window, cx),
                     failed,
