@@ -1,5 +1,5 @@
-// ABOUTME: Reads and saves the terminal's text size, toolbar keys and Compose return choice.
-// ABOUTME: Settings and the live terminal share these values through one preferences file.
+// ABOUTME: Reads and saves the terminal's text size, toolbar keys, Compose return choice and visit entry.
+// ABOUTME: Settings, the live terminal and each visit share these values through one preferences file.
 package ai.spaceport.mobile
 
 import android.content.Context
@@ -20,6 +20,15 @@ internal class TerminalPreferences(context: Context) {
     var pressReturn: Boolean
         get() = prefs.getBoolean("composeReturn", true)
         set(value) = prefs.edit { putBoolean("composeReturn", value) }
+
+    /**
+     * What visiting an agent opens, read by each visit rather than kept in
+     * memory. A value of another type is unreadable, so it reads as
+     * [VisitEntry.EXISTING] and is left in place for the settings diagnostics.
+     */
+    var visitEntry: VisitEntry
+        get() = VisitEntry.parse(runCatching { prefs.getString("visitEntry", null) }.getOrNull())
+        set(value) = prefs.edit { putString("visitEntry", value.saved) }
 
     companion object {
         const val DEFAULT_TEXT_SIZE = 13
