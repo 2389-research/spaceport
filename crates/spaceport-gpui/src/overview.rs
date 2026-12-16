@@ -27,7 +27,11 @@ mod tests;
 pub(crate) use marks::Marks;
 #[cfg(any(target_os = "macos", windows, test))]
 pub(crate) use model::agent_key;
-pub(crate) use model::{Key, Open, Row, Sections, State};
+pub(crate) use model::{Key, Open, Row, Sections};
+/// Used on desktop platforms whose badge reads it, and by tests; unused on a
+/// Linux build without tests, where the re-export would warn.
+#[cfg(any(target_os = "macos", windows, test))]
+pub(crate) use model::State;
 
 use crate::{SpaceportWindow, i18n::fl, sidebar::ActivityPanel};
 use gpui::{prelude::*, *};
