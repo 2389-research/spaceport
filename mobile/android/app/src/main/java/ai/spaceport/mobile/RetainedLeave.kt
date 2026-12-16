@@ -12,7 +12,9 @@ package ai.spaceport.mobile
  * so a session that stays parked is never asked about.
  *
  * This policy is nonvisual and read-only: it closes nothing and writes no draft. A later caller
- * still performs the leave after [permits] agrees.
+ * still performs the leave after [permits] agrees. A forget that ends several sessions at once, like
+ * Remove host or a trusted-key forget on an endpoint with sibling accounts, is one decision for the
+ * whole batch, which [RetainedForget] asks.
  */
 internal object RetainedLeave {
     /** Explicit destructive actions only. Home can also close a session that cannot be parked. */
