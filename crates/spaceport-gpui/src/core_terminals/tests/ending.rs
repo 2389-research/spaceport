@@ -36,7 +36,11 @@ pub(super) fn poll_until_complete(cx: &mut TestAppContext, now: Instant) -> usiz
     revoked
 }
 
-fn dispatch(cx: &mut TestAppContext, window: WindowHandle<SpaceportWindow>, now: Instant) -> usize {
+pub(super) fn dispatch(
+    cx: &mut TestAppContext,
+    window: WindowHandle<SpaceportWindow>,
+    now: Instant,
+) -> usize {
     window
         .update(cx, |view, _, cx| {
             view.end_closed_core_terminals_at(now, cx);

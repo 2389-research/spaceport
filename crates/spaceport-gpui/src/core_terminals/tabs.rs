@@ -157,8 +157,8 @@ impl SpaceportWindow {
     }
 
     /// Takes every pane's new screen, follows the pane the keyboard moved
-    /// to, closes panes whose program ended in a split, and titles each tab
-    /// after its pane in use, as a Herdr tab is titled after its program.
+    /// to, closes panes whose program ended, and titles each tab after its
+    /// pane in use, as a Herdr tab is titled after its program.
     pub(super) fn poll_core_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((tab, terminal)) = self.core_terminals.focused_pane(window, cx)
             && let Some(shown) = self.core_terminals.tabs.get_mut(&tab)
@@ -176,13 +176,12 @@ impl SpaceportWindow {
         let mut ended = Vec::new();
         for ((tab, terminal), view) in views {
             view.update(cx, |view, cx| view.poll(cx));
-            let split = layout(tab, cx).is_some_and(|(panes, _)| panes.len() > 1);
-            if split && view.read(cx).ended() {
+            if view.read(cx).ended() {
                 ended.push((tab, terminal));
             }
         }
         for (tab, terminal) in ended {
-            self.remove_core_pane(tab, &terminal, window, cx);
+            self.close_ended_core_pane(tab, &terminal, window, cx);
         }
         // A pane the user named titles its tab with that name, as the
         // program's title does when it sets one.
@@ -265,6 +264,28 @@ impl SpaceportWindow {
         self.sync_core_views(cx);
         self.focus_core_terminal(tab, window, cx);
         true
+    }
+
+    /// Takes the pane of `terminal` out of `tab` now that its program ended,
+    /// as a Herdr pane closes when its program exits. A pane left alone in
+    /// its tab closes the tab, as the last pane of a close does, and a
+    /// mirror's tab goes with the terminal it watched. Nothing is ended: the
+    /// terminal's program is already gone, and the store's ending read finds
+    /// it finished and sends no kill.
+    fn close_ended_core_pane(
+        &mut self,
+        tab: TabId,
+        terminal: &TerminalId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let alone =
+            layout(tab, cx).is_some_and(|(panes, _)| panes.len() == 1 && panes.contains(terminal));
+        if alone {
+            self.close_browser_tab(tab, window, cx);
+            return;
+        }
+        self.remove_core_pane(tab, terminal, window, cx);
     }
 
     /// Takes `terminal` out of `tab`'s panes. The pane beside it, or else

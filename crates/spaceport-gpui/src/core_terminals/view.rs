@@ -198,6 +198,16 @@ impl CoreTerminalView {
         self.screen.ended.is_some()
     }
 
+    /// Records the ending its worker reports when a program exits, so a test
+    /// can tick the window without an attached Core.
+    #[cfg(all(test, unix))]
+    pub(crate) fn end_for_test(&mut self, cx: &mut Context<Self>) {
+        self.screen.apply(spaceport_backend::SurfaceUpdate::Ended(
+            spaceport_backend::Exit { code: Some(0) },
+        ));
+        cx.notify();
+    }
+
     /// Where the terminal's cells were last laid out, in the window.
     pub(crate) fn bounds(&self) -> Option<Bounds<Pixels>> {
         self.bounds
