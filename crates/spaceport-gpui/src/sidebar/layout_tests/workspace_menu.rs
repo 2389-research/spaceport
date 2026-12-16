@@ -578,3 +578,78 @@ fn a_row_slid_under_a_still_pointer_waits_for_the_pointer_to_move(cx: &mut gpui:
         );
     });
 }
+
+/// A further scroll with nothing armed moves the wait to where the pointer
+/// then stood, so the row that scroll slides under it is not entered either.
+#[gpui::test]
+fn a_scroll_under_an_unarmed_pointer_moves_the_wait_to_where_it_stood(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::bind_keys(cx);
+        let mut view = fixture_window(window, cx);
+        view.live.status = crate::state::ConnectionStatus::Connected;
+        view.active = true;
+        view.config.features.sidebar_hover_menu = true;
+        view
+    });
+    cx.simulate_resize(size(px(900.), px(700.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let poll = |view: &Entity<SpaceportWindow>,
+                cx: &mut gpui::VisualTestContext,
+                elapsed: std::time::Duration| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.poll_hover_menu(std::time::Instant::now() + elapsed, window, cx)
+            });
+        });
+    };
+    let scroll = |cx: &mut gpui::VisualTestContext, y: Pixels| {
+        cx.update(|_, cx| {
+            view.read(cx).sidebar_scroll[0].set_offset(point(px(0.), y));
+        });
+    };
+    let rested = cx.debug_bounds("row-herdr").unwrap().center();
+    cx.simulate_mouse_move(rested, None, Modifiers::default());
+    // The first scroll voids the dwell the pointer's row had.
+    scroll(cx, px(-40.));
+    poll(&view, cx, std::time::Duration::ZERO);
+    assert!(
+        view.read_with(cx, |view, _| view.hover.is_none()
+            && view.hover_scrolled.is_some()),
+        "the first scroll voided the dwell"
+    );
+
+    // The pointer leaves the rows without entering another one, so nothing is
+    // armed when the list scrolls again.
+    let away = point(px(700.), px(400.));
+    cx.simulate_mouse_move(away, None, Modifiers::default());
+    poll(&view, cx, std::time::Duration::ZERO);
+    assert!(
+        view.read_with(cx, |view, _| view.hover.is_none()
+            && view.hover_scrolled.is_some()),
+        "the void still stands with nothing armed"
+    );
+    scroll(cx, px(-120.));
+    poll(&view, cx, std::time::Duration::ZERO);
+
+    // The row that scroll slid under the still pointer reports the entry the
+    // pointer never made.
+    cx.update(|window, cx| {
+        view.update(cx, |view, _| view.hover_workspace("w1", true, window));
+    });
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.hover.as_ref().is_some_and(|hover| !hover.moved),
+            "the row slid under the second scroll waits for a move"
+        );
+    });
+    poll(&view, cx, super::super::HOVER_MENU_DELAY);
+    view.read_with(cx, |view, _| {
+        assert!(view.menu.page.is_none(), "the slid-under row opened");
+        assert!(
+            view.hover.as_ref().is_some_and(|hover| !hover.moved),
+            "the row slid under the second scroll still waits"
+        );
+    });
+}

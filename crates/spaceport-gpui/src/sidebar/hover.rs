@@ -4,7 +4,7 @@
 //! whole behavior is behind the `features.sidebar_hover_menu` config flag, off
 //! by default: without it, only a right click opens a row's menu.
 
-use super::{HOVER_MENU_DELAY, HOVER_MENU_SLOP, HoverMenu, HoverRest};
+use super::{HOVER_MENU_DELAY, HOVER_MENU_SLOP, HoverMenu, HoverRest, HoverVoid};
 use crate::SpaceportWindow;
 use gpui::{Context, Pixels, Point, Window, px};
 use std::time::Instant;
@@ -84,7 +84,7 @@ impl SpaceportWindow {
         let moved = self
             .hover_scrolled
             .take()
-            .is_none_or(|scrolled| drifted(scrolled, position));
+            .is_none_or(|void| drifted(void.position, position));
         self.hover = Some(HoverRest {
             workspace: workspace.to_owned(),
             position,
@@ -128,20 +128,30 @@ impl SpaceportWindow {
             return;
         }
         let scroll = self.sidebar_scroll[0].offset();
-        let Some(hover) = &mut self.hover else {
-            return;
-        };
-        if hover.pressed {
+        // A clicked row's menu waits for the pointer to leave it, and a scroll
+        // does not hand it back.
+        if self.hover.as_ref().is_some_and(|hover| hover.pressed) {
             return;
         }
         // Scrolling slides other rows under a still pointer, so the row it
         // entered can no longer speak for what it covers. Whatever it now
-        // covers is not entered either: it waits for the pointer to move.
-        if hover.scroll != scroll {
+        // covers is not entered either: it waits for the pointer to move. A
+        // scroll with nothing armed moves rows under the pointer just the
+        // same, so it moves that wait to where the pointer then stood.
+        let scrolled = match &self.hover {
+            Some(hover) => hover.scroll != scroll,
+            None => self
+                .hover_scrolled
+                .as_ref()
+                .is_some_and(|void| void.scroll != scroll),
+        };
+        if scrolled {
             self.hover = None;
-            self.hover_scrolled = Some(position);
-            return;
+            self.hover_scrolled = Some(HoverVoid { position, scroll });
         }
+        let Some(hover) = &mut self.hover else {
+            return;
+        };
         // Drifting inside the row is not a rest: the dwell starts again from
         // where the pointer stopped.
         if drifted(hover.position, position) {

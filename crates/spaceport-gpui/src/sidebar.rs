@@ -53,7 +53,7 @@ pub(crate) use {
 
 pub(crate) use layout::SidebarMetrics;
 pub(crate) use spaceport_sidebar::device_drag::{DeviceDrag, DevicePlan};
-pub(crate) use spaceport_sidebar::hover::{HoverMenu, HoverRest};
+pub(crate) use spaceport_sidebar::hover::{HoverMenu, HoverRest, HoverVoid};
 pub(crate) use spaceport_sidebar::order::step as sidebar_step;
 pub(crate) use spaceport_sidebar::reorder::{MoveBlock, Plan, WorkspaceDrag, resolve};
 pub(crate) use spaceport_sidebar::slide::SidebarSlide;
