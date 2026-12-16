@@ -41,6 +41,13 @@
 //! displayed, because it was shown against a reading that no longer stands; the
 //! person opens the detail again.
 //!
+//! The endpoint that opened the visit is part of that binding too. Two endpoints
+//! keep separate records even when they read one host and counted connection
+//! start, so only the endpoint that opened a visit prepares, displays and marks
+//! it. A visit offered to another endpoint is refused unchanged
+//! ([`Refusal::Elsewhere`]): it is still the visit of the endpoint that opened
+//! it, and nothing of what it prepared or displayed is forgotten.
+//!
 //! # What it never does
 //!
 //! Nothing here reads a clock: a fact keeps the time its observation carried.
@@ -59,6 +66,7 @@ use spaceport_client::{
     briefing_roster::Attachment,
 };
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 
 /// One selected session's detail, bound to the reading it was opened in.
 #[allow(
@@ -73,6 +81,11 @@ pub(crate) struct Visit {
     /// may mark. `None` before the first acknowledgement and again once the
     /// reading in hand no longer shows the session.
     displayed: Option<Marker>,
+    /// The endpoint whose roster this visit was opened from and whose records it
+    /// marks. Two endpoints keep separate records even when they read one host
+    /// and counted connection start, so no endpoint prepares, displays or marks
+    /// another endpoint's visit.
+    endpoint: Arc<()>,
     /// Identity of the latest preparation, even when two visits share a marker.
     prepared: Option<Weak<Detail>>,
     /// The session the person picked, kept apart from the row it was drawn in.
@@ -85,7 +98,8 @@ pub(crate) struct Visit {
 )]
 impl Visit {
     /// Opens the detail of the session `selection` names in `roster`, keeping
-    /// its record through `records` and binding the visit to that reading.
+    /// its record through `records` and binding the visit to that reading and to
+    /// the endpoint `endpoint` that read it.
     ///
     /// The reading in hand is what the selection is resolved against, so a
     /// session no single row of it names is refused rather than kept, and a
@@ -97,6 +111,7 @@ impl Visit {
         roster: &Roster,
         records: &mut Records,
         selection: &Selection,
+        endpoint: &Arc<()>,
     ) -> Result<Self, Refusal> {
         // A roster that holds no reading names no session, so there is nothing
         // to open: the selection is what says so, because nothing has been said
@@ -118,6 +133,7 @@ impl Visit {
         Ok(Self {
             attachment: attachment.clone(),
             displayed: None,
+            endpoint: Arc::clone(endpoint),
             prepared: None,
             selection: selection.clone(),
         })
@@ -182,6 +198,16 @@ impl Visit {
         Ok(records.mark_reviewed(self.selection.key(), shown))
     }
 
+    /// Whether `endpoint` opened this visit, and so is the one endpoint that may
+    /// prepare, display and mark it.
+    ///
+    /// Two endpoints read one host and counted connection start as alike as
+    /// their rows, and keep separate records of it, so the attachment alone does
+    /// not say which of them a detail or a mark belongs to.
+    pub(crate) fn opened_on(&self, endpoint: &Arc<()>) -> bool {
+        Arc::ptr_eq(&self.endpoint, endpoint)
+    }
+
     /// The row of `roster` this visit is bound to, or why the visit is over.
     ///
     /// A visit is bound to one reading's attachment, one set of records and one
@@ -240,6 +266,12 @@ pub(crate) enum Refusal {
     /// The visit is over: the fact it prepared or displayed is forgotten rather
     /// than marked from a reading it was not shown in.
     Detached,
+    /// The visit was opened on another endpoint, so the roster and records in
+    /// hand here are not the ones it belongs to, however alike their host and
+    /// counted connection start. Nothing is prepared, displayed or marked, and
+    /// the visit is unchanged: it is still the visit of the endpoint that opened
+    /// it.
+    Elsewhere,
     /// No display of this visit stands, so an explicit review has nothing it
     /// could have read: no detail has been acknowledged yet, or the reading that
     /// showed one has stopped showing the session.
