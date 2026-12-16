@@ -221,6 +221,7 @@ fn count_edit(edits: &Cell<Edits>) {
     dead_code,
     reason = "2026-12-16: the write that checks a review is #755's next slice"
 )]
+#[derive(Clone, Debug)]
 pub(crate) struct Review {
     /// Each card owns a distinct edit counter. Keeping the allocation alive
     /// prevents a later card from reusing its address.
@@ -903,3 +904,11 @@ pub(super) mod handoff;
     reason = "2026-12-16: the write that carries a reviewed answer is #755's next slice"
 )]
 pub(super) mod reviewed;
+
+// #935 shows what became of an answer beside the draft it came from. Until it
+// lands only this module's own tests keep a receipt. Dated 2026-12-16.
+#[allow(
+    dead_code,
+    reason = "2026-12-16: no surface shows what became of an answer yet (#935)"
+)]
+pub(super) mod receipts;

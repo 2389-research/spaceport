@@ -205,6 +205,17 @@ impl<H, T, C, I> Reviewed<H, T, C, I> {
         })
     }
 
+    /// The draft this review names, as the window hands the answer over, so
+    /// what the session later concludes stays bound to the draft the person
+    /// read rather than to a question id that may name another one.
+    ///
+    /// The value is the same stamp [`Self::clear`] checks the draft against, so
+    /// keeping it keeps the draft's own identity alive ([`Review`] holds its
+    /// edit counter) and a later draft is never mistaken for it.
+    pub(crate) fn stamp(&self) -> Review {
+        self.review.clone()
+    }
+
     /// The frozen confirmation to write, or the one fact that ended the review,
     /// asked against the draft this window holds now.
     ///

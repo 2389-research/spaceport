@@ -22,6 +22,7 @@ use spaceport_client::ConnectTarget;
 
 mod edits;
 mod handoff;
+mod receipts;
 mod reviewed;
 mod reviews;
 
