@@ -197,13 +197,32 @@ internal class HostDetailScreen(
         }
     }
 
-    private fun forget(pin: String) =
-        confirm("Forget the trusted key for ${first.endpoint}?", "This clears cached agents and marks for this host. Verify its key again before connecting.",
-            "Forget host key") {
+    /**
+     * Forgets the trusted key for this host's endpoint, asking first when that ends sibling drafts.
+     *
+     * A trusted key covers every account on the host and port, so forgetting it closes every retained
+     * session that trusted it, sibling accounts' sessions included, and each close discards the only
+     * copy of its draft. One question therefore names that whole batch and every draft it would
+     * discard; nothing is cleared while the question waits, and a pin saved for another key since, a
+     * changed batch or an edited draft refuses the answer and leaves the key, the saved sessions and
+     * every draft as they are. A batch with no unsent draft keeps the confirmation this screen has
+     * always shown.
+     */
+    private fun forget(pin: String) {
+        val done = {
             if (pages.hosts.forgetPin(first, pin)) pages.closeEndpoint(first.endpoint)
             else pages.toast("The saved host key changed. Review it again.")
             pages.redraw()
         }
+        val batch = {
+            pages.endpointSessions(first.endpoint)
+        }
+        if (forgetAsk.showKey(activity, ui, first, pin, batch, done)) return
+        confirm("Forget the trusted key for ${first.endpoint}?", "This clears cached agents and marks for this host. Verify its key again before connecting.",
+            "Forget host key") {
+            if (!forgetAsk.showKey(activity, ui, first, pin, batch, done)) done()
+        }
+    }
 
     private fun confirm(title: String, message: String, action: String, done: () -> Unit) {
         AlertDialog.Builder(activity).setTitle(title).setMessage(message)

@@ -1,20 +1,23 @@
-// ABOUTME: Words the questions an Android Remove or Edit host asks before discarding unsent drafts.
-// ABOUTME: Names one saved session, a whole host or an edit, every draft and what keeps running.
+// ABOUTME: Words the Android questions a removal, host edit or trusted-key forget asks first.
+// ABOUTME: Names one saved session, a host, an edit or a key, every draft and what keeps running.
 package ai.spaceport.mobile
 
 /**
- * The copy for the questions a removal or a host edit asks before it discards unsent drafts.
+ * The copy for the questions a removal, a host edit or a trusted-key forget asks before it discards
+ * unsent drafts.
  *
  * [RetainedForget] and [HostEditDraft] hold what an answer is bound to; these functions word what a
  * question says, and the dialog keeps the result, so an edit to a draft under the open question
  * cannot change the words already on screen. Refusing a stale answer stays with `permits`; these
  * strings only describe the leave the person approved, and nothing here reads or writes a draft.
  *
- * It words three questions: [title] and [message] name one saved session, whose removal discards at
+ * It words four questions: [title] and [message] name one saved session, whose removal discards at
  * most one draft; [hostTitle], [hostMessage] and [hostDrafts] name a whole host, whose removal ends
- * every saved session of one account; and [editTitle] and [editMessage] name a host edit, which saves
- * those sessions under another address, port or account and so ends them too. The last two can
- * discard several drafts at once, and both list them with [hostDrafts] for that reason.
+ * every saved session of one account; [editTitle] and [editMessage] name a host edit, which saves
+ * those sessions under another address, port or account and so ends them too; and [keyTitle] and
+ * [keyMessage] name a trusted-key forget, whose endpoint ends the sessions of every account on it.
+ * The last three can discard several drafts at once, and all list them with [hostDrafts] for that
+ * reason.
  */
 internal object ForgetQuestion {
     /** The default answer. It writes nothing, so the session keeps its draft. */
@@ -32,6 +35,13 @@ internal object ForgetQuestion {
     /** Said when an edit answer no longer matches: the edit it approved was not saved. */
     const val EDIT_REFUSED =
         "Nothing was saved. The host, its sessions or a draft changed. Edit the host again."
+
+    /** The trusted-key forget's destructive answer, named for the forget that discards the drafts. */
+    const val KEY_CONFIRM = "Forget Key and Discard"
+
+    /** Said when a key answer no longer matches: the key it approved was not forgotten. */
+    const val KEY_REFUSED =
+        "Nothing was forgotten. The host key, its sessions or a draft changed. Review the key again."
 
     /** The title names the session and the loss; the positive button names the removal. */
     fun title(session: HostProfile): String = "Remove ${session.session} and discard its draft?"
@@ -117,6 +127,33 @@ internal object ForgetQuestion {
             "${drafts.size} unsent ${draftWord(drafts.size)} on " +
             "${listWords(drafts.map { it.host.session })}. The saved sessions now reach $movedTo. " +
             "Herdr keeps running on the host."
+    }
+
+    /**
+     * The title the Forget trusted host key question uses: the endpoint whose key is verified, then
+     * the drafts the forget discards.
+     *
+     * [drafts] counts the sessions of the batch with an unsent draft, so the title states the same
+     * count [hostDrafts] lists below it.
+     */
+    fun keyTitle(endpoint: String, drafts: Int): String =
+        "Forget the trusted key for $endpoint and discard $drafts ${draftWord(drafts)}?"
+
+    /**
+     * The text of the Forget trusted host key question: the sessions the forget ends, then the
+     * drafts and the Herdr sessions that keep running.
+     *
+     * [ended] is how many retained sessions this forget ends, and [approval] holds that batch and its
+     * drafts, so the count here and the list [hostDrafts] builds cannot disagree. The saved sessions
+     * themselves stay; the next connection verifies the host again.
+     */
+    fun keyMessage(endpoint: String, ended: Int, approval: RetainedForget.Approval): String {
+        val drafts = approval.drafts
+        return "Forgetting the trusted key for $endpoint ends $ended retained " +
+            "${sessionWord(ended)} and discards " +
+            "${drafts.size} unsent ${draftWord(drafts.size)} on " +
+            "${listWords(drafts.map { it.host.session })}. Verify the host key again before " +
+            "connecting. Herdr keeps running on the host."
     }
 
     /** One unsent draft a multi-draft question lists: the session that loses it, then its content. */

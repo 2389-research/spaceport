@@ -26,6 +26,7 @@ interface Pages {
     fun forget(profiles: Collection<HostProfile>)
 
     /** Closes live connections that trusted this endpoint's pinned key. */
+    fun endpointSessions(endpoint: String): List<HostProfile>
     fun closeEndpoint(endpoint: String)
 
     /** Runs [work] off the UI thread; [done] runs only if the same page is still showing. */
