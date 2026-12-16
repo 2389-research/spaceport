@@ -446,6 +446,11 @@ impl SpaceportWindow {
         if !collapsed.remove(key) {
             collapsed.insert(key.clone());
         }
+        // The chrome file belongs to this window's own host, so only its
+        // folds are the ones another run reads back.
+        if self.endpoints.first().map(|own| own.id.as_str()) == Some(endpoint_id) {
+            self.save_chrome();
+        }
         cx.notify();
     }
 

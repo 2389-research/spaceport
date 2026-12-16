@@ -222,6 +222,11 @@ impl SpaceportWindow {
         if !collapsed.remove(&key) {
             collapsed.insert(key);
         }
+        // The selected host's folds are the chrome its own file remembers,
+        // and only while it is the window's own host.
+        if self.selected_endpoint == 0 {
+            self.save_chrome();
+        }
         self.menu.reset();
         cx.notify();
     }

@@ -484,6 +484,13 @@ impl SpaceportWindow {
             self.agent_sort = sort;
             self.agent_sort_modified = true;
         }
+        // The file holds this window's own host's folds. A fold made before
+        // the stored ones loaded keeps the list as the user left it.
+        if let Some(endpoint) = self.endpoints.first_mut()
+            && endpoint.collapsed_repos.is_empty()
+        {
+            endpoint.collapsed_repos = chrome.collapsed_repos.iter().cloned().collect();
+        }
         // Saved once the whole chrome is merged, so the save keeps it all.
         if resave {
             self.save_chrome();

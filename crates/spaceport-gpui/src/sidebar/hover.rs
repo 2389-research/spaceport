@@ -25,6 +25,13 @@ impl SpaceportWindow {
                 sidebar_split: self.sidebar_split,
                 agent_sort: self.agent_sort_modified.then_some(self.agent_sort),
                 device_order: self.device_order.clone(),
+                // The file belongs to this window's own host; the folds of
+                // the other devices it lists stay with the session.
+                collapsed_repos: self
+                    .endpoints
+                    .first()
+                    .map(|endpoint| endpoint.collapsed_repos.iter().cloned().collect())
+                    .unwrap_or_default(),
             });
         }
     }
