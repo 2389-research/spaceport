@@ -12,8 +12,9 @@ import XCTest
 ///
 /// Home now asks the capacity question before it opens a third session (`EvictionQuestion`), but a
 /// system alert is drawn by UIKit outside the render tree, so this fixture still captures the
-/// `HomeSessionRow` that question covers rather than a prompt. The one existing component that
-/// shows a draft, `DraftComposer`, cannot be captured faithfully here: it reads
+/// `HomeSessionRow` that question covers rather than a prompt. `AlertCaptureTests` screenshots the
+/// prompt itself in a simulator, over this same row. The one existing component that shows a
+/// draft, `DraftComposer`, cannot be captured faithfully here: it reads
 /// `MobileConnection.view`, which only a completed attach sets, and draws its text through a UIKit
 /// text view that `ImageRenderer` does not rasterize.
 @MainActor
@@ -132,9 +133,10 @@ final class SyntheticDraftFixtureTests: XCTestCase {
 
     /// Each capture is named `synthetic-draft-home-row-<device>`, ASCII and free
     /// of spaces: that name is the whole handover, since
-    /// `.github/workflows/ios-pr-tests.yml` exports exactly these two names from
-    /// the result bundle through `scripts/ios-fixture-images.py`, which carries no
-    /// other attachment, no log and no bundle out of the run.
+    /// `.github/workflows/ios-pr-tests.yml` exports these two names, and only the
+    /// other fixture image names, from the result bundle through
+    /// `scripts/ios-fixture-images.py`, which carries no other attachment, no log
+    /// and no bundle out of the run.
     func testHomeRowRendersForPhoneAndIPadWithoutAHost() throws {
         let fixture = SyntheticDraftFixture()
         let widths: [(slug: String, width: CGFloat)] = [("phone", 393), ("ipad", 820)]

@@ -28,34 +28,6 @@ struct EvictionQuestion: Equatable {
     /// The retained session that ends, named for the person rather than by its saved ID.
     let victim: HostProfile
 
-    /// The question an explicit open asks, or `nil` when that open ends no draft and may proceed.
-    /// Asking only reads the retained pair: no connection is created and nothing is discarded.
-    @MainActor
-    init?(opening profile: HostProfile, request: SessionOpenRequest, in sessions: SceneSessions) {
-        guard let ending = Self.ending(opening: profile, in: sessions) else { return nil }
-        approval = ending.approval
-        destination = Self.destination(of: ending.victim)
-        self.request = request
-        victim = ending.victim.profile
-    }
-
-    /// The connection the open retires and the draft it holds, or `nil` when it retires no draft.
-    /// The capacity victim is read first because that is the retirement `connection(for:)` performs
-    /// first; an edited profile's older connection is the other. A scene holds at most
-    /// `SceneSessions.retainedLimit` sessions, and the connection an edit replaces is already one of
-    /// them, so the two endings never apply to the same open.
-    @MainActor
-    private static func ending(opening profile: HostProfile, in sessions: SceneSessions)
-        -> (approval: DraftLossOnOpen, victim: MobileConnection)? {
-        if let approval = sessions.eviction(opening: profile),
-           let victim = sessions.evicted(for: profile) {
-            return (approval, victim)
-        }
-        guard let approval = sessions.replacement(opening: profile),
-              let victim = sessions.replaced(for: profile) else { return nil }
-        return (approval, victim)
-    }
-
     /// The session the person asked to open.
     var opening: HostProfile { approval.opening }
 
@@ -138,5 +110,37 @@ struct EvictionQuestion: Equatable {
         let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard !line.isEmpty else { return nil }
         return line.count > previewLength ? String(line.prefix(previewLength)) + "…" : line
+    }
+}
+
+/// The initializer lives in an extension so the question can also be built from an approval a
+/// caller already froze, exactly as `RemovalQuestion` and `DisconnectConfirmation` can.
+extension EvictionQuestion {
+    /// The question an explicit open asks, or `nil` when that open ends no draft and may proceed.
+    /// Asking only reads the retained pair: no connection is created and nothing is discarded.
+    @MainActor
+    init?(opening profile: HostProfile, request: SessionOpenRequest, in sessions: SceneSessions) {
+        guard let ending = Self.ending(opening: profile, in: sessions) else { return nil }
+        approval = ending.approval
+        destination = Self.destination(of: ending.victim)
+        self.request = request
+        victim = ending.victim.profile
+    }
+
+    /// The connection the open retires and the draft it holds, or `nil` when it retires no draft.
+    /// The capacity victim is read first because that is the retirement `connection(for:)` performs
+    /// first; an edited profile's older connection is the other. A scene holds at most
+    /// `SceneSessions.retainedLimit` sessions, and the connection an edit replaces is already one of
+    /// them, so the two endings never apply to the same open.
+    @MainActor
+    private static func ending(opening profile: HostProfile, in sessions: SceneSessions)
+        -> (approval: DraftLossOnOpen, victim: MobileConnection)? {
+        if let approval = sessions.eviction(opening: profile),
+           let victim = sessions.evicted(for: profile) {
+            return (approval, victim)
+        }
+        guard let approval = sessions.replacement(opening: profile),
+              let victim = sessions.replaced(for: profile) else { return nil }
+        return (approval, victim)
     }
 }
