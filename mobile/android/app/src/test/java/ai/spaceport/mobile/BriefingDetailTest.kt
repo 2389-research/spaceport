@@ -8,14 +8,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.spaceport_mobile.MobileAgentObservation
 import uniffi.spaceport_mobile.MobileCoverage
+import uniffi.spaceport_mobile.MobilePane
 import uniffi.spaceport_mobile.MobileReading
+import uniffi.spaceport_mobile.MobileTab
 import uniffi.spaceport_mobile.MobileView
+import uniffi.spaceport_mobile.MobileWorkspace
 
 /** The saved connection as the projection publishes it. Invented, like every value in this file. */
 private const val HOST = "fixture-host-1"
 private const val OTHER_HOST = "fixture-host-2"
 private const val BOOT = "fixture-boot-1"
 private const val OTHER_BOOT = "fixture-boot-2"
+private const val WORKSPACE = "fixture-workspace-1"
+private const val TAB = "fixture-tab-1"
 private const val PANE = "fixture-pane-1"
 private const val OTHER_PANE = "fixture-pane-2"
 private const val OBSERVED = 1_750_000_000_000u
@@ -33,8 +38,11 @@ private const val NOT_IN_READING =
 private const val NO_CHANGE_HISTORY =
     "Only the latest observation is shown. No change history is available for this session."
 
+/** What this phone states when a row has no terminal it can verify. */
+private const val TERMINAL_OFFLINE = "Terminal needs an active, verified connection."
+
 /** Every id the fixtures use, so a test can prove no drawn word states one. */
-private val IDS = listOf(HOST, OTHER_HOST, BOOT, OTHER_BOOT, PANE, OTHER_PANE)
+private val IDS = listOf(HOST, OTHER_HOST, BOOT, OTHER_BOOT, WORKSPACE, TAB, PANE, OTHER_PANE)
 
 /**
  * One reading as the projection publishes it. Every value is invented; nothing here reads a
@@ -63,17 +71,41 @@ private fun reading(
     lastSeenMs = lastSeen,
 )
 
+/** One pane the projection places, with its own display text kept separate from its ids. */
+private fun pane(id: String = PANE, tab: String = TAB, status: String = "working") =
+    MobilePane(
+        stateChangeSeq = 4u,
+        agentName = "Claude",
+        id = id,
+        tabId = tab,
+        label = "Pane",
+        status = status,
+        idleFirstObservedMs = null,
+        idleOnsetObserved = false,
+        terminalTitle = null,
+        agentIdentity = "Claude",
+    )
+
+private fun tab(id: String = TAB, workspace: String = WORKSPACE) =
+    MobileTab(id = id, workspaceId = workspace, label = "main", status = "working")
+
+private fun workspace(id: String = WORKSPACE) =
+    MobileWorkspace(id = id, label = "Fixture Workspace", status = "working")
+
 /** One projection carrying these readings and nothing else a detail reads. */
 private fun projection(
     vararg readings: MobileAgentObservation,
     observedAt: ULong? = OBSERVED,
     disconnected: Boolean = false,
+    panes: List<MobilePane> = listOf(pane(), pane(id = OTHER_PANE)),
+    tabs: List<MobileTab> = listOf(tab()),
+    workspaces: List<MobileWorkspace> = listOf(workspace()),
 ) = MobileView(
     version = 1u,
     bootId = BOOT,
-    workspaces = emptyList(),
-    tabs = emptyList(),
-    panes = emptyList(),
+    workspaces = workspaces,
+    tabs = tabs,
+    panes = panes,
     paneMap = null,
     focusedWorkspace = null,
     focusedTab = null,
@@ -97,14 +129,20 @@ private fun keyOf(observation: MobileAgentObservation): RosterKey =
 private fun selected(observation: MobileAgentObservation, generation: Long = GENERATION) =
     RosterSelection(keyOf(observation), generation)
 
-/** The items a detail draws for [selection] against [view], asked at [now]. */
+/**
+ * The items a detail draws for [selection] against [view], asked at [now].
+ *
+ * [route] is the answer the caller holds for [selection]: by default the one this projection gives
+ * it now, and otherwise whatever the test means the caller to have kept.
+ */
 private fun drawn(
     view: MobileView,
     selection: RosterSelection,
     now: Long = OBSERVED.toLong(),
     generation: Long = GENERATION,
     name: String = NAME,
-): List<BriefingDetailItem> = briefingDetailItems(view, generation, selection, { name }, now)
+    route: BriefingRoute = BriefingRoute.validate(view, generation, selection),
+): List<BriefingDetailItem> = briefingDetailItems(view, generation, selection, route, { name }, now)
 
 private fun List<BriefingDetailItem>.session(): BriefingDetailItem.Session =
     filterIsInstance<BriefingDetailItem.Session>().single()
@@ -169,15 +207,71 @@ class BriefingDetailTest {
                 disconnected = true,
             )
         val items = drawn(offline, choice.selection, now = OBSERVED.toLong() + 90_000)
-        // The report is read as the last one kept, and the detail still offers its one target.
+        // The report is read as the last one kept, and the status it kept colors no dot.
         assertEquals("working · Last report 1 minute ago", items.session().detail)
-        assertEquals(choice.selection, items.terminals().single().selection)
+        assertFalse(items.session().current)
+        // No target is drawn for a route that refuses, so the detail states why instead of
+        // offering a button whose tap would be refused.
+        assertTrue(items.terminals().isEmpty())
+        assertEquals(listOf(TERMINAL_OFFLINE, NO_CHANGE_HISTORY), items.notes())
         // Tapping it asks the visit again, which refuses: the row stays readable and the terminal
         // stays shut, and no way back is held for a pane this connection no longer places.
         assertEquals(
             BriefingTerminal.Refused(BriefingRefusal.OFFLINE),
             visit.openTerminal(offline, GENERATION, position = 0),
         )
+    }
+
+    @Test
+    fun aKeptReportIsNotColoredAsCurrentActivity() {
+        val published = reading(status = "blocked")
+        // A fresh report colors the dot by the daemon's own status.
+        val fresh = drawn(projection(published), selected(published)).session()
+        assertTrue(fresh.current)
+        assertEquals("blocked", dotStatus(fresh))
+        // The connection ends and the last report is kept: its status is still drawn in words, but
+        // no blocked or working dot claims that activity is current.
+        val offline =
+            projection(
+                reading(
+                    status = "blocked",
+                    reading = MobileReading.OFFLINE,
+                    coverage = MobileCoverage.RETAINED,
+                ),
+                disconnected = true,
+            )
+        val kept = drawn(offline, selected(published)).session()
+        assertFalse(kept.current)
+        assertEquals("blocked · Last report just now", kept.detail)
+        assertEquals("", dotStatus(kept))
+    }
+
+    @Test
+    fun onlyARouteThatNamesTheDrawnRowDrawsItsTerminalTarget() {
+        val published = reading()
+        val neighbour = reading(pane = OTHER_PANE)
+        val view = projection(published, neighbour)
+        val choice = selected(published)
+        // The answer the caller holds for its own row names that row, so the one target is drawn.
+        assertEquals(choice, drawn(view, choice).terminals().single().selection)
+        // An answer that names another row is no answer for this one, so no target stands in its
+        // place and none is invented for a row this detail is not showing.
+        val elsewhere =
+            drawn(view, choice, route = BriefingRoute.validate(view, GENERATION, selected(neighbour)))
+        assertTrue(elsewhere.terminals().isEmpty())
+        assertEquals(listOf(NO_CHANGE_HISTORY), elsewhere.notes())
+    }
+
+    @Test
+    fun everyWithheldTerminalSaysWhatChangedAndNamesNoPlace() {
+        val reasons = BriefingRefusal.entries
+        val words = reasons.map(::terminalWithheld)
+        // One sentence per reason, so a person is told which change happened and what to do next.
+        assertEquals(reasons.size, words.toSet().size)
+        for ((reason, text) in reasons.zip(words)) {
+            assertTrue("$reason is silent", text.isNotBlank())
+            for (id in IDS) assertFalse("$reason names $id", text.contains(id))
+        }
     }
 
     @Test

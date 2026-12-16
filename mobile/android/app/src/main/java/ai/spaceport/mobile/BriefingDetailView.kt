@@ -11,11 +11,12 @@ import android.widget.LinearLayout
  * One Briefing session's detail, drawn from the items its caller prepared.
  *
  * The session's name, the daemon's status and the age of the report they were read from are one
- * accessibility stop, so the facts are announced once and no status is read twice. The Terminal
- * target beneath them is a separate stop named after its session, not a swipe and not the row's
- * tap. Nothing here reads a projection, asks a daemon or holds a destination: [onTerminal] hands
- * the caller the row this detail states, and only [BriefingVisit.openTerminal] decides whether
- * that opens a terminal. No terminal content, history or preview is drawn.
+ * accessibility stop, so the facts are announced once and no status is read twice. A report kept
+ * after the connection ended colors no dot there, so no activity is claimed still to hold. The
+ * Terminal target beneath them is a separate stop named after its session, not a swipe and not the
+ * row's tap. Nothing here reads a projection, asks a daemon or holds a destination: [onTerminal]
+ * hands the caller the row this detail states, and only [BriefingVisit.openTerminal] decides
+ * whether that opens a terminal. No terminal content, history or preview is drawn.
  *
  * [onTerminal] receives the [RosterSelection] the detail was prepared for, so a caller asks
  * [BriefingVisit.openTerminal] with that selection's generation and the place it was reading.
@@ -66,12 +67,18 @@ internal class BriefingDetailView(
             addView(
                 ui.line().apply {
                     addView(
-                        ui.statusDot(session.status),
+                        // A kept report is no current activity, so its dot stays muted while the
+                        // words beside it say which status was kept.
+                        ui.statusDot(dotStatus(session)),
                         LinearLayout.LayoutParams(ui.dp(9), ui.dp(9)).apply { marginEnd = ui.dp(8) }
                     )
                     addView(ui.text(session.detail, 15, ui.muted))
                 }
             )
+            // One stop for the whole group: a screen reader reaches these facts as the single
+            // label they are, and the group is focusable so it is a stop at all.
+            isFocusable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             contentDescription = session.label
             // The stop states the same words, so its children are not stops of their own.
             for (index in 0 until childCount) {

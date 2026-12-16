@@ -104,9 +104,11 @@ internal fun briefingRosterItems(
  *
  * The roster's own [BriefingLink.RETAINED] says every row it prepared is retained, and a row's
  * [MobileReading.OFFLINE] says the same of one report. Either is enough to stop claiming the
- * report is fresh, so a report read before the connection ended is never drawn as current.
+ * report is fresh, so a report read before the connection ended is never drawn as current. The
+ * roster's rows and one session's detail read it here once, so a kept report colors no dot there
+ * either.
  */
-private fun retained(row: BriefingRow, link: BriefingLink): Boolean =
+internal fun retained(row: BriefingRow, link: BriefingLink): Boolean =
     row.reading == MobileReading.OFFLINE || link == BriefingLink.RETAINED
 
 /**

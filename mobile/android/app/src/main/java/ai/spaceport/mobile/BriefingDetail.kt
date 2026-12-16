@@ -1,5 +1,5 @@
 // ABOUTME: Prepares one Briefing session's factual detail and the words its Android view draws.
-// ABOUTME: States the selected report, its age and what the detail cannot show; Terminal stays a request.
+// ABOUTME: States the selected report, its age, what it cannot show and why a Terminal is withheld.
 package ai.spaceport.mobile
 
 import uniffi.spaceport_mobile.MobileView
@@ -25,8 +25,14 @@ internal sealed interface BriefingDetailItem {
     data class Session(
         /** The caller's own name for the session, or [UNNAMED_AGENT] when it named none. */
         val name: String,
-        /** The daemon's own status, verbatim, which colors the dot drawn above [detail]. */
+        /** The daemon's own status, verbatim, which [detail] draws in words. */
         val status: String,
+        /**
+         * Whether that status is the daemon's current word or the last report a connection that
+         * ended kept. A kept report colors no dot, so no activity is claimed still to hold; the
+         * words in [detail] say which status was kept.
+         */
+        val current: Boolean,
         /** The daemon's status in words and how long before the caller's now its report was read. */
         val detail: String,
         /** Everything this session states, in one phrase for a screen reader. */
@@ -78,11 +84,18 @@ private const val NO_CHANGE_HISTORY =
  * from a status: the [BriefingDetailItem.Terminal] target only carries the row it stands for, and
  * [BriefingVisit.openTerminal] is what a tap asks. Terminal content, history and previews are
  * never read or drawn, and nothing focuses, resizes, attaches to, spawns, connects or sends.
+ *
+ * [route] is the answer the caller already holds for [selection], from [BriefingVisit.select] or
+ * from the projection it read that selection against. The [BriefingDetailItem.Terminal] target is
+ * drawn only while that answer still names this row's own pane; a refusal states in this phone's
+ * words why no Terminal is offered and the row keeps its facts, because a report is still
+ * readable after the connection that would open it has ended.
  */
 internal fun briefingDetailItems(
     view: MobileView,
     generation: Long,
     selection: RosterSelection,
+    route: BriefingRoute,
     nameOf: (RosterKey) -> String,
     now: Long,
 ): List<BriefingDetailItem> {
@@ -97,17 +110,78 @@ internal fun briefingDetailItems(
     val status = row.status.takeIf(String::isNotBlank)
     // A retained report is stated as the last one kept, so a detail never calls it fresh.
     val observation = observationOf(row, read.link)
-    return listOf(
+    return listOfNotNull(
         BriefingDetailItem.Session(
             name = name,
             status = row.status,
+            current = !retained(row, read.link),
             // The dot's color alone would keep the status from a reader of the words, so the
             // daemon's own status is drawn beside the age as the roster's rows do.
             detail = listOfNotNull(status, observation).joinToString(" · "),
             label = listOfNotNull(name, status, observation).joinToString(", "),
         ),
-        // The one control that leaves the detail, kept apart from the facts a tap cannot change.
-        BriefingDetailItem.Terminal(name = name, selection = selection),
+        // The one control that leaves the detail, and only while the route names this row.
+        terminalItem(route, row, selection, name),
         BriefingDetailItem.Note(NO_CHANGE_HISTORY),
     )
 }
+
+/**
+ * The detail's one Terminal target when [route] names [row]'s own pane, or the note that says why
+ * this row is offered none.
+ *
+ * [route] is the answer the caller holds for [selection], asked against the projection these facts
+ * were read from. The target is drawn only while that answer names the row beside it, and
+ * [selection] is what a tap hands back, so the control never stands for a nearby, later or other
+ * row; an answer about another row offers nothing rather than entering whatever it names. A
+ * refusal withholds the terminal and nothing else, so the row keeps its facts and no substitute
+ * pane, connection or destination is offered in its place.
+ */
+private fun terminalItem(
+    route: BriefingRoute,
+    row: BriefingRow,
+    selection: RosterSelection,
+    name: String,
+): BriefingDetailItem? =
+    when (route) {
+        is BriefingRoute.Ready ->
+            if (route.destination.key == row.key) {
+                BriefingDetailItem.Terminal(name = name, selection = selection)
+            } else {
+                null
+            }
+
+        is BriefingRoute.Refused -> BriefingDetailItem.Note(terminalWithheld(route.reason))
+    }
+
+/**
+ * Why this row's Terminal is not offered, in this phone's own words.
+ *
+ * Each reason says what changed, so the person chooses the session again from the list or opens it
+ * themselves; none of them offers another pane. The words follow the roster's own and name no
+ * connection, daemon boot or pane.
+ */
+internal fun terminalWithheld(reason: BriefingRefusal): String =
+    when (reason) {
+        BriefingRefusal.OFFLINE -> "Terminal needs an active, verified connection."
+        BriefingRefusal.OTHER_GENERATION ->
+            "This row was read on another connection. Choose the session again from the list."
+        BriefingRefusal.OTHER_CONNECTION ->
+            "This row was read on another host. Choose the session again from the list."
+        BriefingRefusal.OTHER_BOOT ->
+            "The host restarted its session service. Choose the session again from the list."
+        BriefingRefusal.AMBIGUOUS ->
+            "More than one listing matches this session, so no single terminal is chosen."
+        BriefingRefusal.ABSENT -> "This session has no pane in the latest reading."
+        BriefingRefusal.UNPLACED -> "This pane is not in exactly one tab and workspace."
+    }
+
+/**
+ * The status the dot above a session's words is colored by, or nothing when the report is kept.
+ *
+ * A kept report is the daemon's last word and not a current one, so it colors no working or
+ * blocked dot: [BriefingDetailItem.Session.detail] still says which status was kept, and the app
+ * draws its muted dot for a status it has no activity word for.
+ */
+internal fun dotStatus(session: BriefingDetailItem.Session): String =
+    session.status.takeIf { session.current }.orEmpty()
