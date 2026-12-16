@@ -366,7 +366,7 @@ fn a_focused_chat_closes_its_pane_without_ending_an_unproven_terminal(cx: &mut T
 
 #[gpui::test]
 fn a_chat_cannot_end_a_proven_pane_before_the_shortcuts_confirmation(cx: &mut TestAppContext) {
-    let (view, _stream, _program, cx) = core_panes::attached(cx);
+    let (view, _stream, _program, cx) = core_panes::attached_drawn(cx);
     let (backend, _peer) = scripted_core::connect(HUB);
     let tab = cx.update(|window, cx| {
         crate::bind_keys(cx);
@@ -382,7 +382,8 @@ fn a_chat_cannot_end_a_proven_pane_before_the_shortcuts_confirmation(cx: &mut Te
                 Some(HUB)
             );
             // attached() starts on t2 with no terminal views. The composer
-            // is mounted alongside t1's terminal, not by focus alone.
+            // is mounted alongside t1's terminal, not by focus alone, and it
+            // only joins the window's keys once the window draws the tab.
             assert!(view.core_terminals.set_active(tab, terminal.clone(), cx));
             view.draw_core_view_for_test(tab, terminal.clone(), cx);
             view.draw_core_view_for_test(tab, id("t2"), cx);
