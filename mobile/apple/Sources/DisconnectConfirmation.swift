@@ -23,10 +23,7 @@ struct DisconnectConfirmation: Equatable {
     static let previewLimit = 120
 
     /// The draft's text as the question quotes it.
-    var preview: String {
-        guard loss.text.count > Self.previewLimit else { return loss.text }
-        return String(loss.text.prefix(Self.previewLimit)) + "…"
-    }
+    var preview: String { loss.preview(limit: Self.previewLimit) }
 }
 
 /// What answering the explicit Disconnect question did.
@@ -47,11 +44,8 @@ extension DisconnectConfirmation {
     init?(connection: MobileConnection, askedAgain: Bool = false) {
         guard let loss = connection.draftLoss(on: .leave) else { return nil }
         let draft = connection.draft
-        var attachment: String?
-        if let file = draft.file { attachment = "\(file.name) attached" }
-        else if draft.image != nil { attachment = "Screenshot attached" }
         self.init(profile: connection.profile, loss: loss, destination: draft.destination?.label,
-                  attachment: attachment, askedAgain: askedAgain)
+                  attachment: draft.attachmentLabel, askedAgain: askedAgain)
     }
 
     /// The alert's message: what Disconnect ends, then the draft the person answered about.

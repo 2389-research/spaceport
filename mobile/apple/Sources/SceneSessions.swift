@@ -248,6 +248,29 @@ final class SceneSessions: ObservableObject {
         updateObservers()
     }
 
+    /// The question an explicit saved-session removal asks before its catalog write, or `nil` when
+    /// the retained connection holds no draft and today's dialog may write at once. Reading it
+    /// writes nothing and changes nothing, so a cancelled question leaves the saved session and its
+    /// draft in place.
+    func removalQuestion(_ profile: HostProfile, askedAgain: Bool = false) -> RemovalQuestion? {
+        removalConnection(for: profile)
+            .flatMap { RemovalQuestion(connection: $0, removing: profile, askedAgain: askedAgain) }
+    }
+
+    /// The draft removing `profile` would discard. `removalQuestion(_:)` asks the same rule, so a
+    /// refused answer and the question it replaces read one loss.
+    func draftLoss(removing profile: HostProfile) -> DraftLoss? {
+        removalConnection(for: profile)?.draftLoss(on: .removal)
+    }
+
+    /// The retained connection removing `profile` retires: the one holding the saved session's ID.
+    /// A connection whose saved session moved under the same ID ends with the write too, because
+    /// `reconcile(_:)` retires every connection the reloaded catalog no longer holds, so it is
+    /// asked about rather than discarded unnamed.
+    private func removalConnection(for profile: HostProfile) -> MobileConnection? {
+        recent.first { $0.profile.id == profile.id }
+    }
+
     func reconcile(_ profiles: [HostProfile]) {
         self.profiles = profiles
         RosterObservers.shared.replaceCatalog(profiles)
