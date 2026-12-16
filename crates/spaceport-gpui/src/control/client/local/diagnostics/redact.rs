@@ -88,11 +88,17 @@ fn opening_quote(value: &str) -> &'static str {
         .unwrap_or_default()
 }
 
+/// Whether the quote starting at `at` in `rest` is escaped: an odd run of
+/// backslashes before it makes it part of the value rather than its closer.
+fn quote_is_escaped(rest: &str, at: usize) -> bool {
+    rest[..at].chars().rev().take_while(|c| *c == '\\').count() % 2 == 1
+}
+
 /// What replaces a credential's value, how much of `value` it covers, and
 /// whether the value closed inside this word. A quoted value keeps its opening
-/// quote and only its own last closing quote ends it, so a quote escaped inside
-/// the value is never taken for its end; a value that does not close here
-/// leaves the words after it to the caller's continuation.
+/// quote, and only an unescaped closing quote ends it, so a quote escaped inside
+/// the value is never taken for its end; a value that does not close here leaves
+/// the words after it to the caller's continuation.
 fn redacted_value(value: &str) -> (String, usize, bool) {
     let quote = opening_quote(value);
     if quote.is_empty() {
@@ -104,14 +110,21 @@ fn redacted_value(value: &str) -> (String, usize, bool) {
     let mark = quote.chars().next_back().unwrap_or('"');
     let rest = &value[quote.len()..];
     match rest.rfind(quote) {
+        // The last quote is escaped, so it is part of the value: the value runs
+        // past this word, and redacting the rest of the line hides its tail.
+        Some(end) if quote_is_escaped(rest, end) => {
+            (format!("{quote}{REDACTED}"), value.len(), false)
+        }
         Some(end) => (
             format!("{quote}{REDACTED}{quote}"),
             quote.len() + end + quote.len(),
             true,
         ),
-        // No closer of its own: the value runs past this word unless the bare
-        // mark ending the word is the last thing on the line.
-        None if value.ends_with(mark) => (format!("{quote}{REDACTED}{mark}"), value.len(), true),
+        // No closer of its own: the value runs past this word unless a bare
+        // mark ends it with something in front of the mark.
+        None if value.len() > quote.len() && value.ends_with(mark) => {
+            (format!("{quote}{REDACTED}{mark}"), value.len(), true)
+        }
         None => (format!("{quote}{REDACTED}"), value.len(), false),
     }
 }
@@ -217,7 +230,8 @@ impl Redactor {
                     words.push(word.to_owned());
                 } else {
                     // Whichever quote form opened the value, a value that did
-                    // not close in this word holds the words after it.
+                    // not close in this word holds the words after it, and an
+                    // escaped quote inside the value never closes it.
                     let (_, _, closed) = redacted_value(value);
                     redacting = !closed;
                     words.push(format!("{}{REDACTED}", &word[..=index]));

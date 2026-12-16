@@ -36,6 +36,7 @@ No production source changed outside `redact.rs`.
 | `cargo test --locked -p spaceport-gpui --bin spaceport -- control::client::local::` and `cargo test --locked -p spaceport-client --lib -- text::` (after the review round) | 18 and 3 passed, 0 failed | [`a41-redaction-fix-round-two.log`](g591-logs/a41-redaction-fix-round-two.log) |
 | the same two suites again (open value held to end of line) | 18 and 3 passed, 0 failed | [`a41-redaction-open-value-sticky.log`](g591-logs/a41-redaction-open-value-sticky.log) |
 | the same two suites again (every quote form arms the continuation) | 18 and 3 passed, 0 failed | [`a41-redaction-fastpath-quote-forms.log`](g591-logs/a41-redaction-fastpath-quote-forms.log) |
+| the same two suites again (unescaped closer, lone quote) | 18 and 3 passed, 0 failed | [`a41-redaction-unescaped-closer.log`](g591-logs/a41-redaction-unescaped-closer.log) |
 
 The suites `a5ks-adversarial.md` named still pass unchanged at this revision, including every
 fixture it attributed: OSC 52 bounds, terminal escape and clipboard queries, config-diagnostic
@@ -83,7 +84,7 @@ a display decision this row does not take.
 | --- | --- | --- |
 | A seeded secret in a quoted log record stays out of the bundle | `control::client::local::diagnostics::tests::seeded_secrets_in_quoted_log_records_do_not_reach_the_bundle` | The bundle's own path — the newest records of a rotated log pair, printed as the file quotes them, then redacted — keeps a typed `token` field, a `url` field whose query names a token, a `detail` field holding JSON with a password, a field whose password holds a space, a field whose password holds a quote, and a field whose password holds a quote and a space out of the file; the records themselves are still quoted |
 | A pair past a harmless one loses its value | `diagnostics::tests::log_fields_and_words_that_look_like_credentials_are_replaced` | `?page=2&access_token=abc123`, `{"detail":"refused","api_key":"short"}` and a field carrying `{\"password\":\"hunter2\"}` all lose the value and keep the name |
-| A quoted value holds the words after it | the same case list | A password holding a space redacts the rest of the line, a password holding an escaped quote, escaped twice, and a single-quoted value all lose the whole value, a passphrase holding both a quote and a space loses its tail as well, and the same holds when the word's first pair opens with a single quote or an escaped quote |
+| A quoted value holds the words after it | the same case list | A password holding a space redacts the rest of the line, a password holding an escaped quote, escaped twice, and a single-quoted value all lose the whole value, a passphrase holding both a quote and a space loses its tail as well, an escaped quote inside the value is never its closer (`--password="ab\"cd ef"` loses `ef`), a lone `"` opens nothing (`password=" hunter2"` loses the password), and the same holds when the word's first pair opens with a single quote or an escaped quote |
 | Harmless pairs and addresses are left alone | the same case list | `url="https://example.test/a?page=2"` and `{"ok":true,"n":1}` come through unchanged, so the wider scan does not redact ordinary text |
 | Version | `log_window::tests::an_export_header_names_the_app_version_and_the_platform`, `crash::tests::a_report_names_the_build_place_and_backtrace` (re-run) | An export's header names `app_version`, `os`, `arch`, `schema_version` and `dropped`; a crash report names `version:` |
 | Distinct error classes | `spaceport_client::tests::errors::*`, `tests::version_mismatch::*`, `spaceport_core_client::tests::stale::*` (re-run) | Each class keeps its own kind and source; an older or newer daemon is named as a mismatch; a stale core is one refusal, not a class of them |
@@ -126,6 +127,15 @@ to decide it by hand, from a leading double quote alone, so `WARN x password='ab
 `cd'` and an escaped-quote value printed its tail. It now asks `redacted_value` whether the value
 closed, as the pairs path already did, so a single-quoted or escaped-quote value left open holds
 the rest of the line; `token="abc"` still closes and keeps the words after it.
+
+**A closer must be unescaped, and a lone quote opens nothing.** Two shapes still printed a
+tail after that. A double-quoted value holding an escaped quote,
+`WARN x --password="ab\"cd ef"`, read the quote inside `\"` as its closer, so `ef"` printed;
+`redacted_value` now refuses a quote preceded by an odd run of backslashes and reports the value
+open. And a word that was nothing but the opening quote, `WARN x password=" hunter2"`, reported
+itself closed by its own last character, so the password printed; the bare-mark fallback now
+needs something in front of the mark. The #1018 JSON-closer shapes still resolve closed, since
+their last quote is unescaped.
 
 ## Limits
 
