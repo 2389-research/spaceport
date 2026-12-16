@@ -10,6 +10,7 @@
 //! away from the terminal each time a chrome button is clicked.
 
 use super::SpaceportWindow;
+use crate::sidebar::SidebarMode;
 use gpui::{prelude::*, *};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,12 +51,19 @@ impl SpaceportWindow {
         })
     }
 
-    /// The regions on screen, in reading order.
-    fn regions(&self) -> Vec<Region> {
+    /// The regions on screen, in reading order. The sidebar is reachable
+    /// expanded or as the collapsed rail; zen mode hides it altogether.
+    pub(super) fn regions(&self) -> Vec<Region> {
         let zen = self.zen_layout();
         [
             (Region::TitleBar, true),
-            (Region::Sidebar, self.sidebar_visible && !zen),
+            (
+                Region::Sidebar,
+                matches!(
+                    self.sidebar_mode(),
+                    SidebarMode::Expanded | SidebarMode::Rail
+                ) && !zen,
+            ),
             (Region::Notices, self.notices_shown()),
             (Region::StatusBar, self.status_bar_visible && !zen),
         ]

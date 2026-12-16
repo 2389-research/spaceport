@@ -186,7 +186,8 @@ impl SpaceportWindow {
             .id(SharedString::from(format!("rail-host-{endpoint_id}")))
             .debug_selector(|| format!("rail-host-{endpoint_id}"))
             .cursor_pointer()
-            .tooltip(hint.with(text))
+            .tooltip(hint.with(text.clone()))
+            .map(|box_row| self.sidebar_button(box_row, text))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -301,12 +302,15 @@ impl SpaceportWindow {
         .id(SharedString::from(key.clone()))
         .debug_selector(|| key)
         .cursor_pointer()
-        .tooltip(hint.with(describe(
-            host_label,
-            workspace_label(workspace, indented),
-            None,
-            muted_word(status_word(workspace.agent_status), muted).as_deref(),
-        )))
+        .map(|row| {
+            let spoken = describe(
+                host_label,
+                workspace_label(workspace, indented),
+                None,
+                muted_word(status_word(workspace.agent_status), muted).as_deref(),
+            );
+            self.sidebar_button(row.tooltip(hint.with(spoken.clone())), spoken)
+        })
         .on_mouse_down(
             MouseButton::Right,
             cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -468,12 +472,15 @@ impl SpaceportWindow {
         .id(SharedString::from(key.clone()))
         .debug_selector(|| key)
         .cursor_pointer()
-        .tooltip(hint.with(describe(
-            host_label,
-            agent_name(agent),
-            place.as_deref(),
-            agent_status_word(agent).as_deref(),
-        )))
+        .map(|row| {
+            let spoken = describe(
+                host_label,
+                agent_name(agent),
+                place.as_deref(),
+                agent_status_word(agent).as_deref(),
+            );
+            self.sidebar_button(row.tooltip(hint.with(spoken.clone())), spoken)
+        })
         .on_click(cx.listener(move |this, _, window, cx| {
             this.navigate_endpoint(&navigate_endpoint, NavigationTarget::Pane(&id), cx);
             window.focus(&this.focus, cx);
