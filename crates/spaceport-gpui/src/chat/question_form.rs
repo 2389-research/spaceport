@@ -1,6 +1,5 @@
 // ABOUTME: Drafts the chat's structured question answers, keyed to one request.
-// ABOUTME: Validates against the shared model, counts its edits, and survives a
-// ABOUTME: disconnect.
+// ABOUTME: Tracks edits so the window can tell when a reviewed answer changes.
 //! The answer a person is filling in to a structured question.
 //!
 //! A draft belongs to one request: the conversation epoch and the request
@@ -18,6 +17,15 @@
 //! two edits and not none, a request the source replaced is a new draft with a
 //! count of its own, and a count past its last value is [`Edits::Spent`] rather
 //! than a number a later edit could hand back unchanged.
+//!
+//! # Checking a review
+//!
+//! Every draft starts at revision zero. Two drafts can therefore have the
+//! same revision, even for the same question. [`Card::review`] records which
+//! draft the person saw. [`Review::names`] checks that the card, request,
+//! conversation epoch and revision still match. Undo counts as another edit.
+//!
+//! This record stays in the window. It does not authorize a send.
 //!
 //! [`Command::AnswerQuestion`]: spaceport_chat_protocol::Command::AnswerQuestion
 
@@ -204,6 +212,43 @@ impl Edits {
 /// Counts one edit the draft `edits` belongs to accepted.
 fn count_edit(edits: &Cell<Edits>) {
     edits.set(edits.get().edited());
+}
+
+/// A local record of the draft at review time. Only [`Card::review`] creates it.
+#[allow(
+    dead_code,
+    reason = "2026-12-16: the write that checks a review is #755's next slice"
+)]
+pub(crate) struct Review {
+    /// Each card owns a distinct edit counter. Keeping the allocation alive
+    /// prevents a later card from reusing its address.
+    card: Rc<Cell<Edits>>,
+    /// The conversation epoch that draft appeared in, which is always known: a
+    /// draft in an unknown epoch issues no review.
+    epoch: uuid::Uuid,
+    /// The request whole, so a replacement asked under the same id is another
+    /// review.
+    question: Question,
+    /// The count of edits the draft had accepted when it was read.
+    revision: u64,
+}
+
+impl Review {
+    /// Whether this review still names `card`: the draft that issued it, still
+    /// in its known epoch, asking the same request whole, at the same count of
+    /// edits. A draft edited and put back, replaced by a reworded request, or
+    /// started again under the same id answers `false`, even when its words and
+    /// its count are the ones the review recorded.
+    #[allow(
+        dead_code,
+        reason = "2026-12-16: the write that checks a review is #755's next slice"
+    )]
+    pub(crate) fn names(&self, card: &Card) -> bool {
+        Rc::ptr_eq(&card.edits, &self.card)
+            && card.question == self.question
+            && card.epoch == Some(self.epoch)
+            && card.edit_revision() == Some(self.revision)
+    }
 }
 
 /// Where the keyboard sits in one question's form.
@@ -471,10 +516,25 @@ impl Card {
     /// no later edit could change the number a review would name.
     #[allow(
         dead_code,
-        reason = "2026-12-15: the review that records this count is #755's next slice"
+        reason = "2026-12-16: the write that checks a review is #755's next slice"
     )]
     pub(crate) fn edit_revision(&self) -> Option<u64> {
         self.edits.get().revision()
+    }
+
+    /// Records the current draft unless its epoch is unknown or its edit
+    /// counter has run out.
+    #[allow(
+        dead_code,
+        reason = "2026-12-16: the write that records a review is #755's next slice"
+    )]
+    pub(crate) fn review(&self) -> Option<Review> {
+        Some(Review {
+            card: Rc::clone(&self.edits),
+            epoch: self.epoch?,
+            question: self.question.clone(),
+            revision: self.edit_revision()?,
+        })
     }
 
     /// Moves the count to `edits`, so a test can reach its last value without
