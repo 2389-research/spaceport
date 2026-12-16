@@ -662,6 +662,9 @@ pub(crate) fn run() -> std::process::ExitCode {
                     if performance_test {
                         std::process::exit(1);
                     }
+                    // Settings goes too, so what it was holding is committed
+                    // rather than lost with the window.
+                    crate::settings_window::commit_edits_before_quit(cx);
                     cx.quit();
                 }
             })

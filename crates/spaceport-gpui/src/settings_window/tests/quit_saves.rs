@@ -440,3 +440,52 @@ fn quit_writes_a_live_sidebar_draft_even_behind_its_own_running_save(cx: &mut Te
         assert_eq!(*edits.lock().unwrap(), expected, "{case:?}");
     }
 }
+
+/// An edit still being typed when the last main window closes is committed
+/// before the app quits, as closing Settings commits it. The window's own quit
+/// observer then saves the draft the commit leaves queued.
+#[gpui::test]
+fn an_edit_being_typed_is_committed_before_the_app_quits(cx: &mut TestAppContext) {
+    use crate::config::preferences::Preference;
+    use crate::settings_window::inputs::NumberField;
+    let main = cx.add_window(crate::sidebar::layout_tests::fixture_window);
+    cx.update(|cx| {
+        let weak = main.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
+        open_fixture(weak, cx);
+    });
+    cx.run_until_parked();
+    let handle = cx.update(|cx| cx.default_global::<SettingsWindowHandle>().window.unwrap());
+    let edits = Arc::new(Mutex::new(Vec::new()));
+    let captured = edits.clone();
+    handle
+        .update(cx, |view, window, cx| {
+            view.controls.preference_io = Some(controls::preferences::PreferenceIo::recording(
+                move |edit| captured.lock().unwrap().push(edit),
+            ));
+            view.section = Section::Notifications;
+            view.begin_number_edit(NumberField::ToastDelay, 1., window, cx);
+        })
+        .unwrap();
+    let mut settings = VisualTestContext::from_window(handle.into(), cx);
+    settings.simulate_input("30");
+    handle
+        .update(cx, |view, _, cx| {
+            let typed = view
+                .number_edit
+                .as_ref()
+                .map(|edit| edit.input.read(cx).text().to_owned());
+            assert_eq!(typed.as_deref(), Some("30"), "the field took no typing");
+        })
+        .unwrap();
+    assert!(
+        edits.lock().unwrap().is_empty(),
+        "an edit still being typed was saved before it was committed"
+    );
+    cx.update(commit_edits_before_quit);
+    cx.run_until_parked();
+    assert_eq!(
+        edits.lock().unwrap().last(),
+        Some(&Preference::NotificationDelay(Some(30))),
+        "the edit being typed was lost when the app quit"
+    );
+}

@@ -18,6 +18,7 @@ use crate::{
     controls::{COMMANDS, Command},
     core_terminals,
     endpoint::Phase,
+    settings_window,
     window::Refusal,
 };
 use gpui::{App, Window, px, size};
@@ -163,7 +164,12 @@ pub(super) fn app(call: Call<AppOp>, cx: &mut App) -> Response {
             let timer = cx.background_executor().clone();
             cx.spawn(async move |cx| {
                 timer.timer(QUIT_DELAY).await;
-                cx.update(|cx| cx.quit());
+                cx.update(|cx| {
+                    // Settings goes with the app, so what it was holding is
+                    // committed rather than lost with the window.
+                    settings_window::commit_edits_before_quit(cx);
+                    cx.quit();
+                });
             })
             .detach();
             Response::done("Quitting Spaceport; Herdr and its terminals keep running")
