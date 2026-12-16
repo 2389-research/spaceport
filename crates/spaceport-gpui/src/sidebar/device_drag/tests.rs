@@ -317,7 +317,10 @@ fn a_header_dragged_into_another_tag_section_is_refused(cx: &mut gpui::TestAppCo
     draw(cx);
     let target = |view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| {
-            let drag = view.device_drag.as_ref().expect("a header is carried");
+            let drag = view
+                .device_drag
+                .as_ref()
+                .unwrap_or_else(|| panic!("a header is carried"));
             assert!(drag.lifted);
             drag.target.clone()
         })
