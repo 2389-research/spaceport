@@ -1,4 +1,4 @@
-// ABOUTME: Checks the stored Briefing entry choice across a relaunch and its next-visit route.
+// ABOUTME: Checks the stored Briefing entry choice across repeated reads and its next-visit route.
 // ABOUTME: Covers missing, invalid and unreadable values, and the routes a choice never moves.
 import Foundation
 import XCTest
@@ -14,8 +14,7 @@ final class BriefingEntryTests: XCTestCase {
         return (suite, defaults)
     }
 
-    /// The preferences a later launch of the same installation reads: its own
-    /// stored domain, opened as a new process would.
+    /// Reopen the isolated domain in this process. This is not a process restart.
     private func relaunched(_ suite: String) throws -> UserDefaults {
         try XCTUnwrap(UserDefaults(suiteName: suite))
     }
@@ -30,9 +29,7 @@ final class BriefingEntryTests: XCTestCase {
         XCTAssertNil(try relaunched(suite).object(forKey: BriefingEntry.preference))
     }
 
-    func testEachChosenValueSurvivesARelaunch() throws {
-        // One choice per installation, persisted, and a later launch reads
-        // exactly the word the person's build wrote.
+    func testEachChosenValueReadsBackFromTheSameDomain() throws {
         let (suite, defaults) = try isolatedDefaults()
         for (stored, expected) in [("briefing", BriefingEntry.briefing),
                                    ("existing", BriefingEntry.existing)] {
@@ -56,10 +53,9 @@ final class BriefingEntryTests: XCTestCase {
         // rather than being replaced by a word this build would understand.
         defaults.set(1, forKey: BriefingEntry.preference)
         XCTAssertEqual(BriefingEntry(storedIn: defaults), .existing)
-        XCTAssertNil(defaults.string(forKey: BriefingEntry.preference))
+        XCTAssertTrue(defaults.object(forKey: BriefingEntry.preference) is NSNumber)
         XCTAssertEqual(defaults.integer(forKey: BriefingEntry.preference), 1)
-        // A domain that cannot be opened resolves to the same fallback rather
-        // than to an error or a guess.
+        // An empty domain uses the same fallback.
         let absent = try XCTUnwrap(UserDefaults(suiteName: "spaceport.briefing.entry.\(UUID())"))
         XCTAssertEqual(BriefingEntry(storedIn: absent), .existing)
     }

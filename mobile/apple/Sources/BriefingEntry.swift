@@ -52,16 +52,15 @@ enum BriefingEntry: String {
         /// An explicit Terminal destination: Resume Terminal, a shortcut, a
         /// widget launch or Compose.
         case terminal
-        /// A view coming back as it was, on a relaunch or a return to the
-        /// foreground.
+        /// An existing terminal restored on relaunch or return to the foreground.
         case restored
     }
 
     /// The route a visit asked for by `origin` takes.
     ///
     /// Only an agent-row tap reads the choice. An explicit Terminal destination
-    /// always opens that pane's terminal and a restored view keeps the route it
-    /// was opened with, so neither is moved by a choice made later.
+    /// and a restored terminal both bypass the preference. Restoring a future
+    /// Briefing detail is not an agent selection and must not use this helper.
     func route(for origin: Origin) -> Route {
         origin == .agentRow && self == .briefing ? .briefingDetail : .terminal
     }
