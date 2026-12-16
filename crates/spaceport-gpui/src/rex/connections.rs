@@ -1,6 +1,6 @@
 // ABOUTME: Keep the current Rex monitor in GPUI and the others in the device catalog.
 // ABOUTME: Route observer events and focus by SSH target, even when native IDs overlap.
-use super::{Monitor, View};
+use super::Monitor;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::menu::devices::RexDevices;
 use gpui::App;
@@ -92,7 +92,7 @@ fn foreground_with_background(target: Option<&str>, cx: &mut App) -> bool {
         let next = cx.global_mut::<RexDevices>().background.remove(index);
         let mut previous = std::mem::replace(cx.global_mut::<Monitor>(), next);
         previous.park_input();
-        previous.view = View::Herdr;
+        previous.view = super::View::Herdr;
         cx.global_mut::<RexDevices>().background.push(previous);
         return true;
     }
