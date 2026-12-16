@@ -15,10 +15,14 @@
 //! Each row is a list item the keyboard reaches: Tab lands on it, and Enter or
 //! Space uses it, as the chrome uses any focused control. Either one hands
 //! [`Selection::new`] of that row's session to the caller's own action, and a
-//! click hands back the same selection, so the three cannot disagree about which
-//! session was picked. Nothing is opened, focused or sent here: what a chosen
-//! session becomes is the caller's decision, and this component only says which
-//! session it was.
+//! plain click hands back the same selection, so the three cannot disagree about
+//! which session was picked. Nothing is opened, focused or sent here: what a
+//! chosen session becomes is the caller's decision, and this component only says
+//! which session it was.
+//!
+//! Only a click with nothing held is the row's own act. A click carrying a chord
+//! belongs to the command that chord names, as a modified key does, so the row
+//! neither uses the session nor keeps that command from seeing the click.
 //!
 //! The rows are kept stable while the reading names them. The element ordinal
 //! each row carries is looked up by the session's key and kept from the frame
@@ -95,7 +99,7 @@ pub(crate) struct RosterList {
 
 impl RosterList {
     /// Draws `list` for `on_select`, which receives the exact session of the row
-    /// a person clicked, or pressed Enter or Space on.
+    /// a person clicked with nothing held, or pressed Enter or Space on.
     ///
     /// `name` is the caller's own word for a session, from facts this component
     /// does not hold: a title, a display name or a fallback the caller words.
@@ -262,8 +266,13 @@ impl RosterList {
                     }
                 }
             }))
-            .on_click(cx.listener(move |host, _, window, cx| {
-                clicked(host, clicked_selection.clone(), window, cx);
+            .on_click(cx.listener(move |host, event: &ClickEvent, window, cx| {
+                // A click carrying a chord is the chord's own click, as a
+                // modified key is the chord's own key: the row uses no session
+                // for it, and keeps no command from seeing it.
+                if event.modifiers() == Modifiers::default() {
+                    clicked(host, clicked_selection.clone(), window, cx);
+                }
             }))
             .child(
                 div()

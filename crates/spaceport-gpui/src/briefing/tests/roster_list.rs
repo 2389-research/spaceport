@@ -13,8 +13,8 @@ use crate::{
     i18n::fl,
 };
 use gpui::{
-    Context, KeyDownEvent, Keystroke, PlatformInput, Render, TestAppContext, VisualTestContext,
-    Window, div, prelude::*, px, size,
+    ClickEvent, Context, KeyDownEvent, Keystroke, Modifiers, PlatformInput, Render, TestAppContext,
+    VisualTestContext, Window, div, prelude::*, px, size,
 };
 use serde_json::Value;
 
@@ -25,6 +25,9 @@ const DRAWN_AT_MS: u64 = OBSERVED_MS + 90_000;
 /// What the drawn list reports, as the caller that owns the action records it.
 struct Harness {
     chosen: Vec<Key>,
+    /// The modifiers of every click the layer above the rows saw, where the
+    /// command that owns a chord reads them.
+    chords: Vec<Modifiers>,
     link: Link,
     names: fn(&Key) -> String,
     now_ms: u64,
@@ -39,6 +42,7 @@ impl Harness {
     fn new(roster: Roster) -> Self {
         Self {
             chosen: Vec::new(),
+            chords: Vec::new(),
             link: Link::Current,
             names: name,
             now_ms: DRAWN_AT_MS,
@@ -63,15 +67,24 @@ impl Render for Harness {
             theme: &theme,
             ui: &ui,
         };
-        div().size_full().child(self.roster_list.render(
-            &list,
-            &look,
-            self.names,
-            |harness: &mut Harness, selection, _: &mut Window, _: &mut Context<Harness>| {
-                harness.chosen.push(selection.key().clone());
-            },
-            cx,
-        ))
+        div()
+            .id("briefing-roster-test-chord-layer")
+            .size_full()
+            .on_click(cx.listener(|harness, event: &ClickEvent, _, _| {
+                let modifiers = event.modifiers();
+                if modifiers != Modifiers::default() {
+                    harness.chords.push(modifiers);
+                }
+            }))
+            .child(self.roster_list.render(
+                &list,
+                &look,
+                self.names,
+                |harness: &mut Harness, selection, _: &mut Window, _: &mut Context<Harness>| {
+                    harness.chosen.push(selection.key().clone());
+                },
+                cx,
+            ))
     }
 }
 
@@ -467,12 +480,20 @@ fn a_held_or_modified_key_never_uses_the_focused_row(cx: &mut TestAppContext) {
         );
     }
     // A chord is another command's key, so the row neither uses the session nor
-    // takes the platform's default away from that command.
+    // takes that command's key or the platform's default away from it.
     for event in [row_key("shift-enter", false), row_key("alt-space", false)] {
-        press(cx, event);
+        let result = press(cx, event);
         assert!(
             view.read_with(cx, |harness, _| harness.chosen.is_empty()),
             "a modified key never uses the row"
+        );
+        assert!(
+            result.propagate,
+            "a chord still reaches the command it belongs to"
+        );
+        assert!(
+            !result.default_prevented,
+            "a chord keeps the platform default it was pressed for"
         );
     }
     // The same row, on a fresh plain press of either of its keys, is used, and
@@ -492,6 +513,62 @@ fn a_held_or_modified_key_never_uses_the_focused_row(cx: &mut TestAppContext) {
         view.read_with(cx, |harness, _| harness.chosen.clone()),
         [first_key.clone(), first_key],
         "both fresh presses select the same row until focus moves"
+    );
+}
+
+#[gpui::test]
+fn a_click_carrying_a_chord_uses_no_row_and_still_reaches_its_command(cx: &mut TestAppContext) {
+    let roster = two_agents();
+    let first_key = key_of(&roster, "w1:p1");
+    let (view, cx) = cx.add_window_view(|_, _| Harness::new(roster));
+    cx.simulate_resize(size(px(420.), px(360.)));
+    cx.update(|window, _| window.activate_window());
+    draw(cx);
+    draw(cx);
+    let first = cx
+        .debug_bounds("briefing-roster-row-0")
+        .unwrap_or_else(|| panic!("the first row is drawn"));
+
+    // A click carrying a chord is another command's click, as a modified key is
+    // another command's key: the row uses no session for it, and every one of
+    // them still reaches the layer above the rows that owns such a command.
+    let chords = [
+        Modifiers {
+            control: true,
+            ..Modifiers::default()
+        },
+        Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        },
+    ];
+    for chord in chords {
+        cx.simulate_click(first.center(), chord);
+        cx.run_until_parked();
+    }
+    assert!(
+        view.read_with(cx, |harness, _| harness.chosen.clone())
+            .is_empty(),
+        "a click carrying a chord never uses the row"
+    );
+    assert_eq!(
+        view.read_with(cx, |harness, _| harness.chords.clone()),
+        chords,
+        "each chord click still reaches the command it belongs to"
+    );
+
+    // The same row, on a click with nothing held, is the row's own act.
+    cx.simulate_click(first.center(), Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |harness, _| harness.chosen.clone()),
+        [first_key],
+        "a plain click uses the row it is on"
+    );
+    assert_eq!(
+        view.read_with(cx, |harness, _| harness.chords.len()),
+        chords.len(),
+        "a plain click is no command's chord"
     );
 }
 
