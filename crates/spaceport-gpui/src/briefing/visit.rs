@@ -66,6 +66,7 @@ use spaceport_client::{
     briefing_roster::Attachment,
 };
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 
 /// One selected session's detail, bound to the reading it was opened in.
 #[allow(
@@ -84,7 +85,7 @@ pub(crate) struct Visit {
     /// marks. Two endpoints keep separate records even when they read one host
     /// and counted connection start, so no endpoint prepares, displays or marks
     /// another endpoint's visit.
-    endpoint: String,
+    endpoint: Arc<()>,
     /// Identity of the latest preparation, even when two visits share a marker.
     prepared: Option<Weak<Detail>>,
     /// The session the person picked, kept apart from the row it was drawn in.
@@ -110,7 +111,7 @@ impl Visit {
         roster: &Roster,
         records: &mut Records,
         selection: &Selection,
-        endpoint: &str,
+        endpoint: &Arc<()>,
     ) -> Result<Self, Refusal> {
         // A roster that holds no reading names no session, so there is nothing
         // to open: the selection is what says so, because nothing has been said
@@ -132,7 +133,7 @@ impl Visit {
         Ok(Self {
             attachment: attachment.clone(),
             displayed: None,
-            endpoint: endpoint.to_owned(),
+            endpoint: Arc::clone(endpoint),
             prepared: None,
             selection: selection.clone(),
         })
@@ -203,8 +204,8 @@ impl Visit {
     /// Two endpoints read one host and counted connection start as alike as
     /// their rows, and keep separate records of it, so the attachment alone does
     /// not say which of them a detail or a mark belongs to.
-    pub(crate) fn opened_on(&self, endpoint: &str) -> bool {
-        self.endpoint == endpoint
+    pub(crate) fn opened_on(&self, endpoint: &Arc<()>) -> bool {
+        Arc::ptr_eq(&self.endpoint, endpoint)
     }
 
     /// The row of `roster` this visit is bound to, or why the visit is over.

@@ -12,10 +12,6 @@ use spaceport_client::{
     briefing_review::Marked,
 };
 
-/// The endpoint these tests open their visits on. Nothing here offers a visit
-/// to another endpoint; that refusal is `crate::endpoint::tests`' own case.
-const ENDPOINT: &str = "local";
-
 /// One more session than a connection keeps a record of: a pane, and the state
 /// change it reported, which stays with the pane wherever a later roster puts
 /// it.
@@ -58,8 +54,8 @@ fn unread(records: &Records, roster: &Roster, session: &Key) -> usize {
 /// Opens the visit of the one session `roster` names and displays its detail,
 /// which is what a window does before the person marks anything.
 fn opened_displayed(roster: &Roster, records: &mut Records, selection: &Selection) -> Visit {
-    let mut visit =
-        Visit::open(roster, records, selection, ENDPOINT).expect("a session its reading names");
+    let mut visit = Visit::open(roster, records, selection, &std::sync::Arc::new(()))
+        .expect("a session its reading names");
     let detail = visit
         .prepare(roster, records)
         .expect("the detail it opened");
@@ -91,7 +87,7 @@ fn opening_a_visit_keeps_its_record_at_the_ceiling() {
 
     // Opening the detail is the person's own act, and the place it gives the
     // record is what the next poll measures.
-    let mut visit = Visit::open(&roster, &mut records, &selection, ENDPOINT)
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
         .expect("a session its reading names");
     let later = keep_sessions(&mut records, &target, 2, &sessions);
     let detail = visit
@@ -117,7 +113,7 @@ fn preparing_shows_the_clients_detail_without_reading_it() {
         &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
     );
     let selection = selecting(&roster, "w1:p1");
-    let mut visit = Visit::open(&roster, &mut records, &selection, ENDPOINT)
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
         .expect("a session its reading names");
 
     let first = visit
@@ -162,7 +158,7 @@ fn a_review_reaches_only_the_fact_the_detail_displayed() {
         &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
     );
     let selection = selecting(&roster, "w1:p1");
-    let mut visit = Visit::open(&roster, &mut records, &selection, ENDPOINT)
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
         .expect("a session its reading names");
     let first = visit
         .prepare(&roster, &records)
@@ -217,7 +213,7 @@ fn a_prepared_detail_never_advances_the_review() {
         &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
     );
     let selection = selecting(&roster, "w1:p1");
-    let mut visit = Visit::open(&roster, &mut records, &selection, ENDPOINT)
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
         .expect("a session its reading names");
     let first = visit
         .prepare(&roster, &records)
@@ -275,7 +271,7 @@ fn a_review_before_a_detail_was_displayed_marks_nothing() {
         &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
     );
     let selection = selecting(&roster, "w1:p1");
-    let mut visit = Visit::open(&roster, &mut records, &selection, ENDPOINT)
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
         .expect("a session its reading names");
 
     assert_eq!(
@@ -310,12 +306,12 @@ fn another_visits_display_reaches_no_mark() {
         &roster,
         &mut records,
         &selecting(&roster, "w1:p1"),
-        ENDPOINT,
+        &std::sync::Arc::new(()),
     )
     .expect("a session its reading names");
     let other = selecting(&roster, "w1:p2");
-    let mut second =
-        Visit::open(&roster, &mut records, &other, ENDPOINT).expect("a session its reading names");
+    let mut second = Visit::open(&roster, &mut records, &other, &std::sync::Arc::new(()))
+        .expect("a session its reading names");
 
     let theirs = first
         .prepare(&roster, &records)
@@ -366,8 +362,8 @@ fn a_reopened_visit_marks_nothing_until_its_own_display() {
 
     // The person leaves the detail and comes back: the visit they open next
     // starts with nothing displayed, even for the same session and record.
-    let mut again =
-        Visit::open(&roster, &mut records, &selection, ENDPOINT).expect("the session again");
+    let mut again = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
+        .expect("the session again");
     assert_eq!(
         again.display(&shown),
         Err(Refusal::Unprepared),
@@ -422,7 +418,13 @@ fn a_visit_is_not_opened_onto_another_connections_records() {
     );
 
     assert_eq!(
-        Visit::open(&restarted, &mut records, &selection, ENDPOINT).err(),
+        Visit::open(
+            &restarted,
+            &mut records,
+            &selection,
+            &std::sync::Arc::new(())
+        )
+        .err(),
         Some(Refusal::Detached),
         "the records in hand are the connection that was left"
     );
@@ -493,7 +495,7 @@ fn a_roster_read_on_another_host_ends_the_visit() {
         &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
     );
     let selection = selecting(&roster, "w1:p1");
-    let mut visit = Visit::open(&roster, &mut records, &selection, ENDPOINT)
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
         .expect("a session its reading names");
     let detail = visit
         .prepare(&roster, &records)
@@ -543,7 +545,7 @@ fn a_connection_restart_ends_the_visit() {
         &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
     );
     let selection = selecting(&roster, "w1:p1");
-    let mut visit = Visit::open(&roster, &mut records, &selection, ENDPOINT)
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
         .expect("a session its reading names");
     let detail = visit
         .prepare(&roster, &records)

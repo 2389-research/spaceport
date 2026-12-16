@@ -38,7 +38,7 @@ impl Endpoint {
             &self.briefing,
             &mut self.briefing_records,
             selection,
-            &self.id,
+            &self.briefing_owner,
         )
     }
 
@@ -67,7 +67,7 @@ impl Endpoint {
     /// `visit` while this endpoint opened it; another endpoint's visit is
     /// refused unchanged, because the records in hand here are not its own.
     fn opened_here(&self, visit: &Visit) -> Result<(), Refusal> {
-        if visit.opened_on(&self.id) {
+        if visit.opened_on(&self.briefing_owner) {
             return Ok(());
         }
         Err(Refusal::Elsewhere)

@@ -89,7 +89,9 @@ fn a_review_before_a_displayed_detail_marks_nothing() {
 fn another_endpoints_visit_is_refused_and_left_as_it_was() {
     let snapshot = listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]);
     let mut here = endpoint_of("local", snapshot.clone());
-    let mut elsewhere = endpoint_of("other", snapshot);
+    let mut elsewhere = endpoint_of("other", snapshot.clone());
+    // Catalog reconciliation can recreate the same ID with a fresh generation counter.
+    let mut recreated = endpoint_of("local", snapshot);
     for endpoint in [&here, &elsewhere] {
         let held = endpoint.briefing.held().expect("the reading's roster");
         assert_eq!(held.attachment().host(), &ConnectTarget::Local);
@@ -110,6 +112,15 @@ fn another_endpoints_visit_is_refused_and_left_as_it_was() {
     here.display_visit(&mut visit, &detail)
         .expect("the detail it shows");
 
+    assert_eq!(
+        recreated.prepare_visit(&mut visit).err(),
+        Some(Refusal::Elsewhere)
+    );
+    assert_eq!(
+        recreated.display_visit(&mut visit, &detail),
+        Err(Refusal::Elsewhere)
+    );
+    assert_eq!(recreated.review_visit(&mut visit), Err(Refusal::Elsewhere));
     assert_eq!(
         elsewhere.prepare_visit(&mut visit).err(),
         Some(Refusal::Elsewhere),
