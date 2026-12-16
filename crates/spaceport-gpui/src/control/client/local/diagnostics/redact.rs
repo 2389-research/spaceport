@@ -196,8 +196,8 @@ impl Redactor {
         let mut previous_secret = false;
         for word in line.split(' ') {
             if redacting {
-                // The rest of a quoted secret that held spaces.
-                redacting = !word.ends_with('"');
+                // A secret that did not close runs to the end of its line: a
+                // quote inside it cannot end it, so no tail of it prints.
                 words.push(REDACTED.to_owned());
                 continue;
             }
@@ -234,7 +234,9 @@ impl Redactor {
             if opaque(&word) {
                 words.push(REDACTED.to_owned());
             } else if let Some((pairs, open)) = redacted_pairs(&word) {
-                // A value left open here holds the words that follow it.
+                // A value left open here holds the words that follow it, to the
+                // end of the line; the module hides a line's tail rather than
+                // risk printing the rest of a secret.
                 redacting = open;
                 words.push(pairs);
             } else {

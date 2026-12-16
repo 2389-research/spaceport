@@ -39,9 +39,12 @@ fn log_fields_and_words_that_look_like_credentials_are_replaced() {
             "INFO x request token=\"abc\" pane=w_1",
             "INFO x request token=[redacted] pane=w_1",
         ),
+        // A quoted secret that does not close inside its word runs to the end
+        // of the line: its own quote cannot end it, so the rest of the line goes
+        // too rather than risk printing the tail of the secret.
         (
             "WARN x api_key=\"two words\" kept",
-            "WARN x api_key=[redacted] [redacted] kept",
+            "WARN x api_key=[redacted] [redacted] [redacted]",
         ),
         ("password: hunter2 later", "password: [redacted] later"),
         (
@@ -107,6 +110,10 @@ fn log_fields_and_words_that_look_like_credentials_are_replaced() {
         ),
         ("B=--password='x'", "B=--password='[redacted]'"),
         (
+            "detail=\"{\\\"password\\\":\\\"say \\\\\\\"hi\\\\\\\" there\\\"}\"",
+            "detail=\"{\\\"password\\\":\\\"[redacted] [redacted] [redacted]",
+        ),
+        (
             "path /Users/someone/code/a-very-long-directory-name-with-digits-0123456789",
             "path ~/code/a-very-long-directory-name-with-digits-0123456789",
         ),
@@ -170,8 +177,23 @@ fn seeded_secrets_in_quoted_log_records_do_not_reach_the_bundle() {
             quoted.replace('"', "\\\"")
         )),
     );
+    // A value holding both: a passphrase's own quotes end the words the record
+    // splits on, so the rest of it would print unless redaction holds the line.
+    let mut with_both = Record::fixture(Level::WARN, "quoted passphrase");
+    with_both.target = "spaceport_acp::session".into();
+    with_both.fields.insert(
+        "passphrase".into(),
+        serde_json::Value::String("{\"password\":\"seedquoted \\\"seedsaid\\\" seedtail\"}".into()),
+    );
     std::fs::write(&previous, "").unwrap();
-    for record in [&field, &message, &body, &with_space, &with_quote] {
+    for record in [
+        &field,
+        &message,
+        &body,
+        &with_space,
+        &with_quote,
+        &with_both,
+    ] {
         let line = serde_json::to_string(record).unwrap();
         let mut text = std::fs::read_to_string(&current).unwrap_or_default();
         text.push_str(&line);
@@ -189,7 +211,15 @@ fn seeded_secrets_in_quoted_log_records_do_not_reach_the_bundle() {
         assert!(!bundle.contains(secret), "{secret} reached:\n{bundle}");
     }
     // Neither half of a value that the record split or escaped survives.
-    for fragment in ["seedalpha", "seedomega", "zin", "zap"] {
+    for fragment in [
+        "seedalpha",
+        "seedomega",
+        "zin",
+        "zap",
+        "seedquoted",
+        "seedsaid",
+        "seedtail",
+    ] {
         assert!(!bundle.contains(fragment), "{fragment} reached:\n{bundle}");
     }
 }
