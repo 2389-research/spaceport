@@ -81,7 +81,7 @@ fn capture_dispatches(close: impl FnOnce()) -> Vec<(String, TerminalId)> {
     PANE_DISPATCHES.take().unwrap()
 }
 
-fn key(typed: &str) -> KeyDownEvent {
+fn key(typed: &'static str) -> KeyDownEvent {
     KeyDownEvent {
         keystroke: Keystroke::parse(typed).unwrap(),
         is_held: false,
@@ -234,28 +234,81 @@ fn keyboard_and_menu_dispatch_only_for_a_driving_pane_on_the_joined_core(cx: &mu
     }
 }
 
+fn legacy_split(store: &mut Store, first: &str, core: Option<&str>) -> TabId {
+    let scope = Scope::endpoint("other");
+    let tab = match core {
+        Some(core) => store.open_spawned(scope, "w", &id(first), core),
+        None => store.open(scope, "w", Some(single(first)), None),
+    }
+    .unwrap();
+    store
+        .split_terminal(tab, &id(first), Axis::Row, &id("t2"), core)
+        .unwrap()
+        .unwrap();
+    assert_eq!(store.terminal_core(tab, &id("t2")), core);
+    tab
+}
+
+#[gpui::test]
+fn confirmation_refuses_a_same_address_pane_whose_core_changed(cx: &mut TestAppContext) {
+    for (original, replacement) in [
+        (Some("hub-b"), Some(HUB)),
+        (None, Some(HUB)),
+        (Some(HUB), None),
+    ] {
+        let (window, _) = window_on(cx);
+        let tab = cx.update(|cx| Store::update(cx, |store| legacy_split(store, "t1", original)));
+        shown(&window, tab, cx);
+        let _peer = joined(&window, cx);
+        window
+            .update(cx, |view, window, cx| {
+                let terminal = id("t2");
+                let calls = capture_dispatches(|| {
+                    view.draw_core_view_for_test(tab, terminal.clone(), cx);
+                    view.show_browser_tab(tab, window, cx);
+                    let pane = &view.core_terminals.views[&(tab, terminal.clone())];
+                    window.focus(&pane.read(cx).focus_handle().clone(), cx);
+                    assert!(view.core_pane_command(Command::ClosePane, window, cx));
+                    assert_eq!(view.menu.page, Some(Page::ConfirmClose));
+                    assert_eq!(
+                        view.menu.close.as_ref().unwrap().core_pane(),
+                        Some((tab, &terminal))
+                    );
+
+                    // Another window replaces the pane before Enter confirms the close.
+                    Store::update(cx, |store| {
+                        assert_eq!(
+                            store.edit_panes(tab, |panes| panes.remove(&terminal)),
+                            Some(true)
+                        );
+                        let from = legacy_split(store, "t3", replacement);
+                        assert!(store.move_terminal(from, &terminal, tab));
+                        assert_eq!(store.terminal_core(tab, &terminal), replacement);
+                    });
+                    view.close_confirmation_key(&key("tab"), window, cx);
+                    view.close_confirmation_key(&key("enter"), window, cx);
+                });
+                assert!(
+                    calls.is_empty(),
+                    "{original:?} to {replacement:?}: {calls:?}"
+                );
+                assert_eq!(view.menu.page, Some(Page::ConfirmClose));
+                assert_eq!(
+                    cx.global::<Store>().terminal_core(tab, &terminal),
+                    replacement
+                );
+            })
+            .unwrap();
+        check_tree(tab, false, cx);
+    }
+}
+
 #[gpui::test]
 fn keyboard_and_menu_reject_unproven_and_other_core_panes(cx: &mut TestAppContext) {
     for close in [Close::Keyboard, Close::Menu] {
         for core in [Some(HUB), Some("hub-b"), None] {
             let (window, _) = window_on(cx);
-            let tab = cx.update(|cx| {
-                Store::update(cx, |store| {
-                    let scope = Scope::endpoint("other");
-                    let t1 = id("t1");
-                    let tab = match core {
-                        Some(core) => store.open_spawned(scope, "w", &t1, core),
-                        None => store.open(scope, "w", Some(single("t1")), None),
-                    }
-                    .unwrap();
-                    store
-                        .split_terminal(tab, &t1, Axis::Row, &id("t2"), core)
-                        .unwrap()
-                        .unwrap();
-                    assert_eq!(store.terminal_core(tab, &id("t2")), core);
-                    tab
-                })
-            });
+            let tab = cx.update(|cx| Store::update(cx, |store| legacy_split(store, "t1", core)));
             shown(&window, tab, cx);
             let calls = close.dispatches(&window, tab, cx);
             if core == Some(HUB) {

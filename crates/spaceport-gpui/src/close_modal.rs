@@ -2,7 +2,7 @@
 use crate::i18n::fl;
 use crate::{
     Error, Result, SpaceportWindow,
-    browser::TabId,
+    browser::{Store, TabId},
     config::{Config, preferences::Preference},
     controls::{self, Command},
     core_terminals::{self, panes::PaneOwner},
@@ -37,7 +37,12 @@ pub(super) struct CloseConfirmation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum CloseTarget {
     Herdr(HerdrClose),
-    Core { tab: TabId, terminal: TerminalId },
+    Core {
+        // Different Cores can use the same terminal address in a legacy tab.
+        owner: Option<String>,
+        tab: TabId,
+        terminal: TerminalId,
+    },
 }
 
 /// A Herdr tab, or one of its panes, as the daemon's snapshot names it.
@@ -126,6 +131,10 @@ impl CloseConfirmation {
             interrupts,
             label,
             target: CloseTarget::Core {
+                owner: cx
+                    .global::<Store>()
+                    .terminal_core(tab, terminal)
+                    .map(str::to_owned),
                 tab,
                 terminal: terminal.clone(),
             },
@@ -150,7 +159,7 @@ impl CloseConfirmation {
     /// The Core pane this dialog names, even if its view has since changed.
     pub(super) fn core_pane(&self) -> Option<(TabId, &TerminalId)> {
         match &self.target {
-            CloseTarget::Core { tab, terminal } => Some((*tab, terminal)),
+            CloseTarget::Core { tab, terminal, .. } => Some((*tab, terminal)),
             CloseTarget::Herdr(_) => None,
         }
     }
@@ -410,7 +419,11 @@ impl SpaceportWindow {
             .map(|close| (close.target.clone(), close.do_not_ask_again))?;
         let sent = match &target {
             CloseTarget::Herdr(herdr) => self.send_herdr_close(herdr, cx),
-            CloseTarget::Core { tab, terminal } => self.send_core_close(*tab, terminal, window, cx),
+            CloseTarget::Core {
+                owner,
+                tab,
+                terminal,
+            } => self.send_core_close(*tab, terminal, owner.as_deref(), window, cx),
         };
         match sent {
             Ok(()) => {
@@ -472,18 +485,21 @@ impl SpaceportWindow {
         Ok(())
     }
 
-    /// Closes the herdr-core pane the dialog names, refusing once the tab no
-    /// longer holds it. The dialog leaves first, giving the keys back to the
+    /// Refuses a Core close if the pane disappeared or changed owners.
+    /// The dialog leaves first on success, giving the keys back to the
     /// pane it asked about, so closing that pane moves them to the pane or tab
     /// the close leaves instead of the dismissal taking them to the window.
     fn send_core_close(
         &mut self,
         tab: TabId,
         terminal: &TerminalId,
+        owner: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        if !core_terminals::layout(tab, cx).is_some_and(|(panes, _)| panes.contains(terminal)) {
+        if !core_terminals::layout(tab, cx).is_some_and(|(panes, _)| panes.contains(terminal))
+            || cx.global::<Store>().terminal_core(tab, terminal) != owner
+        {
             return Err(Error::StaleCloseTarget);
         }
         self.dismiss_menu(window, cx);

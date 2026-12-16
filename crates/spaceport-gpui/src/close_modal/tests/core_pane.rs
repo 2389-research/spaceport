@@ -111,8 +111,9 @@ fn asking(view: &SpaceportWindow, tab: TabId, terminal: &TerminalId) -> CloseCon
     assert_eq!(
         close.target,
         CloseTarget::Core {
+            owner: Some("hub-a".to_owned()),
             tab,
-            terminal: terminal.clone()
+            terminal: terminal.clone(),
         }
     );
     close
