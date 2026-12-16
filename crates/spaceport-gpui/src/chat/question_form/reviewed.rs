@@ -216,6 +216,24 @@ impl<H, T, C, I> Reviewed<H, T, C, I> {
         self.review.clone()
     }
 
+    /// Whether the request this review names is dead at `now_ms`, so no answer
+    /// of it can go out. The deadline is the one the request carried when the
+    /// person reviewed it, and a request with none never expires on the clock.
+    pub(crate) fn expired(&self, now_ms: u64) -> bool {
+        self.confirmation.expired(now_ms)
+    }
+
+    /// Whether this review still names `card`: the draft it was read from, in
+    /// the epoch it appeared in, asking the request whole, at the count of
+    /// edits that draft had accepted.
+    ///
+    /// [`Self::clear`] asks the same question in the moment of the write; this
+    /// asks it earlier, so a caller holding a review can let go of one the
+    /// person has already moved past instead of waiting for the write.
+    pub(crate) fn names(&self, card: &Card) -> bool {
+        self.review.names(card)
+    }
+
     /// The frozen confirmation to write, or the one fact that ended the review,
     /// asked against the draft this window holds now.
     ///

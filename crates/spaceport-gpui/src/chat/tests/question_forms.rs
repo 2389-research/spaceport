@@ -25,6 +25,7 @@ mod handoff;
 mod receipts;
 mod reviewed;
 mod reviews;
+mod stage;
 
 fn choice(id: &str, label: &str) -> QuestionOption {
     QuestionOption {
