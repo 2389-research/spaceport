@@ -14,7 +14,8 @@ struct SessionPresentation: Identifiable, Hashable {
 @MainActor
 final class SceneSessions: ObservableObject {
     static let forgotPin = Notification.Name("SpaceportForgotHostPin")
-    static let retainedLimit = 2
+    /// `nonisolated` so a draft question's copy can name the cap off the scene's actor.
+    nonisolated static let retainedLimit = 2
     private let sceneID = UUID()
     private var profiles: [HostProfile] = []
     private var active = false

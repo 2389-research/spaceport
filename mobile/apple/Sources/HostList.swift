@@ -42,6 +42,8 @@ struct HostList: View {
     @State private var refreshing: HostProfile?
     @State private var refreshPass = UUID()
     @State private var refreshFailures: Set<UUID> = []
+    @State private var eviction: EvictionQuestion?
+    @State private var refusedEviction: EvictionQuestion?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -187,6 +189,26 @@ struct HostList: View {
             }
         }
         .alert("Sessions", isPresented: $notice.presented) { Button("OK") { notice = nil } } message: { Text(notice ?? "") }
+        .alert(eviction?.title ?? "",
+               isPresented: Binding(get: { eviction != nil }, set: { if !$0 { eviction = nil } }),
+               presenting: eviction) { question in
+            Button(question.confirmLabel, role: .destructive) { answer(question, opening: true) }
+            Button("Cancel", role: .cancel) { answer(question, opening: false) }
+        } message: { question in Text(question.message) }
+        .onChange(of: eviction) { _, question in
+            // The answer arrived on a draft that changed, so that question closed without opening
+            // anything. The saved catalog is read again before the pair: a session no longer saved
+            // fails closed, and a draft that is now empty leaves nothing to ask. Neither opens on
+            // the refused answer.
+            guard question == nil, let refused = refusedEviction else { return }
+            refusedEviction = nil
+            guard stillSaved(refused) else { return }
+            guard let again = refused.askedAgain(in: sessions) else {
+                notice = "Nothing opened. The draft changed before your answer arrived."
+                return
+            }
+            eviction = again
+        }
     }
 
     private func visibleAgents(matching query: String, in catalog: HostCatalog) -> [HomeAgent] {
@@ -439,10 +461,54 @@ struct HostList: View {
     private func open(_ profile: HostProfile, agent: SeenAgent? = nil, browseSession: Bool = false) {
         do {
             guard try store.load().contains(profile) else { reload(); return }
-            ancestorQuery = ""
-            let presentation = sessions.open(profile, agent: agent)
-            if path.last?.presentation != presentation { path = [.session(presentation, browseSession: browseSession)] }
+            let request = SessionOpenRequest(agent: agent, browseSession: browseSession)
+            guard let question = EvictionQuestion(opening: profile, request: request, in: sessions) else {
+                openNow(profile, request: request)
+                return
+            }
+            eviction = question
         } catch { notice = error.localizedDescription }
+    }
+
+    /// Runs the open the person asked for. Any eviction here is the one `SceneSessions.open`
+    /// performs, so a confirmed question ends exactly the session and draft it named. It never
+    /// reloads the catalog: applying one retires every connection it no longer holds, which would
+    /// discard drafts no question named.
+    private func openNow(_ profile: HostProfile, request: SessionOpenRequest) {
+        ancestorQuery = ""
+        let presentation = sessions.open(profile, agent: request.agent)
+        if path.last?.presentation != presentation {
+            path = [.session(presentation, browseSession: request.browseSession)]
+        }
+    }
+
+    /// Answers the capacity question. A refused answer opens nothing: the catalog is read again and
+    /// the pair asks about the current draft, or nothing opens when the draft is now empty.
+    private func answer(_ question: EvictionQuestion, opening: Bool) {
+        eviction = nil
+        guard opening else { return }
+        guard question.stillApplies(in: sessions) else {
+            refusedEviction = question
+            return
+        }
+        guard stillSaved(question) else { return }
+        openNow(question.opening, request: question.request)
+    }
+
+    /// Whether the saved catalog still holds the session `question` opens, read without applying it.
+    /// A session removed or edited while the question was open fails closed: nothing opens and the
+    /// catalog stays as it is.
+    private func stillSaved(_ question: EvictionQuestion) -> Bool {
+        do {
+            guard question.stillSaved(in: try store.load()) else {
+                notice = "\(question.opening.session) is no longer saved on this device. Nothing opened."
+                return false
+            }
+            return true
+        } catch {
+            notice = error.localizedDescription
+            return false
+        }
     }
 
     private func activateShortcuts() {

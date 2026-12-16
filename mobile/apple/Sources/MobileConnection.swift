@@ -829,8 +829,8 @@ final class MobileConnection: ObservableObject {
     }
 
     /// The question an explicit Disconnect, a capacity eviction or a replaced connection would ask
-    /// before the draft goes. No app screen asks it yet: `leave()` still discards without a
-    /// confirmation.
+    /// before the draft goes. Home asks it before a capacity eviction (`EvictionQuestion`);
+    /// `leave()` still discards without asking, so an explicit Disconnect names but does not ask.
     func draftLoss(on ending: DraftEnding) -> DraftLoss? {
         DraftLoss.asking(before: ending, session: profile.id, owner: draftOwner, draft: draft)
     }

@@ -58,7 +58,8 @@ final class DraftLossTests: XCTestCase {
     }
 
     func testWithoutAConfirmationAThirdSessionStillDiscardsTheDraft() throws {
-        // The decision layer only names the loss; no confirmation is wired to the app yet.
+        // The question lives in Home's open path (`EvictionQuestion`); `connection(for:)` is the raw
+        // call that performs the eviction once that question is answered.
         let owner = SceneSessions()
         let a = try profile("A"), b = try profile("B"), c = try profile("C")
         let first = owner.connection(for: a)
