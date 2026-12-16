@@ -742,8 +742,14 @@ struct HostList: View {
     }
 
     private func reload(whileInSession: Bool = false) {
-        do {
-            let latest = try store.catalog()
+        switch CatalogReload(read: { try store.catalog() }) {
+        case let .failed(error):
+            // The catalog on screen, every retained connection with its draft, and the presented
+            // session all stay: applying the empty catalog this read does not have would retire all
+            // three. Only the read's own error is shown.
+            notice = error.localizedDescription
+
+        case let .applied(latest):
             if whileInSession && catalog.hosts == latest.hosts && catalog.profiles == latest.profiles { return }
             catalog = latest
             if case let .host(id) = homeScope, !latest.hosts.contains(where: { $0.id == id }) { homeScope = .allHosts }
@@ -751,10 +757,6 @@ struct HostList: View {
             loadedCatalog = true
             sessions.reconcile(catalog.profiles)
             closeInvalidPresentation()
-        } catch {
-            sessions.reconcile([])
-            closeInvalidPresentation()
-            notice = error.localizedDescription
         }
     }
 
