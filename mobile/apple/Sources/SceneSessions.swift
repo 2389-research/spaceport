@@ -263,10 +263,26 @@ final class SceneSessions: ObservableObject {
         removalConnection(for: profile)?.draftLoss(on: .removal)
     }
 
+    /// The preflight an explicit saved-host removal reads before its catalog write, or `nil` when
+    /// the write would discard no unsent draft and the plain dialog may go ahead. Reading it writes
+    /// nothing and changes nothing, so a cancelled preflight leaves the host, its sessions and
+    /// their drafts in place.
+    func removalPreflight(removing host: SavedHost, from catalog: HostCatalog) -> HostRemovalPreflight? {
+        HostRemovalPreflight(removing: host, from: catalog, in: self)
+    }
+
+    /// The drafts removing `profiles` would discard, one per retained connection that holds a draft,
+    /// in the saved sessions' own order. `removalPreflight(removing:from:)` and its answer read this
+    /// one rule, so a refused answer names exactly what the fresh preflight asks about.
+    func removalLosses(for profiles: [HostProfile]) -> [DraftLoss] {
+        profiles.compactMap { removalConnection(for: $0)?.draftLoss(on: .removal) }
+    }
+
     /// The retained connection removing `profile` retires: the one holding the saved session's ID.
     /// A connection whose saved session moved under the same ID ends with the write too, because
     /// `reconcile(_:)` retires every connection the reloaded catalog no longer holds, so it is
-    /// asked about rather than discarded unnamed.
+    /// asked about rather than discarded unnamed. `draftLoss(removing:)` and `removalLosses(for:)`
+    /// both read it, so one saved session and a host's group name connections by one rule.
     private func removalConnection(for profile: HostProfile) -> MobileConnection? {
         recent.first { $0.profile.id == profile.id }
     }
