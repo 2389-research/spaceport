@@ -10,6 +10,7 @@ mod catalog_link;
 mod clipboard_writes;
 mod en_xa;
 mod follow_focus;
+mod list;
 mod live_of;
 mod phase;
 mod retry_readiness;

@@ -26,6 +26,7 @@ pub(crate) mod fence;
 #[cfg(test)]
 mod fixtures;
 mod follow;
+mod list;
 mod order;
 pub(crate) mod origin;
 mod polling;
