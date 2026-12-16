@@ -13,7 +13,7 @@ use crate::{
     i18n::{Localize, fl},
     window::Flash,
 };
-use gpui::{Context, Window};
+use gpui::{App, Context, Window};
 use spaceport_backend::TerminalId;
 use spaceport_panes::{Axis, Direction, Panes};
 
@@ -28,11 +28,11 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         let focused = self.core_terminals.focused_pane(window, cx);
-        // A pane the keyboard sits in closes through the confirmation a Herdr
-        // pane's close goes through, so a running program is not ended unasked.
-        // A chat keeps the close for its own view.
+        // A pane closes through the confirmation a Herdr pane's close goes
+        // through, so a running program is not ended unasked. A chat holds its
+        // pane's close the same way once the store proves the Core that ran it.
         if command == Command::ClosePane
-            && let Some((tab, terminal)) = focused.clone()
+            && let Some((tab, terminal)) = self.close_target(focused.clone(), window, cx)
         {
             return self.core_close_command(tab, &terminal, window, cx);
         }
@@ -120,7 +120,8 @@ impl SpaceportWindow {
                 }
             }
             Command::MirrorCorePane => self.mirror_core_pane(tab, terminal, window, cx),
-            // A focused chat closes directly. Its last pane closes with the tab.
+            // A chat over a pane the store cannot prove closes directly. Its
+            // last pane closes with the tab.
             Command::ClosePane if panes.len() > 1 => {
                 self.close_core_pane(tab, &terminal, window, cx);
             }
@@ -129,10 +130,28 @@ impl SpaceportWindow {
         true
     }
 
-    /// Runs a close on the Core pane `terminal` of `tab` while its view holds
-    /// the keyboard: a mirror stops watching, and a driving pane asks through
-    /// the confirmation a Herdr pane's close goes through. False when the
-    /// tab's last pane closes with its tab, which the window's own close does.
+    /// The pane a `ClosePane` asks about: the one holding the keyboard, or the
+    /// one a chat holds while the store proves the Core that ran its terminal.
+    /// None for a chat over a pane it cannot prove, whose close ends nothing.
+    fn close_target(
+        &self,
+        focused: Option<(TabId, TerminalId)>,
+        window: &Window,
+        cx: &App,
+    ) -> Option<(TabId, TerminalId)> {
+        match focused {
+            Some(pane) => Some(pane),
+            None => self
+                .focused_core_chat(window, cx)
+                .filter(|(tab, terminal)| self.core_pane_end(*tab, terminal, cx).is_some()),
+        }
+    }
+
+    /// Runs a close on the Core pane `terminal` of `tab` while its view or its
+    /// chat holds the keyboard: a mirror stops watching, and a driving pane
+    /// asks through the confirmation a Herdr pane's close goes through. False
+    /// when the tab's last pane closes with its tab, which the window's own
+    /// close does.
     fn core_close_command(
         &mut self,
         tab: TabId,

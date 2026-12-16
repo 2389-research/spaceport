@@ -181,6 +181,21 @@ impl Store {
         owner(&self.legacy_owners, self.get(tab)?, terminal)
     }
 
+    /// Records `core` as the Core that ran `terminal` in `tab`, as opening it
+    /// from a spawn does, so a test can prove a pane it never spawned.
+    #[cfg(feature = "test-support")]
+    pub fn prove_terminal_for_test(&mut self, tab: TabId, terminal: &TerminalId, core: &str) {
+        let Some(index) = self.tab_index(tab) else {
+            return;
+        };
+        inserted(
+            &mut self.ending,
+            &mut self.legacy_owners,
+            &self.tabs[index],
+            Some((terminal, core)),
+        );
+    }
+
     // An unproven driver could still be on this Core. Never assume it is elsewhere.
     fn shared(&self, core: &str, terminal: &TerminalId) -> bool {
         self.tabs.iter().any(|tab| {

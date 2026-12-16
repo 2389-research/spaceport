@@ -17,7 +17,7 @@ use crate::{
     },
     menu::Page,
 };
-use gpui::{KeyDownEvent, Keystroke, TestAppContext, WindowHandle, point, px};
+use gpui::{KeyDownEvent, Keystroke, PlatformInput, TestAppContext, WindowHandle, point, px};
 use serde_json::{Value, json};
 use spaceport_backend::TerminalId;
 use spaceport_panes::{Axis, Panes};
@@ -68,17 +68,34 @@ fn joined(window: &WindowHandle<SpaceportWindow>, cx: &mut TestAppContext) -> Un
     peer
 }
 
-fn capture_dispatches(close: impl FnOnce()) -> Vec<(String, TerminalId)> {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            PANE_DISPATCHES.set(None);
-        }
+/// Holds the pane-dispatch capture open across the keys a test presses, so
+/// nothing can send an ending between one assertion and the next.
+struct Captured;
+
+impl Captured {
+    fn open() -> Self {
+        assert!(PANE_DISPATCHES.replace(Some(Vec::new())).is_none());
+        Self
     }
-    assert!(PANE_DISPATCHES.replace(Some(Vec::new())).is_none());
-    let _reset = Reset;
+
+    /// What was dispatched so far, leaving the capture open.
+    fn since(&mut self) -> Vec<(String, TerminalId)> {
+        PANE_DISPATCHES
+            .replace(Some(Vec::new()))
+            .unwrap_or_default()
+    }
+}
+
+impl Drop for Captured {
+    fn drop(&mut self) {
+        PANE_DISPATCHES.set(None);
+    }
+}
+
+fn capture_dispatches(close: impl FnOnce()) -> Vec<(String, TerminalId)> {
+    let mut captured = Captured::open();
     close();
-    PANE_DISPATCHES.take().unwrap()
+    captured.since()
 }
 
 fn key(typed: &'static str) -> KeyDownEvent {
@@ -344,6 +361,77 @@ fn a_focused_chat_closes_its_pane_without_ending_an_unproven_terminal(cx: &mut T
             assert!(panes.contains(&id("t2")));
             assert!(!cx.global::<Store>().has_ending());
         });
+    });
+}
+
+#[gpui::test]
+fn a_chat_cannot_end_a_proven_pane_before_the_shortcuts_confirmation(cx: &mut TestAppContext) {
+    let (view, _stream, _program, cx) = core_panes::attached(cx);
+    let (backend, _peer) = scripted_core::connect(HUB);
+    let tab = cx.update(|window, cx| {
+        crate::bind_keys(cx);
+        let tab = core_panes::tab(core_panes::DRIVEN, cx);
+        view.update(cx, |view, cx| {
+            view.core_terminals.hub.set_backend_for_test(backend);
+            let terminal = id("t1");
+            Store::update(cx, |store| {
+                store.prove_terminal_for_test(tab, &terminal, HUB)
+            });
+            assert_eq!(
+                cx.global::<Store>().terminal_core(tab, &terminal),
+                Some(HUB)
+            );
+            let focus = view.core_chat_focus(tab, &terminal, window, cx).unwrap();
+            window.focus(&focus, cx);
+            assert_eq!(view.focused_core_chat(window, cx), Some((tab, terminal)));
+        });
+        tab
+    });
+    let shortcut = crate::controls::platform_default("cmd-w");
+    let mut dispatched = Captured::open();
+    // The shortcut itself, not the command it runs: a chat that swallowed it
+    // would leave no dialog here.
+    cx.simulate_keystrokes(shortcut);
+    assert!(
+        dispatched.since().is_empty(),
+        "a chat ended a proven pane without asking"
+    );
+    cx.update(|_, cx| {
+        let shown = view.read(cx);
+        assert!(shown.menu.page == Some(Page::ConfirmClose));
+        assert_eq!(
+            shown.menu.close.as_ref().unwrap().core_pane(),
+            Some((tab, &id("t1")))
+        );
+    });
+    // The repeats a held key sends cannot confirm on the user's behalf.
+    cx.update(|window, cx| {
+        let _ = window.dispatch_event(
+            PlatformInput::KeyDown(KeyDownEvent {
+                is_held: true,
+                ..key(shortcut)
+            }),
+            cx,
+        );
+    });
+    assert!(
+        dispatched.since().is_empty(),
+        "a held repeat ended the pane"
+    );
+    cx.update(|_, cx| {
+        assert!(view.read(cx).menu.page == Some(Page::ConfirmClose));
+        assert!(layout(tab, cx).unwrap().0.contains(&id("t1")));
+    });
+    cx.simulate_keystrokes("tab enter");
+    assert_eq!(dispatched.since(), [(HUB.to_owned(), id("t1"))]);
+    cx.update(|_, cx| {
+        let store = cx.global::<Store>();
+        let Some(Location::CoreTerminal { panes, .. }) = &store.get(tab).unwrap().location else {
+            panic!("a Core terminal tab");
+        };
+        assert!(!panes.contains(&id("t1")));
+        assert!(panes.contains(&id("t2")));
+        assert!(!store.has_ending(), "a pane close leaves nothing to retry");
     });
 }
 
