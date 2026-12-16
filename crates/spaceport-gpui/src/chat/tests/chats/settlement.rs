@@ -257,6 +257,47 @@ fn one_drain_settles_an_answer_and_a_prompt_to_their_own_owners() {
 }
 
 #[test]
+fn a_chat_keeps_what_became_of_each_answer_apart() {
+    let mut chats = chat();
+    // The connection ends before any writer took the answer, so it never left.
+    let unsent = hand(&mut chats);
+    let pane = chats
+        .pane_mut("p1")
+        .expect("the chat attached to its target");
+    pane.session.lost(&spaceport_chat_core::Error::Closed);
+    pane.settle_concluded();
+    assert_eq!(
+        pane.answers.take_settled(),
+        vec![(QuestionId(7), Delivery::NotSent)],
+        "an answer no writer took is kept as unsent, never as one that may have run"
+    );
+    // The same question is reviewed again on the session the chat comes back
+    // with, and this time a writer took the answer.
+    pane.session = waited();
+    let fresh = hand(&mut chats);
+    assert_ne!(fresh, unsent, "a new review is a new command");
+    let pane = chats
+        .pane_mut("p1")
+        .expect("the chat attached to its target");
+    assert_eq!(pane.session.resend().len(), 1, "the answer is written once");
+    pane.session.lost(&spaceport_chat_core::Error::Closed);
+    pane.settle_concluded();
+    assert_eq!(
+        pane.answers.take_settled(),
+        vec![(QuestionId(7), Delivery::Uncertain)],
+        "an answer a writer took may have run, and is kept apart from an unsent one"
+    );
+    assert!(
+        pane.answers.take_settled().is_empty(),
+        "an outcome is said once, and a stale conclusion keeps none"
+    );
+    assert!(
+        pane.session.take_concluded().is_empty(),
+        "nothing concludes the answer a second time"
+    );
+}
+
+#[test]
 fn a_chat_that_comes_back_takes_no_answer_back_with_it() {
     let mut chats = chat();
     let old = hand(&mut chats);

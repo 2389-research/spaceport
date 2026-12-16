@@ -162,9 +162,9 @@ pub(crate) struct ComposerButtons {
 
 pub(crate) struct ChatPane {
     /// The answers this chat handed to its session, by the command the session
-    /// correlated each with. They belong to that session: a command id means
-    /// nothing to another connection, so a chat that comes back to the window
-    /// starts with none.
+    /// correlated each with, and what became of the ones that settled. They
+    /// belong to that session: a command id means nothing to another connection,
+    /// so a chat that comes back to the window starts with none.
     pub(crate) answers: Answers,
     /// Files the next prompt carries, in the order they were added.
     pub(crate) attachments: Vec<std::path::PathBuf>,
@@ -440,12 +440,13 @@ impl ChatPane {
 
     /// Hands every conclusion the session reported to the one owner it belongs
     /// to, and settles each once. An answer this chat handed over settles in
-    /// its [`Answers`], which frees the question for a fresh review; every
-    /// other command is offered to the outbox, which settles the payload of the
-    /// prompt it kept. The question drafts are not touched here: a settled
-    /// answer clears none, least of all one a request that reused its id is
-    /// being written into, and an answer that may have run is never taken as a
-    /// refusal.
+    /// its [`Answers`], which frees the question for a fresh review and keeps
+    /// what became of it for a surface to read once ([`Answers::take_settled`]);
+    /// every other command is offered to the outbox, which settles the payload
+    /// of the prompt it kept. The question drafts are not touched here: a
+    /// settled answer clears none, least of all one a request that reused its id
+    /// is being written into, and an answer that may have run is never taken as
+    /// a refusal.
     pub(crate) fn settle_concluded(&mut self) {
         let mut rest = Vec::new();
         for (id, delivery) in self.session.take_concluded() {
