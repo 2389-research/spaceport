@@ -2,13 +2,17 @@
 // ABOUTME: Binds a person's answer to the exact connection, session, recipient, content and intent.
 import Foundation
 
-/// The two endings that discard a session's in-memory draft: an explicit leave and capacity
-/// eviction. Parking a session or backgrounding the app keeps its draft, so neither asks.
+/// The endings that discard a session's in-memory draft: an explicit leave, capacity eviction and
+/// replacing an older connection whose saved profile changed under the same session ID. Parking a
+/// session or backgrounding the app keeps its draft, so neither asks.
 enum DraftEnding: CaseIterable, Equatable {
     /// One more session than the window retains, so the oldest connection goes.
     case eviction
     /// The person ended the session themselves, as the app's Disconnect does.
     case leave
+    /// The saved session now names a different profile, so opening that edit retires its older
+    /// connection. No capacity limit is involved.
+    case replacement
 }
 
 /// The pane a draft was addressed to, without its input epoch.
@@ -48,11 +52,10 @@ struct DraftLoss: Equatable {
     let text: String
 }
 
-/// One capacity eviction a person must agree to: the session they meant to open and the draft
-/// that opening it would end. Keeping the two together stops an answer about one newcomer from
-/// opening another, and stops an edited profile from reusing an answer about its earlier self.
-struct DraftEviction: Equatable {
-    /// The profile the person meant to open, whole: editing it after the question asks again.
+/// The intended profile and the draft opening it would discard. The loss records
+/// whether the connection would be evicted for space or replaced after an edit.
+/// An answer for one profile must not apply to another version of that profile.
+struct DraftLossOnOpen: Equatable {
     let opening: HostProfile
     let loss: DraftLoss
 }

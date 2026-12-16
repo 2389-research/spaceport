@@ -167,6 +167,122 @@ final class DraftLossTests: XCTestCase {
         XCTAssertTrue(owner.contains(b))
     }
 
+    func testOpeningAnEditedProfileNamesTheDraftItsOlderConnectionWouldDiscard() throws {
+        let owner = SceneSessions()
+        let saved = try profile("A")
+        let older = owner.connection(for: saved)
+        let pane = InputTarget(connection: 1, bootId: "boot", paneId: "one", popupId: nil)
+        older.draft.open(at: DraftDestination(target: pane, workspaces: [], tabs: [], panes: []))
+        older.draft.text = "unfinished"
+        let edited = try HostProfile.make(id: saved.id, hostname: "draft-loss.invalid", port: "22",
+                                          username: "test", session: "A-renamed", login: .password)
+        XCTAssertEqual(edited.id, saved.id, "The edit keeps the saved session's identity")
+        XCTAssertNotEqual(edited, saved)
+        XCTAssertTrue(owner.replaced(for: edited) === older)
+        let approval = try XCTUnwrap(owner.replacement(opening: edited))
+        XCTAssertEqual(approval.opening, edited, "The answer names the profile the person meant to open")
+        XCTAssertEqual(approval.loss.session, saved.id)
+        XCTAssertEqual(approval.loss.owner, older.draftOwner)
+        XCTAssertEqual(approval.loss.ending, .replacement)
+        XCTAssertEqual(approval.loss.pane, DraftPane(pane))
+        XCTAssertEqual(approval.loss.text, "unfinished")
+        XCTAssertNotEqual(older.draftLoss(on: .eviction), approval.loss,
+                          "An eviction answer is not a replacement answer")
+        XCTAssertNotEqual(older.draftLoss(on: .leave), approval.loss)
+        XCTAssertNil(owner.eviction(opening: edited), "A replaced connection is not a capacity eviction")
+        XCTAssertNil(owner.replacement(opening: saved), "A retained session replaces nothing")
+        XCTAssertNil(owner.replaced(for: saved))
+        XCTAssertTrue(owner.contains(saved), "Asking retires nothing")
+        XCTAssertEqual(older.draft.text, "unfinished")
+        XCTAssertEqual(owner.replacement(opening: edited), approval, "Asking twice names the same answer")
+        XCTAssertTrue(owner.stillReplaces(approval, opening: edited))
+    }
+
+    func testACleanOlderConnectionAsksNothingBeforeAnEditReplacesIt() throws {
+        let owner = SceneSessions()
+        let saved = try profile("A")
+        _ = owner.connection(for: saved)
+        let edited = try HostProfile.make(id: saved.id, hostname: "draft-loss.invalid", port: "22",
+                                          username: "test", session: "A-renamed", login: .password)
+        XCTAssertNotNil(owner.replaced(for: edited), "The edit still retires the older connection")
+        XCTAssertNil(owner.replacement(opening: edited), "An empty draft asks nothing")
+    }
+
+    func testAnotherEditOfTheSameSavedSessionCannotReuseTheReplacement() throws {
+        let owner = SceneSessions()
+        let saved = try profile("A")
+        let older = owner.connection(for: saved)
+        older.draft.text = "unfinished"
+        let renamed = try HostProfile.make(id: saved.id, hostname: "draft-loss.invalid", port: "22",
+                                           username: "test", session: "A-renamed", login: .password)
+        let moved = try HostProfile.make(id: saved.id, hostname: "draft-loss.invalid", port: "22",
+                                         username: "test", session: "A-moved", login: .password)
+        let approval = try XCTUnwrap(owner.replacement(opening: renamed))
+        let other = try XCTUnwrap(owner.replacement(opening: moved))
+        XCTAssertEqual(other.loss, approval.loss, "Both edits would discard the same victim draft")
+        XCTAssertNotEqual(other, approval)
+        XCTAssertFalse(owner.stillReplaces(approval, opening: moved),
+                       "An approval for one edit never opens another")
+        XCTAssertTrue(owner.stillReplaces(approval, opening: renamed))
+    }
+
+    func testAnEditedVictimDraftMakesTheReplacementStale() throws {
+        let owner = SceneSessions()
+        let saved = try profile("A")
+        let older = owner.connection(for: saved)
+        older.draft.text = "unfinished"
+        let edited = try HostProfile.make(id: saved.id, hostname: "draft-loss.invalid", port: "22",
+                                          username: "test", session: "A-renamed", login: .password)
+        let approval = try XCTUnwrap(owner.replacement(opening: edited))
+        older.draft.text = "unfinished, then ship"
+        XCTAssertFalse(owner.stillReplaces(approval, opening: edited))
+        older.draft.text = "unfinished"
+        XCTAssertTrue(owner.stillReplaces(approval, opening: edited),
+                      "Restoring the text revives the same answer")
+        older.draft.text = ""
+        XCTAssertNil(owner.replacement(opening: edited), "An emptied draft asks nothing")
+        XCTAssertFalse(owner.stillReplaces(approval, opening: edited))
+    }
+
+    func testWithoutAConfirmationOpeningAnEditedProfileStillDiscardsTheDraft() throws {
+        // The decision layer only names the loss; no confirmation is wired to the app yet.
+        let owner = SceneSessions()
+        let saved = try profile("A")
+        let older = owner.connection(for: saved)
+        older.draft.text = "unfinished"
+        let edited = try HostProfile.make(id: saved.id, hostname: "draft-loss.invalid", port: "22",
+                                          username: "test", session: "A-renamed", login: .password)
+        let approval = try XCTUnwrap(owner.replacement(opening: edited))
+        XCTAssertFalse(owner.connection(for: edited) === older)
+        XCTAssertFalse(owner.contains(saved))
+        XCTAssertTrue(older.draft.isEmpty)
+        XCTAssertTrue(owner.contains(edited))
+        XCTAssertNil(owner.replacement(opening: edited), "The replacement already happened")
+        XCTAssertFalse(owner.stillReplaces(approval, opening: edited), "The answered connection is gone")
+    }
+
+    func testARecreatedOlderConnectionNeverSatisfiesAnEarlierReplacement() throws {
+        let owner = SceneSessions()
+        let saved = try profile("A")
+        let older = owner.connection(for: saved)
+        older.draft.text = "unfinished"
+        let edited = try HostProfile.make(id: saved.id, hostname: "draft-loss.invalid", port: "22",
+                                          username: "test", session: "A-renamed", login: .password)
+        let approval = try XCTUnwrap(owner.replacement(opening: edited))
+        _ = owner.connection(for: edited)
+        let recreated = owner.connection(for: saved)
+        recreated.draft.text = "unfinished"
+        let later = try XCTUnwrap(owner.replacement(opening: edited))
+        XCTAssertEqual(later.loss.session, approval.loss.session)
+        XCTAssertEqual(later.loss.ending, approval.loss.ending)
+        XCTAssertEqual(later.loss.text, approval.loss.text)
+        XCTAssertNotEqual(later.loss.owner, approval.loss.owner)
+        XCTAssertNotEqual(later, approval, "The saved session's UUID alone is not a connection")
+        XCTAssertFalse(owner.stillReplaces(approval, opening: edited),
+                       "A recreated connection's identical draft is not the answered draft")
+        XCTAssertTrue(owner.stillReplaces(later, opening: edited))
+    }
+
     func testExplicitLeaveAsksOnlyWhileTheDraftIsNotEmpty() throws {
         let connection = MobileConnection(profile: try profile("A"))
         XCTAssertNil(connection.draftLoss(on: .leave))
@@ -191,7 +307,8 @@ final class DraftLossTests: XCTestCase {
         XCTAssertTrue(owner.contains(saved))
         XCTAssertEqual(connection.draft.text, "half written")
         XCTAssertNotNil(connection.draftLoss(on: .eviction), "Backgrounding answered nothing")
-        XCTAssertEqual(DraftEnding.allCases, [.eviction, .leave], "Only leave and eviction end a draft")
+        XCTAssertEqual(DraftEnding.allCases, [.eviction, .leave, .replacement],
+                       "Only leave, eviction and replacement end a draft")
     }
 
     func testAnEditOrANewRecipientMakesTheAnswerStale() throws {
