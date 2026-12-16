@@ -14,6 +14,9 @@ use gpui::*;
 use spaceport_client::ConnectTarget;
 use std::time::{Duration, Instant};
 
+#[path = "smoke_hosts/baseline.rs"]
+mod baseline;
+
 #[path = "smoke_hosts/labels.rs"]
 mod labels;
 
@@ -34,7 +37,6 @@ pub(crate) fn start(handle: WindowHandle<SpaceportWindow>, cx: &mut App) {
                 view.update(cx, |view, cx| {
                     view.config.layout.mode =
                         crate::config::LayoutMode::from(crate::config::Density::Comfortable);
-                    view.sidebar_scroll[0].set_offset(point(px(0.), px(-20.)));
                     cx.notify();
                 });
                 window.resize(fixture_size(480., 600.));
@@ -76,12 +78,35 @@ async fn checks(
 ) -> Result<()> {
     let decoy = open_decoy(handle, focus, cx).await?;
     await_activation(decoy, handle, focus, cx).await?;
+    // Only this entry saves the baseline: the harness hands its directory to
+    // this fixture alone, and the frame is painted at rest before a click
+    // folds a host, hides an agent row, or scrolls the list. Its clicks then
+    // run against a list already off its first row, as they did before the
+    // capture. The sidebar's decoy-key copy runs them at rest and saves
+    // nothing, so it cannot overwrite this entry's frame.
+    if focus == Focus::Unchanged {
+        baseline::save(handle, cx, "sidebar-multi-host").await?;
+        scroll_hosts(handle, cx)?;
+    }
     clicks(handle, decoy, focus, cx).await?;
     labels::resized(handle, focus, cx).await?;
     labels::scaled(handle, focus, cx).await?;
     status_group(handle, cx)?;
     independent_scroll(handle, cx).await?;
     close_decoy(decoy, cx)
+}
+
+/// Leaves this entry's host list off its first row, so its clicks run against a
+/// list that is already scrolled. The sidebar fixture's copy runs them at rest.
+fn scroll_hosts(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
+    with_root(handle, cx, |view, _, cx| -> Result<()> {
+        view.update(cx, |view, cx| {
+            view.sidebar_scroll[0].set_offset(point(px(0.), px(-20.)));
+            cx.notify();
+        });
+        Ok(())
+    })
+    .context("scrolling the host list before the routing clicks")
 }
 
 /// Opens the decoy window and fills this window with the host, agent and

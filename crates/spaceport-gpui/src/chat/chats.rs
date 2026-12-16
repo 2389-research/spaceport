@@ -205,6 +205,10 @@ pub(crate) struct ChatPane {
     pub(crate) rail: bool,
     /// A read-only overlay owns the keyboard without installing an input handler.
     pub(crate) read_only_focus: Option<FocusHandle>,
+    /// What became of each answer this chat handed its session, bound to the
+    /// draft it was reviewed from. It belongs to that session as [`Answers`]
+    /// does, so a chat that comes back to the window starts with none.
+    pub(super) receipts: super::question_form::receipts::Receipts,
     /// Whether the table of running sub-agents and shells is open.
     pub(crate) running: crate::motion::Toggle,
     pub(crate) selection: super::selection::Selection,
@@ -350,6 +354,7 @@ impl ChatPane {
             questions: Default::default(),
             rail: true,
             read_only_focus: None,
+            receipts: Default::default(),
             running: Default::default(),
             selection: Default::default(),
             buttons: ComposerButtons::default(),
@@ -439,21 +444,19 @@ impl ChatPane {
     }
 
     /// Hands every conclusion the session reported to the one owner it belongs
-    /// to, and settles each once. An answer this chat handed over settles in
-    /// its [`Answers`], which frees the question for a fresh review and keeps
-    /// what became of it for a surface to read once ([`Answers::take_settled`]);
-    /// every other command is offered to the outbox, which settles the payload
-    /// of the prompt it kept. The question drafts are not touched here: a
-    /// settled answer clears none, least of all one a request that reused its id
-    /// is being written into, and an answer that may have run is never taken as
-    /// a refusal.
+    /// to, and settles each once, from a single drain. An answer this chat
+    /// handed over settles in its [`Answers`], which frees the question for a
+    /// fresh review, and its [`Receipts`](super::question_form::receipts::Receipts)
+    /// keeps what became of it against the draft it was reviewed from, so a
+    /// surface reads an outcome beside the draft it belongs to. Every other
+    /// command is offered to the outbox, in the order the session reported it,
+    /// which settles the payload of the prompt it kept. The question drafts are
+    /// not touched here: a settled answer clears none, least of all one a
+    /// request that reused its id is being written into, and an answer that may
+    /// have run is never taken as a refusal.
     pub(crate) fn settle_concluded(&mut self) {
-        let mut rest = Vec::new();
-        for (id, delivery) in self.session.take_concluded() {
-            if self.answers.settle(id, delivery).is_none() {
-                rest.push((id, delivery));
-            }
-        }
+        let concluded = self.session.take_concluded();
+        let rest = self.receipts.apply(&mut self.answers, concluded);
         self.outbox.apply(rest);
     }
 
