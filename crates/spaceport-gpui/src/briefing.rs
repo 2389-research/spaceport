@@ -120,6 +120,7 @@ impl Roster {
 }
 
 mod selection;
+mod status;
 
 #[cfg(test)]
 pub(crate) mod tests;

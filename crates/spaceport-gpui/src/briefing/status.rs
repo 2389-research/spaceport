@@ -1,0 +1,163 @@
+// ABOUTME: Reports one selected session's status to a caller outside its window.
+// ABOUTME: Pairs the roster in hand, the person's selection and its own record.
+//! What this window tells a caller outside it about the session its person
+//! selected: one [`Status`], or why it reports none.
+//!
+//! The answer is assembled from three values the window already holds, and
+//! nothing is derived a second time:
+//!
+//! - The row is the person's [`Selection`] resolved against the roster in hand
+//!   ([`Selection::resolve`]), so a status is about the session they picked and
+//!   never about whichever session now holds its place in the list.
+//! - The catch-up is the detail this connection prepared for that row
+//!   ([`Records::detail`]), so the label, the unread count and the gaps are the
+//!   ones the detail itself shows.
+//! - The status is the client's ([`Status::of`]), which narrows that catch-up to
+//!   the four facts a caller reports and refuses a reading that dropped a
+//!   listing it could not attribute.
+//!
+//! # The four refusals
+//!
+//! A status is reported only while Briefing is on and this window's reading
+//! names the selected session exactly once. [`Refusal`] keeps the four decisions
+//! a caller makes apart:
+//!
+//! - [`Refusal::Disabled`]: Briefing is off, so this window holds no reading and
+//!   claims none. It answers before anything else, so nothing is inferred from a
+//!   list the window is not using.
+//! - [`Refusal::Absent`]: this window reports nothing about the selected session
+//!   yet, and nothing has removed it either: no reading has arrived for the
+//!   connection in hand, or the reading listed no session at all.
+//! - [`Refusal::Stale`]: the reading in hand does not name the selected session.
+//! - [`Refusal::Ambiguous`]: no single row of the reading is the selected
+//!   session, because the daemon listed it twice or listed entries no row could
+//!   be made of.
+//!
+//! The selection already answers with six refusals, because a list must say
+//! whether it is empty, unexplained or read from another host before it draws
+//! anything. A status reports nothing about a row, so those six narrow to the
+//! three here, and [`Refusal::of_selection`] is the only place that narrowing is
+//! written.
+//!
+//! # What it never does
+//!
+//! It reads the records by reference: preparing a detail keeps no record, marks
+//! nothing reviewed and moves no place the ceiling measures, so asking for a
+//! status is not a visit and a session this connection kept nothing of states
+//! [`Unknown::NoRecord`](spaceport_client::briefing_catchup::Unknown::NoRecord)
+//! rather than starting a record for the asking. Nothing here reads a clock —
+//! the caller supplies the time it asks at — asks a daemon, draws, focuses,
+//! navigates, attaches to a terminal, sends input or answers a request.
+//!
+//! # Who asks
+//!
+//! The roster draws its selected row's status from this, and the status command
+//! reports the same one, so the detail a person reads and the answer a caller
+//! receives cannot disagree about one session.
+
+#![allow(
+    dead_code,
+    reason = "2026-12-16: no view or command asks for a status yet (#752, #825)"
+)]
+
+use super::{
+    Roster,
+    history::Records,
+    selection::{self, Selection},
+};
+use spaceport_client::{
+    briefing_attention::Failure,
+    briefing_status::{Refusal as StatusRefusal, Status},
+};
+
+/// The status of the session `selection` names, as this window's Briefing
+/// reading reports it, asked at `now_ms` on the caller's own clock.
+///
+/// `enabled` is the caller's reading of its own Briefing entry; this module
+/// keeps no preference of its own. `roster` is this window's latest reading and
+/// `records` is what this connection kept of the sessions its readings listed,
+/// so the answer is the detail's own facts narrowed rather than a second
+/// reading of the same snapshot.
+///
+/// A caller asks this instead of preparing the answer from the three parts
+/// itself, so the roster and the status command report one reading of a session.
+pub(crate) fn status_of(
+    enabled: bool,
+    roster: &Roster,
+    selection: &Selection,
+    records: &Records,
+    now_ms: u64,
+) -> Result<Status, Refusal> {
+    if !enabled {
+        return Err(Refusal::Disabled);
+    }
+    // The reading the status is narrowed against. No reading yet is this
+    // window having nothing to report about any session.
+    let Some(held) = roster.held() else {
+        return Err(Refusal::Absent);
+    };
+    // Duplicate listings are omitted before selection. Their absence cannot
+    // establish that a previously selected pane disappeared.
+    let row = selection.resolve(roster).map_err(|reason| match reason {
+        selection::Refusal::Missing if held.ambiguous() > 0 => Refusal::Ambiguous,
+        other => Refusal::of_selection(other),
+    })?;
+    // The source that owns a Herdr 1 session's turn reports none, and a
+    // snapshot carries no conversation or request, so this detail has no
+    // failure to state.
+    let detail = records.detail(row, Failure::Unreported);
+    Status::of(enabled, held, row.session(), detail.catchup(), now_ms).map_err(Refusal::of_status)
+}
+
+/// Why this window reports no status for the session its person selected.
+///
+/// A refusal is a decision, not a fault: the caller says what is missing and
+/// asks for a fresh choice rather than reporting a substitute. Its words belong
+/// to the caller, which localizes them; this module names only the case.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Refusal {
+    /// Briefing is off in this installation, so this window holds no reading to
+    /// report and claims none.
+    Disabled,
+    /// This window reports nothing about the selected session yet: no reading
+    /// has arrived for the connection in hand, or the reading listed no session
+    /// at all. A reading that has not arrived cannot have removed the session.
+    Absent,
+    /// The reading in hand does not name the selected session: the agent left,
+    /// the pane was closed, the daemon restarted, whose boot the key names, or
+    /// this window holds another host's reading. A pane id reused by that other
+    /// boot or host is another session.
+    Stale,
+    /// No single row of the reading is the selected session: the daemon listed
+    /// the session twice, listed entries no row could be made of, or named no
+    /// place for what it listed.
+    Ambiguous,
+}
+
+impl Refusal {
+    /// The refusal a selection answered with, as a caller outside the window
+    /// reads it.
+    ///
+    /// A list keeps these six apart because it says what to draw in place of
+    /// what it cannot show. A status shows nothing, so they narrow to the three
+    /// a caller decides between: nothing yet ([`Self::Absent`]), a reading that
+    /// no longer names the session ([`Self::Stale`]) and a reading that names no
+    /// single one of it ([`Self::Ambiguous`]).
+    fn of_selection(refusal: selection::Refusal) -> Self {
+        match refusal {
+            selection::Refusal::Empty | selection::Refusal::Unavailable => Self::Absent,
+            selection::Refusal::Missing | selection::Refusal::WrongHost => Self::Stale,
+            selection::Refusal::Duplicate | selection::Refusal::Unidentified => Self::Ambiguous,
+        }
+    }
+
+    /// The refusal the client's status answered with, which names the same
+    /// facts this module does.
+    fn of_status(refusal: StatusRefusal) -> Self {
+        match refusal {
+            StatusRefusal::Disabled => Self::Disabled,
+            StatusRefusal::Stale => Self::Stale,
+            StatusRefusal::Ambiguous => Self::Ambiguous,
+        }
+    }
+}

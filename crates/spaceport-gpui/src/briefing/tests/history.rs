@@ -12,24 +12,9 @@ use spaceport_client::{
 };
 use std::convert::Infallible;
 
-/// The roster `snapshot` publishes for `target`'s connection.
-fn published(target: &ConnectTarget, snapshot: &ClientShellSnapshot) -> Roster {
-    let mut roster = attached(target, 3);
-    read(&mut roster, target, 3, snapshot);
-    roster
-}
-
 /// The first row the roster in hand lists.
 fn first(roster: &Roster) -> &Observation<Session, Infallible> {
     &roster.held().expect("the reading's roster").rows()[0]
-}
-
-/// Reads `snapshot` into `records` as the endpoint does, and answers the roster
-/// the reading was kept from.
-fn keep(records: &mut Records, target: &ConnectTarget, snapshot: &ClientShellSnapshot) -> Roster {
-    let roster = published(target, snapshot);
-    records.observe(roster.held());
-    roster
 }
 
 /// The sessions one roster lists when it has one more than a connection keeps:

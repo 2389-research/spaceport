@@ -2,6 +2,10 @@
 // ABOUTME: Keeps the clock injected, so every row names the time a test chose.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 use super::*;
+use crate::briefing::{
+    history::Records,
+    selection::{Key, Selection},
+};
 use spaceport_client::{
     briefing_observation::{Coverage, Reading, Report},
     protocol::AgentStatus,
@@ -10,6 +14,7 @@ use spaceport_client::{
 
 mod history;
 mod selection;
+mod status;
 
 /// The time every test reads at, so the clock in a row is the test's own.
 const OBSERVED_MS: u64 = 1_766_016_000_000;
@@ -84,6 +89,46 @@ fn panes(held: &Held) -> Vec<&str> {
 /// What one snapshot reports about one pane, as a row reads it.
 fn reported(status: AgentStatus) -> Reading {
     Reading::Reported(Report::new(status, OBSERVED_MS))
+}
+
+/// The roster `snapshot` publishes for `target`'s connection.
+pub(crate) fn published(target: &ConnectTarget, snapshot: &ClientShellSnapshot) -> Roster {
+    let mut roster = attached(target, 3);
+    read(&mut roster, target, 3, snapshot);
+    roster
+}
+
+/// Reads `snapshot` into `records` as the endpoint does, and answers the roster
+/// the reading was kept from.
+pub(crate) fn keep(
+    records: &mut Records,
+    target: &ConnectTarget,
+    snapshot: &ClientShellSnapshot,
+) -> Roster {
+    let roster = published(target, snapshot);
+    records.observe(roster.held());
+    roster
+}
+
+/// The key of the row naming `pane` in `roster`, as selecting that row records
+/// it.
+pub(crate) fn key_of(roster: &Roster, pane: &str) -> Key {
+    let rows = roster.held().expect("the reading's roster").rows();
+    let listed = rows
+        .iter()
+        .find(|row| {
+            matches!(
+                row.session().location().place(),
+                Some(Place::Herdr { pane: named, .. }) if named.as_str() == pane
+            )
+        })
+        .expect("a row naming that pane");
+    listed.session().clone()
+}
+
+/// The selection of the row naming `pane` in `roster`.
+pub(crate) fn selecting(roster: &Roster, pane: &str) -> Selection {
+    Selection::new(key_of(roster, pane))
 }
 
 #[test]
