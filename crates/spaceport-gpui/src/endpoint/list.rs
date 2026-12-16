@@ -35,7 +35,10 @@ impl Endpoint {
     /// endpoint's link is what says whether that reading is still refreshed.
     /// Drawing a list keeps no record and marks nothing read.
     pub(crate) fn briefing_list(&self, selection: Option<&Selection>, now_ms: u64) -> List {
-        let link = if matches!(self.live().status, super::ConnectionStatus::Connected) {
+        let link = if matches!(
+            self.live().status,
+            crate::state::ConnectionStatus::Connected
+        ) {
             Link::Current
         } else {
             Link::Retained
