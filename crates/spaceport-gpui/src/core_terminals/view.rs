@@ -326,6 +326,7 @@ impl CoreTerminalView {
         }
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
     pub(crate) fn fit_sibling(&mut self, bounds: Bounds<Pixels>, look: Look) {
         self.look = look;
         self.fit(bounds);
