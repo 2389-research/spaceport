@@ -124,7 +124,6 @@ impl Close {
             .update(cx, |view, window, cx| {
                 let terminal = id("t2");
                 let (_, mirror) = layout(tab, cx).unwrap();
-                let confirm = matches!(self, Self::Keyboard) && !mirror;
                 let calls = capture_dispatches(|| match self {
                     Self::Keyboard => {
                         view.draw_core_view_for_test(tab, terminal.clone(), cx);
@@ -132,33 +131,41 @@ impl Close {
                         let pane = &view.core_terminals.views[&(tab, terminal.clone())];
                         window.focus(&pane.read(cx).focus_handle().clone(), cx);
                         assert!(view.core_pane_command(Command::ClosePane, window, cx));
-                        if confirm {
-                            assert_eq!(view.menu.page, Some(Page::ConfirmClose));
-                            assert_eq!(
-                                view.menu.close.as_ref().unwrap().core_pane(),
-                                Some((tab, &terminal))
-                            );
-                            view.close_confirmation_key(&key("tab"), window, cx);
-                            assert!(layout(tab, cx).unwrap().0.contains(&terminal));
-                        }
                     }
                     Self::Menu => {
-                        let target = Target::Pane { tab, terminal };
+                        let target = Target::Pane {
+                            tab,
+                            terminal: terminal.clone(),
+                        };
                         view.open_core_menu(target, point(px(10.), px(10.)), window, cx);
                         assert_eq!(view.menu.page, Some(Page::CoreMenu));
                         view.activate_core_menu(Action::Close, window, cx);
                     }
                 });
-                let calls = if confirm {
+                // A driving pane asks before anything goes out, from the
+                // shortcut and from its menu alike; a mirror ends nothing to
+                // ask about.
+                let calls = if mirror {
+                    assert!(view.menu.page.is_none(), "{self:?} asked over a mirror");
+                    calls
+                } else {
                     assert!(
                         calls.is_empty(),
-                        "dispatched before confirmation: {calls:?}"
+                        "{self:?} dispatched before confirmation: {calls:?}"
                     );
-                    capture_dispatches(|| view.close_confirmation_key(&key("enter"), window, cx))
-                } else {
-                    calls
+                    assert_eq!(view.menu.page, Some(Page::ConfirmClose), "{self:?}");
+                    assert_eq!(
+                        view.menu.close.as_ref().unwrap().core_pane(),
+                        Some((tab, &terminal)),
+                        "{self:?}"
+                    );
+                    assert!(layout(tab, cx).unwrap().0.contains(&terminal));
+                    capture_dispatches(|| {
+                        view.close_confirmation_key(&key("tab"), window, cx);
+                        view.close_confirmation_key(&key("enter"), window, cx);
+                    })
                 };
-                assert!(view.menu.page.is_none());
+                assert!(view.menu.page.is_none(), "{self:?} left its menu open");
                 calls
             })
             .unwrap()
