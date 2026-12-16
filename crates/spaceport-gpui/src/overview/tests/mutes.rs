@@ -14,7 +14,7 @@ fn muted_rows_stay_listed_but_leave_the_bars_count() {
     let mut quiet = row("quiet", State::Blocked);
     quiet.muted = true;
     quiet.since = Some(at(900));
-    let mut loud = row("loud", State::Failed);
+    let mut loud = row("loud", State::Blocked);
     loud.since = Some(at(100));
     let mut pinned = row("pinned", State::Blocked);
     pinned.muted = true;
