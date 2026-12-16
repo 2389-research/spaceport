@@ -15,12 +15,12 @@ package ai.spaceport.mobile
  * still performs the leave after [permits] agrees.
  */
 internal object RetainedLeave {
-    /** The destructive leaves `MainActivity` performs on a retained session. */
+    /** Explicit destructive actions only. Home can also close a session that cannot be parked. */
     enum class Action {
         /** Remove host, Remove session, a host edit or a trusted-key forget. */
         Forget,
 
-        /** The session browser's Disconnect. */
+        /** Disconnect in the terminal's Session menu. */
         Disconnect,
     }
 
