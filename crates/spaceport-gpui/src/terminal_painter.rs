@@ -6,6 +6,7 @@
 
 mod area;
 mod backgrounds;
+mod blink;
 mod composition;
 mod decorations;
 mod diagnostics;
@@ -20,6 +21,7 @@ mod surface;
 mod text;
 
 pub(crate) use self::area::{Layer, Part, Span, cell_ranges, clip, covers};
+pub(crate) use self::blink::CursorBlink;
 pub(crate) use self::decorations::decoration_spans;
 use self::diagnostics::PaintDiagnostics;
 use self::glyphs::GlyphCache;
@@ -38,6 +40,8 @@ use gpui::{Bounds, Pixels, Rgba};
 use std::time::Instant;
 
 pub(crate) struct TerminalPainter {
+    /// The cursor a program asked to blink, and whether it shows this frame.
+    blink: CursorBlink,
     font_size: f32,
     cell_height: f32,
     theme: Theme,
@@ -60,6 +64,7 @@ pub(crate) struct TerminalPainter {
 impl Default for TerminalPainter {
     fn default() -> Self {
         Self {
+            blink: CursorBlink::default(),
             font_size: FONT_SIZE,
             cell_height: CELL_HEIGHT,
             theme: Theme::default(),
@@ -75,6 +80,35 @@ impl Default for TerminalPainter {
             #[cfg(feature = "integration-test")]
             uncached: false,
         }
+    }
+}
+
+impl TerminalPainter {
+    /// Records that the user typed into the terminal at `now`, which holds a
+    /// blinking cursor solid for [`blink::TYPE_HOLD`].
+    pub(crate) fn typed(&mut self, now: Instant) {
+        self.blink.typed(now);
+    }
+
+    /// Whether `frame`'s cursor's half of its blink turned since the last
+    /// frame asked for, so the window draws again. A steady, hidden, or
+    /// still cursor never asks, and neither does anything under reduced
+    /// motion, which keeps the cursor solid.
+    pub(crate) fn cursor_turned(
+        &mut self,
+        frame: &spaceport_client::protocol::FrameData,
+        now: Instant,
+        reduced: bool,
+    ) -> bool {
+        let Some(shape) = frame
+            .cursor
+            .as_ref()
+            .filter(|cursor| cursor.visible)
+            .map(|cursor| cursor.shape)
+        else {
+            return false;
+        };
+        self.blink.turn(shape, now, reduced)
     }
 }
 

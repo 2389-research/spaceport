@@ -203,6 +203,7 @@ impl CoreTerminalView {
 
     /// Takes what the worker produced; true when there was something.
     pub(crate) fn poll(&mut self, cx: &mut Context<Self>) -> bool {
+        self.blink_cursor(cx);
         let Some(screen) = self.link.mailbox.take() else {
             return false;
         };
@@ -259,6 +260,11 @@ impl CoreTerminalView {
     }
 
     fn send(&self, input: ClientPaneInputEvent) {
+        // A blinking cursor holds solid while the user types, so it is not
+        // hidden between the keys of a word.
+        if !matches!(input, ClientPaneInputEvent::Mouse { .. }) {
+            self.painter.borrow_mut().typed(crate::motion::now());
+        }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if self.wait_for_frame {
             // A later Enter must not submit a line missing an earlier key.
@@ -272,6 +278,21 @@ impl CoreTerminalView {
             return;
         }
         self.link.send(Command::Input(input));
+    }
+
+    /// Draws a frame when the cursor's blink turns, which the worker's own
+    /// frames would otherwise wait for.
+    fn blink_cursor(&mut self, cx: &mut Context<Self>) {
+        let Some(frame) = self.live_frame() else {
+            return;
+        };
+        if self
+            .painter
+            .borrow_mut()
+            .cursor_turned(frame, crate::motion::now(), cx.reduce_motion())
+        {
+            cx.notify();
+        }
     }
 
     fn cell_scale(&self) -> f32 {

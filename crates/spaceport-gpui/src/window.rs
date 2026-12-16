@@ -543,6 +543,7 @@ impl SpaceportWindow {
         }
         self.post_system_notifications(window, cx);
         self.ring_bell(window);
+        self.blink_cursor(cx);
         self.poll_integrations(cx);
         self.poll_links(window, cx);
         if self.settings.task.is_none() {

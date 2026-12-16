@@ -287,6 +287,11 @@ impl TerminalPainter {
                 if let Some(cursor) = frame.cursor.as_ref().filter(|c| {
                     c.visible && c.x < frame.width && c.y < frame.height && covers(area, c.x, c.y)
                 }) {
+                    // A shape that asked to blink is drawn only in its shown
+                    // half, held solid while the user types.
+                    let shown =
+                        self.blink
+                            .shown(cursor.shape, crate::motion::now(), cx.reduce_motion());
                     let position = origin + metrics.origin(cursor.x, cursor.y);
                     let (offset, dimensions) = match cursor.shape {
                         3 | 4 => (
@@ -299,13 +304,15 @@ impl TerminalPainter {
                             size(px(cell_width), px(self.cell_height)),
                         ),
                     };
-                    window.paint_quad(fill(
-                        Bounds::new(position + offset, dimensions),
-                        rgba((self.theme.cursor << 8) | 0x80),
-                    ));
-                    #[cfg(feature = "integration-test")]
-                    {
-                        counts.decorations += 1;
+                    if shown {
+                        window.paint_quad(fill(
+                            Bounds::new(position + offset, dimensions),
+                            rgba((self.theme.cursor << 8) | 0x80),
+                        ));
+                        #[cfg(feature = "integration-test")]
+                        {
+                            counts.decorations += 1;
+                        }
                     }
                 }
                 // A scrollbar paints with the cells at its top, so one paint owns it.

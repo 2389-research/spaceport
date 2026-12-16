@@ -28,11 +28,7 @@ fn mute(
     muted: bool,
 ) {
     let daemon = Daemon::of(&view.endpoints[0]);
-    let snapshot = view.endpoints[0]
-        .live()
-        .latest_snapshot()
-        .cloned()
-        .expect("the fixture's host answered");
+    let snapshot = view.endpoints[0].live().latest_snapshot().cloned().unwrap();
     assert!(
         Mutes::update(cx, |mutes| mutes.set(
             &daemon,
