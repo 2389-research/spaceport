@@ -3,7 +3,6 @@
 package ai.spaceport.mobile
 
 import android.app.AlertDialog
-import android.app.Application
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -19,36 +18,8 @@ import android.widget.*
 import androidx.core.net.toUri
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import uniffi.spaceport_mobile.MobileView
-
-internal class RetainedPhone(app: Application) : AndroidViewModel(app) {
-    val hosts = HostStore(app)
-    val catalog = AgentCatalog(app)
-    val sessions = linkedMapOf<HostProfile, SessionController>()
-    val previews = mutableMapOf<HostProfile, PanePreviews>()
-    var homeQuery = ""
-    var selected: HostProfile? = null
-    var pending: AgentRow? = null
-    var routed = false
-    var revision: ULong? = null
-    var pickingFileFor: Pair<SessionDraft, uniffi.spaceport_mobile.InputTarget>? = null
-    var toWorkspaces = false
-    var nextWaiting = false
-    var parkedShortcutHost: HostProfile? = null
-    var routeError: String? = null
-    /** Screens opened above Home, newest last. */
-    val pages = mutableListOf<Page>()
-    val work: ExecutorService = Executors.newSingleThreadExecutor()
-
-    override fun onCleared() {
-        sessions.values.forEach { it.close() }
-        work.shutdownNow()
-    }
-}
 
 class MainActivity : ComponentActivity(), Pages {
     private lateinit var phone: RetainedPhone
@@ -151,8 +122,10 @@ class MainActivity : ComponentActivity(), Pages {
     }
 
     private val eviction = EvictionAsk()
-    private fun shortcutBlocked() = eviction.showing || phone.pending != null || hostEditor != null || picker != null ||
-        terminal?.isEditing == true || phone.pickingFileFor != null
+    private var disconnectQuestion: java.lang.ref.WeakReference<DisconnectLeaveDialog>? = null
+    private fun shortcutBlocked() = eviction.showing || disconnectQuestion?.get()?.showing == true ||
+        phone.pending != null || hostEditor != null || picker != null || terminal?.isEditing == true ||
+        phone.pickingFileFor != null
 
     private fun launchShortcut(intent: Intent) {
         val action = LauncherAction.from(this, intent) ?: return
@@ -206,6 +179,7 @@ class MainActivity : ComponentActivity(), Pages {
     override fun onDestroy() {
         eviction.dismiss()
         handler.removeCallbacks(refresh)
+        disconnectQuestion?.get()?.dismiss()
         picker?.dismiss()
         install?.dispose()
         terminal?.dispose()
@@ -870,14 +844,15 @@ class MainActivity : ComponentActivity(), Pages {
                     3 -> copyDiagnostics(c, host)
                     0 -> openPicker(true)
                     1 -> phoneKey(c)
-                    2 -> {
+                    2 -> DisconnectLeaveDialog(this, host, { phone.sessions[it]?.draft }) leave@{
+                        if (phone.selected != host || active !== c) return@leave
                         phone.hosts.allowHomeObservation(host, false)
                         goHome()
                         phone.sessions.remove(host)
                         phone.previews.remove(host)
                         c.changed = null
                         c.close()
-                    }
+                    }.also { disconnectQuestion = java.lang.ref.WeakReference(it) }.ask()
                 }
             }
             .show()
