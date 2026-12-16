@@ -10,6 +10,7 @@ mod catalog_link;
 mod clipboard_writes;
 mod en_xa;
 mod follow_focus;
+mod list;
 mod live_of;
 mod phase;
 mod retry_readiness;
@@ -17,6 +18,8 @@ mod retry_readiness;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod local_peer_warning;
 mod staged_notifications;
+mod visit;
+mod visit_status;
 
 #[test]
 fn saved_profile_ids_are_the_catalog_ids_behind_ssh_endpoints() {

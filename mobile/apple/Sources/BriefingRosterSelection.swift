@@ -68,9 +68,17 @@ struct BriefingRosterSelection: Hashable {
     /// `idle` stay different statuses, and a retained interval stays different
     /// from a stated gap.
     func resolve(in view: MobileView?, generation: UUID) -> MobileAgentObservation? {
-        guard generation == self.generation, let view else { return nil }
+        guard isIn(generation: generation), let view else { return nil }
         return Self.reading(for: key, in: view.observations)
     }
+
+    /// Whether this choice was made in `generation` — the connection whose
+    /// projection the caller holds now.
+    ///
+    /// A choice made one connection ago is not a choice about this one, even
+    /// when the same place is listed again, so a caller that names the
+    /// connection it is reading refuses before it uses the place.
+    func isIn(generation: UUID) -> Bool { generation == self.generation }
 
     /// The one reading of `key` among `observations`, or `nil` when they list
     /// it none or more than once.
