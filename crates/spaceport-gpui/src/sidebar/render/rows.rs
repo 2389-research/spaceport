@@ -236,9 +236,11 @@ impl SpaceportWindow {
         }
         if !m.rex
             && self.core_enabled()
+            && self.config.show_core_groups
             && !m.devices
             && !m.workspaces_collapsed
             && search.is_none()
+            && self.core_groups_listed(cx)
         {
             spaces.list = spaces.list.child(self.core_workspace_rows(cx));
         }

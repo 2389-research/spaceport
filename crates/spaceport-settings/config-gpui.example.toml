@@ -90,6 +90,11 @@ quiet_after = "24h"
 # Show the search field at the top of the sidebar, which finds devices,
 # worktrees, and branches. Also under Settings > Sidebar.
 show_sidebar_search = true
+# Show the Core groups section below the sidebar's workspaces, which lists the
+# groups herdr-core watches, lets you create one, and opens its terminals. It
+# stays out of the sidebar while Core is unreachable and has no groups to list.
+# Also under Settings > Sidebar.
+show_core_groups = true
 # Show the repository owner's avatar, or the GitHub mark, before each space's
 # name in the sidebar, in the layouts that draw one (not orca or minimal).
 # Also under Settings > Sidebar.

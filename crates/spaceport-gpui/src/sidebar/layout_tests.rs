@@ -33,6 +33,8 @@ mod compact_agent_names;
 #[cfg(test)]
 mod configured_rows;
 #[cfg(test)]
+mod core_groups;
+#[cfg(test)]
 mod device_footer;
 #[cfg(test)]
 mod device_footer_setting;
@@ -810,4 +812,19 @@ pub(crate) fn fixture_core_window(
 ) -> SpaceportWindow {
     crate::core_feature::install(true, cx);
     fixture_window(window, cx)
+}
+
+/// Gives a Core-enabled fixture a fresh Core document holding `workspaces`, so
+/// its sidebar draws the Core groups section. An empty list draws the section
+/// with nothing in it yet.
+#[cfg(test)]
+pub(crate) fn fixture_core_groups(cx: &mut App, workspaces: serde_json::Value) {
+    crate::core_terminals::set_document_for_test_as(
+        cx,
+        "core-test",
+        spaceport_core_client::wire::Doc {
+            value: serde_json::json!({"schema_version": 1, "workspaces": workspaces}),
+            version: 1,
+        },
+    );
 }

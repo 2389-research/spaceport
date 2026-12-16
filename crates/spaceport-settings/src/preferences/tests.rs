@@ -16,6 +16,7 @@ fn targeted_preferences_round_trip_and_reset_without_erasing_unknown_toml() -> a
         Preference::ShowListeningPorts(false),
         Preference::ShowSidebarSearch(false),
         Preference::ShowRepositoryIcons(false),
+        Preference::ShowCoreGroups(false),
         Preference::ShowDeviceIcons(false),
         Preference::SmoothScroll(false),
         Preference::NotificationEnabled(Some(true)),
@@ -42,6 +43,7 @@ fn targeted_preferences_round_trip_and_reset_without_erasing_unknown_toml() -> a
     assert_eq!(table["show_listening_ports"].as_bool(), Some(false));
     assert_eq!(table["show_sidebar_search"].as_bool(), Some(false));
     assert_eq!(table["show_repository_icons"].as_bool(), Some(false));
+    assert_eq!(table["show_core_groups"].as_bool(), Some(false));
     assert_eq!(table["show_device_icons"].as_bool(), Some(false));
     assert_eq!(table["smooth_scroll"].as_bool(), Some(false));
     assert_eq!(table["layout"].as_str(), Some("orca"));

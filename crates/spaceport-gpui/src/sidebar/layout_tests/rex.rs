@@ -286,6 +286,9 @@ fn saved_rex_host_groups_sessions_above_core_and_keeps_stale_rows_selectable(
 ) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let view = fixture_core_window(window, cx);
+        // The Core groups section follows the Rex rows, so the fixture needs a
+        // Core document to draw it.
+        fixture_core_groups(cx, serde_json::json!([]));
         let mut monitor = crate::rex::Monitor::alongside_herdr();
         monitor.device = Some("fixture.example".into());
         monitor.publish(sessions());

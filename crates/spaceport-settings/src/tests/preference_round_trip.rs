@@ -318,6 +318,11 @@ rows! {
             "show_agents_header = false\n", Root("show_agents_header = false\n"),
             |c| !c.show_agents_header;
     }
+    ShowCoreGroups {
+        Preference::ShowCoreGroups(false) =>
+            "show_core_groups = false\n", Root("show_core_groups = false\n"),
+            |c| !c.show_core_groups;
+    }
     ShowDeviceIcons {
         Preference::ShowDeviceIcons(false) =>
             "show_device_icons = false\n", Root("show_device_icons = false\n"),

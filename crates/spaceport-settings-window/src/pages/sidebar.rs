@@ -130,6 +130,7 @@ pub struct Values<'a> {
     pub show_agent_idle_age: bool,
     pub show_agents: bool,
     pub show_agents_header: bool,
+    pub show_core_groups: bool,
     pub show_device_icons: bool,
     pub show_repository_icons: bool,
     pub show_search: bool,
@@ -283,6 +284,12 @@ impl Drawn<'_> {
                 "sidebar-device-icons-toggle",
                 values.show_device_icons,
                 Preference::ShowDeviceIcons(!values.show_device_icons),
+            ),
+            self.preference_row(
+                &catalog::SIDEBAR_SHOW_CORE_GROUPS,
+                "sidebar-show-core-groups-toggle",
+                values.show_core_groups,
+                Preference::ShowCoreGroups(!values.show_core_groups),
             ),
         ]
     }

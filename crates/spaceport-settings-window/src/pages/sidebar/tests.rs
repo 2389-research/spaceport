@@ -113,6 +113,7 @@ fn values() -> Values<'static> {
         show_agent_idle_age: true,
         show_agents: true,
         show_agents_header: false,
+        show_core_groups: true,
         show_device_icons: true,
         show_repository_icons: true,
         show_search: true,
@@ -201,6 +202,7 @@ fn every_row_the_page_draws_is_a_catalogued_row(cx: &mut TestAppContext) {
         &catalog::SIDEBAR_SHOW_SEARCH,
         &catalog::SIDEBAR_REPOSITORY_ICONS,
         &catalog::SIDEBAR_DEVICE_ICONS,
+        &catalog::SIDEBAR_SHOW_CORE_GROUPS,
         &catalog::SIDEBAR_INDENT,
         &catalog::SIDEBAR_ROW_PADDING,
         &catalog::SIDEBAR_ROW_GAP,
@@ -315,6 +317,10 @@ fn a_switch_reports_the_preference_it_saves(cx: &mut TestAppContext) {
         (
             "sidebar-device-icons-toggle",
             Preference::ShowDeviceIcons(false),
+        ),
+        (
+            "sidebar-show-core-groups-toggle",
+            Preference::ShowCoreGroups(false),
         ),
     ] {
         click(cx, selector);

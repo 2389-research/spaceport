@@ -83,6 +83,7 @@ impl SettingsWindow {
             show_agent_idle_age: page.config.show_agent_idle_age,
             show_agents: page.config.show_agents,
             show_agents_header: page.config.show_agents_header,
+            show_core_groups: page.config.show_core_groups,
             show_device_icons: page.config.show_device_icons,
             show_repository_icons: page.config.show_repository_icons,
             show_search: page.config.show_sidebar_search,

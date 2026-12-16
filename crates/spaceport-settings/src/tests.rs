@@ -31,6 +31,7 @@ mod bold_color;
 mod branding;
 mod checked_write;
 mod cjk_fonts;
+mod core_groups;
 mod core_opt_in;
 mod default_fonts;
 mod device_footer;

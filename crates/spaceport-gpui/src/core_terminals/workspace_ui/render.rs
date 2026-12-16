@@ -5,6 +5,21 @@ use super::*;
 use crate::core_terminals::{Start, State as HubState};
 
 impl SpaceportWindow {
+    /// Whether the sidebar draws the Core groups section at all. A document
+    /// this window can read lists its groups; a Core it is joining says so
+    /// instead. A Core it cannot reach and knows no groups from has nothing to
+    /// list, so the section's heading, New action and error line stay out of
+    /// the sidebar until a group or a connection arrives.
+    pub(crate) fn core_groups_listed(&self, cx: &App) -> bool {
+        match self.core_workspace_access(cx) {
+            Access::Ready(_) => true,
+            Access::Missing | Access::Error(_) => matches!(
+                self.core_terminals.hub.state(),
+                HubState::Connecting { .. } | HubState::Ready(_)
+            ),
+        }
+    }
+
     #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 165 lines")]
     pub(crate) fn core_workspace_rows(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = &self.theme;
@@ -31,6 +46,7 @@ impl SpaceportWindow {
                     .child(
                         div()
                             .id("core-workspace-new")
+                            .debug_selector(|| "core-workspace-new".into())
                             .role(Role::Button)
                             .aria_label(fl!("core-workspace-new"))
                             .cursor_pointer()
@@ -156,6 +172,7 @@ impl SpaceportWindow {
                 section = section.child(
                     div()
                         .id("core-workspace-status")
+                        .debug_selector(|| "core-workspace-status".into())
                         .text_color(rgb(theme.subtext()))
                         .truncate()
                         .when(joinable, |row| {
