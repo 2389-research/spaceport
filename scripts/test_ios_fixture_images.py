@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Tests that the fixture image export copies only the two named PNGs.
+"""Tests that the fixture image export copies only the named PNGs.
 
 The manifest shape comes from `xcrun xcresulttool export attachments --schema`;
 every case here is a manifest or a file the real export could hand over, and the
-ones that must fail are the ways an untrusted export could reach past the two
-images the fixture names.
+ones that must fail are the ways an untrusted export could reach past the images
+the two fixtures name.
 """
 
 import json
@@ -19,6 +19,13 @@ PHONE = "synthetic-draft-home-row-phone"
 IPAD = "synthetic-draft-home-row-ipad"
 PHONE_FILE = "0_phone.png"
 IPAD_FILE = "1_ipad.png"
+ALERT_SLUGS = ("removal", "eviction", "disconnect", "replacement")
+ALERT_STATES = ("before", "shown", "cancelled")
+ALERTS = [f"synthetic-alert-{slug}-{state}" for slug in ALERT_SLUGS for state in ALERT_STATES]
+ALL_NAMES = [PHONE, IPAD, *ALERTS]
+ALL_FILES = {name + ".png" for name in ALL_NAMES}
+ROW_TEST = "SyntheticDraftFixtureTests/testHomeRowRendersForPhoneAndIPadWithoutAHost()"
+ALERT_TEST = "AlertCaptureTests/testEachHomeAlertPresentsOverTheSyntheticRow()"
 # The signature plus one IHDR chunk, which is all the export checks for.
 PNG = (b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR"
        + b"\x00\x00\x01\x89\x00\x00\x00<" + b"\x08\x06\x00\x00\x00" + b"\x00\x00\x00\x00")
@@ -45,15 +52,32 @@ class FixtureImageExportTests(unittest.TestCase):
         self.export.mkdir()
         self.output = self.work / "images"
 
-    def write_export(self, records, files):
-        """Stage a manifest and the files its records name."""
+    def write_files(self, files):
+        """Stage the files the manifest's records name."""
         for name, data in files.items():
             path = self.export / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        manifest = [{"testIdentifier": "SyntheticDraftFixtureTests/testHomeRowRendersForPhoneAndIPadWithoutAHost()",
-                     "attachments": records}]
-        (self.export / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    def write_manifest(self, tests):
+        (self.export / "manifest.json").write_text(json.dumps(tests), encoding="utf-8")
+
+    def alert_records(self):
+        """The capture test's twelve attachments, each under its fixed file name."""
+        return [record(name, name + ".png") for name in ALERTS]
+
+    def write_export(self, records, files, *, alerts=True):
+        """Stage the row test's records and, unless a case replaces them, the alert captures."""
+        staged = dict(files)
+        alert_records = []
+        if alerts:
+            alert_records = self.alert_records()
+            staged.update({name + ".png": PNG for name in ALERTS})
+        self.write_files(staged)
+        self.write_manifest([
+            {"testIdentifier": ROW_TEST, "attachments": records},
+            {"testIdentifier": ALERT_TEST, "attachments": alert_records},
+        ])
 
     def run_script(self):
         return subprocess.run(
@@ -67,7 +91,7 @@ class FixtureImageExportTests(unittest.TestCase):
             return set()
         return {path.name for path in self.output.iterdir()}
 
-    def test_copies_the_two_named_images_and_nothing_else(self):
+    def test_copies_the_named_images_and_nothing_else(self):
         self.write_export([record(PHONE, PHONE_FILE), record(IPAD, IPAD_FILE),
                            record("console", "console.txt")],
                           {PHONE_FILE: PNG, IPAD_FILE: PNG + b"ipad",
@@ -76,9 +100,19 @@ class FixtureImageExportTests(unittest.TestCase):
         result = self.run_script()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.written(), {PHONE + ".png", IPAD + ".png"})
+        self.assertEqual(self.written(), ALL_FILES)
         self.assertEqual((self.output / (PHONE + ".png")).read_bytes(), PNG)
         self.assertEqual((self.output / (IPAD + ".png")).read_bytes(), PNG + b"ipad")
+
+    def test_copies_every_alert_capture_by_its_fixed_name(self):
+        self.write_export([record(PHONE, PHONE_FILE), record(IPAD, IPAD_FILE)],
+                          {PHONE_FILE: PNG, IPAD_FILE: PNG + b"row"})
+
+        result = self.run_script()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in ALERTS:
+            self.assertEqual((self.output / (name + ".png")).read_bytes(), PNG, name)
 
     def test_accepts_generated_names_only_with_an_index_uuid_and_png_extension(self):
         suffix = '_0_12345678-1234-ABCD-9876-abcdeffedcba.png'
@@ -90,7 +124,26 @@ class FixtureImageExportTests(unittest.TestCase):
         self.write_export([record(PHONE + suffix, PHONE_FILE), record(IPAD + suffix, IPAD_FILE)], files)
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.written(), {PHONE + '.png', IPAD + '.png'})
+        self.assertEqual(self.written(), ALL_FILES)
+
+    def test_accepts_a_generated_name_on_an_alert_capture(self):
+        capture = ALERTS[0]
+        suffix = '_2_12345678-1234-ABCD-9876-abcdeffedcba.png'
+        files = {capture + ".png": PNG}
+        files.update({name + ".png": PNG for name in ALERTS if name != capture})
+        self.write_files({**files, PHONE_FILE: PNG, IPAD_FILE: PNG})
+        self.write_manifest([
+            {"testIdentifier": ROW_TEST,
+             "attachments": [record(PHONE, PHONE_FILE), record(IPAD, IPAD_FILE)]},
+            {"testIdentifier": ALERT_TEST,
+             "attachments": [record(capture + suffix, capture + ".png")]
+             + [record(name, name + ".png") for name in ALERTS if name != capture]},
+        ])
+
+        result = self.run_script()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.written(), ALL_FILES)
 
     def test_rejects_duplicate_after_normalizing_generated_name(self):
         name = PHONE + '_12_12345678-1234-ABCD-9876-abcdeffedcba.png'
@@ -107,7 +160,7 @@ class FixtureImageExportTests(unittest.TestCase):
         result = self.run_script()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.written(), {PHONE + ".png", IPAD + ".png"})
+        self.assertEqual(self.written(), ALL_FILES)
 
     def test_refuses_an_exported_name_outside_the_export(self):
         self.write_export([record(PHONE, "../escape.png"), record(IPAD, IPAD_FILE)],
@@ -166,9 +219,11 @@ class FixtureImageExportTests(unittest.TestCase):
         self.write_export([record(PHONE, PHONE_FILE), record(IPAD, IPAD_FILE)],
                           {PHONE_FILE: PNG, IPAD_FILE: PNG})
         manifest = self.export / 'manifest.json'
-        manifest.write_text(manifest.read_text().replace('SyntheticDraftFixtureTests', 'OtherTests'))
-        self.assertEqual(self.run_script().returncode, 1)
-        self.assertEqual(self.written(), set())
+        staged = manifest.read_text()
+        for identifier in ('SyntheticDraftFixtureTests', 'AlertCaptureTests'):
+            manifest.write_text(staged.replace(identifier, 'OtherTests'))
+            self.assertEqual(self.run_script().returncode, 1, identifier)
+            self.assertEqual(self.written(), set())
 
     def test_refuses_a_missing_image(self):
         self.write_export([record(PHONE, PHONE_FILE)], {PHONE_FILE: PNG})

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Copy the named synthetic fixture images out of a simulator test run.
 
-`SyntheticDraftFixtureTests` renders its Home rows as XCT attachments, and a
+`SyntheticDraftFixtureTests` renders its Home rows as XCT attachments and
+`AlertCaptureTests` screenshots Home's four alerts over that row, but a
 simulator's app container never reaches the runner, so the test result bundle is
 the only way such an image leaves the run. `xcrun xcresulttool export
 attachments` writes every attachment plus a `manifest.json`; this script reads
-that manifest, keeps exactly the attachments the fixture names, checks each one
+that manifest, keeps exactly the attachments the fixtures name, checks each one
 is a PNG inside the export directory, and copies it under a fixed file name in
 the output directory. Nothing else is copied, so a workflow can upload the
 output directory without publishing a test log, a result bundle or another
@@ -25,19 +26,34 @@ import re
 import sys
 from pathlib import Path
 
-# The only attachments this script copies, keyed by the name the Swift test sets
+# The only attachments this script copies, keyed by the name the Swift tests set
 # on each `XCTAttachment`, with the file name each one is written under. A test
 # that renames a capture fails the export instead of publishing a stale image.
+ROW_PHONE = "synthetic-draft-home-row-phone"
+ROW_IPAD = "synthetic-draft-home-row-ipad"
+# One Home alert each: the row before it opens, the alert itself, and the row
+# after Cancel returns.
+ALERT_STATES = ("before", "shown", "cancelled")
+ALERT_SLUGS = ("removal", "eviction", "disconnect", "replacement")
 IMAGES = {
-    "synthetic-draft-home-row-ipad": "synthetic-draft-home-row-ipad.png",
-    "synthetic-draft-home-row-phone": "synthetic-draft-home-row-phone.png",
+    ROW_IPAD: ROW_IPAD + ".png",
+    ROW_PHONE: ROW_PHONE + ".png",
+    **{f"synthetic-alert-{slug}-{state}": f"synthetic-alert-{slug}-{state}.png"
+       for slug in ALERT_SLUGS for state in ALERT_STATES},
+}
+# The tests whose attachments may be exported. A matching name from any other
+# test is refused, so a stale or copied capture cannot slip through.
+TESTS = {
+    ("SyntheticDraftFixtureTests", "testHomeRowRendersForPhoneAndIPadWithoutAHost()"),
+    ("AlertCaptureTests", "testEachHomeAlertPresentsOverTheSyntheticRow()"),
 }
 MANIFEST = "manifest.json"
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # A PNG opens with that signature and one IHDR chunk: 25 more bytes for the
 # chunk's length, type, its 13 data bytes and the CRC.
 HEADER_BYTES = len(SIGNATURE) + 25
-# A phone or iPad Home row renders to a few kilobytes.
+# A phone or iPad Home row renders to a few kilobytes, and a full-screen alert
+# capture to a few hundred; both stay far below this ceiling.
 MAX_BYTES = 8 * 1024 * 1024
 
 
@@ -60,9 +76,7 @@ def attachments_in(export: Path) -> list[dict[str, object]]:
         if not isinstance(entries, list):
             raise ExportError(f"{manifest}: a test entry has no attachments list")
         identifier = test.get("testIdentifier")
-        if isinstance(identifier, str) and identifier.split("/")[-2:] == [
-            "SyntheticDraftFixtureTests", "testHomeRowRendersForPhoneAndIPadWithoutAHost()"
-        ]:
+        if isinstance(identifier, str) and tuple(identifier.split("/")[-2:]) in TESTS:
             records += [entry for entry in entries if isinstance(entry, dict)]
     return records
 
