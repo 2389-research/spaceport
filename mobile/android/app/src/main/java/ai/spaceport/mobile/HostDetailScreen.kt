@@ -1,5 +1,5 @@
 // ABOUTME: Shows one SSH account's address, trusted host key, phone key and saved Herdr sessions.
-// ABOUTME: Confirms before forgetting a host key or removing sessions; Herdr keeps running either way.
+// ABOUTME: Confirms before a host key, removal or rename ends a session's draft; Herdr keeps running.
 package ai.spaceport.mobile
 
 import android.app.Activity
@@ -105,7 +105,20 @@ internal class HostDetailScreen(
         }
     }
 
+    /**
+     * Saves [new] in place of [old], asking first when that rename discards an unsent draft.
+     *
+     * A rename replaces one saved session, so [old] holds that session or is empty when a session
+     * is being added. Nothing is written while the question waits for an answer, and a declined or
+     * stale answer leaves the saved sessions as they are.
+     */
     private fun save(old: List<HostProfile>, new: HostProfile) {
+        val older = old.singleOrNull()
+        if (older != null && forgetAsk.show(activity, older, new) { commit(old, new) }) return
+        commit(old, new)
+    }
+
+    private fun commit(old: List<HostProfile>, new: HostProfile) {
         if (pages.addSession(old, new)) pages.redraw()
     }
 
