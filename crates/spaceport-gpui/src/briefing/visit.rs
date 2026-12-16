@@ -7,7 +7,8 @@
 //! four things and nothing else:
 //!
 //! - **Opening is the person's own act** ([`Visit::open`]). It resolves the
-//!   selection against the roster in hand before anything is kept, then calls
+//!   selection against the roster in hand, and only while the records in hand
+//!   are that reading's, before anything is kept; then it calls
 //!   [`Records::open`], so the session they asked about keeps its record even
 //!   when the roster already fills the ceiling. A session no single row of the
 //!   reading names keeps nothing.
@@ -28,14 +29,17 @@
 //! # What binds the visit
 //!
 //! The attachment the roster was read in — its host and counted connection start
-//! — and the session's key: the host, the daemon boot and the pane. The records
-//! are kept per attachment and a selection is made per key, so both are compared
-//! with exact equality before a detail is prepared or a mark is made. A roster
-//! read in another connection, or one that no longer names the selected session,
-//! answers a [`Refusal`] and marks nothing: a marker made in one connection,
-//! host, daemon boot or selection is never applied to another. Either refusal
-//! also forgets the fact this visit displayed, because it was shown against a
-//! reading that no longer stands; the person opens the detail again.
+//! — the records kept from that attachment, and the session's key: the host, the
+//! daemon boot and the pane. Both attachments and the key are compared with
+//! exact equality before a detail is prepared or a mark is made, so the records
+//! in hand are the ones the roster was read into and no session is resolved
+//! against another connection's rows. A roster read in another connection, one
+//! that no longer names the selected session, or records kept from another
+//! connection than the roster's answers a [`Refusal`] and marks nothing: a
+//! marker made in one connection, host, daemon boot or selection is never
+//! applied to another. Either refusal also forgets the fact this visit
+//! displayed, because it was shown against a reading that no longer stands; the
+//! person opens the detail again.
 //!
 //! # What it never does
 //!
@@ -86,7 +90,9 @@ impl Visit {
     /// The reading in hand is what the selection is resolved against, so a
     /// session no single row of it names is refused rather than kept, and a
     /// delayed click on a vanished row cannot take a record from a session the
-    /// roster still lists.
+    /// roster still lists. The records in hand must be the reading's own, so a
+    /// visit is never opened onto the record a previous connection kept of the
+    /// same host, daemon boot and pane.
     pub(crate) fn open(
         roster: &Roster,
         records: &mut Records,
@@ -98,6 +104,13 @@ impl Visit {
         let Some(attachment) = roster_attachment(roster) else {
             return Err(Refusal::Unresolved(selection::Refusal::Unavailable));
         };
+        // The records in hand are kept per attachment, so a visit is opened only
+        // in the connection they were kept in: the same pane id after a restart
+        // is another session, and its record is the fresh one the next reading
+        // starts rather than the one the link left behind.
+        if !records.follows(roster) {
+            return Err(Refusal::Detached);
+        }
         let row = selection.resolve(roster).map_err(Refusal::Unresolved)?;
         // The one call that keeps the session the person asked about, so a
         // roster that already fills the ceiling cannot turn their detail away.
@@ -124,7 +137,7 @@ impl Visit {
     ) -> Result<Rc<Detail>, Refusal> {
         // A Herdr 1 snapshot reports no failure of its own, and it carries no
         // conversation or request, so this detail has none to state.
-        let detail = Rc::new(records.detail(self.bound(roster)?, Failure::Unreported));
+        let detail = Rc::new(records.detail(self.bound(roster, records)?, Failure::Unreported));
         self.prepared = Some(Rc::downgrade(&detail));
         Ok(detail)
     }
@@ -150,19 +163,19 @@ impl Visit {
     /// Marks everything up to the newest fact the acknowledged detail showed
     /// reviewed, and answers what that did to the record.
     ///
-    /// A visit bound to another reading, and a session the reading in hand no
-    /// longer names, mark nothing; so does a visit with no display standing —
-    /// one that has acknowledged none yet, or one whose reading stopped showing
-    /// the session. The marker this reaches is the one [`Self::display`]
-    /// acknowledged, never the newest fact `records` holds now and never one only
-    /// prepared.
+    /// A visit bound to another reading, a session the reading in hand no longer
+    /// names, and records kept from another connection mark nothing; so does a
+    /// visit with no display standing — one that has acknowledged none yet, or
+    /// one whose reading stopped showing the session. The marker this reaches is
+    /// the one [`Self::display`] acknowledged, never the newest fact `records`
+    /// holds now and never one only prepared.
     pub(crate) fn review(
         &mut self,
         roster: &Roster,
         records: &mut Records,
     ) -> Result<Marked, Refusal> {
         // The binding first: a visit whose reading changed marks nothing at all.
-        self.bound(roster)?;
+        self.bound(roster, records)?;
         let Some(shown) = self.displayed else {
             return Err(Refusal::Undisplayed);
         };
@@ -171,13 +184,15 @@ impl Visit {
 
     /// The row of `roster` this visit is bound to, or why the visit is over.
     ///
-    /// A visit is bound to one reading's attachment and one session key. A
-    /// roster read in another connection is another set of records, and a roster
-    /// that names no single row of the session is a reading that no longer shows
-    /// it. Either way the facts this visit prepared and displayed are forgotten
-    /// rather than being marked from a reading they were never shown in.
-    fn bound<'a>(&mut self, roster: &'a Roster) -> Result<&'a Row, Refusal> {
-        if roster_attachment(roster) != Some(&self.attachment) {
+    /// A visit is bound to one reading's attachment, one set of records and one
+    /// session key. A roster read in another connection is another set of
+    /// records, a roster that names no single row of the session is a reading
+    /// that no longer shows it, and records kept from another connection hold
+    /// nothing this visit may show. Each way the facts this visit prepared and
+    /// displayed are forgotten rather than being marked from a reading they were
+    /// never shown in.
+    fn bound<'a>(&mut self, roster: &'a Roster, records: &Records) -> Result<&'a Row, Refusal> {
+        if roster_attachment(roster) != Some(&self.attachment) || !records.follows(roster) {
             self.forget();
             return Err(Refusal::Detached);
         }
@@ -190,8 +205,8 @@ impl Visit {
         }
     }
 
-    /// Forgets what this visit prepared and displayed, because the reading in
-    /// hand no longer shows the session they were read in.
+    /// Forgets what this visit prepared and displayed, because the reading or
+    /// the records in hand no longer stand for what they were read in.
     fn forget(&mut self) {
         self.displayed = None;
         self.prepared = None;
@@ -219,11 +234,11 @@ fn roster_attachment(roster: &Roster) -> Option<&Attachment<ConnectTarget>> {
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Refusal {
-    /// The roster in hand was read on another host or in another counted
-    /// connection start, or holds no reading at all, so the records this visit
-    /// was opened in are not the ones in hand. The visit is over: the fact it
-    /// prepared or displayed is forgotten rather than marked from a reading it
-    /// was not shown in.
+    /// The reading in hand is not the one this visit was opened in: the roster
+    /// was read on another host or in another counted connection start, holds no
+    /// reading at all, or the records in hand were kept from another of those.
+    /// The visit is over: the fact it prepared or displayed is forgotten rather
+    /// than marked from a reading it was not shown in.
     Detached,
     /// No display of this visit stands, so an explicit review has nothing it
     /// could have read: no detail has been acknowledged yet, or the reading that
