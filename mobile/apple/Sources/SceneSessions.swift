@@ -118,12 +118,27 @@ final class SceneSessions: ObservableObject {
     }
 
     /// The session `connection(for:)` would end to make room for `profile`, or `nil` when a
-    /// connection for it ends nothing. Asking first is `DraftLoss.asking(before: .eviction, …)`.
+    /// connection for it ends nothing. `eviction(opening:)` names the draft that goes with it.
     func evicted(for profile: HostProfile) -> MobileConnection? {
         let remaining = recent.filter { $0.profile.id != profile.id }
         guard !recent.contains(where: { $0.profile == profile }), remaining.count >= Self.retainedLimit
         else { return nil }
         return remaining.first
+    }
+
+    /// The eviction and draft loss opening `profile` would cause, or `nil` when it ends no draft.
+    /// Asking discards nothing: `connection(for:)` still performs the eviction afterwards.
+    func eviction(opening profile: HostProfile) -> DraftEviction? {
+        guard let victim = evicted(for: profile),
+              let loss = victim.draftLoss(on: .eviction) else { return nil }
+        return DraftEviction(opening: profile, loss: loss)
+    }
+
+    /// Whether opening `profile` would still discard exactly `approval`. An edited, emptied or
+    /// sent draft, a different oldest session, or a different intended session all make the
+    /// answer stale, so an old approval never opens something else.
+    func stillEvicts(_ approval: DraftEviction, opening profile: HostProfile) -> Bool {
+        eviction(opening: profile) == approval
     }
 
     func disconnect(_ profile: HostProfile) {
