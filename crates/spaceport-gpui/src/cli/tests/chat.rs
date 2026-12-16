@@ -49,10 +49,7 @@ fn chat_shows_or_hides_a_pane() {
 fn chat_refuses_what_it_does_not_know() {
     assert!(parse(&["chat", "prompt", "hello"]).is_err());
     assert!(parse(&["chat", "show", "extra"]).is_err());
-    assert!(matches!(
-        command(&["chat", "--help"]),
-        ControlCommand::Help(Some("chat"))
-    ));
+    assert_eq!(command(&["chat", "--help"]), ControlCommand::Help("chat"));
 }
 
 #[test]

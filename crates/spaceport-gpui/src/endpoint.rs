@@ -7,7 +7,9 @@ use super::{
 use crate::i18n::{Localize, fl};
 use crate::state::activation::TIMEOUT as ACTIVATION_TIMEOUT;
 use gpui::Context;
-use spaceport_client::{ClientHandle, ConnectOptions, ConnectTarget, VersionMismatch};
+use spaceport_client::{
+    ClientHandle, ConnectOptions, ConnectTarget, VersionMismatch, agent_idle::now_ms,
+};
 use std::{
     collections::HashSet,
     sync::{
@@ -143,6 +145,13 @@ pub(super) struct Endpoint {
     pub id: String,
     pub label: String,
     pub connection: ConnectionBridge,
+    /// The Briefing roster read from this connection's newest snapshot; see
+    /// [`crate::briefing`].
+    briefing: crate::briefing::Roster,
+    /// One bounded record per session that roster names, for the detail a
+    /// person opens and the mark they make of what they read; see
+    /// [`crate::briefing::history`].
+    briefing_records: crate::briefing::history::Records,
     /// The link machine and the live state it is read from, below GPUI: seen
     /// through the readings and performers below, and never entering a view.
     pub(crate) host: Host,
@@ -364,16 +373,19 @@ impl Endpoint {
         self.sync_live();
     }
 
-    /// Refreshes state derived from `live` after it is replaced.
+    /// Refreshes state derived from `live` after it is replaced, reading the
+    /// clock once for the roster's own time.
     pub(crate) fn sync_live(&mut self) {
         self.enter(Transition::Observe {
             now: Instant::now(),
             transport: self.transport(),
         });
-        self.sync_live_projection();
+        self.sync_live_projection(now_ms());
     }
 
-    fn sync_live_projection(&mut self) {
+    /// Refreshes the state derived from the snapshot `live` holds, where
+    /// `observed_at_ms` is when the caller took that snapshot.
+    fn sync_live_projection(&mut self, observed_at_ms: u64) {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if let Some(warning) = self.host.live_mut().local_peer_warning.take() {
             self.toasts
@@ -392,21 +404,42 @@ impl Endpoint {
                 .as_deref()
                 .and_then(|snapshot| snapshot.config_diagnostic.as_deref()),
         );
+        // The roster reads the newest metadata, which can be a revision ahead of
+        // the displayed pair while its surface arrives; a roster carries no
+        // cells, so it may name a report the terminal has not painted yet.
+        let snapshot = self.host.live().latest_snapshot().cloned();
+        self.briefing.read(
+            &self.connection.target,
+            self.generation,
+            snapshot.as_deref(),
+            observed_at_ms,
+        );
+        // The records follow the same roster, so the fact a detail shows and the
+        // marker a person marks are positions in one record instead of a value
+        // kept beside the reading it came from.
+        let roster = self.briefing.held();
+        self.briefing_records.observe(roster);
     }
 
     pub fn new(id: String, label: String, target: ConnectTarget, enabled: bool) -> Self {
         let host = Host::new(&id, enabled);
+        // The connection counter starts at zero; `connect` counts the first
+        // start, which gives the roster its first real attachment.
+        let generation = 0;
+        let briefing = crate::briefing::Roster::new(target.clone(), generation);
         Self {
             id,
             label,
             connection: ConnectionBridge::new(target),
+            briefing,
+            briefing_records: Default::default(),
             host,
             saved: None,
             collapsed: false,
             collapsed_repos: HashSet::new(),
             last_seen: Default::default(),
             history: Default::default(),
-            generation: 0,
+            generation,
             toasts: Default::default(),
             config_diagnostic: Default::default(),
             recovery: None,
@@ -466,6 +499,9 @@ impl Endpoint {
     fn poll(&mut self, now: Instant) -> Redraw {
         let mut changed = Redraw::None;
         if let Some(mut state) = self.connection.take_update() {
+            // The reading's clock is taken once, where this poll receives the
+            // state, so a row names when the client took its snapshot.
+            let observed_at_ms = now_ms();
             changed = if self.host.live().only_surface_changed(&state) {
                 Redraw::Terminal
             } else {
@@ -498,7 +534,7 @@ impl Endpoint {
                 now,
                 transport: self.transport(),
             });
-            self.sync_live_projection();
+            self.sync_live_projection(observed_at_ms);
         }
         if self
             .connection
@@ -607,7 +643,7 @@ impl SpaceportWindow {
     pub(super) fn detach_endpoint(&mut self, cx: &mut Context<Self>) {
         let endpoint = &mut self.endpoints[self.selected_endpoint];
         endpoint.enter(Transition::Detach);
-        endpoint.sync_live_projection();
+        endpoint.sync_live_projection(now_ms());
         self.reset_selected(cx);
     }
 

@@ -24,6 +24,7 @@ mod en_xa_notices;
 mod follow_focus;
 mod herdr_missing;
 mod legacy_terminal_fallback;
+mod new_window;
 mod padding;
 mod reconnecting_buttons;
 mod report_issue;

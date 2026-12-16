@@ -3,7 +3,9 @@
 //! What a client knows of one chat: the transcript as of its cursor, and
 //! the commands the program has not acknowledged yet. Pure state, applied
 //! from a link's messages, so ordering and fencing are tested without a
-//! socket.
+//! socket. A command is either written again until a writer takes it or
+//! written once, as [`Replay`] says, so a prompt composed while the link was
+//! down still goes out and a confirmed answer never runs twice.
 
 use super::{Error, MAX_PENDING, Result};
 use spaceport_chat_protocol::{
@@ -16,16 +18,51 @@ use std::collections::HashMap;
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Pending {
     command: Command,
-    id: CommandId,
-    delivery: Delivery,
     epoch: Option<uuid::Uuid>,
+    id: CommandId,
+    replay: Replay,
+    stage: Stage,
 }
 
+/// Whether a command may be written again on a later connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Delivery {
+enum Replay {
+    /// Written again on the next live connection until a writer takes it, so
+    /// a prompt composed while the link was down still goes out.
+    Resend,
+    /// Written on the one connection it was submitted on, so a confirmed
+    /// answer the program may already hold cannot run twice. A connection
+    /// that ends before a writer takes it settles it unsent; one a writer
+    /// took settles it uncertain.
+    Once,
+}
+
+/// How far a command's write got on the connection that carried it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
     Queued,
     Writing,
     AwaitingAck,
+}
+
+/// Where one submitted command stands, from the evidence this client holds.
+/// The window keeps this beside the exact payload, so a prompt it cannot
+/// confirm is neither lost nor sent again on its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    /// Submitted; nothing has proved the program took it.
+    Pending,
+    /// The program acknowledged it, so it ran or was queued there.
+    Accepted,
+    /// It did not run: no writer took its write before the connection ended.
+    /// Only a command written once settles here, and nothing was or will be
+    /// sent in its place.
+    NotSent,
+    /// It did not run: the program refused it, or the conversation it was
+    /// composed for is gone.
+    Refused(Refusal),
+    /// Its write may have reached the program; nothing proves either way.
+    Uncertain,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -56,7 +93,9 @@ enum Transition {
         command: Command,
         id: CommandId,
         epoch: Option<uuid::Uuid>,
+        replay: Replay,
     },
+    Begin,
     Written(CommandId),
     Uncertain(CommandId),
     Disconnect,
@@ -72,6 +111,10 @@ enum Transition {
 pub struct Session {
     /// The agent the program greeted with, until a transcript names one.
     agent: String,
+    /// Commands whose delivery settled, for the window that keeps their
+    /// payload. The window takes them after every poll it applies, so this
+    /// holds no more than the commands one poll can settle.
+    concluded: Vec<(CommandId, Delivery)>,
     pending: Vec<Pending>,
     /// The last command the program refused, shown until the next one.
     rejection: Option<Refusal>,
@@ -94,9 +137,11 @@ pub struct Session {
 }
 
 impl Session {
-    /// A new connection: it must greet before anything else counts.
+    /// A new connection: it must greet before anything else counts, and no
+    /// command the previous connection carried is written on it.
     pub fn begin(&mut self) {
         self.attachment = Attachment::Unwelcomed;
+        self.transition(Transition::Begin);
     }
 
     /// The connection ended. After a change that did not fit, the next one
@@ -204,6 +249,9 @@ impl Session {
     }
 
     /// Dispatch commands whose frames have never reached a writer, in order.
+    /// This is the first and only write of a command submitted with
+    /// [`Self::submit_once`]: every later connection holds it concluded
+    /// rather than queued, so it is never dispatched a second time.
     pub fn resend(&mut self) -> Vec<ClientMessage> {
         if self.attachment != Attachment::Current {
             return Vec::new();
@@ -211,7 +259,7 @@ impl Session {
         let messages = self
             .pending
             .iter()
-            .filter(|pending| pending.delivery == Delivery::Queued)
+            .filter(|pending| pending.stage == Stage::Queued)
             .map(|pending| ClientMessage::Command {
                 command: pending.command.clone(),
                 id: pending.id,
@@ -221,8 +269,29 @@ impl Session {
         messages
     }
 
+    /// Each command whose delivery settled since this was last asked, with
+    /// the evidence that settled it. The window keeps a submitted prompt's
+    /// payload until its delivery settles, so it takes these after every poll
+    /// it applies: a prompt the program took leaves it, and one that was
+    /// refused or may have run keeps its payload for a person to recover.
+    pub fn take_concluded(&mut self) -> Vec<(CommandId, Delivery)> {
+        std::mem::take(&mut self.concluded)
+    }
+
     /// Records `command` as waiting and returns the message that sends it.
     pub fn submit(&mut self, command: Command) -> Result<ClientMessage> {
+        self.submit_with(command, Replay::Resend)
+    }
+
+    /// Records `command` as waiting once and returns the message that sends
+    /// it. A command written once leaves the pending list when the connection
+    /// that carried it ends, settled unsent or uncertain, so no later
+    /// connection writes it again.
+    pub(crate) fn submit_once(&mut self, command: Command) -> Result<ClientMessage> {
+        self.submit_with(command, Replay::Once)
+    }
+
+    fn submit_with(&mut self, command: Command, replay: Replay) -> Result<ClientMessage> {
         if self.transcript().read_only {
             return Err(Error::ReadOnly);
         }
@@ -239,6 +308,7 @@ impl Session {
             command: command.clone(),
             id,
             epoch: self.since().map(|cursor| cursor.epoch),
+            replay,
         });
         Ok(ClientMessage::Command { command, id })
     }
@@ -303,21 +373,28 @@ impl Session {
     /// The sole writer of pending delivery state and command refusals.
     fn transition(&mut self, event: Transition) {
         match event {
-            Transition::Submit { command, id, epoch } => {
+            Transition::Submit {
+                command,
+                id,
+                epoch,
+                replay,
+            } => {
                 self.rejection = None;
                 self.uncertain_epoch = None;
                 self.pending.push(Pending {
                     command,
-                    id,
                     epoch,
-                    delivery: Delivery::Queued,
+                    id,
+                    replay,
+                    stage: Stage::Queued,
                 });
             }
+            Transition::Begin => self.conclude_once(),
             Transition::Written(id) => {
                 if let Some(pending) = self.pending.iter_mut().find(|pending| pending.id == id)
-                    && pending.delivery == Delivery::Writing
+                    && pending.stage == Stage::Writing
                 {
-                    pending.delivery = Delivery::AwaitingAck;
+                    pending.stage = Stage::AwaitingAck;
                 }
             }
             Transition::Uncertain(id) => {
@@ -325,23 +402,26 @@ impl Session {
                 self.pending.retain(|pending| pending.id != id);
                 if self.pending.len() != before {
                     self.rejection = Some(Refusal::DeliveryUnconfirmed);
+                    self.concluded.push((id, Delivery::Uncertain));
                 }
             }
             Transition::Disconnect => {
+                self.conclude_once();
                 self.pending.retain_mut(|pending| {
-                    if pending.delivery == Delivery::AwaitingAck {
+                    if pending.stage == Stage::AwaitingAck {
                         self.rejection = Some(Refusal::DeliveryUnconfirmed);
                         self.uncertain_epoch = pending.epoch;
+                        self.concluded.push((pending.id, Delivery::Uncertain));
                         return false;
                     }
-                    pending.delivery = Delivery::Queued;
+                    pending.stage = Stage::Queued;
                     true
                 });
             }
             Transition::Dispatch => {
                 for pending in &mut self.pending {
-                    if pending.delivery == Delivery::Queued {
-                        pending.delivery = Delivery::Writing;
+                    if pending.stage == Stage::Queued {
+                        pending.stage = Stage::Writing;
                     }
                 }
             }
@@ -356,6 +436,8 @@ impl Session {
                 self.pending.retain_mut(|pending| {
                     if pending.epoch.is_some_and(|previous| previous != epoch) {
                         self.rejection = Some(Refusal::SessionChanged);
+                        self.concluded
+                            .push((pending.id, Delivery::Refused(Refusal::SessionChanged)));
                         return false;
                     }
                     pending.epoch = Some(epoch);
@@ -365,14 +447,46 @@ impl Session {
             Transition::Ack { id, rejected } => {
                 let before = self.pending.len();
                 self.pending.retain(|pending| pending.id != id);
+                if before == self.pending.len() {
+                    return;
+                }
+                // A program that took the command, or refused it, has said
+                // all it will say about it.
+                self.concluded.push((
+                    id,
+                    match rejected {
+                        Some(rejected) => Delivery::Refused(Refusal::Remote(rejected)),
+                        None => Delivery::Accepted,
+                    },
+                ));
                 // Only this client's command can change its refusal notice.
-                if before != self.pending.len()
-                    && let Some(rejected) = rejected.filter(|r| *r != Rejection::UnknownPermission)
-                {
+                if let Some(rejected) = rejected.filter(|r| *r != Rejection::UnknownPermission) {
                     self.rejection = Some(Refusal::Remote(rejected));
                 }
             }
         }
+    }
+
+    /// Ends every command written once, which no later connection may carry:
+    /// a queued one never reached a writer, so it settles unsent and owes no
+    /// notice, and one a writer took settles uncertain and is shown like any
+    /// command whose write the connection lost.
+    fn conclude_once(&mut self) {
+        self.pending.retain(|pending| {
+            if pending.replay == Replay::Resend {
+                return true;
+            }
+            let delivery = match pending.stage {
+                Stage::Queued => Delivery::NotSent,
+                Stage::Writing | Stage::AwaitingAck => {
+                    self.rejection = Some(Refusal::DeliveryUnconfirmed);
+                    self.uncertain_epoch = pending.epoch;
+                    Delivery::Uncertain
+                }
+            };
+            self.concluded.push((pending.id, delivery));
+            false
+        });
     }
 
     fn touch(&mut self, touched: Touched) {

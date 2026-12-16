@@ -1,6 +1,10 @@
 //! Daemon-host integration management. No native credentials or local file writes.
 // i18n: migrated
-use crate::{SpaceportWindow, connection::IntegrationInbox, i18n::fl};
+use crate::{
+    SpaceportWindow,
+    connection::IntegrationInbox,
+    i18n::{Localize, fl},
+};
 use gpui::{prelude::*, *};
 use serde_json::Value;
 use spaceport_client::Method;
@@ -18,6 +22,16 @@ enum ResponseError {
     Limit,
     #[error("{code}: {message}")]
     Daemon { code: String, message: String },
+}
+
+impl Localize for ResponseError {
+    fn localize(&self) -> String {
+        match self {
+            Self::Invalid => fl!("integrations-response-invalid"),
+            Self::Limit => fl!("integrations-response-limit"),
+            Self::Daemon { .. } => self.to_string(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -259,7 +273,7 @@ impl SpaceportWindow {
                 self.integrations.pending = Some((id, Operation::List(method)));
                 self.integrations.busy = true;
             }
-            Err(error) => self.integrations.error = Some(error.to_string()),
+            Err(error) => self.integrations.error = Some(error.localize()),
         }
         cx.notify();
     }
@@ -288,13 +302,13 @@ impl SpaceportWindow {
         let method = match scope.inbox.try_lock() {
             Ok(inbox) => inbox.install,
             Err(_) => {
-                self.integrations.error = Some(crate::Error::ConnectionBusy.to_string());
+                self.integrations.error = Some(crate::Error::ConnectionBusy.localize());
                 cx.notify();
                 return;
             }
         };
         let Some(method) = method else {
-            self.integrations.error = Some(spaceport_client::Error::UnsupportedMethod.to_string());
+            self.integrations.error = Some(spaceport_client::Error::UnsupportedMethod.localize());
             cx.notify();
             return;
         };
@@ -309,7 +323,7 @@ impl SpaceportWindow {
                 self.integrations.pending = Some((id, Operation::Install { target, method }));
                 self.integrations.busy = true;
             }
-            Err(error) => self.integrations.error = Some(error.to_string()),
+            Err(error) => self.integrations.error = Some(error.localize()),
         }
         cx.notify();
     }
@@ -339,11 +353,11 @@ impl SpaceportWindow {
         let operation = operation.clone();
         self.integrations.clear_pending();
         match response {
-            Err(error) => self.integrations.error = Some(error.to_string()),
+            Err(error) => self.integrations.error = Some(error.localize()),
             Ok(response) => match operation {
                 Operation::List(method) => match parse_list(&response, method) {
                     Ok(rows) => self.integrations.rows = rows,
-                    Err(error) => self.integrations.error = Some(error.to_string()),
+                    Err(error) => self.integrations.error = Some(error.localize()),
                 },
                 Operation::Install { target, method } => {
                     match parse_install(&response, &target, method) {
@@ -351,7 +365,7 @@ impl SpaceportWindow {
                             self.load_integrations(cx);
                             self.integrations.messages = messages;
                         }
-                        Err(error) => self.integrations.error = Some(error.to_string()),
+                        Err(error) => self.integrations.error = Some(error.localize()),
                     }
                 }
             },
@@ -508,6 +522,8 @@ mod tests {
     use super::*;
     use core::prelude::v1::test;
     use serde_json::json;
+
+    mod localization;
 
     fn list() -> Value {
         json!({"result":{"type":"integration_list","integrations":[{

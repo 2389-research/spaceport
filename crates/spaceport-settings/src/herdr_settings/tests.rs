@@ -6,6 +6,7 @@ use std::{fs, path::Path};
 // Every test in `edits` is Unix-only.
 #[cfg(unix)]
 mod edits;
+mod error_names;
 mod input_settings;
 mod pane_history;
 #[cfg(unix)]

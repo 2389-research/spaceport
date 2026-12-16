@@ -62,6 +62,11 @@ Details that follow from the table:
 - The composer draft is pure client state (`MultilineInput`, `chat/window.rs`).
   Only `Command::Prompt { text, attachments }` crosses the wire, so no draft,
   selection or typed text is ever recoverable from the program or its logs.
+- A draft and an unconfirmed prompt's payload outlive their pane inside this
+  app process: `chat/chats.rs::Chats::reconcile` keeps them keyed by the exact
+  target they were made for, and gives them back only when that same target
+  returns. Nothing survives the window or the process, and nothing crosses to a
+  replacement session in the same pane (`chat/outgoing.rs`).
 
 ## 3. Command, acknowledgement and delivery
 
@@ -70,17 +75,35 @@ One command's path, as both halves implement it:
 | Stage | Client (`spaceport-chat-core`) | Program (`spaceport-acp`) |
 | --- | --- | --- |
 | Compose | `Session::submit` assigns a `CommandId`, refuses a read-only or unsynced session, caps `MAX_PENDING` | — |
-| Queue | `Delivery::Queued`, in memory only | — |
-| Write | `resend` returns queued commands and marks them `Delivery::Writing`; the link's writer reports `WriteOutcome::Written` or `Uncertain` | `Input::Command` on one `ConnId` |
+| Queue | `Stage::Queued`, in memory only | — |
+| Write | `resend` returns queued commands and marks them `Stage::Writing`; the link's writer reports `WriteOutcome::Written` or `Uncertain` | `Input::Command` on one `ConnId` |
 | Dedupe | — | `handled: VecDeque<(CommandId, Option<Rejection>)>`, `HANDLED = 256`; a resent id is acknowledged again without running twice |
-| Answer | `Ack { id, rejected }` clears the pending entry; a refusal becomes `Refusal::Remote` | `ack()` after the command ran or was refused |
+| Answer | `Ack { id, rejected }` clears the pending entry and reports a `Delivery` for it; a refusal becomes `Refusal::Remote` | `ack()` after the command ran or was refused |
 
 Consequences worth stating because they are easy to get wrong:
 
 - A `CommandId` is client memory, not backend idempotency. The dedupe cache is
   bounded, so a resend after 256 further commands could run twice; the client's
   own rule is what prevents that, by never resending a command whose frame was
-  written (`Delivery::AwaitingAck` becomes an uncertainty notice, not a resend).
+  written (`Stage::AwaitingAck` becomes an uncertainty notice, not a resend).
+  `spaceport-acp/src/session/tests/lost_reply.rs` pins both halves: a prompt
+  refused before it is sent writes nothing to the agent, and one written once is
+  asked for exactly once after its acknowledgement is lost, the dedupe history
+  evicts its id and the client reconnects. The window's half, the kept payload
+  and the untouched newer draft, is
+  `spaceport-gpui/src/chat/tests/attachment_delivery.rs`.
+- `Session::take_concluded` reports each command whose delivery settled, as a
+  `Delivery`: `Accepted` (the program answered), `Refused(Refusal)` (it said no,
+  or the conversation changed), or `Uncertain` (the write may have arrived).
+  `chat/outgoing.rs::Outbox` holds a submitted prompt's exact words, files,
+  `CommandId`, conversation epoch and target against that record, so what the
+  composer gave up on submit is never lost.
+- A prompt that was refused or may have run keeps its payload until a person
+  takes it back. Recalling its words from the composer's history restores its
+  files too, and only from an empty draft; a draft of its own is never
+  overwritten. Nothing is resent on its own, and a payload is only ever
+  restored into the same target it was addressed to, never a replacement pane,
+  program or host.
 - Local refusals are distinct from the program's: `Refusal::DeliveryUnconfirmed`
   (the frame may have arrived), `Refusal::SessionChanged` (another epoch) and
   `Refusal::Remote(Rejection)` (the program said no). Only the last is the
@@ -108,6 +131,22 @@ Consequences worth stating because they are easy to get wrong:
 - The outbox is bounded (`rpc::OUTBOX = 1024` lines). A write that cannot be
   queued is `Error::AgentStalled` and fails the session rather than blocking:
   a provider that stopped reading is reported, never waited on.
+- Starting the agent is the one wait that carries a deadline: the handshake,
+  `session/new` and `session/load` each get `session/startup.rs::GRACE_MS`
+  (20 s), and a running turn gets none — an agent that thinks for a long time
+  is working, not stalled. A startup the agent never answers ends its
+  generation: the session reports what was never answered and that what the
+  agent received is unknown, keeps the prompts it accepted, and forgets the
+  unanswered request, so an answer arriving later changes nothing. Nothing is
+  restarted by itself and nothing is replayed. A chat that can start its agent
+  again does so on the next prompt, continuing the session it had open when it
+  opened one; a headless chat names each prompt the stall left waiting.
+- A starting agent is the chat's alone: `app.rs::Starter::start` stops the
+  process it replaces before spawning the next one, so an agent that never
+  answered never runs beside its replacement. Each started process is numbered
+  (`app.rs::Current`), and what a process still writes to its own pipes, or
+  reports as it exits, is dropped once a later process holds the chat — the
+  session never hears the replaced one as the one now running.
 
 ## 5. Projection and cursor
 
@@ -124,6 +163,13 @@ Consequences worth stating because they are easy to get wrong:
   snapshot next time (`Error::Stream`, `Error::Apply`, `replica.lose()`).
 - A reconnect whose cursor the log still covers replays changes; otherwise the
   program sends a snapshot, which replaces the client's transcript whole.
+- A cursor is also reconciled against the conversation generation: the program
+  remembers the first change it makes in the generation it holds
+  (`Session::generation_floor`), so a cursor from before it is answered with a
+  snapshot of what the chat holds now rather than with the changes after it —
+  including a cursor at the last change of the generation before. The
+  transcript above the boundary stays, so a client that resyncs keeps the
+  conversation it showed.
 
 ## 6. Queues and bounds
 
@@ -136,6 +182,8 @@ Consequences worth stating because they are easy to get wrong:
 | Messages polled per tick | 512 | `chat/chats.rs::POLL_BUDGET` |
 | Lines the program may queue for the agent | 1024 | `rpc::OUTBOX` |
 | Prompt size | 256 KiB | `wire::MAX_PROMPT_SIZE` |
+| Unanswered prompt payloads kept per chat | 8 | `chat/outgoing.rs::MAX_UNANSWERED` |
+| Chats whose left-behind drafts and payloads are kept | 16 | `chat/chats.rs::MAX_RETAINED` |
 | Attachments per prompt | 10 | `model::MAX_ATTACHMENTS` |
 | Transcript entries / text / media | 2000 / 2 MiB / 8 MiB | `session::MAX_ENTRIES`, `MAX_TRANSCRIPT_TEXT`, `MAX_TRANSCRIPT_MEDIA` |
 
@@ -164,6 +212,14 @@ and are dropped with a warning naming each one if the session cannot send them
   race to answer it; the program accepts the first answer and refuses the second
   with `UnknownPermission`, which the client does not show as an error. There is
   no local approval cache to drift from that.
+- A conversation that restarts — a reset in place, or another process
+  continuing the session (`session/generation.rs::next_generation`) — withdraws
+  what the earlier one left in flight. An approval it was asked is answered
+  cancelled once and leaves every client's transcript, so a `Command::Answer`
+  composed for the old conversation is refused `UnknownPermission` and no
+  second response reaches the agent. A setting change the earlier generation
+  never answered is forgotten rather than applied to the session that replaced
+  it. The running turn's own request stays, because its answer is what ends it.
 
 ## 8. Attachments
 
@@ -267,10 +323,11 @@ available for each.
 
 ## 12. Deterministic harness
 
-`crates/spaceport-acp/src/session/tests.rs` holds the scripted conversation and
-`session/tests/contract.rs` the journeys. No socket, process, personal session or
-sleep: a bounded `crossbeam_channel` stands in for the provider's pipes, and the
-client half is the real `spaceport_chat_core::session::Session`.
+`crates/spaceport-acp/src/session/tests.rs` holds the scripted conversation,
+`session/tests/contract.rs` the journeys and `session/tests/generations.rs` the
+startup bound and the conversation generations it changes. No socket, process,
+personal session or sleep: a bounded `crossbeam_channel` stands in for the
+provider's pipes, and the client half is the real `spaceport_chat_core::session::Session`.
 
 | Knob | Stands for |
 | --- | --- |
@@ -290,10 +347,22 @@ client half is the real `spaceport_chat_core::session::Session`.
 | Stale epoch | `a_prompt_composed_for_an_older_conversation_is_refused` | `SessionChanged`, nothing crosses |
 | Disconnect | `a_prompt_kept_across_a_disconnect_goes_out_whole_once` | Whole payload once, same epoch (see §10) |
 | Two clients, large stream | `a_client_too_far_behind_is_dropped_and_catches_up` | Dropped subscriber, cursor replay, no duplicate card |
+| Startup never answered | `an_unanswered_handshake_is_reported_and_leaves_the_queue_for_the_next_prompt` | Stalled startup named, prompts kept, nothing restarted |
+| Startup answered late | `an_answer_to_a_handshake_the_session_gave_up_on_changes_nothing` | No session opened, nothing replayed |
+| Turn never bounded | `a_running_turn_is_never_bounded` | A deadline reaches a working turn and changes nothing |
+| Retry after a stall | `a_stalled_start_goes_out_once_when_the_next_prompt_starts_the_agent_again` | Next prompt starts it, each queued prompt once |
+| Session it continues | `an_unanswered_session_load_is_reported_and_the_next_prompt_continues_it` | The load it never answered lands nowhere; the retry continues its session |
+| Cursor from before a restart | `a_client_that_was_away_when_the_conversation_restarted_is_given_a_snapshot` | A snapshot, and the conversation above kept once |
+| Cursor past a restart | `a_client_that_kept_up_through_a_restart_is_replayed_not_snapshotted` | Changes, not a snapshot |
+| Cursor at the boundary | `a_client_at_the_last_change_before_the_conversation_restarted_is_given_a_snapshot` | A snapshot, not a replay of the generation before it |
+| Snapshot applied late | `a_snapshot_applied_after_the_conversation_restarted_still_reconciles` | The stream after it reconciles the held conversation |
+| Late approval | `an_approval_asked_before_the_conversation_restarted_is_withdrawn_and_refused` | Cancelled once, refused `UnknownPermission`, no second answer |
+| Stale settings change | `a_setting_change_the_earlier_generation_never_answered_changes_nothing` | The old session's answer is not applied to the new one |
+| Two clients across a restart | `two_clients_see_one_conversation_across_a_restart` | Both transcripts equal, the prompt sent once |
 
 Traces stay synthetic: fixtures use invented pane ids, agent names, prompts and
-session ids. A new journey belongs in `contract.rs`, because a trace of a real
-session is not a fixture.
+session ids. A new journey belongs in `contract.rs`, and a fault that must not
+recur in `fault_matrix.rs`, because a trace of a real session is not a fixture.
 
 ## 13. Open questions
 

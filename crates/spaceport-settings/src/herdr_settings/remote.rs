@@ -3,7 +3,7 @@
 //! write of the remote file over one-shot scripts. Blocking: call only from a
 //! background worker.
 
-use super::{Error, Experimental, set};
+use super::{Error, Experimental, set_field};
 use serde::Deserialize;
 use spaceport_client::{ScriptHost, ScriptLimits, run_script, shell_quote};
 use std::{sync::atomic::AtomicBool, time::Duration};
@@ -57,7 +57,8 @@ impl RemotePaneHistory {
     }
 
     fn parse(text: Option<String>) -> Result<Self, Error> {
-        let parsed: Parsed = toml::from_str(text.as_deref().unwrap_or(""))?;
+        let parsed: Parsed =
+            toml::from_str(text.as_deref().unwrap_or("")).map_err(Error::RemoteParse)?;
         Ok(Self {
             text,
             enabled: parsed.experimental.pane_history,
@@ -89,11 +90,17 @@ impl RemotePaneHistory {
         enabled: bool,
         cancelled: &AtomicBool,
     ) -> crate::Result<Self, Error> {
-        let mut document = self.text.as_deref().unwrap_or("").parse::<DocumentMut>()?;
-        set(
+        let mut document = self
+            .text
+            .as_deref()
+            .unwrap_or("")
+            .parse::<DocumentMut>()
+            .map_err(Error::RemoteEdit)?;
+        set_field(
             &mut document,
             &["experimental", "pane_history"],
             enabled.into(),
+            Error::RemoteTable,
         )?;
         let text = document.to_string();
         if text.len() as u64 > LIMIT {

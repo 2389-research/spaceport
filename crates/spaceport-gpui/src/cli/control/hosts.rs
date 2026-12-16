@@ -1,5 +1,6 @@
 //! `host` and `ports`.
 use super::{Args, CliError, HostOp, unknown};
+use crate::device_tags::within_limits;
 
 pub(super) const HOST_USAGE: &str = "spaceport host [list]\n    The window's hosts and their status. Herdr's `machine` command\n    manages saved hosts.\nspaceport host load\n    Every host's CPU and memory load, as the sidebar shows it, from the\n    sample the app already takes. Memory is a percentage, except on macOS,\n    which reports pressure (normal, warn, critical).\nspaceport host mute|unmute [HOST]\n    Silence a host's notifications as a whole, or let them through again,\n    by ID or label; absent, the caller's host. Works while it is offline.\nspaceport host select ID\n    Show that host in the window, as choosing it in the sidebar does.\nspaceport host tag ID [TAG...]\n    Replace the local tags that group that host in the sidebar; with no\n    tags, clear them.";
 
@@ -17,11 +18,17 @@ pub(super) fn host(args: &mut Args) -> Result<HostOp, CliError> {
             muted: verb == "mute",
         },
         Some("load") => HostOp::Load,
-        Some("tag") => HostOp::Tag {
-            id: args.required_text("HOST")?,
-            tags: std::iter::from_fn(|| args.optional_text().transpose())
-                .collect::<Result<_, _>>()?,
-        },
+        Some("tag") => {
+            let id = args.required_text("HOST")?;
+            let tags = std::iter::from_fn(|| args.optional_text().transpose())
+                .collect::<Result<Vec<_>, _>>()?;
+            // The store keeps eight tags of 24 characters; a command that
+            // would lose tags or their ends refuses instead of saving less.
+            if !within_limits(&tags) {
+                return Err(CliError::TagLimit);
+            }
+            HostOp::Tag { id, tags }
+        }
         _ => return Err(unknown("host", verb)),
     })
 }

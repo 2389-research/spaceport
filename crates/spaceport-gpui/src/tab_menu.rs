@@ -1,5 +1,5 @@
 // i18n: migrated
-use crate::i18n::fl;
+use crate::i18n::{Localize, fl};
 use crate::{
     SpaceportWindow,
     browser::GroupId,
@@ -275,7 +275,7 @@ impl SpaceportWindow {
         let (request, host) = match started {
             Ok(started) => started,
             Err(error) => {
-                self.tab_error(error, cx);
+                self.tab_error(error.localize(), cx);
                 return;
             }
         };
@@ -319,7 +319,7 @@ impl SpaceportWindow {
                 // name is reported on the window rather than in a closed menu.
                 if let Some(warning) = moved.warning {
                     self.notices
-                        .show(crate::notice::Cause::Command, warning.to_string());
+                        .show(crate::notice::Cause::Command, warning.localize());
                     cx.notify();
                 }
             }
@@ -327,11 +327,11 @@ impl SpaceportWindow {
                 if let Some(tab) = &mut self.menu.tab {
                     tab.moving = None;
                 }
-                self.tab_error(error, cx);
+                self.tab_error(error.localize(), cx);
             }
             Err(error) => {
                 self.notices
-                    .show(crate::notice::Cause::Command, error.to_string());
+                    .show(crate::notice::Cause::Command, error.localize());
                 cx.notify();
             }
         }

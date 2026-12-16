@@ -5,6 +5,7 @@
 
 use super::SpaceportWindow;
 use crate::APP_VERSION;
+use crate::constants::{CHANNEL, Channel};
 use gpui::Context;
 use std::{path::Path, sync::OnceLock};
 
@@ -23,9 +24,7 @@ impl SpaceportWindow {
     /// replace the error the user clicked to report.
     pub(super) fn open_report_issue(&self, cx: &mut Context<Self>) {
         let report = self.report_issue();
-        let install_method = std::env::current_exe()
-            .ok()
-            .and_then(|exe| install_method(&exe));
+        let install_method = install_method(CHANNEL, std::env::current_exe().ok().as_deref());
         let platform = cx
             .background_executor()
             .spawn(async { PLATFORM.get_or_init(report_issue_os).as_str() });
@@ -246,9 +245,17 @@ pub(super) fn format_mac_model(raw: &str) -> String {
     trimmed.to_owned()
 }
 
-/// How the executable at `exe` was installed, when that can be told. The
-/// template's choices are both source builds.
-pub(super) fn install_method(exe: &Path) -> Option<&'static str> {
+/// Signed builds identify their release channel. Only development builds
+/// infer the install method from the executable path.
+pub(super) fn install_method(channel: Channel, exe: Option<&Path>) -> Option<&'static str> {
+    match channel {
+        // i18n: data
+        Channel::MacosPreview => return Some("Preview release"),
+        // i18n: data
+        Channel::Production => return Some("Stable release"),
+        Channel::Development => {}
+    }
+    let exe = exe?;
     if exe
         .ancestors()
         .any(|p| p.extension().is_some_and(|ext| ext == "app"))

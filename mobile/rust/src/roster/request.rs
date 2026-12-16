@@ -1,7 +1,10 @@
 // ABOUTME: Reads one boot-fenced roster from an already-running session over pinned SSH.
 // ABOUTME: Disconnects the inactive observer on completion, cancellation, and timeout.
 
-use crate::{MobileError, MobileView, SshAuth, SshHost, projection::Projection, ssh::open_bridge};
+use crate::{
+    MobileError, MobileView, SshAuth, SshHost, controller::pane_tools::TrailHost,
+    projection::Projection, ssh::open_bridge,
+};
 use spaceport_client::{ClientEvent, ClientHandle, ConnectOptions};
 use std::{
     io,
@@ -43,6 +46,9 @@ impl MobileRosterRequest {
         session: String,
     ) -> Result<MobileView, MobileError> {
         let deadline = Instant::now() + Duration::from_secs(15);
+        let host_key = TrailHost::new(&host, &session)
+            .as_ref()
+            .and_then(TrailHost::identity);
         let client = {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             if !matches!(*state, State::Pending) {
@@ -63,6 +69,7 @@ impl MobileRosterRequest {
             match client.events.recv_deadline(deadline) {
                 Ok(ClientEvent::Snapshot(snapshot)) if Instant::now() < deadline => {
                     let mut projection = Projection::new(ConnectOptions::default());
+                    projection.host = host_key.clone();
                     projection.snapshot(snapshot);
                     break Ok(projection.view());
                 }

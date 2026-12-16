@@ -86,13 +86,22 @@ picture stays up, dimmed, under a card with the reason and a Reconnect now butto
 until the new connection presents its own frame. Keys typed meanwhile are not sent,
 and a flash says so. Only a surface activation that fails on a live connection
 falls back to Local. The card names why SSH refused a host: an untrusted host key,
-failed authentication, an unreachable host, or no Herdr installed. The
-first two and the last need the user, so those hosts wait the full 30 seconds
-between retries rather than backing off from half a second. After the machine
-sleeps (the wall clock runs ahead of the monotonic one, which stops while macOS
-and Linux are suspended), every live SSH link must answer a ping within three
-seconds or reconnect, and every dropped endpoint is dialled at once instead of
-at the end of its backoff.
+failed authentication, an unreachable host, or no Herdr installed. Except for
+an unreachable host, these failures require user action. Spaceport waits
+30 seconds between retries in those cases.
+
+On macOS and Linux, the monotonic clock pauses during sleep. If the wall
+clock gains at least five seconds on it, the app retries dropped connections
+without waiting for backoff, except those that need user action. It reconnects
+live SSH links that don't respond within three seconds. Windows uses the same
+clock check, but whether sleep causes that gap is unverified.
+
+Only on macOS does the app also watch for network changes. When the network
+comes back, the app retries dropped connections as it does after sleep. If the
+network stays usable while the path changes, as when a VPN connects, the app
+leaves retries on schedule. In both cases it checks live SSH links and allows
+up to ten seconds for a response.
+
 The status dot pulses amber during local daemon startup and is red when disconnected.
 Healthy connections leave the status bar quiet; connection indicators live in the
 device picker. Startup, disconnection, and operation errors remain in the status bar.

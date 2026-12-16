@@ -27,6 +27,48 @@ error-chat-stream = chat change { $got } does not follow { $after }
 # $version is a protocol version number.
 error-chat-version = the chat program speaks protocol version { $version }
 
+# The briefing request a window holds while it is answered.
+# $read is the connection generation that read the request; $now is the one
+# asking.
+error-chat-briefing-generation = the request was read in connection generation { $read }, not { $now }
+# $expires is the request's deadline, in milliseconds.
+error-chat-briefing-expired = the request expired at { $expires } ms
+# $field is a field of a kind this window cannot show.
+error-chat-briefing-unsupported = this window cannot show the requested field { $field }
+error-chat-briefing-answer = the answer does not match the requested fields
+
+# The action a person confirmed in a briefing detail, refused before it is
+# written. None of these words names the request, its fields or its identity.
+error-chat-confirmation-action = the detail offers a different action now than the one you confirmed
+error-chat-confirmation-edited = the draft or its request changed since you reviewed it
+error-chat-confirmation-expired = the request expired before you confirmed it
+error-chat-confirmation-generation = the connection to the session restarted since you reviewed it
+error-chat-confirmation-incarnation = a different agent now holds the session you reviewed
+error-chat-confirmation-payload = the detail no longer holds what you confirmed
+error-chat-confirmation-replaced = another request took the place of the one you reviewed
+error-chat-confirmation-session = you are no longer looking at the session you reviewed
+error-chat-confirmation-withdrawn = the request you reviewed was withdrawn
+
+# The answer a person confirmed, on its way to the session it was read for and
+# refused before it is written. None of these words names a request, a command
+# or a stream.
+error-chat-handoff-epoch = the program started its session again since you reviewed it
+error-chat-handoff-identity = you are no longer looking at the conversation you reviewed
+error-chat-handoff-uncorrelated = the session did not name the command that carries the answer
+error-chat-handoff-waiting = an earlier answer to this question is still on its way
+error-chat-handoff-withdrawn = the request you reviewed was withdrawn
+
+# A search of the bounded copy this client retains of one conversation.
+error-chat-search-empty-term = the search term names no wording
+# $chars is the actual number of characters in the term.
+error-chat-search-long-term = the search term holds { $chars } characters
+# The copy cannot be read against the reading made now.
+error-chat-search-range-boot = the daemon restarted after the copy was read
+error-chat-search-range-conversation = the retained copy is not proven to be this conversation
+error-chat-search-range-elsewhere = the reading names another host or another pane
+error-chat-search-range-empty = the range asks for no retained fact
+error-chat-search-range-generation = the conversation was read in another connection
+
 # $agent is an agent's name, such as Claude Code.
 error-chat-start-agent-missing = { $agent } is not installed on this host
 error-chat-start-core-terminal-required = Select a Core terminal tab before starting a chat in this group

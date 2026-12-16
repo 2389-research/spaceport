@@ -1,0 +1,528 @@
+{
+  "schema": "spaceport.briefing-fixtures/1",
+  "subject": "malformed Briefing journey examples",
+  "note": "Each entry is the valid journey it names, changed by exactly its edits, or a whole document. The checker must refuse it with expect_error.",
+  "examples": [
+    {
+      "name": "a draft carried to another host",
+      "why": "The host is part of the key, so a recording cannot carry its draft to an identically named pane elsewhere.",
+      "expect_error": "carried-across-sessions",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "expect.carry_draft",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "a stale reading that still navigates",
+      "why": "A discarded recording may not open anything: the pane id it names is no longer proven to be its own.",
+      "expect_error": "stale-navigates",
+      "from": "reboot-reuses-pane",
+      "edits": [
+        {
+          "path": "expect.navigate",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "a pane-less replacement with a terminal to open",
+      "why": "A conversation with no place has no terminal, so no journey may claim to navigate to one.",
+      "expect_error": "no-place-to-navigate",
+      "from": "pane-less-replacement",
+      "edits": [
+        {
+          "path": "expect.match",
+          "value": "terminal"
+        },
+        {
+          "path": "expect.navigate",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "the same reading recorded as a replacement",
+      "why": "Two readings that agree on host, place and conversation are one session; a fixture cannot call that a replacement.",
+      "expect_error": "same-reading-replaced",
+      "from": "display-only-rename",
+      "edits": [
+        {
+          "path": "expect.match",
+          "value": "stale"
+        },
+        {
+          "path": "expect.navigate",
+          "value": false
+        },
+        {
+          "path": "expect.carry_draft",
+          "value": false
+        },
+        {
+          "path": "expect.carry_answers",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "a restarted connection recorded as the same conversation",
+      "why": "The connection counter is counted beside the key. The same pane and conversation read after a restart is not the recording, whatever else agrees.",
+      "expect_error": "generation-changed",
+      "from": "display-only-rename",
+      "edits": [
+        {
+          "path": "generation.now",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "name": "a terminal in the boot that reused the pane id",
+      "why": "A terminal belongs to the place recorded. Another boot of the daemon is another terminal, so nothing may open it as the recording's own.",
+      "expect_error": "terminal-elsewhere",
+      "from": "reboot-reuses-pane",
+      "edits": [
+        {
+          "path": "expect.match",
+          "value": "terminal"
+        },
+        {
+          "path": "expect.navigate",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "a pane-less conversation that opens a terminal",
+      "why": "A conversation with no place has no terminal, so an unchanged recording of one still opens nothing.",
+      "expect_error": "no-place-to-navigate",
+      "from": "pane-less-return",
+      "edits": [
+        {
+          "path": "expect.navigate",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "an observation with no place that offers a terminal",
+      "why": "An observation reads one session, and a session with no pane has no terminal to open, so the offer cannot stand whatever the action vocabulary allows.",
+      "expect_error": "no-place-to-navigate",
+      "from": "missing-history",
+      "edits": [
+        {
+          "path": "observed_session.place.kind",
+          "value": "none"
+        },
+        {
+          "path": "observed_session.place.boot",
+          "value": null
+        },
+        {
+          "path": "observed_session.place.pane",
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "a request-less observation that still edits",
+      "why": "Editing answers a request. With no request open there is no form to fill, so the offer names an action nothing can carry.",
+      "expect_error": "no-request-offers-action",
+      "from": "missing-history",
+      "edits": [
+        {
+          "path": "expect.offered",
+          "value": [
+            "open_terminal",
+            "edit"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a request-less observation that still defers and submits",
+      "why": "Deferral and submission answer a request too. Both are refused beside an absent request while a review stays a mark on the reading itself.",
+      "expect_error": "no-request-offers-action",
+      "from": "missing-history",
+      "edits": [
+        {
+          "path": "expect.offered",
+          "value": [
+            "open_terminal",
+            "review",
+            "defer",
+            "submit"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a pane-less conversation recorded as a terminal",
+      "why": "A conversation with no pane has no terminal at all, so nothing there may be opened even when nothing is carried.",
+      "expect_error": "terminal-elsewhere",
+      "from": "pane-less-replacement",
+      "edits": [
+        {
+          "path": "expect.match",
+          "value": "terminal"
+        }
+      ]
+    },
+    {
+      "name": "a pane-less conversation that drops the draft it kept",
+      "why": "The same conversation keeps its own draft and answers. Navigating is what the missing place forbids, not keeping them.",
+      "expect_error": "match-carries-mismatch",
+      "from": "pane-less-return",
+      "edits": [
+        {
+          "path": "expect.carry_draft",
+          "value": false
+        },
+        {
+          "path": "expect.carry_answers",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "a generation below zero",
+      "why": "A counter says how many times a connection started, so it begins at zero and never runs backwards.",
+      "expect_error": "generation-order",
+      "from": "display-only-rename",
+      "edits": [
+        {
+          "path": "generation.read",
+          "value": -1
+        }
+      ]
+    },
+    {
+      "name": "an expired question that still submits",
+      "why": "Expiry is a refusal, not a warning: an expired request keeps its wording and offers neither editing, deferral nor submission.",
+      "expect_error": "expired-offers-action",
+      "from": "expired-question",
+      "edits": [
+        {
+          "path": "expect.offered",
+          "value": [
+            "open_terminal",
+            "review",
+            "submit"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an expired question that still defers",
+      "why": "A dead request cannot be put off: deferral would keep an answerable request that no longer accepts an answer.",
+      "expect_error": "expired-offers-action",
+      "from": "expired-question",
+      "edits": [
+        {
+          "path": "expect.offered",
+          "value": [
+            "open_terminal",
+            "review",
+            "defer"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a request that expires exactly when it is read",
+      "why": "A request is dead at its deadline rather than after it, so the expiry flag cannot say it is still open.",
+      "expect_error": "expiry-mismatch",
+      "from": "pending-full-survey",
+      "edits": [
+        {
+          "path": "observation.request.expires_at_ms",
+          "value": 1766016000000
+        }
+      ]
+    },
+    {
+      "name": "a request with no deadline marked expired",
+      "why": "With no expiry nothing expires on the clock, so an expired flag has nothing to rest on.",
+      "expect_error": "expiry-mismatch",
+      "from": "no-expiry-question",
+      "edits": [
+        {
+          "path": "observation.request.expired",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "an expiry flag that disagrees with its own times",
+      "why": "A fixture states when it is read and when the request expires, so its expired flag is checked rather than trusted.",
+      "expect_error": "expiry-mismatch",
+      "from": "pending-full-survey",
+      "edits": [
+        {
+          "path": "observation.request.expired",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "a survey with one field id twice",
+      "why": "A form answers fields by id; two fields sharing one id make the answer ambiguous.",
+      "expect_error": "duplicate-field",
+      "from": "pending-full-survey",
+      "edits": [
+        {
+          "path": "observation.request.fields.1.id",
+          "value": "fixture-field-1"
+        }
+      ]
+    },
+    {
+      "name": "retained history that holds nothing",
+      "why": "Retained coverage with no events is a fixture contradicting itself; an empty history is a gap and says so.",
+      "expect_error": "history-mismatch",
+      "from": "missing-history",
+      "edits": [
+        {
+          "path": "observation.history.coverage",
+          "value": "retained"
+        }
+      ]
+    },
+    {
+      "name": "an event outside the interval it was read in",
+      "why": "An event before the last check was already seen, and one after the reading has not happened; either would fake a change.",
+      "expect_error": "event-window",
+      "from": "pending-full-survey",
+      "edits": [
+        {
+          "path": "observation.history.events.0.at_ms",
+          "value": 1766011000000
+        }
+      ]
+    },
+    {
+      "name": "a journey that sends input on selection",
+      "why": "Selecting a row never sends. A fixture may offer review and submission, never raw input to the agent.",
+      "expect_error": "forbidden-action",
+      "from": "pending-full-survey",
+      "edits": [
+        {
+          "path": "expect.offered",
+          "value": [
+            "open_terminal",
+            "send_input"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a pane id that names no fixture",
+      "why": "Every identifier starts with fixture- so a capture of a real daemon cannot pass as a synthetic journey.",
+      "expect_error": "synthetic-ids",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "recorded.place.pane",
+          "value": "w1:p1"
+        }
+      ]
+    },
+    {
+      "name": "a session key that names nothing",
+      "why": "A host alone is not a session; a key with no place and no conversation is refused rather than guessed.",
+      "expect_error": "no-identity",
+      "from": "pane-less-replacement",
+      "edits": [
+        {
+          "path": "recorded.conversation",
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "a match this checker does not know",
+      "why": "The three answers are a closed set, so a fourth word cannot be read as agreement.",
+      "expect_error": "unknown-match",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "expect.match",
+          "value": "maybe"
+        }
+      ]
+    },
+    {
+      "name": "a place kind this checker does not know",
+      "why": "A place is a Herdr pane or absent; an invented kind would name a place no client can compare.",
+      "expect_error": "unknown-place",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "recorded.place.kind",
+          "value": "socket"
+        }
+      ]
+    },
+    {
+      "name": "a journey kind this checker does not know",
+      "why": "A journey either compares two session keys or reads one observation; anything else is a different schema.",
+      "expect_error": "unknown-kind",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "kind",
+          "value": "route"
+        }
+      ]
+    },
+    {
+      "name": "an invented expectation field",
+      "why": "An expectation the clients do not carry would be read by nobody and could hide a claim the checker never sees.",
+      "expect_error": "unknown-field",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "expect.deliver",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "a provider named as a list",
+      "why": "A provider is one word from a closed set. A list in that slot is refused by type rather than reaching the lookup as an unhashable key.",
+      "expect_error": "wrong-type",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "recorded.conversation.provider",
+          "value": [
+            "claude"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a match named as a list",
+      "why": "A match is one word. A list holding the right word is still not a word, so it is refused by type and not read as the answer it contains.",
+      "expect_error": "wrong-type",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "expect.match",
+          "value": [
+            "stale"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a meaning written as a number",
+      "why": "The meaning is the sentence a report quotes. A number is refused by type instead of drawing an attribute error from the blank check.",
+      "expect_error": "wrong-type",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "expect.meaning",
+          "value": 7
+        }
+      ]
+    },
+    {
+      "name": "a journey with no question",
+      "why": "Each journey names the decision it settles; without it a case cannot be reported or reviewed.",
+      "expect_error": "missing-field",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "question",
+          "remove": true
+        }
+      ]
+    },
+    {
+      "name": "a meaning in a direction override",
+      "why": "A direction override would let recorded text read as something other than what it says.",
+      "expect_error": "bidi-control",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "expect.meaning",
+          "value": "nothing travels \u202e across hosts"
+        }
+      ]
+    },
+    {
+      "name": "a meaning with nothing in it",
+      "why": "Every journey says in words what the person should get; a blank meaning is an unreviewed case.",
+      "expect_error": "empty-meaning",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "expect.meaning",
+          "value": "   "
+        }
+      ]
+    },
+    {
+      "name": "a host that names a home directory",
+      "why": "The set is synthetic; a path from someone's machine cannot be part of it.",
+      "expect_error": "personal-data",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "recorded.host",
+          "value": "/Users/example/fixture-host"
+        }
+      ]
+    },
+    {
+      "name": "a journey past the fixture bound",
+      "why": "The set is deliberately small; an accidental copy would make it a capture set instead of a set of decisions.",
+      "expect_error": "over-limit",
+      "from": "collision-same-name-other-host",
+      "edits": [
+        {
+          "path": "question",
+          "value": "Fixture question long enough to pass the fixture bound for one recorded string, which exists so that a capture of a real terminal cannot be pasted in beside the invented journeys without anyone noticing it."
+        }
+      ]
+    },
+    {
+      "name": "a limit past the cap",
+      "why": "Declared limits may only tighten the checker's caps, never loosen them.",
+      "expect_error": "over-limit",
+      "document": {
+        "schema": "spaceport.briefing-fixtures/1",
+        "subject": "synthetic Briefing journeys",
+        "note": "fixture",
+        "delivery": "none",
+        "limits": {
+          "events_per_history": 4,
+          "fields_per_request": 4,
+          "id_chars": 64,
+          "journeys": 99,
+          "offered_per_journey": 5,
+          "options_per_field": 4,
+          "text_chars": 200
+        },
+        "journeys": []
+      }
+    },
+    {
+      "name": "a schema this checker does not know",
+      "why": "The set is versioned: an unknown version is refused rather than read under today's rules.",
+      "expect_error": "unsupported-version",
+      "document": {
+        "schema": "spaceport.briefing-fixtures/99",
+        "subject": "synthetic Briefing journeys",
+        "note": "fixture",
+        "delivery": "none",
+        "limits": {},
+        "journeys": []
+      }
+    }
+  ]
+}

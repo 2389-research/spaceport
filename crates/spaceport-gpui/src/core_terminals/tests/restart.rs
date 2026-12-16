@@ -222,3 +222,30 @@ fn adopting_a_restarted_cores_link_reattaches_its_tabs(cx: &mut TestAppContext) 
         })
         .unwrap();
 }
+
+#[cfg(unix)]
+#[test]
+fn a_scoped_repair_rejects_a_different_core_before_retrying_the_start() {
+    use super::scripted_core::connect;
+    let (mut original, _old) = connect("hub-a");
+    let (other, _new) = connect("hub-b");
+    let calls = std::cell::Cell::new(0);
+    let (started, replaced) = retry(
+        &mut original,
+        |_| -> Result<(), Error> {
+            calls.set(calls.get() + 1);
+            Err(stale())
+        },
+        || core_terminals::heal::replacement(Some("hub-a"), other),
+    );
+    assert!(
+        matches!(started, Err(Error::StaleCoreRestart(error)) if matches!(*error, Error::WrongCore { .. }))
+    );
+    assert_eq!(calls.get(), 1);
+    assert!(!replaced);
+    assert_eq!(original.core().hello().core.id, "hub-a");
+    let (same, _same) = connect("hub-a");
+    assert!(core_terminals::heal::replacement(Some("hub-a"), same).is_ok());
+    let (legacy, _legacy) = connect("hub-b");
+    assert!(core_terminals::heal::replacement(None, legacy).is_ok());
+}

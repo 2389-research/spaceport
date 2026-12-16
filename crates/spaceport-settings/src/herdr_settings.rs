@@ -96,43 +96,51 @@ pub const THEME_NAMES: &[&str] = &[
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("shared Herdr config I/O failed")]
+    #[error("I/O failed for Spaceport's view.toml")]
     Io(#[from] std::io::Error),
     #[cfg(windows)]
-    #[error("saving shared Herdr settings is unsupported on Windows; edit config.toml manually")]
+    #[error("saving Spaceport view settings is unsupported on Windows; edit view.toml manually")]
     Unsupported,
     #[cfg(unix)]
-    #[error("shared Herdr config was replaced but completion failed; reload before saving again")]
+    #[error("Spaceport's view.toml was replaced but completion failed; reload before saving again")]
     Committed(#[source] std::io::Error),
-    #[error("invalid shared Herdr TOML")]
+    #[error("invalid TOML in Spaceport's view.toml")]
     Parse(#[from] toml::de::Error),
-    #[error("cannot edit shared Herdr TOML")]
+    #[error("cannot edit Spaceport's view.toml")]
     Edit(#[from] toml_edit::TomlError),
     #[cfg(unix)]
-    #[error("shared Herdr config changed; reload before saving")]
+    #[error("Spaceport's view.toml changed; reload before saving")]
     Conflict,
     #[cfg(unix)]
-    #[error("shared Herdr config is busy; retry saving")]
+    #[error("Spaceport's view.toml is busy; retry saving")]
     Busy,
     #[error(
-        "shared Herdr config must be a single-link regular file you own, in directories only you or root can write, reached only through symlinks you or root own"
+        "Spaceport's view.toml must be a single-link regular file you own, in directories only you or root can write, reached only through symlinks you or root own"
     )]
     UnsafePath,
     #[cfg(unix)]
     #[error(
-        "shared Herdr config path {path:?} is writable by group or others (mode {mode:04o}); remove group/other write permission with chmod go-w on this path, then Reload settings"
+        "the path {path:?} to Spaceport's view.toml is writable by group or others (mode {mode:04o}); remove group/other write permission with chmod go-w on this path, then Reload settings"
     )]
     InsecurePermissions { path: PathBuf, mode: u32 },
-    #[error("shared Herdr config exceeds the 1 MiB limit")]
+    #[error("Spaceport's view.toml exceeds the 1 MiB limit")]
     TooLarge,
     #[error("ui.toast.delay_seconds must be between 0 and 3600")]
     ToastDelay,
-    #[error("unknown Herdr theme: {0}")]
+    #[error("unknown theme for Spaceport's view.toml: {0}")]
     Theme(String),
+    #[error("cannot edit non-table field {0} in Spaceport's view.toml")]
+    ViewTable(&'static str),
     #[error("cannot edit non-table config field {0}")]
     Table(&'static str),
     #[error("could not reach the host's Herdr config")]
     Remote(#[source] spaceport_client::Error),
+    #[error("invalid TOML in the host's Herdr config.toml")]
+    RemoteParse(#[source] toml::de::Error),
+    #[error("cannot edit the host's Herdr config.toml")]
+    RemoteEdit(#[source] toml_edit::TomlError),
+    #[error("cannot edit non-table field {0} in the host's Herdr config.toml")]
+    RemoteTable(&'static str),
     #[error("the host's Herdr config changed; reload before saving")]
     RemoteConflict,
     #[error("the host's Herdr config is not a regular file; symlink targets are refused")]
@@ -144,7 +152,7 @@ pub enum Error {
     #[error("unexpected output reading the host's Herdr config")]
     RemoteOutput,
     #[cfg(unix)]
-    #[error("could not remove shared config temporary file: {cleanup}")]
+    #[error("could not remove the temporary file for Spaceport's view.toml: {cleanup}")]
     Cleanup {
         #[source]
         source: Option<Box<Error>>,
@@ -662,17 +670,26 @@ impl Settings {
     }
 }
 
-fn set(document: &mut DocumentMut, keys: &[&'static str], mut value: Value) -> Result<(), Error> {
+fn set(document: &mut DocumentMut, keys: &[&'static str], value: Value) -> Result<(), Error> {
+    set_field(document, keys, value, Error::ViewTable)
+}
+
+fn set_field(
+    document: &mut DocumentMut,
+    keys: &[&'static str],
+    mut value: Value,
+    non_table: fn(&'static str) -> Error,
+) -> Result<(), Error> {
     let mut item = document.as_item_mut();
     for key in &keys[..keys.len() - 1] {
-        let table = item.as_table_like_mut().ok_or(Error::Table(key))?;
+        let table = item.as_table_like_mut().ok_or_else(|| non_table(key))?;
         if !table.contains_key(key) {
             table.insert(key, Item::Table(toml_edit::Table::new()));
         }
-        item = table.get_mut(key).ok_or(Error::Table(key))?;
+        item = table.get_mut(key).ok_or_else(|| non_table(key))?;
     }
     let key = keys[keys.len() - 1];
-    let table = item.as_table_like_mut().ok_or(Error::Table(key))?;
+    let table = item.as_table_like_mut().ok_or_else(|| non_table(key))?;
     if let Some(previous) = table.get(key).and_then(Item::as_value) {
         *value.decor_mut() = previous.decor().clone();
     }

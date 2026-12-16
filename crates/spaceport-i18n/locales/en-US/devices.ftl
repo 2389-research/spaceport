@@ -1,4 +1,7 @@
-# The sidebar's device footer and the device picker it opens.
+# The sidebar's device footer, the device picker and the Windows jump list.
+
+# A task in the Windows jump list. $name is the saved device's name.
+devices-jump-list-show = Show { $name }
 
 # Shown where Add Device cannot open.
 devices-unavailable-socket = Device setup is unavailable with an explicit socket.

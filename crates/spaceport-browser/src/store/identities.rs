@@ -8,7 +8,7 @@ use serde::{
     },
 };
 use serde_json::Value;
-use std::fmt;
+use std::{collections::HashSet, fmt};
 
 // A struct's derived deserializer rejects duplicate named fields. Serde
 // also accepts structs as arrays, using their declaration order.
@@ -125,13 +125,61 @@ pub(crate) fn rows<'de, T: Deserialize<'de> + Default>(bytes: &'de [u8]) -> serd
     Ok(rows)
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Tab {
-    id: Value,
-}
+// A rejected row can still collide with a readable sibling. Keep every
+// occurrence, including duplicate object keys and the positional ID slot.
+#[derive(Default)]
+struct Tab(Vec<u64>);
+
 impl Positions for Tab {
     const FIELDS: Option<&'static [usize]> = Some(&[0]);
+}
+
+impl<'de> Deserialize<'de> for Tab {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(Self::default())
+    }
+}
+
+impl<'de> Visitor<'de> for Tab {
+    type Value = Self;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a saved tab record")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(mut self, mut map: A) -> Result<Self, A::Error> {
+        while let Some(key) = map.next_key::<String>()? {
+            if key == "id" {
+                self.0.extend(map.next_value::<Value>()?.as_u64());
+            } else {
+                map.next_value::<IgnoredAny>()?;
+            }
+        }
+        Ok(self)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(mut self, mut seq: A) -> Result<Self, A::Error> {
+        if let Some(id) = seq.next_element::<Value>()? {
+            self.0.extend(id.as_u64());
+        }
+        Ok(self)
+    }
+}
+
+pub(super) fn duplicate_tabs(bytes: &[u8]) -> serde_json::Result<HashSet<super::TabId>> {
+    #[derive(Default, Deserialize)]
+    struct EntriesById {
+        tabs: Entries<Tab>,
+    }
+    let mut seen = HashSet::new();
+    Ok(rows::<EntriesById>(bytes)?
+        .tabs
+        .0
+        .into_iter()
+        .flat_map(|row| row.0.0)
+        .filter(|id| !seen.insert(*id))
+        .map(super::TabId)
+        .collect())
 }
 
 #[derive(Default, Deserialize)]
@@ -152,7 +200,7 @@ pub(crate) fn tabs(bytes: &[u8]) -> crate::Result<u64> {
         Err(_) if serde_json::from_slice::<IgnoredAny>(bytes).is_err() => return Ok(0),
         Err(error) => return Err(error.into()),
     };
-    let ids = file.tabs.0.into_iter().filter_map(|tab| tab.0.id.as_u64());
+    let ids = file.tabs.0.into_iter().flat_map(|row| row.0.0);
     Ok(reserve(file.next.as_u64().unwrap_or(0), ids))
 }
 

@@ -26,9 +26,15 @@ fn prepare_peer(stream: &UnixStream) {
         .unwrap();
 }
 
-/// Runs `status --json` against a peer that reads the request and answers
-/// as scripted, then checks that the command never connects again.
-fn scripted(answer: Answer) -> Output {
+/// Runs `args` against a peer that reads the request and answers as
+/// scripted, then checks that the command never connects again. `env` adds
+/// the variables a Herdr pane would set for the scenario under test.
+fn scripted(
+    args: &[&str],
+    method: &'static str,
+    answer: Answer,
+    env: &[(&str, &str)],
+) -> (Output, tempfile::TempDir) {
     warm_up();
     let state = tempfile::Builder::new()
         .prefix("spcli")
@@ -44,7 +50,7 @@ fn scripted(answer: Answer) -> Output {
         let mut request = String::new();
         BufReader::new(&stream).read_line(&mut request).unwrap();
         let request: serde_json::Value = serde_json::from_str(&request).unwrap();
-        assert_eq!(request["method"], "status");
+        assert_eq!(request["method"], method);
         let silent = matches!(&answer, Answer::Silent);
         match answer {
             Answer::Eof => {}
@@ -63,32 +69,45 @@ fn scripted(answer: Answer) -> Output {
             matches!(listener.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock)
         );
     });
-    let args = ["status", "--json"];
+    // The home and config roots are the fixture's, so no command reads or
+    // writes the machine's own settings.
+    let home = state.path().join("home");
+    let config = state.path().join("config");
+    std::fs::create_dir(&home).unwrap();
     let child = Command::new(env!("CARGO_BIN_EXE_spaceport"))
         .args(args)
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", &config)
         .env("XDG_STATE_HOME", state.path())
         .env_remove("HERDR_SOCKET_PATH")
         .env_remove("HERDR_CLIENT_SOCKET_PATH")
         .env_remove("HERDR_WORKSPACE_ID")
         .env_remove("HERDR_PANE_ID")
         .env_remove("HC_TERMINAL_ID")
+        .envs(env.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let output = wait(child, &args, Duration::from_secs(20));
+    let output = wait(child, args, Duration::from_secs(20));
     let _ = finished.send(());
     peer.join().unwrap();
-    output
+    (output, state)
 }
 
-fn error(answer: Answer, status: i32, code: &str) {
-    let output = scripted(answer);
+/// Runs one command that the peer refuses, and checks the exit status and
+/// the error code it reports.
+fn refused(args: &[&str], method: &'static str, answer: Answer, status: i32, code: &str) {
+    let (output, _fixture) = scripted(args, method, answer, &[]);
     assert_eq!(output.status.code(), Some(status), "{output:?}");
     assert!(output.stderr.is_empty(), "{output:?}");
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(json["error"]["code"], code, "{json}");
+}
+
+fn error(answer: Answer, status: i32, code: &str) {
+    refused(&["status", "--json"], "status", answer, status, code);
 }
 
 fn line(response: &Response) -> Vec<u8> {
@@ -153,4 +172,71 @@ fn server_error_codes_survive_the_executable_json_boundary() {
         let refusal = Response::error(code, "fixture refusal");
         error(Answer::Bytes(line(&refusal)), status, expected);
     }
+}
+
+/// The theme a command saved into the fixture's own settings file.
+fn saved_theme(state: &tempfile::TempDir) -> Option<String> {
+    let path = state.path().join("config/spaceport/config.local.toml");
+    let text = std::fs::read_to_string(path).ok()?;
+    text.lines()
+        .find_map(|line| line.strip_prefix("theme = "))
+        .map(|value| value.trim().to_owned())
+}
+
+/// A theme saved while no window shows the caller's workspace needs no app:
+/// the file it wrote is what the app shows on its next start.
+#[test]
+fn theme_set_saves_to_the_file_when_no_window_shows_the_callers_workspace() {
+    let (output, state) = scripted(
+        &["theme", "set", "Nord", "--json"],
+        "settings",
+        Answer::Bytes(line(&Response::error(
+            ErrorCode::WorkspaceNotFound,
+            "No Spaceport window shows workspace w_1",
+        ))),
+        &[("HERDR_WORKSPACE_ID", "w_1")],
+    );
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        json["message"], "Theme set to Nord; Spaceport shows it when it starts",
+        "{json}"
+    );
+    assert_eq!(saved_theme(&state), Some("\"Nord\"".to_owned()));
+}
+
+/// A window the caller named is theirs to hear about: naming one that is
+/// gone never saves the file as though no app were running.
+#[test]
+fn theme_set_refuses_a_window_the_caller_named() {
+    let (output, state) = scripted(
+        &["theme", "set", "Nord", "--json", "--window", "9"],
+        "settings",
+        Answer::Bytes(line(&Response::error(
+            ErrorCode::NotFound,
+            "Spaceport has no window 9",
+        ))),
+        &[],
+    );
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["error"]["code"], "not_found", "{json}");
+    assert_eq!(saved_theme(&state), None);
+}
+
+/// Any other refusal is the app's answer, not a missing window, so nothing
+/// is saved for it either.
+#[test]
+fn theme_set_keeps_a_refusal_it_does_not_explain_as_no_window() {
+    let (output, state) = scripted(
+        &["theme", "set", "Nord", "--json"],
+        "settings",
+        Answer::Bytes(line(&Response::error(ErrorCode::Failed, "fixture refusal"))),
+        &[("HERDR_WORKSPACE_ID", "w_1")],
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["error"]["code"], "failed", "{json}");
+    assert_eq!(saved_theme(&state), None);
 }

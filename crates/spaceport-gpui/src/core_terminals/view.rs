@@ -574,6 +574,11 @@ impl Render for CoreTerminalView {
             .id(SharedString::from(format!("core-terminal-{}", self.id)))
             .key_context("CoreTerminal")
             .track_focus(&self.focus)
+            // A listener hears the pane as the window's own terminal is named,
+            // and no more: no value insertion and no cells in the tree, so a
+            // watcher of a terminal it cannot write stays read-only.
+            .role(Role::Terminal)
+            .aria_label(fl!("window-input-terminal"))
             .flex()
             .flex_1()
             .min_h_0()

@@ -33,6 +33,21 @@ fn not_running(error: &crate::Error) -> bool {
     )
 }
 
+/// No app that can show this setting now: it is not running, has no window,
+/// or shows no window with the caller's own workspace. A window the caller
+/// named is theirs to hear about instead, so its absence is a refusal.
+pub(super) fn not_shown(error: &crate::Error, window: Option<u64>) -> bool {
+    not_running(error)
+        || (window.is_none()
+            && matches!(
+                error,
+                crate::Error::Control(crate::control::Error::Rejected {
+                    code: ErrorCode::NoWindow | ErrorCode::WorkspaceNotFound,
+                    ..
+                })
+            ))
+}
+
 fn refused(code: ErrorCode, message: impl Into<String>) -> crate::Error {
     crate::control::Error::Rejected {
         code,
@@ -63,8 +78,9 @@ pub(super) fn theme(command: ThemeCommand, context: &Context) -> crate::Result<O
         ThemeCommand::Set(None) => Err(refused(ErrorCode::InvalidRequest, "Name a theme")),
         ThemeCommand::Set(Some(name)) => {
             match context.act(Request::Settings, SettingsOp::Theme { name: name.clone() }) {
-                // Saving needs no app: it applies the file when it starts.
-                Err(error) if not_running(&error) => {
+                // Saving needs no window showing the caller: the file it
+                // writes is what the app shows when it starts.
+                Err(error) if not_shown(&error, context.window) => {
                     Config::check_files()?.save_theme(&name)?;
                     Ok(Output::message(format!(
                         "Theme set to {name}; Spaceport shows it when it starts"
@@ -181,8 +197,9 @@ pub(super) fn integrations(
     }
 }
 
-/// Installs the agent skill as the app's offer does, and records the choice
-/// so the app keeps it current and does not ask again.
+/// Installs the agent skill as Settings does, and saves the choice that lets
+/// a production release keep the copy current at startup, unless
+/// `[agent_skill] install = "off"`.
 fn install_skill() -> crate::Result<Output> {
     use crate::agent_skill::{self, Choice};
     let home = crate::config::home()?;
@@ -194,7 +211,8 @@ fn install_skill() -> crate::Result<Output> {
     }
     if let Err(error) = agent_skill::save_choice(Choice::Installed) {
         message.push_str(&format!(
-            "\nSpaceport may still offer it, as the choice was not saved: {error}"
+            "\nSpaceport could not save the installation choice. Production releases may not \
+             refresh this copy at startup: {error}"
         ));
     }
     let paths: Vec<String> = paths

@@ -21,6 +21,26 @@ pub enum ChatOp {
         #[serde(default)]
         pane: Option<String>,
     },
+    /// Ends the running turn and holds its queued prompts, as the chat's own
+    /// Stop does. Never `Cancel`, which an older program would take as the
+    /// same thing and drop the queue.
+    Stop {
+        /// The pane, else the caller's own, else the focused one.
+        #[serde(default)]
+        pane: Option<String>,
+    },
+    /// Lets the oldest held prompt go out once the agent is free.
+    ResumeQueue {
+        /// The pane, else the caller's own, else the focused one.
+        #[serde(default)]
+        pane: Option<String>,
+    },
+    /// Drops every queued prompt, and nothing else.
+    ClearQueue {
+        /// The pane, else the caller's own, else the focused one.
+        #[serde(default)]
+        pane: Option<String>,
+    },
 }
 
 /// The longest `chat new` waits for its runtime to acknowledge the new tab,
@@ -31,7 +51,11 @@ impl ChatOp {
     pub fn wait_seconds(&self) -> u64 {
         match self {
             Self::New { .. } => CREATION_WAIT_SECONDS,
-            Self::Status | Self::View { .. } => 0,
+            Self::Status
+            | Self::View { .. }
+            | Self::Stop { .. }
+            | Self::ResumeQueue { .. }
+            | Self::ClearQueue { .. } => 0,
         }
     }
 }

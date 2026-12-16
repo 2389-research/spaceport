@@ -19,3 +19,5 @@ integrations-reinstall = Reinstall
 integrations-install-unsupported = Installation not supported by this daemon
 integrations-host-changed = The selected daemon changed or disconnected. Refresh to load integrations. An already queued install may have completed on the previous host.
 integrations-list-changed = The host or integration list changed. Refresh before installing.
+integrations-response-invalid = Invalid integration response from the daemon.
+integrations-response-limit = Integration response exceeds the display limits.

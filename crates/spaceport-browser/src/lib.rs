@@ -36,7 +36,7 @@ pub use layouts::Layouts;
 pub use location::Location;
 pub use spaceport_web_url::WebUrl;
 pub use spaceport_widgets::thumb::Thumb;
-pub use store::{CoreGroupKey, Scope, Store, Tab, TabId};
+pub use store::{CoreGroupKey, EndingAttempt, Scope, Store, Tab, TabId};
 pub use tab_appear::{Leaving, Listed, TabAppear};
 pub use tab_body::{Cells, Frame, List, Span, TabBodies};
 pub use tab_scroll::{TabScroll, ThumbDrag};

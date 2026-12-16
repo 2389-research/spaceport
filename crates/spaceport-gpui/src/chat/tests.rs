@@ -19,6 +19,7 @@ use std::{
 };
 
 mod activity;
+mod attachment_delivery;
 mod attachments;
 mod chats;
 mod code;
@@ -49,6 +50,7 @@ mod notices;
 mod observed_status;
 mod observer_program;
 mod opencode;
+mod outgoing;
 mod overlay;
 mod pasted;
 mod pinned;
@@ -79,6 +81,7 @@ mod uploads;
 mod user_messages;
 mod viewer;
 mod visual;
+mod widget_metric;
 mod widget_toggle;
 mod widgets;
 mod width;

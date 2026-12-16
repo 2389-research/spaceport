@@ -27,7 +27,9 @@
 # popular Ghostty themes compiled in, such as TokyoNight, Gruvbox Dark,
 # Rose Pine, Atom One Dark, and GitHub Light Default (Settings lists them all).
 # Also accepts a Ghostty theme name, an absolute path, or a ~/ path.
-# Set "Follow Herdr" in config.local.toml to follow the local Herdr theme.
+# Set theme = "Follow Herdr" in config.local.toml to read [theme] from
+# Spaceport's own spaceport/view.toml, not the daemon's config file.
+# The [theme] table uses Herdr's settings schema.
 # On an Omarchy desktop, "Omarchy" follows its current theme as it switches,
 # and is what you get until config.local.toml names another theme.
 # To follow the system light/dark appearance, name a theme for each side, as
@@ -69,6 +71,12 @@ show_agents_header = true
 # section below Spaces, or "nested", under the workspace each one runs in.
 # Also under Settings > Sidebar.
 agents_placement = "panel"
+# Where selecting an agent takes you: "existing" navigation to the agent's own
+# pane, or "briefing" for the agent's Briefing. A Terminal shortcut and a
+# window restored at launch always use the existing navigation, and a change
+# applies to the next selection, never the view already open. Until Briefing
+# ships, "briefing" is stored and visits stay on the existing navigation.
+agent_entry = "existing"
 
 # Fold idle agents into Quiet in the Priority panel after 24h, 48h, or 7d.
 quiet_after = "24h"

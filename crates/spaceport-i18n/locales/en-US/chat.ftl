@@ -111,7 +111,11 @@ chat-queued = Queued
 chat-queue-paused = Paused
 chat-queue-needs-sign-in = Needs sign-in
 chat-queue-resume = Resume
+# Clear drops every queued prompt, so it arms on the first click and the
+# second one, which names how many it drops, clears.
 chat-queue-clear = Clear
+chat-queue-clear-confirm = Clear { $count }?
+chat-queue-clear-keep = Keep
 chat-working = Working
 chat-working-writing = Writing
 chat-working-thinking = Thinking
@@ -225,6 +229,18 @@ chat-question-error-too-long = { $field }: longer than { $max } bytes
 chat-question-error-unsupported = { $field }: this kind of field cannot be shown here
 chat-question-error-field = { $field }: this answer cannot be sent
 chat-question-error-invalid = This answer cannot be sent
+
+# What became of an answer a person reviewed, beside the draft they read it
+# from. Each ending says one thing, and none of them offers a retry: the answer
+# is written once, and a draft that did not reach the agent stays with the
+# request to review again.
+chat-question-delivery-accepted = Answer accepted
+chat-question-delivery-accepted-detail = The agent acknowledged your answer, so the request is answered.
+chat-question-delivery-uncertain = It may have arrived
+chat-question-delivery-uncertain-detail = Your answer was written once and no acknowledgement came back, so nothing proves the agent received it. It is not sent again. Check the agent's terminal, and review the request again if it still waits.
+chat-question-delivery-not-sent = Not sent
+chat-question-delivery-not-sent-detail = No writer took your answer before the connection ended, so the agent never received it and the request still waits. Nothing is replayed; your answer stays with the request until you review it again.
+chat-question-delivery-refused = Not accepted
 
 # Pages and pictures in a message.
 chat-page-open-in-browser = Open in browser

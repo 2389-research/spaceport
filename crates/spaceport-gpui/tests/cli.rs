@@ -155,13 +155,20 @@ fn help_succeeds_and_documents_connection_options() {
         assert!(output.status.success(), "{output:?}");
         assert!(output.stderr.is_empty(), "{output:?}");
         let help = String::from_utf8(output.stdout).unwrap();
+        // The control overview comes first, the app's launch options after it.
         assert!(
-            help.starts_with("spaceport [--socket CLIENT_SOCKET]"),
+            help.starts_with("spaceport COMMAND ... [--json] [--window ID]"),
             "{help}"
         );
+        let launch_at = help
+            .find("spaceport [--socket CLIENT_SOCKET]")
+            .unwrap_or_else(|| panic!("no launch options: {help}"));
+        let launch = &help[launch_at..];
+        // The exit statuses belong to the overview, before the launch options.
+        assert!(help.find("Exit status:").unwrap() < launch_at, "{help}");
         assert!(!help.contains("sheprd COMMAND"), "{help}");
         for option in ["--socket CLIENT_SOCKET", "--build-info"] {
-            assert!(help.contains(option), "missing {option}: {help}");
+            assert!(launch.contains(option), "missing {option}: {help}");
         }
         assert!(!help.contains("--session"), "{help}");
         assert!(!help.contains("--dev"), "{help}");
