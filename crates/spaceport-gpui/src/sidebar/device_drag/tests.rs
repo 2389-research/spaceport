@@ -2,11 +2,12 @@
 // Named rather than globbed: the parent's GPUI glob would shadow `#[test]`.
 use crate::{
     SpaceportWindow,
-    sidebar::layout_tests::{fixture_window, full_draw, snapshot},
+    sidebar::layout_tests::{fixture_window, full_draw, run_frames, snapshot},
 };
 use gpui::{Entity, Modifiers, MouseButton, VisualTestContext, point, px, size};
 use spaceport_client::ConnectTarget;
 use spaceport_reorder::{Beside, LIFT_DELAY};
+use spaceport_sidebar::device_drag::DropTarget;
 use std::sync::Arc;
 
 fn remote(id: &str) -> crate::endpoint::Endpoint {
@@ -79,7 +80,13 @@ fn a_held_device_header_folds_the_list_and_drops_into_the_gap(cx: &mut gpui::Tes
         cx.simulate_mouse_move(below, MouseButton::Left, Modifiers::default());
         draw(cx);
     }
-    assert_eq!(target(&view, cx), Some((4, Beside::After("ssh:c".into()))));
+    assert_eq!(
+        target(&view, cx),
+        Some(DropTarget::Allowed {
+            slot: 4,
+            landing: Beside::After("ssh:c".into()),
+        })
+    );
     let carried = cx.debug_bounds("host-ssh:a").unwrap();
     assert_eq!(carried.top(), below.y - (header.center().y - header.top()));
     assert_eq!(cx.debug_bounds("host-ssh:b").unwrap().top(), rest);
@@ -208,7 +215,10 @@ fn a_header_pressed_in_a_scrolled_list_stays_under_the_pointer(cx: &mut gpui::Te
     view.read_with(cx, |view, _| {
         assert_eq!(
             view.device_drag.as_ref().unwrap().target,
-            Some((0, Beside::Before("local".into())))
+            Some(DropTarget::Allowed {
+                slot: 0,
+                landing: Beside::Before("local".into()),
+            })
         )
     });
     cx.simulate_mouse_up(up, MouseButton::Left, Modifiers::default());
@@ -281,4 +291,83 @@ fn a_header_listed_alone_by_search_stays_a_click(cx: &mut gpui::TestAppContext) 
     cx.run_until_parked();
     view.read_with(cx, |view, _| assert!(view.device_drag.is_none()));
     cx.simulate_mouse_up(header.center(), MouseButton::Left, Modifiers::default());
+}
+
+/// A device belongs to its tag's section, and dragging its header into
+/// another section would move it out of its tag: the drop is refused there
+/// and moves nothing.
+#[gpui::test]
+fn a_header_dragged_into_another_tag_section_is_refused(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let mut view = fixture_window(window, cx);
+        view.live.snapshot = Some(Arc::new(snapshot(1)));
+        view.endpoints
+            .extend(["a", "b", "c"].into_iter().map(remote));
+        view
+    });
+    // Sections follow the device order, so the list groups b and c, then a.
+    view.update(cx, |view, _| {
+        view.device_tags = Arc::new(crate::device_tags::Tags::tagged(&[
+            ("ssh:a", &["work"]),
+            ("ssh:b", &["home"]),
+            ("ssh:c", &["home"]),
+        ]));
+    });
+    cx.simulate_resize(size(px(800.), px(1200.)));
+    draw(cx);
+    let target = |view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext| {
+        view.read_with(cx, |view, _| {
+            let drag = view
+                .device_drag
+                .as_ref()
+                .unwrap_or_else(|| panic!("a header is carried"));
+            assert!(drag.lifted);
+            drag.target.clone()
+        })
+    };
+    // Lift a header by its middle, letting the folded list settle under it.
+    let lift = |cx: &mut VisualTestContext, selector: &'static str| {
+        let bounds = cx.debug_bounds(selector).unwrap();
+        cx.simulate_mouse_down(bounds.center(), MouseButton::Left, Modifiers::default());
+        cx.executor().advance_clock(LIFT_DELAY);
+        cx.run_until_parked();
+        run_frames(cx, 6, std::time::Duration::from_millis(16));
+        bounds
+    };
+
+    // Inside one tag's section the drag still reorders: c dropped over b's
+    // upper half takes the gap ahead of it.
+    let c = lift(cx, "host-ssh:c");
+    let b = cx.debug_bounds("host-ssh:b").unwrap();
+    let above_b = point(c.center().x, b.top() + px(2.));
+    for _ in 0..2 {
+        cx.simulate_mouse_move(above_b, MouseButton::Left, Modifiers::default());
+        run_frames(cx, 6, std::time::Duration::from_millis(16));
+    }
+    assert!(
+        matches!(target(&view, cx), Some(DropTarget::Allowed { slot: 1, .. })),
+        "{:?}",
+        target(&view, cx)
+    );
+    cx.simulate_mouse_up(above_b, MouseButton::Left, Modifiers::default());
+    draw(cx);
+    assert_eq!(ids(&view, cx), ["local", "ssh:c", "ssh:b", "ssh:a"]);
+
+    // a belongs to its own tag, so the gap above b is not the drag's: the
+    // pointer says so, and the release moves nothing.
+    let a = lift(cx, "host-ssh:a");
+    let b = cx.debug_bounds("host-ssh:b").unwrap();
+    let above_b = point(a.center().x, b.top() + px(2.));
+    for _ in 0..2 {
+        cx.simulate_mouse_move(above_b, MouseButton::Left, Modifiers::default());
+        run_frames(cx, 6, std::time::Duration::from_millis(16));
+    }
+    assert!(
+        matches!(target(&view, cx), Some(DropTarget::Refused { .. })),
+        "{:?}",
+        target(&view, cx)
+    );
+    cx.simulate_mouse_up(above_b, MouseButton::Left, Modifiers::default());
+    draw(cx);
+    assert_eq!(ids(&view, cx), ["local", "ssh:c", "ssh:b", "ssh:a"]);
 }

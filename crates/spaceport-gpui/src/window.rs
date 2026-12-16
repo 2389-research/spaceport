@@ -70,6 +70,8 @@ pub(crate) use transfers::tests::Peer as MockPeer;
 #[cfg(test)]
 mod agent_model_tests;
 #[cfg(test)]
+mod chrome_focus_tests;
+#[cfg(test)]
 mod font_size_tests;
 #[cfg(all(test, feature = "integration-test"))]
 mod idle_reassert_tests;
@@ -214,6 +216,9 @@ pub(crate) struct SpaceportWindow {
     pub(crate) hover: Option<sidebar::HoverRest>,
     /// The menu that resting opened, which the pointer closes by leaving it.
     pub(crate) hover_menu: Option<sidebar::HoverMenu>,
+    /// The list scrolled under a still pointer, so the row it now covers waits
+    /// for the pointer to move over it before its dwell counts.
+    pub(crate) hover_scrolled: bool,
     pub(crate) hovered_terminal_link: bool,
     /// Names the missing icon font once a pane draws an icon it lacks.
     pub(crate) icon_font_notice: crate::icon_font_notice::IconFontNotice,
@@ -258,6 +263,9 @@ pub(crate) struct SpaceportWindow {
     pub(crate) pending_images: Vec<images::PendingImage>,
     pub(crate) pending_input: pending_input::PendingInput,
     pub(crate) pending_navigation: Option<OwnedNavigationTarget>,
+    /// The latest preference click a theme save held back, written once that
+    /// save is reconciled.
+    pub(crate) pending_preference: Option<Box<dyn FnOnce() -> crate::Result<()> + Send>>,
     pub(crate) pending_releases: Vec<endpoint::Release>,
     pub(crate) pending_resize: Option<(ConnectOptions, std::time::Instant)>,
     pub(crate) pending_toast: Option<u64>,
@@ -489,6 +497,13 @@ impl SpaceportWindow {
         {
             self.agent_sort = sort;
             self.agent_sort_modified = true;
+        }
+        // The file holds this window's own host's folds. A fold made before
+        // the stored ones loaded keeps the list as the user left it.
+        if let Some(endpoint) = self.endpoints.first_mut()
+            && endpoint.collapsed_repos.is_empty()
+        {
+            endpoint.collapsed_repos = chrome.collapsed_repos.iter().cloned().collect();
         }
         // Saved once the whole chrome is merged, so the save keeps it all.
         if resave {

@@ -89,8 +89,6 @@ pub enum Error {
     InvalidExternalUrl,
     #[error("invalid sidebar width")]
     InvalidSidebarWidth,
-    #[error("sidebar_width_px must be finite and positive, or null")]
-    InvalidStoredWidth,
     #[error("Invalid saved window geometry or too many saved windows")]
     InvalidWindowState,
     #[error("Invalid saved worktree notes")]

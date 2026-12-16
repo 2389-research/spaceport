@@ -8,6 +8,7 @@
 //! Which headers list, what the viewport laid out, and the endpoint a release
 //! moves stay in the app.
 
+use crate::tag_groups::same_section;
 use gpui::{Pixels, Point, ScrollHandle, Task};
 use spaceport_reorder::{Beside, SLIDE, Slide, slot_for};
 use std::{
@@ -26,9 +27,9 @@ pub struct DeviceDrag {
     /// that spot rather than from where it was pressed.
     pub grab: Pixels,
     pub lifted: bool,
-    /// The gap under the pointer and the move it makes, `None` over the
-    /// carried header's own place.
-    pub target: Option<(usize, Beside<String>)>,
+    /// What the pointer points at, `None` until a folded frame laid the
+    /// headers out under it.
+    pub target: Option<DropTarget>,
     /// Whether a folded frame has been laid out: until then the list's
     /// geometry is the unfolded one and cannot place the headers.
     measured: Cell<bool>,
@@ -56,6 +57,12 @@ impl DeviceDrag {
 
     pub fn carries(&self, endpoint: &str) -> bool {
         self.lifted && self.endpoint == endpoint
+    }
+
+    /// Whether the pointer points at a gap this device may not take, which
+    /// the carried header shows as not allowed.
+    pub fn refused(&self) -> bool {
+        matches!(self.target, Some(DropTarget::Refused { .. }))
     }
 
     /// Whether a folded frame has been laid out yet, counting this one.
@@ -102,12 +109,42 @@ impl DeviceDrag {
 }
 
 /// What the pointer handler needs from the folded list render laid out:
-/// each movable header's unit, row, and shift, and the devices in order.
+/// each movable header's unit, row, and shift, the devices in order, and the
+/// tag section each of them lists in.
 #[derive(Clone, Debug, Default)]
 pub struct DeviceDrop {
     pub rows: Vec<(usize, usize, Pixels)>,
     pub ids: Vec<String>,
+    /// Each listed device's tag section, in `ids` order. Untagged is `None`.
+    pub sections: Vec<Option<String>>,
     pub dragged: usize,
+}
+
+/// What a lifted header's pointer points at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DropTarget {
+    /// The carried header's own place, where a drop moves nothing.
+    ItsPlace { slot: usize },
+    /// A gap within the dragged device's own tag section, which the drop
+    /// takes.
+    Allowed {
+        slot: usize,
+        landing: Beside<String>,
+    },
+    /// A gap beside another tag section's devices. A device's tag decides its
+    /// section, so dropping here would put it among devices it does not
+    /// belong with, and the order is left alone.
+    Refused { slot: usize },
+}
+
+impl DropTarget {
+    /// The gap's slot in the folded list, which a drop preview opens only
+    /// where the drop is taken.
+    pub fn slot(&self) -> usize {
+        match self {
+            Self::ItsPlace { slot } | Self::Allowed { slot, .. } | Self::Refused { slot } => *slot,
+        }
+    }
 }
 
 /// The folded list's headers while a device is lifted.
@@ -118,6 +155,9 @@ pub struct DevicePlan {
     pub drop: DeviceDrop,
     /// Whether a header is still sliding, or the fold still needs measuring.
     pub sliding: bool,
+    /// Whether the pointer points at a gap the drag may not take, which the
+    /// carried header shows as not allowed.
+    pub refused: bool,
 }
 
 impl DevicePlan {
@@ -162,14 +202,25 @@ fn landing(ids: &[String], dragged: usize, slot: usize) -> Option<Beside<String>
     }
 }
 
-/// The gap the pointer at `card_top` points to, and the move it would make.
-pub fn gap(
-    drop: &DeviceDrop,
-    scroll: &ScrollHandle,
-    card_top: Pixels,
-) -> Option<(usize, Beside<String>)> {
+/// What the pointer at `card_top` points at: the gap under it and whether the
+/// drag may drop there. A device reorders only among its own tag's devices.
+pub fn gap(drop: &DeviceDrop, scroll: &ScrollHandle, card_top: Pixels) -> Option<DropTarget> {
     let slot = slot(drop, scroll, card_top)?;
-    Some((slot, landing(&drop.ids, drop.dragged, slot)?))
+    if slot == drop.dragged || slot == drop.dragged + 1 {
+        return Some(DropTarget::ItsPlace { slot });
+    }
+    // The gap sits beside the device that holds it, or beside the last one
+    // for the gap after them all.
+    let landed_on = slot.min(drop.ids.len().checked_sub(1)?);
+    let refused = drop
+        .sections
+        .get(drop.dragged)
+        .zip(drop.sections.get(landed_on))
+        .is_some_and(|(own, their)| !same_section(own.as_deref(), their.as_deref()));
+    if refused {
+        return Some(DropTarget::Refused { slot });
+    }
+    landing(&drop.ids, drop.dragged, slot).map(|landing| DropTarget::Allowed { slot, landing })
 }
 
 #[cfg(test)]

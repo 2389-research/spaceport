@@ -20,12 +20,18 @@ use worker::Worker;
 impl SpaceportWindow {
     /// Write one setting off the UI thread, then reload so the window shows
     /// what the file now says rather than what was clicked.
+    ///
+    /// A click made while the theme picker saves its theme is held instead:
+    /// the reload would put a theme the user did not ask for back on screen,
+    /// and the picker is what owns the file until its save is reconciled.
     pub(crate) fn save_preference(
         &mut self,
         save: impl FnOnce() -> crate::Result<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
         if self.theme_save_in_flight() {
+            // Only the latest click matters: it holds the value chosen last.
+            self.pending_preference = Some(Box::new(save));
             return;
         }
         if self.config_load.is_some() {
@@ -52,6 +58,18 @@ impl SpaceportWindow {
             },
             cx,
         );
+    }
+
+    /// Saves the click a theme save held back, now that nothing else owns the
+    /// config file. The picker calls this as its save is reconciled.
+    pub(crate) fn save_held_preference(&mut self, cx: &mut Context<Self>) {
+        if self.theme_save_in_flight() {
+            return;
+        }
+        let Some(save) = self.pending_preference.take() else {
+            return;
+        };
+        self.save_preference(save, cx);
     }
 
     pub(crate) fn write_preference(
@@ -95,6 +113,9 @@ pub struct Chrome {
     pub agent_sort: Option<AgentSort>,
     /// The device IDs in the order the user dragged them into.
     pub device_order: Vec<String>,
+    /// The repositories whose linked worktrees are folded away on this
+    /// window's own host, by repository key.
+    pub collapsed_repos: Vec<String>,
 }
 
 /// Endpoint-local preferences, saved on one coalescing worker. Dropping
@@ -241,16 +262,13 @@ fn read_chrome(path: &Path) -> crate::Result<Chrome> {
     let agent_sort = AgentSort::parse(object.get("agent_sort_manual")).or_else(|| {
         AgentSort::parse(object.get("agent_sort")).filter(|sort| *sort == AgentSort::Priority)
     });
-    let sidebar_width = match object.get("sidebar_width_px") {
-        None | Some(serde_json::Value::Null) => None,
-        Some(value) => {
-            let width = value.as_f64().map(|width| width as f32);
-            match width {
-                Some(width) if width.is_finite() && width > 0.0 => Some(width),
-                _ => return Err(crate::Error::InvalidStoredWidth),
-            }
-        }
-    };
+    // A width this build cannot use falls back to the default alone; the
+    // rest of the file is still the user's.
+    let sidebar_width = object
+        .get("sidebar_width_px")
+        .and_then(serde_json::Value::as_f64)
+        .map(|width| width as f32)
+        .filter(|width| width.is_finite() && *width > 0.0);
     let sidebar_split = object
         .get("sidebar_split")
         .and_then(serde_json::Value::as_f64)
@@ -265,7 +283,8 @@ fn read_chrome(path: &Path) -> crate::Result<Chrome> {
         sidebar_width,
         sidebar_split,
         agent_sort,
-        device_order: device_order(object.get("device_order")),
+        device_order: string_list(object.get("device_order")),
+        collapsed_repos: string_list(object.get("collapsed_repos")),
     })
 }
 
@@ -305,9 +324,10 @@ fn last_opened(
     visits
 }
 
-/// The stored device order. Anything but a list of IDs is forgotten rather
-/// than failing the whole file, and the list is bounded like the catalogs.
-fn device_order(value: Option<&serde_json::Value>) -> Vec<String> {
+/// A stored list of IDs or keys. Anything but a list of them is forgotten
+/// rather than failing the whole file, and the list is bounded like the
+/// catalogs.
+fn string_list(value: Option<&serde_json::Value>) -> Vec<String> {
     value
         .and_then(serde_json::Value::as_array)
         .into_iter()
@@ -319,8 +339,8 @@ fn device_order(value: Option<&serde_json::Value>) -> Vec<String> {
         .collect()
 }
 
-/// Bounds on the stored device order: far more devices than anyone saves,
-/// each ID far longer than a catalog key.
+/// Bounds on the stored ID lists: far more devices or repositories than
+/// anyone saves, each ID far longer than a catalog key.
 const MAX_DEVICES: usize = 1024;
 const MAX_DEVICE_ID: usize = 1024;
 
@@ -345,6 +365,7 @@ impl Serialize for Chrome {
             }),
             "agent_sort_manual": self.agent_sort.map(|sort| sort.to_string()),
             "device_order": self.device_order,
+            "collapsed_repos": self.collapsed_repos,
         })
         .serialize(serializer)
     }

@@ -65,6 +65,7 @@ fn roundtrip_and_reset_drain_after_drop() {
             sidebar_split: Some(0.4),
             agent_sort: Some(AgentSort::Priority),
             device_order: Vec::new(),
+            collapsed_repos: Vec::new(),
         });
     }
     let worker = preferences.worker.take().unwrap();
@@ -81,6 +82,7 @@ fn roundtrip_and_reset_drain_after_drop() {
             sidebar_split: Some(0.4),
             agent_sort: Some(AgentSort::Priority),
             device_order: Vec::new(),
+            collapsed_repos: Vec::new(),
         }
     );
     preferences.save(Chrome::default());
@@ -104,6 +106,7 @@ fn only_a_toggled_sort_is_stored_and_older_files_migrate() {
         sidebar_split: None,
         agent_sort,
         device_order: Vec::new(),
+        collapsed_repos: Vec::new(),
     };
     for (json, expected) in [
         // A file from before the sort existed follows the daemon.
@@ -152,29 +155,29 @@ fn only_a_toggled_sort_is_stored_and_older_files_migrate() {
 }
 
 #[core::prelude::v1::test]
-fn malformed_and_invalid_widths_fall_back_to_default() {
+fn malformed_files_fall_back_to_default() {
     let directory = TestDirectory::new();
     let path = directory.0.join("preferences.json");
+    // An unreadable file loses everything in it; only a width this build
+    // cannot use drops itself, as `tests::sidebar_width` checks.
+    for contents in ["not json", "[]", "null", r#"{"sidebar_width_px":NaN}"#] {
+        fs::write(&path, contents).unwrap();
+        assert!(read_chrome(&path).is_err(), "accepted {contents}");
+        let mut preferences = Preferences::start(Ok(path.clone()));
+        assert_eq!(await_loaded(&mut preferences), Chrome::default());
+    }
     for contents in [
-        "not json",
-        "[]",
-        "null",
+        "{}",
+        r#"{"sidebar_width_px":null}"#,
         r#"{"sidebar_width_px":0}"#,
         r#"{"sidebar_width_px":-1}"#,
         r#"{"sidebar_width_px":"200"}"#,
         r#"{"sidebar_width_px":true}"#,
         r#"{"sidebar_width_px":1e100}"#,
         r#"{"sidebar_width_px":1e-100}"#,
-        r#"{"sidebar_width_px":NaN}"#,
     ] {
         fs::write(&path, contents).unwrap();
-        assert!(read_chrome(&path).is_err(), "accepted {contents}");
-        let mut preferences = Preferences::start(Ok(path.clone()));
-        assert_eq!(await_loaded(&mut preferences), Chrome::default());
-    }
-    for contents in ["{}", r#"{"sidebar_width_px":null}"#] {
-        fs::write(&path, contents).unwrap();
-        assert_eq!(read_chrome(&path).unwrap(), Chrome::default());
+        assert_eq!(read_chrome(&path).unwrap(), Chrome::default(), "{contents}");
     }
     for width in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.0, -1.0] {
         assert!(
@@ -187,6 +190,7 @@ fn malformed_and_invalid_widths_fall_back_to_default() {
                     sidebar_split: None,
                     agent_sort: None,
                     device_order: Vec::new(),
+                    collapsed_repos: Vec::new(),
                 }
             )
             .is_err()
@@ -199,6 +203,7 @@ fn malformed_and_invalid_widths_fall_back_to_default() {
         sidebar_split: None,
         agent_sort: None,
         device_order: Vec::new(),
+        collapsed_repos: Vec::new(),
     };
     write_chrome(&path, chrome.clone()).unwrap();
     assert_eq!(read_chrome(&path).unwrap(), chrome);
@@ -216,6 +221,7 @@ fn invalid_sidebar_splits_preserve_other_preferences() {
         sidebar_split: None,
         agent_sort: Some(AgentSort::Priority),
         device_order: Vec::new(),
+        collapsed_repos: Vec::new(),
     };
     for split in [
         "null", "0", "-1", "0.099", "0.901", "1e100", "1e-100", "\"0.5\"", "true", "[]", "{}",
@@ -261,6 +267,7 @@ fn sidebar_split_roundtrips_including_boundaries_and_reset() {
             sidebar_split,
             agent_sort: Some(AgentSort::Priority),
             device_order: Vec::new(),
+            collapsed_repos: Vec::new(),
         };
         write_chrome(&path, chrome.clone()).unwrap();
         let stored: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -289,3 +296,5 @@ fn endpoint_paths_use_stable_fnv1a() {
 mod activity_last_opened;
 mod activity_panel;
 mod device_order;
+mod sidebar_width;
+mod worktree_folds;

@@ -74,6 +74,7 @@ fn a_key_too_long_to_keep_gets_no_mark() {
         endpoint: "local".into(),
         checkout: "x".repeat(2000),
         agent: "claude".into(),
+        pane: "pane-claude".into(),
     };
     assert!(!marks.toggle_pin(&long));
     assert!(marks.get(&long).is_none());
@@ -105,7 +106,7 @@ fn retired_run_marks_do_not_load_or_erase_agent_marks() {
     let path = dir.path().join("overview-marks.json");
     let saved = serde_json::json!({"marks": [
         {"key": {"kind": "run", "id": "old-run"}, "pinned": true},
-        {"key": {"kind": "agent", "endpoint": "local", "checkout": "herdr", "agent": "codex"}, "pinned": true}
+        {"key": {"kind": "agent", "endpoint": "local", "checkout": "herdr", "agent": "codex", "pane": "pane-codex"}, "pinned": true}
     ]});
     let bytes = serde_json::to_vec(&saved).unwrap();
     std::fs::write(&path, &bytes).unwrap();
@@ -129,7 +130,7 @@ fn malformed_retired_run_mark_does_not_erase_agent_marks() {
     let path = dir.path().join("overview-marks.json");
     let saved = serde_json::json!({"marks": [
         {"key": {"kind": "run", "id": ""}, "pinned": true},
-        {"key": {"kind": "agent", "endpoint": "local", "checkout": "herdr", "agent": "codex"}, "pinned": true}
+        {"key": {"kind": "agent", "endpoint": "local", "checkout": "herdr", "agent": "codex", "pane": "pane-codex"}, "pinned": true}
     ]});
     let bytes = serde_json::to_vec(&saved).unwrap();
     std::fs::write(&path, &bytes).unwrap();
@@ -145,12 +146,30 @@ fn malformed_agent_mark_still_rejects_saved_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("overview-marks.json");
     let saved = serde_json::json!({"marks": [
-        {"key": {"kind": "agent", "endpoint": "", "checkout": "herdr", "agent": "old"}, "pinned": true},
-        {"key": {"kind": "agent", "endpoint": "local", "checkout": "herdr", "agent": "codex"}, "pinned": true}
+        {"key": {"kind": "agent", "endpoint": "", "checkout": "herdr", "agent": "old", "pane": "pane-old"}, "pinned": true},
+        {"key": {"kind": "agent", "endpoint": "local", "checkout": "herdr", "agent": "codex", "pane": "pane-codex"}, "pinned": true}
     ]});
     std::fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
 
     let mut marks = Marks::at(Some(path));
     assert!(marks.get(&key("codex")).is_none());
     marks.finish();
+}
+
+/// A hold saved by a build that had a Failed state still means something to
+/// this one: the row it held reads as Idle.
+#[test]
+fn a_saved_failed_state_reads_as_idle() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("overview-marks.json");
+    let saved = serde_json::json!({"marks": [{
+        "key": {"kind": "agent", "endpoint": "local", "checkout": "herdr",
+            "agent": "codex", "pane": "pane-codex"},
+        "held": [{"hold": "settled"}, "failed"]
+    }]});
+    std::fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+
+    let marks = Marks::at(Some(path));
+    let mark = marks.get(&key("codex")).expect("the hold survived");
+    assert_eq!(mark.hold(State::Idle, at(0)), Some(Hold::Settled));
 }

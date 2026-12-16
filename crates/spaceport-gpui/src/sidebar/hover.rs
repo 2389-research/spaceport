@@ -25,11 +25,18 @@ impl SpaceportWindow {
                 sidebar_split: self.sidebar_split,
                 agent_sort: self.agent_sort_modified.then_some(self.agent_sort),
                 device_order: self.device_order.clone(),
+                // The file belongs to this window's own host; the folds of
+                // the other devices it lists stay with the session.
+                collapsed_repos: self
+                    .endpoints
+                    .first()
+                    .map(|endpoint| endpoint.collapsed_repos.iter().cloned().collect())
+                    .unwrap_or_default(),
             });
         }
     }
 
-    /// Track the workspace row under the pointer. Entering a row restarts its
+    /// Track the workspace row under the pointer. Entering a row starts its
     /// dwell; leaving the row it recorded abandons it.
     pub(crate) fn hover_workspace(&mut self, workspace: &str, hovered: bool, window: &Window) {
         if !hovered {
@@ -50,19 +57,29 @@ impl SpaceportWindow {
         {
             return;
         }
-        // A redraw after the click can report the same row entered again;
-        // only leaving it lifts the click's veto.
-        let pressed = self
+        let position = window.mouse_position();
+        // A redraw can report the row the pointer already rests on as entered
+        // again. Its dwell runs from the entry, so that report keeps the
+        // claim rather than starting the wait over; only leaving the row
+        // ends it, and with it a click's veto.
+        if self
             .hover
             .as_ref()
-            .is_some_and(|hover| hover.workspace == workspace && hover.pressed);
+            .is_some_and(|hover| hover.workspace == workspace)
+        {
+            return;
+        }
+        // Arriving at a row is the entry its dwell counts from. A row that a
+        // scroll slid under a still pointer is not entered, and waits for the
+        // pointer to move over it.
+        let moved = !std::mem::take(&mut self.hover_scrolled);
         self.hover = Some(HoverRest {
             workspace: workspace.to_owned(),
-            position: window.mouse_position(),
+            position,
             scroll: self.sidebar_scroll[0].offset(),
             since: Instant::now(),
-            moved: false,
-            pressed,
+            moved,
+            pressed: false,
         });
     }
 
@@ -105,10 +122,16 @@ impl SpaceportWindow {
         if hover.pressed {
             return;
         }
+        // Scrolling slides other rows under a still pointer, so the row it
+        // entered can no longer speak for what it covers. Whatever it now
+        // covers is not entered either: it waits for the pointer to move.
         if hover.scroll != scroll {
             self.hover = None;
+            self.hover_scrolled = true;
             return;
         }
+        // Drifting inside the row is not a rest: the dwell starts again from
+        // where the pointer stopped.
         let drift = position - hover.position;
         if drift.x.abs() > px(HOVER_MENU_SLOP) || drift.y.abs() > px(HOVER_MENU_SLOP) {
             hover.position = position;

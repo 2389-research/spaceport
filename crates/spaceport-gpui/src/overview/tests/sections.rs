@@ -8,7 +8,7 @@ fn rows_sort_by_state_in_the_order_they_arrive() {
         row("b", State::Blocked),
         row("c", State::Done),
         row("d", State::Idle),
-        row("e", State::Failed),
+        row("e", State::Blocked),
         row("f", State::Working),
     ];
     let sections = Sections::of(rows, None, at(0));

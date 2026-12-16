@@ -360,35 +360,40 @@ impl SpaceportWindow {
         picker.saving = false;
         if picker.baseline.is_none() || token != (picker.session, picker.request) {
             self.drive_picker_load(cx);
-            return;
-        }
-        match result {
-            Ok(theme) => {
-                self.theme = theme;
-                picker.loaded = picker.desired.clone();
-                picker.search.update(cx, |input, cx| {
-                    input.set_appearance(self.config.ui.clone(), self.theme.clone(), cx)
-                });
-                if saving {
-                    if let Some(name) = &picker.desired {
-                        self.config.theme = ThemeName::with_side(
-                            &self.config.theme,
-                            crate::app::light_appearance(cx),
-                            name,
-                        );
+        } else {
+            match result {
+                Ok(theme) => {
+                    self.theme = theme;
+                    picker.loaded = picker.desired.clone();
+                    picker.search.update(cx, |input, cx| {
+                        input.set_appearance(self.config.ui.clone(), self.theme.clone(), cx)
+                    });
+                    if saving {
+                        if let Some(name) = &picker.desired {
+                            self.config.theme = ThemeName::with_side(
+                                &self.config.theme,
+                                crate::app::light_appearance(cx),
+                                name,
+                            );
+                        }
+                        crate::log_window::set_appearance(&self.config, &self.theme, cx);
+                        picker.baseline = None;
+                        self.dismiss_menu(window, cx);
+                    } else {
+                        crate::log_window::set_appearance(&self.config, &self.theme, cx);
+                        self.drive_picker_load(cx);
                     }
-                    crate::log_window::set_appearance(&self.config, &self.theme, cx);
-                    picker.baseline = None;
-                    self.dismiss_menu(window, cx);
-                } else {
-                    crate::log_window::set_appearance(&self.config, &self.theme, cx);
-                    self.drive_picker_load(cx);
+                }
+                Err(error) => {
+                    picker.error = Some(error.to_string());
+                    picker.accepting = false;
                 }
             }
-            Err(error) => {
-                picker.error = Some(error.to_string());
-                picker.accepting = false;
-            }
+        }
+        // A preference clicked while this theme save ran waited for it, so
+        // that the reload cannot put back the theme it had not written yet.
+        if saving {
+            self.save_held_preference(cx);
         }
         cx.notify();
     }

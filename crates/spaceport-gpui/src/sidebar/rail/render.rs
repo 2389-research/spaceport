@@ -4,7 +4,7 @@
 use super::{
     AGENT_ICON, Columns, HOST_MARK, Hint, RowState, SidebarMode, agent_name, agent_status_word,
     aligned_row, describe, dot_slot, host_chrome, host_header, host_initial, host_status,
-    indicator, label_text, mark_slot, muted_word, rail_button, rail_columns, rail_font,
+    indicator, label_text, mark_slot, muted_word, place_text, rail_button, rail_columns, rail_font,
     status_word, visible_workspace_entries,
 };
 use crate::direction::Logical;
@@ -186,7 +186,8 @@ impl SpaceportWindow {
             .id(SharedString::from(format!("rail-host-{endpoint_id}")))
             .debug_selector(|| format!("rail-host-{endpoint_id}"))
             .cursor_pointer()
-            .tooltip(hint.with(text))
+            .tooltip(hint.with(text.clone()))
+            .map(|box_row| self.sidebar_button(box_row, text))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -301,12 +302,15 @@ impl SpaceportWindow {
         .id(SharedString::from(key.clone()))
         .debug_selector(|| key)
         .cursor_pointer()
-        .tooltip(hint.with(describe(
-            host_label,
-            workspace_label(workspace, indented),
-            None,
-            muted_word(status_word(workspace.agent_status), muted).as_deref(),
-        )))
+        .map(|row| {
+            let spoken = describe(
+                host_label,
+                workspace_label(workspace, indented),
+                None,
+                muted_word(status_word(workspace.agent_status), muted).as_deref(),
+            );
+            self.rail_row(row, hint, spoken)
+        })
         .on_mouse_down(
             MouseButton::Right,
             cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -391,11 +395,13 @@ impl SpaceportWindow {
         let key = format!("rail-agent-{endpoint_id}-{id}");
         let navigate_endpoint = endpoint_id.clone();
         let focused = selected && agent.focused;
-        let place = agent_place(agent, snapshot);
-        let place = place.map(|(workspace, tab)| match tab {
-            Some(tab) => format!("{workspace} / {tab}"),
-            None => workspace.to_owned(),
-        });
+        let place = place_text(agent_place(agent, snapshot));
+        let spoken = describe(
+            host_label,
+            agent_name(agent),
+            place.as_deref(),
+            agent_status_word(agent).as_deref(),
+        );
         let icon = AGENT_ICON.min(font.size + 1.);
         let icon_color = if focused {
             theme.foreground
@@ -468,16 +474,22 @@ impl SpaceportWindow {
         .id(SharedString::from(key.clone()))
         .debug_selector(|| key)
         .cursor_pointer()
-        .tooltip(hint.with(describe(
-            host_label,
-            agent_name(agent),
-            place.as_deref(),
-            agent_status_word(agent).as_deref(),
-        )))
+        .map(|row| self.rail_row(row, hint, spoken))
         .on_click(cx.listener(move |this, _, window, cx| {
             this.navigate_endpoint(&navigate_endpoint, NavigationTarget::Pane(&id), cx);
             window.focus(&this.focus, cx);
         }))
+    }
+
+    /// A rail row as the sidebar region's stop: its tooltip and its
+    /// screen-reader name say the same thing, which the narrow column cannot.
+    fn rail_row<E: StatefulInteractiveElement>(
+        &self,
+        row: E,
+        hint: &Hint,
+        spoken: SharedString,
+    ) -> E {
+        self.sidebar_button(row.tooltip(hint.with(spoken.clone())), spoken)
     }
 
     /// The rail itself: the two lists, the divider between them, and the
