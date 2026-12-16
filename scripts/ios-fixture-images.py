@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Copy the named synthetic fixture images out of a simulator test run.
 
-`SyntheticDraftFixtureTests` renders its Home rows as XCT attachments, and a
+`SyntheticDraftFixtureTests` and `SyntheticBriefingRosterFixtureTests` render a
+stranded draft's Home row and the Briefing roster as XCT attachments, and a
 simulator's app container never reaches the runner, so the test result bundle is
 the only way such an image leaves the run. `xcrun xcresulttool export
 attachments` writes every attachment plus a `manifest.json`; this script reads
-that manifest, keeps exactly the attachments the fixture names, checks each one
+that manifest, keeps exactly the attachments the fixtures name, checks each one
 is a PNG inside the export directory, and copies it under a fixed file name in
 the output directory. Nothing else is copied, so a workflow can upload the
 output directory without publishing a test log, a result bundle or another
@@ -29,15 +30,30 @@ from pathlib import Path
 # on each `XCTAttachment`, with the file name each one is written under. A test
 # that renames a capture fails the export instead of publishing a stale image.
 IMAGES = {
+    "synthetic-briefing-roster-duplicate-names-ipad":
+        "synthetic-briefing-roster-duplicate-names-ipad.png",
+    "synthetic-briefing-roster-duplicate-names-phone":
+        "synthetic-briefing-roster-duplicate-names-phone.png",
+    "synthetic-briefing-roster-offline-ipad": "synthetic-briefing-roster-offline-ipad.png",
+    "synthetic-briefing-roster-offline-phone": "synthetic-briefing-roster-offline-phone.png",
     "synthetic-draft-home-row-ipad": "synthetic-draft-home-row-ipad.png",
     "synthetic-draft-home-row-phone": "synthetic-draft-home-row-phone.png",
+}
+# The tests whose attachments may be copied, as the class and method the result
+# bundle names. A capture another test attaches is never read, whatever it is
+# called, and a fixture that adds a capture fails the export until its method is
+# listed here.
+TESTS = {
+    ("SyntheticBriefingRosterFixtureTests",
+     "testRosterRendersEachStateForPhoneAndIPadWithoutAHost()"),
+    ("SyntheticDraftFixtureTests", "testHomeRowRendersForPhoneAndIPadWithoutAHost()"),
 }
 MANIFEST = "manifest.json"
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # A PNG opens with that signature and one IHDR chunk: 25 more bytes for the
 # chunk's length, type, its 13 data bytes and the CRC.
 HEADER_BYTES = len(SIGNATURE) + 25
-# A phone or iPad Home row renders to a few kilobytes.
+# A phone or iPad fixture image renders to a few kilobytes.
 MAX_BYTES = 8 * 1024 * 1024
 
 
@@ -46,7 +62,7 @@ class ExportError(Exception):
 
 
 def attachments_in(export: Path) -> list[dict[str, object]]:
-    """Every attachment record in the export's manifest, in its own order."""
+    """Every attachment of an allowed test, in the manifest's own order."""
     manifest = export / MANIFEST
     try:
         data = json.loads(manifest.read_text(encoding="utf-8"))
@@ -60,9 +76,7 @@ def attachments_in(export: Path) -> list[dict[str, object]]:
         if not isinstance(entries, list):
             raise ExportError(f"{manifest}: a test entry has no attachments list")
         identifier = test.get("testIdentifier")
-        if isinstance(identifier, str) and identifier.split("/")[-2:] == [
-            "SyntheticDraftFixtureTests", "testHomeRowRendersForPhoneAndIPadWithoutAHost()"
-        ]:
+        if isinstance(identifier, str) and tuple(identifier.split("/")[-2:]) in TESTS:
             records += [entry for entry in entries if isinstance(entry, dict)]
     return records
 
