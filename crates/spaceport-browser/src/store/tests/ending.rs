@@ -479,7 +479,7 @@ fn a_malformed_duplicate_cannot_erase_a_readable_pane_claim() {
         r#""tab":0,"terminal":"t1","tab":null"#,
         r#""tab":null,"terminal":"t1","tab":0"#,
         r#""terminal":"t1","tab":0,"terminal":null"#,
-        r#""terminal":null,"tab":0,"terminal":"t1"#,
+        r#""terminal":null,"tab":0,"terminal":"t1""#,
     ] {
         check_named_claim(fields, &[0]);
     }
