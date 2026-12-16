@@ -77,6 +77,8 @@ fixtures! {
     notifications: "smoke_notifications.rs", Some("HERDR_TEST_NOTIFICATIONS_ONLY");
     #[cfg(target_os = "macos")]
     roster: "smoke_roster.rs", Some("HERDR_TEST_ROSTER_SHOT");
+    #[cfg(target_os = "macos")]
+    roster_detail: "smoke_roster_detail.rs", Some("HERDR_TEST_ROSTER_DETAIL_SHOT");
     shared_settings: "smoke_shared_settings.rs", Some("HERDR_TEST_SHARED_SETTINGS_ONLY");
     sidebar: "smoke_sidebar.rs", None;
     #[cfg(target_os = "macos")]
