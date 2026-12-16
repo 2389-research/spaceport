@@ -21,6 +21,7 @@ use spaceport_chat_protocol::{
 use spaceport_client::ConnectTarget;
 
 mod edits;
+mod handoff;
 mod reviewed;
 mod reviews;
 
