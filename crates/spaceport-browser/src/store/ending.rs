@@ -197,11 +197,32 @@ impl Store {
     }
 
     // An unproven driver could still be on this Core. Never assume it is elsewhere.
-    fn shared(&self, core: &str, terminal: &TerminalId) -> bool {
-        self.tabs.iter().any(|tab| {
-            drives(tab, terminal)
-                && owner(&self.legacy_owners, tab, terminal).is_none_or(|other| other == core)
-        })
+    // `closing` is the tab on its way out, which must not count as another
+    // window's driver; a claim runs after that tab has left the store.
+    fn shared(&self, core: &str, terminal: &TerminalId, closing: Option<TabId>) -> bool {
+        self.tabs
+            .iter()
+            .filter(|tab| Some(tab.id) != closing)
+            .any(|tab| {
+                drives(tab, terminal)
+                    && owner(&self.legacy_owners, tab, terminal).is_none_or(|other| other == core)
+            })
+    }
+
+    /// Whether closing `tab` queues `terminal`'s end, as `queue_endings` does:
+    /// the store ends that address, knows the Core that ran it, and no other
+    /// driving tab shows the same terminal.
+    pub fn will_queue_end(&self, tab: &Tab, terminal: &TerminalId) -> bool {
+        self.queued_end_core(tab, terminal).is_some()
+    }
+
+    /// The Core whose end closing `tab` queues for `terminal`, if any.
+    fn queued_end_core<'a>(&'a self, tab: &'a Tab, terminal: &TerminalId) -> Option<&'a str> {
+        if !local_candidate(terminal) {
+            return None;
+        }
+        let core = owner(&self.legacy_owners, tab, terminal)?;
+        (!self.shared(core, terminal, Some(tab.id))).then_some(core)
     }
 
     pub(super) fn queue_endings(&mut self, tab: &Tab) {
@@ -214,15 +235,9 @@ impl Store {
             return;
         };
         for terminal in panes.terminals() {
-            if !local_candidate(terminal) {
-                continue;
-            }
-            let Some(core) = owner(&self.legacy_owners, tab, terminal).map(str::to_owned) else {
+            let Some(core) = self.queued_end_core(tab, terminal).map(str::to_owned) else {
                 continue;
             };
-            if self.shared(&core, terminal) {
-                continue;
-            }
             if let Some(ending) = self
                 .ending
                 .iter_mut()
@@ -302,7 +317,7 @@ impl Store {
             return None;
         }
         while let Some(index) = self.ending.iter().position(|e| e.ready(core, now)) {
-            if self.shared(core, &self.ending[index].terminal) {
+            if self.shared(core, &self.ending[index].terminal, None) {
                 self.ending.remove(index);
                 continue;
             }

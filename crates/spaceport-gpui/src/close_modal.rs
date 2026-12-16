@@ -60,16 +60,19 @@ struct HerdrClose {
     workspace: String,
 }
 
+/// Text a daemon or a terminal reported, as the dialog may print it: bounded,
+/// trimmed, and gone when nothing readable is left.
+fn caption(text: Option<&str>) -> Option<String> {
+    text.map(|text| spaceport_client::text::safe_text(text, PANE_CAPTION_LIMIT))
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+}
+
 /// What the dialog calls the pane: the label Rename set, else the title its
 /// program reported, else the program itself, else "Untitled pane". A pane ID
 /// names nothing to the user, so it is never shown. All of it is daemon and
 /// terminal text, so it is bounded and stripped of controls.
 fn pane_name(snapshot: &ClientShellSnapshot, pane: &ClientShellPane) -> String {
-    let caption = |text: Option<&str>| {
-        text.map(|text| spaceport_client::text::safe_text(text, PANE_CAPTION_LIMIT))
-            .map(|text| text.trim().to_owned())
-            .filter(|text| !text.is_empty())
-    };
     let agent = snapshot
         .agents
         .iter()
@@ -152,6 +155,9 @@ impl CloseConfirmation {
             return None;
         }
         let (label, status) = window.core_pane_label(PaneOwner::Tab(tab), terminal, cx);
+        // The pane's name is herdr-core and terminal text, as a Herdr pane's
+        // label is, so it takes the same bound.
+        let label = caption(Some(&label)).unwrap_or_else(|| terminal.to_string());
         let interrupts = match status {
             AgentStatus::Working => Some(fl!("close-modal-agent-working", agent = label.clone())),
             AgentStatus::Blocked => Some(fl!("close-modal-agent-waiting", agent = label.clone())),
