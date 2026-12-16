@@ -85,6 +85,19 @@ impl Endpoint {
             .map_err(Refusal::Status)
     }
 
+    /// Whether `visit` stands for the reading this endpoint holds now: this
+    /// endpoint instance opened it, and the roster in hand is the attachment it
+    /// was opened in.
+    ///
+    /// The instance comes first because two endpoints read one host and counted
+    /// connection start as alike as their rows and keep separate records of it,
+    /// so the attachment alone would accept another endpoint's visit. A visit of
+    /// a replaced connection start, or of a roster holding no reading, is over:
+    /// no detail it prepared is drawn as what the reading in hand says.
+    pub(crate) fn briefing_visit_stands(&self, visit: &Visit) -> bool {
+        visit.opened_on(&self.briefing_owner) && visit.opened_in(&self.briefing)
+    }
+
     /// `visit` while this endpoint opened it; another endpoint's visit is
     /// refused unchanged, because the records in hand here are not its own.
     fn opened_here(&self, visit: &Visit) -> Result<(), Refusal> {

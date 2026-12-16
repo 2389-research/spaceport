@@ -5,6 +5,7 @@
 use super::*;
 use crate::{
     briefing::{
+        list::{Chosen, List},
         roster_detail::{Refusal, RosterDetail, RosterDetailLook, RosterFrame, RowAction},
         visit::Refusal as VisitRefusal,
     },
@@ -14,8 +15,10 @@ use crate::{
 use gpui::{
     Context, Entity, Render, TestAppContext, VisualTestContext, Window, div, prelude::*, px, size,
 };
-use spaceport_client::session_key::Location;
-use std::sync::Arc;
+use spaceport_client::{
+    briefing_attention::Attention, briefing_review::Marked, session_key::Location,
+};
+use std::{rc::Rc, sync::Arc};
 
 /// The time these tests draw at: ninety seconds after the reading every fixture
 /// takes, so no age here is a reading of a real clock.
@@ -217,7 +220,7 @@ fn an_applied_row_draws_its_detail_and_no_frame_marks_it(cx: &mut TestAppContext
     view.update(cx, |harness, _| {
         assert_eq!(harness.applied.as_slice(), [Ok(())]);
         assert!(
-            harness.controller.detail().is_some(),
+            harness.controller.detail(&harness.endpoint).is_some(),
             "the row's visit prepared its detail"
         );
         assert_eq!(
@@ -256,7 +259,7 @@ fn a_row_action_delivered_after_a_connection_start_is_stale(cx: &mut TestAppCont
             "a row drawn on another attachment chooses nothing"
         );
         assert!(
-            harness.controller.detail().is_none(),
+            harness.controller.detail(&harness.endpoint).is_none(),
             "no detail is prepared for a reading the frame was not drawn on"
         );
         assert!(
@@ -298,7 +301,7 @@ fn a_row_action_delivered_after_a_connection_start_is_stale(cx: &mut TestAppCont
     draw(cx);
     view.read_with(cx, |harness, _| {
         assert_eq!(harness.applied.as_slice(), [Err(Refusal::Stale), Ok(())]);
-        assert!(harness.controller.detail().is_some());
+        assert!(harness.controller.detail(&harness.endpoint).is_some());
     });
     assert!(cx.debug_bounds("briefing-detail").is_some());
 }
@@ -328,10 +331,14 @@ fn a_row_action_from_a_recreated_endpoint_is_refused(cx: &mut TestAppContext) {
         "a row drawn in one endpoint instance chooses nothing in another"
     );
     assert!(
-        recreated_controller.detail().is_none() && recreated_controller.selection().is_none(),
+        recreated_controller.detail(&recreated).is_none()
+            && recreated_controller.selection().is_none(),
         "no visit is opened and no row becomes the person's pick in the other endpoint"
     );
-    assert!(cx.debug_bounds("briefing-detail").is_none(), "a refused action draws no detail");
+    assert!(
+        cx.debug_bounds("briefing-detail").is_none(),
+        "a refused action draws no detail"
+    );
 }
 
 #[gpui::test]
@@ -350,8 +357,8 @@ fn a_detail_the_reading_no_longer_names_is_not_drawn(cx: &mut TestAppContext) {
         "the detail of a row this reading names is drawn beside the roster"
     );
 
-    // The endpoint's next reading no longer names the chosen session, while the
-    // visit keeps the detail it prepared from the reading before.
+    // The endpoint's next reading no longer names the chosen session, and it is
+    // another revision than the one the detail was prepared from.
     view.update(cx, |harness, cx| {
         harness.endpoint.live_mut().snapshot = Some(Arc::new(listing(
             "boot-v1",
@@ -370,8 +377,8 @@ fn a_detail_the_reading_no_longer_names_is_not_drawn(cx: &mut TestAppContext) {
             "the person's pick stands even when the reading stopped naming it"
         );
         assert!(
-            harness.controller.detail().is_some(),
-            "the visit still holds the detail it prepared from the reading before"
+            harness.controller.detail(&harness.endpoint).is_none(),
+            "no detail speaks for a reading other than the one it was prepared from"
         );
     });
     assert!(
@@ -382,4 +389,251 @@ fn a_detail_the_reading_no_longer_names_is_not_drawn(cx: &mut TestAppContext) {
         cx.debug_bounds("briefing-roster-refused").is_some(),
         "the roster states why no row is the person's instead"
     );
+}
+
+#[gpui::test]
+fn a_recreated_endpoints_rows_do_not_draw_the_detail_of_another_visit(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx, endpoint_of(two_agents()));
+    click(cx, "briefing-roster-row-0");
+    let action = view.update(cx, |harness, _| harness.take_row());
+    view.update(cx, |harness, cx| {
+        harness.apply(action);
+        cx.notify();
+    });
+    draw(cx);
+    draw(cx);
+    assert!(
+        cx.debug_bounds("briefing-detail").is_some(),
+        "the endpoint instance that opened the visit draws its detail"
+    );
+
+    // The entry is removed and added again under the same id: another instance
+    // reading one host and counted connection start, with the same rows.
+    let recreated = endpoint_of(two_agents());
+    let drawn = view.read_with(cx, |harness, _| {
+        harness.endpoint.briefing_attachment().clone()
+    });
+    assert_eq!(
+        recreated.briefing_attachment(),
+        &drawn,
+        "the re-created endpoint reads the very attachment the frame drew"
+    );
+    view.update(cx, |harness, cx| {
+        harness.endpoint = recreated;
+        cx.notify();
+    });
+    draw(cx);
+
+    view.read_with(cx, |harness, _| {
+        let List::Read { chosen, .. } = harness.controller.list(&harness.endpoint, harness.now_ms)
+        else {
+            panic!("a reading in hand draws a list");
+        };
+        assert_eq!(
+            chosen,
+            Chosen::Row,
+            "the other instance's reading names the row, so only the instance that opened the visit says whether its detail stands"
+        );
+        assert!(
+            harness.controller.detail(&harness.endpoint).is_none(),
+            "another instance's rows are never drawn beside this visit's detail"
+        );
+        assert_eq!(
+            harness.controller.selection().map(|row| row.key().clone()),
+            Some(pane_key("w1:p1")),
+            "the person's pick stands whatever endpoint instance reads it next"
+        );
+    });
+    assert!(
+        cx.debug_bounds("briefing-detail").is_none(),
+        "a detail the replaced endpoint instance prepared is not drawn beside the new one's rows"
+    );
+}
+
+#[gpui::test]
+fn a_detail_of_a_connection_start_the_endpoint_left_is_not_drawn(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx, endpoint_of(two_agents()));
+    click(cx, "briefing-roster-row-0");
+    let action = view.update(cx, |harness, _| harness.take_row());
+    view.update(cx, |harness, cx| {
+        harness.apply(action);
+        cx.notify();
+    });
+    draw(cx);
+    draw(cx);
+    assert!(
+        cx.debug_bounds("briefing-detail").is_some(),
+        "the connection that opened the visit draws its detail"
+    );
+
+    // The endpoint counts another connection start and reads the same daemon
+    // boot again. The newer reading names the very session the visit was opened
+    // for, so nothing about the rows says the detail was prepared before it.
+    view.update(cx, |harness, cx| {
+        harness.endpoint.generation += 1;
+        harness.endpoint.live_mut().snapshot = Some(Arc::new(listing(
+            "boot-v1",
+            8,
+            &[
+                ("w1:p1", AgentStatus::Blocked, 12),
+                ("w1:p2", AgentStatus::Idle, 13),
+            ],
+        )));
+        harness.endpoint.sync_live();
+        cx.notify();
+    });
+    draw(cx);
+
+    view.read_with(cx, |harness, _| {
+        let List::Read { chosen, .. } = harness.controller.list(&harness.endpoint, harness.now_ms)
+        else {
+            panic!("a reading in hand draws a list");
+        };
+        assert_eq!(
+            chosen,
+            Chosen::Row,
+            "the newer connection's reading still names the row the person picked"
+        );
+        assert!(
+            harness.controller.detail(&harness.endpoint).is_none(),
+            "the detail was prepared in the connection the endpoint left, so no detail speaks for this reading"
+        );
+        assert_eq!(
+            harness.controller.selection().map(|row| row.key().clone()),
+            Some(pane_key("w1:p1")),
+            "the pick stands across the connection start"
+        );
+    });
+    assert!(
+        cx.debug_bounds("briefing-detail").is_none(),
+        "no catch-up of the connection the endpoint left is drawn as this reading's"
+    );
+    view.update(cx, |harness, _| {
+        assert_eq!(
+            harness.controller.review(&mut harness.endpoint),
+            Err(VisitRefusal::Detached),
+            "the facts of that connection mark nothing in this one"
+        );
+    });
+}
+
+fn newer_reading() -> ClientShellSnapshot {
+    listing(
+        "boot-v1",
+        8,
+        &[
+            ("w1:p1", AgentStatus::Blocked, 12),
+            ("w1:p2", AgentStatus::Idle, 13),
+        ],
+    )
+}
+
+#[gpui::test]
+fn a_newer_reading_is_not_drawn_until_the_detail_is_prepared_again(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx, endpoint_of(two_agents()));
+    click(cx, "briefing-roster-row-0");
+    let action = view.update(cx, |harness, _| harness.take_row());
+    view.update(cx, |harness, cx| {
+        harness.apply(action);
+        cx.notify();
+    });
+    draw(cx);
+    draw(cx);
+    let when_opened = view.read_with(cx, |harness, _| {
+        harness
+            .controller
+            .detail(&harness.endpoint)
+            .cloned()
+            .expect("the detail the chosen row prepared")
+    });
+    assert_eq!(
+        when_opened.catchup().label(),
+        Attention::Working,
+        "the reading the row was chosen in says the agent is working"
+    );
+
+    // The same connection publishes a newer revision that still names the
+    // session, with a status the person has not been shown.
+    view.update(cx, |harness, cx| {
+        harness.endpoint.live_mut().snapshot = Some(Arc::new(newer_reading()));
+        harness.endpoint.sync_live();
+        cx.notify();
+    });
+    draw(cx);
+
+    view.read_with(cx, |harness, _| {
+        let List::Read { chosen, .. } = harness.controller.list(&harness.endpoint, harness.now_ms)
+        else {
+            panic!("a reading in hand draws a list");
+        };
+        assert_eq!(
+            chosen,
+            Chosen::Row,
+            "the newer reading names the row the person picked"
+        );
+        assert!(
+            harness.controller.detail(&harness.endpoint).is_none(),
+            "a detail prepared from the reading before is not this reading's answer"
+        );
+    });
+    assert!(
+        cx.debug_bounds("briefing-detail").is_none(),
+        "the row's newer status is never drawn beside a catch-up of the one before"
+    );
+
+    // The window prepares the detail the reading in hand deserves, without
+    // opening the visit again.
+    view.update(cx, |harness, cx| {
+        harness
+            .controller
+            .refresh(&harness.endpoint)
+            .expect("the visit still stands, so the reading prepares its detail");
+        cx.notify();
+    });
+    draw(cx);
+
+    assert!(
+        cx.debug_bounds("briefing-detail").is_some(),
+        "the detail prepared from the reading in hand is drawn beside its rows"
+    );
+    view.update(cx, |harness, _| {
+        let refreshed = harness
+            .controller
+            .detail(&harness.endpoint)
+            .cloned()
+            .expect("the detail of the reading in hand");
+        assert_eq!(
+            refreshed.catchup().label(),
+            Attention::Waiting,
+            "the refreshed detail states what the newer reading reports"
+        );
+        assert!(
+            !Rc::ptr_eq(&refreshed, &when_opened),
+            "a newer reading is prepared again instead of drawn from the reading before"
+        );
+        assert_eq!(
+            harness.controller.selection().map(|row| row.key().clone()),
+            Some(pane_key("w1:p1")),
+            "preparing again moves no pick"
+        );
+        assert_eq!(
+            harness.controller.display(&harness.endpoint, &when_opened),
+            Err(VisitRefusal::Unprepared),
+            "the detail of the reading before is not the one this visit prepared last"
+        );
+        assert_eq!(
+            harness.controller.review(&mut harness.endpoint),
+            Err(VisitRefusal::Undisplayed),
+            "preparing a newer detail is not reading it"
+        );
+        harness
+            .controller
+            .display(&harness.endpoint, &refreshed)
+            .expect("the detail this visit prepared last");
+        assert_eq!(
+            harness.controller.review(&mut harness.endpoint),
+            Ok(Marked::Advanced),
+            "only the person's own display and review mark what the newer reading showed"
+        );
+    });
 }

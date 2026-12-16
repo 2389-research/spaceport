@@ -13,7 +13,11 @@
 //! component reads the rows and the person's choice from those owners rather
 //! than from pieces a caller assembles: one endpoint's rows are never drawn
 //! beside another endpoint's detail, and no detail is drawn beside a row the
-//! reading stopped naming.
+//! reading stopped naming. A detail is drawn only for the reading the visit
+//! prepared it from, so another endpoint instance, a connection start the
+//! endpoint left and a newer revision are never shown as facts this frame's
+//! reading states; replacing the detail with one the reading in hand deserves is
+//! the window's own preparation ([`VisitController::refresh`]).
 //!
 //! # One row, one exact action
 //!
@@ -102,11 +106,7 @@ pub(crate) struct RowAction {
 }
 
 impl RowAction {
-    fn new(
-        attachment: Attachment<ConnectTarget>,
-        endpoint: Arc<()>,
-        selection: Selection,
-    ) -> Self {
+    fn new(attachment: Attachment<ConnectTarget>, endpoint: Arc<()>, selection: Selection) -> Self {
         Self {
             attachment,
             endpoint,
@@ -120,7 +120,7 @@ impl RowAction {
     }
 
     /// Opens the visit of this action's exact row in `endpoint` and prepares its
-    /// detail to draw, or refuses without choosing anything.
+    /// detail to draw, or refuses and opens no visit.
     ///
     /// The action names where its frame drew the row: the endpoint instance and
     /// the attachment. An action handed to another endpoint — another catalog
@@ -170,6 +170,8 @@ pub(crate) enum Refusal {
     /// reached it. Nothing is chosen and no visit is opened.
     Stale,
     /// The endpoint refused the row's visit, for the reason the visit gives.
+    /// The window's own pick is the one the controller recorded before it opened
+    /// the visit, and it stands: no visit and no detail are prepared for it.
     Visit(visit::Refusal),
 }
 
@@ -202,7 +204,9 @@ impl RosterDetail {
         // The rows and the attachment they were read on come from one endpoint
         // here, so the action handed back names the reading the row was drawn in
         // rather than one a caller named.
-        let list = frame.endpoint.briefing_list(frame.visit.selection(), look.now_ms);
+        let list = frame
+            .endpoint
+            .briefing_list(frame.visit.selection(), look.now_ms);
         let rows = self.roster_list.render(
             &list,
             &RosterLook {
@@ -225,8 +229,12 @@ impl RosterDetail {
             cx,
         );
         // The detail and the exact row it was prepared for, taken together from
-        // the one owner that holds them.
-        let chosen_row = frame.visit.detail().zip(frame.visit.selection());
+        // the one owner that holds them, and only while that visit still stands
+        // for this frame's endpoint and reading.
+        let chosen_row = frame
+            .visit
+            .detail(frame.endpoint)
+            .zip(frame.visit.selection());
         let mut section = div()
             .id("briefing-roster-detail")
             .debug_selector(|| "briefing-roster-detail".into())
@@ -234,13 +242,19 @@ impl RosterDetail {
             .flex_col()
             .gap(px(8.))
             .child(rows);
-        // The detail is drawn only while the reading it belongs to still names
-        // its row. A visit keeps the detail it prepared after a later reading
-        // stopped naming that session, and it is not drawn here: the list states
-        // why no row is the person's instead, so no catch-up is shown against a
-        // roster that no longer holds its row. A frame with no reading draws no
-        // detail either, because the reading is what says whether its facts are
-        // current or retained.
+        // The detail is drawn only while the visit that prepared it still stands
+        // for this frame: the endpoint instance that opened it, the attachment it
+        // was opened in, and the reading revision it was prepared from. A visit
+        // keeps its detail after the endpoint reconnects, after it is removed and
+        // added again under the same id, and after a newer reading arrives, and
+        // that detail is not drawn here — the window prepares the one the reading
+        // in hand deserves (`VisitController::refresh`) — so no catch-up is shown
+        // as what the daemon says now beside rows that say something else. A
+        // frame whose reading no longer names the row draws no detail either: the
+        // list states why no row is the person's instead, so no catch-up is
+        // shown against a roster that no longer holds its row. A frame with no
+        // reading draws no detail either, because the reading is what says
+        // whether its facts are current or retained.
         if let List::Read { chosen, link, .. } = &list
             && matches!(chosen, Chosen::Row)
             && let Some((prepared, selection)) = chosen_row

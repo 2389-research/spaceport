@@ -52,6 +52,16 @@ impl Endpoint {
         &self.briefing_owner
     }
 
+    /// The revision of the newest reading this endpoint's Briefing roster holds,
+    /// or `None` before its first reading.
+    ///
+    /// A prepared detail speaks for one reading, and this is the revision it was
+    /// prepared from: a window compares the two and draws the detail only while
+    /// the reading in hand is still the one that detail states.
+    pub(crate) fn briefing_revision(&self) -> Option<u64> {
+        self.briefing.held().map(|held| held.revision())
+    }
+
     /// The rows this endpoint's Briefing list draws for the person's
     /// `selection`, with each entry's age taken at `now_ms` on the caller's own
     /// clock.

@@ -37,7 +37,7 @@ fn a_chosen_row_prepares_its_detail_and_marks_only_after_display() {
     assert_eq!(detail.catchup().changes().len(), 1);
     assert!(
         controller
-            .detail()
+            .detail(&endpoint)
             .is_some_and(|held| Rc::ptr_eq(held, &detail)),
         "the detail the row chose is the one this controller holds"
     );
@@ -224,7 +224,7 @@ fn a_selection_a_later_reading_dropped_opens_nothing_and_marks_nothing() {
         "a delayed click on a row this reading dropped opens nothing"
     );
     assert!(
-        controller.detail().is_none(),
+        controller.detail(&endpoint).is_none(),
         "no detail is prepared for a row the reading dropped"
     );
     assert!(
@@ -274,7 +274,111 @@ fn a_retargeted_endpoint_refuses_to_mark_the_visit_it_opened() {
         "the connection the visit was opened in is gone"
     );
     assert!(
-        controller.detail().is_none(),
+        controller.detail(&endpoint).is_none(),
         "the old detail is no longer valid"
+    );
+}
+
+#[test]
+fn a_newer_reading_suppresses_the_detail_and_preparing_again_marks_nothing() {
+    let mut endpoint = endpoint_of(
+        "local",
+        listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
+    );
+    let selection = selecting(&endpoint.briefing, "w1:p1");
+    let mut controller = VisitController::default();
+    let before = controller
+        .choose_row(&mut endpoint, selection)
+        .expect("a row this endpoint's reading names");
+    assert_eq!(before.catchup().label(), Attention::Working);
+    assert!(
+        controller.detail(&endpoint).is_some(),
+        "the detail speaks for the reading it was prepared from"
+    );
+
+    receive(
+        &endpoint,
+        listing("boot-v1", 8, &[("w1:p1", AgentStatus::Blocked, 12)]),
+    );
+    endpoint.poll(Instant::now());
+
+    assert!(
+        controller.detail(&endpoint).is_none(),
+        "a newer reading is another answer about the session, so the detail prepared before it is not drawn as that answer"
+    );
+    assert!(
+        controller.selection().is_some(),
+        "the row the person picked stands"
+    );
+
+    controller
+        .refresh(&endpoint)
+        .expect("the visit still stands, so the reading in hand prepares its detail");
+
+    let after = controller
+        .detail(&endpoint)
+        .cloned()
+        .expect("the detail of the reading in hand");
+    assert_eq!(
+        after.catchup().label(),
+        Attention::Waiting,
+        "the detail prepared again states the newer reading's status"
+    );
+    assert!(
+        !Rc::ptr_eq(&after, &before),
+        "a newer reading is prepared again instead of drawn from the reading before"
+    );
+    assert_eq!(
+        controller.review(&mut endpoint),
+        Err(Refusal::Undisplayed),
+        "preparing a newer detail is not reading it"
+    );
+    assert_eq!(
+        controller.display(&endpoint, &before),
+        Err(Refusal::Unprepared),
+        "the detail of the reading before is not the one this visit prepared last"
+    );
+    controller
+        .display(&endpoint, &after)
+        .expect("the detail this visit prepared last");
+    assert_eq!(controller.review(&mut endpoint), Ok(Marked::Advanced));
+}
+
+#[test]
+fn refreshing_without_a_standing_visit_prepares_nothing_and_keeps_the_pick() {
+    let mut endpoint = endpoint_of(
+        "local",
+        listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
+    );
+    let mut controller = VisitController::default();
+    assert_eq!(
+        controller.refresh(&endpoint),
+        Ok(()),
+        "a controller with no visit open has nothing to prepare again"
+    );
+    assert!(controller.detail(&endpoint).is_none());
+
+    let selection = selecting(&endpoint.briefing, "w1:p1");
+    controller
+        .choose_row(&mut endpoint, selection)
+        .expect("a row this endpoint's reading names");
+    receive(
+        &endpoint,
+        listing("boot-v1", 8, &[("w1:p2", AgentStatus::Idle, 13)]),
+    );
+    endpoint.poll(Instant::now());
+
+    assert_eq!(
+        controller.refresh(&endpoint),
+        Err(Refusal::Unresolved(selection::Refusal::Missing)),
+        "a reading that stopped naming the row prepares nothing"
+    );
+    assert!(
+        controller.detail(&endpoint).is_none(),
+        "and no detail of the reading before is left to draw"
+    );
+    assert!(
+        controller.selection().is_some(),
+        "the pick stands so the list states why no row is the person's"
     );
 }

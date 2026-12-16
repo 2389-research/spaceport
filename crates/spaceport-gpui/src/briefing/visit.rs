@@ -277,8 +277,10 @@ impl Visit {
     ///
     /// A roster read on another host or in another counted connection start is
     /// another set of records, so it reports nothing about this visit even when
-    /// its rows are indistinguishable from the ones it was opened on.
-    fn opened_in(&self, roster: &Roster) -> bool {
+    /// its rows are indistinguishable from the ones it was opened on. A window
+    /// asks this before drawing a detail, so a frame never shows what a reading
+    /// the visit was not opened in says.
+    pub(crate) fn opened_in(&self, roster: &Roster) -> bool {
         roster_attachment(roster) == Some(&self.attachment)
     }
 
