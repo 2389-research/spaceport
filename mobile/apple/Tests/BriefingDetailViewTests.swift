@@ -184,6 +184,30 @@ final class BriefingDetailViewTests: XCTestCase {
         }
     }
 
+    func testTheDetailStatesThatItHoldsNoChangeHistory() throws {
+        // The detail reads one report and keeps no record of what changed, so it
+        // says so rather than leaving the absence to read as a quiet interval.
+        let key = try rosterKey(of: observation())
+        let text = Detail.noHistoryText
+        XCTAssertFalse(text.isEmpty)
+        for status: BriefingRosterStatus in [.waiting, .working, .finished, .idle, .unknown,
+                                             .offline] {
+            // It is one of the statements the detail draws for every reading, and
+            // never the reading's own sentence or the status's word.
+            XCTAssertTrue(Detail.statements(status).contains(text), status.title)
+            XCTAssertNotEqual(text, Detail.readingText(status), status.title)
+            XCTAssertNotEqual(text, status.title, status.title)
+        }
+        let reasons: [BriefingRouteRefusal] = [.otherGeneration, .otherHost, .otherBoot, .offline,
+                                               .noReading, .duplicate, .unplacedPane]
+        for reason in reasons {
+            XCTAssertNotEqual(text, Detail.unavailableText(reason), "\(reason)")
+        }
+        for hidden in [key.host, key.bootId, key.paneId] {
+            XCTAssertFalse(text.contains(hidden))
+        }
+    }
+
     func testTheTerminalOpensOnlyTheRouteThatNamesTheDrawnRow() throws {
         let view = projection(observations: [observation(),
                                              observation(pane: Fixture.otherPane.id,

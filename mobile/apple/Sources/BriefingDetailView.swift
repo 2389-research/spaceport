@@ -1,4 +1,4 @@
-// ABOUTME: Reads one chosen Briefing row's own facts: its name, reading and age.
+// ABOUTME: Reads one chosen Briefing row's own facts: its name, reading, age and absent history.
 // ABOUTME: Offers Terminal only for a route that verifies exactly the drawn row.
 import SwiftUI
 
@@ -25,10 +25,12 @@ enum BriefingDetailTerminal<Anchor> {
 ///
 /// The detail states only facts the projection published — the caller's own name
 /// for the session, the daemon's status, whether that is a current reading or the
-/// last report retained, and how long before the asking clock it was read. It
-/// draws no summary, suggestion, question, draft, excerpt or history, because
-/// none of them is a fact this client holds, and it invents no place to return
-/// to: ``BriefingVisit`` carries the caller's own anchor.
+/// last report retained, how long before the asking clock it was read, and that no
+/// change history is held. It draws no summary, suggestion, question, draft or
+/// excerpt, because none of them is a fact this client holds, and an absent
+/// history is stated rather than left to read as an interval in which nothing
+/// changed. It invents no place to return to: ``BriefingVisit`` carries the
+/// caller's own anchor.
 ///
 /// Drawing this reads no connection, clock, store or terminal. Nothing is
 /// focused, resized, attached to, captured or sent input, and no row is marked
@@ -67,8 +69,10 @@ struct BriefingDetailView<Anchor>: View {
                     Text(verbatim: age).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 }
             }
-            Text(verbatim: Self.readingText(item.status))
-                .font(.subheadline).foregroundStyle(.secondary)
+            ForEach(Self.statements(item.status), id: \.self) { statement in
+                Text(verbatim: statement)
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
             if let terminal = Self.terminal(route, for: item) {
                 switch terminal {
                 case let .open(route):
@@ -110,6 +114,12 @@ struct BriefingDetailView<Anchor>: View {
         "Terminal, \(item.name)"
     }
 
+    /// The sentences this detail states about the report it draws, in the order
+    /// it states them.
+    static func statements(_ status: BriefingRosterStatus) -> [String] {
+        [readingText(status), noHistoryText]
+    }
+
     /// What the detail states beside the status: whether the reading in hand is
     /// the daemon's current one or the last report a connection that ended kept.
     static func readingText(_ status: BriefingRosterStatus) -> String {
@@ -123,6 +133,11 @@ struct BriefingDetailView<Anchor>: View {
     /// The last report retained after the connection ended: readable, and stated
     /// as not current rather than as the status it kept.
     static var retainedReadingText: String { "Offline. Showing the last report." }
+
+    /// That this detail keeps no record of what changed, so a person reads one
+    /// report rather than an absence they could mistake for a quiet interval.
+    /// It names no connection, boot or pane, and asks for nothing.
+    static var noHistoryText: String { "This session has no change history to show." }
 
     /// Why this row has no Terminal to offer, in this client's own words.
     ///
