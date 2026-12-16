@@ -28,6 +28,13 @@
 //! pane id — another daemon boot, another host — are two keys, so their rows and
 //! actions never merge.
 //!
+//! Only a session an entry of the reading names keeps its identity. A listing the
+//! reading could not attribute gets no entry, so a reading that listed only such
+//! listings draws no row and prunes every ordinal it had; those sessions come
+//! back as fresh rows under fresh ids when a later reading names them. The map of
+//! ordinals therefore grows with the sessions a reading draws and never with what
+//! it could not place, and no id outlives the reading that stopped naming it.
+//!
 //! # What a row says, and what it never says
 //!
 //! A row shows the caller's own name for the session, what the source last said
@@ -141,7 +148,10 @@ impl RosterList {
         }
         // The rows of sessions this reading no longer names go with it, so a
         // session that returns is a fresh row rather than one wearing an old
-        // id.
+        // id. A listing the reading could not attribute holds no entry, so a
+        // reading that listed only those prunes every row it had: keeping the
+        // sessions a reading could not place would grow this map with identities
+        // no row draws and no reading can settle.
         self.rows
             .retain(|row| entries.iter().any(|entry| entry.key() == &row.key));
         let mut rows = div()
@@ -240,12 +250,13 @@ impl RosterList {
             .rounded(px(corners::CONTROL))
             .cursor_pointer()
             .when(chosen, |row| row.bg(rgb(theme.primary_wash())))
-            .hover(|row| row.bg(rgb(theme.active)))
+            .hover(move |row| row.bg(rgb(hover_fill(theme, chosen))))
             .on_key_down(cx.listener(move |host, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.modifiers == Modifiers::default()
                     && matches!(event.keystroke.key.as_str(), "enter" | "space")
                 {
                     cx.stop_propagation();
+                    window.prevent_default();
                     if !event.is_held {
                         on_select(host, selection.clone(), window, cx);
                     }
@@ -290,6 +301,17 @@ impl RosterList {
             ordinal,
         });
         ordinal
+    }
+}
+
+/// The fill a row draws under the pointer: a chosen row keeps the wash that
+/// marks it selected, so resting the pointer where a person is looking cannot
+/// take the indicator away, and every other row takes the plain hover fill.
+pub(crate) fn hover_fill(theme: &Theme, chosen: bool) -> u32 {
+    if chosen {
+        theme.primary_wash()
+    } else {
+        theme.active
     }
 }
 
