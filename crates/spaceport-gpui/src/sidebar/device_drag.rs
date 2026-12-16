@@ -132,7 +132,9 @@ impl SpaceportWindow {
             plan.shifts.insert(index, (px(shift), unit == dragged));
             plan.drop.rows.push((unit, row, px(shift)));
             plan.drop.ids.push(id.clone());
-            let section = self.device_tags.section(id, self.device_tag_filter.as_deref());
+            let section = self
+                .device_tags
+                .section(id, self.device_tag_filter.as_deref());
             plan.drop.sections.push(section.map(str::to_owned));
         }
         Some(plan)
@@ -162,10 +164,9 @@ impl SpaceportWindow {
             .when(carried, |header| header.cursor_grabbing())
             // A drop into another tag section would move the device out of
             // its tag, so the pointer says the gap is not the drag's.
-            .when(
-                carried && plan.is_some_and(|plan| plan.refused),
-                |header| header.cursor(CursorStyle::OperationNotAllowed),
-            );
+            .when(carried && plan.is_some_and(|plan| plan.refused), |header| {
+                header.cursor(CursorStyle::OperationNotAllowed)
+            });
         if carried {
             // Painted last so it floats over the headers it passes.
             list.child(deferred(header).with_priority(1))

@@ -437,9 +437,7 @@ fn a_pointer_that_enters_a_workspace_and_stops_opens_its_menu(cx: &mut gpui::Tes
 
     // The one move is the entry; nothing follows it.
     cx.simulate_mouse_move(row, None, Modifiers::default());
-    let entered = view.read_with(cx, |view, _| {
-        view.hover.as_ref().expect("row armed").since
-    });
+    let entered = view.read_with(cx, |view, _| view.hover.as_ref().expect("row armed").since);
     settle_at(&view, cx, entered + super::super::HOVER_MENU_DELAY / 2);
     assert!(
         view.read_with(cx, |view, _| view.menu.page.is_none()),
