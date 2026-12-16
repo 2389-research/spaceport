@@ -439,6 +439,25 @@ fn a_chat_cannot_end_a_proven_pane_before_the_shortcuts_confirmation(cx: &mut Te
         assert!(view.read(cx).menu.page == Some(Page::ConfirmClose));
         assert!(layout(tab, cx).unwrap().0.contains(&id("t1")));
     });
+    // Cancelling closes only the dialog: the composer takes the keys back and
+    // the pane keeps running.
+    cx.simulate_keystrokes("escape");
+    assert!(dispatched.since().is_empty(), "a cancel ended the pane");
+    cx.update(|window, cx| {
+        let shown = view.read(cx);
+        assert!(shown.menu.page.is_none(), "the dialog is gone");
+        assert_eq!(
+            shown.focused_core_chat(window, cx),
+            Some((tab, id("t1"))),
+            "the composer it asked from keeps the keys"
+        );
+        assert!(layout(tab, cx).unwrap().0.contains(&id("t1")));
+    });
+    // Asking again and confirming still ends the pane.
+    cx.simulate_keystrokes(shortcut);
+    cx.update(|_, cx| {
+        assert!(view.read(cx).menu.page == Some(Page::ConfirmClose));
+    });
     cx.simulate_keystrokes("tab enter");
     assert_eq!(dispatched.since(), [(HUB.to_owned(), id("t1"))]);
     cx.update(|_, cx| {

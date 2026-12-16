@@ -206,13 +206,22 @@ impl SpaceportWindow {
 
     /// A close dialog can outlive its pane or just its view. Check the tab's
     /// current layout too: a removed pane's view can linger until the next tick.
-    pub(crate) fn core_close_return_focus(&self, cx: &App) -> Option<FocusHandle> {
-        let (tab, terminal) = self.menu.close.as_ref()?.core_pane()?;
+    /// Confirming removes the pane, so the terminal takes the keys back and the
+    /// removal moves them on to what it leaves. Cancelling only closes the
+    /// dialog, so a chat drawn over the pane keeps them.
+    pub(crate) fn core_close_return_focus(&self, window: &Window, cx: &App) -> Option<FocusHandle> {
+        let close = self.menu.close.as_ref()?;
+        let (tab, terminal) = close.core_pane()?;
         let (active, panes) = self.core_terminals.driven(tab, cx)?;
-        if panes.contains(terminal)
-            && let Some(focus) = self.core_terminals.pane_focus(tab, terminal, cx)
-        {
-            return Some(focus);
+        if panes.contains(terminal) {
+            if !close.confirming()
+                && let Some(focus) = self.core_chat_focus(tab, terminal, window, cx)
+            {
+                return Some(focus);
+            }
+            if let Some(focus) = self.core_terminals.pane_focus(tab, terminal, cx) {
+                return Some(focus);
+            }
         }
         self.core_terminals.pane_focus(tab, active, cx)
     }
