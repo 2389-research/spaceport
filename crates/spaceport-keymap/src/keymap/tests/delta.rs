@@ -31,7 +31,7 @@ fn a_delta_keeps_the_keys_the_command_inherits_and_names_only_the_change() {
     // The added key leads, and the catalog's and Herdr's keys are still there.
     assert_eq!(
         list(&keymap, Command::CloseTab),
-        ["alt-w", "cmd-shift-w", "ctrl-shift-w"]
+        ["alt-w", default("cmd-shift-w"), "ctrl-shift-w"]
     );
     assert_eq!(
         keymap.inherited(Command::CloseTab).collect::<Vec<_>>(),
@@ -44,7 +44,7 @@ fn a_delta_keeps_the_keys_the_command_inherits_and_names_only_the_change() {
         &keys,
     )
     .unwrap();
-    assert_eq!(list(&keymap, Command::CloseTab), ["cmd-shift-w"]);
+    assert_eq!(list(&keymap, Command::CloseTab), [default("cmd-shift-w")]);
     assert_eq!(keymap.inherited(Command::CloseTab).count(), 0);
 }
 
@@ -71,8 +71,14 @@ fn a_later_herdr_key_change_reaches_a_command_a_delta_edited() {
             .map(str::to_owned)
             .collect::<Vec<_>>()
     };
-    assert_eq!(resolve(&before), ["alt-w", "cmd-shift-w", "ctrl-shift-w"]);
-    assert_eq!(resolve(&after), ["alt-w", "cmd-shift-w", "ctrl-alt-w"]);
+    assert_eq!(
+        resolve(&before),
+        ["alt-w", default("cmd-shift-w"), "ctrl-shift-w"]
+    );
+    assert_eq!(
+        resolve(&after),
+        ["alt-w", default("cmd-shift-w"), "ctrl-alt-w"]
+    );
 }
 
 #[test]
