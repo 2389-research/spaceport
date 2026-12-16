@@ -919,12 +919,15 @@
         "herdr1": {
           "status": "not_run",
           "evidence": [
-            "evidence/tng8/A38-herdr1.md"
+            "evidence/tng8/A38-herdr1.md",
+            "evidence/a5ks-adversarial.md"
           ]
         },
         "core": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/a5ks-adversarial.md"
+          ]
         }
       }
     },
@@ -979,12 +982,15 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/a5ks-adversarial.md"
+          ]
         },
         "core": {
           "status": "not_run",
           "evidence": [
-            "evidence/t09-core-catalog-status.md"
+            "evidence/t09-core-catalog-status.md",
+            "evidence/a5ks-adversarial.md"
           ]
         }
       }

@@ -1,0 +1,27 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.25s
+     Running unittests src/main.rs (target/debug/build/spaceport-acp/6502e44ed92c92d0/out/sheprd_acp-6502e44ed92c92d0)
+
+running 20 tests
+test session::tests::contract::a_lost_acknowledgement_is_uncertain_and_never_replayed ... ok
+test session::tests::contract::a_lost_acknowledgement_is_traced_once_and_not_dispatched_again ... ok
+test session::tests::contract::a_prompt_composed_for_an_older_conversation_is_refused ... ok
+test session::tests::contract::a_prompt_kept_across_a_disconnect_is_traced_once ... ok
+test session::tests::contract::a_partial_write_is_traced_as_one_dispatch_and_no_replay ... ok
+test session::tests::contract::a_prompt_kept_across_a_disconnect_goes_out_whole_once ... ok
+test session::tests::contract::a_provider_write_failure_fails_the_session_and_answers_the_command ... ok
+test session::tests::contract::a_provider_read_failure_ends_the_turn_and_withdraws_its_question ... ok
+test session::tests::contract::a_long_stream_is_traced_within_bounds_and_reports_what_it_dropped ... ok
+test session::tests::contract::a_client_too_far_behind_is_dropped_and_catches_up ... ok
+test session::tests::contract::an_authentication_failure_explains_the_sign_in_and_refuses_prompts ... ok
+test session::tests::contract::an_export_is_redacted_and_bounded ... ok
+test session::tests::contract::control_characters_at_the_wire_limit_export_as_bounded_json ... ok
+test session::tests::contract::a_refused_prompt_crosses_whole_and_keeps_its_identity ... ok
+test session::tests::contract::a_stale_epoch_is_traced_with_nothing_on_the_next_conversation ... ok
+test session::tests::contract::eviction_does_not_replay_dispatches_from_the_session_ledger ... ok
+test session::tests::contract::authentication_failure_records_provider_bytes_and_rejects_the_prompt ... ok
+test session::tests::contract::redact_header_names_and_embedded_fixture_markers ... ok
+test session::tests::contract::two_clients_are_traced_with_two_dispatches_and_one_provider_line ... ok
+test session::tests::contract::a_refused_prompt_records_the_encoded_frame_and_one_dispatch ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 708 filtered out; finished in 0.01s
+
