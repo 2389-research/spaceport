@@ -68,6 +68,7 @@ jobs:
             -only-testing:SpaceportMobileTests/BriefingRosterViewTests \
             -only-testing:SpaceportMobileTests/BriefingRouteTests \
             -only-testing:SpaceportMobileTests/BriefingVisitTests \
+            -only-testing:SpaceportMobileTests/CatalogReloadTests \
             -only-testing:SpaceportMobileTests/DisconnectConfirmationTests \
             -only-testing:SpaceportMobileTests/DraftLossTests \
             -only-testing:SpaceportMobileTests/EvictionQuestionTests \
