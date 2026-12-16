@@ -4,12 +4,6 @@ import SwiftUI
 
 private enum HomeRoute: Hashable { case settings, host(UUID), session(SessionPresentation, browseSession: Bool) }
 
-/// One explicit Disconnect waiting for its answer, and the screen work that follows a real end.
-private struct LeavingRequest {
-    let confirmation: DisconnectConfirmation
-    let finish: () -> Void
-}
-
 private enum CatalogSheet: Identifiable {
     case addHost, editHost(SavedHost), session(SavedHost, HostProfile?)
 
@@ -57,7 +51,7 @@ struct HostList: View {
     @State private var eviction: EvictionQuestion?
     @State private var refusedEviction: EvictionQuestion?
 
-    var body: some View {
+    private var navigation: some View {
         NavigationStack(path: $path) {
             browser(scope: $homeScope, query: $homeQuery) { profile in
                 open(profile, browseSession: true)
@@ -107,7 +101,10 @@ struct HostList: View {
                 }
             }
         }
-        .sheet(item: $sheet, onDismiss: {
+    }
+
+    private var catalogNavigation: some View {
+        navigation.sheet(item: $sheet, onDismiss: {
             if let profile = sessionAfterSheet { sessionAfterSheet = nil; open(profile) }
         }) { request in
             switch request {
@@ -147,14 +144,10 @@ struct HostList: View {
                             titleVisibility: .visible, presenting: removal) { profile in
             Button("Remove Session", role: .destructive) { confirmRemoval(profile) }
         } message: { _ in Text("Its Herdr session keeps running on the host.") }
-        .alert(removalQuestion?.title ?? "",
-               isPresented: Binding(get: { removalQuestion != nil }, set: { if !$0 { removalQuestion = nil } }),
-               presenting: removalQuestion) { question in
-            Button(question.confirmLabel, role: .destructive) { answer(question) }
-            Button("Cancel", role: .cancel) { removalQuestion = nil }
-        } message: { question in
-            Text(question.message)
-        }
+    }
+
+    var body: some View {
+        catalogNavigation.modifier(RemovalQuestionAlert(question: $removalQuestion, confirm: { answer($0) }))
         .onChange(of: removalQuestion) { _, question in
             // The answered question closed without writing, so the fresh one opens on the following
             // turn instead of being dropped with the closing alert.
@@ -165,14 +158,7 @@ struct HostList: View {
             // draft's own answer, which opens once the dialog has closed.
             if profile == nil { presentRequeuedRemoval() }
         }
-        .alert(DisconnectConfirmation.title,
-               isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
-               presenting: leaving) { request in
-            Button("Cancel", role: .cancel) { leaving = nil }
-            Button(DisconnectConfirmation.confirmTitle, role: .destructive) { answer(request) }
-        } message: { request in
-            Text(request.confirmation.message)
-        }
+        .modifier(DisconnectQuestionAlert(request: $leaving, answer: { answer($0) }))
         .onChange(of: leaving == nil) { _, closed in
             guard closed, let next = requeuedLeaving else { return }
             requeuedLeaving = nil
@@ -230,13 +216,8 @@ struct HostList: View {
                 markClock = Date()
             }
         }
-        .alert("Sessions", isPresented: $notice.presented) { Button("OK") { notice = nil } } message: { Text(notice ?? "") }
-        .alert(eviction?.title ?? "",
-               isPresented: Binding(get: { eviction != nil }, set: { if !$0 { eviction = nil } }),
-               presenting: eviction) { question in
-            Button(question.confirmLabel, role: .destructive) { answer(question, opening: true) }
-            Button("Cancel", role: .cancel) { answer(question, opening: false) }
-        } message: { question in Text(question.message) }
+        .modifier(SessionNoticeAlert(notice: $notice))
+        .modifier(EvictionQuestionAlert(question: $eviction, answer: { answer($0, opening: $1) }))
         .onChange(of: eviction) { _, question in
             // The answer arrived on a draft that changed, so that question closed without opening
             // anything. The saved catalog is read again before the pair: a session no longer saved
@@ -607,7 +588,7 @@ struct HostList: View {
         Task { @MainActor in
             guard removalQuestion == nil, removal == nil, let next = requeuedRemovalQuestion else { return }
             requeuedRemovalQuestion = nil
-            guard stillSaved(next) else { return }
+            guard leaving == nil, eviction == nil, stillSaved(next) else { return }
             removalQuestion = next
         }
     }

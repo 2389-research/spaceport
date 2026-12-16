@@ -268,9 +268,10 @@ final class RemovalQuestionTests: XCTestCase {
         XCTAssertEqual(question.loss.session, a.id)
         XCTAssertEqual(question.loss.ending, .removal)
         XCTAssertTrue(question.stillApplies(in: sessions))
-        try store.remove(question.profile)
-        sessions.reconcile(try store.load())
-        XCTAssertFalse(sessions.contains(a), "The write retires the connection the question named")
-        XCTAssertTrue(connection.draft.isEmpty)
+        XCTAssertFalse(question.stillSaved(in: try store.load()))
+        XCTAssertThrowsError(try store.remove(question.profile))
+        XCTAssertEqual(try store.load(), [a])
+        XCTAssertTrue(sessions.contains(a))
+        XCTAssertEqual(connection.draft.text, "unsent")
     }
 }
