@@ -296,7 +296,7 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((panes, mirror)) = layout(tab, cx) else {
+        let Some((panes, _)) = layout(tab, cx) else {
             return;
         };
         let last = panes.len() <= 1;
@@ -304,8 +304,12 @@ impl SpaceportWindow {
             self.close_browser_tab(tab, window, cx);
             return;
         }
-        if self.remove_core_pane(tab, terminal, window, cx) && !mirror {
-            self.end_core_terminal(terminal.clone());
+        // The Core that ran the pane, read before the tree loses it.
+        let proof = self.core_pane_end(tab, terminal, cx);
+        // A mirror's pane stops watching, and a pane the tree kept, keeps its
+        // terminal running.
+        if self.remove_core_pane(tab, terminal, window, cx) {
+            self.end_core_pane(proof);
         }
     }
 

@@ -197,6 +197,7 @@ fn a_split_queued_without_a_backend_keeps_the_restored_tabs_core(cx: &mut TestAp
 fn fail_worker(
     _: spaceport_core_client::CoreBackend,
     _: Spawn,
+    _: Option<String>,
     _: std::sync::mpsc::SyncSender<super::super::spawning::Spawned>,
 ) -> std::io::Result<()> {
     Err(std::io::Error::other("fixture worker creation failure"))

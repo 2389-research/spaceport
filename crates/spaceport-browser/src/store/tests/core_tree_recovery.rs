@@ -168,7 +168,9 @@ fn expansion_never_evicts_later_rows_or_partly_consumes_remaining_ids() {
 }
 
 #[test]
-fn an_original_id_collision_preserves_valid_siblings_and_the_first_accepted_tree() {
+fn a_repeated_saved_id_restores_nothing_and_stays_reserved() {
+    // A row whose own tree was refused still makes a second claim on its ID,
+    // so neither row restores, whichever order the file lists them in.
     let good = core(1, json!("good"));
     let collision = core(1, repeated());
     for tabs in [json!([collision, good]), json!([good, collision])] {
@@ -176,20 +178,37 @@ fn an_original_id_collision_preserves_valid_siblings_and_the_first_accepted_tree
         let path = folder.path().join("browser-tabs.json");
         let mut store = load(&path, &json!({"tabs": tabs, "next": 90}));
         store.writer.take().unwrap().finish();
-        assert_eq!(serde_json::to_value(&store.tabs).unwrap(), json!([good]));
+        assert_eq!(serde_json::to_value(&store.tabs).unwrap(), json!([]));
         assert_eq!(store.next, 90);
     }
 
+    // Two refused trees on one ID leave no tree to expand either.
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("browser-tabs.json");
     let second = core(1, split(repeated(), json!("other")));
     let mut store = load(&path, &json!({"tabs": [collision, second], "next": 90}));
     store.writer.take().unwrap().finish();
-    assert_eq!(
-        serde_json::to_value(&store.tabs).unwrap(),
-        json!([core(1, json!("z")), core(90, json!("a"))])
+    assert_eq!(serde_json::to_value(&store.tabs).unwrap(), json!([]));
+    assert_eq!(store.next, 90);
+
+    // A sibling with an ID of its own keeps it, and the repeated one is never
+    // handed to a new tab.
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("browser-tabs.json");
+    let sibling = core(2, json!("kept"));
+    let mut store = load(
+        &path,
+        &json!({"tabs": [collision, good, sibling], "next": 90}),
     );
-    assert_eq!(store.next, 91);
+    assert_eq!(serde_json::to_value(&store.tabs).unwrap(), json!([sibling]));
+    assert_eq!(open_devices(&mut store), Some(TabId(90)));
+    store.writer.take().unwrap().finish();
+
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("browser-tabs.json");
+    let mut store = load(&path, &json!({"tabs": [collision, good]}));
+    assert_eq!(open_devices(&mut store), Some(TabId(2)));
+    store.writer.take().unwrap().finish();
 }
 
 fn open_devices(store: &mut Store) -> Option<TabId> {
@@ -269,14 +288,6 @@ fn an_oversized_edit_keeps_the_last_readable_snapshot_until_a_shrinking_edit() {
 
 #[test]
 fn byte_counts_follow_recovered_tabs_through_reordering_edits_and_removal() {
-    fn check(store: &Store) {
-        let actual = store
-            .tabs()
-            .map(|tab| serde_json::to_vec(tab).unwrap().len() as u64 + 1)
-            .collect::<Vec<_>>();
-        assert_eq!(store.tab_bytes, actual);
-    }
-
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("browser-tabs.json");
     let mut store = load(
@@ -285,29 +296,177 @@ fn byte_counts_follow_recovered_tabs_through_reordering_edits_and_removal() {
     );
     let devices = open_devices(&mut store).unwrap();
     assert!(store.move_tab(devices, Beside::Before(TabId(1))));
-    check(&store);
+    check_bytes(&store);
     assert!(!store.move_tab(devices, Beside::After(TabId(999))));
-    check(&store);
+    check_bytes(&store);
     assert_eq!(store.named(TabId(1), Some("build \"test\"")), Some(true));
-    check(&store);
+    check_bytes(&store);
     store
         .edit_panes(TabId(1), |panes| {
             let at = panes.first().clone();
             panes
-                .split(
-                    &at,
-                    spaceport_panes::Axis::Row,
-                    TerminalId::new("new").unwrap(),
-                )
+                .split(&at, Axis::Row, TerminalId::new("new").unwrap())
                 .unwrap();
         })
         .unwrap();
-    check(&store);
+    check_bytes(&store);
     let removed = store.detach(TabId(1)).unwrap();
-    check(&store);
+    check_bytes(&store);
     assert!(store.forget_workspaces(&removed.scope, &[removed.workspace_id]));
-    check(&store);
+    check_bytes(&store);
     store.writer.take().unwrap().finish();
+}
+
+/// Each cached length is what this build writes for that tab, plus its separator.
+fn check_bytes(store: &Store) {
+    let actual = store
+        .tabs()
+        .map(|tab| serde_json::to_vec(tab).unwrap().len() as u64 + 1)
+        .collect::<Vec<_>>();
+    assert_eq!(store.tab_bytes, actual);
+}
+
+#[test]
+fn byte_counts_follow_a_pane_move_a_split_and_a_close() {
+    let mut store = Store::default();
+    let scope = Scope::endpoint("local");
+    let t1 = TerminalId::new("t1").unwrap();
+    let t3 = TerminalId::new("t3").unwrap();
+    let from = store
+        .open_spawned(scope.clone(), "w", &t1, "hub-a")
+        .unwrap();
+    let to = store.open_spawned(scope, "w", &t3, "hub-b").unwrap();
+    store
+        .split_terminal(
+            from,
+            &t1,
+            Axis::Row,
+            &TerminalId::new("t2").unwrap(),
+            Some("hub-a"),
+        )
+        .unwrap()
+        .unwrap();
+    check_bytes(&store);
+    // Both trees change, so both counted lengths must follow them.
+    assert!(store.move_terminal(from, &t1, to));
+    check_bytes(&store);
+    assert_eq!(store.terminal_core(to, &t1), Some("hub-a"));
+    store
+        .split_terminal(
+            to,
+            &t3,
+            Axis::Row,
+            &TerminalId::new("t4").unwrap(),
+            Some("hub-b"),
+        )
+        .unwrap()
+        .unwrap();
+    check_bytes(&store);
+    store.close(to).unwrap();
+    check_bytes(&store);
+    assert_eq!(store.tabs().count(), 1);
+}
+
+/// Restores a snapshot this build reads whole, so nothing is backed up.
+fn start(path: &Path, file: &Value) -> Store {
+    let mut bytes = serde_json::to_vec(file).unwrap();
+    bytes.push(b'\n');
+    fs::write(path, bytes).unwrap();
+    Store::load(Some(path.to_owned()))
+}
+
+/// One saved legacy driver with the Core proof that ran its only pane.
+fn driver_file() -> Value {
+    let mut probe = Store::default();
+    probe
+        .open_spawned(
+            Scope::endpoint("local"),
+            "w",
+            &TerminalId::new("t1").unwrap(),
+            "hub-a",
+        )
+        .unwrap();
+    let mut file = serde_json::to_value(probe.saved()).unwrap();
+    file["tabs"][0]["location"]["name"] = json!("Build");
+    file
+}
+
+fn encoded(value: &Value) -> u64 {
+    serde_json::to_vec(value).unwrap().len() as u64
+}
+
+/// Grows the driver's saved name by exactly `pad` bytes: plain `n`, unescaped.
+fn padded(mut file: Value, pad: u64) -> Value {
+    file["tabs"][0]["location"]["name"] = json!(format!("Build{}", "n".repeat(pad as usize)));
+    file
+}
+
+fn restored_globally(path: &Path, file: Value) -> Store {
+    let store = start(path, &file);
+    assert_eq!(store.tabs.len(), 1);
+    assert_eq!(store.legacy_owners.len(), 1);
+    store
+}
+
+#[test]
+fn the_snapshot_budget_counts_the_restored_ownership_proof() {
+    let mut devices_probe = Store::default();
+    let opened = open_devices(&mut devices_probe).unwrap();
+    let devices = serde_json::to_value(devices_probe.get(opened).unwrap()).unwrap();
+    let file = driver_file();
+    let owners = file["legacy_owners"].clone();
+    let after_open = |file: &Value| {
+        json!({
+            "tabs": [file["tabs"][0].clone(), devices.clone()],
+            "next": 2,
+            "legacy_owners": owners.clone(),
+        })
+    };
+    let base = encoded(&after_open(&file));
+    for (over, expected) in [(1, None), (0, Some(TabId(1)))] {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("browser-tabs.json");
+        let pad = MAX_FILE_BYTES + over - base - 1;
+        let mut store = restored_globally(&path, padded(file.clone(), pad));
+        let readable = fs::read(&path).unwrap();
+        assert_eq!(open_devices(&mut store), expected, "over by {over} bytes");
+        store.writer.take().unwrap().finish();
+        if over == 0 {
+            assert_eq!(store.next, 2);
+            assert_eq!(fs::read(&path).unwrap().len() as u64, MAX_FILE_BYTES);
+        } else {
+            assert_eq!(store.next, 1);
+            assert_eq!(fs::read(&path).unwrap(), readable);
+        }
+    }
+}
+
+#[test]
+fn an_edit_over_the_limit_keeps_the_last_readable_snapshot_with_its_proof() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("browser-tabs.json");
+    let file = driver_file();
+    let pad = MAX_FILE_BYTES - encoded(&file) - 1;
+    let mut store = restored_globally(&path, padded(file, pad));
+    let readable = fs::read(&path).unwrap();
+    assert_eq!(readable.len() as u64, MAX_FILE_BYTES);
+    let id = store.tabs().next().unwrap().id;
+    let title = store.get(id).unwrap().title.clone();
+    assert!(store.visited(id, None, Some(&format!("{title}!"))));
+    store.writer.take().unwrap().finish();
+    assert_eq!(
+        fs::read(&path).unwrap(),
+        readable,
+        "one more byte no longer fits beside the proof"
+    );
+    let mut again = Store::load(Some(path.clone()));
+    assert!(again.visited(id, None, Some("T")));
+    again.writer.take().unwrap().finish();
+    assert_eq!(fs::read(&path).unwrap().len() as u64 + 7, MAX_FILE_BYTES);
+    let mut shrunk = Store::load(Some(path));
+    shrunk.writer.take().unwrap().finish();
+    assert_eq!(shrunk.get(id).unwrap().title, "T");
+    assert_eq!(shrunk.legacy_owners.len(), 1);
 }
 
 #[test]

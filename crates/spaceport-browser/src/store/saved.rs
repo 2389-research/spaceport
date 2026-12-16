@@ -5,13 +5,18 @@
 //! file, reserves every ID in it, and hands the store the tabs that restore.
 use super::{
     Location, MAX_FILE_BYTES, MAX_TABS, MAX_TITLE_CHARS, Saved, SavedEntry, Scope, Tab, TabId,
+    TerminalId, ending::LegacyOwner,
 };
 use crate::WebUrl;
 use crate::{Error, Result};
-use serde::{Deserialize, Serialize};
-use spaceport_panes::{Node, Panes, TerminalId};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{IgnoredAny, MapAccess, SeqAccess, Visitor},
+};
+use spaceport_panes::{Node, Panes};
 use std::{
-    io,
+    collections::{BTreeMap, BTreeSet},
+    fmt, io,
     path::{Component, Path, PathBuf},
 };
 
@@ -20,6 +25,103 @@ struct SavedFile {
     tabs: Vec<SavedTab>,
     #[serde(default)]
     next: u64,
+    #[serde(default)]
+    legacy_owners: Vec<SavedOwner>,
+}
+
+// An invalid core field still counts against any other owner for the same
+// pane. Never pick a winner among conflicting records.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SavedOwner {
+    Known(LegacyOwner),
+    /// A record this build cannot read still names the pane it claims, so a
+    /// second claim on that pane is ambiguous and neither one is kept.
+    Unreadable(PaneClaim),
+    Rejected(IgnoredAny),
+}
+
+/// A rejected proof can name more than one pane through duplicate keys.
+/// Keep the two sets separate: a file can name far more pairs than panes.
+#[derive(Default)]
+struct PaneClaim {
+    tabs: BTreeSet<TabId>,
+    terminals: BTreeSet<TerminalId>,
+}
+
+impl<'de> Deserialize<'de> for PaneClaim {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(Self::default())
+    }
+}
+
+impl<'de> Visitor<'de> for PaneClaim {
+    type Value = Self;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a saved proof of the pane its Core ran")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(mut self, mut map: A) -> Result<Self, A::Error> {
+        while let Some(key) = map.next_key::<String>()? {
+            match key.as_str() {
+                "tab" => self
+                    .tabs
+                    .extend(map.next_value::<SavedEntry<TabId>>()?.parsed()),
+                "terminal" => self
+                    .terminals
+                    .extend(map.next_value::<SavedEntry<TerminalId>>()?.parsed()),
+                _ => {
+                    map.next_value::<IgnoredAny>()?;
+                }
+            }
+        }
+        Ok(self)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(mut self, mut seq: A) -> Result<Self, A::Error> {
+        self.tabs.extend(seq.next_element::<TabId>()?);
+        self.terminals.extend(seq.next_element::<TerminalId>()?);
+        // The buffered form refuses a sequence it could not finish: a record
+        // whose core is unreadable still names the pane in its first two slots.
+        while seq.next_element::<IgnoredAny>()?.is_some() {}
+        Ok(self)
+    }
+}
+
+fn validated_owners(tabs: &[Tab], entries: &[SavedOwner]) -> Vec<LegacyOwner> {
+    let mut by_pane = BTreeMap::new();
+    let mut conflicts = BTreeMap::<TabId, Vec<_>>::new();
+    for entry in entries {
+        match entry {
+            SavedOwner::Known(owner) => {
+                by_pane
+                    .entry((owner.tab, &owner.terminal))
+                    .and_modify(|prior| *prior = None)
+                    .or_insert(Some(owner));
+            }
+            SavedOwner::Unreadable(claim) => {
+                for tab in &claim.tabs {
+                    conflicts.entry(*tab).or_default().push(&claim.terminals);
+                }
+            }
+            SavedOwner::Rejected(_) => {}
+        }
+    }
+    // Only the bounded set of live panes in each tab needs to check its claims.
+    by_pane
+        .into_values()
+        .flatten()
+        .filter(|owner| owner.valid(tabs))
+        .filter(|owner| {
+            !conflicts.get(&owner.tab).is_some_and(|claims| {
+                claims
+                    .iter()
+                    .any(|terminals| terminals.contains(&owner.terminal))
+            })
+        })
+        .cloned()
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -90,7 +192,7 @@ enum SavedPlace {
 }
 
 impl<'de> Deserialize<'de> for SavedPlace {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let name = String::deserialize(deserializer)?;
         match name.as_str() {
             "group" => Ok(Self::Group),
@@ -182,11 +284,13 @@ impl SavedTab {
 /// The tabs of a saved file that restore, and the next free ID.
 pub(super) fn parse(bytes: &[u8]) -> Result<Saved> {
     let file: SavedFile = serde_json::from_slice(bytes)?;
+    // A rejected tree needs recovery, and a repeated ID names no one tab.
+    let mut ids = std::collections::HashSet::new();
     if file.tabs.len() > MAX_TABS
-        || file
+        || !file
             .tabs
             .iter()
-            .any(|tab| !tab.valid() || tab.has_rejected_tree())
+            .all(|tab| tab.valid() && !tab.has_rejected_tree() && ids.insert(tab.id))
     {
         return Err(Error::InvalidBrowserTabs);
     }
@@ -199,13 +303,16 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Saved> {
         .max()
         .unwrap_or(0)
         .max(file.next);
+    let tabs: Vec<_> = file
+        .tabs
+        .into_iter()
+        .filter_map(SavedTab::restore)
+        .collect();
+    let legacy_owners = validated_owners(&tabs, &file.legacy_owners);
     Ok(Saved {
-        tabs: file
-            .tabs
-            .into_iter()
-            .filter_map(SavedTab::restore)
-            .collect(),
+        tabs,
         next,
+        legacy_owners,
     })
 }
 
@@ -224,12 +331,22 @@ pub(super) fn recover(bytes: &[u8]) -> (Saved, Vec<Expansion>) {
     let Ok(file) = super::identities::rows::<Entries>(bytes) else {
         return Default::default();
     };
+    let Ok(duplicates) = super::identities::duplicate_tabs(bytes) else {
+        return Default::default();
+    };
     let mut saved = Saved::default();
     let mut expansions = Vec::new();
     for (index, entry) in file.tabs.into_iter().enumerate() {
         let Some(tab) = entry.parsed() else { continue };
         saved.next = saved.next.max(tab.id.0.saturating_add(1));
-        if index >= MAX_TABS || !tab.valid() || tab.place == SavedPlace::Retired {
+        // A row an earlier build retired restores nothing and owns nothing.
+        // A repeated ID is ambiguous even when one of its rows is unreadable,
+        // so no row naming it restores; `saved.next` keeps it reserved.
+        if index >= MAX_TABS
+            || !tab.valid()
+            || duplicates.contains(&tab.id)
+            || tab.place == SavedPlace::Retired
+        {
             continue;
         }
         if tab.has_rejected_tree() {
@@ -240,6 +357,20 @@ pub(super) fn recover(bytes: &[u8]) -> (Saved, Vec<Expansion>) {
         } else {
             saved.tabs.extend(tab.restore());
         }
+    }
+    // Read this list independently: a damaged proof envelope must not hide
+    // a readable tab. Ignore the first two slots for positional saves too.
+    #[derive(Deserialize)]
+    struct Ownership {
+        #[serde(rename = "tabs")]
+        _tabs: IgnoredAny,
+        #[serde(default, rename = "next")]
+        _next: Option<IgnoredAny>,
+        #[serde(default)]
+        legacy_owners: Vec<SavedOwner>,
+    }
+    if let Ok(proofs) = serde_json::from_slice::<Ownership>(bytes) {
+        saved.legacy_owners = validated_owners(&saved.tabs, &proofs.legacy_owners);
     }
     (saved, expansions)
 }
@@ -291,22 +422,37 @@ pub(super) fn tab_bytes(tab: &Tab) -> u64 {
     json_bytes(tab) + 1
 }
 
-fn envelope_bytes(next: u64) -> u64 {
-    json_bytes(&Saved {
-        tabs: Vec::new(),
+fn envelope_bytes(next: u64, owners: &[LegacyOwner]) -> u64 {
+    // Serializing an empty list reproduces the writer's own separators.
+    #[derive(Serialize)]
+    struct Envelope<'a> {
+        tabs: &'a [Tab],
+        next: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        legacy_owners: Option<&'a [LegacyOwner]>,
+    }
+    json_bytes(&Envelope {
+        tabs: &[],
         next,
+        legacy_owners: (!owners.is_empty()).then_some(owners),
     })
 }
 
-pub(super) fn fits(next: u64, tab_bytes: u64) -> bool {
+pub(super) fn fits(next: u64, owners: &[LegacyOwner], tab_bytes: u64) -> bool {
     // Even the empty list is followed by the writer's newline.
-    envelope_bytes(next) + tab_bytes.max(1) <= MAX_FILE_BYTES
+    envelope_bytes(next, owners) + tab_bytes.max(1) <= MAX_FILE_BYTES
 }
 
 impl SavedTab {
     /// Budget the whole row before inserting any tabs. A long saved name copied
     /// across panes can otherwise make the next snapshot too large to read.
-    fn singles(mut self, room: usize, next: u64, bytes: u64) -> Option<(Vec<Tab>, u64, u64)> {
+    fn singles(
+        mut self,
+        room: usize,
+        next: u64,
+        owners: &[LegacyOwner],
+        bytes: u64,
+    ) -> Option<(Vec<Tab>, u64, u64)> {
         let SavedLocation::CoreTerminal {
             panes: SavedPanes::Rejected(root),
             observe,
@@ -318,7 +464,7 @@ impl SavedTab {
         let mut ids = Vec::new();
         unique_leaves(&root, &mut ids, room)?;
         let following = next.checked_add((ids.len() - 1) as u64)?;
-        let available = bytes.checked_sub(envelope_bytes(following))?;
+        let available = bytes.checked_sub(envelope_bytes(following, owners))?;
         let mut used = 0;
         let mut singles = Vec::new();
         let base = self.with_location(None);
@@ -359,7 +505,9 @@ pub(super) fn expand(store: &mut super::Store, expansions: Vec<Expansion>) {
             continue;
         }
         let room = MAX_TABS - store.tabs.len();
-        if let Some((singles, following, remaining)) = tab.singles(room, store.next, bytes) {
+        if let Some((singles, following, remaining)) =
+            tab.singles(room, store.next, &store.legacy_owners, bytes)
+        {
             let index = at + inserted;
             inserted += singles.len();
             store.tabs.splice(index..index, singles);
