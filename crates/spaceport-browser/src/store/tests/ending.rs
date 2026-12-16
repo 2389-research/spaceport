@@ -211,6 +211,41 @@ fn names_and_noncanonical_local_selectors_never_enter_the_queue() {
 }
 
 #[test]
+fn only_an_end_the_queue_takes_is_admitted_by_will_queue_end() {
+    let mut store = Store::default();
+    let named = store
+        .open_core(&group("hub-a"), terminal("pane-a"))
+        .unwrap();
+    let shared = store.open_core(&group("hub-a"), terminal("t1")).unwrap();
+    let mirror = store
+        .open_core(
+            &group("hub-a"),
+            Some(Location::CoreTerminal {
+                panes: Panes::single(TerminalId::new("t2").unwrap()),
+                observe: true,
+                name: None,
+            }),
+        )
+        .unwrap();
+    // A second tab of the group drives the same terminal: ending it would end
+    // what that tab shows too.
+    store.open_core(&group("hub-a"), terminal("t1")).unwrap();
+    let check = |store: &Store, tab: TabId, name: &str, expected: bool| {
+        let terminal = TerminalId::new(name).unwrap();
+        assert_eq!(
+            store.will_queue_end(store.get(tab).unwrap(), &terminal),
+            expected,
+            "{name}"
+        );
+    };
+    check(&store, named, "pane-a", false);
+    check(&store, shared, "t1", false);
+    check(&store, mirror, "t2", false);
+    let alone = store.open_core(&group("hub-b"), terminal("t1")).unwrap();
+    check(&store, alone, "t1", true);
+}
+
+#[test]
 fn duplicate_saved_ids_restore_neither_target_even_when_one_row_is_rejected() {
     let mut store = Store::default();
     let first = store.open_core(&group("hub-a"), terminal("t1")).unwrap();

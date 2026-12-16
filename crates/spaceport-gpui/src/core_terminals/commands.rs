@@ -161,9 +161,9 @@ impl SpaceportWindow {
 
     /// Runs a close on the Core pane `terminal` of `tab` while its view or its
     /// chat holds the keyboard: a mirror stops watching, and a driving pane
-    /// asks through the confirmation a Herdr pane's close goes through. False
-    /// when the tab's last pane closes with its tab, which the window's own
-    /// close does.
+    /// asks through the confirmation a Herdr pane's close goes through, its
+    /// last one included, since that asks before the tab closes. False only for
+    /// a mirror's last pane, which has no terminal of its own to end.
     fn core_close_command(
         &mut self,
         tab: TabId,
@@ -187,8 +187,9 @@ impl SpaceportWindow {
     }
 
     /// Closes a pane, ending its terminal only on the Core that ran it. The
-    /// last pane closes as its tab does. None when the tab no longer holds
-    /// `terminal`, so a dialog opened over the pane closes nothing.
+    /// last pane closes as its tab does, whose store queues the ends it may
+    /// take. None when the tab no longer holds `terminal`, so a dialog opened
+    /// over the pane closes nothing.
     pub(crate) fn close_core_pane(
         &mut self,
         tab: TabId,
@@ -203,11 +204,17 @@ impl SpaceportWindow {
         // The store loses the pane's owner on removal. A mirror has no owner.
         let proof = self.core_pane_end(tab, terminal, cx);
         if panes.len() <= 1 {
+            // The tab's close queues only the ends its store will take, which
+            // it must be asked before the tab leaves the store.
+            let queues = cx.try_global::<Store>().is_some_and(|store| {
+                store
+                    .get(tab)
+                    .is_some_and(|shown| store.will_queue_end(shown, terminal))
+            });
             self.close_browser_tab(tab, window, cx);
-            // The tab's close queues the terminals of the panes it could prove.
-            return Some(match proof {
-                Some(_) => CloseEnd::Ended,
-                None => CloseEnd::Running,
+            return Some(match queues {
+                true => CloseEnd::Ended,
+                false => CloseEnd::Running,
             });
         }
         if !self.remove_core_pane(tab, terminal, window, cx) {
