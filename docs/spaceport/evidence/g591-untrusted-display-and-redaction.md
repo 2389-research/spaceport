@@ -158,6 +158,11 @@ their last quote is unescaped.
 - **Redaction stays heuristic.** The redactor prefers hiding a harmless value to leaking a secret,
   but it cannot promise to find a secret in text that names none: a bare token with no pair, prefix
   or long mixed run of its own is kept, and that is by design rather than a bound.
+- **A bare value ends at its own word.** `password=say \"hi\" there` redacts `say` and keeps
+  `\"hi\" there`: a value with no opening quote ends at the space, the same rule that keeps
+  `later` in `password: hunter2 later`. Quoting the value is the covered shape
+  (`cookie="say \"hi\" there"` loses all three words); the unquoted multi-word form is pinned by a
+  table case rather than fixed.
 
 ## Registry
 
