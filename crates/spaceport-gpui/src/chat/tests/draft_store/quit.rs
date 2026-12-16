@@ -131,7 +131,7 @@ fn full_store_quit(cx: &mut TestAppContext, edits: [&str; 2]) {
     });
     let mut expected = vec![(chat, "new".to_owned())];
     expected.extend(inactive);
-    assert_eq!(saved(&path), expected);
+    assert_eq!(by_pane(saved(&path)), by_pane(expected));
     assert_eq!(cx.read(|cx| Store::of(cx).unwrap().fit_count), fits + 1);
 }
 
@@ -189,13 +189,11 @@ fn same_target_quit(cx: &mut TestAppContext, edits: [&str; 2]) {
         }
         cx.shutdown();
     });
-    let mut actual = saved(&path);
-    actual.sort_by(|a, b| a.1.cmp(&b.1));
-    let mut expected: Vec<_> = edits
+    let actual = saved(&path);
+    let expected: Vec<_> = edits
         .into_iter()
         .filter(|text| !text.is_empty())
         .map(|text| (chat.clone(), text.to_owned()))
         .collect();
-    expected.sort_by(|a, b| a.1.cmp(&b.1));
-    assert_eq!(actual, expected);
+    assert_eq!(by_pane(actual), by_pane(expected));
 }

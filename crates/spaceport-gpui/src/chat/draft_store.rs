@@ -6,7 +6,9 @@
 //! route, pane, and program — and is only ever offered back to that target, so
 //! a replacement pane, program, or host never inherits another chat's draft.
 //! Windows on the same target keep separate records. Each returning pane
-//! claims the newest available record, in file order for equal timestamps.
+//! claims the newest available record. Records one save stamps at the same
+//! moment keep a fixed order of their own, so no window's visit order decides
+//! which of them the file has room for.
 //!
 //! A record holds file paths, never the files themselves, and nothing here is
 //! ever sent again: a restored prompt waits for a person to take it back or
@@ -274,9 +276,7 @@ impl Store {
             let now_ms = super::now_ms();
             crate::SpaceportWindow::save_every_chat_draft(cx, now_ms);
             let store = cx.global_mut::<Self>();
-            if let Some(batch) = store.quit_batch.take()
-                && let Err(error) = store.merge(&batch.retired, batch.records, now_ms)
-            {
+            if let Err(error) = store.merge_quit_batch(now_ms) {
                 tracing::debug!(%error, "Cannot save the chat drafts");
             }
             store.quitting = true;
@@ -307,6 +307,16 @@ impl Store {
     /// its release saved the final snapshot and there is nothing to refit.
     pub(super) fn begin_quit_batch(&mut self) {
         self.quit_batch.get_or_insert_default();
+    }
+
+    /// Fits everything the quit pass collected, once every window has
+    /// contributed: one fit for the whole batch, so a window's record is never
+    /// evicted while another window's is still to come.
+    pub(super) fn merge_quit_batch(&mut self, now_ms: u64) -> Result<()> {
+        match self.quit_batch.take() {
+            Some(batch) => self.merge(&batch.retired, batch.records, now_ms),
+            None => Ok(()),
+        }
     }
 
     /// The quit pass already saved every live window before stopping the writer.
@@ -449,7 +459,7 @@ impl Store {
                     || (held.fitted.get() && kept(&held.record, now_ms)))
         });
         let mut merged: Vec<_> = carried.cloned().chain(current).collect();
-        merged.sort_by_key(|item| std::cmp::Reverse(item.record.updated_ms));
+        merged.sort_by(Measured::newest_first);
         if self.saved.is_some()
             && merged.len() == self.input.len()
             && merged
@@ -668,20 +678,22 @@ impl Drop for Revision {
     }
 }
 
-/// The compact JSON size of one bounded record. A record that cannot be
-/// encoded has no size and never takes space from another chat.
+/// One bounded record as the file writes it: the bytes that decide both the
+/// room it takes and its place among the records one save stamps alike. A
+/// record that cannot be encoded has no payload and never takes space from
+/// another chat.
 struct Measured {
-    bytes: Option<u64>,
     claim: Cell<Claim>,
     /// Whether this exact input, not just a sibling for its target, was saved.
     fitted: Cell<bool>,
+    payload: Option<Vec<u8>>,
     record: Record,
 }
 
 impl Measured {
     fn of(record: Record) -> Rc<Self> {
-        let bytes = match serde_json::to_vec(&record) {
-            Ok(bytes) => Some(bytes.len() as u64),
+        let payload = match serde_json::to_vec(&record) {
+            Ok(bytes) => Some(bytes),
             Err(error) => {
                 // Serde's own words can repeat the value it refused.
                 tracing::debug!(
@@ -693,11 +705,24 @@ impl Measured {
             }
         };
         Rc::new(Self {
-            bytes,
             claim: Cell::new(Claim::Unclaimed),
             fitted: Cell::new(false),
+            payload,
             record,
         })
+    }
+
+    /// The order the file is fitted in: newest first, then by the bytes the
+    /// file would hold. A quit stamps every draft it saves at one moment, so
+    /// the clock alone would leave the window the pass visited first deciding
+    /// which of them gets the last room. Distinct revisions of one target part
+    /// company here, and two records with the same bytes are the same record,
+    /// so their order decides nothing.
+    fn newest_first(a: &Rc<Self>, b: &Rc<Self>) -> std::cmp::Ordering {
+        b.record
+            .updated_ms
+            .cmp(&a.record.updated_ms)
+            .then_with(|| a.payload.as_deref().cmp(&b.payload.as_deref()))
     }
 }
 
@@ -715,9 +740,10 @@ fn fit(input: &[Rc<Measured>]) -> Result<Saved> {
         item.fitted.set(false);
     }
     for item in input {
-        let Some(bytes) = item.bytes else {
+        let Some(payload) = &item.payload else {
             continue;
         };
+        let bytes = payload.len() as u64;
         if bytes > room {
             tracing::debug!(
                 pane = %item.record.target.pane_id,

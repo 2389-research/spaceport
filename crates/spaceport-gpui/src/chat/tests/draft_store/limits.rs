@@ -212,10 +212,17 @@ fn a_record_too_large_for_the_file_alone_cannot_evict_a_chat_from_a_full_store()
     // A newer record from another window cannot take a slot it cannot use.
     store.write(&[chat], vec![over], NOW).unwrap();
     store.finish();
-    assert_eq!(
-        draft_store::parse(&fs::read(&path).unwrap(), NOW).unwrap(),
-        saved
-    );
+    let kept = draft_store::parse(&fs::read(&path).unwrap(), NOW).unwrap();
+    // Every record here keeps the one stamp the first save gave it, so the file
+    // orders them by their own bytes: the same set is what matters.
+    assert_eq!(kept.len(), saved.len());
+    for record in &saved {
+        assert!(
+            kept.contains(record),
+            "{} left the file",
+            record.target.pane_id
+        );
+    }
 }
 
 #[cfg(unix)]

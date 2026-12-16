@@ -19,6 +19,7 @@ use spaceport_client::ConnectTarget;
 use std::{fs, path::Path};
 
 mod limits;
+mod order;
 mod ownership;
 mod parked;
 mod quit;
@@ -150,6 +151,16 @@ fn restored(path: &Path, now_ms: u64) -> Vec<(Target, String, Vec<Recovery>)> {
             )
         })
         .collect()
+}
+
+/// The records `held` names, ordered by pane and by words. A save stamps every
+/// draft it makes at one moment, and the file gives that stamp an order of its
+/// own, so two saves compare here as the same set.
+fn by_pane(mut held: Vec<(Target, String)>) -> Vec<(Target, String)> {
+    held.sort_by(|a, b| {
+        (a.0.pane_id.as_str(), a.1.as_str()).cmp(&(b.0.pane_id.as_str(), b.1.as_str()))
+    });
+    held
 }
 
 #[test]
