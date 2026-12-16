@@ -216,8 +216,10 @@ impl Redactor {
                     previous_secret = true;
                     words.push(word.to_owned());
                 } else {
-                    redacting =
-                        value.starts_with('"') && (value.len() < 2 || !value.ends_with('"'));
+                    // Whichever quote form opened the value, a value that did
+                    // not close in this word holds the words after it.
+                    let (_, _, closed) = redacted_value(value);
+                    redacting = !closed;
                     words.push(format!("{}{REDACTED}", &word[..=index]));
                 }
                 continue;
