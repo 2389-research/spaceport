@@ -46,11 +46,11 @@ impl SpaceportWindow {
     /// words before anything makes its composer, so no composer is ever drawn
     /// blank over words a person already wrote and are then replaced under
     /// their hands.
-    pub(super) fn restore_chat_drafts(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(super) fn restore_chat_drafts(&mut self, cx: &mut Context<Self>, now_ms: u64) -> bool {
         let Some(store) = Store::of(cx) else {
             return false;
         };
-        self.chats.restore_drafts(store)
+        self.chats.restore_drafts(store, now_ms)
     }
 
     /// Keeps every chat's composer styled, holding the words a previous launch
@@ -156,7 +156,7 @@ impl SpaceportWindow {
         self.save_chat_drafts_at(cx, super::super::now_ms());
     }
 
-    fn save_chat_drafts_at(&mut self, cx: &mut App, now_ms: u64) {
+    pub(super) fn save_chat_drafts_at(&mut self, cx: &mut App, now_ms: u64) {
         let drafted = self.chats.drafted(cx);
         let Some(store) = Store::of_mut(cx) else {
             return;

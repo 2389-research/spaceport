@@ -24,8 +24,9 @@ mod parked;
 mod quit;
 mod removal;
 mod retained;
+mod shutdown;
 
-/// A passed millisecond, so every stamp in these tests is chosen, not read.
+/// Direct store tests choose every stamp. Window polls use the app clock.
 const NOW: u64 = 1_700_000_000_000;
 /// The endpoints two chats of one pane are told apart by.
 const A: &str = "0123456789abcdef0123456789abcdef";
@@ -81,7 +82,7 @@ fn held(record: &Recovery, target: &Target) -> Submission {
 /// it, then the window hands the store what its chats hold. Says whether a
 /// draft came back.
 fn poll_drafts(chats: &mut Chats, store: &mut Store, drafted: &[Drafted], now_ms: u64) -> bool {
-    let recalled = chats.restore_drafts(store);
+    let recalled = chats.restore_drafts(store, now_ms);
     chats.save_drafts(store, drafted, now_ms).unwrap();
     recalled
 }
@@ -127,10 +128,11 @@ fn shown_target(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> T
 /// Installs a store that answers only now, holding `record` for its target.
 fn install_record(record: draft_store::Record, cx: &mut TestAppContext) {
     let target = record.target.clone();
+    let now = record.updated_ms;
     cx.update(|cx| {
-        let mut store = Store::at(None, NOW);
+        let mut store = Store::at(None, now);
         store
-            .write(std::slice::from_ref(&target), vec![record], NOW)
+            .write(std::slice::from_ref(&target), vec![record], now)
             .unwrap();
         store.install(cx);
     });
@@ -234,7 +236,7 @@ fn a_restart_keeps_each_unanswered_prompts_own_epoch() {
 
     let mut chats = chats_showing(&chat);
     let store = Store::at(Some(path), NOW + 1);
-    chats.restore_drafts(&store);
+    chats.restore_drafts(&store, NOW + 1);
     let pane = chats.pane("p1").unwrap();
     assert_eq!(
         pane.outbox
@@ -264,7 +266,7 @@ fn a_legacy_prompt_with_no_epoch_does_not_borrow_the_records_epoch() {
     fs::write(&path, file.to_string()).unwrap();
     let store = Store::at(Some(path), NOW);
     let mut chats = chats_showing(&chat);
-    chats.restore_drafts(&store);
+    chats.restore_drafts(&store, NOW);
     let pane = chats.pane("p1").unwrap();
     assert_eq!(pane.outbox.unanswered().next().unwrap().epoch, None);
 }
@@ -569,7 +571,7 @@ fn a_discarded_prompt_and_a_cleared_draft_leave_the_file() {
     // The next launch restores the saved revision before the person clears it.
     let mut store = Store::at(Some(path.clone()), NOW);
     let mut chats = chats_showing(&first);
-    assert!(chats.restore_drafts(&store));
+    assert!(chats.restore_drafts(&store, NOW));
     let pane = chats.pane_mut("p1").unwrap();
     pane.draft = None;
     let id = pane.outbox.submissions.front().unwrap().id;
@@ -701,25 +703,18 @@ fn a_saved_draft_is_in_the_composer_the_poll_it_is_taken_back(cx: &mut TestAppCo
     let first = view.read_with(cx, |view, _| {
         view.chats.panes().next().unwrap().target.clone()
     });
-    cx.update(|_, cx| {
-        let mut store = Store::at(None, NOW);
-        store
-            .write(
-                std::slice::from_ref(&first),
-                vec![draft_store::Record {
-                    attachments: Vec::new(),
-                    draft: "A previous launch's words".into(),
-                    epoch: None,
-                    parked: Vec::new(),
-                    target: first.clone(),
-                    unanswered: Vec::new(),
-                    updated_ms: NOW,
-                }],
-                NOW,
-            )
-            .unwrap();
-        store.install(cx);
-    });
+    install_record(
+        draft_store::Record {
+            attachments: Vec::new(),
+            draft: "A previous launch's words".into(),
+            epoch: None,
+            parked: Vec::new(),
+            target: first.clone(),
+            unanswered: Vec::new(),
+            updated_ms: now_ms(),
+        },
+        cx,
+    );
     // One poll takes the words back and puts them in the composer it already
     // has, before anything reads the field again.
     poll(&view, &program, cx);
@@ -862,7 +857,7 @@ fn every_prompt_a_restart_kept_comes_back_on_up_with_its_files(cx: &mut TestAppC
                 sent("first", &["/work/one.md"], NOW - 2_000),
                 sent("second", &["/work/two.png"], NOW - 1_000),
             ],
-            updated_ms: NOW,
+            updated_ms: now_ms(),
         },
         cx,
     );
@@ -897,7 +892,7 @@ fn a_draft_written_after_a_restart_is_kept_while_saved_prompts_wait(cx: &mut Tes
                 sent("first", &["/work/one.md"], NOW - 2_000),
                 sent("second", &["/work/two.png"], NOW - 1_000),
             ],
-            updated_ms: NOW,
+            updated_ms: now_ms(),
         },
         cx,
     );

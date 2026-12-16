@@ -83,6 +83,68 @@ fn record(chat: &Target, draft: impl Into<String>) -> draft_store::Record {
     }
 }
 
+/// Give each unsaved edit its own window, then read the single quit write in file order.
+fn quit_records(edits: &[draft_store::Record]) -> Vec<draft_store::Record> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let mut store = Store::at(Some(path.clone()), NOW);
+    let mut owners = Vec::new();
+    for edit in edits {
+        store.begin_quit_batch();
+        let mut owner = None;
+        store
+            .save_edits(vec![(&mut owner, Some(edit.clone()))], NOW)
+            .unwrap();
+        owners.push(owner);
+    }
+    store.finish_quit_batch(NOW).unwrap();
+    assert_eq!(store.fit_count, 1);
+    store.finish();
+    let bytes = fs::read(path).unwrap();
+    assert!(bytes.len() as u64 <= MAX_FILE_BYTES);
+    draft_store::parse(&bytes, NOW).unwrap()
+}
+
+#[test]
+fn quit_count_limit_keeps_the_same_equal_size_edits_in_both_window_orders() {
+    let chat = target("p1", A);
+    let mut edits: Vec<_> = (0..=MAX_RETAINED)
+        .map(|index| record(&chat, format!("draft-{index:04}")))
+        .collect();
+    let expected = edits[..MAX_RETAINED].to_vec();
+    assert_eq!(quit_records(&edits), expected);
+    edits.reverse();
+    assert_eq!(quit_records(&edits), expected);
+}
+
+#[test]
+fn quit_byte_limit_breaks_same_target_ties_even_when_only_the_files_differ() {
+    let chat = target("p1", A);
+    let escaped = "\u{1}".repeat(MAX_TEXT_BYTES);
+    let mut edits = ["a", "b"].map(|name| draft_store::Record {
+        attachments: vec![name.into()],
+        unanswered: vec![sent(&escaped, &[], NOW); 2],
+        ..record(&chat, &escaped)
+    });
+    assert!(draft_store::file_bytes(&edits).unwrap() > MAX_FILE_BYTES);
+    assert!(quit_records(&edits) == edits[..1]);
+    edits.reverse();
+    assert!(quit_records(&edits) == edits[1..]);
+}
+
+#[test]
+fn quit_prefers_the_smaller_encoding_even_if_the_larger_edit_sorts_first() {
+    let escaped = "\u{1}".repeat(MAX_TEXT_BYTES);
+    let mut edits = [A, B].map(|endpoint| draft_store::Record {
+        unanswered: vec![sent(&escaped, &[], NOW); 2],
+        ..record(&target("p1", endpoint), &escaped)
+    });
+    edits[0].parked.push("extra".into());
+    assert!(quit_records(&edits) == edits[1..]);
+    edits.reverse();
+    assert!(quit_records(&edits) == edits[..1]);
+}
+
 #[test]
 fn unchanged_polls_skip_fitting_even_when_the_oldest_draft_did_not_fit() {
     let owned = [target("old", A), target("new", A)];
@@ -393,7 +455,7 @@ fn same_target_records_share_the_global_bound_and_only_fitted_copies_can_be_clai
     let mut store = Store::at(Some(path.clone()), NOW);
     let mut windows: Vec<_> = (0..=MAX_RETAINED).map(|_| chats_showing(&chat)).collect();
     for (index, window) in windows.iter_mut().enumerate() {
-        assert!(!window.restore_drafts(&store));
+        assert!(!window.restore_drafts(&store, NOW + index as u64));
         window.pane_mut("p1").unwrap().draft = Some(index.to_string());
         window
             .save_drafts(&mut store, &[], NOW + index as u64)
@@ -402,8 +464,8 @@ fn same_target_records_share_the_global_bound_and_only_fitted_copies_can_be_clai
     // The oldest draft is still an input, but did not fit. A saved sibling
     // must not make it claimable or carry it once its window is gone.
     windows.remove(0);
-    assert!(!chats_showing(&chat).restore_drafts(&store));
     let later = NOW + MAX_RETAINED as u64 + 1;
+    assert!(!chats_showing(&chat).restore_drafts(&store, later));
     poll_drafts(&mut Chats::default(), &mut store, &[], later);
     store.finish();
     let bytes = fs::read(&path).unwrap();
@@ -434,9 +496,9 @@ fn a_sibling_that_fits_does_not_make_an_oversized_revision_available() {
         )
         .unwrap();
     let mut window = chats_showing(&chat);
-    assert!(window.restore_drafts(&store));
+    assert!(window.restore_drafts(&store, NOW + 1));
     let pane = window.pane("p1").unwrap();
     assert_eq!(pane.draft.as_deref(), Some("fits"));
     assert!(pane.outbox.held().next().is_none());
-    assert!(!chats_showing(&chat).restore_drafts(&store));
+    assert!(!chats_showing(&chat).restore_drafts(&store, NOW + 1));
 }

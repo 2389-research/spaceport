@@ -567,6 +567,7 @@ pub(crate) fn run() -> std::process::ExitCode {
     } else {
         crate::chat::draft_store::Store::default()
     };
+    let draft_drain = chat_drafts.drain();
     // Nor with what the user snoozed, settled, or pinned in the Overview.
     let overview_marks = if mode == LaunchMode::Normal {
         crate::overview::Marks::load()
@@ -664,7 +665,7 @@ pub(crate) fn run() -> std::process::ExitCode {
             crate::endpoint::watch_network();
             #[cfg(any(target_os = "macos", windows))]
             crate::app_badge::install(cx);
-            cx.on_action(|_: &Quit, cx| cx.quit());
+            cx.on_action(|_: &Quit, cx| crate::chat::draft_store::Store::request_quit(cx));
             cx.on_action(|_: &Hide, cx| cx.hide());
             cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
             cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
@@ -686,7 +687,7 @@ pub(crate) fn run() -> std::process::ExitCode {
                     if performance_test {
                         std::process::exit(1);
                     }
-                    cx.quit();
+                    crate::chat::draft_store::Store::request_quit(cx);
                 }
             })
             .detach();
@@ -738,13 +739,14 @@ pub(crate) fn run() -> std::process::ExitCode {
                         if performance_test {
                             std::process::exit(1);
                         }
-                        cx.quit();
+                        crate::chat::draft_store::Store::request_quit(cx);
                     }
                 });
                 cx.update(|cx| cx.activate(true));
             })
             .detach();
         });
+    draft_drain.finish();
     if startup_failed.get() {
         std::process::ExitCode::FAILURE
     } else {

@@ -460,7 +460,7 @@ impl SpaceportWindow {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Run {
-        cx.quit();
+        crate::chat::draft_store::Store::request_quit(cx);
         Run::Done
     }
 

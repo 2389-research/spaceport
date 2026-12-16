@@ -5,7 +5,7 @@ use crate::{multiline_input::MultilineInput, sidebar::layout_tests::fixture_wind
 use gpui::{AppContext, WindowHandle};
 
 /// The window's last poll saved only the first word. No poll follows the edit.
-fn edited_window(cx: &mut TestAppContext) -> WindowHandle<SpaceportWindow> {
+pub(super) fn edited_window(cx: &mut TestAppContext) -> WindowHandle<SpaceportWindow> {
     cx.add_window(|window, cx| {
         let mut view = fixture_window(window, cx);
         SpaceportWindow::save_chat_drafts_on_release(cx);
@@ -52,8 +52,8 @@ fn removing_one_window_saves_its_last_edit_while_another_stays_open(cx: &mut Tes
 fn removing_the_last_window_saves_before_the_writer_stops(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("chat-drafts.json");
+    let drain = shutdown::install(Store::at(Some(path.clone()), NOW), cx);
     cx.update(|cx| {
-        Store::at(Some(path.clone()), NOW).install(cx);
         // The test platform's quit is a no-op. Like a platform quit request,
         // run shutdown after the close callback returns, with no window left.
         cx.on_window_closed(|cx, _| {
@@ -67,6 +67,7 @@ fn removing_the_last_window_saves_before_the_writer_stops(cx: &mut TestAppContex
         .update(cx, |_, window, _| window.remove_window())
         .unwrap();
     assert!(cx.read(|cx| Store::of(cx).unwrap().is_quitting()));
+    drain.finish();
     assert_eq!(
         restored(&path, now_ms()),
         [(target("p1", A), "Half a thought".into(), vec![])]
@@ -101,15 +102,16 @@ fn releasing_one_window_only_frees_its_own_same_target_draft(cx: &mut TestAppCon
     let chat = target("p1", A);
     cx.update(|cx| {
         let store = Store::of_mut(cx).unwrap();
+        let now = now_ms();
         let mut reopened = chats_showing(&chat);
-        assert!(reopened.restore_drafts(store));
+        assert!(reopened.restore_drafts(store, now));
         assert_eq!(
             reopened.pane("p1").unwrap().draft.as_deref(),
             Some("Half a thought")
         );
-        assert!(!chats_showing(&chat).restore_drafts(store));
+        assert!(!chats_showing(&chat).restore_drafts(store, now));
         reopened.pane_mut("p1").unwrap().draft = None;
-        reopened.save_drafts(store, &[], now_ms()).unwrap();
+        reopened.save_drafts(store, &[], now).unwrap();
         assert_eq!(store.record(&chat).unwrap().draft, "Half");
     });
 }

@@ -162,7 +162,7 @@ pub(super) fn app(call: Call<AppOp>, cx: &mut App) -> Response {
             let timer = cx.background_executor().clone();
             cx.spawn(async move |cx| {
                 timer.timer(QUIT_DELAY).await;
-                cx.update(|cx| cx.quit());
+                cx.update(crate::chat::draft_store::Store::request_quit);
             })
             .detach();
             Response::done("Quitting Spaceport; Herdr and its terminals keep running")
