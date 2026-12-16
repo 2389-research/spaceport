@@ -25,7 +25,9 @@
 //! draft the person saw. [`Review::names`] checks that the card, request,
 //! conversation epoch and revision still match. Undo counts as another edit.
 //!
-//! This record stays in the window. It does not authorize a send.
+//! This record stays in the window. It does not authorize a send; [`reviewed`]
+//! holds the one answer a person confirmed beside it, and is what a write
+//! clears.
 //!
 //! [`Command::AnswerQuestion`]: spaceport_chat_protocol::Command::AnswerQuestion
 
@@ -239,10 +241,6 @@ impl Review {
     /// edits. A draft edited and put back, replaced by a reworded request, or
     /// started again under the same id answers `false`, even when its words and
     /// its count are the ones the review recorded.
-    #[allow(
-        dead_code,
-        reason = "2026-12-16: the write that checks a review is #755's next slice"
-    )]
     pub(crate) fn names(&self, card: &Card) -> bool {
         Rc::ptr_eq(&card.edits, &self.card)
             && card.question == self.question
@@ -514,20 +512,12 @@ impl Card {
     /// the write that follows carries what the person read. `None` when the
     /// count ran out: a draft past its last revision cannot be reviewed, since
     /// no later edit could change the number a review would name.
-    #[allow(
-        dead_code,
-        reason = "2026-12-16: the write that checks a review is #755's next slice"
-    )]
     pub(crate) fn edit_revision(&self) -> Option<u64> {
         self.edits.get().revision()
     }
 
     /// Records the current draft unless its epoch is unknown or its edit
     /// counter has run out.
-    #[allow(
-        dead_code,
-        reason = "2026-12-16: the write that records a review is #755's next slice"
-    )]
     pub(crate) fn review(&self) -> Option<Review> {
         Some(Review {
             card: Rc::clone(&self.edits),
@@ -897,3 +887,11 @@ impl Forms {
         changed
     }
 }
+
+// #755's write is the first caller of a reviewed answer. Until it lands only
+// this module's own tests record one. Dated 2026-12-16.
+#[allow(
+    dead_code,
+    reason = "2026-12-16: the write that carries a reviewed answer is #755's next slice"
+)]
+pub(super) mod reviewed;
