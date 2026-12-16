@@ -20,6 +20,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -54,6 +55,8 @@ private class HomeRow(val detail: String, val view: View)
 
 private val RETAINED = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, RETAINED_SESSION)
 private val OTHER = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, OTHER_SESSION)
+private val OPENING = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, "fixture-open")
+private const val EVICTION_TITLE = "Discard the least recently used session’s draft?"
 
 /** The pane the fixture view offers for input; nothing behind it accepts a write. */
 private val TARGET = InputTarget(3u, BOOT, PANE, null, 7u)
@@ -232,6 +235,54 @@ class RetainedDraftSceneTest : LiveMobileUi() {
             }
         } finally {
             executor.shutdownNow()
+        }
+    }
+
+    /** The capacity question drawn from two retained drafts, with Cancel leaving both untouched. */
+    @Test fun evictionAsksBeforeOpeningPastTheRetainedCapacity() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            lateinit var phone: RetainedPhone
+            var opened = false
+            val ask = EvictionAsk()
+            try {
+                settled {
+                    app.onActivity { activity ->
+                        phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                        for ((host, text) in listOf(RETAINED to DRAFT_TEXT, OTHER to OTHER_TEXT)) {
+                            val retained = SessionController(activity)
+                            phone.sessions[host] = retained
+                            retained.draft.present(TARGET, DESTINATION)
+                            retained.draft.note = text
+                        }
+                    }
+                }
+                assertNull("No question exists before the open asks", label(EVICTION_TITLE))
+                saveScreenIfAsked("fixture-eviction-before.png")
+                var showing = false
+                settled {
+                    app.onActivity { activity ->
+                        showing = ask.show(activity, PhoneUi(activity), phone, OPENING) { opened = true }
+                    }
+                }
+                assertTrue("Opening a third session with a retained draft must ask", showing)
+                assertNotNull("The question names the least recently used draft", label(EVICTION_TITLE))
+                assertNotNull("The default answer must be offered", actionable("Cancel"))
+                assertNotNull("The destructive answer must be named", actionable("Open and Discard"))
+                saveScreenIfAsked("fixture-eviction-shown.png")
+                after("Eviction's default answer", { click("Cancel") }, { label(EVICTION_TITLE) == null })
+                assertNull("Cancel must close the question", label(EVICTION_TITLE))
+                saveScreenIfAsked("fixture-eviction-cancelled.png")
+                app.onActivity {
+                    assertFalse("Cancel must not open the session", opened)
+                    assertFalse("Cancel must leave no question", ask.showing)
+                    assertEquals(DRAFT_TEXT, phone.sessions.getValue(RETAINED).draft.note)
+                    assertEquals(OTHER_TEXT, phone.sessions.getValue(OTHER).draft.note)
+                    assertEquals(ConnectionPhase.Disconnected, phone.sessions.getValue(RETAINED).phase)
+                    assertEquals(ConnectionPhase.Disconnected, phone.sessions.getValue(OTHER).phase)
+                }
+            } finally {
+                settled { ask.dismiss() }
+            }
         }
     }
 
