@@ -70,6 +70,8 @@ pub(crate) use transfers::tests::Peer as MockPeer;
 #[cfg(test)]
 mod agent_model_tests;
 #[cfg(test)]
+mod chrome_focus_tests;
+#[cfg(test)]
 mod font_size_tests;
 #[cfg(all(test, feature = "integration-test"))]
 mod idle_reassert_tests;
