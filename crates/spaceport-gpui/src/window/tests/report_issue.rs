@@ -1,4 +1,5 @@
 use super::*;
+use crate::constants::Channel;
 use crate::window::report_issue::{
     Hardware, clean_cpu_brand, client_version, extract_ioreg_string, format_mac_model,
     install_method, report_issue_url,
@@ -7,6 +8,10 @@ use gpui::TestAppContext;
 use std::path::Path;
 
 const GIB: u64 = 1 << 30;
+const BUG_REPORT: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../.github/ISSUE_TEMPLATE/bug_report.yml"
+));
 
 #[test]
 fn report_issue_url_prefills_all_fields() {
@@ -61,10 +66,7 @@ fn report_issue_url_bounds_large_logs() {
 
 #[test]
 fn report_issue_template_names_spaceport_and_its_tracker() {
-    let template = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../.github/ISSUE_TEMPLATE/bug_report.yml"
-    ));
+    let template = BUG_REPORT;
     assert!(template.contains("label: Running Spaceport version"));
     assert!(template.contains("https://github.com/2389-research/spaceport/issues"));
     assert!(!template.contains("Sheprd"));
@@ -167,13 +169,51 @@ fn client_version_names_the_commit_when_it_is_known() {
 }
 
 #[test]
-fn install_method_tells_source_builds_apart() {
-    let bundle = Path::new("/Users/me/herdr-gpui/target/release/Herdr.app/Contents/MacOS/Herdr");
-    assert_eq!(install_method(bundle), Some("Locally built app bundle"));
-    let cargo = Path::new("/Users/me/herdr-gpui/target/debug/sheprd");
-    assert_eq!(install_method(cargo), Some("cargo run / just run"));
-    let installed = Path::new("/usr/local/bin/herdr-gpui");
-    assert_eq!(install_method(installed), None);
+fn install_method_matches_the_bug_report_dropdown() {
+    let dropdown = BUG_REPORT
+        .split("  - type: ")
+        .find(|field| {
+            field.starts_with("dropdown")
+                && field
+                    .lines()
+                    .any(|line| line.trim() == "id: install_method")
+        })
+        .unwrap();
+    let bundle = Path::new("/Applications/Spaceport.app/Contents/MacOS/Spaceport");
+    let local = Path::new("target/release/Spaceport.app/Contents/MacOS/Spaceport");
+    let debug = Path::new("target/debug/spaceport");
+    let release = Path::new("target/release/spaceport");
+    for (channel, exe, label) in [
+        (Channel::MacosPreview, bundle, "Preview release"),
+        (Channel::Production, bundle, "Stable release"),
+        (Channel::Development, bundle, "Locally built app bundle"),
+        (Channel::Development, local, "Locally built app bundle"),
+        (Channel::Development, debug, "cargo run / just run"),
+        (Channel::Development, release, "cargo run / just run"),
+    ] {
+        assert_eq!(install_method(channel, Some(exe)), Some(label));
+        assert!(
+            dropdown
+                .lines()
+                .any(|line| line.trim().strip_prefix("- ") == Some(label)),
+            "missing install_method option: {label}"
+        );
+    }
+}
+
+#[test]
+fn install_method_needs_an_executable_path_only_for_development() {
+    assert_eq!(
+        install_method(Channel::MacosPreview, None),
+        Some("Preview release")
+    );
+    assert_eq!(
+        install_method(Channel::Production, None),
+        Some("Stable release")
+    );
+    assert_eq!(install_method(Channel::Development, None), None);
+    let installed = Path::new("/usr/local/bin/spaceport");
+    assert_eq!(install_method(Channel::Development, Some(installed)), None);
 }
 
 #[gpui::test]
