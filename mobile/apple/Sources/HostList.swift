@@ -43,6 +43,11 @@ struct HostList: View {
     /// the question waiting for the surface it replaced to close.
     @State private var removalQuestion: RemovalQuestion?
     @State private var requeuedRemovalQuestion: RemovalQuestion?
+    /// The question a saved-session edit answers before its catalog write, the question waiting for
+    /// the surface it replaced to close, and the notice the edit sheet answers with.
+    @State private var sessionEdit: SavedSessionEditQuestion?
+    @State private var requeuedSessionEdit: SavedSessionEditQuestion?
+    @State private var sheetNotice: String?
     @State private var leaving: LeavingRequest?
     @State private var requeuedLeaving: LeavingRequest?
     @State private var refreshing: HostProfile?
@@ -107,6 +112,11 @@ struct HostList: View {
 
     private var catalogNavigation: some View {
         navigation.sheet(item: $sheet, onDismiss: {
+            // A question about a name this sheet held ends with the sheet, so a later one never
+            // answers it, and a notice it never said goes with it.
+            sessionEdit = nil
+            requeuedSessionEdit = nil
+            sheetNotice = nil
             if let profile = sessionAfterSheet { sessionAfterSheet = nil; open(profile) }
         }) { request in
             switch request {
@@ -136,9 +146,10 @@ struct HostList: View {
                 }
             case let .session(host, profile):
                 SessionEditor(profile: profile) { name in
-                    try store.saveSession(on: host.id, id: profile?.id, name: name)
-                    reload()
+                    try saveSession(named: name, on: host, editing: profile)
                 }
+                .modifier(SavedSessionEditQuestionAlert(question: $sessionEdit, confirm: { answer($0) }))
+                .modifier(SessionNoticeAlert(notice: $sheetNotice))
             }
         }
         .confirmationDialog("Remove \(removal?.session ?? "session") from this device?",
@@ -159,6 +170,11 @@ struct HostList: View {
             // A draft appeared while the plain dialog was open, so the write waits for that
             // draft's own answer, which opens once the dialog has closed.
             if profile == nil { presentRequeuedRemoval() }
+        }
+        .onChange(of: sessionEdit) { _, question in
+            // The answered question closed without writing, so the fresh one opens on the following
+            // turn instead of being dropped with the closing alert.
+            if question == nil { presentRequeuedSessionEdit() }
         }
         .modifier(DisconnectQuestionAlert(request: $leaving, answer: { answer($0) }))
         .onChange(of: leaving == nil) { _, closed in
@@ -698,6 +714,73 @@ struct HostList: View {
             return true
         } catch {
             notice = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Saves the name the edit sheet holds. A retained draft the write would discard asks first, so
+    /// nothing is written until that question is answered and the sheet keeps the typed name.
+    private func saveSession(named name: String, on host: SavedHost, editing profile: HostProfile?)
+        throws -> SessionEditOutcome {
+        if let profile, !(try store.load()).contains(profile) { throw ProfileError.missingHost }
+        let renamed = try store.sessionProfile(on: host.id, id: profile?.id, name: name)
+        guard let profile,
+              let question = SavedSessionEditQuestion(renaming: profile, to: renamed, in: sessions)
+        else {
+            try store.save(renamed)
+            reload()
+            return .written
+        }
+        sessionEdit = question
+        return .asked
+    }
+
+    /// Answers the edit question by writing the exact name it froze. Only the exact saved session and
+    /// draft it named may be written: a session edited or removed since, or a draft that changed
+    /// under the answer, fails closed and leaves the sheet with the name still in it.
+    private func answer(_ question: SavedSessionEditQuestion) {
+        sessionEdit = nil
+        guard question.stillApplies(in: sessions) else {
+            requeuedSessionEdit = question.askedAgain(in: sessions)
+            if requeuedSessionEdit == nil {
+                sheetNotice = "Nothing was saved. The draft changed before your answer arrived."
+            }
+            presentRequeuedSessionEdit()
+            return
+        }
+        guard stillSaved(question) else { return }
+        do {
+            try store.save(question.renamed)
+            reload()
+            sheet = nil
+        } catch { sheetNotice = error.localizedDescription }
+    }
+
+    /// Opens the fresh edit question once the answered alert has closed, retiring on the next turn
+    /// when that alert is still presented: SwiftUI dismisses during its presentation update, so a
+    /// question opened with that dismissal is dropped.
+    private func presentRequeuedSessionEdit() {
+        guard requeuedSessionEdit != nil else { return }
+        Task { @MainActor in
+            guard sessionEdit == nil, sheet != nil, let next = requeuedSessionEdit else { return }
+            requeuedSessionEdit = nil
+            guard stillSaved(next) else { return }
+            sessionEdit = next
+        }
+    }
+
+    /// Whether the saved catalog still holds the session `question` renames, read without writing
+    /// it. A session edited or removed while the question was open fails closed, and the sheet it
+    /// came from says so.
+    private func stillSaved(_ question: SavedSessionEditQuestion) -> Bool {
+        do {
+            guard question.stillSaved(in: try store.load()) else {
+                sheetNotice = "\(question.saved.session) changed or was removed. Nothing was saved."
+                return false
+            }
+            return true
+        } catch {
+            sheetNotice = error.localizedDescription
             return false
         }
     }

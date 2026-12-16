@@ -25,7 +25,7 @@ ROSTER_DUPLICATE_PHONE = "synthetic-briefing-roster-duplicate-names-phone"
 ROSTER_DUPLICATE_IPAD = "synthetic-briefing-roster-duplicate-names-ipad"
 ROSTER_OFFLINE_PHONE = "synthetic-briefing-roster-offline-phone"
 ROSTER_OFFLINE_IPAD = "synthetic-briefing-roster-offline-ipad"
-ALERT_SLUGS = ("removal", "eviction", "disconnect", "replacement")
+ALERT_SLUGS = ("removal", "eviction", "disconnect", "replacement", "rename")
 ALERT_STATES = ("before", "shown", "cancelled")
 ALERT_NAMES = tuple(f"synthetic-alert-{slug}-{state}"
                     for slug in ALERT_SLUGS for state in ALERT_STATES)
