@@ -35,6 +35,7 @@ struct HostRemovalQuestionCard: View {
                 HStack(spacing: 12) {
                     Button("Cancel") { answer(false) }
                         .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("home.hostRemoval.cancel")
                         .accessibilityFocused($cancelFocused)
                     Spacer(minLength: 0)
                     Button(question.confirmLabel, role: .destructive) { answer(true) }

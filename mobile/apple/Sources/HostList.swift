@@ -635,8 +635,11 @@ struct HostList: View {
     /// are now, or nothing is asked when no draft would go.
     private func refuse(_ question: HostRemovalQuestion) {
         let fresh: HostRemovalQuestion?
-        do { fresh = question.askedAgain(in: sessions, from: try store.catalog()) }
-        catch {
+        do {
+            let latest = try store.catalog()
+            guard question.stillSaved(in: latest) else { throw ProfileError.missingHost }
+            fresh = question.askedAgain(in: sessions, from: latest)
+        } catch {
             notice = error.localizedDescription
             return
         }
