@@ -58,7 +58,10 @@
 //!
 //! The roster draws its selected row's status from this, and the status command
 //! reports the same one, so the detail a person reads and the answer a caller
-//! receives cannot disagree about one session.
+//! receives cannot disagree about one session. A visit's own status is this one
+//! asked of that visit's session, once the visit's binding holds
+//! ([`Visit::status`](crate::briefing::visit::Visit::status)): a visit reports
+//! nothing from a reading other than the one it was opened in.
 
 #![allow(
     dead_code,

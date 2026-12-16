@@ -1,21 +1,23 @@
-// ABOUTME: Answers a Briefing visit's four calls on the endpoint that opened it.
+// ABOUTME: Answers a Briefing visit's five calls on the endpoint that opened it.
 // ABOUTME: Refuses a visit another endpoint opened, even on one connection.
 //! One endpoint's Briefing visit: the detail a person opens, the detail their
-//! window displays and the mark they make of what they read, answered against
-//! the roster and records this endpoint actually holds.
+//! window displays, the mark they make of what they read and the status they can
+//! ask about it, answered against the roster and records this endpoint actually
+//! holds.
 //!
-//! [`Visit`] decides what each of the four steps may do; this module decides
-//! only which readings they are taken against — the roster this endpoint read,
-//! the records kept from that same reading, and the endpoint's own identity,
-//! which a visit is bound to when it opens. A caller therefore cannot pair one
-//! endpoint's roster with another endpoint's records, and a visit opened on one
-//! endpoint is refused by another ([`Refusal::Elsewhere`]) even when both read
-//! one host and counted connection start: their records are separate, so the
-//! marker one endpoint issued is no place in the other.
+//! [`Visit`] decides what each of the five may do; this module decides only
+//! which readings they are taken against — the roster this endpoint read, the
+//! records kept from that same reading, and the endpoint's own identity, which a
+//! visit is bound to when it opens. A caller therefore cannot pair one endpoint's
+//! roster with another endpoint's records, and a visit opened on one endpoint is
+//! refused by another ([`Refusal::Elsewhere`]) even when both read one host and
+//! counted connection start: their records are separate, so the marker one
+//! endpoint issued is no place in the other.
 //!
 //! Nothing here reads a clock, draws, focuses, asks a daemon, attaches to or
 //! writes a terminal, sends input, answers a request or persists anything. The
-//! four calls are local, and in the order a window makes them.
+//! four steps are local, and in the order a window makes them; the status is the
+//! same visit read again, whenever a caller asks.
 
 use super::Endpoint;
 use crate::briefing::{
@@ -23,12 +25,12 @@ use crate::briefing::{
     selection::Selection,
     visit::{Refusal, Visit},
 };
-use spaceport_client::briefing_review::Marked;
+use spaceport_client::{briefing_review::Marked, briefing_status::Status};
 use std::rc::Rc;
 
 #[allow(
     dead_code,
-    reason = "2026-12-16: no view opens, displays or marks a detail yet (#752, #758)"
+    reason = "2026-12-16: no view opens, displays, marks or reports a detail yet (#752, #758, #825)"
 )]
 impl Endpoint {
     /// Opens the detail of the session `selection` names in this endpoint's
@@ -62,6 +64,25 @@ impl Endpoint {
     pub(crate) fn review_visit(&mut self, visit: &mut Visit) -> Result<Marked, Refusal> {
         self.opened_here(visit)?;
         visit.review(&self.briefing, &mut self.briefing_records)
+    }
+
+    /// The status `visit` reports for its session, as this endpoint's Briefing
+    /// reading reports it, asked at `now_ms` on the caller's own clock.
+    ///
+    /// `enabled` is the caller's reading of its own Briefing entry. This is the
+    /// same visit the four calls above act on: another endpoint's visit reports
+    /// nothing here, and neither does a reading other than the one the visit was
+    /// opened in. Asking keeps no record, displays no detail and marks nothing.
+    pub(crate) fn visit_status(
+        &self,
+        visit: &Visit,
+        enabled: bool,
+        now_ms: u64,
+    ) -> Result<Status, Refusal> {
+        self.opened_here(visit)?;
+        visit
+            .status(&self.briefing, &self.briefing_records, enabled, now_ms)
+            .map_err(Refusal::Status)
     }
 
     /// `visit` while this endpoint opened it; another endpoint's visit is

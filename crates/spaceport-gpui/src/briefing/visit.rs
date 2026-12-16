@@ -4,7 +4,7 @@
 //!
 //! The roster in hand is a list and a [`Selection`] is a row of it; this is what
 //! a window opens from the two for the session the person picked. It decides
-//! four things and nothing else:
+//! five things and nothing else:
 //!
 //! - **Opening is the person's own act** ([`Visit::open`]). It resolves the
 //!   selection against the roster in hand, and only while the records in hand
@@ -25,6 +25,11 @@
 //!   ([`Visit::review`]). It marks the acknowledged fact, never the newest one
 //!   the record holds when the person marks and never one merely prepared, so a
 //!   change that arrived while they were reading stays unread.
+//! - **Reporting a status only reads** ([`Visit::status`]). It asks
+//!   [`status_of`](status::status_of) for this visit's session, and only from
+//!   the reading the visit was opened in, so the status is the detail's own
+//!   facts narrowed rather than a second reading of one snapshot. Asking keeps
+//!   no record, displays nothing and marks nothing.
 //!
 //! # What binds the visit
 //!
@@ -43,27 +48,29 @@
 //!
 //! The endpoint that opened the visit is part of that binding too. Two endpoints
 //! keep separate records even when they read one host and counted connection
-//! start, so only the endpoint that opened a visit prepares, displays and marks
-//! it. A visit offered to another endpoint is refused unchanged
+//! start, so only the endpoint that opened a visit prepares, displays, marks and
+//! reports it. A visit offered to another endpoint is refused unchanged
 //! ([`Refusal::Elsewhere`]): it is still the visit of the endpoint that opened
 //! it, and nothing of what it prepared or displayed is forgotten.
 //!
 //! # What it never does
 //!
-//! Nothing here reads a clock: a fact keeps the time its observation carried.
-//! Nothing here asks a daemon, draws, focuses, navigates, attaches to or writes
-//! a terminal, sends input, answers a request or persists anything. Opening,
-//! preparing, displaying and marking are all local: a mark records what a person
-//! read, and it is not an approval of anything that leaves this process.
+//! Nothing here reads a clock: a fact keeps the time its observation carried,
+//! and a status is asked at the time its caller supplies. Nothing here asks a
+//! daemon, draws, focuses, navigates, attaches to or writes a terminal, sends
+//! input, answers a request or persists anything. Opening, preparing, displaying,
+//! marking and reporting are all local: a mark records what a person read, and it
+//! is not an approval of anything that leaves this process.
 
 use super::{
     Roster,
     history::{Detail, Records},
     selection::{self, Row, Selection},
+    status,
 };
 use spaceport_client::{
     ConnectTarget, briefing_attention::Failure, briefing_history::Marker, briefing_review::Marked,
-    briefing_roster::Attachment,
+    briefing_roster::Attachment, briefing_status::Status,
 };
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -71,7 +78,7 @@ use std::sync::Arc;
 /// One selected session's detail, bound to the reading it was opened in.
 #[allow(
     dead_code,
-    reason = "2026-12-16: no view opens, displays or marks a detail yet (#752, #758)"
+    reason = "2026-12-16: no view opens, displays, marks or reports a detail yet (#752, #758, #825)"
 )]
 pub(crate) struct Visit {
     /// The host and counted connection start the detail was opened in. Every
@@ -94,7 +101,7 @@ pub(crate) struct Visit {
 
 #[allow(
     dead_code,
-    reason = "2026-12-16: no view opens, displays or marks a detail yet (#752, #758)"
+    reason = "2026-12-16: no view opens, displays, marks or reports a detail yet (#752, #758, #825)"
 )]
 impl Visit {
     /// Opens the detail of the session `selection` names in `roster`, keeping
@@ -198,8 +205,43 @@ impl Visit {
         Ok(records.mark_reviewed(self.selection.key(), shown))
     }
 
+    /// Reports the status of this visit's session, as `enabled`'s Briefing
+    /// entry and the reading in hand report it, asked at `now_ms` on the
+    /// caller's own clock.
+    ///
+    /// The answer is [`status_of`](status::status_of)'s, narrowed from the
+    /// catch-up the detail shows, so a window drawing this visit and a caller
+    /// asking about it cannot disagree about one session. The binding above
+    /// holds for it as it does for the other steps: a roster read in another
+    /// connection reports nothing here ([`status::Refusal::Detached`]), however
+    /// indistinguishable its rows are from the ones this visit was opened on,
+    /// and neither does a record of that other connection. Briefing off answers
+    /// first, so a list this installation is not using is never examined for a
+    /// visit.
+    ///
+    /// `records` is read by reference: asking keeps no record, displays no
+    /// detail and moves no mark, so a status is never a visit's second act.
+    pub(crate) fn status(
+        &self,
+        roster: &Roster,
+        records: &Records,
+        enabled: bool,
+        now_ms: u64,
+    ) -> Result<Status, status::Refusal> {
+        if !enabled {
+            return Err(status::Refusal::Disabled);
+        }
+        // The reading in hand must be this visit's own before anything about
+        // its session is reported: the visit is over with the connection it was
+        // opened in, so a refresh never answers for it.
+        if !self.opened_in(roster) {
+            return Err(status::Refusal::Detached);
+        }
+        status::status_of(enabled, roster, &self.selection, records, now_ms)
+    }
+
     /// Whether `endpoint` opened this visit, and so is the one endpoint that may
-    /// prepare, display and mark it.
+    /// prepare, display, mark and report it.
     ///
     /// Two endpoints read one host and counted connection start as alike as
     /// their rows, and keep separate records of it, so the attachment alone does
@@ -218,7 +260,7 @@ impl Visit {
     /// displayed are forgotten rather than being marked from a reading they were
     /// never shown in.
     fn bound<'a>(&mut self, roster: &'a Roster, records: &Records) -> Result<&'a Row, Refusal> {
-        if roster_attachment(roster) != Some(&self.attachment) || !records.follows(roster) {
+        if !self.opened_in(roster) || !records.follows(roster) {
             self.forget();
             return Err(Refusal::Detached);
         }
@@ -229,6 +271,15 @@ impl Visit {
                 Err(Refusal::Unresolved(why))
             }
         }
+    }
+
+    /// Whether the reading in hand is the one this visit was opened in.
+    ///
+    /// A roster read on another host or in another counted connection start is
+    /// another set of records, so it reports nothing about this visit even when
+    /// its rows are indistinguishable from the ones it was opened on.
+    fn opened_in(&self, roster: &Roster) -> bool {
+        roster_attachment(roster) == Some(&self.attachment)
     }
 
     /// Forgets what this visit prepared and displayed, because the reading or
@@ -243,20 +294,20 @@ impl Visit {
 /// before its first reading.
 #[allow(
     dead_code,
-    reason = "2026-12-16: no view opens, displays or marks a detail yet (#752, #758)"
+    reason = "2026-12-16: no view opens, displays, marks or reports a detail yet (#752, #758, #825)"
 )]
 fn roster_attachment(roster: &Roster) -> Option<&Attachment<ConnectTarget>> {
     roster.held().map(|held| held.attachment())
 }
 
-/// Why a visit shows, displays or marks nothing.
+/// Why a visit shows, displays, marks or reports nothing.
 ///
 /// A refusal is a decision, not a fault: a caller says what changed and asks for
 /// a fresh choice rather than showing or marking a substitute. Its words belong
 /// to the caller, which localizes them; this module names only the case.
 #[allow(
     dead_code,
-    reason = "2026-12-16: no view opens, displays or marks a detail yet (#752, #758)"
+    reason = "2026-12-16: no view opens, displays, marks or reports a detail yet (#752, #758, #825)"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Refusal {
@@ -280,6 +331,11 @@ pub(crate) enum Refusal {
     /// so it is not the detail this visit's person is reading. Nothing is
     /// acknowledged and no mark moves.
     Unprepared,
+    /// The status this visit reports was refused, for the reason the status
+    /// gives: Briefing is off, the records in hand are another connection's, the
+    /// reading names no single row of the session, or it counts a listing it
+    /// could not attribute. Nothing is kept, displayed or marked.
+    Status(status::Refusal),
     /// The selection resolves no single row of the reading in hand, for the
     /// reason the selection gives. Nothing is kept, shown or marked for a
     /// session the reading in hand does not name exactly once, and the fact this

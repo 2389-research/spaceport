@@ -121,6 +121,8 @@ impl Roster {
 
 pub(crate) mod selection;
 mod status;
+#[cfg(test)]
+pub(crate) use status::Refusal as StatusRefusal;
 pub(crate) mod visit;
 
 #[cfg(test)]

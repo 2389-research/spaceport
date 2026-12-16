@@ -18,6 +18,7 @@ mod retry_readiness;
 mod local_peer_warning;
 mod staged_notifications;
 mod visit;
+mod visit_status;
 
 #[test]
 fn saved_profile_ids_are_the_catalog_ids_behind_ssh_endpoints() {
