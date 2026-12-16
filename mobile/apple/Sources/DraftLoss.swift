@@ -98,4 +98,21 @@ extension DraftLoss {
 extension TerminalDraft {
     /// The pane this draft was addressed to, if it has one yet.
     var pane: DraftPane? { destination.map { DraftPane($0.target) } }
+
+    /// How a one-draft alert names the attachment, or `nil` when the draft carries none. The bytes
+    /// stay in the draft.
+    var attachmentLabel: String? {
+        if let file { return "\(file.name) attached" }
+        return image == nil ? nil : "Screenshot attached"
+    }
+}
+
+extension DraftLoss {
+    /// The draft as the question quotes it: the whole text when it fits, cut at `limit` with an
+    /// ellipsis when it does not, so a long paste cannot bury the question. `text` keeps every
+    /// character for the stale check.
+    func preview(limit: Int) -> String {
+        guard text.count > limit else { return text }
+        return String(text.prefix(limit)) + "…"
+    }
 }

@@ -12,8 +12,9 @@ use spaceport_backend::{
     Backend, ClientPaneInputEvent, Role, Size, SurfaceUpdate, Terminal, TerminalId,
 };
 use std::{
+    cell::RefCell,
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, PoisonError, Weak,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -31,6 +32,15 @@ pub(crate) enum Command {
     Focus(bool),
     Input(ClientPaneInputEvent),
     Resize(Size),
+    ScrollBy(i32),
+    ScrollTo(u64),
+}
+
+impl Command {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn blocks_parking(&self) -> bool {
+        matches!(self, Self::Input(_) | Self::Resize(_))
+    }
 }
 
 /// The latest screen, and whether the window has seen it.
@@ -38,10 +48,12 @@ pub(crate) enum Command {
 pub(crate) struct Mailbox {
     changed: AtomicBool,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    inputs: std::sync::atomic::AtomicUsize,
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
     parked: AtomicBool,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pending_writes: std::sync::atomic::AtomicUsize,
     screen: Mutex<Screen>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    sibling: AtomicBool,
     stop: AtomicBool,
 }
 
@@ -51,16 +63,33 @@ impl Mailbox {
         self.stop.load(Ordering::Acquire)
     }
 
-    // Only the UI thread enqueues input and parks a view. A pending key
-    // requires cancellation of the worker, including membership checks.
+    // Only the UI thread sends commands and parks views. Cancel pending
+    // writes so a membership or size check cannot authorize a hidden pane.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn park(&self) -> bool {
+        self.sibling.store(false, Ordering::Release);
         self.parked.store(true, Ordering::Release);
-        !self.stopped() && self.inputs.load(Ordering::Acquire) == 0
+        !self.stopped() && !self.writes_pending()
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn writes_pending(&self) -> bool {
+        self.pending_writes.load(Ordering::Acquire) != 0
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(super) fn finish_writes(&self, count: usize) {
+        self.pending_writes.fetch_sub(count, Ordering::Release);
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn show_sibling(&self) {
+        self.sibling.store(true, Ordering::Release);
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn resume(&self) {
+        self.sibling.store(false, Ordering::Release);
         self.parked.store(false, Ordering::Release);
     }
 
@@ -94,11 +123,38 @@ impl Mailbox {
     }
 }
 
+type Hover = Mutex<Option<Command>>;
+
 /// The view's end of a terminal's worker. Dropping it stops the worker on
 /// its next wait; nothing joins it.
 pub(crate) struct Link {
-    commands: std::sync::mpsc::SyncSender<Command>,
+    commands: std::sync::mpsc::SyncSender<Queued>,
+    hover: Option<RefCell<Weak<Hover>>>,
     pub(crate) mailbox: Arc<Mailbox>,
+}
+
+enum Queued {
+    Fixed(Command),
+    Hover(Arc<Hover>),
+}
+
+pub(super) struct Queue(std::sync::mpsc::Receiver<Queued>);
+
+impl Queue {
+    pub(super) fn try_recv(&self) -> Result<Command, std::sync::mpsc::TryRecvError> {
+        match self.0.try_recv()? {
+            Queued::Fixed(command) => Ok(command),
+            Queued::Hover(slot) => slot
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take()
+                .ok_or(std::sync::mpsc::TryRecvError::Empty),
+        }
+    }
+
+    pub(super) fn try_iter(&self) -> impl Iterator<Item = Command> + '_ {
+        std::iter::from_fn(|| self.try_recv().ok())
+    }
 }
 
 impl Link {
@@ -108,28 +164,70 @@ impl Link {
     }
 
     #[cfg(test)]
-    pub(super) fn test_queue(capacity: usize) -> (Self, std::sync::mpsc::Receiver<Command>) {
+    pub(super) fn test_queue(capacity: usize) -> (Self, Queue) {
+        Self::queue(capacity, Writes::Individual)
+    }
+
+    fn queue(capacity: usize, writes: Writes) -> (Self, Queue) {
         let (commands, queue) = std::sync::mpsc::sync_channel(capacity);
         (
             Self {
                 commands,
+                hover: (writes == Writes::GroupText).then(RefCell::default),
                 mailbox: Arc::new(Mailbox::default()),
             },
-            queue,
+            Queue(queue),
         )
+    }
+
+    // Only the last adjacent hover is replaceable. Once the worker takes it
+    // or another event intervenes, the next move needs its own queue slot.
+    fn enqueue_event(&self, command: Command) -> Option<Queued> {
+        let Some(hover) = &self.hover else {
+            return Some(Queued::Fixed(command));
+        };
+        let last = hover.take();
+        if !matches!(
+            command,
+            Command::Input(ClientPaneInputEvent::Mouse {
+                kind: spaceport_backend::ClientMouseKind::Moved,
+                ..
+            })
+        ) {
+            return Some(Queued::Fixed(command));
+        }
+        if let Some(slot) = last.upgrade()
+            && let Ok(mut pending) = slot.try_lock()
+            && pending.is_some()
+        {
+            *pending = Some(command);
+            hover.replace(last);
+            return None;
+        }
+        let slot = Arc::new(Mutex::new(Some(command)));
+        hover.replace(Arc::downgrade(&slot));
+        Some(Queued::Hover(slot))
     }
 
     /// Whether the command entered the worker queue.
     pub(crate) fn send(&self, command: Command) -> bool {
         use std::sync::mpsc::TrySendError;
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        let input = matches!(command, Command::Input(_));
+        let write = command.blocks_parking();
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        if input {
-            if self.mailbox.parked.load(Ordering::Acquire) {
+        if write {
+            let sibling_fit = matches!(command, Command::Resize(_))
+                && self.mailbox.sibling.load(Ordering::Acquire);
+            if self.mailbox.parked.load(Ordering::Acquire) && !sibling_fit {
                 return false;
             }
-            self.mailbox.inputs.fetch_add(1, Ordering::Relaxed);
+        }
+        let Some(command) = self.enqueue_event(command) else {
+            return true;
+        };
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if write {
+            self.mailbox.pending_writes.fetch_add(1, Ordering::Relaxed);
         }
         let sent = match self.commands.try_send(command) {
             Ok(()) => true,
@@ -140,8 +238,8 @@ impl Link {
             Err(TrySendError::Disconnected(_)) => false,
         };
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        if input && !sent {
-            self.mailbox.inputs.fetch_sub(1, Ordering::Release);
+        if write && !sent {
+            self.mailbox.finish_writes(1);
         }
         sent
     }
@@ -167,7 +265,7 @@ const MAX_TEXT_BYTES: usize = 4096;
 // Carry a command across output polls when it cannot join the current write.
 struct Commands {
     pending: Option<Command>,
-    queue: std::sync::mpsc::Receiver<Command>,
+    queue: Queue,
     writes: Writes,
 }
 
@@ -175,7 +273,18 @@ impl Commands {
     fn next_write(&mut self) -> Option<(Command, usize)> {
         let mut command = self.pending.take().or_else(|| self.queue.try_recv().ok())?;
         let mut count = 1;
-        if self.writes == Writes::GroupText
+        if self.writes == Writes::GroupText && matches!(command, Command::Resize(_)) {
+            // A drag produces sizes faster than SSH can acknowledge them.
+            // Stop at the first input so each key sees the intended grid.
+            for next in self.queue.try_iter().take(MAX_COMMANDS - 1) {
+                if !matches!(next, Command::Resize(_)) {
+                    self.pending = Some(next);
+                    break;
+                }
+                command = next;
+                count += 1;
+            }
+        } else if self.writes == Writes::GroupText
             && let Command::Input(ClientPaneInputEvent::TextCommit(text)) = &mut command
             && text.len() < MAX_TEXT_BYTES
             && !text.contains(char::is_control)
@@ -212,18 +321,17 @@ pub(crate) fn spawn_with<B: Backend + 'static>(
     role: Role,
     writes: Writes,
 ) -> std::io::Result<Link> {
-    let (commands, queue) = std::sync::mpsc::sync_channel(MAX_COMMANDS);
+    let (link, queue) = Link::queue(MAX_COMMANDS, writes);
     let receiver = Commands {
         pending: None,
         queue,
         writes,
     };
-    let mailbox = Arc::new(Mailbox::default());
-    let shared = Arc::clone(&mailbox);
+    let shared = Arc::clone(&link.mailbox);
     std::thread::Builder::new()
         .name("spaceport-terminal".into())
         .spawn(move || run(&backend, &id, size, role, receiver, &shared))?;
-    Ok(Link { commands, mailbox })
+    Ok(link)
 }
 
 fn run<B: Backend>(
@@ -251,24 +359,48 @@ fn run<B: Backend>(
     } else {
         MAX_COMMANDS
     };
+    // A busy data stream can yield before consuming an input. Keep that batch
+    // ahead of the next command, including any boundary held by next_write.
+    let mut deferred = None;
     while !mailbox.stop.load(Ordering::Acquire) {
         for _ in 0..budget {
-            let Some((command, _count)) = commands.next_write() else {
+            let Some((command, _count)) = deferred.take().or_else(|| commands.next_write()) else {
                 break;
             };
             if mailbox.stop.load(Ordering::Acquire) {
                 return;
             }
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            let write = command.blocks_parking();
             let applied = match command {
                 Command::Focus(focused) => terminal.focus(focused),
-                Command::Input(input) => {
-                    let result = terminal.input(&input);
-                    #[cfg(any(target_os = "macos", target_os = "linux"))]
-                    mailbox.inputs.fetch_sub(_count, Ordering::Release);
-                    result
-                }
+                Command::Input(input) => match terminal.try_input(&input) {
+                    Ok(false) => {
+                        deferred = Some((Command::Input(input), _count));
+                        break;
+                    }
+                    outcome => outcome.map(|_| ()),
+                },
                 Command::Resize(size) => terminal.resize(size),
+                Command::ScrollBy(delta) => {
+                    if let Some(scroll) = terminal.scroll_metrics() {
+                        terminal.scroll_to(
+                            scroll
+                                .offset_from_bottom
+                                .saturating_add_signed(i64::from(delta)),
+                        );
+                    }
+                    Ok(())
+                }
+                Command::ScrollTo(offset) => {
+                    terminal.scroll_to(offset);
+                    Ok(())
+                }
             };
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            if write {
+                mailbox.finish_writes(_count);
+            }
             if let Err(error) = applied {
                 return fail(&error);
             }
@@ -276,7 +408,12 @@ fn run<B: Backend>(
         if mailbox.stop.load(Ordering::Acquire) {
             return;
         }
-        match terminal.next(POLL) {
+        let wait = if deferred.is_some() {
+            Duration::ZERO
+        } else {
+            POLL
+        };
+        match terminal.next(wait) {
             Ok(updates) if updates.is_empty() => {}
             Ok(updates) => {
                 let ended = updates
@@ -286,8 +423,11 @@ fn run<B: Backend>(
                 if ended {
                     mailbox.stop();
                 }
-                mailbox
-                    .update(|screen| updates.into_iter().for_each(|update| screen.apply(update)));
+                let scroll = terminal.scroll_metrics();
+                mailbox.update(|screen| {
+                    screen.scroll = scroll;
+                    updates.into_iter().for_each(|update| screen.apply(update));
+                });
                 // An ended terminal's last screen stays shown; its stream
                 // answers at once from here on, so waiting again would spin.
                 if ended {

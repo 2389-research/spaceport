@@ -1,4 +1,4 @@
-// ABOUTME: Attach only the selected terminal on the observed SSH device and server instance.
+// ABOUTME: Attach only the selected terminal on the observed Rex device and server instance.
 // ABOUTME: Reuse idle streams on the same device without keeping hidden input enabled.
 use super::{Health, Key, Monitor};
 use crate::{
@@ -34,26 +34,13 @@ impl Backend for Device {
         if role != Role::Active || id.as_str() != self.key.1.as_ref() {
             return Err(Error::Identity);
         }
-        let ssh::Connection {
-            guard,
-            observer,
-            screens,
-            pin,
-        } = ssh::connect_pending(&self.target, self.pending.clone())?;
-        if Pin::decode(&pin)? != *self.pin {
-            return Err(Error::Identity);
-        }
-        // Keep SSH alive on this worker through the terminal's session.detach.
-        guard.activate()?;
+        let pair =
+            spaceport_rex_client::device::connect_pending(&self.target, self.pending.clone())?;
+        let (terminal, guard) =
+            pair.attach(&self.pin, &self.key.0, id.as_str(), self.pending.clone())?;
+        // The worker keeps both channels alive through session.detach.
         self.guard.set(guard).map_err(|_| Error::Disconnected)?;
-        Terminal::attach_shared(
-            observer,
-            screens,
-            &pin,
-            &self.key.0,
-            id.as_str(),
-            self.pending.clone(),
-        )
+        Ok(terminal)
     }
 }
 
@@ -131,24 +118,34 @@ impl Input {
     }
 }
 
-// Bound resident SSH pairs and emulator memory per connected device.
+// Bound resident stream pairs and emulator memory across connected devices.
 pub(crate) const OPEN_PANES: usize = 4;
 
 impl Monitor {
     fn activate(&mut self, active: Active) {
-        // Never fall back to a passive export from before this attachment.
-        self.screens.frames.remove(&active.key);
-        self.screens.blank.remove(&active.key);
-        self.screens.unavailable.remove(&active.key);
+        for pane in &self.parked {
+            if pane.key.0 == active.key.0 && pane.window == active.window {
+                pane.mailbox.show_sibling();
+            }
+        }
+        // Keep the matching preview until this attachment supplies a frame.
         self.input = Input::Attached(active);
     }
 
     pub(super) fn park_input(&mut self) {
-        if let Input::Attached(active) = std::mem::take(&mut self.input)
-            && active.mailbox.park()
-        {
-            self.parked.push_back(active);
+        self.pending_workspace = None;
+        self.park_siblings();
+        if let Input::Attached(active) = std::mem::take(&mut self.input) {
+            self.screens.frames.remove(&active.key);
+            if active.mailbox.park() {
+                self.parked.push_back(active);
+            }
         }
+    }
+
+    fn park_siblings(&mut self) {
+        // Release any pending fit with its membership token before leaving the tab.
+        self.parked.retain(|pane| pane.mailbox.park());
     }
 
     fn take_parked(&mut self, key: &Key, window: &Arc<str>) -> Option<Active> {
@@ -199,6 +196,7 @@ impl Monitor {
             })
         {
             self.input.release();
+            self.park_siblings();
         }
     }
 
@@ -248,10 +246,22 @@ impl SpaceportWindow {
             cx.notify();
             return;
         }
-        if monitor.parked.len() >= OPEN_PANES {
-            monitor.parked.pop_front();
+        // Evict from the least recently used device first. The selected pane is
+        // already parked, so the count includes every resident input stream.
+        if Monitor::all(cx)
+            .iter()
+            .map(|m| m.parked.len())
+            .sum::<usize>()
+            >= OPEN_PANES
+        {
+            let devices = cx.global_mut::<crate::menu::devices::RexDevices>();
+            if let Some(other) = devices.background.iter_mut().find(|m| !m.parked.is_empty()) {
+                other.parked.pop_front();
+            } else {
+                cx.global_mut::<Monitor>().parked.pop_front();
+            }
         }
-        // Backend requires an initial size. Shared Rex always uses the server grid.
+        // Start with the server grid. Only the visible text pane requests a fit.
         let (Ok(id), Ok(size)) = (TerminalId::new(key.1.as_ref()), Size::new(80, 24)) else {
             return;
         };
@@ -308,7 +318,7 @@ pub(crate) fn poll(host: &SpaceportWindow, cx: &mut Context<SpaceportWindow>) {
         .into_iter()
         .flat_map(|tab| &tab.panes)
         .filter_map(|p| monitor.sibling_view(&p.key))
-        .filter(|v| v.read(cx).changed())
+        .filter(|v| v.read(cx).changed() || v.read(cx).recheck_grid())
         .cloned()
         .collect::<Vec<_>>();
     for view in siblings {
@@ -320,11 +330,16 @@ pub(crate) fn poll(host: &SpaceportWindow, cx: &mut Context<SpaceportWindow>) {
         return;
     };
     if active.mailbox.stopped() {
-        cx.global_mut::<Monitor>().input = Input::Failed;
+        let monitor = cx.global_mut::<Monitor>();
+        monitor.input = Input::Failed;
+        monitor.park_siblings();
         cx.notify();
         return;
     }
     let view = active.view.clone();
+    if view.read(cx).recheck_grid() {
+        cx.notify();
+    }
     let look = host.core_look();
     let size = host.config.terminal.size;
     let theme = host.terminal_theme();
@@ -350,6 +365,10 @@ pub(crate) fn poll_frame(cx: &mut Context<SpaceportWindow>) {
     };
     let starting = view.read(cx).live_frame().is_none();
     if view.update(cx, |view, cx| view.poll(cx)) && starting {
+        let monitor = cx.global_mut::<Monitor>();
+        if let Input::Attached(active) = &monitor.input {
+            monitor.screens.frames.remove(&active.key);
+        }
         cx.notify();
     }
 }

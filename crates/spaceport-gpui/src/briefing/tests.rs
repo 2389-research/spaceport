@@ -6,13 +6,19 @@ use crate::briefing::{
     history::Records,
     selection::{Key, Selection},
 };
+use gpui::VisualTestContext;
+use serde_json::Value;
 use spaceport_client::{
     briefing_observation::{Coverage, Reading, Report},
     protocol::AgentStatus,
     session_key::Place,
 };
 
+mod detail;
 mod history;
+mod list;
+mod roster_detail;
+mod roster_list;
 mod selection;
 mod status;
 mod visit;
@@ -130,6 +136,52 @@ pub(crate) fn key_of(roster: &Roster, pane: &str) -> Key {
 /// The selection of the row naming `pane` in `roster`.
 pub(crate) fn selecting(roster: &Roster, pane: &str) -> Selection {
     Selection::new(key_of(roster, pane))
+}
+
+/// Refresh and draw one frame of the harness.
+pub(crate) fn draw(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+}
+
+/// The tree the last drawn frame leaves for the platform's accessibility
+/// adapter.
+pub(crate) fn drawn_tree(cx: &mut VisualTestContext) -> Value {
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .unwrap_or_else(|| panic!("accessibility was not activated"));
+    serde_json::from_str(&tree)
+        .unwrap_or_else(|error| panic!("the tree GPUI dumps is JSON: {error}"))
+}
+
+/// Every node of a drawn tree.
+pub(crate) fn nodes(tree: &Value) -> impl Iterator<Item = &Value> {
+    tree["nodes"]
+        .as_object()
+        .unwrap_or_else(|| panic!("the tree GPUI dumps holds nodes: {tree}"))
+        .values()
+}
+
+/// The one node a listener hears as `label`. Two nodes are two announcements.
+pub(crate) fn named<'a>(tree: &'a Value, label: &str) -> &'a Value {
+    let wanted = plain(label);
+    let found = nodes(tree)
+        .filter(|node| {
+            node["aria"]["label"]
+                .as_str()
+                .is_some_and(|text| plain(text) == wanted)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(found.len(), 1, "{label} is announced {} times", found.len());
+    found[0]
+}
+
+/// The words inside a label: Fluent wraps each placeable in bidi isolates, and
+/// the tree keeps them.
+fn plain(text: &str) -> String {
+    text.replace(['\u{2068}', '\u{2069}'], "")
 }
 
 #[test]

@@ -1,6 +1,7 @@
-// ABOUTME: Paint whole sampled screens in the server's pane rectangles without claiming size.
+// ABOUTME: Lay out shared terminals on Spaceport's cell grid within the server's pane rectangles.
 // ABOUTME: Match both native IDs and the layout revision before drawing any cells.
 use super::{Health, Key, Monitor};
+use crate::core_terminals::PanePaint;
 use crate::{SpaceportWindow, i18n::fl};
 use gpui::{prelude::*, *};
 use spaceport_backend::FrameData;
@@ -16,6 +17,28 @@ pub(super) struct Samples {
 }
 
 impl Monitor {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(super) fn preview_target(&self, cx: &App) -> Option<(u64, Vec<Key>)> {
+        // The control channel is already connected. Fetch the selected pane
+        // first without waiting for every sibling or opening another SSH pair.
+        if self.health == Health::Live
+            && let Some(view) = self.input_view()
+            && view
+                .read(cx)
+                .live_screen()
+                .is_some_and(|screen| screen.frame.is_none())
+        {
+            let space = self.space()?;
+            let key = space.key()?;
+            if self.screen(key, space.revision).is_none() && !self.unavailable(key, space.revision)
+            {
+                return Some((space.revision, vec![key.clone()]));
+            }
+            return None;
+        }
+        self.screen_target()
+    }
+
     pub(crate) fn pane_status(&self, _cx: &App) -> String {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if let Some(status) = self.input_status(_cx) {
@@ -73,7 +96,7 @@ impl Monitor {
 impl SpaceportWindow {
     pub(crate) fn rex_body(&self, cx: &Context<Self>) -> AnyElement {
         let monitor = cx.global::<Monitor>();
-        let mut body = div()
+        let body = div()
             .id("rex-terminal")
             .track_focus(&self.focus)
             .role(Role::Terminal)
@@ -99,49 +122,103 @@ impl SpaceportWindow {
                 .child(message)
                 .into_any_element();
         };
+        let look = self.core_look();
+        let mut grid = div().relative().size_full().overflow_hidden();
         for (index, pane) in tab.panes.iter().enumerate() {
             let key = pane.key.clone();
+            let target = monitor.device.clone();
             let selected = tab.key() == &key;
-            let [x, y, w, h] = pane.rect;
 
             let preview = || (false, self.rex_preview(monitor, space, tab, pane, cx));
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             let (interactive, content) = match monitor.input.view(&key) {
+                Some(view)
+                    if view
+                        .read(cx)
+                        .live_screen()
+                        .is_some_and(|s| s.frame.is_none()) =>
+                {
+                    let sample = monitor
+                        .screen(&key, space.revision)
+                        .filter(|_| !monitor.screens.blank.contains(&key));
+                    (true, self.rex_opening(view, sample))
+                }
                 Some(view) => (true, view.clone().into_any_element()),
                 None => preview(),
             };
             #[cfg(not(any(target_os = "macos", target_os = "linux")))]
             let (interactive, content) = preview();
-            body = body.child(
+            let border = (tab.panes.len() > 1).then(|| {
+                crate::herdr_settings::Settings::pane_border(
+                    self.settings.shared.as_ref(),
+                    self.theme_light,
+                    selected,
+                )
+            });
+            grid = grid.child(pane_frame(
+                pane.rect,
+                look.cell_width,
+                look.cell_height,
+                border,
                 div()
-                    .id(SharedString::from(format!("rex-pane-{}", key.1)))
+                    .id(SharedString::from(format!("rex-pane-{target:?}-{key:?}")))
                     .debug_selector(move || format!("rex-pane-{index}"))
-                    .absolute()
-                    .left(relative(x))
-                    .top(relative(y))
-                    .w(relative(w))
-                    .h(relative(h))
                     .bg(self.core_look().background)
                     .overflow_hidden()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .when(tab.panes.len() > 1, |d| {
-                        d.border_1().border_color(rgb(if selected {
-                            self.theme.primary()
-                        } else {
-                            self.theme.active
-                        }))
-                    })
                     .when(!interactive, |d| {
                         d.on_click(cx.listener(move |this, _, window, cx| {
-                            this.select_rex_pane(&key, window, cx);
+                            this.select_rex_device_pane(target.as_deref(), &key, window, cx);
                         }))
                     })
                     .child(content),
-            );
+            ));
         }
-        body.into_any_element()
+        crate::config::pad(body, look.padding)
+            .child(grid)
+            .into_any_element()
+    }
+
+    // Keep the input handler mounted. The sample is paint only and never
+    // satisfies the live-frame check for keyboard or mouse input.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn rex_opening(
+        &self,
+        view: &Entity<crate::core_terminals::CoreTerminalView>,
+        sample: Option<&Arc<FrameData>>,
+    ) -> AnyElement {
+        let overlay = div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .when_some(sample, |d, frame| {
+                d.child(self.rex_cells(
+                    None,
+                    PanePaint {
+                        frame: frame.clone(),
+                        graphics: None,
+                        scroll: None,
+                        show_cursor: false,
+                    },
+                ))
+            })
+            .child(
+                div()
+                    .absolute()
+                    .bg(self.core_look().background)
+                    .text_color(rgb(self.theme.muted))
+                    .child(fl!("sidebar-rex-connecting")),
+            );
+        div()
+            .relative()
+            .size_full()
+            .child(view.clone())
+            .child(overlay)
+            .into_any_element()
     }
 
     fn rex_preview(
@@ -154,16 +231,32 @@ impl SpaceportWindow {
     ) -> AnyElement {
         let key = &pane.key;
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        if let Some(screen) = monitor
-            .sibling_view(key)
-            .and_then(|view| view.read(_cx).live_screen())
+        if let Some(view) = monitor.sibling_view(key)
+            && let Some(screen) = view.read(_cx).live_screen()
             && let Some(frame) = &screen.frame
         {
-            return self.rex_cells(frame.clone(), screen.graphics.clone());
+            let sibling = monitor.input_view().map(|_| view.clone());
+            return self.rex_cells(
+                sibling,
+                PanePaint {
+                    frame: frame.clone(),
+                    graphics: screen.graphics.clone(),
+                    scroll: screen.scroll,
+                    show_cursor: false,
+                },
+            );
         }
         let reason = if let Some(frame) = monitor.screen(key, space.revision) {
             if monitor.device.is_none() || !monitor.screens.blank.contains(key) {
-                return self.rex_cells(frame.clone(), None);
+                return self.rex_cells(
+                    None,
+                    PanePaint {
+                        frame: frame.clone(),
+                        graphics: None,
+                        scroll: None,
+                        show_cursor: false,
+                    },
+                );
             }
             fl!("sidebar-rex-activate")
         } else if tab.id.is_none() {
@@ -190,41 +283,88 @@ impl SpaceportWindow {
 
     fn rex_cells(
         &self,
-        frame: Arc<FrameData>,
-        graphics: Option<Arc<crate::core_terminals::Graphics>>,
+        sibling: Option<Entity<crate::core_terminals::CoreTerminalView>>,
+        pane: PanePaint,
     ) -> AnyElement {
-        let look = self.core_look().with_graphics(graphics.as_deref());
-        let theme = self.terminal_theme().clone();
-        let size = self.config.terminal.size;
+        let look = self.core_look().with_graphics(pane.graphics.as_deref());
+        let shared = Some((self.config.terminal.size, self.terminal_theme().clone()));
         let painter = self.painter.clone();
+        let fitting = look.clone();
         canvas(
-            |_, _, _| (),
-            move |bounds, _, window, cx| {
-                let scale = look.grid_scale(&frame, bounds);
-                if !scale.is_finite() || scale <= 0. {
-                    return;
+            move |bounds, _, cx| {
+                if let Some(view) = sibling {
+                    view.update(cx, |view, _| view.fit_sibling(bounds, fitting));
                 }
-                window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                    let mut painter = painter.borrow_mut();
-                    painter.set_appearance(size * scale, look.cell_height * scale, theme);
-                    painter.paint_frame(
-                        &frame,
-                        bounds.origin,
-                        Some(bounds.size),
-                        look.ground,
-                        look.cell_width * scale,
-                        &look.font,
-                        &[],
-                        &[],
-                        None,
-                        graphics.as_deref().map(|g| g.placed()),
-                        window,
-                        cx,
-                    );
-                });
+            },
+            move |bounds, _, window, cx| {
+                look.paint_terminal(
+                    &mut painter.borrow_mut(),
+                    &pane,
+                    bounds,
+                    shared,
+                    &[],
+                    window,
+                    cx,
+                );
             },
         )
         .size_full()
         .into_any_element()
     }
+}
+
+// Herdr draws the outline through the middle of a cell and starts text
+// one whole cell in. Snap both sides of a split to the same grid line.
+fn pane_frame(
+    [x, y, w, h]: [f32; 4],
+    width: f32,
+    height: f32,
+    border: Option<u32>,
+    pane: Stateful<Div>,
+) -> impl IntoElement {
+    canvas(
+        move |bounds, window, cx| {
+            let grid = crate::terminal::viewport(
+                f32::from(bounds.size.width),
+                f32::from(bounds.size.height),
+                width,
+                height,
+            );
+            let metrics = crate::terminal::CellMetrics::new(width, height);
+            let at = |x: f32, y: f32| {
+                bounds.origin
+                    + metrics.origin(
+                        (x.clamp(0., 1.) * f32::from(grid.cols)).round() as u16,
+                        (y.clamp(0., 1.) * f32::from(grid.rows)).round() as u16,
+                    )
+            };
+            let start = at(x, y);
+            let end = at(x + w, y + h);
+            let mut rect = Bounds::from_corners(start, end);
+            let mut pane = pane
+                .size_full()
+                .when_some(border, |pane, color| {
+                    let dx = px((width * 0.5 - 1.).max(0.)).min(rect.size.width / 4.);
+                    let dy = px((height * 0.5 - 1.).max(0.)).min(rect.size.height / 4.);
+                    rect.origin += point(dx, dy);
+                    rect.size.width -= dx * 2.;
+                    rect.size.height -= dy * 2.;
+                    pane.border_1()
+                        .border_color(rgb(color))
+                        .px(dx + px(1.))
+                        .py(dy + px(1.))
+                })
+                .into_any_element();
+            pane.prepaint_as_root(
+                rect.origin,
+                rect.size.map(AvailableSpace::Definite),
+                window,
+                cx,
+            );
+            pane
+        },
+        |_, mut pane, window, cx| pane.paint(window, cx),
+    )
+    .absolute()
+    .inset_0()
 }

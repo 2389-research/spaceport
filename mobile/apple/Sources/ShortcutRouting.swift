@@ -52,12 +52,13 @@ enum SpaceportShortcut: Equatable {
 }
 
 enum ShortcutFailure: LocalizedError {
-    case busy, changedWidgetSession, editing, missingAgent, missingSession, noRecentSession
+    case busy, changedWidgetSession, draftAtRisk, editing, missingAgent, missingSession, noRecentSession
 
     var errorDescription: String? {
         switch self {
         case .busy: "Spaceport is opening another shortcut. Try again once it opens."
         case .changedWidgetSession: "The widget’s session has changed. Choose a saved session in Spaceport."
+        case .draftAtRisk: "Opening this session would discard a draft. Review the draft in Spaceport first."
         case .editing: "Finish editing your saved sessions, then run the shortcut again."
         case .missingAgent: "That agent is no longer in the saved roster. Choose an agent in Spaceport."
         case .missingSession: "That session is no longer saved on this device."
@@ -67,9 +68,16 @@ enum ShortcutFailure: LocalizedError {
 }
 
 extension SceneSessions {
-    func openShortcut(_ request: SpaceportShortcut, in catalog: HostCatalog) throws -> SessionPresentation {
+    func shortcutDestination(_ request: SpaceportShortcut, in catalog: HostCatalog) throws -> SpaceportShortcut.Destination {
         guard current?.connection.pendingShortcut == nil else { throw ShortcutFailure.busy }
         let destination = try request.destination(in: catalog, active: current?.connection.profile)
+        guard eviction(opening: destination.profile) == nil,
+              replacement(opening: destination.profile) == nil else { throw ShortcutFailure.draftAtRisk }
+        return destination
+    }
+
+    func openShortcut(_ request: SpaceportShortcut, in catalog: HostCatalog) throws -> SessionPresentation {
+        let destination = try shortcutDestination(request, in: catalog)
         let presentation = open(destination.profile, agent: destination.agent)
         presentation.connection.requestShortcut(destination.action, presentation: presentation.id)
         return presentation

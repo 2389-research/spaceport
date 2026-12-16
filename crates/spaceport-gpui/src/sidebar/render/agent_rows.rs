@@ -12,7 +12,7 @@ use crate::{
     },
 };
 use gpui::{prelude::*, *};
-use spaceport_client::protocol::{AgentStatus, ClientShellAgent, ClientShellSnapshot};
+use spaceport_client::protocol::{ClientShellAgent, ClientShellSnapshot};
 
 impl SpaceportWindow {
     /// Appends a row for each agent `panel_agents` lists, in that order, and
@@ -89,15 +89,7 @@ impl SpaceportWindow {
             let gap = self.agent_row_gap(count);
             count += 1;
             list = list.child(self.agent_cell(
-                index,
-                agent,
-                snapshot,
-                &row_cx,
-                lines,
-                gap,
-                false,
-                previous.map(|section| (section, now)),
-                cx,
+                index, agent, snapshot, &row_cx, lines, gap, false, previous, now, cx,
             ));
         }
         (list, count, focused)
@@ -163,8 +155,11 @@ impl SpaceportWindow {
     /// place: the agent of endpoint `index`, drawn in `row_cx`, that shows
     /// its pane when clicked.
     #[allow(clippy::too_many_arguments)]
-    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 121 lines")]
-    pub(super) fn agent_cell(
+    #[allow(
+        clippy::too_many_lines,
+        reason = "2026-12-16: keep badge placement and the spoken status on the same row projection"
+    )]
+    pub(in crate::sidebar) fn agent_cell(
         &self,
         index: usize,
         agent: &ClientShellAgent,
@@ -173,7 +168,8 @@ impl SpaceportWindow {
         mut lines: Vec<Vec<tokens::ResolvedToken>>,
         gap: f32,
         nested: bool,
-        section_at: Option<(AgentSection, u64)>,
+        section: Option<AgentSection>,
+        now: u64,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let rows = layout_for(self.config.layout.mode);
@@ -195,25 +191,25 @@ impl SpaceportWindow {
         let place = (!nested).then(|| agent_place(agent, snapshot)).flatten();
         let status = status_text(agent.agent_status);
         let state = state_label(agent, &status);
-        let idle_age = section_at.and_then(|(_, now)| {
-            if agent.agent_status != AgentStatus::Idle {
-                return None;
-            }
-            let live = self.live_of(index);
-            crate::sidebar::agents::sections::age_label(
-                live.agent_idle(&id)?,
-                live.agent_confirmed_at(now),
-            )
-        });
-        let heading_names_state = matches!(section_at, Some((AgentSection::Idle(_), _)))
-            && state.eq_ignore_ascii_case(&status);
-        if heading_names_state {
-            tokens::replace_idle_status(&mut lines, idle_age.as_deref());
-        }
-        let state = match idle_age.as_ref() {
+        let idle_age = self.agent_idle_age(self.live_of(index), agent, now);
+        let generic = state.eq_ignore_ascii_case(&status);
+        let heading_names_state = matches!(section, Some(AgentSection::Idle(_))) && generic;
+        let show_status = self
+            .config
+            .sidebar_layout
+            .agents
+            .shows_status_text(agent.agent.as_deref());
+        let spoken_state: std::borrow::Cow<'_, str> = match idle_age.as_ref() {
             Some(age) => std::borrow::Cow::Owned(format!("{state} · {age}")),
-            None => state,
+            None => std::borrow::Cow::Borrowed(state.as_ref()),
         };
+        let badge_age = idle_age.as_deref().filter(|_| tokens::has_age_slot(&lines));
+        let visible_status = (!heading_names_state
+            && (show_status || (idle_age.is_some() && (section.is_some() || !generic))))
+            .then_some(state.as_ref());
+        if heading_names_state {
+            tokens::omit_idle_status(&mut lines, badge_age.is_some());
+        }
         let icon = crate::icons::AgentIcon::from_identity(agent.agent.as_deref());
         // An integration can supply a session name in place of its app name.
         // Keep that fallback, and names whose app has only a generic icon.
@@ -228,17 +224,6 @@ impl SpaceportWindow {
                 && row_cx.width - row_cx.nest <= scaled(row_cx.font, crate::sidebar::SIDEBAR_WIDTH),
             ..*row_cx
         };
-        let visible_status = if heading_names_state {
-            idle_age.map(std::borrow::Cow::Owned)
-        } else {
-            (idle_age.is_some()
-                || self
-                    .config
-                    .sidebar_layout
-                    .agents
-                    .shows_status_text(agent.agent.as_deref()))
-            .then(|| state.clone())
-        };
         let (lines, spoken, status_text) = if lines.is_empty()
             && let Some(row) = crate::sidebar::agents::terminal_row::TerminalRow::from_snapshot(
                 agent,
@@ -248,20 +233,33 @@ impl SpaceportWindow {
             row_cx.icon_only_agent = true;
             let host = &self.endpoints[index].label;
             (
-                row.lines(name, host, visible_status.as_deref()),
-                row.spoken(name, host, &state),
+                row.lines(name, host, visible_status),
+                row.spoken(name, host, &spoken_state),
                 None,
             )
         } else {
             let spoken = crate::sidebar::accessibility::agent_name(
                 name,
                 pane.as_deref(),
-                &state,
+                &spoken_state,
                 place,
                 row_cx.host,
             );
-            (lines, spoken, visible_status)
+            (
+                lines,
+                spoken,
+                visible_status.map(std::borrow::Cow::Borrowed),
+            )
         };
+        let badge = badge_age.map(|age| {
+            super::idle_badge::badge(
+                &id,
+                age,
+                &spoken_state,
+                self.config.agent_idle_icon,
+                &mut row_cx,
+            )
+        });
         Cell::new(
             rows,
             RowData::Agent(AgentRow {
@@ -279,6 +277,7 @@ impl SpaceportWindow {
         .selected(focused)
         .highlighted(menu_open)
         .row()
+        .children(badge)
         .when(gap > 0., |row| row.mt(px(gap)))
         .id(SharedString::from(format!("agent-{endpoint_id}-{id}")))
         .role(Role::ListItem)

@@ -1,5 +1,5 @@
 // ABOUTME: Builds device picker rows and maintains their keyboard selection.
-// ABOUTME: Offers SSH setup for the runtimes enabled at launch.
+// ABOUTME: Group devices by runtime and keep setup below the scrolling list.
 // i18n: migrated
 //! The device picker's list: All Devices, each device with the session it is
 //! on, the sessions of the one device unfolded beneath it, and Add Device.
@@ -18,7 +18,7 @@ use spaceport_sidebar::device_scope::DeviceScope;
 use super::rail::add_device_offer;
 
 pub(in crate::menu) use spaceport_menu::picker::{Folding, Line, Pick};
-use spaceport_menu::picker::{Reveal, session_block, stepped};
+use spaceport_menu::picker::{Reveal, session_block};
 
 impl SpaceportWindow {
     /// Every line of the picker, in paint order.
@@ -159,15 +159,17 @@ impl SpaceportWindow {
         // Names: the host, machine, or distribution. The session is the chip
         // beside it.
         match target {
-            ConnectTarget::Ssh { target, .. } => target.clone(),
+            ConnectTarget::Ssh { target, .. } => fl!("devices-ssh", target = target.as_str()),
             // i18n: data
             ConnectTarget::Wsl { distro, .. } => format!("WSL {distro}"),
-            ConnectTarget::Socket(path) => path.display().to_string(),
+            ConnectTarget::Socket(path) => {
+                fl!("devices-local", target = path.display().to_string())
+            }
             ConnectTarget::Session { .. } | ConnectTarget::Local => fl!("devices-this-device"),
         }
     }
 
-    pub(in crate::menu) fn render_devices(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn reveal_opening_sessions(&self, cx: &mut Context<Self>) {
         if let Some(child) = self.menu.devices_reveal.get() {
             if self.menu.devices_scroll.bounds().size.height > px(0.) {
                 self.menu.devices_scroll.scroll_to_item(child);
@@ -185,9 +187,14 @@ impl SpaceportWindow {
                 cx.notify();
             }
         }
+    }
+
+    pub(in crate::menu) fn render_devices(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        self.reveal_opening_sessions(cx);
+        let mut footer = None;
         let mut view = div()
             .id("devices-list")
-            .max_h(device_list_height(self.menu.anchor.y))
+            .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.menu.devices_scroll)
             .flex()
@@ -201,7 +208,7 @@ impl SpaceportWindow {
                     .justify_between()
                     .gap(px(8.))
                     .text_color(rgb(self.theme.muted))
-                    .child(div().flex_none().child(fl!("devices-heading")))
+                    .child(self.runtime_heading(fl!("devices-heading")))
                     .child(
                         // Wraps rather than cutting a longer language short.
                         div()
@@ -232,6 +239,16 @@ impl SpaceportWindow {
             };
             if let Some(element) = element {
                 match line {
+                    Line::AddDevice => {
+                        footer = Some(
+                            div()
+                                .flex_none()
+                                .border_t_1()
+                                .border_color(rgb(self.theme.active))
+                                .pt(px(4.))
+                                .child(element),
+                        );
+                    }
                     Line::Session(_) => {
                         unfolded.push(
                             session_indent(&self.theme)
@@ -253,17 +270,33 @@ impl SpaceportWindow {
             }
         }
         view = self.unfolded_sessions(view, &mut unfolded);
+        self.menu.catalog_keys.begin_frame();
         view = view.children(self.render_core_machine_catalog(cx));
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
             view = view.children(self.render_rex_devices(cx));
         }
-        // The card stays put above the list, which scrolls on its own.
+        // The activity card and setup action stay reachable while devices scroll.
         div()
             .flex()
             .flex_col()
             .child(self.render_activity_card(cx))
-            .child(view)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .max_h(device_list_height(self.menu.anchor.y))
+                    .child(view)
+                    .children(footer),
+            )
+    }
+
+    pub(in crate::menu::devices) fn runtime_heading(&self, name: String) -> Div {
+        div()
+            .flex_none()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(self.theme.muted))
+            .child(name)
     }
 
     /// The unfolded device's session lines, as one block that grows open
@@ -383,8 +416,16 @@ impl SpaceportWindow {
             ),
             _ => (
                 fl!("devices-add"),
-                self.device_setup_unavailable()
-                    .map_or_else(add_device_offer, SetupUnavailable::text),
+                self.device_setup_unavailable().map_or_else(
+                    || {
+                        if self.rex_enabled {
+                            fl!("devices-add-methods")
+                        } else {
+                            add_device_offer()
+                        }
+                    },
+                    SetupUnavailable::text,
+                ),
                 false,
                 self.device_setup_unavailable().is_none(),
             ),
@@ -647,8 +688,18 @@ impl SpaceportWindow {
         let lines = self.picker_lines();
         let count = lines.iter().filter(|line| line.selectable()).count();
         if matches!(key, "up" | "down") {
-            let next = stepped(self.menu.selected, count, key == "up");
+            let next = self.menu.catalog_keys.step(
+                self.menu.selected,
+                count,
+                matches!(lines.last(), Some(Line::AddDevice)),
+                key == "up",
+                &self.menu.devices_scroll,
+            );
             self.menu.selected = next;
+            if self.menu.catalog_keys.active() {
+                self.menu.devices_reveal.set(None);
+                self.menu.unfold_from = 1.;
+            }
             if let Some(next) = next {
                 // A key targets a specific row. Finish opening the block so it
                 // cannot clip that row or scroll back to the whole block next
@@ -656,7 +707,10 @@ impl SpaceportWindow {
                 if self.menu.devices_reveal.take().is_some() {
                     self.menu.unfold_from = 1.;
                 }
-                self.reveal_picker_line(&lines, next);
+                // The last key stop is outside the scroll view when setup is offered.
+                if next + 1 != count || !matches!(lines.last(), Some(Line::AddDevice)) {
+                    self.reveal_picker_line(&lines, next);
+                }
             }
             cx.notify();
             return;
@@ -667,6 +721,11 @@ impl SpaceportWindow {
         // With nothing selected, as after a deleted row, no key acts on a line
         // that merely took its place.
         let Some(ordinal) = self.menu.selected else {
+            if key == "enter"
+                && let Some(action) = self.menu.catalog_keys.action()
+            {
+                self.activate_catalog(action, window, cx);
+            }
             return;
         };
         let Some(line) = lines.iter().filter(|line| line.selectable()).nth(ordinal) else {
@@ -726,16 +785,7 @@ impl SpaceportWindow {
         };
         let row = session.and_then(|row| self.menu.unfolded_rows.borrow().get(row).copied());
         match row {
-            Some(row) => {
-                let view = scroll.bounds();
-                let mut offset = scroll.offset();
-                if row.top() < view.top() {
-                    offset.y += view.top() - row.top();
-                } else if row.bottom() > view.bottom() {
-                    offset.y -= row.bottom() - view.bottom();
-                }
-                scroll.set_offset(offset);
-            }
+            Some(row) => super::catalog_keys::reveal(scroll, row),
             None => scroll.scroll_to_item(child),
         }
     }

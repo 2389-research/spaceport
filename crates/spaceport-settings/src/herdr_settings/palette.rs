@@ -219,6 +219,13 @@ impl Palette {
         }
     }
 
+    pub(super) fn pane_border(colors: Option<&Self>, focused: bool) -> u32 {
+        // Herdr uses the accent and overlay0. Its default theme is the first palette.
+        let token = if focused { 0 } else { 7 };
+        let default = PALETTES[0][token];
+        colors.map_or(default, |palette| palette.rgb(token, default))
+    }
+
     pub fn status(&self, status: AgentStatus) -> u32 {
         self.rgb(
             match status {

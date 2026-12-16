@@ -97,7 +97,7 @@ use spaceport_chat_core::{
     briefing_confirmation::Confirmation, briefing_delivery::ProviderIdentity,
     briefing_request::BriefingRequest,
 };
-use spaceport_chat_protocol::Answer;
+use spaceport_chat_protocol::{Answer, Question};
 use spaceport_client::session_key::{ConnectionGeneration, SessionKey};
 
 /// A review as the core holds it: the action and answer the person took, with
@@ -203,6 +203,32 @@ impl<H, T, C, I> Reviewed<H, T, C, I> {
             confirmation,
             review,
         })
+    }
+
+    /// The action the person took, as the form's own control.
+    ///
+    /// It is kept beside the answer rather than derived back out of it, so a
+    /// surface that names what a confirmation writes reads the control the
+    /// person pressed and not a second spelling of it.
+    pub(crate) fn action(&self) -> Outcome {
+        *self.confirmation.action()
+    }
+
+    /// The exact words or choices the person confirmed, as the form assembled
+    /// them and the shared model accepted them.
+    ///
+    /// This is the payload the write carries, so a surface that draws what will
+    /// be sent reads it here rather than re-reading a draft's fields.
+    pub(crate) fn payload(&self) -> &Answer {
+        self.confirmation.payload()
+    }
+
+    /// The request the person reviewed, whole and as the source asked it.
+    ///
+    /// The review holds the request it was read from, so a request the source
+    /// has since reworded or replaced is not what this answers.
+    pub(crate) fn question(&self) -> &Question {
+        self.confirmation.request().question()
     }
 
     /// The draft this review names, as the window hands the answer over, so

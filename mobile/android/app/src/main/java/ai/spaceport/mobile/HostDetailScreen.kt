@@ -1,5 +1,5 @@
 // ABOUTME: Shows one SSH account's address, trusted host key, phone key and saved Herdr sessions.
-// ABOUTME: Confirms before forgetting a host key or removing sessions; Herdr keeps running either way.
+// ABOUTME: Confirms before a host key, removal, rename or edit ends unsent drafts; Herdr keeps running.
 package ai.spaceport.mobile
 
 import android.app.Activity
@@ -15,6 +15,7 @@ internal class HostDetailScreen(
     private val ui: PhoneUi,
     private val pages: Pages,
     private val group: HostGroup,
+    private val forgetAsk: ForgetAsk,
 ) {
     private val first = group.first
 
@@ -61,18 +62,10 @@ internal class HostDetailScreen(
             ui.row(body, session.session, "Hold to rename or remove", action = { pages.open(session) }, held = { manage(session) })
         }
         body.addView(ui.button("Add session") { ui.askSessionName("Add session", "") { name -> save(emptyList(), first.copy(session = name)) } })
-        body.addView(ui.button("Remove host…") {
-            confirm("Remove ${title()} from this phone?",
-                "This removes its saved sessions from this phone. Herdr keeps running on the host.", "Remove host") {
-                pages.hosts.replace(group.sessions, emptyList())
-                pages.hosts.rename(group.account, "")
-                pages.forget(group.sessions)
-                pages.back()
-            }
-        })
+        body.addView(ui.button("Remove host…") { removeHost() })
     }
 
-    fun title() = pages.hosts.name(group.account) ?: group.destination
+    fun title() = pages.hostName(group)
 
     private fun detail(body: LinearLayout, label: String, value: String) {
         val line = ui.line().apply { minimumHeight = ui.dp(40) }
@@ -81,23 +74,77 @@ internal class HostDetailScreen(
         body.addView(line)
     }
 
+    /**
+     * Removes every saved session of this host, asking once when that ends unsent drafts.
+     *
+     * One question names the whole batch and every draft it would discard, because the sessions
+     * leave together or not at all. Nothing is written while the question waits for an answer, and a
+     * declined or stale answer leaves the saved sessions, the host's name and every draft as they are.
+     * A batch with no unsent draft keeps the removal dialog this screen has always shown.
+     */
+    private fun removeHost() {
+        val done = {
+            pages.hosts.replace(group.sessions, emptyList())
+            pages.hosts.rename(group.account, "")
+            pages.forget(group.sessions)
+            pages.back()
+        }
+        if (forgetAsk.showHost(activity, ui, group, done)) return
+        confirm("Remove ${title()} from this phone?",
+            "This removes its saved sessions from this phone. Herdr keeps running on the host.", "Remove host") {
+            if (!forgetAsk.showHost(activity, ui, group, done)) done()
+        }
+    }
+
     private fun manage(session: HostProfile) {
         AlertDialog.Builder(activity).setTitle(session.session)
             .setItems(arrayOf("Rename", "Remove")) { _, i ->
                 if (i == 0) ui.askSessionName("Rename session", session.session) { name -> save(listOf(session), session.copy(session = name)) }
-                else confirm("Remove ${session.session} from this phone?", "Its Herdr session keeps running on the host.", "Remove") {
-                    pages.hosts.replace(listOf(session), emptyList())
-                    pages.forget(listOf(session))
-                    if (group.sessions.size == 1) pages.back() else pages.redraw()
-                }
+                else remove(session)
             }
             .show()
     }
 
+    /** Removes one saved session, asking first when that ends a retained session with a draft. */
+    private fun remove(session: HostProfile) {
+        val done = {
+            pages.hosts.replace(listOf(session), emptyList())
+            pages.forget(listOf(session))
+            if (group.sessions.size == 1) pages.back() else pages.redraw()
+        }
+        if (forgetAsk.show(activity, session, done)) return
+        confirm("Remove ${session.session} from this phone?", "Its Herdr session keeps running on the host.", "Remove") {
+            if (session !in pages.hosts.profiles()) pages.toast(ForgetQuestion.REFUSED)
+            else if (!forgetAsk.show(activity, session, done)) done()
+        }
+    }
+
+    /**
+     * Saves [new] in place of [old], asking first when that rename discards an unsent draft.
+     *
+     * A rename replaces one saved session, so [old] holds that session or is empty when a session
+     * is being added. Nothing is written while the question waits for an answer, and a declined or
+     * stale answer leaves the saved sessions as they are.
+     */
     private fun save(old: List<HostProfile>, new: HostProfile) {
+        val older = old.singleOrNull()
+        if (older != null && forgetAsk.show(activity, older, new) { commit(old, new) }) return
+        commit(old, new)
+    }
+
+    private fun commit(old: List<HostProfile>, new: HostProfile) {
         if (pages.addSession(old, new)) pages.redraw()
     }
 
+    /**
+     * Saves the edited address, port, account and name, asking first when the edit discards drafts.
+     *
+     * An edit writes every session of the account under the new destination and forgets the older
+     * profiles, so the batch leaves together or not at all: one question names every draft it would
+     * discard. Nothing is written while the question waits for an answer, and a declined or stale
+     * answer leaves the saved sessions, their tags, the host's name and every draft as they are. An
+     * edit that changes no address, port or account forgets nothing and only saves the name.
+     */
     private fun edit() {
         val form = ui.column().apply { setPadding(ui.dp(20), 0, ui.dp(20), 0) }
         fun field(hint: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(activity).apply {
@@ -124,30 +171,58 @@ internal class HostDetailScreen(
             // Moving onto another saved host's account would silently merge both groups and relabel it.
             if (account != group.account && pages.hosts.profiles().any { it.account == account })
                 return@setOnClickListener pages.toast("Another saved host already uses ${moved.first().destination}")
-            if (moved != group.sessions) {
-                val tags = pages.hosts.tags(group.account)
-                pages.hosts.replace(group.sessions, moved)
-                if (account != group.account) pages.hosts.tag(account, tags.joinToString(","))
-                pages.forget(group.sessions)
+            // A new destination replaces every saved session of the account and ends its drafts; a
+            // name-only save keeps them, so only a replacing edit can need an answer.
+            val replaces = moved != group.sessions
+            val write = {
+                if (replaces) {
+                    val tags = pages.hosts.tags(group.account)
+                    pages.hosts.replace(group.sessions, moved)
+                    if (account != group.account) pages.hosts.tag(account, tags.joinToString(","))
+                    pages.forget(group.sessions)
+                }
+                if (account != group.account) pages.hosts.rename(group.account, "")
+                pages.hosts.rename(account, name.text.toString())
+                dialog.dismiss()
+                if (account == group.account) pages.redraw()
+                else {
+                    pages.back()
+                    pages.go(Page.HostDetail(account))
+                }
             }
-            if (account != group.account) pages.hosts.rename(group.account, "")
-            pages.hosts.rename(account, name.text.toString())
-            dialog.dismiss()
-            if (account == group.account) pages.redraw()
-            else {
-                pages.back()
-                pages.go(Page.HostDetail(account))
+            if (replaces && forgetAsk.showEdit(activity, ui, group, moved, write)) {
+                return@setOnClickListener
             }
+            write()
         }
     }
 
-    private fun forget(pin: String) =
-        confirm("Forget the trusted key for ${first.endpoint}?", "This clears cached agents and marks for this host. Verify its key again before connecting.",
-            "Forget host key") {
+    /**
+     * Forgets the trusted key for this host's endpoint, asking first when that ends sibling drafts.
+     *
+     * A trusted key covers every account on the host and port, so forgetting it closes every retained
+     * session that trusted it, sibling accounts' sessions included, and each close discards the only
+     * copy of its draft. One question therefore names that whole batch and every draft it would
+     * discard; nothing is cleared while the question waits, and a pin saved for another key since, a
+     * changed batch or an edited draft refuses the answer and leaves the key, the saved sessions and
+     * every draft as they are. A batch with no unsent draft keeps the confirmation this screen has
+     * always shown.
+     */
+    private fun forget(pin: String) {
+        val done = {
             if (pages.hosts.forgetPin(first, pin)) pages.closeEndpoint(first.endpoint)
             else pages.toast("The saved host key changed. Review it again.")
             pages.redraw()
         }
+        val batch = {
+            pages.endpointSessions(first.endpoint)
+        }
+        if (forgetAsk.showKey(activity, ui, first, pin, batch, done)) return
+        confirm("Forget the trusted key for ${first.endpoint}?", "This clears cached agents and marks for this host. Verify its key again before connecting.",
+            "Forget host key") {
+            if (!forgetAsk.showKey(activity, ui, first, pin, batch, done)) done()
+        }
+    }
 
     private fun confirm(title: String, message: String, action: String, done: () -> Unit) {
         AlertDialog.Builder(activity).setTitle(title).setMessage(message)

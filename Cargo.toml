@@ -139,6 +139,7 @@ ratatui              = { default-features = false, features = ["crossterm"], ver
 crossterm            = "0.29"
 rodio                = { default-features = false, features = ["playback", "symphonia-mp3", "tracing"], version = "0.22.2" }
 rustix               = { features = ["event", "fs", "process", "pty", "termios"], version = "=1.1.6" }
+rustls               = { default-features = false, features = ["aws_lc_rs", "std", "tls12"], version = "0.23" }
 serde                = { features = ["derive"], version = "1" }
 serde_json           = "1"
 serde_ignored        = "0.1.14"
@@ -167,6 +168,7 @@ unicode-segmentation = "1"
 unicode-width        = "0.2.2"
 ureq                 = "3"
 uuid                 = { features = ["serde", "v4", "v5"], version = "1" }
+webpki-roots         = "1"
 # Window shell properties behind the taskbar relaunch identity; the version
 # GPUI's Windows platform already links.
 windows              = { features = ["Win32_Foundation", "Win32_Storage_EnhancedStorage", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem"], version = "0.62.2" }

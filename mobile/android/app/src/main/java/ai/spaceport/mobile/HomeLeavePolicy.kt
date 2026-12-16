@@ -28,7 +28,7 @@ internal sealed interface HomeExit {
     ) : HomeExit
 }
 
-/** The exit Home takes from the session it leaves, as `MainActivity.goHome` performs it. */
+/** The exit Home takes from the session it leaves, as `MainActivity.leaveHome` performs it. */
 internal object HomeLeavePolicy {
     /**
      * The exit leaving a session in [phase] takes.

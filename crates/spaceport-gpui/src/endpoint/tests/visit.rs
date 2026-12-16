@@ -15,8 +15,8 @@ use spaceport_client::{
 };
 
 /// An endpoint that never dials, holding `snapshot` as the poll before a person
-/// picks a row leaves it.
-fn endpoint_of(id: &str, snapshot: ClientShellSnapshot) -> Endpoint {
+/// picks a row leaves it. The visit status tests read through it too.
+pub(super) fn endpoint_of(id: &str, snapshot: ClientShellSnapshot) -> Endpoint {
     let mut endpoint = Endpoint::new(id.into(), id.into(), ConnectTarget::Local, true);
     endpoint.never_connect();
     receive(&endpoint, snapshot);

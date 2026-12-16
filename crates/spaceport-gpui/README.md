@@ -727,6 +727,15 @@ The pane dialog's **Do not ask again** checkbox (click it or press Space) saves
 sent. Saved edits apply automatically. The
 **Show agents** control in **Settings > Sidebar** saves
 `show_agents` immediately, independently of the layout draft saved on close.
+**Settings > Sidebar > Show idle age** shows how long an agent has been idle
+in the sidebar and on tabs with one agent. A `≥` means Spaceport first saw
+an already idle agent. The age stops advancing while disconnected. Custom
+agent rows need the `state_text` token to show the age.
+
+The **Idle icon** setting defaults to Moon. Narrow rows show the duration
+alone. The narrowest rows show the icon alone; hover over it for the age.
+Choose **Number only** to keep the duration at every width.
+
 Set `show_agents_header = false` (**Settings > Sidebar > Show agents header**)
 to hide the Agents title row and its sort toggle while keeping the list. The
 order then follows Herdr's `ui.agent_panel_sort` (`priority` or `grouped`)

@@ -58,7 +58,7 @@ final class DraftLossTests: XCTestCase {
     }
 
     func testWithoutAConfirmationAThirdSessionStillDiscardsTheDraft() throws {
-        // The decision layer only names the loss; no confirmation is wired to the app yet.
+        // Home asks first. This lower-level call performs the eviction without asking.
         let owner = SceneSessions()
         let a = try profile("A"), b = try profile("B"), c = try profile("C")
         let first = owner.connection(for: a)
@@ -245,7 +245,8 @@ final class DraftLossTests: XCTestCase {
     }
 
     func testWithoutAConfirmationOpeningAnEditedProfileStillDiscardsTheDraft() throws {
-        // The decision layer only names the loss; no confirmation is wired to the app yet.
+        // The decision layer only names the loss; a caller that opens without asking still loses
+        // the draft. Home asks through `EvictionQuestion`, which is the caller's choice to make.
         let owner = SceneSessions()
         let saved = try profile("A")
         let older = owner.connection(for: saved)
@@ -384,7 +385,7 @@ final class DraftLossTests: XCTestCase {
     }
 
     func testWithoutAConfirmationAReloadStillDiscardsEveryDraft() throws {
-        // The decision layer only names the losses; no confirmation is wired to the app yet.
+        // The decision layer only names the losses; no screen asks about a reload yet.
         let owner = SceneSessions()
         let a = try profile("A"), b = try profile("B")
         let first = owner.connection(for: a)

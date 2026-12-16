@@ -57,14 +57,20 @@ pub(super) fn encode(
         + 16 * u8::from(modifiers & CONTROL != 0);
     let release = matches!(kind, ClientMouseKind::Up(_));
     let report = match modes.mouse_encoding {
-        MouseEncoding::Sgr => format!(
-            "\x1b[<{};{};{}{}",
-            button + modifier_bits,
-            u32::from(column) + 1,
-            u32::from(row) + 1,
-            if release { 'm' } else { 'M' }
-        )
-        .into_bytes(),
+        MouseEncoding::Sgr | MouseEncoding::SgrPixels => {
+            let (x, y) = match (modes.mouse_encoding, position) {
+                (MouseEncoding::SgrPixels, ClientMousePosition::Pixels { x, y, .. }) => (x, y),
+                _ => (u32::from(column), u32::from(row)),
+            };
+            format!(
+                "\x1b[<{};{};{}{}",
+                button + modifier_bits,
+                u64::from(x) + 1,
+                u64::from(y) + 1,
+                if release { 'm' } else { 'M' }
+            )
+            .into_bytes()
+        }
         MouseEncoding::X10 | MouseEncoding::Utf8 => {
             let button = if release { 3 } else { button } + modifier_bits;
             let Some(report) = legacy(button, column, row, modes.mouse_encoding) else {

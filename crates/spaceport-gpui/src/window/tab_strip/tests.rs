@@ -668,6 +668,7 @@ mod curved;
 
 /// What an unnamed tab shows with `[tab_labels] agent_title` on.
 mod agent_title;
+mod idle_age;
 
 /// Where the agent buttons draw, and what a click on one starts.
 mod launcher;

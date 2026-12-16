@@ -73,6 +73,21 @@ enum BriefingRosterStatus: Equatable {
     }
 }
 
+/// The app's own activity dot for a Briefing status, or the dashed circle its
+/// rows use while a session's status is unknown.
+struct BriefingStatusDot: View {
+    let status: BriefingRosterStatus
+
+    var body: some View {
+        if let activity = status.activity {
+            activity.dot
+        } else {
+            Circle().strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
+                .foregroundStyle(.secondary).frame(width: 9, height: 9).accessibilityHidden(true)
+        }
+    }
+}
+
 /// One drawn row: the session it is, and the words it shows and announces.
 ///
 /// `id` is the row's place — the saved connection, daemon boot and pane — and
@@ -150,13 +165,18 @@ struct BriefingRosterView: View {
     /// The drawn rows of one prepared reading, in the daemon's order.
     static func items(in rows: [BriefingRosterRow],
                       name: (BriefingRosterKey) -> String) -> [BriefingRosterItem] {
-        rows.map { row in
-            let named = name(row.key)
-            return BriefingRosterItem(id: row.key,
-                                      name: named.isEmpty ? Self.unnamedText : named,
-                                      status: BriefingRosterStatus(row.observation),
-                                      age: ageText(row.ageMs))
-        }
+        rows.map { item(for: $0, name: name) }
+    }
+
+    /// The facts one prepared row is drawn and announced with, so a screen that
+    /// reads a single row states exactly what this roster states for it.
+    static func item(for row: BriefingRosterRow,
+                     name: (BriefingRosterKey) -> String) -> BriefingRosterItem {
+        let named = name(row.key)
+        return BriefingRosterItem(id: row.key,
+                                  name: named.isEmpty ? Self.unnamedText : named,
+                                  status: BriefingRosterStatus(row.observation),
+                                  age: ageText(row.ageMs))
     }
 
     /// The app's compact age for a report — the same words its agent rows use —
@@ -191,7 +211,7 @@ struct BriefingRosterView: View {
 
     private func row(_ item: BriefingRosterItem) -> some View {
         HStack(spacing: 10) {
-            statusDot(item.status)
+            BriefingStatusDot(status: item.status)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: item.name).font(.headline)
                 Text(verbatim: item.status.title).font(.footnote).foregroundStyle(.secondary)
@@ -204,18 +224,6 @@ struct BriefingRosterView: View {
         }
         .padding(.vertical, 3)
         .contentShape(Rectangle())
-    }
-
-    /// The app's own activity dot, or the dashed circle its rows use while a
-    /// session's status is unknown.
-    @ViewBuilder
-    private func statusDot(_ status: BriefingRosterStatus) -> some View {
-        if let activity = status.activity {
-            activity.dot
-        } else {
-            Circle().strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
-                .foregroundStyle(.secondary).frame(width: 9, height: 9).accessibilityHidden(true)
-        }
     }
 
     /// A sentence the roster states in place of, or beside, its rows.

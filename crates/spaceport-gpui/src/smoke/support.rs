@@ -33,6 +33,8 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use gpui::*;
 use spaceport_client::protocol::*;
 use std::sync::atomic::{AtomicU8, Ordering};
+#[cfg(target_os = "macos")]
+use std::{ffi::OsString, path::PathBuf};
 
 pub(crate) static EXIT_CODE: AtomicU8 = AtomicU8::new(0);
 
@@ -143,6 +145,40 @@ fn banner_height() -> f32 {
 /// clipping.
 pub(crate) fn fixture_size(width: f32, height: f32) -> Size<Pixels> {
     size(px(width), px(height + banner_height()))
+}
+
+/// The variable a run sets to the absolute directory its native fixture frames
+/// are saved in. The harness creates it only for a requested capture.
+///
+/// Only the macOS-gated capture fixtures read it, so it is gated with them.
+#[cfg(target_os = "macos")]
+pub(crate) const CAPTURE_DIRECTORY: &str = "HERDR_TEST_BASELINE_CAPTURE";
+
+/// The directory a run asked its fixture frames be saved in, or `None` when it
+/// named none.
+///
+/// A relative value is refused rather than resolved against a working
+/// directory, so a capture never lands where the run did not name.
+#[cfg(target_os = "macos")]
+pub(crate) fn capture_root() -> Result<Option<PathBuf>> {
+    absolute_capture_root(std::env::var_os(CAPTURE_DIRECTORY))
+}
+
+/// [`capture_root`] over an already-read value, so a test decides what the run
+/// named.
+#[cfg(target_os = "macos")]
+pub(crate) fn absolute_capture_root(value: Option<OsString>) -> Result<Option<PathBuf>> {
+    let Some(value) = value.filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let root = PathBuf::from(value);
+    if !root.is_absolute() {
+        bail!(
+            "{CAPTURE_DIRECTORY} must name an absolute directory, not {}",
+            root.display()
+        );
+    }
+    Ok(Some(root))
 }
 
 #[derive(Clone, Copy, Debug, Default)]

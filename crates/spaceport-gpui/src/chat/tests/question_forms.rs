@@ -24,6 +24,7 @@ mod delivery_result;
 mod edits;
 mod handoff;
 mod receipts;
+mod review_render;
 mod reviewed;
 mod reviews;
 mod stage;
