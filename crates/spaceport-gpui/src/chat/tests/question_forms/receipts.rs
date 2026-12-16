@@ -198,7 +198,7 @@ fn command_id(message: &ClientMessage) -> CommandId {
 /// does after every poll it applies.
 fn drain(receipts: &mut Receipts, answers: &mut Answers, session: &mut Session) {
     let concluded = session.take_concluded();
-    receipts.apply(answers, concluded);
+    assert!(receipts.apply(answers, concluded).is_empty());
 }
 
 #[gpui::test]
@@ -308,10 +308,11 @@ fn a_conclusion_for_a_command_this_window_never_handed_over_keeps_nothing(cx: &m
     let mut answers = Answers::default();
     // Another surface's command, such as a prompt, concludes while this window
     // has handed over no answer at all.
-    receipts.apply(
-        &mut answers,
-        vec![(CommandId::random(), Delivery::Accepted)],
-    );
+    let prompts = vec![
+        (CommandId::random(), Delivery::Accepted),
+        (CommandId::random(), Delivery::Uncertain),
+    ];
+    assert_eq!(receipts.apply(&mut answers, prompts.clone()), prompts);
     assert_eq!(
         receipts.len(),
         0,
@@ -342,8 +343,10 @@ fn an_outcome_is_kept_once_and_a_later_conclusion_keeps_none(cx: &mut TestAppCon
     drain(&mut receipts, &mut answers, &mut session);
     // A late conclusion for a command that already settled, as an
     // acknowledgement arriving after the connection came back would be.
-    receipts.apply(&mut answers, vec![(command, Delivery::Uncertain)]);
-    receipts.apply(&mut answers, vec![(command, Delivery::Accepted)]);
+    for delivery in [Delivery::Uncertain, Delivery::Accepted] {
+        let late = vec![(command, delivery)];
+        assert_eq!(receipts.apply(&mut answers, late.clone()), late);
+    }
 
     let card = draft(&forms, 0);
     assert_eq!(receipts.len(), 1, "a command settles once");

@@ -152,9 +152,17 @@ impl Receipts {
     /// answer settled, keep nothing here. A settled answer frees its question
     /// for a fresh review only in [`Answers`]; no draft is dropped or edited by
     /// this module, and nothing it keeps is sent again.
-    pub(crate) fn apply(&mut self, answers: &mut Answers, concluded: Vec<(CommandId, Delivery)>) {
+    /// Returns every unclaimed conclusion in order for the ordinary prompt outbox.
+    #[must_use]
+    pub(crate) fn apply(
+        &mut self,
+        answers: &mut Answers,
+        concluded: Vec<(CommandId, Delivery)>,
+    ) -> Vec<(CommandId, Delivery)> {
+        let mut rest = Vec::new();
         for (command, delivery) in concluded {
             let Some((_question, delivery)) = answers.settle(command, delivery) else {
+                rest.push((command, delivery));
                 continue;
             };
             let Some(at) = self
@@ -174,6 +182,7 @@ impl Receipts {
                 review: sent.review,
             });
         }
+        rest
     }
 
     /// The newest outcome for the draft `card` holds now, or `None` while
