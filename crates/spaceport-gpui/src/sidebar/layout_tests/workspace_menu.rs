@@ -578,3 +578,59 @@ fn a_row_slid_under_a_still_pointer_waits_for_the_pointer_to_move(cx: &mut gpui:
         );
     });
 }
+
+/// A scroll's void ends once the pointer moves again, so a later return to the
+/// spot the pointer stood on is an arrival like any other.
+#[gpui::test]
+fn a_pointer_that_moves_after_a_scroll_ends_the_void(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::bind_keys(cx);
+        let mut view = fixture_window(window, cx);
+        view.live.status = crate::state::ConnectionStatus::Connected;
+        view.active = true;
+        view.config.features.sidebar_hover_menu = true;
+        view
+    });
+    cx.simulate_resize(size(px(900.), px(700.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let poll = |view: &Entity<SpaceportWindow>,
+                cx: &mut gpui::VisualTestContext,
+                elapsed: std::time::Duration| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.poll_hover_menu(std::time::Instant::now() + elapsed, window, cx)
+            });
+        });
+    };
+    let rested = cx.debug_bounds("row-herdr").unwrap().center();
+    cx.simulate_mouse_move(rested, None, Modifiers::default());
+    cx.update(|_, cx| {
+        view.read(cx).sidebar_scroll[0].set_offset(point(px(0.), px(-40.)));
+    });
+    poll(&view, cx, std::time::Duration::ZERO);
+    assert!(
+        view.read_with(cx, |view, _| view.hover_scrolled.is_some()),
+        "the scroll voided the claim"
+    );
+
+    // The pointer moves away, and the next poll sees the move: the void ends.
+    cx.simulate_mouse_move(point(px(700.), px(400.)), None, Modifiers::default());
+    poll(&view, cx, std::time::Duration::ZERO);
+    assert!(
+        view.read_with(cx, |view, _| view.hover_scrolled.is_none()),
+        "the move ended the scroll's void"
+    );
+
+    // Back at the spot the pointer stood on: the row's entry is the pointer's
+    // own arrival now, so its dwell counts from being entered.
+    cx.simulate_mouse_move(rested, None, Modifiers::default());
+    cx.update(|window, cx| {
+        view.update(cx, |view, _| view.hover_workspace("w1", true, window));
+    });
+    assert!(
+        view.read_with(cx, |view, _| {
+            view.hover.as_ref().is_some_and(|hover| hover.moved)
+        }),
+        "the return after the move is an arrival"
+    );
+}

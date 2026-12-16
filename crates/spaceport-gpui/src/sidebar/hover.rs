@@ -118,6 +118,15 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         let position = window.mouse_position();
+        // The pointer's own move ends the void a scroll left behind. Only a
+        // move does: a row the scroll slid under a still pointer is still
+        // waiting for one.
+        if self
+            .hover_scrolled
+            .is_some_and(|scrolled| drifted(scrolled, position))
+        {
+            self.hover_scrolled = None;
+        }
         if self.close_hover_menu(position, window, cx) {
             return;
         }
