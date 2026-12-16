@@ -4,6 +4,7 @@
 use super::*;
 use core::prelude::v1::test;
 
+mod busy_preference;
 mod en_xa;
 
 #[gpui::test]

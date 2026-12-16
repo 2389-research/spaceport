@@ -208,11 +208,11 @@ pub(crate) struct SpaceportWindow {
     pub(crate) host_load: crate::host_load::HostLoad,
     /// The sidebar row the pointer is resting on, waiting to open its menu.
     pub(crate) hover: Option<sidebar::HoverRest>,
+    /// The menu that resting opened, which the pointer closes by leaving it.
+    pub(crate) hover_menu: Option<sidebar::HoverMenu>,
     /// The list scrolled under a still pointer, so the row it now covers waits
     /// for the pointer to move over it before its dwell counts.
     pub(crate) hover_scrolled: bool,
-    /// The menu that resting opened, which the pointer closes by leaving it.
-    pub(crate) hover_menu: Option<sidebar::HoverMenu>,
     pub(crate) hovered_terminal_link: bool,
     /// Names the missing icon font once a pane draws an icon it lacks.
     pub(crate) icon_font_notice: crate::icon_font_notice::IconFontNotice,
@@ -257,6 +257,9 @@ pub(crate) struct SpaceportWindow {
     pub(crate) pending_images: Vec<images::PendingImage>,
     pub(crate) pending_input: pending_input::PendingInput,
     pub(crate) pending_navigation: Option<OwnedNavigationTarget>,
+    /// The latest preference click a theme save held back, written once that
+    /// save is reconciled.
+    pub(crate) pending_preference: Option<Box<dyn FnOnce() -> crate::Result<()> + Send>>,
     pub(crate) pending_releases: Vec<endpoint::Release>,
     pub(crate) pending_resize: Option<(ConnectOptions, std::time::Instant)>,
     pub(crate) pending_toast: Option<u64>,

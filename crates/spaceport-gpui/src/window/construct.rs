@@ -134,8 +134,8 @@ impl SpaceportWindow {
             held_keys: Default::default(),
             host_load: Default::default(),
             hover: None,
-        hover_scrolled: false,
             hover_menu: None,
+            hover_scrolled: false,
             hovered_terminal_link: false,
             icon_font_notice: Default::default(),
             #[cfg(feature = "integration-test")]
@@ -165,6 +165,7 @@ impl SpaceportWindow {
             pending_images: Vec::new(),
             pending_input: Default::default(),
             pending_navigation: None,
+            pending_preference: None,
             pending_releases: Vec::new(),
             pending_resize: None,
             pending_toast: None,
