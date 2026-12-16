@@ -342,10 +342,7 @@ fn a_header_dragged_into_another_tag_section_is_refused(cx: &mut gpui::TestAppCo
         run_frames(cx, 6, std::time::Duration::from_millis(16));
     }
     assert!(
-        matches!(
-            target(&view, cx),
-            Some(DropTarget::Allowed { slot: 1, .. })
-        ),
+        matches!(target(&view, cx), Some(DropTarget::Allowed { slot: 1, .. })),
         "{:?}",
         target(&view, cx)
     );

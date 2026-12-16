@@ -20,9 +20,7 @@ fn collapsed_rail(cx: &mut TestAppContext) -> (Entity<SpaceportWindow>, &mut Vis
 }
 
 #[gpui::test]
-fn the_collapsed_rail_is_a_region_between_the_title_bar_and_the_terminal(
-    cx: &mut TestAppContext,
-) {
+fn the_collapsed_rail_is_a_region_between_the_title_bar_and_the_terminal(cx: &mut TestAppContext) {
     let (view, cx) = collapsed_rail(cx);
     view.read_with(cx, |view, _| {
         assert_eq!(
@@ -51,5 +49,7 @@ fn cycling_into_the_rail_focuses_a_control_of_it(cx: &mut TestAppContext) {
         cx.update(|window, cx| window.focused(cx)).is_some(),
         "nothing in the rail took focus"
     );
-    view.read_with(cx, |view, _| assert_eq!(view.chrome_region, Some(Region::Sidebar)));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.chrome_region, Some(Region::Sidebar))
+    });
 }
