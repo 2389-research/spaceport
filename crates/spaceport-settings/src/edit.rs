@@ -208,10 +208,12 @@ pub fn table_at<'a>(
     Ok(table)
 }
 
-/// Sets `key`, keeping the comment beside the value it replaces.
+/// Replace the value in place to keep comments on both the key and its value.
 pub fn set(table: &mut dyn TableLike, key: &str, mut value: toml_edit::Value) {
-    if let Some(previous) = table.get(key).and_then(Item::as_value) {
+    if let Some(previous) = table.get_mut(key).and_then(Item::as_value_mut) {
         *value.decor_mut() = previous.decor().clone();
+        *previous = value;
+        return;
     }
     table.insert(key, Item::Value(value));
 }

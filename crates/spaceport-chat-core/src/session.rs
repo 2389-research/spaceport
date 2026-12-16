@@ -3,7 +3,9 @@
 //! What a client knows of one chat: the transcript as of its cursor, and
 //! the commands the program has not acknowledged yet. Pure state, applied
 //! from a link's messages, so ordering and fencing are tested without a
-//! socket.
+//! socket. A command is either written again until a writer takes it or
+//! written once, as [`Replay`] says, so a prompt composed while the link was
+//! down still goes out and a confirmed answer never runs twice.
 
 use super::{Error, MAX_PENDING, Result};
 use spaceport_chat_protocol::{
@@ -18,7 +20,21 @@ struct Pending {
     command: Command,
     epoch: Option<uuid::Uuid>,
     id: CommandId,
+    replay: Replay,
     stage: Stage,
+}
+
+/// Whether a command may be written again on a later connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Replay {
+    /// Written again on the next live connection until a writer takes it, so
+    /// a prompt composed while the link was down still goes out.
+    Resend,
+    /// Written on the one connection it was submitted on, so a confirmed
+    /// answer the program may already hold cannot run twice. A connection
+    /// that ends before a writer takes it settles it unsent; one a writer
+    /// took settles it uncertain.
+    Once,
 }
 
 /// How far a command's write got on the connection that carried it.
@@ -38,6 +54,10 @@ pub enum Delivery {
     Pending,
     /// The program acknowledged it, so it ran or was queued there.
     Accepted,
+    /// It did not run: no writer took its write before the connection ended.
+    /// Only a command written once settles here, and nothing was or will be
+    /// sent in its place.
+    NotSent,
     /// It did not run: the program refused it, or the conversation it was
     /// composed for is gone.
     Refused(Refusal),
@@ -73,7 +93,9 @@ enum Transition {
         command: Command,
         id: CommandId,
         epoch: Option<uuid::Uuid>,
+        replay: Replay,
     },
+    Begin,
     Written(CommandId),
     Uncertain(CommandId),
     Disconnect,
@@ -115,9 +137,11 @@ pub struct Session {
 }
 
 impl Session {
-    /// A new connection: it must greet before anything else counts.
+    /// A new connection: it must greet before anything else counts, and no
+    /// command the previous connection carried is written on it.
     pub fn begin(&mut self) {
         self.attachment = Attachment::Unwelcomed;
+        self.transition(Transition::Begin);
     }
 
     /// The connection ended. After a change that did not fit, the next one
@@ -225,6 +249,9 @@ impl Session {
     }
 
     /// Dispatch commands whose frames have never reached a writer, in order.
+    /// This is the first and only write of a command submitted with
+    /// [`Self::submit_once`]: every later connection holds it concluded
+    /// rather than queued, so it is never dispatched a second time.
     pub fn resend(&mut self) -> Vec<ClientMessage> {
         if self.attachment != Attachment::Current {
             return Vec::new();
@@ -253,6 +280,18 @@ impl Session {
 
     /// Records `command` as waiting and returns the message that sends it.
     pub fn submit(&mut self, command: Command) -> Result<ClientMessage> {
+        self.submit_with(command, Replay::Resend)
+    }
+
+    /// Records `command` as waiting once and returns the message that sends
+    /// it. A command written once leaves the pending list when the connection
+    /// that carried it ends, settled unsent or uncertain, so no later
+    /// connection writes it again.
+    pub(crate) fn submit_once(&mut self, command: Command) -> Result<ClientMessage> {
+        self.submit_with(command, Replay::Once)
+    }
+
+    fn submit_with(&mut self, command: Command, replay: Replay) -> Result<ClientMessage> {
         if self.transcript().read_only {
             return Err(Error::ReadOnly);
         }
@@ -269,6 +308,7 @@ impl Session {
             command: command.clone(),
             id,
             epoch: self.since().map(|cursor| cursor.epoch),
+            replay,
         });
         Ok(ClientMessage::Command { command, id })
     }
@@ -333,16 +373,23 @@ impl Session {
     /// The sole writer of pending delivery state and command refusals.
     fn transition(&mut self, event: Transition) {
         match event {
-            Transition::Submit { command, id, epoch } => {
+            Transition::Submit {
+                command,
+                id,
+                epoch,
+                replay,
+            } => {
                 self.rejection = None;
                 self.uncertain_epoch = None;
                 self.pending.push(Pending {
                     command,
                     epoch,
                     id,
+                    replay,
                     stage: Stage::Queued,
                 });
             }
+            Transition::Begin => self.conclude_once(),
             Transition::Written(id) => {
                 if let Some(pending) = self.pending.iter_mut().find(|pending| pending.id == id)
                     && pending.stage == Stage::Writing
@@ -359,6 +406,7 @@ impl Session {
                 }
             }
             Transition::Disconnect => {
+                self.conclude_once();
                 self.pending.retain_mut(|pending| {
                     if pending.stage == Stage::AwaitingAck {
                         self.rejection = Some(Refusal::DeliveryUnconfirmed);
@@ -417,6 +465,28 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// Ends every command written once, which no later connection may carry:
+    /// a queued one never reached a writer, so it settles unsent and owes no
+    /// notice, and one a writer took settles uncertain and is shown like any
+    /// command whose write the connection lost.
+    fn conclude_once(&mut self) {
+        self.pending.retain(|pending| {
+            if pending.replay == Replay::Resend {
+                return true;
+            }
+            let delivery = match pending.stage {
+                Stage::Queued => Delivery::NotSent,
+                Stage::Writing | Stage::AwaitingAck => {
+                    self.rejection = Some(Refusal::DeliveryUnconfirmed);
+                    self.uncertain_epoch = pending.epoch;
+                    Delivery::Uncertain
+                }
+            };
+            self.concluded.push((pending.id, delivery));
+            false
+        });
     }
 
     fn touch(&mut self, touched: Touched) {

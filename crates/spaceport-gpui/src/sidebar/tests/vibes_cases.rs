@@ -10,9 +10,13 @@
 //! fields its publishable form drops; those are filled with blanks here, and
 //! the row reads none of them.
 //!
-//! What a native client's accessible tree says, and what the rows look and
-//! sound like, is not reachable from a headless test: `desktop.md` beside the
-//! fixtures names each gap, and what was not run.
+//! The names below are composed by the functions a row calls. The `rendered`
+//! submodule asks the same cases of a drawn frame instead, reading the
+//! accessibility tree GPUI builds for the platform: a name is checked from the
+//! row whether or not these functions were the ones that wrote it. What a
+//! platform announces, and what a row looks like, still needs a person at a
+//! machine: `desktop.md` beside the fixtures names each gap, and what was not
+//! run.
 //!
 //! [#639]: https://github.com/2389-research/spaceport/issues/639
 //! [#633]: https://github.com/2389-research/spaceport/issues/633
@@ -26,6 +30,8 @@ use crate::state::LiveState;
 use spaceport_settings::QuietAfter;
 use spaceport_sidebar::agents::status_key;
 use std::sync::Arc;
+
+mod rendered;
 
 /// The shared set, at the path its README names.
 const AGENT_STATUS: &str = include_str!("../../../../../docs/vibes-fixtures/agent-status.json");
@@ -214,7 +220,11 @@ fn an_idle_row_speaks_the_parts_the_snapshot_carries() {
     let daemon = daemon(&case).unwrap();
     let agent = &daemon.agents[0];
     let word = status_text(agent.agent_status);
-    assert_eq!(state_label(agent, &word), "idle");
+    assert_eq!(
+        state_label(agent, &word),
+        case["expect"]["state_word"].as_str().unwrap(),
+        "the snapshot's idle state, in the set's own recorded word"
+    );
     assert_eq!(
         panel_names(Some(&daemon)),
         vec![spoken(&recorded_parts(&case))]
@@ -342,6 +352,9 @@ fn a_long_right_to_left_name_is_spoken_once_and_unmirrored() {
 /// running daemon. `desktop.md` keeps the difference as a finding.
 #[test]
 fn the_default_row_names_the_tab_number_and_directory_not_the_workspace() {
+    // The one host the set lists, named once: the row is asked for it and held
+    // to it.
+    const HOST: &str = "Fixture Host";
     let case = case("working");
     let daemon = daemon(&case).unwrap();
     let agent = &daemon.agents[0];
@@ -355,10 +368,11 @@ fn the_default_row_names_the_tab_number_and_directory_not_the_workspace() {
     .unwrap();
     let word = status_text(agent.agent_status);
     let state = state_label(agent, &word);
-    let announced = row.spoken(name, "Fixture Host", &state);
-    let parts = ["Fixture Builder", "working", "#1", "work", "Fixture Host"];
+    let announced = row.spoken(name, HOST, &state);
+    let parts = ["Fixture Builder", "working", "#1", "work", HOST];
     assert_eq!(announced, spoken(&parts.map(str::to_owned)));
-    assert!(!announced.contains("Fixture Workspace"), "{announced}");
+    let workspace = daemon.workspaces[0].label.as_str();
+    assert!(!announced.contains(workspace), "{announced}");
 }
 
 /// A character that overrides or marks text direction, which a row's name must

@@ -54,14 +54,23 @@
 //! the match sits on, cut to a bounded width, and it is plain text the view draws
 //! as it draws any wording.
 //!
+//! # Walking what a search found
+//!
+//! [`Walk`] keeps where a person is among the entries an answer found, so their
+//! next and previous steps reach one hit each and their Escape returns to where
+//! they were reading before they asked. A hit the retained copy no longer holds
+//! is named rather than replaced by the nearest one ([`Step::Refresh`]).
+//!
 //! Nothing here reads a clock, a socket, a daemon or a store, executes an escape,
 //! follows a path, or writes copy.
 
 mod error;
 mod matching;
+mod navigation;
 mod retained;
 
 pub use error::Error as Refused;
+pub use navigation::{Refresh, Step, Walk};
 pub use retained::{MAX_PASSAGES, MAX_RETAINED_BYTES, RetainedConversation};
 
 use matching::{excerpt, find, lower};

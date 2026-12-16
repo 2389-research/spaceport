@@ -38,10 +38,13 @@ pub(crate) struct Submission {
 }
 
 impl Submission {
-    /// Whether a person may still take this payload back: the program refused
-    /// it, or nothing proves whether it ran.
+    /// Whether a person may still take this payload back: nothing was sent,
+    /// the program refused it, or nothing proves whether it ran.
     fn unanswered(&self) -> bool {
-        matches!(self.delivery, Delivery::Refused(_) | Delivery::Uncertain)
+        matches!(
+            self.delivery,
+            Delivery::NotSent | Delivery::Refused(_) | Delivery::Uncertain
+        )
     }
 
     /// The files it carried, as the composer holds them.
@@ -92,7 +95,7 @@ impl Outbox {
         for (id, delivery) in concluded {
             match delivery {
                 Delivery::Accepted => self.submissions.retain(|held| held.id != id),
-                Delivery::Refused(_) | Delivery::Uncertain => {
+                Delivery::NotSent | Delivery::Refused(_) | Delivery::Uncertain => {
                     if let Some(held) = self.submissions.iter_mut().find(|held| held.id == id) {
                         held.delivery = delivery;
                     }

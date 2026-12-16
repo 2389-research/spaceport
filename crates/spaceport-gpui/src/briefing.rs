@@ -23,6 +23,9 @@
 //! Nothing here reads a clock — the caller passes the time it took the
 //! snapshot — and nothing renders, focuses, attaches to or asks a terminal. The
 //! roster is prepared state; drawing reads it and never asks a daemon.
+//!
+//! What a person had in a visit they left for its terminal is kept beside the
+//! roster, in [`return_path`], until they come back.
 
 use spaceport_client::{
     ConnectTarget,
@@ -32,6 +35,14 @@ use spaceport_client::{
 };
 use std::convert::Infallible;
 
+// #764's desktop slice hands this to the window when the person leaves for a
+// terminal; until it lands only the module's own tests construct it.
+// Dated 2026-12-16.
+#[allow(dead_code)]
+pub(crate) mod return_path;
+
+pub(crate) mod history;
+
 /// What a Herdr 1 snapshot never names: a herdr-core terminal, a provider
 /// conversation and a structured request. Keeping the three uninhabited says
 /// so, so no row can claim one.
@@ -40,9 +51,9 @@ type Unnamed = Infallible;
 /// The reader one attachment's rosters are read with.
 type Reader = RosterReader<ConnectTarget, Unnamed, Unnamed, Unnamed>;
 
-/// A roster as the tests read it back.
-#[cfg(test)]
-type Shown = spaceport_client::briefing_roster::Roster<ConnectTarget, Unnamed, Unnamed, Unnamed>;
+/// The whole roster one reading published: the rows a person selects from.
+pub(crate) type Held =
+    spaceport_client::briefing_roster::Roster<ConnectTarget, Unnamed, Unnamed, Unnamed>;
 
 /// The Briefing roster a window shows for one endpoint.
 pub(crate) struct Roster {
@@ -100,13 +111,17 @@ impl Roster {
         }
     }
 
-    /// The roster the last reading published, for the tests that pin which rows
-    /// a snapshot became.
-    #[cfg(test)]
-    pub(crate) fn held(&self) -> Option<&Shown> {
+    /// The roster the last reading published, or `None` before the first
+    /// reading. A window draws it and resolves its selection against it; nothing
+    /// here reads a daemon for it.
+    pub(crate) fn held(&self) -> Option<&Held> {
         self.reader.roster()
     }
 }
+
+mod selection;
+mod status;
+mod visit;
 
 #[cfg(test)]
 pub(crate) mod tests;

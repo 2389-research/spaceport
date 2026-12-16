@@ -13,11 +13,15 @@ use super::{
 use crate::multiline_input::MultilineInput;
 use crate::search_input::SearchInput;
 use gpui::{App, Entity, FocusHandle, ListAlignment, ListState, Window, px};
+use retained::{Retained, shelve};
+use spaceport_chat_core::briefing_delivery::Answers;
 use spaceport_chat_protocol::{Change, ClientMessage, Command, Cursor, EntryId, ServerMessage};
 use std::{
     collections::HashSet,
     time::{Duration, Instant},
 };
+
+mod retained;
 
 /// Messages applied per pane per poll, so a burst cannot stall a frame.
 const POLL_BUDGET: usize = 512;
@@ -157,6 +161,11 @@ pub(crate) struct ComposerButtons {
 }
 
 pub(crate) struct ChatPane {
+    /// The answers this chat handed to its session, by the command the session
+    /// correlated each with, and what became of the ones that settled. They
+    /// belong to that session: a command id means nothing to another connection,
+    /// so a chat that comes back to the window starts with none.
+    pub(crate) answers: Answers,
     /// Files the next prompt carries, in the order they were added.
     pub(crate) attachments: Vec<std::path::PathBuf>,
     /// What a first click on Clear Queue armed, so a second one drops the
@@ -319,6 +328,7 @@ impl ChatPane {
         let mut prepared = Prepared::default();
         prepared.set_remote_links(!target.is_local());
         Self {
+            answers: Default::default(),
             attachments: Vec::new(),
             clearing: Default::default(),
             completion: 0,
@@ -390,16 +400,6 @@ impl ChatPane {
         self.generation
     }
 
-    /// Takes back what this exact target left when its chat left the window:
-    /// the draft its composer held, the files beside it, and the prompts it
-    /// still owed an answer for. Nothing here moves to another target.
-    fn adopt(&mut self, retained: Retained) {
-        self.attachments = retained.attachments;
-        self.composer = retained.composer;
-        self.history = retained.history;
-        self.outbox = retained.outbox;
-    }
-
     /// Queues `command` for the program. It waits for its acknowledgement
     /// either way, so a command sent while reconnecting goes out with the
     /// next connection.
@@ -417,7 +417,7 @@ impl ChatPane {
                 .hold(&self.target, epoch, *id, text.clone(), attachments.clone());
         }
         self.dispatch();
-        self.outbox.apply(self.session.take_concluded());
+        self.settle_concluded();
         Ok(())
     }
 
@@ -436,6 +436,25 @@ impl ChatPane {
                 break;
             }
         }
+    }
+
+    /// Hands every conclusion the session reported to the one owner it belongs
+    /// to, and settles each once. An answer this chat handed over settles in
+    /// its [`Answers`], which frees the question for a fresh review and keeps
+    /// what became of it for a surface to read once ([`Answers::take_settled`]);
+    /// every other command is offered to the outbox, which settles the payload
+    /// of the prompt it kept. The question drafts are not touched here: a
+    /// settled answer clears none, least of all one a request that reused its id
+    /// is being written into, and an answer that may have run is never taken as
+    /// a refusal.
+    pub(crate) fn settle_concluded(&mut self) {
+        let mut rest = Vec::new();
+        for (id, delivery) in self.session.take_concluded() {
+            if self.answers.settle(id, delivery).is_none() {
+                rest.push((id, delivery));
+            }
+        }
+        self.outbox.apply(rest);
     }
 
     fn start(&mut self, now: Instant, connect: &mut Connect<'_>) {
@@ -457,7 +476,7 @@ impl ChatPane {
         }
         // A write the connection lost settles here, as one a person may still
         // take back.
-        self.outbox.apply(self.session.take_concluded());
+        self.settle_concluded();
         // An answer waiting on this connection was never acknowledged, so the
         // form is editable again rather than wedged on a pending submission.
         self.questions.stop_sending();
@@ -544,9 +563,9 @@ impl ChatPane {
         for outcome in polled.writes {
             changed |= self.session.delivered(outcome);
         }
-        // What the program answered leaves the payload's record, or marks it
-        // as one a person may still take back.
-        self.outbox.apply(self.session.take_concluded());
+        // What the program answered settles with the owner that made it: the
+        // payload's record, or the answer a chat handed over.
+        self.settle_concluded();
         if live {
             self.failures = 0;
         }
@@ -687,55 +706,6 @@ pub(crate) enum Toward {
     Left,
     #[default]
     Right,
-}
-
-/// What a chat leaves behind when its pane leaves the window: the draft its
-/// person had not sent, the files beside it, and the prompts it still owes an
-/// answer for. It is held for the exact target it was made for, so none of it
-/// is ever handed to a replacement pane, program, host, or conversation.
-struct Retained {
-    attachments: Vec<std::path::PathBuf>,
-    /// The composer, with the text it held.
-    composer: Option<Entity<MultilineInput>>,
-    /// Prompts sent from this pane, for Up and Down to recall.
-    history: spaceport_chat_protocol::assist::History,
-    outbox: super::outgoing::Outbox,
-    target: Target,
-}
-
-impl Retained {
-    /// What `pane` holds for its person, as the chat leaves the window.
-    fn take(pane: &mut ChatPane) -> Self {
-        // This window can no longer see an answer for a prompt still waiting.
-        pane.outbox.abandon();
-        Self {
-            attachments: std::mem::take(&mut pane.attachments),
-            composer: pane.composer.take(),
-            history: std::mem::take(&mut pane.history),
-            outbox: std::mem::take(&mut pane.outbox),
-            target: pane.target.clone(),
-        }
-    }
-
-    /// Whether it holds nothing a person could lose: no composer, no files
-    /// beside it, and no prompt waiting for an answer. A composer's text
-    /// cannot be read here, so an entry holding one is never taken as empty.
-    fn empty(&self) -> bool {
-        self.composer.is_none() && self.attachments.is_empty() && self.outbox.submissions.is_empty()
-    }
-}
-
-/// Keeps what a chat left behind, bounded. A chat that left with nothing to
-/// lose is not kept at all: a place on the shelf belongs to a chat that holds
-/// something a person can still use. Past the bound, the oldest entry goes.
-fn shelve(shelf: &mut Vec<Retained>, leaving: Retained) {
-    if leaving.empty() {
-        return;
-    }
-    if shelf.len() >= MAX_RETAINED {
-        shelf.remove(0);
-    }
-    shelf.push(leaving);
 }
 
 /// Every chat pane of the window's daemon, in its snapshot's order.
