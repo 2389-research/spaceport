@@ -15,6 +15,7 @@ internal class HostDetailScreen(
     private val ui: PhoneUi,
     private val pages: Pages,
     private val group: HostGroup,
+    private val forgetAsk: ForgetAsk,
 ) {
     private val first = group.first
 
@@ -85,13 +86,23 @@ internal class HostDetailScreen(
         AlertDialog.Builder(activity).setTitle(session.session)
             .setItems(arrayOf("Rename", "Remove")) { _, i ->
                 if (i == 0) ui.askSessionName("Rename session", session.session) { name -> save(listOf(session), session.copy(session = name)) }
-                else confirm("Remove ${session.session} from this phone?", "Its Herdr session keeps running on the host.", "Remove") {
-                    pages.hosts.replace(listOf(session), emptyList())
-                    pages.forget(listOf(session))
-                    if (group.sessions.size == 1) pages.back() else pages.redraw()
-                }
+                else remove(session)
             }
             .show()
+    }
+
+    /** Removes one saved session, asking first when that ends a retained session with a draft. */
+    private fun remove(session: HostProfile) {
+        val done = {
+            pages.hosts.replace(listOf(session), emptyList())
+            pages.forget(listOf(session))
+            if (group.sessions.size == 1) pages.back() else pages.redraw()
+        }
+        if (forgetAsk.show(activity, session, done)) return
+        confirm("Remove ${session.session} from this phone?", "Its Herdr session keeps running on the host.", "Remove") {
+            if (session !in pages.hosts.profiles()) pages.toast(ForgetQuestion.REFUSED)
+            else if (!forgetAsk.show(activity, session, done)) done()
+        }
     }
 
     private fun save(old: List<HostProfile>, new: HostProfile) {

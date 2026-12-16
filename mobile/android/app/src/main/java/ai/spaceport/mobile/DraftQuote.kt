@@ -6,7 +6,7 @@ package ai.spaceport.mobile
  * How a question names the one unsent draft it would discard.
  *
  * The pane line comes first, as the composer already names it, then the draft's own text in quotes
- * and the attachment beside or instead of it. Both questions that discard exactly one draft read
+ * and the attachment beside or instead of it. Every question that discards exactly one draft reads
  * these lines, so a long draft looks the same wherever it is asked about. This is formatting only:
  * nothing here reads or writes a draft.
  */
