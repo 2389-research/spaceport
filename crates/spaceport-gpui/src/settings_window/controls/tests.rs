@@ -11,6 +11,7 @@ mod agents_placement;
 mod backdrop;
 mod chat_width;
 mod core_flag;
+mod core_groups;
 mod device_icons;
 mod features;
 mod focus_follows_mouse;

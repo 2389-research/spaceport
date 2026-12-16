@@ -124,6 +124,10 @@ pub struct Config {
     /// header visible. Set in Settings > Sidebar or with
     /// `spaceport config set show_agents_header false`.
     pub show_agents_header: bool,
+    /// The Core groups section of the sidebar, which lists Core's watched
+    /// Spaceport groups. Set in Settings > Sidebar or with
+    /// `spaceport config set show_core_groups false`.
+    pub show_core_groups: bool,
     /// The mark before a device's name in the sidebar, in the layouts that
     /// draw one: where the device runs and how it is reached.
     pub show_device_icons: bool,
@@ -236,6 +240,7 @@ impl Default for Config {
             show_agent_idle_age: true,
             show_agents: true,
             show_agents_header: true,
+            show_core_groups: true,
             show_device_icons: true,
             show_host_load: true,
             show_listening_ports: true,
@@ -313,6 +318,7 @@ struct Settings {
     show_agent_idle_age: Option<bool>,
     show_agents: Option<bool>,
     show_agents_header: Option<bool>,
+    show_core_groups: Option<bool>,
     show_device_icons: Option<bool>,
     show_host_load: Option<bool>,
     show_listening_ports: Option<bool>,
@@ -588,6 +594,7 @@ impl Config {
         config.show_agent_idle_age = settings.show_agent_idle_age.unwrap_or(true);
         config.show_agents = settings.show_agents.unwrap_or(true);
         config.show_agents_header = settings.show_agents_header.unwrap_or(true);
+        config.show_core_groups = settings.show_core_groups.unwrap_or(true);
         config.show_device_icons = settings.show_device_icons.unwrap_or(true);
         config.show_host_load = settings.show_host_load.unwrap_or(true);
         config.show_listening_ports = settings.show_listening_ports.unwrap_or(true);

@@ -39,6 +39,8 @@ pub enum Preference {
     ShowListeningPorts(bool),
     ShowAgentIdleAge(bool),
     ShowAgentsHeader(bool),
+    /// `show_core_groups`: the sidebar's Core groups section.
+    ShowCoreGroups(bool),
     /// `herdr_2_terminals`: new tabs on this computer run in herdr-core.
     Herdr2Terminals(bool),
     /// `herdr_core_enabled`: whether the next app session runs Core.
@@ -165,6 +167,7 @@ impl Config {
                 Preference::ShowAgentsHeader(value) => {
                     (None, "show_agents_header", Some(value.into()))
                 }
+                Preference::ShowCoreGroups(value) => (None, "show_core_groups", Some(value.into())),
                 Preference::Herdr2Terminals(value) => {
                     (None, "herdr_2_terminals", Some(value.into()))
                 }

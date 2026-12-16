@@ -420,10 +420,18 @@ impl SpaceportWindow {
                 Ok(_) | Err(Mismatch::Lost) => true,
                 Err(Mismatch::Absent | Mismatch::Other) => false,
             };
+            // Only a terminal that still runs can join: a click can land
+            // between a program ending and the next redraw dropping its row.
             let observed = cx
                 .try_global::<observation::Observation>()
                 .is_some_and(|observation| {
-                    observation.projection().observes(&core_id, &terminal_id)
+                    let projection = observation.projection();
+                    projection.observes(&core_id, &terminal_id)
+                        && projection
+                            .terminals()
+                            .iter()
+                            .find(|info| info.id.as_str() == terminal_id.as_str())
+                            .is_some_and(|info| info.state.live())
                 });
             if !local || terminal_id.contains('/') || !observed {
                 self.show_flash(Flash::warning(fl!("core-workspace-stale")), cx);

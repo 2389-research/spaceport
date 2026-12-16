@@ -5,7 +5,25 @@ use super::*;
 use crate::core_terminals::{Start, State as HubState};
 
 impl SpaceportWindow {
-    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 165 lines")]
+    /// Whether the sidebar draws the Core groups section at all. A document
+    /// this window can read lists its groups; a Core it is joining says so
+    /// instead. A Core it cannot reach and knows no groups from has nothing to
+    /// list, so the section's heading, New action and error line stay out of
+    /// the sidebar until a group or a connection arrives.
+    pub(crate) fn core_groups_listed(&self, cx: &App) -> bool {
+        match self.core_workspace_access(cx) {
+            Access::Ready(_) => true,
+            Access::Missing | Access::Error(_) => matches!(
+                self.core_terminals.hub.state(),
+                HubState::Connecting { .. } | HubState::Ready(_)
+            ),
+        }
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "2026-12-16: 169 lines; 2026-11-27 baseline was 165"
+    )]
     pub(crate) fn core_workspace_rows(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = &self.theme;
         let mut section = div()
@@ -31,6 +49,7 @@ impl SpaceportWindow {
                     .child(
                         div()
                             .id("core-workspace-new")
+                            .debug_selector(|| "core-workspace-new".into())
                             .role(Role::Button)
                             .aria_label(fl!("core-workspace-new"))
                             .cursor_pointer()
@@ -156,6 +175,7 @@ impl SpaceportWindow {
                 section = section.child(
                     div()
                         .id("core-workspace-status")
+                        .debug_selector(|| "core-workspace-status".into())
                         .text_color(rgb(theme.subtext()))
                         .truncate()
                         .when(joinable, |row| {
@@ -174,7 +194,10 @@ impl SpaceportWindow {
         section.into_any_element()
     }
 
-    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 166 lines")]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "2026-12-16: 175 lines; 2026-11-27 baseline was 166"
+    )]
     fn render_core_workspace_members(
         &self,
         workspace: &crate::core_terminals::workspace_document::Workspace,
@@ -295,7 +318,10 @@ impl SpaceportWindow {
         }
         if let Some(local_core) = local_core {
             let available = terminals.iter().filter(|info| {
-                !info.id.as_str().contains('/')
+                // A closed tab's terminal keeps its record until Core removes
+                // it, so only one that still runs can join a group.
+                info.state.live()
+                    && !info.id.as_str().contains('/')
                     && !workspace.members.iter().any(|member| {
                         member.core_id == local_core && member.terminal_id == info.id.as_str()
                     })
