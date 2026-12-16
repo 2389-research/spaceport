@@ -14,6 +14,7 @@ use spaceport_client::{
 
 mod history;
 mod list;
+mod roster_list;
 mod selection;
 mod status;
 mod visit;

@@ -24,7 +24,7 @@ use crate::briefing::{
 
 #[allow(
     dead_code,
-    reason = "2026-12-16: no view draws the roster list yet (#752)"
+    reason = "2026-12-16: no window draws the roster list yet (#752)"
 )]
 impl Endpoint {
     /// The rows this endpoint's Briefing list draws for the person's

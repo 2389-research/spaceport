@@ -28,7 +28,8 @@
 //! roster, in [`return_path`], until they come back. The rows a window draws are
 //! [`list`]'s: each is keyed by the session it names, carries the age of the
 //! reading behind it, and the list says what the person's selection is not when
-//! the reading no longer names it.
+//! the reading no longer names it. [`roster_list`] draws those rows and hands the
+//! exact session of the row a person acts on to the window that owns the action.
 
 use spaceport_client::{
     ConnectTarget,
@@ -123,6 +124,7 @@ impl Roster {
 }
 
 pub(crate) mod list;
+pub(crate) mod roster_list;
 pub(crate) mod selection;
 mod status;
 #[cfg(test)]
