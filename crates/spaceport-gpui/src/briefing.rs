@@ -40,9 +40,13 @@ type Unnamed = Infallible;
 /// The reader one attachment's rosters are read with.
 type Reader = RosterReader<ConnectTarget, Unnamed, Unnamed, Unnamed>;
 
-/// A roster as the tests read it back.
-#[cfg(test)]
-type Shown = spaceport_client::briefing_roster::Roster<ConnectTarget, Unnamed, Unnamed, Unnamed>;
+/// The whole roster one reading published: the rows a person selects from.
+#[allow(
+    dead_code,
+    reason = "2026-12-15: the window that draws these rows is #752's next slice"
+)]
+pub(crate) type Held =
+    spaceport_client::briefing_roster::Roster<ConnectTarget, Unnamed, Unnamed, Unnamed>;
 
 /// The Briefing roster a window shows for one endpoint.
 pub(crate) struct Roster {
@@ -100,13 +104,19 @@ impl Roster {
         }
     }
 
-    /// The roster the last reading published, for the tests that pin which rows
-    /// a snapshot became.
-    #[cfg(test)]
-    pub(crate) fn held(&self) -> Option<&Shown> {
+    /// The roster the last reading published, or `None` before the first
+    /// reading. A window draws it and resolves its selection against it; nothing
+    /// here reads a daemon for it.
+    #[allow(
+        dead_code,
+        reason = "2026-12-15: the window that draws this roster is #752's next slice"
+    )]
+    pub(crate) fn held(&self) -> Option<&Held> {
         self.reader.roster()
     }
 }
+
+mod selection;
 
 #[cfg(test)]
 pub(crate) mod tests;
