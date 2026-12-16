@@ -1,5 +1,5 @@
 // ABOUTME: Draws the roster list and reads the rows GPUI builds for a person.
-// ABOUTME: Pins exact selections, stable rows and the unread, empty and offline states.
+// ABOUTME: Pins exact selections, stable rows, refused keys and each stated state.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use super::*;
@@ -7,12 +7,15 @@ use crate::{
     ago,
     briefing::{
         list::{Link, List},
-        roster_list::{RosterList, RosterLook},
+        roster_list::{RosterList, RosterLook, hover_fill},
     },
     config::{Config, Theme},
     i18n::fl,
 };
-use gpui::{Context, Render, TestAppContext, Window, div, prelude::*, px, size};
+use gpui::{
+    Context, KeyDownEvent, Keystroke, PlatformInput, Render, TestAppContext, VisualTestContext,
+    Window, div, prelude::*, px, size,
+};
 
 /// The time these tests ask their ages at: one and a half minutes after the
 /// reading every fixture takes, so no age here is a reading of a real clock.
@@ -115,6 +118,22 @@ fn spoken(name: &str, status: &str, age_ms: u64) -> String {
         status = status,
         age = fl!("briefing-row-age", age = ago::text(age_ms / 1_000))
     )
+}
+
+/// The enter and space a row uses, and other presses and chords it refuses.
+fn row_key(source: &'static str, is_held: bool) -> KeyDownEvent {
+    KeyDownEvent {
+        keystroke: Keystroke::parse(source)
+            .unwrap_or_else(|error| panic!("{source} is a keystroke: {error}")),
+        is_held,
+        prefer_character_input: false,
+    }
+}
+
+/// A press of one of a row's own keys on the focused row, as the platform
+/// delivers it, answering what the window did with it.
+fn press(cx: &mut VisualTestContext, event: KeyDownEvent) -> gpui::DispatchEventResult {
+    cx.update(|window, cx| window.dispatch_event(PlatformInput::KeyDown(event), cx))
 }
 
 #[gpui::test]
@@ -348,6 +367,176 @@ fn the_drawn_tree_names_each_row_and_never_reads_out_its_key(cx: &mut TestAppCon
             assert!(!label.contains(key), "{label} reads out {key}");
         }
     }
+}
+
+#[test]
+fn a_hovered_row_keeps_the_wash_that_marks_it_selected() {
+    let theme = Theme::default();
+
+    assert_eq!(
+        hover_fill(&theme, true),
+        theme.primary_wash(),
+        "the pointer on the chosen row leaves its selected wash in place"
+    );
+    assert_eq!(
+        hover_fill(&theme, false),
+        theme.active,
+        "any other row answers the pointer with the hover fill"
+    );
+    assert_ne!(
+        theme.primary_wash(),
+        theme.active,
+        "a hover and a selection are two fills, so the choice shows"
+    );
+}
+
+#[gpui::test]
+fn a_held_or_modified_key_never_uses_the_focused_row(cx: &mut TestAppContext) {
+    let roster = two_agents();
+    let first_key = key_of(&roster, "w1:p1");
+    let (view, cx) = cx.add_window_view(|_, _| Harness::new(roster));
+    cx.simulate_resize(size(px(420.), px(360.)));
+    cx.update(|window, _| window.activate_window());
+    draw(cx);
+    draw(cx);
+    cx.update(|window, cx| {
+        window.blur(cx);
+        window.focus_next(cx);
+    });
+    draw(cx);
+
+    // A held key is the platform repeating a press the person is still on. It
+    // belongs to the row, so nothing above the rows sees it, but it selects
+    // nothing while the press it repeats has already been answered.
+    for event in [row_key("enter", true), row_key("space", true)] {
+        let result = press(cx, event);
+        assert!(
+            !result.propagate,
+            "a repeated press is still the focused row's key"
+        );
+        assert!(
+            view.read_with(cx, |harness, _| harness.chosen.is_empty()),
+            "a repeated press selects nothing"
+        );
+    }
+    // A chord is another command's key, so the row neither uses the session nor
+    // takes the platform's default away from that command.
+    for event in [row_key("shift-enter", false), row_key("alt-space", false)] {
+        press(cx, event);
+        assert!(
+            view.read_with(cx, |harness, _| harness.chosen.is_empty()),
+            "a modified key never uses the row"
+        );
+    }
+    // The same row, on a fresh plain press of either of its keys, is used, and
+    // the platform's default for that key is prevented.
+    let result = press(cx, row_key("enter", false));
+    assert!(
+        result.default_prevented,
+        "a row that uses Enter prevents the platform default"
+    );
+    assert!(!result.propagate, "a used row consumes the key");
+    let result = press(cx, row_key("space", false));
+    assert!(
+        result.default_prevented,
+        "a row that uses Space prevents the platform default"
+    );
+    assert_eq!(
+        view.read_with(cx, |harness, _| harness.chosen.clone()),
+        [first_key.clone(), first_key],
+        "both fresh presses select the same row until focus moves"
+    );
+}
+
+#[gpui::test]
+fn a_reading_that_could_not_place_its_listings_prunes_every_row(cx: &mut TestAppContext) {
+    let target = local();
+    let mut roster = attached(&target, 3);
+    read(
+        &mut roster,
+        &target,
+        3,
+        &listing(
+            "boot-v1",
+            7,
+            &[
+                ("w1:p1", AgentStatus::Working, 4),
+                ("w1:p2", AgentStatus::Blocked, 11),
+            ],
+        ),
+    );
+    let first_key = key_of(&roster, "w1:p1");
+    let (view, cx) = cx.add_window_view(|_, _| Harness::new(roster));
+    cx.simulate_resize(size(px(420.), px(240.)));
+    cx.update(|window, _| window.activate_window());
+    draw(cx);
+    draw(cx);
+    assert!(cx.debug_bounds("briefing-roster-row-0").is_some());
+    assert!(cx.debug_bounds("briefing-roster-row-1").is_some());
+
+    // A newer reading lists one pane twice, so it names no session. The rows go
+    // with it instead of being kept for sessions no entry draws.
+    view.update(cx, |harness, cx| {
+        read(
+            &mut harness.roster,
+            &target,
+            3,
+            &listing(
+                "boot-v1",
+                8,
+                &[
+                    ("w1:p1", AgentStatus::Working, 4),
+                    ("w1:p1", AgentStatus::Blocked, 11),
+                ],
+            ),
+        );
+        cx.notify();
+    });
+    draw(cx);
+    assert!(
+        cx.debug_bounds("briefing-roster-ambiguous").is_some(),
+        "the reading that placed nothing is stated"
+    );
+    assert!(
+        cx.debug_bounds("briefing-roster-row-0").is_none()
+            && cx.debug_bounds("briefing-roster-row-1").is_none(),
+        "no row outlives the reading that stopped naming its session"
+    );
+
+    // The next reading names both sessions again, and they are drawn as fresh
+    // rows rather than under the ids the ambiguous reading pruned.
+    view.update(cx, |harness, cx| {
+        read(
+            &mut harness.roster,
+            &target,
+            3,
+            &listing(
+                "boot-v1",
+                9,
+                &[
+                    ("w1:p1", AgentStatus::Working, 4),
+                    ("w1:p2", AgentStatus::Blocked, 11),
+                ],
+            ),
+        );
+        cx.notify();
+    });
+    draw(cx);
+    let first = cx
+        .debug_bounds("briefing-roster-row-2")
+        .unwrap_or_else(|| panic!("the returned session is drawn as a fresh row"));
+    assert!(cx.debug_bounds("briefing-roster-row-3").is_some());
+    assert!(
+        cx.debug_bounds("briefing-roster-row-0").is_none(),
+        "the pruned id is not reused as if the session had kept it"
+    );
+    cx.simulate_click(first.center(), Default::default());
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |harness, _| harness.chosen.clone()),
+        [first_key],
+        "the fresh row acts on the session the reading names there"
+    );
 }
 
 #[gpui::test]
