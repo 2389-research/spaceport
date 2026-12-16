@@ -8,10 +8,8 @@ use anyhow::{Context as _, Result, bail};
 use gpui::*;
 use std::path::PathBuf;
 
-/// The opt-in directory a run saves its native baselines into. The integration
-/// harness refuses a relative value, creates the directory, and passes it only
-/// to the fixture that asked for baselines, so the rule lives there and not
-/// here.
+/// The harness creates this directory only for a requested capture. For direct
+/// runs, the fixture also ignores an empty value and refuses relative paths.
 const DIRECTORY: &str = "HERDR_TEST_BASELINE_CAPTURE";
 
 /// Saves this fixture's own window as `<name>.png` under the directory the run
