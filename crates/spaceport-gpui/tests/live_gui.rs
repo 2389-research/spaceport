@@ -118,6 +118,137 @@ fn gui_command(sandbox: &Sandbox, mut env: impl FnMut(&str) -> Option<OsString>)
     command
 }
 
+/// The opt-in directory a run saves native baseline frames into.
+const BASELINE_CAPTURE: &str = "HERDR_TEST_BASELINE_CAPTURE";
+
+/// The absolute directory a run asked for its baselines in, created when it is
+/// missing. A relative value fails here, before a GUI could write a frame
+/// anywhere the caller did not name.
+fn baseline_capture_directory(value: Option<OsString>) -> Option<std::path::PathBuf> {
+    let value = value.filter(|value| !value.is_empty())?;
+    let directory = std::path::PathBuf::from(value);
+    assert!(
+        directory.is_absolute(),
+        "{BASELINE_CAPTURE} must name an absolute directory, not {}",
+        directory.display()
+    );
+    fs::create_dir_all(&directory).unwrap();
+    Some(directory)
+}
+
+#[test]
+fn a_baseline_run_names_an_absolute_directory_it_creates() {
+    assert_eq!(baseline_capture_directory(None), None);
+    assert_eq!(baseline_capture_directory(Some(OsString::new())), None);
+    let sandbox = Sandbox::new();
+    let requested = sandbox.dir.join("baselines/native");
+    assert_eq!(
+        baseline_capture_directory(Some(requested.clone().into_os_string())),
+        Some(requested.clone())
+    );
+    assert!(requested.is_dir());
+}
+
+#[test]
+#[should_panic(expected = "HERDR_TEST_BASELINE_CAPTURE must name an absolute directory")]
+fn a_relative_baseline_directory_is_refused() {
+    let _ = baseline_capture_directory(Some(OsString::from("baselines/native")));
+}
+
+/// The frames a run's log says its fixture saved, in order.
+fn saved_frames(log: &str) -> Vec<&Path> {
+    log.lines()
+        .filter_map(|line| line.strip_prefix("SIDEBAR baseline saved: "))
+        .map(|line| Path::new(line.rsplit_once(" (").map_or(line, |(path, _)| path)))
+        .collect()
+}
+
+#[test]
+fn a_run_reports_each_saved_frame_with_its_size() {
+    assert_eq!(saved_frames(""), Vec::<&Path>::new());
+    assert_eq!(
+        saved_frames(
+            "noise\nSIDEBAR baseline saved: /run/a/sidebar-multi-host.png (480x600)\nSIDEBAR baseline saved: /run/b (copy)/second.png (480x600)"
+        ),
+        [
+            Path::new("/run/a/sidebar-multi-host.png"),
+            Path::new("/run/b (copy)/second.png")
+        ]
+    );
+}
+
+/// The routing fixture's core socket: inside the sandbox and bound by nothing.
+///
+/// An explicit socket is attach-only (D58), so the fixture route fails locally
+/// against this path instead of reaching a user's daemon, and it can never
+/// start a core behind the window it captures.
+#[cfg(target_os = "macos")]
+fn absent_core_socket(command: &mut Command, sandbox: &Sandbox) -> std::path::PathBuf {
+    let socket = sandbox.dir.join("no-core.sock");
+    command.env("HC_SOCKET", &socket);
+    socket
+}
+
+/// The sidebar routing fixture's environment: the variable that selects it and
+/// the capture directory this run asked for, if any. Returns the core socket the
+/// run must leave unbound.
+#[cfg(target_os = "macos")]
+fn sidebar_routing_environment(
+    command: &mut Command,
+    sandbox: &Sandbox,
+    baselines: Option<std::path::PathBuf>,
+) -> std::path::PathBuf {
+    command.env("HERDR_TEST_SIDEBAR_ROUTING", "1");
+    if let Some(root) = baselines {
+        command.env(BASELINE_CAPTURE, root);
+    }
+    absent_core_socket(command, sandbox)
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_capture_route_leaves_its_core_socket_inside_the_sandbox_unbound() {
+    use std::{collections::BTreeMap, ffi::OsStr};
+
+    let sandbox = Sandbox::new();
+    let mut command = gui_command(&sandbox, |_| None);
+    let socket = sidebar_routing_environment(&mut command, &sandbox, None);
+    let env = command.get_envs().collect::<BTreeMap<_, _>>();
+    assert_eq!(
+        env[OsStr::new("HERDR_TEST_SIDEBAR_ROUTING")],
+        Some(OsStr::new("1"))
+    );
+    assert_eq!(env[OsStr::new("HC_SOCKET")], Some(socket.as_os_str()));
+    assert!(
+        socket.starts_with(&sandbox.dir),
+        "core socket outside the disposable sandbox: {}",
+        socket.display()
+    );
+    assert!(
+        !socket.exists(),
+        "core socket {} already exists",
+        socket.display()
+    );
+    assert!(!sandbox.socket().exists());
+    assert!(!env.contains_key(OsStr::new(BASELINE_CAPTURE)));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_capture_route_names_the_directory_the_run_asked_for() {
+    use std::{collections::BTreeMap, ffi::OsStr};
+
+    let sandbox = Sandbox::new();
+    let requested = sandbox.dir.join("baselines/native");
+    let mut command = gui_command(&sandbox, |_| None);
+    let _socket = sidebar_routing_environment(&mut command, &sandbox, Some(requested.clone()));
+    let env = command.get_envs().collect::<BTreeMap<_, _>>();
+    assert_eq!(
+        env[OsStr::new(BASELINE_CAPTURE)],
+        Some(requested.as_os_str())
+    );
+}
+
 #[test]
 fn gui_view_settings_use_private_app_path_and_leave_daemon_config_alone() {
     let sandbox = Sandbox::new();
@@ -318,6 +449,10 @@ fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
         gui: None,
     };
     let mut command = gui_command(&isolated.sandbox, |name| std::env::var_os(name));
+    // The core socket a daemon-free fixture route must leave unbound, and the
+    // capture directory it must save its one frame into.
+    #[cfg(target_os = "macos")]
+    let mut routed: Option<(std::path::PathBuf, Option<std::path::PathBuf>)> = None;
     #[cfg(unix)]
     let core_probe = matches!(fixture, Fixture::LocalControls { .. }).then(|| {
         let socket = isolated.sandbox.dir.join("core.sock");
@@ -353,7 +488,10 @@ fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
         }
         #[cfg(target_os = "macos")]
         Fixture::SidebarRouting => {
-            command.env("HERDR_TEST_SIDEBAR_ROUTING", "1");
+            let baselines = baseline_capture_directory(std::env::var_os(BASELINE_CAPTURE));
+            let socket =
+                sidebar_routing_environment(&mut command, &isolated.sandbox, baselines.clone());
+            routed = Some((socket, baselines));
         }
         #[cfg(target_os = "macos")]
         Fixture::WindowClose => {
@@ -431,8 +569,33 @@ fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
             "disabled native fixture connected to the private Core socket"
         );
     }
+    // A daemon-free route proves it by leaving the sandbox's own sockets unbound
+    // and, when the run asked for a baseline, writing the one frame its fixture
+    // paints under the directory the caller named.
+    #[cfg(target_os = "macos")]
+    if let Some((socket, root)) = routed.filter(|_| status.success()) {
+        assert_routing_capture(&isolated.sandbox, &socket, root.as_deref(), &log);
+    }
     eprintln!("{log}");
     Some((status, log))
+}
+
+#[cfg(target_os = "macos")]
+fn assert_routing_capture(sandbox: &Sandbox, socket: &Path, root: Option<&Path>, log: &str) {
+    assert!(!socket.exists(), "the routing fixture bound a Core socket");
+    assert!(
+        !sandbox.socket().exists(),
+        "the routing fixture started a daemon"
+    );
+    if let Some(root) = root {
+        let expected = root.join("sidebar-multi-host.png");
+        assert_eq!(saved_frames(log), [expected.as_path()], "{log}");
+        assert!(
+            expected.is_file(),
+            "missing native baseline {}",
+            expected.display()
+        );
+    }
 }
 
 impl Drop for Isolated {
