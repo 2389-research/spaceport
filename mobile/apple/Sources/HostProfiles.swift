@@ -350,14 +350,20 @@ struct ProfileStore {
     }
 
     func saveSession(on hostID: UUID, id: UUID?, name: String) throws {
+        try save(sessionProfile(on: hostID, id: id, name: name))
+    }
+
+    /// The profile a session write saves: the saved host's address and sign-in method under `name`,
+    /// keeping `id` when the write edits an existing saved session. Reading it writes nothing, so an
+    /// edit names the exact target of the question it asks before the catalog changes.
+    func sessionProfile(on hostID: UUID, id: UUID?, name: String) throws -> HostProfile {
         let catalog = try catalog()
         guard let host = catalog.hosts.first(where: { $0.id == hostID }),
               id == nil || catalog.sessions.contains(where: { $0.id == id && $0.hostID == hostID })
         else { throw ProfileError.missingHost }
-        let profile = try HostProfile.make(id: id ?? UUID(), hostname: host.address.hostname,
-                                           port: String(host.address.port), username: host.address.username,
-                                           session: name, login: host.login)
-        try save(profile)
+        return try HostProfile.make(id: id ?? UUID(), hostname: host.address.hostname,
+                                    port: String(host.address.port), username: host.address.username,
+                                    session: name, login: host.login)
     }
 
     func usePhoneKey(for host: SavedHost) throws -> Bool {
