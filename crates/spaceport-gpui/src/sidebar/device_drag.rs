@@ -6,7 +6,9 @@
 use crate::SpaceportWindow;
 use gpui::{prelude::*, *};
 use spaceport_reorder::{Beside, LIFT_DELAY, LIFT_DISTANCE, preview};
-use spaceport_sidebar::device_drag::{DeviceDrag, DeviceDrop, DevicePlan, gap, window_top};
+use spaceport_sidebar::device_drag::{
+    DeviceDrag, DeviceDrop, DevicePlan, DropTarget, gap, window_top,
+};
 use std::collections::HashMap;
 
 impl SpaceportWindow {
@@ -90,7 +92,12 @@ impl SpaceportWindow {
                     .map_or(0., |bounds| f32::from(bounds.size.height))
             })
             .collect();
-        let slot = drag.target.as_ref().map_or(dragged, |(slot, _)| *slot);
+        // A gap in another tag section opens nothing; the header stays over
+        // its own place while the pointer says the drop is not taken.
+        let slot = match &drag.target {
+            Some(DropTarget::Allowed { slot, .. } | DropTarget::ItsPlace { slot }) => *slot,
+            _ => dragged,
+        };
         let previewed = preview(&heights, dragged, slot);
         let now = crate::motion::now();
         let mut plan = DevicePlan {
@@ -98,9 +105,11 @@ impl SpaceportWindow {
             drop: DeviceDrop {
                 rows: Vec::new(),
                 ids: Vec::new(),
+                sections: Vec::new(),
                 dragged,
             },
             sliding: !measured,
+            refused: drag.refused(),
         };
         for (unit, &(index, row)) in units.iter().enumerate() {
             let id = &self.endpoints[index].id;
@@ -123,6 +132,8 @@ impl SpaceportWindow {
             plan.shifts.insert(index, (px(shift), unit == dragged));
             plan.drop.rows.push((unit, row, px(shift)));
             plan.drop.ids.push(id.clone());
+            let section = self.device_tags.section(id, self.device_tag_filter.as_deref());
+            plan.drop.sections.push(section.map(str::to_owned));
         }
         Some(plan)
     }
@@ -148,7 +159,13 @@ impl SpaceportWindow {
                 }),
             )
             .when(shift != px(0.), |header| header.top(shift))
-            .when(carried, |header| header.cursor_grabbing());
+            .when(carried, |header| header.cursor_grabbing())
+            // A drop into another tag section would move the device out of
+            // its tag, so the pointer says the gap is not the drag's.
+            .when(
+                carried && plan.is_some_and(|plan| plan.refused),
+                |header| header.cursor(CursorStyle::OperationNotAllowed),
+            );
         if carried {
             // Painted last so it floats over the headers it passes.
             list.child(deferred(header).with_priority(1))
@@ -191,8 +208,8 @@ impl SpaceportWindow {
     }
 
     /// Ends the drag on release, moving the device if it was lifted over a
-    /// gap. Returns whether it had lifted, in which case the release is not
-    /// a click.
+    /// gap it may take. Returns whether it had lifted, in which case the
+    /// release is not a click.
     pub(super) fn release_device_drag(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(drag) = self.device_drag.take() else {
             return false;
@@ -201,8 +218,8 @@ impl SpaceportWindow {
             return false;
         }
         cx.notify();
-        if let Some((_, to)) = &drag.target {
-            let to = match to {
+        if let Some(DropTarget::Allowed { landing, .. }) = &drag.target {
+            let to = match landing {
                 Beside::Before(id) => Beside::Before(id.as_str()),
                 Beside::After(id) => Beside::After(id.as_str()),
             };
