@@ -331,6 +331,31 @@ fn a_mirror_panes_menu_close_stops_watching_without_asking(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn a_lone_mirror_panes_menu_close_takes_its_tab(cx: &mut TestAppContext) {
+    let (window, tab) = window_with(cx, Panes::single(id("m1")), true);
+    let terminal = id("m1");
+    window
+        .update(cx, |view, window, cx| {
+            let target = Target::Pane {
+                tab,
+                terminal: terminal.clone(),
+            };
+            view.open_core_menu(target, point(px(10.), px(10.)), window, cx);
+            view.activate_core_menu(Action::Close, window, cx);
+            // The last pane closes with its tab, as the shortcut's close does.
+            assert!(
+                view.menu.page.is_none(),
+                "a mirror ends nothing to ask about"
+            );
+        })
+        .unwrap();
+    assert!(
+        cx.update(|cx| cx.global::<Store>().get(tab).is_none()),
+        "the mirror's last pane takes its tab"
+    );
+}
+
+#[gpui::test]
 fn a_menu_of_a_pane_another_window_closed_does_not_open(cx: &mut TestAppContext) {
     let (window, tab) = window_with(cx, Panes::single(id("t1")), false);
     window
