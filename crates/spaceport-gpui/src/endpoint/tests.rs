@@ -19,6 +19,7 @@ mod retry_readiness;
 mod local_peer_warning;
 mod staged_notifications;
 mod visit;
+mod visit_controller;
 mod visit_status;
 
 #[test]
