@@ -2,15 +2,10 @@
 // ABOUTME: Holds the frame to the fixture's synthetic hosts, agents and repositories.
 use crate::{
     SpaceportWindow,
-    smoke::{draw, with_root},
+    smoke::{capture_root, draw, with_root},
 };
 use anyhow::{Context as _, Result, bail};
 use gpui::*;
-use std::path::PathBuf;
-
-/// The harness creates this directory only for a requested capture. For direct
-/// runs, the fixture also ignores an empty value and refuses relative paths.
-const DIRECTORY: &str = "HERDR_TEST_BASELINE_CAPTURE";
 
 /// Saves this fixture's own window as `<name>.png` under the directory the run
 /// named, or writes nothing when it named none.
@@ -23,15 +18,9 @@ pub(super) async fn save(
     cx: &mut AsyncApp,
     name: &str,
 ) -> Result<()> {
-    let Some(root) = std::env::var_os(DIRECTORY)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-    else {
+    let Some(root) = capture_root()? else {
         return Ok(());
     };
-    if !root.is_absolute() {
-        bail!("{DIRECTORY} requires an absolute path");
-    }
     let pixels = with_root(handle, cx, |_, window, cx| {
         draw(window, cx);
         window.render_to_image()
