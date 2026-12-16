@@ -1,12 +1,16 @@
 # Runs the hermetic iOS unit tests on pull requests that touch the mobile
 # sources, so a Swift-only change is compiled and tested before it merges
 # rather than inside the next TestFlight build. The release route owns
-# signing; this workflow reads no secrets and publishes nothing.
+# signing; this workflow reads no secrets. Its one artifact holds the two
+# synthetic Home-row images the draft fixture renders, so a reviewer can see
+# them without a Mac; the test log and the result bundle stay on the runner.
 name: iOS PR tests
 
 on:
   pull_request:
     paths:
+      - '.github/workflows/ios-pr-tests.yml'
+      - 'scripts/ios-fixture-images.py'
       - 'mobile/apple/**'
       - 'mobile/rust/**'
 
@@ -56,8 +60,33 @@ jobs:
             -only-testing:SpaceportMobileTests/SyntheticDraftFixtureTests \
             -only-testing:SpaceportMobileTests/TerminalPreferencesTests \
             -only-testing:SpaceportMobileTests/VibesAgentStatusTests \
+            -resultBundlePath target/ios-pr-tests.xcresult \
             test 2>&1 | tee target/ios-unit-tests.log | tail -20
           result=$(grep -m1 -E 'TEST (SUCCEEDED|FAILED)' target/ios-unit-tests.log || true)
           printf '### Hermetic iOS unit tests\n\n%s — device %s\n' \
             "${result:-no summary line}" "$udid" >> "$GITHUB_STEP_SUMMARY"
           grep -q 'TEST SUCCEEDED' target/ios-unit-tests.log
+      # The fixture renders its Home rows as XCT attachments and a simulator's
+      # app container never reaches the runner, so the result bundle is the only
+      # way those images leave the run. Export exactly the two PNGs the fixture
+      # names; scripts/ios-fixture-images.py rejects anything else, so no log, no
+      # result bundle and no other test's attachment is handed on.
+      - name: Export the synthetic draft fixture images
+        run: |
+          set -euo pipefail
+          xcrun xcresulttool export attachments \
+            --path target/ios-pr-tests.xcresult \
+            --output-path target/ios-fixture-attachments
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/ios-fixture-images.py \
+            target/ios-fixture-attachments target/ios-fixture-images
+          printf '\nThe two Home-row PNGs are in the `ios-fixture-images-%s` artifact.\n' \
+            "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain the fixture images
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-fixture-images-${{ github.run_id }}
+          path: |
+            target/ios-fixture-images/synthetic-draft-home-row-phone.png
+            target/ios-fixture-images/synthetic-draft-home-row-ipad.png
+          if-no-files-found: error
+          retention-days: 7
