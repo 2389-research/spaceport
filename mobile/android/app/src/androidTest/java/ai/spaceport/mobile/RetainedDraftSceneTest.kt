@@ -1,0 +1,235 @@
+// ABOUTME: Stages two retained sessions and one unsent draft from real Android views with no SSH.
+// ABOUTME: Pins Home's retained label and Compose's draft destination for later native captures.
+package ai.spaceport.mobile
+
+import android.app.Activity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import uniffi.spaceport_mobile.InputTarget
+import uniffi.spaceport_mobile.MobilePane
+import uniffi.spaceport_mobile.MobileTab
+import uniffi.spaceport_mobile.MobileView
+import uniffi.spaceport_mobile.MobileWorkspace
+
+private const val FIXTURE_HOST = "draft-fixture.invalid"
+private const val FIXTURE_USER = "pilot"
+private const val RETAINED_SESSION = "fixture-draft"
+private const val OTHER_SESSION = "fixture-other"
+private const val BOOT = "fixture-boot-1"
+private const val SPACE = "fixture-workspace-1"
+private const val TAB = "fixture-tab-1"
+private const val PANE = "fixture-pane-1"
+private const val SPACE_LABEL = "Fixture Workspace"
+private const val TAB_LABEL = "main"
+private const val PANE_LABEL = "Fixture Shell"
+private const val OBSERVED = 1_750_000_000_000u
+private const val DRAFT_TEXT = "Fixture draft for the retained pane"
+private const val OTHER_TEXT = "Fixture draft for the other session"
+
+private val RETAINED = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, RETAINED_SESSION)
+private val OTHER = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, OTHER_SESSION)
+
+/** The pane the fixture view offers for input; nothing behind it accepts a write. */
+private val TARGET = InputTarget(3u, BOOT, PANE, null, 7u)
+
+/** The name Compose must print after "To" for [TARGET]: the place, read from the fixture parts. */
+private val DESTINATION = listOf(SPACE_LABEL, TAB_LABEL, PANE_LABEL).joinToString(" › ")
+
+// One workspace, one tab and one shell pane, with no terminal contents: the view a synthetic
+// SessionController can hand Compose or the picker without any daemon or login behind it.
+private fun fixtureView() = MobileView(
+    version = 1u,
+    bootId = BOOT,
+    workspaces = listOf(MobileWorkspace(SPACE, SPACE_LABEL, "working")),
+    tabs = listOf(MobileTab(TAB, SPACE, TAB_LABEL, "working")),
+    panes = listOf(
+        MobilePane(
+            stateChangeSeq = 7u,
+            agentName = null,
+            id = PANE,
+            tabId = TAB,
+            label = PANE_LABEL,
+            status = "working",
+            idleFirstObservedMs = null,
+            idleOnsetObserved = false,
+            terminalTitle = null,
+            agentIdentity = null,
+        ),
+    ),
+    paneMap = null,
+    focusedWorkspace = SPACE,
+    focusedTab = TAB,
+    focusedPane = PANE,
+    terminal = null,
+    inputTarget = TARGET,
+    error = null,
+    disconnected = false,
+    hostChallenge = null,
+    goToPending = false,
+    goToArrival = null,
+    rosterObservedAtMs = OBSERVED,
+)
+
+/**
+ * The offline scene #739 is guarded against, built from the app's own views.
+ *
+ * Nothing here opens a session: no SSH login, no daemon, no command and no saved credential. The
+ * two retained sessions are plain [SessionController]s, the only thing `MainActivity.open` puts in
+ * the retained map, and the drafts live in those controllers exactly as they do after Compose. One
+ * gap is left that only a production seam could close: `SessionController.phase` is private, so a
+ * staged controller stays [ConnectionPhase.Disconnected] and cannot draw the terminal toolbar. Home
+ * draws its retained label from the map itself, which is what this scene captures.
+ */
+class RetainedDraftSceneTest : LiveMobileUi() {
+    private val staged = mutableListOf<HostProfile>()
+
+    /** Only run on a fresh disposable installation explicitly reserved for this fixture. */
+    @Before fun requireNoSavedHosts() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("disposableDraftScene") == "true")
+        assumeTrue("Requires an app with no saved hosts", HostStore(instrumentation.targetContext).profiles().isEmpty())
+    }
+
+    @After fun forgetFixtureHosts() {
+        if (staged.isEmpty()) return
+        val context = instrumentation.targetContext
+        val store = HostStore(context)
+        val catalog = AgentCatalog(context)
+        for (host in staged) {
+            store.remove(host)
+            catalog.forget(host)
+        }
+        flushFixturePreferences()
+    }
+
+    @Test fun homeDrawsARetainedSessionFromItsMapEntry() {
+        val store = HostStore(instrumentation.targetContext)
+        for (host in listOf(RETAINED, OTHER)) {
+            store.save(host)
+            staged.add(host)
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            lateinit var retained: SessionController
+            settled {
+                app.onActivity { activity ->
+                    retained = SessionController(activity)
+                    // open() records a retained session by putting its controller in this map.
+                    ViewModelProvider(activity)[RetainedPhone::class.java].sessions[RETAINED] = retained
+                    retained.draft.present(TARGET, DESTINATION)
+                    retained.draft.note = DRAFT_TEXT
+                }
+            }
+            // Home draws its retained label while it renders, so the scene needs one fresh render.
+            app.recreate()
+            instrumentation.waitForIdleSync()
+            app.onActivity { activity ->
+                val rows = homeRows(activity)
+                assertEquals("Home names a retained session from its map entry", "Connected", rows[RETAINED_SESSION])
+                assertEquals("A session that was never opened keeps its saved label", "Saved session", rows[OTHER_SESSION])
+            }
+            // Retention is the ViewModel's, so recreation keeps the same controller and its draft.
+            app.onActivity { activity ->
+                val phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                assertSame("The retained controller must survive recreation", retained, phone.sessions[RETAINED])
+                assertEquals(DRAFT_TEXT, phone.sessions.getValue(RETAINED).draft.note)
+                assertEquals("No SSH connection was opened", ConnectionPhase.Disconnected, retained.phase)
+            }
+        }
+    }
+
+    @Test fun composeShowsOnlyTheDraftOfTheSessionItWasOpenedFor() {
+        val executor: ExecutorService = Executors.newSingleThreadExecutor()
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { app ->
+                lateinit var retained: SessionController
+                lateinit var other: SessionController
+                var composer: TerminalDraftDialog? = null
+                try {
+                    settled {
+                        app.onActivity { activity ->
+                            val phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                            retained = SessionController(activity)
+                            other = SessionController(activity)
+                            phone.sessions[RETAINED] = retained
+                            phone.sessions[OTHER] = other
+                            other.draft.present(TARGET, DESTINATION)
+                            other.draft.note = OTHER_TEXT
+                            composer = TerminalDraftDialog(activity, retained, executor) {}
+                            composer?.show(fixtureView(), TARGET)
+                        }
+                    }
+                    assertNotNull("Compose must open", label("Compose"))
+                    // The sheet names the pane the draft belongs to, not the session it was retargeted to.
+                    assertNotNull(
+                        "Compose must name the draft's pane",
+                        label(instrumentation.targetContext.getString(R.string.terminal_compose_to, DESTINATION)),
+                    )
+                    assertNull(
+                        "A draft already aimed at the open pane needs no retarget",
+                        label(instrumentation.targetContext.getString(R.string.terminal_use_selected)),
+                    )
+                    // Typing reaches this session's draft, and no other session's draft is drawn.
+                    input(DRAFT_TEXT, "Message")
+                    assertNotNull("Compose must show the text the operator typed", label(DRAFT_TEXT))
+                    assertNull("Another retained session's draft must not appear", label(OTHER_TEXT))
+                    assertNotNull("The draft is sendable to its own pane", actionable("Send"))
+                    app.onActivity {
+                        assertEquals(DRAFT_TEXT, retained.draft.note)
+                        assertEquals(OTHER_TEXT, other.draft.note)
+                        assertNull("No live session accepts a send", retained.sessionFor(TARGET))
+                        assertEquals("Compose opened no SSH connection", ConnectionPhase.Disconnected, retained.phase)
+                    }
+                } finally {
+                    composer?.let { open -> settled { app.onActivity { open.dispose() } } }
+                }
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    /** Runs [action] on the app and waits for the main thread to go idle, so layout has happened too. */
+    private fun settled(action: () -> Unit) {
+        action()
+        instrumentation.waitForIdleSync()
+    }
+
+    /**
+     * Every clickable Home row as its title to its detail line, which is where Home writes the
+     * retained label. Rows are found by traversal because Home gives them no view id.
+     */
+    private fun homeRows(activity: Activity): Map<String, String> {
+        val rows = linkedMapOf<String, String>()
+        fun visit(view: View) {
+            if (view !is ViewGroup) return
+            if (view.isClickable) {
+                val labels = (0 until view.childCount).map(view::getChildAt).filterIsInstance<LinearLayout>()
+                val title = labels.flatMap { column -> (0 until column.childCount).map(column::getChildAt) }
+                    .filterIsInstance<TextView>()
+                    .firstOrNull { it.id != android.R.id.text2 }
+                    ?.text
+                    ?.toString()
+                val detail = view.findViewById<TextView>(android.R.id.text2)?.text?.toString()
+                if (title != null && detail != null) rows[title] = detail
+                return
+            }
+            for (index in 0 until view.childCount) view.getChildAt(index)?.let(::visit)
+        }
+        activity.findViewById<ViewGroup>(android.R.id.content)?.let(::visit)
+        return rows
+    }
+}
