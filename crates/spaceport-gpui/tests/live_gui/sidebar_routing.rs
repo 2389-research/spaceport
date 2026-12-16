@@ -3,7 +3,7 @@
 use super::*;
 
 #[test]
-#[ignore = "requires macOS WindowServer; no unlocked desktop or daemon"]
+#[ignore = "requires macOS WindowServer; no unlocked desktop or daemon; an absolute HERDR_TEST_BASELINE_CAPTURE directory saves its frame"]
 fn native_host_routing() {
     native_fixture(Fixture::SidebarRouting);
 }
