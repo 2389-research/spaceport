@@ -150,7 +150,8 @@ class MainActivity : ComponentActivity(), Pages {
         launchShortcut(intent)
     }
 
-    private fun shortcutBlocked() = phone.pending != null || hostEditor != null || picker != null ||
+    private val eviction = EvictionAsk()
+    private fun shortcutBlocked() = eviction.showing || phone.pending != null || hostEditor != null || picker != null ||
         terminal?.isEditing == true || phone.pickingFileFor != null
 
     private fun launchShortcut(intent: Intent) {
@@ -203,6 +204,7 @@ class MainActivity : ComponentActivity(), Pages {
     }
 
     override fun onDestroy() {
+        eviction.dismiss()
         handler.removeCallbacks(refresh)
         picker?.dismiss()
         install?.dispose()
@@ -230,7 +232,13 @@ class MainActivity : ComponentActivity(), Pages {
         phone.catalog.observe(host, view)
     }
 
-    private fun open(host: HostProfile, agent: AgentRow? = null, workspaces: Boolean = false, nextWaiting: Boolean = false) {
+    /** Opens [host], asking first when that open would retire a retained session's unsent draft. */
+    private fun open(host: HostProfile, agent: AgentRow? = null, workspaces: Boolean = false, nextWaiting: Boolean = false, fromPage: Boolean = false) {
+        val proceed = { if (fromPage) phone.pages.clear(); openNow(host, agent, workspaces, nextWaiting) }
+        if (!eviction.show(this, ui, phone, host, proceed)) proceed()
+    }
+
+    private fun openNow(host: HostProfile, agent: AgentRow?, workspaces: Boolean, nextWaiting: Boolean) {
         rosterRefresh.cancel()
         handler.removeCallbacks(refresh)
         phone.selected = host
@@ -378,7 +386,7 @@ class MainActivity : ComponentActivity(), Pages {
                 val details = buildList {
                     add(row.path)
                     add(observationLabel(row.seenAt, now))
-                    if (searching || profiles.size > 1) add("${row.host.destination} · ${row.host.session}")
+                    if (searching || profiles.size > 1) add(row.host.sessionLabel)
                     if (section == AgentSection.SNOOZED)
                         phone.catalog.marks[row.key]?.let {
                             add(
@@ -768,7 +776,7 @@ class MainActivity : ComponentActivity(), Pages {
             else ->
                 drawStatus(
                     "Connecting",
-                    host.destination + " · " + host.session,
+                    host.sessionLabel,
                     listOf("Back to agents" to ::goHome),
                 )
         }
@@ -938,10 +946,7 @@ class MainActivity : ComponentActivity(), Pages {
 
     override fun redraw() = showHome()
 
-    override fun open(profile: HostProfile) {
-        phone.pages.clear()
-        open(profile, null)
-    }
+    override fun open(profile: HostProfile) = open(host = profile, fromPage = true)
 
     override fun forget(profiles: Collection<HostProfile>) = profiles.forEach { host ->
         phone.sessions.remove(host)?.let {
