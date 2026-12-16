@@ -26,9 +26,11 @@ pub(crate) mod fence;
 #[cfg(test)]
 mod fixtures;
 mod follow;
+mod list;
 mod order;
 pub(crate) mod origin;
 mod polling;
+mod visit;
 mod wake;
 
 pub use error::Error;
@@ -148,6 +150,8 @@ pub(super) struct Endpoint {
     /// The Briefing roster read from this connection's newest snapshot; see
     /// [`crate::briefing`].
     briefing: crate::briefing::Roster,
+    /// Unlike the catalog ID, this identity cannot be reused after removal and re-addition.
+    briefing_owner: Arc<()>,
     /// One bounded record per session that roster names, for the detail a
     /// person opens and the mark they make of what they read; see
     /// [`crate::briefing::history`].
@@ -427,11 +431,13 @@ impl Endpoint {
         // start, which gives the roster its first real attachment.
         let generation = 0;
         let briefing = crate::briefing::Roster::new(target.clone(), generation);
+        let briefing_owner = Arc::new(());
         Self {
             id,
             label,
             connection: ConnectionBridge::new(target),
             briefing,
+            briefing_owner,
             briefing_records: Default::default(),
             host,
             saved: None,
