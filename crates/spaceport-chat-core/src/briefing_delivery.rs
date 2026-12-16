@@ -87,10 +87,14 @@
 //! unanswered because no writer took the answer before its connection ended, and
 //! [`Delivery::Uncertain`] one left unanswered because nothing proves whether
 //! the program received it: a person reviews a new answer in either case, and
-//! the connection that comes back writes neither. A conclusion for a command
-//! that already settled — an acknowledgement that arrived after the connection
-//! came back — settles nothing, so it never clears the draft kept for a newer
-//! review, and no part of this module retries it.
+//! the connection that comes back writes neither. Each outcome is kept, with
+//! the question it answers and none of the words the answer carried, oldest
+//! first and bounded, until a surface takes it ([`Answers::take_settled`]) and
+//! says what became of that answer once; past the bound the oldest goes. A
+//! conclusion for a command that already settled — an acknowledgement that
+//! arrived after the connection came back — settles nothing, so it never
+//! clears the draft kept for a newer review, and no part of this module retries
+//! it.
 //!
 //! # What it never does
 //!
@@ -115,6 +119,7 @@ use spaceport_chat_protocol::{
     Answer, AnswerError, ClientMessage, Command, CommandId, Cursor, QuestionId,
 };
 use spaceport_client::session_key::{ConnectionGeneration, Match, SessionKey};
+use std::collections::VecDeque;
 
 /// The one provider session a review was made in: the provider's own session
 /// id, the stream epoch the caller read it at, and the process holding it then.
@@ -219,13 +224,21 @@ fn provider_identity<I>(
     })
 }
 
+/// How many settled answers a window keeps the outcome of. Past it the oldest
+/// goes, so answering all evening cannot grow the record without a bound while
+/// the last few outcomes stay readable.
+const MAX_SETTLED: usize = 8;
+
 /// The answers one window has handed to its chat session, by the command the
-/// session correlated each with.
+/// session correlated each with, and what became of the ones that settled.
 #[derive(Debug, Default)]
 pub struct Answers {
     /// One command per answer in flight, oldest first. A question appears at
     /// most once.
     in_flight: Vec<Attempt>,
+    /// What the session concluded of the answers that settled, oldest first:
+    /// the question each answered and the evidence that settled it.
+    settled: VecDeque<(QuestionId, Delivery)>,
 }
 
 /// One answer the session holds, and the question it answers.
@@ -338,11 +351,29 @@ impl Answers {
     /// a conclusion that arrived after its own answer settled — so a stale
     /// acknowledgement settles nothing and clears no newer draft. A command the
     /// session wrote once settles at most once: [`Delivery::NotSent`] when no
-    /// writer took it, [`Delivery::Uncertain`] when one may have.
+    /// writer took it, [`Delivery::Uncertain`] when one may have. The outcome
+    /// stays beside its question until [`Self::take_settled`] hands it on.
     pub fn settle(&mut self, id: CommandId, delivery: Delivery) -> Option<(QuestionId, Delivery)> {
         let at = self.in_flight.iter().position(|attempt| attempt.id == id)?;
         let attempt = self.in_flight.remove(at);
-        Some((attempt.request, delivery))
+        let settled = (attempt.request, delivery);
+        if self.settled.len() >= MAX_SETTLED {
+            self.settled.pop_front();
+        }
+        self.settled.push_back(settled);
+        Some(settled)
+    }
+
+    /// Takes how the session concluded each answer that settled since this was
+    /// last asked, oldest first, so a surface can tell an answer no writer took
+    /// ([`Delivery::NotSent`]) from one that may have run
+    /// ([`Delivery::Uncertain`]), and either from one the program took or
+    /// refused, and say it once. Nothing taken here is sent again or replayed,
+    /// the record keeps no words the answer carried, and no draft is touched.
+    /// A question ID can recur across reviews. Keep each receipt in order;
+    /// never use the ID alone to update a current form or combine outcomes.
+    pub fn take_settled(&mut self) -> Vec<(QuestionId, Delivery)> {
+        std::mem::take(&mut self.settled).into()
     }
 
     /// The command this window is answering `request` with, while the session

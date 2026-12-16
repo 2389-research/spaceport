@@ -15,6 +15,7 @@ use spaceport_client::session_key::{ConnectionGeneration, Location, SessionKey};
 
 mod expiry;
 mod handoff;
+mod outcome;
 mod replay;
 mod revision;
 mod settle;
