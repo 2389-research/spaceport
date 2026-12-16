@@ -280,7 +280,10 @@ impl SpaceportWindow {
         let pane_id = key(terminal);
         self.core_terminals.drives(tab, cx)
             && !self.chats.raw(&pane_id)
-            && self.chats.pane(&pane_id).is_some()
+            && self
+                .chats
+                .pane(&pane_id)
+                .is_some_and(|pane| pane.available())
     }
 
     /// Moves the keyboard from a herdr-core pane's terminal view to the chat

@@ -45,7 +45,7 @@ pub(super) fn open(
 }
 
 /// Polls the window's chats, connecting them to `program`.
-pub(super) fn poll(view: &Entity<SpaceportWindow>, program: &Program, cx: &mut VisualTestContext) {
+pub(crate) fn poll(view: &Entity<SpaceportWindow>, program: &Program, cx: &mut VisualTestContext) {
     let path = program.path.clone();
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {

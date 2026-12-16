@@ -52,7 +52,7 @@ mod observed_status;
 mod observer_program;
 mod opencode;
 mod outgoing;
-mod overlay;
+pub(crate) mod overlay;
 mod pasted;
 mod pinned;
 mod question_forms;
@@ -141,7 +141,7 @@ fn append(id: u64, text: &str) -> Change {
 }
 
 /// Polls until `done` holds, at most [`WAIT`].
-fn wait_until(mut done: impl FnMut() -> bool) {
+pub(crate) fn wait_until(mut done: impl FnMut() -> bool) {
     let deadline = Instant::now() + WAIT;
     while !done() {
         assert!(Instant::now() < deadline, "timed out");
@@ -269,7 +269,7 @@ fn read(stream: &mut Peer) -> Option<ClientMessage> {
     read_frame(stream).unwrap()
 }
 
-fn send(stream: &mut Peer, message: &ServerMessage) {
+pub(crate) fn send(stream: &mut Peer, message: &ServerMessage) {
     write_frame(stream, message).unwrap();
 }
 
