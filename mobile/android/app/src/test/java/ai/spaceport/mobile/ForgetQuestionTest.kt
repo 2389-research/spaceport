@@ -242,9 +242,9 @@ class ForgetQuestionTest {
             ForgetQuestion.keyTitle(api.endpoint, approval.forget.drafts.size),
         )
         assertEquals(
-            "Forgetting the trusted key for [build-7.invalid]:22 ends 3 retained sessions and " +
-                "discards 2 unsent drafts on api and shell. Verify the host key again before " +
-                "connecting. Herdr keeps running on the host.",
+            "Forgetting the trusted key for [build-7.invalid]:22 affects 3 sessions and " +
+                "discards 2 unsent drafts on api and shell. Confirm any key change with the host " +
+                "administrator first. Verify the fingerprint before connecting. Herdr keeps running on the host.",
             ForgetQuestion.keyMessage(api.endpoint, approval.forget.hosts.size, approval.forget),
         )
         assertEquals(listOf("api", "shell"), hostDrafts(approval.forget).map { it.session })
@@ -259,9 +259,9 @@ class ForgetQuestionTest {
             ForgetQuestion.keyTitle(api.endpoint, approval.forget.drafts.size),
         )
         assertEquals(
-            "Forgetting the trusted key for [build-7.invalid]:22 ends 3 retained sessions and " +
-                "discards 1 unsent draft on shell. Verify the host key again before connecting. " +
-                "Herdr keeps running on the host.",
+            "Forgetting the trusted key for [build-7.invalid]:22 affects 3 sessions and " +
+                "discards 1 unsent draft on shell. Confirm any key change with the host " +
+                "administrator first. Verify the fingerprint before connecting. Herdr keeps running on the host.",
             ForgetQuestion.keyMessage(api.endpoint, approval.forget.hosts.size, approval.forget),
         )
         assertEquals(listOf("shell"), hostDrafts(approval.forget).map { it.session })

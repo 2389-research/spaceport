@@ -25,8 +25,9 @@ interface Pages {
     /** Closes live connections for these sessions and drops their saved observations. */
     fun forget(profiles: Collection<HostProfile>)
 
-    /** Closes live connections that trusted this endpoint's pinned key. */
+    /** Lists saved and retained sessions on this endpoint. */
     fun endpointSessions(endpoint: String): List<HostProfile>
+    /** Closes live connections that trusted this endpoint's pinned key. */
     fun closeEndpoint(endpoint: String)
 
     /** Runs [work] off the UI thread; [done] runs only if the same page is still showing. */

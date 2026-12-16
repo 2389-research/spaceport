@@ -149,11 +149,11 @@ internal object ForgetQuestion {
      */
     fun keyMessage(endpoint: String, ended: Int, approval: RetainedForget.Approval): String {
         val drafts = approval.drafts
-        return "Forgetting the trusted key for $endpoint ends $ended retained " +
+        return "Forgetting the trusted key for $endpoint affects $ended " +
             "${sessionWord(ended)} and discards " +
             "${drafts.size} unsent ${draftWord(drafts.size)} on " +
-            "${listWords(drafts.map { it.host.session })}. Verify the host key again before " +
-            "connecting. Herdr keeps running on the host."
+            "${listWords(drafts.map { it.host.session })}. Confirm any key change with the host " +
+            "administrator first. Verify the fingerprint before connecting. Herdr keeps running on the host."
     }
 
     /** One unsent draft a multi-draft question lists: the session that loses it, then its content. */
