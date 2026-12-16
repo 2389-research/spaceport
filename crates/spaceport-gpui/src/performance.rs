@@ -67,11 +67,13 @@ fn surface() -> PaneSurfaceFrame {
             width: 160,
             height: 50,
             cells,
+            // Shape 6 is the steady bar: a shape that asks to blink (1, 3, 5)
+            // would make the painted decoration count depend on the blink half.
             cursor: Some(CursorState {
                 x: 12,
                 y: 25,
                 visible: true,
-                shape: 5,
+                shape: 6,
             }),
             hyperlinks: vec![],
             graphics: vec![],
@@ -292,11 +294,13 @@ pub fn start(handle: WindowHandle<SpaceportWindow>, cx: &mut App) {
                                     width: 20,
                                     height: 4,
                                     cells: surface.frame.cells[..80].to_vec(),
+                                    // Shape 4 is the steady underline, so the
+                                    // popup's count does not depend on a blink half.
                                     cursor: Some(CursorState {
                                         x: 1,
                                         y: 1,
                                         visible: true,
-                                        shape: 3,
+                                        shape: 4,
                                     }),
                                     hyperlinks: vec![],
                                     graphics: vec![],
