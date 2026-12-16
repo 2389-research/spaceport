@@ -20,6 +20,8 @@ use spaceport_chat_protocol::{
 };
 use spaceport_client::ConnectTarget;
 
+mod edits;
+
 fn choice(id: &str, label: &str) -> QuestionOption {
     QuestionOption {
         description: None,
