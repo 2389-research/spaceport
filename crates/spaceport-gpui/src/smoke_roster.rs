@@ -21,6 +21,10 @@
 //! The capture is fail-closed: the run must name an absolute directory, as
 //! #901's baseline frames do, and a relative value saves nothing and fails the
 //! fixture.
+//!
+//! This frame is the list alone. `smoke_roster_detail` draws the same reading with
+//! its chosen row's detail under it, so the two are one frame each rather than one
+//! frame of both, and both draw the reading below.
 use crate::{
     SpaceportWindow,
     briefing::{
@@ -43,14 +47,16 @@ mod roster_tests;
 /// The frame's file name, which the harness that asked for it asserts.
 const FRAME: &str = "briefing-roster.png";
 
-/// The session the frame draws as the person's selection.
-const SELECTED_PANE: &str = "w1:p2";
+/// The session the frame draws as the person's selection, which the roster
+/// detail frame opens its detail of.
+pub(super) const SELECTED_PANE: &str = "w1:p2";
 
 /// The time the frame's one reading was taken, so no row reads a real clock.
 const OBSERVED_MS: u64 = 1_766_016_000_000;
 
-/// The time the frame is drawn at: a minute and a half after that reading.
-const DRAWN_AT_MS: u64 = OBSERVED_MS + 90_000;
+/// The time the frame is drawn at: a minute and a half after that reading, which
+/// the roster detail frame draws at too.
+pub(super) const DRAWN_AT_MS: u64 = OBSERVED_MS + 90_000;
 
 /// The rows the frame draws: two sessions whose caller names collide, and a
 /// third the person can tell apart.
@@ -233,9 +239,9 @@ impl Render for RosterShot {
     }
 }
 
-/// The one in-memory reading the frame draws: no connection, no daemon and no
+/// The one in-memory reading both frames draw: no connection, no daemon and no
 /// terminal, in the daemon's own order.
-fn synthetic_roster() -> Result<Roster> {
+pub(super) fn synthetic_roster() -> Result<Roster> {
     let target = ConnectTarget::Local;
     let mut snapshot = crate::sidebar::layout_tests::snapshot(1);
     snapshot.boot_id = "roster-frame-boot".to_owned();
@@ -259,7 +265,7 @@ fn synthetic_roster() -> Result<Roster> {
 }
 
 /// The key of the row naming `pane`, as the frame's selection records it.
-fn key_of(roster: &Roster, pane: &str) -> Option<Key> {
+pub(super) fn key_of(roster: &Roster, pane: &str) -> Option<Key> {
     roster.held()?.rows().iter().find_map(|row| {
         let Some(Place::Herdr { pane: listed, .. }) = row.session().location().place() else {
             return None;
@@ -270,7 +276,7 @@ fn key_of(roster: &Roster, pane: &str) -> Option<Key> {
 
 /// The caller's own word for a session. Two of the frame's rows share one, so
 /// the frame shows that a title does not tell them apart.
-fn name(key: &Key) -> String {
+pub(super) fn name(key: &Key) -> String {
     let Some(Place::Herdr { pane, .. }) = key.location().place() else {
         return String::new();
     };

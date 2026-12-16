@@ -30,6 +30,8 @@
 //! reading behind it, and the list says what the person's selection is not when
 //! the reading no longer names it. [`roster_list`] draws those rows and hands the
 //! exact session of the row a person acts on to the window that owns the action.
+//! The detail a person opens is [`visit`]'s: [`detail`] draws the prepared
+//! catch-up it hands back, and drawing that reads no record and marks nothing.
 
 use spaceport_client::{
     ConnectTarget,
@@ -123,6 +125,7 @@ impl Roster {
     }
 }
 
+pub(crate) mod detail;
 pub(crate) mod list;
 pub(crate) mod roster_list;
 pub(crate) mod selection;
