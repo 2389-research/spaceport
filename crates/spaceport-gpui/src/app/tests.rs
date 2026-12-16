@@ -14,7 +14,6 @@ mod core_window;
 #[cfg(feature = "integration-test")]
 mod quit;
 mod window_options;
-#[cfg(not(feature = "integration-test"))]
 mod window_targets;
 
 #[test]
