@@ -69,7 +69,12 @@ impl SpaceportWindow {
         // What the strip lists, measured, so the ones that just opened grow
         // in and the ones that just closed shrink out where they stood.
         let now = crate::motion::now();
-        let room = f32::from(self.strip_scroll(slot.id).bounds().size.width);
+        // The room its tabs have, as the strip last laid out: the list plus
+        // the spare after it, which a tab grows into before the list scrolls.
+        // The spare gives way to a wider tab, so the two together are what
+        // the row gives the tabs, whatever their labels measure. Before the
+        // first layout it is zero, which reserves the plain title only.
+        let room = self.browser.tab_scroll.room(slot.id);
         let (listed, labels) = self.strip_listed(
             &self.tab_context(slot, indicators),
             pick.as_ref(),
@@ -446,7 +451,7 @@ impl SpaceportWindow {
     /// The bar around the tabs: the drag listeners, the leading controls,
     /// the scroller, and the buttons that follow it.
     fn strip_bar(
-        &self,
+        &mut self,
         slot: Slot,
         ends: Option<Ends>,
         scroller: Stateful<Div>,
@@ -514,7 +519,7 @@ impl SpaceportWindow {
                     ),
                 )
             })
-            .child(self.strip_room(ends, window))
+            .child(self.strip_room(slot, ends, window))
             .when(!rex, |bar| {
                 bar.children(self.strip_launcher(slot, super::launcher::Spot::Trailing, cx))
                     .child(self.strip_button(

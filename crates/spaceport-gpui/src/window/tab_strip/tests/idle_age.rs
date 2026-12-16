@@ -3,6 +3,7 @@ use crate::{
     sidebar::layout_tests::{fixture_window, snapshot},
     state::ConnectionStatus,
 };
+use gpui::VisualTestContext;
 use spaceport_client::protocol::ClientShellSnapshot;
 
 fn label(view: &SpaceportWindow, listing: &ClientShellSnapshot) -> String {
@@ -174,5 +175,58 @@ fn the_idle_tab_draws_the_measured_mark_in_each_layout(cx: &mut TestAppContext) 
             (tab.size.width - px(measured)).abs() <= px(0.5),
             "{mode:?}: {tab:?}, measured {measured}"
         );
+    }
+}
+
+/// One idle tab has the room its strip leaves it, the list's width and the
+/// spare after it together, so a wide strip keeps its icon frame after frame
+/// and only a narrow one takes it away. Before that room was measured, the
+/// strip spent its width on the spare and lost the icon for good.
+#[gpui::test]
+fn a_single_idle_tab_keeps_its_icon_while_the_strip_has_room(cx: &mut TestAppContext) {
+    use crate::{config::TabLayoutMode, herdr_settings::Settings};
+    for position in ["top", "bottom"] {
+        let shared =
+            Settings::parse_text(&format!("[ui]\ntab_bar_position = '{position}'")).unwrap();
+        let (view, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = fixture_window(window, cx);
+            let mut listing = snapshot(1);
+            listing.tabs.truncate(1);
+            listing.agents.truncate(1);
+            listing.focused_workspace_id = Some("w0".into());
+            listing.focused_tab_id = Some("t0".into());
+            listing.tabs[0].label = "a title long enough to outgrow a narrow strip".into();
+            listing.tabs[0].agent_status = AgentStatus::Idle;
+            listing.agents[0].agent_status = AgentStatus::Idle;
+            view.live.status = ConnectionStatus::Connected;
+            view.live
+                .idle_tracker
+                .observe(&listing, spaceport_client::agent_idle::now_ms() - 9_000_000);
+            view.live.snapshot = Some(Arc::new(listing));
+            view.settings.shared = Some(shared);
+            view.config.tab_layout = TabLayoutMode::Classic;
+            view
+        });
+        // A strip records the room it has as it draws, so the first frame
+        // here only supplies it; every frame after must keep the same answer.
+        let settle = |cx: &mut VisualTestContext, icon: bool| {
+            for frame in 0..4 {
+                draw(cx);
+                view.update(cx, |view, _| view.settle_tabs());
+                if frame > 0 {
+                    assert_eq!(
+                        cx.debug_bounds("tab-idle-icon").is_some(),
+                        icon,
+                        "a {position} strip, {frame} frames after it measured its room"
+                    );
+                }
+            }
+        };
+        cx.simulate_resize(size(px(1600.), px(700.)));
+        settle(cx, true);
+        cx.simulate_resize(size(px(500.), px(700.)));
+        settle(cx, false);
+        cx.simulate_resize(size(px(1600.), px(700.)));
+        settle(cx, true);
     }
 }

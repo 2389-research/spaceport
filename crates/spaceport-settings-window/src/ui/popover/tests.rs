@@ -7,6 +7,8 @@ use std::{
     rc::Rc,
 };
 
+mod keyboard_scroll;
+
 struct Harness {
     open: Option<Dropdown>,
     picked: Rc<Cell<Option<usize>>>,
