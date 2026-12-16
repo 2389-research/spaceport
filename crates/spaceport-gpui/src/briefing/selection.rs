@@ -109,6 +109,26 @@ impl Selection {
         self.row_named(held.rows())
     }
 
+    /// The row of `roster` a Briefing list draws this selection at, or why it
+    /// draws none.
+    ///
+    /// This is [`Self::resolve`] widened by the one fact a list states instead
+    /// of a status. A listing the reading could not attribute gets no row, so its
+    /// absence cannot prove the session left: a pane the daemon listed twice, or
+    /// an entry that named no place, leaves the reading unable to say which
+    /// session is gone. A session such a reading no longer names is therefore
+    /// [`Refusal::Unidentified`] here rather than [`Refusal::Missing`], so a
+    /// list never tells a person their session went away when the daemon may
+    /// have listed it twice.
+    pub(crate) fn drawn<'a>(&self, roster: &'a Roster) -> Result<&'a Row, Refusal> {
+        match self.resolve(roster) {
+            Err(Refusal::Missing) if roster.held().is_some_and(|held| held.ambiguous() > 0) => {
+                Err(Refusal::Unidentified)
+            }
+            other => other,
+        }
+    }
+
     /// The one row in `rows` whose key is exactly this selection's, or why there
     /// is not exactly one.
     pub(super) fn row_named<'a>(&self, rows: &'a [Row]) -> Result<&'a Row, Refusal> {

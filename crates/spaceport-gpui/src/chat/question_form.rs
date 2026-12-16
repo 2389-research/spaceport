@@ -221,6 +221,7 @@ fn count_edit(edits: &Cell<Edits>) {
     dead_code,
     reason = "2026-12-16: the write that checks a review is #755's next slice"
 )]
+#[derive(Clone, Debug)]
 pub(crate) struct Review {
     /// Each card owns a distinct edit counter. Keeping the allocation alive
     /// prevents a later card from reusing its address.
@@ -888,6 +889,14 @@ impl Forms {
     }
 }
 
+// #755's handoff hands a reviewed answer to the chat session. Until the
+// window's write calls it, only this module's own tests do. Dated 2026-12-16.
+#[allow(
+    dead_code,
+    reason = "2026-12-16: the window's write is #755's next slice"
+)]
+pub(super) mod handoff;
+
 // #755's write is the first caller of a reviewed answer. Until it lands only
 // this module's own tests record one. Dated 2026-12-16.
 #[allow(
@@ -895,3 +904,20 @@ impl Forms {
     reason = "2026-12-16: the write that carries a reviewed answer is #755's next slice"
 )]
 pub(super) mod reviewed;
+
+// The pane routes conclusions here. Only tests record and read receipts
+// until the reviewed send and its result view are connected.
+#[allow(
+    dead_code,
+    reason = "2026-12-16: the reviewed send and result view (#755) will record and read receipts"
+)]
+pub(super) mod receipts;
+
+// #755's form stands in this stage between the draft it edits and the one write
+// its answer reaches. Until the reviewed send is drawn, only this module's own
+// tests hold one. Dated 2026-12-16.
+#[allow(
+    dead_code,
+    reason = "2026-12-16: the reviewed send (#755) will hold one stage per draft"
+)]
+pub(super) mod stage;

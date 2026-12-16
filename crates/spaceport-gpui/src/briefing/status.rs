@@ -16,11 +16,12 @@
 //!   the four facts a caller reports and refuses a reading that dropped a
 //!   listing it could not attribute.
 //!
-//! # The four refusals
+//! # The five refusals
 //!
-//! A status is reported only while Briefing is on and this window's reading
-//! names the selected session exactly once. [`Refusal`] keeps the four decisions
-//! a caller makes apart:
+//! A status is reported only while Briefing is on, this window's reading names
+//! the selected session exactly once, and the records in hand are the ones that
+//! reading was kept in. [`Refusal`] keeps the five decisions a caller makes
+//! apart:
 //!
 //! - [`Refusal::Disabled`]: Briefing is off, so this window holds no reading and
 //!   claims none. It answers before anything else, so nothing is inferred from a
@@ -28,6 +29,10 @@
 //! - [`Refusal::Absent`]: this window reports nothing about the selected session
 //!   yet, and nothing has removed it either: no reading has arrived for the
 //!   connection in hand, or the reading listed no session at all.
+//! - [`Refusal::Detached`]: the records in hand were kept from another host or
+//!   another counted connection start, so they hold another connection's facts
+//!   and marker. A session named again after a restart is a fresh record, never
+//!   the one the connection that was left kept.
 //! - [`Refusal::Stale`]: the reading in hand does not name the selected session.
 //! - [`Refusal::Ambiguous`]: no single row of the reading is the selected
 //!   session, because the daemon listed it twice or listed entries no row could
@@ -53,7 +58,10 @@
 //!
 //! The roster draws its selected row's status from this, and the status command
 //! reports the same one, so the detail a person reads and the answer a caller
-//! receives cannot disagree about one session.
+//! receives cannot disagree about one session. A visit's own status is this one
+//! asked of that visit's session, once the visit's binding holds
+//! ([`Visit::status`](crate::briefing::visit::Visit::status)): a visit reports
+//! nothing from a reading other than the one it was opened in.
 
 #![allow(
     dead_code,
@@ -96,12 +104,16 @@ pub(crate) fn status_of(
     let Some(held) = roster.held() else {
         return Err(Refusal::Absent);
     };
+    // The records are kept per attachment, so they answer nothing for a reading
+    // of another host or another counted connection start: a pane named again
+    // after a restart is a fresh record rather than the one in hand.
+    if !records.follows(roster) {
+        return Err(Refusal::Detached);
+    }
     // Duplicate listings are omitted before selection. Their absence cannot
-    // establish that a previously selected pane disappeared.
-    let row = selection.resolve(roster).map_err(|reason| match reason {
-        selection::Refusal::Missing if held.ambiguous() > 0 => Refusal::Ambiguous,
-        other => Refusal::of_selection(other),
-    })?;
+    // establish that a previously selected pane disappeared, which is why the
+    // row is resolved as a list resolves it.
+    let row = selection.drawn(roster).map_err(Refusal::of_selection)?;
     // The source that owns a Herdr 1 session's turn reports none, and a
     // snapshot carries no conversation or request, so this detail has no
     // failure to state.
@@ -123,6 +135,12 @@ pub(crate) enum Refusal {
     /// has arrived for the connection in hand, or the reading listed no session
     /// at all. A reading that has not arrived cannot have removed the session.
     Absent,
+    /// The records in hand were kept from another host or another counted
+    /// connection start, so nothing of them is reported against the reading in
+    /// hand. The session a reading names again after a restart has a fresh
+    /// record, and the one the connection that was left kept is not reported for
+    /// it.
+    Detached,
     /// The reading in hand does not name the selected session: the agent left,
     /// the pane was closed, the daemon restarted, whose boot the key names, or
     /// this window holds another host's reading. A pane id reused by that other
@@ -140,9 +158,10 @@ impl Refusal {
     ///
     /// A list keeps these six apart because it says what to draw in place of
     /// what it cannot show. A status shows nothing, so they narrow to the three
-    /// a caller decides between: nothing yet ([`Self::Absent`]), a reading that
-    /// no longer names the session ([`Self::Stale`]) and a reading that names no
-    /// single one of it ([`Self::Ambiguous`]).
+    /// they name here: nothing yet ([`Self::Absent`]), a reading that no longer
+    /// names the session ([`Self::Stale`]) and a reading that names no single one
+    /// of it ([`Self::Ambiguous`]). None of them is [`Self::Detached`], which is
+    /// the records' doing rather than the selection's.
     fn of_selection(refusal: selection::Refusal) -> Self {
         match refusal {
             selection::Refusal::Empty | selection::Refusal::Unavailable => Self::Absent,
