@@ -48,7 +48,10 @@ fn a_folded_group_is_saved_and_restored(cx: &mut TestAppContext) {
     // chrome is merged, as its own save.
     click_the_chevron(cx);
     drained_worker(&view, cx).finish();
-    assert_eq!(read_chrome(&path).unwrap().collapsed_repos, [key.clone()]);
+    assert_eq!(
+        read_chrome(&path).unwrap().collapsed_repos,
+        std::slice::from_ref(&key)
+    );
 
     // A restart reads the fold again, so the group starts folded. The file is
     // opened before the window, as a launch does.
