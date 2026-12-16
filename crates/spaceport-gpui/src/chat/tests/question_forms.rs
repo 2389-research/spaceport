@@ -20,6 +20,7 @@ use spaceport_chat_protocol::{
 };
 use spaceport_client::ConnectTarget;
 
+mod delivery_result;
 mod edits;
 mod handoff;
 mod receipts;

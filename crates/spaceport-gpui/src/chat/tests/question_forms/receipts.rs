@@ -5,7 +5,9 @@
 //! draft, so every outcome comes from the session's own conclusion rather than
 //! a guessed one. None of them starts an agent or opens a connection: the
 //! session is greeted and snapshotted in memory, and what it writes is read
-//! from its own resend list.
+//! from its own resend list. The fixtures building that session, the draft and
+//! the handoff are shared with the delivery result's own tests, which draw what
+//! each conclusion says.
 
 use super::*;
 use crate::chat::question_form::handoff::{self, Live};
@@ -46,21 +48,21 @@ fn sync(
 }
 
 /// The form's `index`th draft, panicking when it holds fewer.
-fn draft(forms: &Forms, index: usize) -> &Card {
+pub(super) fn draft(forms: &Forms, index: usize) -> &Card {
     forms
         .card(index)
         .unwrap_or_else(|| panic!("the form holds no draft {index}"))
 }
 
 /// The form's `index`th draft, for an edit.
-fn draft_mut(forms: &mut Forms, index: usize) -> &mut Card {
+pub(super) fn draft_mut(forms: &mut Forms, index: usize) -> &mut Card {
     forms
         .card_mut(index)
         .unwrap_or_else(|| panic!("the form holds no draft {index}"))
 }
 
 /// A form whose one draft answers the fixture request with its first choice.
-fn answered(cx: &mut TestAppContext) -> Forms {
+pub(super) fn answered(cx: &mut TestAppContext) -> Forms {
     let mut forms = Forms::default();
     sync(&mut forms, &[two_fields()], Some(epoch(1)), cx);
     draft_mut(&mut forms, 0).toggle(0, 0);
@@ -144,7 +146,7 @@ fn transcript(questions: Vec<Question>) -> Transcript {
 
 /// The session a chat reads after attaching to a program that asks the fixture
 /// request in the epoch the review names.
-fn waiting() -> Session {
+pub(super) fn waiting() -> Session {
     let mut session = Session::default();
     session.begin();
     session
@@ -165,7 +167,7 @@ fn waiting() -> Session {
 /// The stamp is taken before the review is handed over, because handing it over
 /// spends it: the window records which draft a command answers as it writes the
 /// command, not afterwards.
-fn hand(
+pub(super) fn hand(
     forms: &Forms,
     receipts: &mut Receipts,
     answers: &mut Answers,
@@ -196,7 +198,7 @@ fn command_id(message: &ClientMessage) -> CommandId {
 
 /// Takes what the session concluded and applies it, as the window's own drain
 /// does after every poll it applies.
-fn drain(receipts: &mut Receipts, answers: &mut Answers, session: &mut Session) {
+pub(super) fn drain(receipts: &mut Receipts, answers: &mut Answers, session: &mut Session) {
     let concluded = session.take_concluded();
     assert!(receipts.apply(answers, concluded).is_empty());
 }
