@@ -63,6 +63,25 @@ internal class PhoneUi(private val ctx: Context) {
             setOnClickListener { action() }
         }
 
+    /**
+     * The dot that colors one daemon status, which is never the only statement of it: every screen
+     * that draws the dot states the daemon's own status in words beside it.
+     *
+     * A status this phone does not know is drawn muted rather than as an action: nothing here
+     * reads a status as a request for the person.
+     */
+    fun statusDot(status: String) =
+        View(ctx).apply {
+            background =
+                shape(
+                    when (status) {
+                        "working" -> Color.rgb(121, 175, 255)
+                        "blocked" -> accent
+                        else -> muted
+                    }
+                )
+        }
+
     fun heading(parent: LinearLayout, title: String) =
         text(title, 14, muted, true).also {
             it.setPadding(dp(3), dp(20), dp(3), dp(7))
@@ -95,14 +114,8 @@ internal class PhoneUi(private val ctx: Context) {
                     }
             }
         if (status != null) {
-            val color =
-                when (status) {
-                    "working" -> Color.rgb(121, 175, 255)
-                    "blocked" -> accent
-                    else -> muted
-                }
             row.addView(
-                View(ctx).apply { background = shape(color) },
+                statusDot(status),
                 LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(10) },
             )
         }
