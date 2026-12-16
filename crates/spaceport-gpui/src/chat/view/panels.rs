@@ -1,6 +1,8 @@
 //! What sits between the entries and the composer: structured questions,
-//! permission requests, queued prompts, and slash-command completions.
+//! permission requests, queued prompts, slash-command completions, and what
+//! became of an answer a person reviewed.
 
+mod delivery;
 mod questions;
 
 use super::{super::chats::ChatPane, Hues};
