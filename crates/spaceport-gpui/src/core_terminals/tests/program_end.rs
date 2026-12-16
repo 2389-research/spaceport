@@ -353,3 +353,42 @@ fn a_screen_that_failed_to_show_keeps_its_tab_while_an_ended_one_closes(cx: &mut
     );
     cx.quit();
 }
+
+/// A chat whose agent ended for good draws no chat over its terminal, so the
+/// pane is only a terminal and closes when its program ends.
+#[gpui::test]
+fn a_chat_that_ended_for_good_closes_its_tab_when_its_terminal_ends(cx: &mut TestAppContext) {
+    let (view, mut stream, program, cx) = core_panes::attached(cx);
+    let tab = cx.update(|_, cx| core_panes::tab(core_panes::DRIVEN, cx));
+    let pane_id = cx.update(|_, cx| lone_chat_pane(&view, tab, cx));
+    // A permanent end: no agent restarts on the next prompt, so the pane
+    // falls back to drawing its terminal alone.
+    crate::chat::tests::send(
+        &mut stream,
+        &spaceport_chat_protocol::ServerMessage::Bye {
+            reason: spaceport_chat_protocol::ByeReason::Version { supported: 0 },
+        },
+    );
+    crate::chat::tests::wait_until(|| {
+        crate::chat::tests::overlay::poll(&view, &program, cx);
+        view.read_with(cx, |view, _| {
+            view.chats
+                .pane(&pane_id)
+                .is_some_and(|pane| !pane.available())
+        })
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.core_terminals.views[&(tab, id("t1"))].update(cx, |pane, cx| pane.end_for_test(cx))
+        });
+        view.update(cx, |view, cx| view.poll_core_panes(window, cx));
+        assert!(
+            cx.global::<Store>().get(tab).is_none(),
+            "a pane no longer drawn over a live chat closes its tab"
+        );
+        assert!(
+            !cx.global::<Store>().has_ending(),
+            "the ended pane ends nothing"
+        );
+    });
+}
