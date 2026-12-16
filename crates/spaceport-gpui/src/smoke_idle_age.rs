@@ -146,8 +146,8 @@ fn scene() -> Result<ClientShellSnapshot> {
         "workspaces": (0..3).map(|i| serde_json::json!({
             "workspace_id": format!("w{i}"), "active_tab_id": format!("t{i}"),
             "new_workspace_cwd": format!("/sandbox/work-{i}"), "number": i + 1,
-            "label": ["herdr", "sidebar", "capture"][i], "custom_label": false,
-            "branch": ["main", "work/idle-age", "work/capture"][i],
+            "label": (["herdr", "sidebar", "capture"][i]), "custom_label": false,
+            "branch": (["main", "work/idle-age", "work/capture"][i]),
             "tokens": [], "focused": i == 0, "agent_status": "working"
         })).collect::<Vec<_>>(),
         "tabs": (0..3).map(|i| serde_json::json!({
@@ -163,10 +163,10 @@ fn scene() -> Result<ClientShellSnapshot> {
         })).collect::<Vec<_>>(),
         "agents": (0..3).map(|i| serde_json::json!({
             "pane_id": format!("p{i}"), "workspace_id": format!("w{i}"),
-            "tab_id": format!("t{i}"), "name": ["review", "audit", "notes"][i],
+            "tab_id": format!("t{i}"), "name": (["review", "audit", "notes"][i]),
             "display_agent": "Claude Code", "agent": "claude",
             "terminal_title_stripped":
-                ["Review idle ages", "Audit narrow sidebar", "Write capture notes"][i],
+                (["Review idle ages", "Audit narrow sidebar", "Write capture notes"][i]),
             "agent_status": "working", "state_change_seq": 0,
             "state_labels": [], "tokens": [], "focused": false
         })).collect::<Vec<_>>(),

@@ -281,7 +281,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Check out the idle-age baseline
-        if: matrix.platform.name == 'ubuntu-24.04' && matrix.features == 'all'
+        if: steps.shutdown.outcome == 'success'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: 449eb095cedd37bb94a6bbfb8573f2503621639f
@@ -289,7 +289,7 @@ jobs:
           path: idle-baseline
       - name: Capture synthetic agent rows on private desktops
         id: idle_age
-        if: matrix.platform.name == 'ubuntu-24.04' && matrix.features == 'all'
+        if: steps.shutdown.outcome == 'success'
         timeout-minutes: 20
         run: |
           set -euo pipefail
