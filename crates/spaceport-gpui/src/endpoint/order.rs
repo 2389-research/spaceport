@@ -41,7 +41,14 @@ impl SpaceportWindow {
     /// Lists the devices in the user's order, keeping the selection on the
     /// device it was on.
     pub(crate) fn arrange_devices(&mut self) {
-        let selected = self.endpoints[self.selected_endpoint].id.clone();
+        // A window opened for a Core group lists no legacy devices to arrange.
+        let Some(selected) = self
+            .endpoints
+            .get(self.selected_endpoint)
+            .map(|endpoint| endpoint.id.clone())
+        else {
+            return;
+        };
         let order = &self.device_order;
         self.endpoints[1..].sort_by_key(|endpoint| rank(order, &endpoint.id));
         self.selected_endpoint = self

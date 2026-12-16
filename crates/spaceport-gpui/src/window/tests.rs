@@ -28,6 +28,7 @@ mod new_window;
 mod padding;
 mod reconnecting_buttons;
 mod report_issue;
+mod restored_core_group;
 mod rtl;
 mod scan_hosts;
 mod sound_volume;

@@ -265,6 +265,14 @@ impl SpaceportWindow {
         self.core_group_workspace(key, cx).is_some()
     }
 
+    /// Whether `key`'s group is gone as far as this window can tell: an
+    /// observation covers it and it no longer resolves here, whose hub identity
+    /// counts too. A group nothing has observed yet is unknown, not gone, so a
+    /// restored window keeps the group it opened on until a document drops it.
+    pub(crate) fn core_group_gone(&self, key: &CoreGroupKey, cx: &App) -> bool {
+        super::core_observed(cx) && !self.core_group_available(key, cx)
+    }
+
     /// The group `key` names, as a fresh observation this window can address
     /// holds it: what a cross-group move reads before it writes.
     pub(super) fn core_group_workspace<'a>(
@@ -292,7 +300,11 @@ impl SpaceportWindow {
         if !self.core_enabled() {
             return false;
         }
-        if !self.core_group_available(key, cx) {
+        // A group this launch has not observed yet is not gone: a window opened
+        // for one binds its Core and shows the group's panes once the document
+        // arrives. A Core this window cannot bind, such as another one's, says
+        // why through the flash below.
+        if super::core_group_gone(key, cx) {
             return false;
         }
         if let Err(error) = self.core_terminals.hub.bind_exact(key.hub_core_id()) {
@@ -314,12 +326,61 @@ impl SpaceportWindow {
     pub(super) fn clear_stale_core_group(&mut self, cx: &mut Context<Self>) {
         let stale = self
             .selected_core_group()
-            .is_some_and(|key| !self.core_group_available(key, cx));
+            .is_some_and(|key| self.core_group_gone(key, cx));
         if stale {
             self.core_terminals.workspace_ui.selected_group = None;
             self.core_terminals.hub.clear_exact();
             cx.notify();
         }
+    }
+
+    /// Runs on every window tick. A restored window whose group a fresh
+    /// observation no longer lists opens the launch target it was restored from
+    /// and closes, so it ends up where a launch with no saved group would have
+    /// opened it. Any other window drops the group instead, and stays on Core's
+    /// own workspaces.
+    pub(crate) fn fall_back_from_gone_core_group(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let gone = self
+            .selected_core_group()
+            .is_some_and(|key| self.core_group_gone(key, cx));
+        if !gone {
+            return;
+        }
+        // Only a restored window names the launch target to fall back to.
+        let restored = self
+            .core_fallback
+            .take()
+            .zip(window.window_handle().downcast::<SpaceportWindow>());
+        let Some((target, restored)) = restored else {
+            self.clear_stale_core_group(cx);
+            return;
+        };
+        // The launch target's window opens in a deferred update, so this one
+        // closes only once that window is there: closing first would leave the
+        // app with no main window for a moment, which quits it.
+        crate::open_additional_window_then(
+            target,
+            None,
+            move |_, _, cx| {
+                // The restored window closes on a later turn. Closing it during
+                // this window's update hands its tabs back by updating this one,
+                // which is already being updated.
+                cx.spawn(async move |_, cx| {
+                    cx.update(|cx| {
+                        let _ = restored.update(cx, |_, window, _| window.remove_window());
+                    });
+                })
+                .detach();
+            },
+            // The launch target did not open: this window stays, showing
+            // Core's workspaces rather than closing into nothing.
+            |_| {},
+            cx,
+        );
     }
 
     fn toggle_core_workspace_member(

@@ -468,6 +468,21 @@ pub(super) fn set_document_for_test(cx: &mut App, doc: Doc) {
     set_document_for_test_as(cx, "core-test", doc);
 }
 
+/// Whether a fresh Core observation exists. Only then does a group the
+/// observation does not resolve count as gone rather than not yet seen.
+pub(crate) fn core_observed(cx: &App) -> bool {
+    cx.try_global::<Observation>()
+        .is_some_and(|observation| observation.projection().fresh())
+}
+
+/// Whether `key`'s group is gone: an observation covers it and no longer lists
+/// it. A launch restores a window on the group it showed last time even before
+/// any observation exists, so a group nothing has observed yet is unknown, not
+/// gone: the window's own tick clears the group once a document drops it.
+pub(crate) fn core_group_gone(key: &crate::browser::CoreGroupKey, cx: &App) -> bool {
+    core_observed(cx) && super::core_group_workspace(key, cx).is_none()
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 pub(super) fn set_document_for_test_as(cx: &mut App, core_id: &str, doc: Doc) {

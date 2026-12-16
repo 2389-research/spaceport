@@ -241,7 +241,10 @@ pub(super) fn window(call: Call<WindowOp>, cx: &mut App) -> Response {
             };
             match target {
                 WindowLaunch::Legacy(target) => crate::open_additional_window(target, cx),
-                WindowLaunch::Core(key) => crate::app::open_additional_core_window(key, cx),
+                // Only a launch restores a window, so it names a fallback.
+                WindowLaunch::Core(key) | WindowLaunch::RestoredCore { key, fallback: _ } => {
+                    crate::app::open_additional_core_window(key, cx);
+                }
             }
             // Opened after this answer; a failure is only logged.
             Response::done("Asked for a new window; `window list` shows it once open")

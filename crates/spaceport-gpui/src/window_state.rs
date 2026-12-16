@@ -169,6 +169,22 @@ impl Geometry {
     }
 }
 
+/// Each open main window's id and the target it shows now, which the freeze
+/// saves in place of the one its last bounds change recorded.
+fn live_targets(cx: &App) -> Vec<(WindowId, Option<WindowTarget>)> {
+    cx.windows()
+        .iter()
+        .filter_map(|handle| handle.downcast::<SpaceportWindow>())
+        .filter_map(|handle| {
+            let id = handle.window_id();
+            handle
+                .read_with(cx, |view, _| view.window_target())
+                .ok()
+                .map(|target| (id, target))
+        })
+        .collect()
+}
+
 /// Index of the saved display among the connected ones, if it is still present.
 fn saved_display(saved: Option<Uuid>, connected: &[Option<Uuid>]) -> Option<usize> {
     let saved = saved?;
@@ -269,14 +285,11 @@ impl WindowState {
         }
     }
 
-    pub(crate) fn count(&self) -> usize {
-        self.restored.len().max(1)
-    }
-
     pub(crate) fn install(self, cx: &mut App) {
         cx.set_global(self);
         cx.on_app_quit(|cx| {
-            let writer = cx.global_mut::<Self>().shutdown();
+            let targets = live_targets(cx);
+            let writer = cx.global_mut::<Self>().shutdown(targets);
             cx.background_executor().spawn(async move {
                 if let Some(writer) = writer {
                     writer.finish();
@@ -286,16 +299,40 @@ impl WindowState {
         .detach();
     }
 
-    fn shutdown(&mut self) -> Option<Writer> {
+    /// Freezes the set, taking each open window's target as `targets` reads it
+    /// now: a window told to show another host or Core group changes target
+    /// without a bounds event, so the record its last bounds change saved is
+    /// not the one this launch ends with.
+    fn shutdown(&mut self, targets: Vec<(WindowId, Option<WindowTarget>)>) -> Option<Writer> {
         self.quitting = true;
+        let mut retargeted = false;
+        for (id, target) in targets {
+            if let Some((_, geometry)) = self.live.iter_mut().find(|(key, _)| *key == id)
+                && geometry.target != target
+            {
+                geometry.target = target;
+                retargeted = true;
+            }
+        }
+        if retargeted {
+            self.save();
+        }
         self.writer.take()
     }
 
-    /// The target of the next window the last launch left, for the window
-    /// about to open at its placement. `placement` takes that same window off
-    /// the queue, so the two read one entry each launch, in order.
-    pub(crate) fn next_target(cx: &App) -> Option<WindowTarget> {
-        cx.try_global::<Self>()?.restored.front()?.target.clone()
+    /// The targets of the windows the last launch left for the ones opening
+    /// after the first, in the order `placement` hands out their bounds. The
+    /// app opens those windows from deferred updates, so it reads them all
+    /// here: the queue still holds every entry at that point, and a target
+    /// read per window would name the first window's for each of them.
+    pub(crate) fn pending_targets(cx: &App) -> Vec<Option<WindowTarget>> {
+        cx.try_global::<Self>().map_or_else(Vec::new, |state| {
+            state
+                .restored
+                .iter()
+                .map(|geometry| geometry.target.clone())
+                .collect()
+        })
     }
 
     /// Chooses the next main window's bounds and the display they refer to.
@@ -381,9 +418,9 @@ impl WindowState {
     }
 
     /// Observes a new main window, saving its geometry with `initial`, the
-    /// target its view shows as it was built, and with the target `target`
-    /// reads from its view on each bounds change: a window can be told to show
-    /// another host or Core group.
+    /// target its view shows as it was built, and then with the target
+    /// `target` reads from its view on each bounds change: a window can be told
+    /// to show another host or Core group, which the freeze reads again.
     pub(crate) fn observe<T: 'static>(
         window: &mut Window,
         initial: Option<WindowTarget>,
@@ -425,6 +462,7 @@ impl SpaceportWindow {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+    use spaceport_core_client::wire::Doc;
     use std::fs;
 
     fn geometry(x: f32) -> Geometry {
@@ -467,12 +505,64 @@ mod tests {
         state.update(ids[2], geometry(300.));
         state.closed(ids[0]);
         state.update(ids[1], geometry(-1100.));
-        let writer = state.shutdown().unwrap();
+        let writer = state.shutdown(Vec::new()).unwrap();
         // GPUI releases windows after calling the quit observer.
         state.closed(ids[1]);
         state.closed(ids[2]);
         writer.finish();
         assert_eq!(read(&path).unwrap(), vec![geometry(-1100.), geometry(300.)]);
+    }
+
+    /// A window told to show another host or Core group changes target without
+    /// a bounds event, so the freeze reads every open window again: the record
+    /// keeps the target the window shows at the end, not the one its last
+    /// bounds change saved.
+    #[gpui::test]
+    fn the_freeze_saves_the_target_a_window_shows_now(cx: &mut gpui::TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("windows.json");
+        cx.update(|cx| {
+            WindowState {
+                restored: VecDeque::new(),
+                live: Vec::new(),
+                writer: Some(Writer::start("window-state", path.clone()).unwrap()),
+                quitting: false,
+            }
+            .install(cx);
+        });
+        // Observing at open saves the socket this window opened on.
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let view = crate::sidebar::layout_tests::fixture_core_window(window, cx);
+            let target = view.window_target();
+            WindowState::observe(window, target, SpaceportWindow::window_target, cx);
+            view
+        });
+        let group = Uuid::from_u128(12);
+        let key = CoreGroupKey::new("hub-a", None, "spaceport", group)
+            .unwrap_or_else(|| panic!("the group ids are valid"));
+        cx.update(|_, cx| {
+            let doc = Doc {
+                value: serde_json::json!({"schema_version": 1, "workspaces": [
+                    {"id": group, "label": "Core group"}
+                ]}),
+                version: 1,
+            };
+            crate::core_terminals::set_document_for_test_as(cx, "hub-a", doc);
+        });
+        view.update(cx, |view, cx| assert!(view.show_core_group(&key, cx)));
+        // No bounds event follows the retarget; the freeze reads it anyway.
+        gpui::TestAppContext::update(cx, |cx| {
+            let targets = live_targets(cx);
+            cx.global_mut::<WindowState>()
+                .shutdown(targets)
+                .unwrap_or_else(|| panic!("the state has a writer"))
+                .finish();
+        });
+        assert_eq!(
+            read(&path).unwrap()[0].target,
+            Some(WindowTarget::core(&key)),
+            "the saved record kept the target the window left"
+        );
     }
 
     #[test]
@@ -488,7 +578,7 @@ mod tests {
         let id = WindowId::from(1);
         state.update(id, geometry(50.));
         state.closed(id);
-        state.shutdown().unwrap().finish();
+        state.shutdown(Vec::new()).unwrap().finish();
         assert_eq!(read(&path).unwrap(), vec![geometry(50.)]);
     }
 

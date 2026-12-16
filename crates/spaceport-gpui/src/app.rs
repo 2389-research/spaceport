@@ -19,10 +19,30 @@ use spaceport_client::ConnectTarget;
 use spaceport_keymap::Keymap;
 use spaceport_settings::{Appearance, ThemeSides};
 
+/// How a window was opened: on a legacy host, or on the Core group it shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum WindowLaunch {
     Legacy(ConnectTarget),
+    /// Opened for a Core group now, such as by another window or an agent.
     Core(CoreGroupKey),
+    /// Opened for the Core group a launch restored, which opens a window on
+    /// `fallback` — the launch target — once a document shows the group is
+    /// gone, as a launch with no saved group would have.
+    RestoredCore {
+        key: CoreGroupKey,
+        fallback: ConnectTarget,
+    },
+}
+
+impl WindowLaunch {
+    /// The Core group the window must end up showing, for a launch that opens
+    /// one.
+    fn core_group(&self) -> Option<&CoreGroupKey> {
+        match self {
+            Self::Legacy(_) => None,
+            Self::Core(key) | Self::RestoredCore { key, .. } => Some(key),
+        }
+    }
 }
 
 impl From<ConnectTarget> for WindowLaunch {
@@ -164,18 +184,21 @@ fn open_window_placed(
     {
         return Task::ready(Err(anyhow::anyhow!("Rex preview already open")));
     }
-    let expected_group = match &launch {
-        WindowLaunch::Core(key) => Some(key.clone()),
-        WindowLaunch::Legacy(_) => None,
-    };
-    if expected_group.is_some() && !crate::core_feature::enabled(cx) {
+    let core_group = launch.core_group().cloned();
+    // Only a handoff into a group now closes its window when the group turned
+    // out gone while the window opened; a restored window keeps it, and falls
+    // back to its launch target from its own tick.
+    let handoff = matches!(launch, WindowLaunch::Core(_))
+        .then(|| core_group.clone())
+        .flatten();
+    if core_group.is_some() && !crate::core_feature::enabled(cx) {
         return Task::ready(Err(anyhow::anyhow!(
             "{}",
             crate::core_feature::disabled_message()
         )));
     }
-    if let Some(key) = expected_group.as_ref()
-        && crate::core_terminals::core_group_workspace(key, cx).is_none()
+    if let Some(key) = core_group.as_ref()
+        && crate::core_terminals::core_group_gone(key, cx)
     {
         return Task::ready(Err(anyhow::anyhow!(
             "Selected Core group is no longer available"
@@ -224,7 +247,7 @@ fn open_window_placed(
         let handle = opening.await?;
         // A handoff into a group that is gone closes its own window rather
         // than leaving an empty one behind.
-        if let Some(key) = expected_group
+        if let Some(key) = handoff
             && !handle.read_with(&*cx, |view, _| view.selected_core_group() == Some(&key))?
         {
             let _ = handle.update(cx, |_, window, _| window.remove_window());
@@ -320,7 +343,7 @@ pub(crate) fn open_additional_window_then(
 
 pub(crate) fn open_additional_core_window(key: CoreGroupKey, cx: &mut App) {
     open_additional_core_window_then(
-        key,
+        WindowLaunch::Core(key),
         None,
         |_, _, _| true,
         |_| {},
@@ -330,10 +353,28 @@ pub(crate) fn open_additional_core_window(key: CoreGroupKey, cx: &mut App) {
     );
 }
 
+/// Opens the window a launch restores for `key`, on the group it showed, and on
+/// `fallback` — the launch target — once a document shows the group is gone, or
+/// straight away when the group is already gone as the window opens.
+pub(crate) fn open_restored_core_window(key: CoreGroupKey, fallback: ConnectTarget, cx: &mut App) {
+    open_additional_core_window_then(
+        WindowLaunch::RestoredCore {
+            key,
+            fallback: fallback.clone(),
+        },
+        None,
+        |_, _, _| true,
+        move |cx| open_additional_window(fallback, cx),
+        cx,
+        #[cfg(feature = "integration-test")]
+        false,
+    );
+}
+
 /// An arrival callback rejects a stale handoff by closing its window and
 /// returning false, so no Core join or window activation follows it.
 pub(crate) fn open_additional_core_window_then(
-    key: CoreGroupKey,
+    launch: WindowLaunch,
     placement: Option<Placement>,
     then: impl FnOnce(&mut SpaceportWindow, &mut Window, &mut Context<SpaceportWindow>) -> bool
     + 'static,
@@ -343,7 +384,7 @@ pub(crate) fn open_additional_core_window_then(
 ) {
     cx.defer(move |cx| {
         let opened = open_window_placed(
-            WindowLaunch::Core(key),
+            launch,
             placement,
             cx,
             #[cfg(feature = "integration-test")]
@@ -577,7 +618,6 @@ pub(crate) fn run() -> std::process::ExitCode {
         .run(move |cx| {
             crate::core_feature::install(appearance.sides.dark().config.herdr_core_enabled, cx);
             crate::rex_feature::install(appearance.sides.dark().config.rex_enabled, cx);
-            let window_count = window_state.as_ref().map_or(1, |state| state.count());
             if let Some(state) = window_state {
                 state.install(cx);
             }
@@ -694,20 +734,22 @@ pub(crate) fn run() -> std::process::ExitCode {
                                 view.use_sound(sound);
                             });
                             let launch = WindowLaunch::Legacy(target.clone());
-                            for _ in 1..window_count {
-                                let restored = restored_launch(
-                                    crate::window_state::WindowState::next_target(cx),
-                                    &launch,
-                                    |key| {
-                                        crate::core_terminals::core_group_workspace(key, cx)
-                                            .is_some()
-                                    },
-                                );
-                                match restored {
+                            // Every additional window places itself in a
+                            // deferred update, so the queue still holds all of
+                            // their entries here and reading one target per
+                            // window would repeat the first.
+                            let restored = crate::window_state::WindowState::pending_targets(cx);
+                            for saved in restored {
+                                match restored_launch(saved, &launch, |key| {
+                                    crate::core_terminals::core_group_gone(key, cx)
+                                }) {
                                     WindowLaunch::Legacy(target) => {
                                         open_additional_window(target, cx);
                                     }
                                     WindowLaunch::Core(key) => open_additional_core_window(key, cx),
+                                    WindowLaunch::RestoredCore { key, fallback } => {
+                                        open_restored_core_window(key, fallback, cx);
+                                    }
                                 }
                             }
                         }
@@ -757,21 +799,34 @@ fn no_main_window_left(cx: &App) -> bool {
 }
 
 /// The launch a restored window opens on: the target it showed when the last
-/// launch ended, unless that target is a Core group the Core document no
-/// longer shows, which falls back to `launch`. A legacy host opens as saved
-/// even when its daemon is not running, because only the window's own
-/// connection can tell that, after it opens.
+/// launch ended, unless that target is a Core group that is gone, which opens
+/// `launch` instead. A legacy host opens as saved even when its daemon is not
+/// running, because only the window's own connection can tell that, after it
+/// opens. A Core group nothing has observed yet opens as saved too, with
+/// `launch` as its fallback: its tick opens that one once a document shows the
+/// group is gone, rather than making every saved Core window wait.
 fn restored_launch(
     saved: Option<crate::window_state::WindowTarget>,
     launch: &WindowLaunch,
-    shows_group: impl Fn(&CoreGroupKey) -> bool,
+    group_gone: impl Fn(&CoreGroupKey) -> bool,
 ) -> WindowLaunch {
     let Some(window) = saved.and_then(|target| target.launch()) else {
         return launch.clone();
     };
-    match &window {
-        WindowLaunch::Core(key) if !shows_group(key) => launch.clone(),
-        _ => window,
+    let WindowLaunch::Core(key) = window else {
+        return window;
+    };
+    if group_gone(&key) {
+        return launch.clone();
+    }
+    // A restored Core window opens on the group it showed, and on this launch's
+    // target once a document shows the group is gone.
+    match launch {
+        WindowLaunch::Legacy(fallback) => WindowLaunch::RestoredCore {
+            key,
+            fallback: fallback.clone(),
+        },
+        _ => WindowLaunch::Core(key),
     }
 }
 

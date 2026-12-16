@@ -628,6 +628,7 @@ pub(crate) fn fixture_window(
         selection_follow: Default::default(),
         find: None,
         copy_mode: None,
+        core_fallback: None,
         core_terminals: crate::core_terminals::CoreTerminals::new(crate::core_feature::enabled(cx)),
         find_memory: Default::default(),
         flash: None,

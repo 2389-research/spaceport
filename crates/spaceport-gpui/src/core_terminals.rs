@@ -65,6 +65,7 @@ pub(crate) use tests::scripted_core::connect as connect_backend_for_test;
 
 pub(crate) use error::Error;
 pub(crate) use hub::{Hub, Mismatch, Start, State};
+pub(crate) use observation::{core_group_gone, core_observed};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(crate) use view::PanePaint;
 pub(crate) use view::{CoreTerminalView, Look};
@@ -736,7 +737,7 @@ impl SpaceportWindow {
         if changed {
             cx.notify();
         }
-        self.clear_stale_core_group(cx);
+        self.fall_back_from_gone_core_group(window, cx);
         self.poll_core_workspace_edit(window, cx);
         if !cx.has_active_drag() {
             self.drop_core_split(cx);

@@ -156,6 +156,9 @@ pub(crate) struct SpaceportWindow {
     pub(crate) configured_terminal_size: f32,
     /// Keyboard copy mode, when it holds the keyboard.
     pub(crate) copy_mode: Option<copy_mode::CopyModeState>,
+    /// The launch target a restored window opens once its Core group is gone,
+    /// and nothing for a window opened for a group now.
+    pub(crate) core_fallback: Option<spaceport_client::ConnectTarget>,
     /// herdr-core (Herdr 2): the connection and the terminal tabs it shows.
     pub(crate) core_terminals: crate::core_terminals::CoreTerminals,
     /// Prepared daemon announcement and release notes text.

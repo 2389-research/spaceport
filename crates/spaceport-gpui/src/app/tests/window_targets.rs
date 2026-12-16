@@ -1,6 +1,6 @@
 //! Each restored additional window opens on the host or Core group it showed
 //! when the last launch ended, falling back to the launch target when that
-//! target is a Core group the document no longer shows.
+//! target is a Core group a fresh observation shows is gone.
 
 use crate::app::{WindowLaunch, restored_launch};
 use crate::window_state::{WindowState, WindowTarget};
@@ -34,7 +34,7 @@ fn a_restored_window_opens_on_the_target_it_showed() {
             path: socket.clone(),
         }),
         &launch,
-        |_| true,
+        |_| false,
     );
     assert_eq!(outcome, WindowLaunch::Legacy(ConnectTarget::Socket(socket)));
     // A session, an SSH host, and a WSL distribution all come back as saved.
@@ -53,19 +53,21 @@ fn a_restored_window_opens_on_the_target_it_showed() {
         },
     ] {
         assert_eq!(
-            restored_launch(Some(saved.clone()), &launch, |_| true),
+            restored_launch(Some(saved.clone()), &launch, |_| false),
             saved.launch().unwrap_or_else(|| panic!("{saved:?} opens")),
             "{saved:?}"
         );
     }
     // Nothing saved leaves the launch target alone.
-    assert_eq!(restored_launch(None, &launch, |_| true), launch);
+    assert_eq!(restored_launch(None, &launch, |_| false), launch);
 }
 
-/// A Core group the document still shows is opened, and one it no longer
-/// shows falls back to the launch target.
+/// A Core group no observation has covered yet is not gone: a cold start
+/// restores its window on the group it showed, with the launch target as the
+/// fallback a document that drops the group opens. Only a group a fresh
+/// observation resolves to nothing falls back to the launch target at once.
 #[test]
-fn a_core_group_that_is_gone_falls_back_to_the_launch_target() {
+fn a_saved_core_group_that_is_gone_falls_back_to_the_launch_target() {
     let launch = WindowLaunch::Legacy(ConnectTarget::Local);
     let saved = WindowTarget::Core {
         hub: "hub-a".into(),
@@ -74,39 +76,50 @@ fn a_core_group_that_is_gone_falls_back_to_the_launch_target() {
         group: Uuid::from_u128(5),
     };
     assert_eq!(
-        restored_launch(Some(saved.clone()), &launch, |_| true),
-        WindowLaunch::Core(group(5))
+        restored_launch(Some(saved.clone()), &launch, |_| false),
+        WindowLaunch::RestoredCore {
+            key: group(5),
+            fallback: ConnectTarget::Local,
+        },
+        "a saved Core window opened without the launch target to fall back to"
     );
     assert_eq!(
-        restored_launch(Some(saved), &launch, |_| false),
+        restored_launch(Some(saved), &launch, |_| true),
         launch,
-        "a group the document dropped opened a window anyway"
+        "a group an observation dropped opened a window anyway"
     );
 }
 
-/// The next window's target and its placement describe one saved window, so
-/// each restored window pairs its own bounds with its own target.
+/// Every restored additional window places itself in a deferred update, so the
+/// app reads the pending targets before any of them pops the queue: each
+/// window pairs its own saved bounds with the target it showed, even when two
+/// windows follow the first.
 #[gpui::test]
-fn the_window_queue_pairs_each_placement_with_its_target(cx: &mut TestAppContext) {
+fn the_restored_targets_are_read_before_any_placement_pops(cx: &mut TestAppContext) {
     let socket = WindowTarget::Socket {
         path: "/run/herdr/one.sock".into(),
     };
     cx.update(|cx| {
         cx.set_global(WindowState::saved(vec![
-            (saved(0.), Some(socket.clone())),
+            (saved(0.), Some(socket)),
             (saved(40.), Some(WindowTarget::Local)),
             (saved(300.), None),
         ]));
         let default = Bounds::centered(None, size(px(1200.), px(780.)), cx);
-        assert_eq!(WindowState::next_target(cx), Some(socket));
+        // The first window opens at once and takes its own saved window.
         let (first, _) = WindowState::placement(default, cx);
-        assert_eq!(WindowState::next_target(cx), Some(WindowTarget::Local));
-        let (second, _) = WindowState::placement(default, cx);
         assert_eq!(first.origin.x, px(0.));
-        assert_eq!(second.origin.x, px(40.));
-        assert_eq!(WindowState::next_target(cx), None);
-        // A window past the saved set cascades and has no saved target.
-        WindowState::placement(default, cx);
-        assert_eq!(WindowState::next_target(cx), None, "the queue is used up");
+        // Read in one pass, as the app does before opening the rest.
+        let pending = WindowState::pending_targets(cx);
+        assert_eq!(pending, [Some(WindowTarget::Local), None]);
+        let placed: Vec<_> = pending
+            .iter()
+            .map(|_| WindowState::placement(default, cx).0.origin.x)
+            .collect();
+        assert_eq!(placed, [px(40.), px(300.)]);
+        assert!(
+            WindowState::pending_targets(cx).is_empty(),
+            "the queue is used up"
+        );
     });
 }
