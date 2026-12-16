@@ -107,7 +107,12 @@ fn a_command_another_surface_submitted_leaves_no_outcome() {
 fn the_oldest_outcome_goes_past_the_bound() {
     let mut session = chat(survey());
     let mut answers = Answers::default();
-    for _ in 0..=MAX_SETTLED {
+    let first = hand_over(&mut answers, &mut session);
+    assert_eq!(
+        answers.settle(first, Delivery::NotSent),
+        Some((QuestionId(7), Delivery::NotSent))
+    );
+    for _ in 0..MAX_SETTLED {
         let id = hand_over(&mut answers, &mut session);
         assert_eq!(
             answers.settle(id, Delivery::Accepted),
@@ -115,8 +120,8 @@ fn the_oldest_outcome_goes_past_the_bound() {
         );
     }
     assert_eq!(
-        answers.take_settled().len(),
-        MAX_SETTLED,
+        answers.take_settled(),
+        vec![(QuestionId(7), Delivery::Accepted); MAX_SETTLED],
         "the record holds the last few outcomes and cannot grow past them"
     );
 }

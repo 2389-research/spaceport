@@ -370,6 +370,8 @@ impl Answers {
     /// ([`Delivery::Uncertain`]), and either from one the program took or
     /// refused, and say it once. Nothing taken here is sent again or replayed,
     /// the record keeps no words the answer carried, and no draft is touched.
+    /// A question ID can recur across reviews. Keep each receipt in order;
+    /// never use the ID alone to update a current form or combine outcomes.
     pub fn take_settled(&mut self) -> Vec<(QuestionId, Delivery)> {
         std::mem::take(&mut self.settled).into()
     }
