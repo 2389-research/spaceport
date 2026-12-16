@@ -361,6 +361,7 @@ If the active session loses its SSH transport or the host stops answering the re
 It checks the host key again. If the password is no longer available, sign in again.
 A refused resume or an interrupted agent switch requires a fresh selection. Spaceport never replays terminal input.
 Choose **Disconnect** in the session browser to close the connection and discard its local draft.
+When the draft is not empty, Spaceport names it and asks first; Cancel keeps the session and the draft.
 
 In Spaceport, **Settings → Agents → Live Activities** controls whether the selected session shows agent counts on the Lock Screen.
 The switch defaults to on. Turning it off removes the current activity and saves your choice on this device.
