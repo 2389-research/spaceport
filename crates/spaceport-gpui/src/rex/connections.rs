@@ -60,25 +60,37 @@ impl Monitor {
     }
 
     pub(super) fn foreground(target: Option<&str>, cx: &mut App) -> bool {
-        let current = cx
-            .try_global::<Self>()
-            .is_some_and(|m| m.device.as_deref() == target);
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        {
+            return cx
+                .try_global::<Self>()
+                .is_some_and(|m| m.device.as_deref() == target);
+        }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        if !current
-            && let Some(index) = cx.try_global::<RexDevices>().and_then(|devices| {
+        {
+            if cx
+                .try_global::<Self>()
+                .is_some_and(|m| m.device.as_deref() == target)
+            {
+                return true;
+            }
+            if cx.try_global::<Self>().is_none() {
+                return false;
+            }
+            if let Some(index) = cx.try_global::<RexDevices>().and_then(|devices| {
                 devices
                     .background
                     .iter()
                     .position(|m| m.device.as_deref() == target)
-            })
-        {
-            let next = cx.global_mut::<RexDevices>().background.remove(index);
-            let mut previous = std::mem::replace(cx.global_mut::<Self>(), next);
-            previous.park_input();
-            previous.view = super::View::Herdr;
-            cx.global_mut::<RexDevices>().background.push(previous);
-            return true;
+            }) {
+                let next = cx.global_mut::<RexDevices>().background.remove(index);
+                let mut previous = std::mem::replace(cx.global_mut::<Self>(), next);
+                previous.park_input();
+                previous.view = super::View::Herdr;
+                cx.global_mut::<RexDevices>().background.push(previous);
+                return true;
+            }
+            false
         }
-        current
     }
 }
