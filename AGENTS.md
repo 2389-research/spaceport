@@ -14,6 +14,23 @@ Rex remains an opt-in qualification project under D81. Read the
 Never start Rex during discovery or route Rex work through Herdr.
 Only explicit disposable test fixtures may launch a test server.
 
+## Working loop
+
+- Keep an explicit next-work queue. Do not end a turn with only a status
+  summary or while CI or review is pending.
+- Work is more than implementation: claiming a ready task as a PR, triaging
+  open PRs, maintaining the crew/kanban board and GitHub issues, moving
+  finished items out of review, splitting icebox issues into backlog items,
+  and promoting backlog items to ready are all valid next work.
+- When a PR waits on CI, advance an independent implementation, review, or
+  native-proof item. Do not poll; use the wait that matches the event and
+  work another lane meanwhile.
+- If no item is ready, run that grooming pass over open PRs, board tasks,
+  unresolved reviews, missing native evidence, and stale board rows, then
+  claim or start the best next item.
+- End a turn only when the remaining work is genuinely blocked on an external
+  event or complete. State the blocker and what was checked.
+
 ## Machine-checked rules
 
 `just ci` runs these; CI runs them on code pull requests, though the checks job
