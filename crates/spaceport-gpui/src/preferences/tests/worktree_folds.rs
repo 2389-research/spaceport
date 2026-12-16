@@ -76,10 +76,7 @@ fn click_the_chevron(cx: &mut VisualTestContext) {
 }
 
 /// The preferences worker after the window's saves have reached it.
-fn drained_worker(
-    view: &Entity<SpaceportWindow>,
-    cx: &mut VisualTestContext,
-) -> Arc<Worker> {
+fn drained_worker(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> Arc<Worker> {
     view.read_with(cx, |view, _| {
         view.sidebar_preferences
             .as_ref()
