@@ -410,7 +410,7 @@ impl SpaceportWindow {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if command == Command::Workspace && Self::rex_visible(cx) {
             self.new_rex_workspace(window, cx);
-            return;
+            return Ok(());
         }
         if self.core_pane_command(command, window, cx) {
             return Ok(());
