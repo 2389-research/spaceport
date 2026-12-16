@@ -36,6 +36,9 @@ interface Pages {
 
 internal fun Pages.group(account: String): HostGroup? = HostGroup.of(hosts.profiles()).firstOrNull { it.account == account }
 
+/** The name a person gave this host, or the address they reach it at when they gave none. */
+internal fun Pages.hostName(group: HostGroup): String = hosts.name(group.account) ?: group.destination
+
 /** Saves [new] in place of [old]; false after telling the person why it was refused. */
 internal fun Pages.addSession(old: List<HostProfile>, new: HostProfile): Boolean {
     new.validationError()?.let { toast(it); return false }

@@ -1,5 +1,5 @@
 // ABOUTME: Shows one SSH account's address, trusted host key, phone key and saved Herdr sessions.
-// ABOUTME: Confirms before a host key, removal or rename ends a session's draft; Herdr keeps running.
+// ABOUTME: Confirms before a host key, a removal or a rename ends unsent drafts; Herdr keeps running.
 package ai.spaceport.mobile
 
 import android.app.Activity
@@ -62,24 +62,38 @@ internal class HostDetailScreen(
             ui.row(body, session.session, "Hold to rename or remove", action = { pages.open(session) }, held = { manage(session) })
         }
         body.addView(ui.button("Add session") { ui.askSessionName("Add session", "") { name -> save(emptyList(), first.copy(session = name)) } })
-        body.addView(ui.button("Remove host…") {
-            confirm("Remove ${title()} from this phone?",
-                "This removes its saved sessions from this phone. Herdr keeps running on the host.", "Remove host") {
-                pages.hosts.replace(group.sessions, emptyList())
-                pages.hosts.rename(group.account, "")
-                pages.forget(group.sessions)
-                pages.back()
-            }
-        })
+        body.addView(ui.button("Remove host…") { removeHost() })
     }
 
-    fun title() = pages.hosts.name(group.account) ?: group.destination
+    fun title() = pages.hostName(group)
 
     private fun detail(body: LinearLayout, label: String, value: String) {
         val line = ui.line().apply { minimumHeight = ui.dp(40) }
         line.addView(ui.text(label, 16, ui.muted), LinearLayout.LayoutParams(0, -2, 1f))
         line.addView(ui.text(value, 16).apply { setTextIsSelectable(true) })
         body.addView(line)
+    }
+
+    /**
+     * Removes every saved session of this host, asking once when that ends unsent drafts.
+     *
+     * One question names the whole batch and every draft it would discard, because the sessions
+     * leave together or not at all. Nothing is written while the question waits for an answer, and a
+     * declined or stale answer leaves the saved sessions, the host's name and every draft as they are.
+     * A batch with no unsent draft keeps the removal dialog this screen has always shown.
+     */
+    private fun removeHost() {
+        val done = {
+            pages.hosts.replace(group.sessions, emptyList())
+            pages.hosts.rename(group.account, "")
+            pages.forget(group.sessions)
+            pages.back()
+        }
+        if (forgetAsk.showHost(activity, ui, group, done)) return
+        confirm("Remove ${title()} from this phone?",
+            "This removes its saved sessions from this phone. Herdr keeps running on the host.", "Remove host") {
+            if (!forgetAsk.showHost(activity, ui, group, done)) done()
+        }
     }
 
     private fun manage(session: HostProfile) {

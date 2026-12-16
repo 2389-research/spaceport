@@ -1,5 +1,5 @@
 // ABOUTME: Pins the question an Android Remove asks before it discards a retained unsent draft.
-// ABOUTME: Covers a clean session, the session line, the draft line, a bounded quote and a change.
+// ABOUTME: Covers a clean session, the session line, the draft line, a bounded quote and a host batch.
 package ai.spaceport.mobile
 
 import org.junit.Assert.*
@@ -9,12 +9,16 @@ import uniffi.spaceport_mobile.InputTarget
 class ForgetQuestionTest {
     private val api = HostProfile("build-7.invalid", 22, "test", "api")
     private val web = HostProfile("build-7.invalid", 22, "test", "web")
+    private val spare = HostProfile("build-7.invalid", 22, "test", "spare")
     private val pane = InputTarget(3u, "boot", "pane-A", null, 7u)
     private val drafts = mutableMapOf<HostProfile, SessionDraft>()
 
-    private fun composing(text: String = ""): SessionDraft =
+    private fun composing(
+        text: String = "",
+        label: String = "build-7.invalid › api › workspace api › tab 1 › shell",
+    ): SessionDraft =
         SessionDraft().apply {
-            present(pane, "build-7.invalid › api › workspace api › tab 1 › shell")
+            present(pane, label)
             note = text
         }
 
@@ -31,6 +35,15 @@ class ForgetQuestionTest {
         ForgetQuestion.message(approvalOf(session), session, drafts[session]?.label.orEmpty())
 
     private fun quote(text: String): String = text.substringAfter("“").substringBefore("”")
+
+    private fun hostApproval(sessions: List<HostProfile>): RetainedForget.Approval {
+        val approval = RetainedForget.preflight(RetainedLeave.Action.Forget, sessions, drafts::get)
+        assertNotNull("expected an approval to remove ${sessions.map { it.session }}", approval)
+        return approval as RetainedForget.Approval
+    }
+
+    private fun hostDrafts(approval: RetainedForget.Approval): List<ForgetQuestion.NamedDraft> =
+        ForgetQuestion.hostDrafts(approval) { drafts[it]?.label.orEmpty() }
 
     @Test fun aSessionWithNothingUnsentAsksNoQuestion() {
         drafts[api] = composing()
@@ -86,5 +99,63 @@ class ForgetQuestionTest {
         assertTrue(asked.contains("“unfinished”"))
         val stillApplies = RetainedForget.permits(approval, RetainedLeave.Action.Forget, listOf(api), drafts::get)
         assertFalse("a changed draft refuses the answer it was asked with", stillApplies)
+    }
+
+    @Test fun theRemoveHostQuestionNamesEveryDraftInTheBatch() {
+        drafts[api] = composing("unfinished")
+        drafts[web] = composing("check the build", "build-7.invalid › web › workspace web › tab 1 › shell")
+        val approval = hostApproval(listOf(api, spare, web))
+        assertEquals(
+            "Remove build-7.invalid and discard 2 drafts?",
+            ForgetQuestion.hostTitle("build-7.invalid", approval.drafts.size),
+        )
+        assertEquals(
+            "Removing build-7.invalid from this phone ends its 3 saved sessions and discards " +
+                "2 unsent drafts on api and web. Herdr keeps running on the host.",
+            ForgetQuestion.hostMessage("build-7.invalid", 3, approval),
+        )
+        val listed = hostDrafts(approval)
+        assertEquals(listOf("api", "web"), listed.map { it.session })
+        assertEquals("“unfinished”", listed.first().lines.last())
+        assertEquals("“check the build”", listed.last().lines.last())
+    }
+
+    @Test fun aHostQuestionForOneDraftSaysOne() {
+        drafts[web] = composing("check the build", "build-7.invalid › web › shell")
+        val approval = hostApproval(listOf(api, web, spare))
+        assertEquals(
+            "Remove build-7.invalid and discard 1 draft?",
+            ForgetQuestion.hostTitle("build-7.invalid", approval.drafts.size),
+        )
+        assertEquals(
+            "Removing build-7.invalid from this phone ends its 3 saved sessions and discards " +
+                "1 unsent draft on web. Herdr keeps running on the host.",
+            ForgetQuestion.hostMessage("build-7.invalid", 3, approval),
+        )
+        assertEquals(listOf("web"), hostDrafts(approval).map { it.session })
+    }
+
+    @Test fun aListedDraftKeepsTheSameLinesAsASingleQuestion() {
+        val draft = composing("unfinished")
+        draft.file = DraftFile("notes.txt", byteArrayOf(1))
+        drafts[api] = draft
+        val approval = hostApproval(listOf(api, web))
+        val listed = hostDrafts(approval).single()
+        assertEquals(
+            listOf("build-7.invalid › api › workspace api › tab 1 › shell", "“unfinished”", "notes.txt attached"),
+            listed.lines,
+        )
+        assertTrue(
+            "a list uses the lines one session's question already shows",
+            message().endsWith(listed.lines.joinToString("\n")),
+        )
+    }
+
+    @Test fun aListedDraftQuotesUpToTheSameLimit() {
+        drafts[api] = composing("z".repeat(DraftQuote.LIMIT + 20))
+        drafts[web] = composing("check the build", "build-7.invalid › web › shell")
+        val quoted = hostDrafts(hostApproval(listOf(api, web))).first().lines.single { it.startsWith("“") }
+        assertEquals(DraftQuote.LIMIT, quoted.removeSurrounding("“", "”").removeSuffix("…").length)
+        assertTrue(quoted.endsWith("…”"))
     }
 }
