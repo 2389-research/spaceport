@@ -13,9 +13,21 @@ use crate::{
     i18n::{Localize, fl},
     window::Flash,
 };
-use gpui::{Context, Window};
+use gpui::{App, Context, Window};
 use spaceport_backend::TerminalId;
 use spaceport_panes::{Axis, Direction, Panes};
+
+/// What closing a Core pane did about the terminal it ran: a close that took
+/// the pane out of its tab may have asked nothing of any Core.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CloseEnd {
+    /// The end went out to the Core that ran the terminal, or the tab closed
+    /// and the store took its proven terminal to end, retrying.
+    Ended,
+    /// The pane closed here and its terminal runs on: a mirror, a pane the
+    /// store could not prove, or a Core this window could not reach.
+    Running,
+}
 
 impl SpaceportWindow {
     /// Runs `command` on the focused herdr-core tab's panes. False when no
@@ -28,6 +40,14 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         let focused = self.core_terminals.focused_pane(window, cx);
+        // A pane closes through the confirmation a Herdr pane's close goes
+        // through, so a running program is not ended unasked. A chat holds its
+        // pane's close the same way once the store proves the Core that ran it.
+        if command == Command::ClosePane
+            && let Some((tab, terminal)) = self.close_target(focused.clone(), window, cx)
+        {
+            return self.core_close_command(tab, &terminal, window, cx);
+        }
         let Some((tab, terminal)) = focused.or_else(|| self.focused_core_chat(window, cx)) else {
             return false;
         };
@@ -112,19 +132,92 @@ impl SpaceportWindow {
                 }
             }
             Command::MirrorCorePane => self.mirror_core_pane(tab, terminal, window, cx),
-            // The last pane closes as its tab does: the window's own close.
+            // A chat over a pane the store cannot prove closes directly. Its
+            // last pane closes with the tab.
             Command::ClosePane if panes.len() > 1 => {
-                // The Core that ran the pane, read before the tree loses it.
-                let proof = self.core_pane_end(tab, &terminal, cx);
-                // A mirror's pane stops watching, and a pane the tree kept,
-                // keeps its terminal running.
-                if self.remove_core_pane(tab, &terminal, window, cx) {
-                    self.end_core_pane(proof);
-                }
+                self.close_core_pane(tab, &terminal, window, cx);
             }
             _ => return false,
         }
         true
+    }
+
+    /// The pane a `ClosePane` asks about: the one holding the keyboard, or the
+    /// one a chat holds while the store proves the Core that ran its terminal.
+    /// None for a chat over a pane it cannot prove, whose close ends nothing.
+    fn close_target(
+        &self,
+        focused: Option<(TabId, TerminalId)>,
+        window: &Window,
+        cx: &App,
+    ) -> Option<(TabId, TerminalId)> {
+        match focused {
+            Some(pane) => Some(pane),
+            None => self
+                .focused_core_chat(window, cx)
+                .filter(|(tab, terminal)| self.core_pane_end(*tab, terminal, cx).is_some()),
+        }
+    }
+
+    /// Runs a close on the Core pane `terminal` of `tab` while its view or its
+    /// chat holds the keyboard: a mirror stops watching, and a driving pane
+    /// asks through the confirmation a Herdr pane's close goes through. False
+    /// when the tab's last pane closes with its tab, which the window's own
+    /// close does.
+    fn core_close_command(
+        &mut self,
+        tab: TabId,
+        terminal: &TerminalId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some((panes, observe)) = layout(tab, cx) else {
+            return false;
+        };
+        if observe {
+            // A mirror's pane stops watching; the terminal runs on.
+            if panes.len() <= 1 {
+                return false;
+            }
+            self.remove_core_pane(tab, terminal, window, cx);
+            return true;
+        }
+        self.open_core_close(tab, terminal, window, cx);
+        true
+    }
+
+    /// Closes a pane, ending its terminal only on the Core that ran it. The
+    /// last pane closes as its tab does. None when the tab no longer holds
+    /// `terminal`, so a dialog opened over the pane closes nothing.
+    pub(crate) fn close_core_pane(
+        &mut self,
+        tab: TabId,
+        terminal: &TerminalId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<CloseEnd> {
+        let (panes, _) = layout(tab, cx)?;
+        if !panes.contains(terminal) {
+            return None;
+        }
+        // The store loses the pane's owner on removal. A mirror has no owner.
+        let proof = self.core_pane_end(tab, terminal, cx);
+        if panes.len() <= 1 {
+            self.close_browser_tab(tab, window, cx);
+            // The tab's close queues the terminals of the panes it could prove.
+            return Some(match proof {
+                Some(_) => CloseEnd::Ended,
+                None => CloseEnd::Running,
+            });
+        }
+        if !self.remove_core_pane(tab, terminal, window, cx) {
+            return Some(CloseEnd::Running);
+        }
+        Some(if self.end_core_pane(proof) {
+            CloseEnd::Ended
+        } else {
+            CloseEnd::Running
+        })
     }
 
     /// Opens a watch-only view of `terminal` in a new tab of `tab`'s

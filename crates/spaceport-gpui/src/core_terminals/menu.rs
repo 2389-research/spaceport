@@ -204,6 +204,28 @@ impl SpaceportWindow {
         Some(view.read(cx).focus_handle().clone())
     }
 
+    /// A close dialog can outlive its pane or just its view. Check the tab's
+    /// current layout too: a removed pane's view can linger until the next tick.
+    /// Confirming removes the pane, so the terminal takes the keys back and the
+    /// removal moves them on to what it leaves. Cancelling only closes the
+    /// dialog, so a chat drawn over the pane keeps them.
+    pub(crate) fn core_close_return_focus(&self, window: &Window, cx: &App) -> Option<FocusHandle> {
+        let close = self.menu.close.as_ref()?;
+        let (tab, terminal) = close.core_pane()?;
+        let (active, panes) = self.core_terminals.driven(tab, cx)?;
+        if panes.contains(terminal) {
+            if !close.confirming()
+                && let Some(focus) = self.core_chat_focus(tab, terminal, window, cx)
+            {
+                return Some(focus);
+            }
+            if let Some(focus) = self.core_terminals.pane_focus(tab, terminal, cx) {
+                return Some(focus);
+            }
+        }
+        self.core_terminals.pane_focus(tab, active, cx)
+    }
+
     pub(crate) fn activate_core_menu(
         &mut self,
         action: Action,
@@ -285,32 +307,6 @@ impl SpaceportWindow {
     pub(crate) fn core_pane_shown(&self, tab: TabId, terminal: &TerminalId, cx: &App) -> bool {
         self.menu_target_current()
             && layout(tab, cx).is_some_and(|(panes, _)| panes.contains(terminal))
-    }
-
-    /// Closes a pane: its terminal ends, unless the tab only mirrors it. The
-    /// last pane closes as its tab does.
-    fn close_core_pane(
-        &mut self,
-        tab: TabId,
-        terminal: &TerminalId,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some((panes, _)) = layout(tab, cx) else {
-            return;
-        };
-        let last = panes.len() <= 1;
-        if last {
-            self.close_browser_tab(tab, window, cx);
-            return;
-        }
-        // The Core that ran the pane, read before the tree loses it.
-        let proof = self.core_pane_end(tab, terminal, cx);
-        // A mirror's pane stops watching, and a pane the tree kept, keeps its
-        // terminal running.
-        if self.remove_core_pane(tab, terminal, window, cx) {
-            self.end_core_pane(proof);
-        }
     }
 
     /// The move page's rows: where the menu's pane can go, by the tab each row

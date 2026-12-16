@@ -68,6 +68,44 @@ pub(crate) fn attached(
     Program,
     &mut VisualTestContext,
 ) {
+    attached_with(cx, Opened::StandIn)
+}
+
+/// `attached` with Core on and the driving tab opened in the workspace the
+/// window shows, so the window draws the chat's pane and its composer joins
+/// the keys it dispatches. Unix-only with its one caller, which drives a
+/// scripted Core.
+#[cfg(unix)]
+pub(crate) fn attached_drawn(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<SpaceportWindow>,
+    Peer,
+    Program,
+    &mut VisualTestContext,
+) {
+    cx.update(|cx| crate::core_feature::install(true, cx));
+    attached_with(cx, Opened::Drawn)
+}
+
+/// Where the driving tab is filed: [`show_for_test`]'s stand-in scope, which
+/// no window shows, or the workspace key this window draws.
+#[derive(Clone, Copy)]
+enum Opened {
+    StandIn,
+    #[cfg(unix)]
+    Drawn,
+}
+
+fn attached_with(
+    cx: &mut TestAppContext,
+    opened: Opened,
+) -> (
+    Entity<SpaceportWindow>,
+    Peer,
+    Program,
+    &mut VisualTestContext,
+) {
     let (view, _peer, cx) = open(cx, ConnectTarget::Local);
     let program = Program::new();
     let endpoint = "fedcba9876543210fedcba9876543210";
@@ -80,7 +118,24 @@ pub(crate) fn attached(
             .split(&id("t1"), spaceport_panes::Axis::Row, id("t2"))
             .unwrap();
         let infos = vec![info("t1", Some(endpoint)), info("t2", None)];
-        let driven = view.core_terminals.show_for_test(panes, false, infos, cx);
+        let driven = match opened {
+            Opened::StandIn => view.core_terminals.show_for_test(panes, false, infos, cx),
+            #[cfg(unix)]
+            Opened::Drawn => {
+                let (scope, workspace) = view.active_browser_key(cx).unwrap();
+                let location = Location::CoreTerminal {
+                    panes: panes.clone(),
+                    observe: false,
+                    name: None,
+                };
+                let tab = Store::update(cx, |store| {
+                    store.open(scope, &workspace, Some(location), None)
+                })
+                .unwrap();
+                view.core_terminals.adopt_for_test(tab, &panes, infos);
+                tab
+            }
+        };
         view.core_terminals.set_active(driven, id("t2"), cx);
         view.core_terminals
             .show_for_test(Panes::single(id("t1")), true, Vec::new(), cx);

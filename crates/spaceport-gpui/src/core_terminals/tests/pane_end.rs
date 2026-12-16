@@ -8,14 +8,16 @@ use super::{
 use crate::{
     SpaceportWindow,
     browser::{Location, Scope, Store, TabId},
+    chat::tests::core_panes,
     controls::Command,
     core_terminals::{
-        TabPanes,
+        TabPanes, layout,
         menu::{Action, Target},
         tabs::ending::{PANE_DISPATCHES, end_pane, ends_exact_live},
     },
+    menu::Page,
 };
-use gpui::{TestAppContext, WindowHandle, point, px};
+use gpui::{KeyDownEvent, Keystroke, PlatformInput, TestAppContext, WindowHandle, point, px};
 use serde_json::{Value, json};
 use spaceport_backend::TerminalId;
 use spaceport_panes::{Axis, Panes};
@@ -66,17 +68,42 @@ fn joined(window: &WindowHandle<SpaceportWindow>, cx: &mut TestAppContext) -> Un
     peer
 }
 
-fn capture_dispatches(close: impl FnOnce()) -> Vec<(String, TerminalId)> {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            PANE_DISPATCHES.set(None);
-        }
+/// Holds the pane-dispatch capture open across the keys a test presses, so
+/// nothing can send an ending between one assertion and the next.
+struct Captured;
+
+impl Captured {
+    fn open() -> Self {
+        assert!(PANE_DISPATCHES.replace(Some(Vec::new())).is_none());
+        Self
     }
-    assert!(PANE_DISPATCHES.replace(Some(Vec::new())).is_none());
-    let _reset = Reset;
+
+    /// What was dispatched so far, leaving the capture open.
+    fn since(&mut self) -> Vec<(String, TerminalId)> {
+        PANE_DISPATCHES
+            .replace(Some(Vec::new()))
+            .unwrap_or_default()
+    }
+}
+
+impl Drop for Captured {
+    fn drop(&mut self) {
+        PANE_DISPATCHES.set(None);
+    }
+}
+
+fn capture_dispatches(close: impl FnOnce()) -> Vec<(String, TerminalId)> {
+    let mut captured = Captured::open();
     close();
-    PANE_DISPATCHES.take().unwrap()
+    captured.since()
+}
+
+fn key(typed: &'static str) -> KeyDownEvent {
+    KeyDownEvent {
+        keystroke: Keystroke::parse(typed).unwrap(),
+        is_held: false,
+        prefer_character_input: false,
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -96,21 +123,43 @@ impl Close {
         window
             .update(cx, |view, window, cx| {
                 let terminal = id("t2");
-                capture_dispatches(|| match self {
+                let (_, mirror) = layout(tab, cx).unwrap();
+                let confirm = matches!(self, Self::Keyboard) && !mirror;
+                let calls = capture_dispatches(|| match self {
                     Self::Keyboard => {
                         view.draw_core_view_for_test(tab, terminal.clone(), cx);
                         view.show_browser_tab(tab, window, cx);
-                        let pane = &view.core_terminals.views[&(tab, terminal)];
+                        let pane = &view.core_terminals.views[&(tab, terminal.clone())];
                         window.focus(&pane.read(cx).focus_handle().clone(), cx);
                         assert!(view.core_pane_command(Command::ClosePane, window, cx));
+                        if confirm {
+                            assert_eq!(view.menu.page, Some(Page::ConfirmClose));
+                            assert_eq!(
+                                view.menu.close.as_ref().unwrap().core_pane(),
+                                Some((tab, &terminal))
+                            );
+                            view.close_confirmation_key(&key("tab"), window, cx);
+                            assert!(layout(tab, cx).unwrap().0.contains(&terminal));
+                        }
                     }
                     Self::Menu => {
                         let target = Target::Pane { tab, terminal };
                         view.open_core_menu(target, point(px(10.), px(10.)), window, cx);
-                        assert_eq!(view.menu.page, Some(crate::menu::Page::CoreMenu));
+                        assert_eq!(view.menu.page, Some(Page::CoreMenu));
                         view.activate_core_menu(Action::Close, window, cx);
                     }
-                })
+                });
+                let calls = if confirm {
+                    assert!(
+                        calls.is_empty(),
+                        "dispatched before confirmation: {calls:?}"
+                    );
+                    capture_dispatches(|| view.close_confirmation_key(&key("enter"), window, cx))
+                } else {
+                    calls
+                };
+                assert!(view.menu.page.is_none());
+                calls
             })
             .unwrap()
     }
@@ -202,28 +251,81 @@ fn keyboard_and_menu_dispatch_only_for_a_driving_pane_on_the_joined_core(cx: &mu
     }
 }
 
+fn legacy_split(store: &mut Store, first: &str, core: Option<&str>) -> TabId {
+    let scope = Scope::endpoint("other");
+    let tab = match core {
+        Some(core) => store.open_spawned(scope, "w", &id(first), core),
+        None => store.open(scope, "w", Some(single(first)), None),
+    }
+    .unwrap();
+    store
+        .split_terminal(tab, &id(first), Axis::Row, &id("t2"), core)
+        .unwrap()
+        .unwrap();
+    assert_eq!(store.terminal_core(tab, &id("t2")), core);
+    tab
+}
+
+#[gpui::test]
+fn confirmation_refuses_a_same_address_pane_whose_core_changed(cx: &mut TestAppContext) {
+    for (original, replacement) in [
+        (Some("hub-b"), Some(HUB)),
+        (None, Some(HUB)),
+        (Some(HUB), None),
+    ] {
+        let (window, _) = window_on(cx);
+        let tab = cx.update(|cx| Store::update(cx, |store| legacy_split(store, "t1", original)));
+        shown(&window, tab, cx);
+        let _peer = joined(&window, cx);
+        window
+            .update(cx, |view, window, cx| {
+                let terminal = id("t2");
+                let calls = capture_dispatches(|| {
+                    view.draw_core_view_for_test(tab, terminal.clone(), cx);
+                    view.show_browser_tab(tab, window, cx);
+                    let pane = &view.core_terminals.views[&(tab, terminal.clone())];
+                    window.focus(&pane.read(cx).focus_handle().clone(), cx);
+                    assert!(view.core_pane_command(Command::ClosePane, window, cx));
+                    assert_eq!(view.menu.page, Some(Page::ConfirmClose));
+                    assert_eq!(
+                        view.menu.close.as_ref().unwrap().core_pane(),
+                        Some((tab, &terminal))
+                    );
+
+                    // Another window replaces the pane before Enter confirms the close.
+                    Store::update(cx, |store| {
+                        assert_eq!(
+                            store.edit_panes(tab, |panes| panes.remove(&terminal)),
+                            Some(true)
+                        );
+                        let from = legacy_split(store, "t3", replacement);
+                        assert!(store.move_terminal(from, &terminal, tab));
+                        assert_eq!(store.terminal_core(tab, &terminal), replacement);
+                    });
+                    view.close_confirmation_key(&key("tab"), window, cx);
+                    view.close_confirmation_key(&key("enter"), window, cx);
+                });
+                assert!(
+                    calls.is_empty(),
+                    "{original:?} to {replacement:?}: {calls:?}"
+                );
+                assert_eq!(view.menu.page, Some(Page::ConfirmClose));
+                assert_eq!(
+                    cx.global::<Store>().terminal_core(tab, &terminal),
+                    replacement
+                );
+            })
+            .unwrap();
+        check_tree(tab, false, cx);
+    }
+}
+
 #[gpui::test]
 fn keyboard_and_menu_reject_unproven_and_other_core_panes(cx: &mut TestAppContext) {
     for close in [Close::Keyboard, Close::Menu] {
         for core in [Some(HUB), Some("hub-b"), None] {
             let (window, _) = window_on(cx);
-            let tab = cx.update(|cx| {
-                Store::update(cx, |store| {
-                    let scope = Scope::endpoint("other");
-                    let t1 = id("t1");
-                    let tab = match core {
-                        Some(core) => store.open_spawned(scope, "w", &t1, core),
-                        None => store.open(scope, "w", Some(single("t1")), None),
-                    }
-                    .unwrap();
-                    store
-                        .split_terminal(tab, &t1, Axis::Row, &id("t2"), core)
-                        .unwrap()
-                        .unwrap();
-                    assert_eq!(store.terminal_core(tab, &id("t2")), core);
-                    tab
-                })
-            });
+            let tab = cx.update(|cx| Store::update(cx, |store| legacy_split(store, "t1", core)));
             shown(&window, tab, cx);
             let calls = close.dispatches(&window, tab, cx);
             if core == Some(HUB) {
@@ -234,6 +336,139 @@ fn keyboard_and_menu_reject_unproven_and_other_core_panes(cx: &mut TestAppContex
             check_tree(tab, true, cx);
         }
     }
+}
+
+#[gpui::test]
+fn a_focused_chat_closes_its_pane_without_ending_an_unproven_terminal(cx: &mut TestAppContext) {
+    let (view, _stream, _program, cx) = core_panes::attached(cx);
+    let (backend, _peer) = scripted_core::connect(HUB);
+    cx.update(|window, cx| {
+        let tab = core_panes::tab(core_panes::DRIVEN, cx);
+        view.update(cx, |view, cx| {
+            view.core_terminals.hub.set_backend_for_test(backend);
+            let terminal = id("t1");
+            assert_eq!(cx.global::<Store>().terminal_core(tab, &terminal), None);
+            let focus = view.core_chat_focus(tab, &terminal, window, cx).unwrap();
+            window.focus(&focus, cx);
+            assert_eq!(view.focused_core_chat(window, cx), Some((tab, terminal)));
+            let calls = capture_dispatches(|| {
+                assert!(view.core_pane_command(Command::ClosePane, window, cx));
+            });
+            assert!(calls.is_empty(), "{calls:?}");
+            assert!(view.menu.page.is_none());
+            let (panes, _) = layout(tab, cx).unwrap();
+            assert!(!panes.contains(&id("t1")));
+            assert!(panes.contains(&id("t2")));
+            assert!(!cx.global::<Store>().has_ending());
+        });
+    });
+}
+
+#[gpui::test]
+fn a_chat_cannot_end_a_proven_pane_before_the_shortcuts_confirmation(cx: &mut TestAppContext) {
+    let (view, _stream, _program, cx) = core_panes::attached_drawn(cx);
+    let (backend, _peer) = scripted_core::connect(HUB);
+    let tab = cx.update(|window, cx| {
+        crate::bind_keys(cx);
+        let tab = core_panes::tab(core_panes::DRIVEN, cx);
+        view.update(cx, |view, cx| {
+            view.core_terminals.hub.set_backend_for_test(backend);
+            let terminal = id("t1");
+            Store::update(cx, |store| {
+                store.prove_terminal_for_test(tab, &terminal, HUB)
+            });
+            assert_eq!(
+                cx.global::<Store>().terminal_core(tab, &terminal),
+                Some(HUB)
+            );
+            // attached() starts on t2 with no terminal views. The composer
+            // is mounted alongside t1's terminal, not by focus alone, and it
+            // only joins the window's keys once the window draws the tab.
+            assert!(view.core_terminals.set_active(tab, terminal.clone(), cx));
+            view.draw_core_view_for_test(tab, terminal.clone(), cx);
+            view.draw_core_view_for_test(tab, id("t2"), cx);
+            view.show_browser_tab(tab, window, cx);
+            let focus = view.core_chat_focus(tab, &terminal, window, cx).unwrap();
+            window.focus(&focus, cx);
+        });
+        crate::sidebar::layout_tests::full_draw(window, cx).clear(cx);
+        assert!(window.is_action_available(
+            &crate::RunCommand {
+                command: Command::ClosePane,
+            },
+            cx,
+        ));
+        assert_eq!(
+            view.read(cx).focused_core_chat(window, cx),
+            Some((tab, id("t1")))
+        );
+        tab
+    });
+    let shortcut = crate::controls::platform_default("cmd-w");
+    let mut dispatched = Captured::open();
+    // The shortcut itself, not the command it runs: a chat that swallowed it
+    // would leave no dialog here.
+    cx.simulate_keystrokes(shortcut);
+    assert!(
+        dispatched.since().is_empty(),
+        "a chat ended a proven pane without asking"
+    );
+    cx.update(|_, cx| {
+        let shown = view.read(cx);
+        assert!(shown.menu.page == Some(Page::ConfirmClose));
+        assert_eq!(
+            shown.menu.close.as_ref().unwrap().core_pane(),
+            Some((tab, &id("t1")))
+        );
+    });
+    // The repeats a held key sends cannot confirm on the user's behalf.
+    cx.update(|window, cx| {
+        let _ = window.dispatch_event(
+            PlatformInput::KeyDown(KeyDownEvent {
+                is_held: true,
+                ..key(shortcut)
+            }),
+            cx,
+        );
+    });
+    assert!(
+        dispatched.since().is_empty(),
+        "a held repeat ended the pane"
+    );
+    cx.update(|_, cx| {
+        assert!(view.read(cx).menu.page == Some(Page::ConfirmClose));
+        assert!(layout(tab, cx).unwrap().0.contains(&id("t1")));
+    });
+    // Cancelling closes only the dialog: the composer takes the keys back and
+    // the pane keeps running.
+    cx.simulate_keystrokes("escape");
+    assert!(dispatched.since().is_empty(), "a cancel ended the pane");
+    cx.update(|window, cx| {
+        let shown = view.read(cx);
+        assert!(shown.menu.page.is_none(), "the dialog is gone");
+        assert_eq!(
+            shown.focused_core_chat(window, cx),
+            Some((tab, id("t1"))),
+            "the composer it asked from keeps the keys"
+        );
+        assert!(layout(tab, cx).unwrap().0.contains(&id("t1")));
+    });
+    // Asking again and confirming still ends the pane.
+    cx.simulate_keystrokes(shortcut);
+    cx.update(|_, cx| {
+        assert!(view.read(cx).menu.page == Some(Page::ConfirmClose));
+    });
+    cx.simulate_keystrokes("tab enter");
+    assert_eq!(dispatched.since(), [(HUB.to_owned(), id("t1"))]);
+    cx.update(|_, cx| {
+        let store = cx.global::<Store>();
+        let Some(Location::CoreTerminal { panes, .. }) = &store.get(tab).unwrap().location else {
+            panic!("a Core terminal tab");
+        };
+        assert!(!panes.contains(&id("t1")));
+        assert!(panes.contains(&id("t2")));
+        assert!(!store.has_ending(), "a pane close leaves nothing to retry");
+    });
 }
 
 #[gpui::test]
@@ -249,7 +484,7 @@ fn a_menu_whose_pane_disappeared_cannot_dispatch_or_close_the_tab(cx: &mut TestA
                 terminal: id("t2"),
             };
             view.open_core_menu(target, point(px(10.), px(10.)), window, cx);
-            assert_eq!(view.menu.page, Some(crate::menu::Page::CoreMenu));
+            assert_eq!(view.menu.page, Some(Page::CoreMenu));
             let removed = Store::update(cx, |store| {
                 store.edit_panes(tab, |panes| panes.remove(&id("t2")))
             });

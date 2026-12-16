@@ -11,7 +11,7 @@
 
 use super::{CoreTerminalView, CoreTerminals, layout};
 use crate::browser::TabId;
-use gpui::{App, Entity};
+use gpui::{App, Entity, FocusHandle};
 use spaceport_backend::{TerminalId, TerminalInfo};
 
 /// Who holds a pane.
@@ -61,6 +61,19 @@ impl CoreTerminals {
             terminal: &shell.terminal,
         });
         tab_panes.chain(shell)
+    }
+
+    /// The focus handle of `tab`'s view of `terminal`, while this window
+    /// draws one, so a dialog over the pane gives the keys back to it.
+    pub(crate) fn pane_focus(
+        &self,
+        tab: TabId,
+        terminal: &TerminalId,
+        cx: &App,
+    ) -> Option<FocusHandle> {
+        self.views
+            .get(&(tab, terminal.clone()))
+            .map(|view| view.read(cx).focus_handle().clone())
     }
 
     /// The view drawing `terminal` for `owner`, while this window has one: a

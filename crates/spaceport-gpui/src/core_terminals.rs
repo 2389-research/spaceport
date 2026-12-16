@@ -63,6 +63,7 @@ mod tests;
 #[cfg(all(test, unix))]
 pub(crate) use tests::scripted_core::connect as connect_backend_for_test;
 
+pub(crate) use commands::CloseEnd;
 pub(crate) use error::Error;
 pub(crate) use hub::{Hub, Mismatch, Start, State};
 pub(crate) use observation::{core_group_gone, core_observed};
@@ -316,7 +317,7 @@ impl TabPanes {
 
 /// `tab`'s pane tree and whether it only watches, as the app's store holds
 /// them.
-fn layout(tab: TabId, cx: &App) -> Option<(&Panes, bool)> {
+pub(crate) fn layout(tab: TabId, cx: &App) -> Option<(&Panes, bool)> {
     match &cx.try_global::<Store>()?.get(tab)?.location {
         Some(Location::CoreTerminal { panes, observe, .. }) => Some((panes, *observe)),
         _ => None,
