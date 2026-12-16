@@ -41,6 +41,28 @@ internal data class RosterSelection(val key: RosterKey, val generation: Long) {
 }
 
 /**
+ * What one projection answers for a selection: the reading it names, or why it names none.
+ *
+ * The reasons stay apart so a caller that routes the same selection tells a reconnect from a
+ * repeated listing and from a session this projection published nothing about. None of them
+ * reports a status, a title or an agent name, so no answer here can be read as a state of the
+ * session.
+ */
+internal sealed interface RosterResolution {
+    /** The projection's own reading of the session [RosterSelection.key] names. */
+    data class Named(val reading: MobileAgentObservation) : RosterResolution
+
+    /** The selection was recorded in another connection generation. */
+    data object OtherGeneration : RosterResolution
+
+    /** The projection names this key more than once, so no rule may prefer one of its readings. */
+    data object Ambiguous : RosterResolution
+
+    /** The projection names this key no times. */
+    data object Absent : RosterResolution
+}
+
+/**
  * The agent readings one projection published, ready to be selected and resolved.
  *
  * This is `MobileView.observations` and nothing else: it copies no reading, holds only that list
@@ -98,9 +120,28 @@ internal class ViewRoster(view: MobileView, private val generation: Long) {
      * one session only inside one daemon boot of one connection, so a reconnect reads a session
      * this key cannot vouch for. The reading returned is the projection's own record, so its
      * status, reading and coverage are the ones this snapshot published.
+     *
+     * [resolution] states the same answer with the reason kept, so a caller showing a reading and
+     * a caller routing one ask a single question here.
      */
     fun resolve(selection: RosterSelection): MobileAgentObservation? =
-        if (selection.generation == generation) reading(selection.key) else null
+        (resolution(selection) as? RosterResolution.Named)?.reading
+
+    /**
+     * What this projection answers for [selection], with the reason it answers nothing kept.
+     *
+     * A key this roster recorded twice keeps answering [RosterResolution.Ambiguous] even when the
+     * projection names it once now, because the reading kept under it is not the reading the key
+     * names: a rewritten record and a re-listing are not a difference this roster may rank.
+     */
+    fun resolution(selection: RosterSelection): RosterResolution {
+        if (selection.generation != generation) return RosterResolution.OtherGeneration
+        return when (listings(selection.key)) {
+            0 -> RosterResolution.Absent
+            1 -> reading(selection.key)?.let(RosterResolution::Named) ?: RosterResolution.Ambiguous
+            else -> RosterResolution.Ambiguous
+        }
+    }
 
     /**
      * The projection's reading for [key], or null when it names none of this projection's.
@@ -122,8 +163,11 @@ internal class ViewRoster(view: MobileView, private val generation: Long) {
      * session, and no rule here may prefer the reading recorded under it or the one that moved
      * onto it.
      */
-    private fun namedOnce(key: RosterKey): Boolean =
-        observations.count { observation -> rosterKey(observation) == key } == 1
+    private fun namedOnce(key: RosterKey): Boolean = listings(key) == 1
+
+    /** How many of the listed readings name [key] now. */
+    private fun listings(key: RosterKey): Int =
+        observations.count { observation -> rosterKey(observation) == key }
 }
 
 /**

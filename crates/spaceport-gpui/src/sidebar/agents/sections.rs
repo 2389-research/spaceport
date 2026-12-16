@@ -1,6 +1,6 @@
 // ABOUTME: Groups the Agents panel using idle spells confirmed by each connection.
 // ABOUTME: Keeps daemon-local sequences inside their endpoint when ordering undated rows.
-use crate::{i18n::fl, state::LiveState};
+use crate::{SpaceportWindow, i18n::fl, state::LiveState};
 use spaceport_client::{
     agent_idle::{IdleAgeGroup, IdleObservation},
     protocol::{AgentStatus, ClientShellAgent},
@@ -90,12 +90,35 @@ pub(super) fn order(
     )
 }
 
+impl SpaceportWindow {
+    /// Rows and single-agent tabs use the same observation, frozen while offline.
+    pub(crate) fn agent_idle_age(
+        &self,
+        live: &LiveState,
+        agent: &ClientShellAgent,
+        now: u64,
+    ) -> Option<String> {
+        if !self.config.show_agent_idle_age || agent.agent_status != AgentStatus::Idle {
+            return None;
+        }
+        age_label(
+            live.agent_idle(&agent.pane_id)?,
+            live.agent_confirmed_at(now),
+        )
+    }
+}
+
 pub(in crate::sidebar) fn age_label(idle: IdleObservation, now: u64) -> Option<String> {
     if idle.group(now) == IdleAgeGroup::Unplaced {
         return None;
     }
     let minutes = now.saturating_sub(idle.first_observed_ms) / 60_000;
-    let amount = if minutes >= 60 {
+    let amount = if minutes >= 24 * 60 {
+        fl!(
+            "sidebar-idle-age-days",
+            count = (minutes / (24 * 60)).to_string()
+        )
+    } else if minutes >= 60 {
         fl!("sidebar-idle-age-hours", count = (minutes / 60).to_string())
     } else {
         fl!("sidebar-idle-age-minutes", count = minutes.to_string())

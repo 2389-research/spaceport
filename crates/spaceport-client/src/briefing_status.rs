@@ -195,7 +195,11 @@ impl Age {
     /// Both times come from the caller's one clock. A reading later than the
     /// question asked about it contradicts itself, so it states no age instead
     /// of being reordered into a fresh one.
-    fn of(observed_at_ms: u64, now_ms: u64) -> Self {
+    ///
+    /// A caller that draws a list of readings asks this for each of its rows, so
+    /// every age it states is this one rule rather than a second subtraction
+    /// beside it.
+    pub fn of(observed_at_ms: u64, now_ms: u64) -> Self {
         match now_ms.checked_sub(observed_at_ms) {
             Some(ms) => Self::Elapsed { ms },
             None => Self::Unstated,

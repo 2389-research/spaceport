@@ -1,17 +1,18 @@
 // ABOUTME: Sample complete terminal screens on a verified read-only Rex connection.
 // ABOUTME: Check session layout and terminal size across each independent export.
 use super::{Control, Error, Reply, Result, projection::check_screen};
+use crate::device::Channel;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use spaceport_backend::{FrameData, Size};
 use spaceport_terminal::{Damage, Emulator};
-use std::{os::unix::net::UnixStream, time::Duration};
+use std::time::Duration;
 
 #[cfg(test)]
 mod tests;
 
 /// A blocking, passive channel for the selected panes. Drop it on the worker.
-pub struct Screens(Control<UnixStream>);
+pub struct Screens(Control<Channel>);
 
 #[derive(Deserialize)]
 struct Dimensions {
@@ -31,11 +32,12 @@ impl Dimensions {
 
 impl Screens {
     /// Supply a separate verified stream and the observer's independently obtained pin.
-    pub fn open(stream: UnixStream, pin: &[u8]) -> Result<Self> {
+    pub fn open(stream: impl Into<Channel>, pin: &[u8]) -> Result<Self> {
+        let stream = stream.into();
         let timeout = Some(Duration::from_secs(4));
         stream.set_read_timeout(timeout)?;
         stream.set_write_timeout(timeout)?;
-        let mut control = Control::open(stream)?;
+        let mut control = Control::open_at(stream, &super::Pin::decode(pin)?.endpoint)?;
         control.authenticate(pin)?;
         // Session events authorize view reads without joining or claiming the terminal.
         control.inbox.discard_observations();

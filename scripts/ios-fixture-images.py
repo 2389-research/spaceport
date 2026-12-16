@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Copy the named synthetic fixture images out of a simulator test run.
 
-`SyntheticDraftFixtureTests` renders its Home rows as XCT attachments,
-`AlertCaptureTests` screenshots Home's four alerts over that row and
+`SyntheticDraftFixtureTests` and `SyntheticBriefingRosterFixtureTests` render a
+stranded draft's Home row and the Briefing roster as XCT attachments,
+`AlertCaptureTests` screenshots Home's four alerts over that row, and
 `HostRemovalCardCaptureTests` screenshots Home's own saved-host removal card over
 the fixture screen, before it opens, while it is shown and after Cancel closes
 it. A simulator's app container never reaches the runner, so the test result
@@ -41,6 +42,12 @@ ALERT_SLUGS = ("removal", "eviction", "disconnect", "replacement")
 # card itself, and the screen after its own Cancel closes it.
 CARD_STATES = ("before", "shown", "cancelled")
 IMAGES = {
+    "synthetic-briefing-roster-duplicate-names-ipad":
+        "synthetic-briefing-roster-duplicate-names-ipad.png",
+    "synthetic-briefing-roster-duplicate-names-phone":
+        "synthetic-briefing-roster-duplicate-names-phone.png",
+    "synthetic-briefing-roster-offline-ipad": "synthetic-briefing-roster-offline-ipad.png",
+    "synthetic-briefing-roster-offline-phone": "synthetic-briefing-roster-offline-phone.png",
     ROW_IPAD: ROW_IPAD + ".png",
     ROW_PHONE: ROW_PHONE + ".png",
     **{f"synthetic-alert-{slug}-{state}": f"synthetic-alert-{slug}-{state}.png"
@@ -48,21 +55,25 @@ IMAGES = {
     **{f"synthetic-draft-host-removal-{state}": f"synthetic-draft-host-removal-{state}.png"
        for state in CARD_STATES},
 }
-# The tests whose attachments may be exported. A matching name from any other
-# test is refused, so a stale or copied capture cannot slip through.
+# The tests whose attachments may be copied, as the class and method the result
+# bundle names. A capture another test attaches is never read, whatever it is
+# called, and a fixture that adds a capture fails the export until its method is
+# listed here.
 TESTS = {
-    ("SyntheticDraftFixtureTests", "testHomeRowRendersForPhoneAndIPadWithoutAHost()"),
     ("AlertCaptureTests", "testEachHomeAlertPresentsOverTheSyntheticRow()"),
     ("HostRemovalCardCaptureTests",
      "testTheHostRemovalCardListsBothSyntheticDraftsAndCancelKeepsThem()"),
+    ("SyntheticBriefingRosterFixtureTests",
+     "testRosterRendersEachStateForPhoneAndIPadWithoutAHost()"),
+    ("SyntheticDraftFixtureTests", "testHomeRowRendersForPhoneAndIPadWithoutAHost()"),
 }
 MANIFEST = "manifest.json"
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # A PNG opens with that signature and one IHDR chunk: 25 more bytes for the
 # chunk's length, type, its 13 data bytes and the CRC.
 HEADER_BYTES = len(SIGNATURE) + 25
-# A phone or iPad Home row renders to a few kilobytes, a full-screen alert or card
-# capture to a few hundred; both stay far below this ceiling.
+# A phone or iPad fixture image renders to a few kilobytes, a full-screen alert
+# or card capture to a few hundred; both stay far below this ceiling.
 MAX_BYTES = 8 * 1024 * 1024
 
 
@@ -71,7 +82,7 @@ class ExportError(Exception):
 
 
 def attachments_in(export: Path) -> list[dict[str, object]]:
-    """Every attachment record in the export's manifest, in its own order."""
+    """Every attachment of an allowed test, in the manifest's own order."""
     manifest = export / MANIFEST
     try:
         data = json.loads(manifest.read_text(encoding="utf-8"))

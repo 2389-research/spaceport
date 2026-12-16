@@ -9,6 +9,7 @@ mod activity_card;
 mod add_device;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) use add_device::rex::Devices as RexDevices;
+pub(super) mod catalog_keys;
 mod core_catalog;
 pub(crate) use add_device::enter;
 mod host_menu;

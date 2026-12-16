@@ -2,8 +2,13 @@
 // ABOUTME: Generate pixels from scratch and never store captured terminal output.
 use super::*;
 
-fn tiles() -> Vec<u8> {
+pub(crate) fn tiles() -> Vec<u8> {
+    tiles_with_modes(0)
+}
+
+fn tiles_with_modes(modes: u64) -> Vec<u8> {
     let mut header = vec![0; 912];
+    header[39..47].copy_from_slice(&modes.to_le_bytes());
     header[0] = 5;
     header[2] = 2;
     header[4] = 10;
@@ -71,6 +76,34 @@ fn tiles() -> Vec<u8> {
 }
 
 #[test]
+fn browser_snapshot_preserves_pixel_mouse_until_disabled() -> Result<()> {
+    use spaceport_backend::{
+        ClientMouseButton, ClientMouseKind, ClientMousePosition, ClientPaneInputEvent,
+    };
+    let mut stream = Stream::new(42)?;
+    stream.feed(&tiles_with_modes((1 << 22) | (1 << 25) | (1 << 28)))?;
+    let term = stream.emulator().ok_or(Error::Invalid)?;
+    let click = ClientPaneInputEvent::Mouse {
+        kind: ClientMouseKind::Down(ClientMouseButton::Left),
+        position: ClientMousePosition::Pixels {
+            x: 7,
+            y: 3,
+            column: 3,
+            row: 1,
+        },
+        modifiers: 0,
+        lines: 1,
+        geometry: None,
+    };
+    assert_eq!(term.encode(&click), b"\x1b[<0;8;4M");
+    term.feed(b"\x1b[?1016l");
+    assert_eq!(term.encode(&click), b"\x1b[<0;4;2M");
+    term.feed(b"\x1b[?1016h\x1bc\x1b[?1003;1006h");
+    assert_eq!(term.encode(&click), b"\x1b[<0;4;2M");
+    Ok(())
+}
+
+#[test]
 fn layered_alternate_screen_restores_without_shell_contents() -> Result<()> {
     let mut stream = Stream::new(42)?;
     for part in tiles().chunks(17) {
@@ -89,6 +122,25 @@ fn layered_alternate_screen_restores_without_shell_contents() -> Result<()> {
     assert_eq!(&rgba[..4], &[1, 0, 0, 255]);
     assert_eq!(&rgba[12..20], &[2, 0, 0, 255, 2, 0, 0, 255]);
     assert!(stream.take_graphics().is_none());
+    Ok(())
+}
+
+#[test]
+fn transparent_pixels_erase_the_previous_title_only_on_the_same_tile() -> Result<()> {
+    for (id, expected) in [(2, 1), (3, 2)] {
+        let mut stream = Stream::new(42)?;
+        stream.feed(&tiles())?;
+        stream.take_graphics();
+        stream.feed(
+            format!("\x1b[1;2H\x1b_Ga=T,f=32,t=d,i={id},s=2,v=1,X=1,z=1,C=1;AAAAAAAAAAA=\x1b\\")
+                .as_bytes(),
+        )?;
+        let Some(spaceport_backend::SurfaceUpdate::Graphics { rgba, .. }) = stream.take_graphics()
+        else {
+            return Err(Error::Invalid);
+        };
+        assert_eq!(&rgba[12..20], &[expected, 0, 0, 255].repeat(2));
+    }
     Ok(())
 }
 
@@ -175,5 +227,54 @@ fn unfinished_tile_is_truncated_at_eof() -> Result<()> {
     stream.feed(&tiles())?;
     stream.feed(b"\x1b_Ga=T,f=32,t=d,i=7,s=1,v=1,o=z,m=1;eJxjZWP/\x1b\\")?;
     assert_eq!(stream.finish(), Err(Error::Truncated));
+    Ok(())
+}
+
+#[test]
+fn a_second_sync_keeps_the_last_complete_image_available() -> Result<()> {
+    let mut stream = Stream::new(42)?;
+    stream.feed(&tiles())?;
+    stream.take_graphics();
+    stream.feed(b"\x1b[?2026h\x1b[1;1H\x1b_Ga=T,f=32,s=1,v=1,C=1;BQYH/w==\x1b\\")?;
+    stream.feed(b"\x1b[?2026l\x1b[?2026h\x1b[1;1H\x1b_Ga=T,f=32,s=1,v=1,C=1;AQID/w==\x1b\\")?;
+    let first = stream.take_graphics();
+    assert!(
+        matches!(first,Some(spaceport_backend::SurfaceUpdate::Graphics {rgba,..}) if rgba[..4] == [5,6,7,255])
+    );
+    assert!(stream.take_graphics().is_none());
+    stream.feed(b"\x1b[?2026l")?;
+    let second = stream.take_graphics();
+    assert!(
+        matches!(second,Some(spaceport_backend::SurfaceUpdate::Graphics {rgba,..}) if rgba[..4] == [1,2,3,255])
+    );
+    Ok(())
+}
+
+#[test]
+fn pixel_navigation_positions_tiles_inside_the_synchronized_update() -> Result<()> {
+    // Pixel moves from a tile at the right edge back to the first column
+    // when navigating. Using the previous cursor puts the next tile offscreen.
+    let tile = b"\x1b_Gt=d,m=0,a=T,f=32,s=3,v=1,i=100000,p=1,C=1,z=1,q=2;BQYH/wUGB/8FBgf/\x1b\\";
+    let update = [b"\x1b[?2026h\x1b[1;1H".as_slice(), tile].concat();
+    for split in 0..=update.len() {
+        let mut stream = Stream::new(42)?;
+        stream.feed(&tiles())?;
+        stream.take_graphics();
+        stream.feed(b"\x1b[1;5H")?;
+        stream.feed(&update[..split])?;
+        stream.feed(&update[split..])?;
+        assert!(stream.take_graphics().is_none());
+        stream.feed(b"\x1b[?2026l")?;
+        let Some(spaceport_backend::SurfaceUpdate::Graphics { rgba, .. }) = stream.take_graphics()
+        else {
+            return Err(Error::Invalid);
+        };
+        assert_eq!(&rgba[..12], &[5, 6, 7, 255].repeat(3));
+        assert!(stream.take_graphics().is_none());
+    }
+    let mut outside = Stream::new(42)?;
+    outside.feed(&tiles())?;
+    outside.feed(b"\x1b[?2026h\x1b[1;5H")?;
+    assert_eq!(outside.feed(tile), Err(Error::Invalid));
     Ok(())
 }

@@ -20,13 +20,13 @@ use spaceport_sidebar::origin::Origin;
 
 /// Where the device runs and how it is reached, named again by its tooltip.
 fn origin_mark(
-    origin: Origin,
+    (origin, tooltip): (Origin, String),
     id: String,
     size: f32,
     color: u32,
     theme: &crate::config::Theme,
 ) -> Stateful<Div> {
-    let text = SharedString::from(describe(origin));
+    let text = SharedString::from(tooltip);
     let (foreground, surface) = (theme.foreground, theme.surface);
     div()
         .id(SharedString::from(id.clone()))
@@ -69,13 +69,23 @@ impl SpaceportWindow {
         let font = &self.config.sidebar;
         let theme = &self.theme;
         let connected = monitor.health == crate::rex::Health::Live;
-        let id = "rex-device-header"; // i18n: data
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        let (title, origin, detail) = crate::menu::devices::RexDevices::header(name, cx);
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        let (title, origin, detail) = (name.to_owned(), Origin::Ssh, describe(Origin::Ssh));
+        let target = name.to_owned();
+        let toggle = target.clone();
+        let id = SharedString::from(format!("rex-device-header-{target}"));
         let row = div()
-            .id(id)
-            .debug_selector(|| "rex-device-header".into())
+            .id(id.clone())
+            .debug_selector(move || id.to_string())
             .role(Role::ListItem)
             .aria_label(super::accessibility::device_name(
-                name, connected, None, false, None,
+                &format!("{title} · {detail}"),
+                connected,
+                None,
+                false,
+                None,
             ))
             .aria_selected(monitor.visible())
             .h(px(line_height(font)
@@ -104,38 +114,43 @@ impl SpaceportWindow {
                 self.config.show_device_icons && self.config.layout.mode.device_icons(),
                 |row| {
                     row.child(origin_mark(
-                        Origin::Ssh,
-                        "rex-host-origin".into(),
+                        (origin, detail),
+                        format!("rex-host-origin-{name}"),
                         (font.size * 0.9).round(),
                         theme.subtext(),
                         theme,
                     ))
                 },
             )
-            .child(div().flex_1().min_w_0().truncate().child(label_text(name)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(label_text(&title)),
+            )
             .child(device_dot(
-                "rex-host-status".into(),
+                format!("rex-host-status-{name}"),
                 scaled(font, STATUS_WIDTH),
                 connected,
                 theme,
             ))
-            .on_click(cx.listener(|this, _, _, cx| {
+            .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
-                this.toggle_rex_host(cx)
+                this.toggle_rex_host(&target, cx)
             }));
         let row = super::accessibility::expandable(
             row,
             !monitor.collapsed,
             cx.entity().downgrade(),
-            |this, _, cx| this.toggle_rex_host(cx),
+            move |this, _, cx| this.toggle_rex_host(&toggle, cx),
         );
         self.chrome_stop(crate::window::chrome_focus::Region::Sidebar, row)
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
-    fn toggle_rex_host(&self, cx: &mut Context<Self>) {
-        if cx.has_global::<crate::rex::Monitor>() {
-            let m = cx.global_mut::<crate::rex::Monitor>();
+    fn toggle_rex_host(&self, target: &str, cx: &mut Context<Self>) {
+        if let Some(m) = crate::rex::Monitor::find_mut(Some(target), cx) {
             m.collapsed = !m.collapsed;
             cx.notify();
         }
@@ -348,7 +363,7 @@ impl SpaceportWindow {
                     )
                     .when_some(origin, |row, origin| {
                         row.child(origin_mark(
-                            origin,
+                            (origin, describe(origin)),
                             format!("{prefix}host-origin-{endpoint_id}"),
                             icon_size,
                             if endpoint.enabled() {

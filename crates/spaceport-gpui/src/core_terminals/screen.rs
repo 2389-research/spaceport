@@ -31,6 +31,7 @@ pub(crate) struct Screen {
     pub(crate) keys: KeyReporting,
     /// Whether the program reads the mouse, so presses go to it.
     pub(crate) mouse_reporting: bool,
+    pub(crate) scroll: Option<spaceport_backend::PaneSurfaceScrollMetrics>,
     pub(crate) title: Option<String>,
 }
 
@@ -143,6 +144,11 @@ impl Graphics {
             scrollback_offset: 0,
         };
         Some(Self { placement, images })
+    }
+
+    pub(crate) fn dimensions(&self) -> (u32, u32) {
+        let asset = &self.placement.asset;
+        (asset.image_width, asset.image_height)
     }
 
     pub(crate) fn cell_aspect(&self) -> f32 {

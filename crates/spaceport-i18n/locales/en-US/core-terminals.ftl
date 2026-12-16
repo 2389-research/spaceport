@@ -24,7 +24,7 @@ core-terminals-menu-mirror = Mirror in New Tab
 # The sidebar's list of herdr-core panes, under the agents.
 core-terminals-sidebar = Herdr 2
 
-core-terminals-machine-heading = Core machines
+core-terminals-machine-heading = Herdr 2
 core-terminals-machine-empty = No Core machines saved
 core-terminals-machine-not-current = no current machine list from Core
 core-terminals-machine-more = { $count } more Core machines

@@ -283,7 +283,8 @@ impl SpaceportWindow {
                         if now >= next_idle_refresh {
                             next_idle_refresh = now + Duration::from_secs(60);
                             if this.has_live_idle_rows() {
-                                this.sidebar_view.update(cx, |_, cx| cx.notify());
+                                // The strip and its cached sidebar both follow this view.
+                                cx.notify();
                             }
                         }
                     })

@@ -39,7 +39,7 @@ fn losing_sample_stream_does_not_disable_live_workspace_selection(cx: &mut gpui:
         monitor.device = Some("fixture".into());
         monitor.publish(crate::rex::tests::sample());
         cx.set_global(monitor);
-        failed(cx);
+        failed(Some("fixture"), cx);
         let monitor = cx.global_mut::<Monitor>();
         assert!(monitor.screens.health == Some(Health::Error));
         assert!(monitor.select(&("s".into(), "b".into())));

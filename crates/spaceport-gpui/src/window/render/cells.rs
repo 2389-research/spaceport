@@ -36,6 +36,11 @@ impl SpaceportWindow {
             .children(self.render_reconnecting(cx))
             .when_some(find_bar, |terminal, bar| terminal.child(bar))
             .when_some(copy_badge, |terminal, badge| terminal.child(badge))
+            .map(|terminal| self.with_terminal_flash(terminal))
+    }
+
+    pub(super) fn with_terminal_flash(&self, terminal: Div) -> Div {
+        terminal
             // Direct feedback for the user's own gesture, not a daemon notice:
             // it sits over the cells it copied and needs no dismissing.
             .when_some(self.flash_shown(), |terminal, (flash, shown)| {

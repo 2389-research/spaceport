@@ -37,8 +37,8 @@ pub(super) fn serve(call: Call<RexOp>, cx: &mut App) -> Response {
             {
                 return in_free_window(&call.caller, cx, move |host, window, cx| {
                     let key = (session_id.into(), block_id.into());
-                    if !host.preview_rex_pane(&key, window, cx) {
-                        return not_found("No matching live Rex pane");
+                    if !host.preview_unique_rex_pane(&key, window, cx) {
+                        return not_found("No unique matching live Rex pane");
                     }
                     Response::Done {
                         message: "Selected Rex pane locally".into(),

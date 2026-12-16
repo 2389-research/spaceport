@@ -1,0 +1,88 @@
+# The Briefing roster: the agents one device's last reading listed, with what
+# each asks of the person. Agent, workspace and device names are the daemon's,
+# never messages.
+
+# The list's name, for a screen reader that only hears it.
+briefing-list-label = Agents since last check
+
+# A connection that has published no reading yet: the list claims nothing about
+# any session, which is not the same as a device that listed no agent.
+briefing-list-unread = Reading this device's agents…
+
+# The reading listed no agent at all.
+briefing-list-empty = No agents are running on this device.
+
+# The link stopped refreshing, so every row, or a detail, is what the device
+# last reported rather than what it says now.
+briefing-retained = Showing what this device last reported. Its connection is down.
+
+# Listings the reading could not make a row of, stated rather than hidden.
+# $count is how many listings were left out.
+briefing-list-unidentified = { $count ->
+    [one] One agent named no pane, so it has no row.
+   *[other] { $count } agents named no pane, so they have no rows.
+}
+briefing-list-ambiguous = { $count ->
+    [one] One agent is listed twice, so it has no row.
+   *[other] { $count } agents are listed twice, so they have no rows.
+}
+
+# What a row or a detail says the session asks of the person, matching the
+# English examples the client's catch-up tests pin.
+briefing-attention-working = working
+briefing-attention-waiting = waiting for you
+briefing-attention-finished = finished
+briefing-attention-idle = idle
+briefing-attention-failed = failed
+briefing-attention-unknown = status unknown
+briefing-attention-offline = not reachable
+briefing-attention-absent = not listed
+
+# When the report behind a row or a detail was made; $age is "4 min ago".
+briefing-row-age = reported { $age }
+briefing-row-age-unstated = reported at an unknown time
+# An agent the caller has no name for. Never the pane id the row is keyed by.
+briefing-row-unnamed = Unnamed agent
+# A row's name for a screen reader: the agent, what it asks of the person, and
+# when it was reported.
+briefing-row-spoken = { $name }, { $status }, { $age }
+
+# Why no row of the reading is the session the person chose. The selection is
+# stated, never moved to a substitute row.
+briefing-chosen-duplicate = The agent you chose is listed twice, so no row is yours.
+briefing-chosen-empty = The agent you chose is not running on this device.
+briefing-chosen-missing = The agent you chose is no longer listed.
+briefing-chosen-unavailable = This device has not reported its agents yet.
+briefing-chosen-unidentified = The agent you chose could not be placed in this list.
+briefing-chosen-wrong-host = The agent you chose is on another device.
+
+# The detail of one session: its catch-up since the person's last check, then
+# every stretch this client cannot account for. The name, status, times and
+# status words are the roster's own, so a row and its detail agree.
+
+# The detail's name for a screen reader: the agent, what it asks now, and the
+# interval it shows.
+briefing-detail-label = { $name }, { $status }, since last checked
+# The list of changes since the person's last check, for a screen reader.
+briefing-detail-changes-label = Changes since you last checked
+
+# One change: the daemon's status word and when the report behind it was read.
+# $reported is "reported 4 min ago" from briefing-row-age.
+briefing-detail-change = { $status }, { $reported }
+# A reading that answered without listing the session, and when it was read.
+briefing-detail-change-unlisted = not listed, { $read }
+
+# When this client read an answer; $age is "4 min ago".
+briefing-detail-read = read { $age }
+briefing-detail-read-unstated = read at an unknown time
+
+# The only state in which the detail says nothing happened.
+briefing-detail-quiet = Nothing changed since you last checked.
+
+# Every stretch of the interval the client cannot account for, each its own
+# sentence. None of these is the same as a quiet interval.
+briefing-detail-no-record = No history for this agent yet: nothing before now was kept.
+briefing-detail-replaced = An earlier record of this agent was replaced, so what it reported before is not shown.
+briefing-detail-lost = Part of this time was not kept, so it is not shown.
+briefing-detail-no-answer = Part of this time was read without a fresh report from the device.
+briefing-detail-unrecorded = This report does not match the saved history. Changes since the last saved report may be missing.

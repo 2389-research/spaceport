@@ -1,5 +1,5 @@
 // ABOUTME: Compare pixels from the remote canvas with the native window after image decode.
-// ABOUTME: Require the same image after activating the other split without sending any input.
+// ABOUTME: Only click links in the explicitly requested two-color browser fixture.
 use super::*;
 
 pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
@@ -44,6 +44,9 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
         host.sidebar_scroll[0].set_offset(point(px(0.), px(-1_000_000.)))
     })?;
     painted(handle, cx, color, "active").await?;
+    if std::env::var_os("SPACEPORT_REX_TEST_LINKS").is_some() {
+        follow_links(handle, cx, color).await?;
+    }
     ensure!(
         handle.update(cx, |view, window, cx| view
             .select_rex_pane(&other, window, cx))?,
@@ -76,6 +79,7 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
         .context("switching to the second workspace")?;
         if let Some(root) = std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_CAPTURE") {
             let path = std::path::PathBuf::from(root).join("rex-other.png");
+            handle.update(cx, |view, _, cx| crate::rex::input::poll(view, cx))?;
             let image = with_root(handle, cx, |_, window, cx| {
                 draw(window, cx);
                 window.render_to_image()
@@ -96,9 +100,46 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     Ok(())
 }
 
+async fn follow_links(handle: Handle, cx: &mut AsyncApp, color: [u8; 3]) -> Result<()> {
+    let other = match color {
+        [0, 102, 187] => [215, 85, 19],
+        [215, 85, 19] => [0, 102, 187],
+        _ => anyhow::bail!("unexpected browser fixture"),
+    };
+    let initial = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
+    for (expected, stage) in [(other, "linked"), (color, "back")] {
+        let (target, location) = with_root(handle, cx, |_, window, cx| {
+            draw(window, cx);
+            let bounds = cx
+                .global::<Monitor>()
+                .input_view()
+                .and_then(|v| v.read(cx).bounds())
+                .context("missing browser bounds")?;
+            Ok((
+                crate::sidebar::native_tests::Target::acquire(window)?,
+                point(bounds.left() + bounds.size.width * 0.26, bounds.center().y),
+            ))
+        })?;
+        target.click(location.x.to_f64(), location.y.to_f64())?;
+        drop(target);
+        painted(handle, cx, expected, stage).await?;
+        ensure!(
+            cx.update(|cx| cx
+                .global::<Monitor>()
+                .input_view()
+                .is_some_and(
+                    |v| Some(v.entity_id()) == initial && v.read(cx).live_frame().is_some()
+                )),
+            "browser disconnected"
+        );
+    }
+    Ok(())
+}
+
 async fn painted(handle: Handle, cx: &mut AsyncApp, color: [u8; 3], stage: &str) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(8);
     loop {
+        handle.update(cx, |view, _, cx| crate::rex::input::poll(view, cx))?;
         let image = with_root(handle, cx, |_, window, cx| {
             draw(window, cx);
             window.render_to_image()
@@ -122,7 +163,8 @@ async fn painted(handle: Handle, cx: &mut AsyncApp, color: [u8; 3], stage: &str)
                 (matching, different, image)
             })
             .await;
-        if painted.0 > 1000 && painted.1 > 20 {
+        let solid = std::env::var_os("SPACEPORT_REX_TEST_LINKS").is_some();
+        if painted.0 > 1000 && (painted.1 > 20 || solid && painted.0 > 5000) {
             if let Some(root) = std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_CAPTURE") {
                 let path = std::path::PathBuf::from(root).join(format!("rex-{stage}.png"));
                 cx.background_spawn(async move { painted.2.save(path) })

@@ -23,6 +23,11 @@ fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
             hyperlinks: Vec::new(),
             graphics: Vec::new(),
         });
+        let Some(space) = monitor.space() else {
+            panic!("missing selected workspace")
+        };
+        let revision = space.revision;
+        monitor.screens.revision = revision;
         for k in [&key, &sibling] {
             monitor.screens.frames.insert(k.clone(), cached.clone());
         }
@@ -38,6 +43,17 @@ fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
             view: terminal_view(&host, id, link, cx),
             _pending: Arc::new(()),
         });
+        assert!(
+            monitor.screens.frames.contains_key(&key),
+            "opening discarded the preview"
+        );
+        assert!(monitor.preview_target(cx).is_none());
+        monitor.screens.revision = revision + 1;
+        assert_eq!(
+            monitor.preview_target(cx),
+            Some((revision, vec![key.clone()]))
+        );
+        assert!(monitor.screen(&key, revision).is_none());
         assert_eq!(targets(&monitor), Some(vec![sibling.clone()]));
         assert!(monitor.select(&sibling));
         assert!(monitor.input_view().is_none());
@@ -52,6 +68,57 @@ fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
         assert!(!monitor.screens.frames.contains_key(&key));
         assert!(monitor.screens.frames.contains_key(&sibling));
         assert_eq!(targets(&monitor), Some(vec![key, sibling]));
+        host
+    });
+}
+
+#[gpui::test]
+fn changing_devices_parks_the_original_stream_and_revokes_workspace_creation(
+    cx: &mut gpui::TestAppContext,
+) {
+    cx.add_window_view(|window, cx| {
+        let mut host = crate::sidebar::layout_tests::fixture_window(window, cx);
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        for target in ["lab", "office"] {
+            let mut monitor = Monitor::alongside_herdr();
+            monitor.device = Some(target.into());
+            monitor.publish(crate::rex::tests::spaces::workspace_sample());
+            monitor.register(cx);
+        }
+        let key: Key = ("s".into(), "b".into());
+        let link = worker::Link::for_test();
+        let mailbox = link.mailbox.clone();
+        let Ok(id) = TerminalId::new("b") else {
+            panic!("invalid terminal ID")
+        };
+        let view = terminal_view(&host, id, link, cx);
+        let lab = cx.global_mut::<Monitor>();
+        assert!(lab.select(&key));
+        lab.activate(Active {
+            key: key.clone(),
+            window: "w1".into(),
+            mailbox: mailbox.clone(),
+            view,
+            _pending: Arc::new(()),
+        });
+        let ticket = Arc::downgrade(lab.pending_workspace.insert(Arc::new(())));
+        assert!(host.select_rex_device_pane(Some("office"), &key, window, cx));
+        let office = cx.global::<Monitor>();
+        assert_eq!(office.device.as_deref(), Some("office"));
+        assert!(office.input_view().is_none());
+        assert!(office.parked.is_empty());
+        assert!(ticket.upgrade().is_none());
+        let Some(lab) = Monitor::find(Some("lab"), cx) else {
+            panic!("original device disconnected")
+        };
+        assert!(!lab.visible());
+        assert!(lab.input_view().is_none());
+        assert!(
+            lab.parked
+                .front()
+                .is_some_and(|pane| Arc::ptr_eq(&pane.mailbox, &mailbox))
+        );
+        assert!(!mailbox.stopped());
         host
     });
 }

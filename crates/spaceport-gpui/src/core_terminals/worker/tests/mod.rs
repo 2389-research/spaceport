@@ -24,6 +24,78 @@ fn text(value: &str) -> Command {
     Command::Input(ClientPaneInputEvent::TextCommit(value.into()))
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn rex_hover_flood_leaves_room_for_clicks_and_tracks_only_unsent_writes() {
+    use spaceport_backend::{ClientMouseButton, ClientMouseKind as Kind, ClientMousePosition};
+    let (link, queue) = Link::queue(5, Writes::GroupText);
+    let mouse = |kind, x| {
+        Command::Input(ClientPaneInputEvent::Mouse {
+            kind,
+            position: ClientMousePosition::Pixels {
+                x,
+                y: 1,
+                column: 1,
+                row: 1,
+            },
+            modifiers: 0,
+            lines: 1,
+            geometry: None,
+        })
+    };
+    let down = mouse(Kind::Down(ClientMouseButton::Left), 500);
+    let up = mouse(Kind::Up(ClientMouseButton::Left), 501);
+    for x in 0..500 {
+        assert!(link.send(mouse(Kind::Moved, x)));
+    }
+    assert!(link.send(down.clone()));
+    assert!(link.send(up.clone()));
+    for x in 502..1000 {
+        assert!(link.send(mouse(Kind::Moved, x)));
+    }
+    assert!(link.send(text("x")));
+    assert_eq!(link.mailbox.pending_writes.load(Ordering::Acquire), 5);
+    assert_eq!(
+        queue.try_iter().collect::<Vec<_>>(),
+        [
+            mouse(Kind::Moved, 499),
+            down,
+            up,
+            mouse(Kind::Moved, 999),
+            text("x")
+        ]
+    );
+    assert!(link.send(mouse(Kind::Moved, 1000)));
+    assert_eq!(queue.try_recv(), Ok(mouse(Kind::Moved, 1000)));
+}
+
+#[test]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn a_pending_size_check_cannot_be_parked() -> spaceport_backend::Result<()> {
+    let (link, _queue) = Link::test_queue(1);
+    assert!(link.send(Command::Resize(Size::new(64, 24)?)));
+    assert!(!link.mailbox.park());
+    Ok(())
+}
+
+#[test]
+fn rex_combines_only_adjacent_sizes_while_dragging() -> spaceport_backend::Result<()> {
+    let (link, queue) = Link::queue(4, Writes::GroupText);
+    let resize = |cols| Size::new(cols, 24).map(Command::Resize);
+    for command in [resize(70)?, resize(71)?, text("x"), resize(72)?] {
+        assert!(link.send(command));
+    }
+    let mut commands = Commands {
+        pending: None,
+        queue,
+        writes: Writes::GroupText,
+    };
+    assert_eq!(commands.next_write(), Some((resize(71)?, 2)));
+    assert_eq!(commands.next_write(), Some((text("x"), 1)));
+    assert_eq!(commands.next_write(), Some((resize(72)?, 1)));
+    Ok(())
+}
+
 #[test]
 fn queued_text_writes_once_and_leaves_the_next_command_in_order() {
     for boundary in [
@@ -87,4 +159,23 @@ fn text_grouping_is_bounded_and_only_applies_when_requested() {
     };
     assert_eq!(commands.next_write(), Some((big, 1)));
     assert_eq!(commands.next_write(), Some((text("é"), 1)));
+}
+
+#[test]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn visible_sibling_accepts_fit_but_never_keys_or_hidden_resizes() -> spaceport_backend::Result<()> {
+    let (link, queue) = Link::test_queue(3);
+    let size = Command::Resize(Size::new(9, 34)?);
+    assert!(link.mailbox.park());
+    assert!(!link.send(size.clone()));
+    link.mailbox.show_sibling();
+    assert!(!link.send(text("x")));
+    assert!(link.send(size.clone()));
+    assert_eq!(queue.try_recv(), Ok(size.clone()));
+    assert!(
+        !link.mailbox.park(),
+        "a pending size request must release the stream"
+    );
+    assert!(!link.send(size));
+    Ok(())
 }

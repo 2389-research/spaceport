@@ -71,6 +71,7 @@ impl SettingsWindow {
             .collect();
         let values = Values {
             activity_bar: page.config.sidebar_style.activity_bar,
+            agent_idle_icon: page.config.agent_idle_icon,
             agents_placement: page.config.agents_placement,
             device_footer: page.config.sidebar_style.device_footer,
             hosts: &hosts,
@@ -79,6 +80,7 @@ impl SettingsWindow {
             quiet_after: page.config.quiet_after,
             ready,
             select: page.config.sidebar_style.select,
+            show_agent_idle_age: page.config.show_agent_idle_age,
             show_agents: page.config.show_agents,
             show_agents_header: page.config.show_agents_header,
             show_device_icons: page.config.show_device_icons,

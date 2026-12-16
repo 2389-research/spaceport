@@ -18,6 +18,26 @@ settings-sidebar-footer-never = Never
 settings-sidebar-placement-panel = Own section
 settings-sidebar-placement-nested = Under workspaces
 
+## Idle icon choices.
+
+settings-sidebar-idle-icon-moon = Moon
+settings-sidebar-idle-icon-clock = Clock
+settings-sidebar-idle-icon-zzz = Zzz
+settings-sidebar-idle-icon-hollow-ring = Hollow ring
+settings-sidebar-idle-icon-hourglass = Hourglass
+settings-sidebar-idle-icon-coffee = Coffee
+settings-sidebar-idle-icon-sleeping-frog = Sleeping frog
+settings-sidebar-idle-icon-none = Number only
+settings-sidebar-idle-icon-sleeping-wizard = Sleeping Wizard
+settings-sidebar-idle-icon-crystal-ball = Crystal ball
+settings-sidebar-idle-icon-ghost = Ghost
+settings-sidebar-idle-icon-bat = Bat
+settings-sidebar-idle-icon-candle = Candle
+settings-sidebar-idle-icon-black-cat = Black cat
+settings-sidebar-idle-icon-cobweb = Cobweb
+settings-sidebar-idle-icon-potion = Potion
+settings-sidebar-idle-icon-tombstone = Tombstone
+
 ## Host colours.
 
 settings-sidebar-hosts-empty = Connect to a host to give it a colour.
