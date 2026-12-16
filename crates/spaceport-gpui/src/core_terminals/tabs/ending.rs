@@ -74,17 +74,19 @@ impl SpaceportWindow {
     }
 
     /// Ends the terminal of one pane this window just took out of its tab,
-    /// once and only on the Core that ran it. A mirror, a pane the store could
-    /// not prove, a Core this window is not joined to and a refused removal
-    /// keep their terminal running. A tab close is the only path that retries.
-    pub(in crate::core_terminals) fn end_core_pane(&self, proof: Option<PaneEnd>) {
+    /// once and only on the Core that ran it, and reports whether that Core
+    /// took it. A mirror, a pane the store could not prove and a Core this
+    /// window is not joined to keep their terminal running. A tab close is the
+    /// only path that retries.
+    pub(in crate::core_terminals) fn end_core_pane(&self, proof: Option<PaneEnd>) -> bool {
         let Some(PaneEnd { core, terminal }) = proof else {
-            return;
+            return false;
         };
         let Ok(backend) = self.core_terminals.hub.backend_for(&core) else {
-            return;
+            return false;
         };
         end_pane_on(backend.clone(), terminal);
+        true
     }
 }
 

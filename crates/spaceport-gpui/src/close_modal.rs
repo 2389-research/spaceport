@@ -27,6 +27,10 @@ pub(super) struct CloseConfirmation {
     /// The agents closing it would interrupt, as the dialog names them.
     interrupts: Option<String>,
     confirm_selected: bool,
+    /// Set once the user confirms. Dismissing then hands the keys to the pane
+    /// the close removes, which passes them to what the removal leaves;
+    /// cancelling hands them back to whatever held them, a chat included.
+    confirming: bool,
     /// Pane closes only: confirming also saves `confirm_close_pane = false`.
     do_not_ask_again: bool,
     error: Option<String>,
@@ -139,6 +143,7 @@ impl CloseConfirmation {
                 terminal: terminal.clone(),
             },
             confirm_selected: false,
+            confirming: false,
             do_not_ask_again: false,
             error: None,
         })
@@ -151,9 +156,16 @@ impl CloseConfirmation {
             label,
             target: CloseTarget::Herdr(herdr),
             confirm_selected: false,
+            confirming: false,
             do_not_ask_again: false,
             error: None,
         }
+    }
+
+    /// Whether the user confirmed: the dialog is closing its target, not only
+    /// itself.
+    pub(super) fn confirming(&self) -> bool {
+        self.confirming
     }
 
     /// The Core pane this dialog names, even if its view has since changed.
@@ -179,6 +191,12 @@ impl CloseConfirmation {
             CloseTarget::Herdr(herdr) => herdr.pane.is_some(),
             CloseTarget::Core { .. } => true,
         }
+    }
+
+    /// Whether this closes a herdr-core pane, which the window closes itself
+    /// and whose terminal only its Core can end.
+    fn closes_core_pane(&self) -> bool {
+        matches!(&self.target, CloseTarget::Core { .. })
     }
 
     /// The Herdr tab this closes whole, for a run that closes several of them
@@ -385,6 +403,9 @@ impl SpaceportWindow {
     }
 
     fn confirm_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(close) = &mut self.menu.close {
+            close.confirming = true;
+        }
         if let Some(edit) = self.send_close(window, cx) {
             self.save_preference(
                 move || Config::save_preference(edit).map_err(Error::from),
@@ -406,7 +427,9 @@ impl SpaceportWindow {
     }
 
     /// Sends the close, returning the preference "Do not ask again" asks to
-    /// persist once the close actually went out; a refusal persists nothing.
+    /// persist once the close actually went out. A refusal persists nothing,
+    /// and neither does a Core pane whose terminal no Core was told to end:
+    /// the next close still asks before anything is stirred up.
     pub(super) fn send_close(
         &mut self,
         window: &mut Window,
@@ -423,15 +446,17 @@ impl SpaceportWindow {
                 owner,
                 tab,
                 terminal,
-            } => self.send_core_close(*tab, terminal, owner.as_deref(), window, cx),
+            } => self
+                .send_core_close(*tab, terminal, owner.as_deref(), window, cx)
+                .map(|end| end == core_terminals::CloseEnd::Ended),
         };
         match sent {
-            Ok(()) => {
+            Ok(sent) => {
                 // A Core close already dismissed the dialog before removing the pane.
                 if self.menu.close.is_some() {
                     self.dismiss_menu(window, cx);
                 }
-                stop_asking.then_some(Preference::ConfirmClosePane(false))
+                (sent && stop_asking).then_some(Preference::ConfirmClosePane(false))
             }
             Err(error) => {
                 if let Some(close) = &mut self.menu.close {
@@ -445,8 +470,9 @@ impl SpaceportWindow {
 
     /// Sends a Herdr tab or pane close to its daemon, fenced by the connection
     /// and surface the dialog was opened under, and keeps what the close removes
-    /// for reopening.
-    fn send_herdr_close(&mut self, herdr: &HerdrClose, cx: &mut Context<Self>) -> Result<()> {
+    /// for reopening. Reports whether the request went out: a connection that
+    /// moved on sends nothing, so that close saves no preference.
+    fn send_herdr_close(&mut self, herdr: &HerdrClose, cx: &mut Context<Self>) -> Result<bool> {
         if !self.menu_target_current() || !self.input_ready() {
             return Err(Error::StaleConnection);
         }
@@ -482,13 +508,15 @@ impl SpaceportWindow {
         if herdr.pane.is_none() {
             self.close_sent(&herdr.tab);
         }
-        Ok(())
+        Ok(sent)
     }
 
     /// Refuses a Core close if the pane disappeared or changed owners.
     /// The dialog leaves first on success, giving the keys back to the
     /// pane it asked about, so closing that pane moves them to the pane or tab
     /// the close leaves instead of the dismissal taking them to the window.
+    /// Whether the terminal's end was dispatched, or queued with the tab, comes
+    /// back to the caller.
     fn send_core_close(
         &mut self,
         tab: TabId,
@@ -496,7 +524,7 @@ impl SpaceportWindow {
         owner: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<()> {
+    ) -> Result<core_terminals::CloseEnd> {
         if !core_terminals::layout(tab, cx).is_some_and(|(panes, _)| panes.contains(terminal))
             || cx.global::<Store>().terminal_core(tab, terminal) != owner
         {
@@ -504,7 +532,6 @@ impl SpaceportWindow {
         }
         self.dismiss_menu(window, cx);
         self.close_core_pane(tab, terminal, window, cx)
-            .then_some(())
             .ok_or(Error::StaleCloseTarget)
     }
 
@@ -558,9 +585,15 @@ impl SpaceportWindow {
         };
         let theme = &self.theme;
         let (title, note, confirm) = if close.closes_pane() {
+            // A herdr-core pane closes here; only its Core ends its terminal.
+            let note = if close.closes_core_pane() {
+                fl!("close-modal-core-pane-note")
+            } else {
+                fl!("close-modal-pane-note")
+            };
             (
                 fl!("close-modal-pane-title"),
-                fl!("close-modal-pane-note"),
+                note,
                 fl!("close-modal-close-pane"),
             )
         } else {

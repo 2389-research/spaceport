@@ -193,7 +193,7 @@ fn cancelling_after_the_pane_ends_focuses_its_active_neighbor(cx: &mut TestAppCo
             view.command(Command::ClosePane, window, cx);
             asking(view, tab, &id("t3"));
             // Remove the view and choose its neighbor as a process exit does.
-            assert!(view.close_core_pane(tab, &id("t3"), window, cx));
+            assert!(view.close_core_pane(tab, &id("t3"), window, cx).is_some());
             view.close_confirmation_key(&key("enter"), window, cx);
             assert_eq!(
                 view.core_terminals.focused_pane(window, cx),
@@ -354,4 +354,49 @@ fn a_close_of_a_pane_another_window_removed_refuses_and_says_so(cx: &mut TestApp
         })
     });
     assert_eq!(panes_of(cx, tab), [id("t2")]);
+}
+
+#[gpui::test]
+fn do_not_ask_again_is_not_saved_when_no_core_ends_the_terminal(cx: &mut TestAppContext) {
+    let (view, cx, tab) = core_window(cx, split(&["t1", "t2"]), false);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.command(Command::ClosePane, window, cx);
+            asking(view, tab, &id("t1"));
+            view.close_confirmation_key(&key("space"), window, cx);
+            assert!(view.menu.close.as_ref().unwrap().do_not_ask_again);
+            // No Core answers this window, so the pane closes here and its
+            // terminal is never told to end. The choice to stop asking would
+            // then hide that from every close after it.
+            assert_eq!(view.send_close(window, cx), None);
+            assert!(view.menu.page.is_none(), "the dialog still closes");
+        })
+    });
+    assert_eq!(panes_of(cx, tab), [id("t2")], "the pane still closes here");
+}
+
+#[gpui::test]
+fn do_not_ask_again_is_saved_when_the_tab_close_queues_the_end(cx: &mut TestAppContext) {
+    let (view, cx, tab) = core_window(cx, Panes::single(id("t1")), false);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.command(Command::ClosePane, window, cx);
+            asking(view, tab, &id("t1"));
+            view.close_confirmation_key(&key("space"), window, cx);
+            // The last pane closes its tab, and the store ends the terminal it
+            // proved, retrying until the Core takes it.
+            assert_eq!(
+                view.send_close(window, cx),
+                Some(Preference::ConfirmClosePane(false))
+            );
+        })
+    });
+    assert!(
+        cx.update(|_, cx| cx.global::<Store>().get(tab).is_none()),
+        "the last pane closes its tab"
+    );
+    assert!(
+        cx.update(|_, cx| cx.global::<Store>().has_ending()),
+        "its terminal is queued to end"
+    );
 }

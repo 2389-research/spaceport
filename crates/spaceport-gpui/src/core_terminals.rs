@@ -63,6 +63,7 @@ mod tests;
 #[cfg(all(test, unix))]
 pub(crate) use tests::scripted_core::connect as connect_backend_for_test;
 
+pub(crate) use commands::CloseEnd;
 pub(crate) use error::Error;
 pub(crate) use hub::{Hub, Mismatch, Start, State};
 pub(crate) use view::{CoreTerminalView, Look};

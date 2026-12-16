@@ -17,6 +17,18 @@ use gpui::{App, Context, Window};
 use spaceport_backend::TerminalId;
 use spaceport_panes::{Axis, Direction, Panes};
 
+/// What closing a Core pane did about the terminal it ran: a close that took
+/// the pane out of its tab may have asked nothing of any Core.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CloseEnd {
+    /// The end went out to the Core that ran the terminal, or the tab closed
+    /// and the store took its proven terminal to end, retrying.
+    Ended,
+    /// The pane closed here and its terminal runs on: a mirror, a pane the
+    /// store could not prove, or a Core this window could not reach.
+    Running,
+}
+
 impl SpaceportWindow {
     /// Runs `command` on the focused herdr-core tab's panes. False when no
     /// herdr-core pane has the keyboard or the command is not a pane's, so
@@ -175,7 +187,7 @@ impl SpaceportWindow {
     }
 
     /// Closes a pane, ending its terminal only on the Core that ran it. The
-    /// last pane closes as its tab does. False when the tab no longer holds
+    /// last pane closes as its tab does. None when the tab no longer holds
     /// `terminal`, so a dialog opened over the pane closes nothing.
     pub(crate) fn close_core_pane(
         &mut self,
@@ -183,23 +195,29 @@ impl SpaceportWindow {
         terminal: &TerminalId,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> bool {
-        let Some((panes, _)) = layout(tab, cx) else {
-            return false;
-        };
+    ) -> Option<CloseEnd> {
+        let (panes, _) = layout(tab, cx)?;
         if !panes.contains(terminal) {
-            return false;
-        }
-        if panes.len() <= 1 {
-            self.close_browser_tab(tab, window, cx);
-            return true;
+            return None;
         }
         // The store loses the pane's owner on removal. A mirror has no owner.
         let proof = self.core_pane_end(tab, terminal, cx);
-        if self.remove_core_pane(tab, terminal, window, cx) {
-            self.end_core_pane(proof);
+        if panes.len() <= 1 {
+            self.close_browser_tab(tab, window, cx);
+            // The tab's close queues the terminals of the panes it could prove.
+            return Some(match proof {
+                Some(_) => CloseEnd::Ended,
+                None => CloseEnd::Running,
+            });
         }
-        true
+        if !self.remove_core_pane(tab, terminal, window, cx) {
+            return Some(CloseEnd::Running);
+        }
+        Some(if self.end_core_pane(proof) {
+            CloseEnd::Ended
+        } else {
+            CloseEnd::Running
+        })
     }
 
     /// Opens a watch-only view of `terminal` in a new tab of `tab`'s
