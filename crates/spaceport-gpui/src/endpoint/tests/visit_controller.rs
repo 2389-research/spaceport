@@ -9,6 +9,7 @@ use crate::{
         tests::{key_of, listing, selecting},
         visit::Refusal,
     },
+    connection::ConnectionBridge,
     endpoint::visit_controller::VisitController,
 };
 use spaceport_client::{
@@ -242,6 +243,96 @@ fn a_selection_a_later_reading_dropped_opens_nothing_and_marks_nothing() {
     assert!(
         entries.iter().all(|entry| !entry.chosen()),
         "no neighbour is chosen in the session's place"
+    );
+}
+
+#[test]
+fn a_choice_the_endpoint_refuses_leaves_the_visit_in_hand_standing() {
+    let mut endpoint = endpoint_of(
+        "local",
+        listing(
+            "boot-v1",
+            7,
+            &[
+                ("w1:p1", AgentStatus::Working, 4),
+                ("w1:p2", AgentStatus::Idle, 5),
+            ],
+        ),
+    );
+    let kept = selecting(&endpoint.briefing, "w1:p1");
+    let kept_key = key_of(&endpoint.briefing, "w1:p1");
+    let dropped = selecting(&endpoint.briefing, "w1:p2");
+    let mut controller = VisitController::default();
+    let detail = controller
+        .choose_row(&mut endpoint, kept)
+        .expect("a row this endpoint's reading names");
+    controller
+        .display(&endpoint, &detail)
+        .expect("the detail it prepared");
+
+    // A later reading stopped naming the second row, so a click on it opens no
+    // visit.
+    receive(
+        &endpoint,
+        listing("boot-v1", 8, &[("w1:p1", AgentStatus::Working, 4)]),
+    );
+    endpoint.poll(Instant::now());
+
+    assert_eq!(
+        controller.choose_row(&mut endpoint, dropped).err(),
+        Some(Refusal::Unresolved(selection::Refusal::Missing)),
+        "a click on a row the reading dropped opens nothing"
+    );
+    assert!(
+        controller
+            .detail()
+            .is_some_and(|held| Rc::ptr_eq(held, &detail)),
+        "the detail the person is reading is still the one this controller holds"
+    );
+    assert_eq!(
+        controller.selection().map(|held| held.key()),
+        Some(&kept_key),
+        "a refused choice moves no selection"
+    );
+    controller
+        .display(&endpoint, &detail)
+        .expect("the visit in hand still holds the detail it prepared");
+    assert!(
+        controller.review(&mut endpoint).is_ok(),
+        "the visit the person is reading still marks what it displayed"
+    );
+}
+
+#[test]
+fn a_traded_connection_leaves_the_visit_it_opened_nothing_to_mark() {
+    let mut endpoint = endpoint_of(
+        "local",
+        listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
+    );
+    let selection = selecting(&endpoint.briefing, "w1:p1");
+    let mut controller = VisitController::default();
+    let detail = controller
+        .choose_row(&mut endpoint, selection)
+        .expect("a row this endpoint's reading names");
+    controller
+        .display(&endpoint, &detail)
+        .expect("the detail it prepared");
+
+    // The window trades this endpoint's connection for a group's own client of
+    // the same daemon: another connection start, so the reading, the records and
+    // the visit opened on the connection before it are not this one's.
+    let mut connection = ConnectionBridge::new(endpoint.connection.target.clone());
+    let mut live = LiveState::default();
+    endpoint.trade_connection(&mut connection, &mut live);
+
+    assert_eq!(
+        controller.review(&mut endpoint),
+        Err(Refusal::Detached),
+        "a connection traded in marks nothing the one before it read"
+    );
+    assert!(
+        controller.detail().is_none(),
+        "the traded connection left no detail standing"
     );
 }
 

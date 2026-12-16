@@ -8,7 +8,9 @@
 //! in the list — to the window that owns the action, and this is what holds it.
 //! One person has one open visit at a time, so a later row action replaces the
 //! visit before it rather than leaving two details for one window to choose
-//! between.
+//! between. A row action the endpoint refuses opens no visit and replaces
+//! nothing, so a click on a row a later reading dropped leaves the visit the
+//! person is reading, and the selection that opened it, in hand.
 //!
 //! # The three acts, kept apart
 //!
@@ -62,15 +64,16 @@ use std::rc::Rc;
 #[derive(Default)]
 pub(crate) struct VisitController {
     /// The detail the chosen row last prepared, which is what a caller draws and
-    /// what [`Self::display`] must be handed exactly. `None` until a visit opens
-    /// and again after a choice the endpoint refused.
+    /// what [`Self::display`] must be handed exactly. `None` until a choice opens
+    /// a visit, and again once the reading that visit was opened in no longer
+    /// stands.
     prepared: Option<Rc<Detail>>,
     /// The exact row the person picked, kept even while the endpoint's reading
     /// no longer names it, so the list says why no row is theirs instead of
     /// choosing a neighbour. `None` before the first pick.
     selection: Option<Selection>,
     /// The visit opened for `selection` on one endpoint. `None` before the first
-    /// pick and after a choice the endpoint refused.
+    /// pick and once the reading it was opened in no longer stands.
     visit: Option<Visit>,
 }
 
@@ -80,26 +83,41 @@ impl VisitController {
     ///
     /// The row action hands a [`Selection`], which names one session's stable
     /// key rather than a place in the list, so a reading replaced whole opens no
-    /// other session's detail. The visit before this choice is over.
+    /// other session's detail. A choice that opens its visit replaces the visit
+    /// before it; a choice the endpoint refuses opens nothing and leaves the
+    /// visit in hand, and the selection that opened it, as they were, so a click
+    /// on a row a later reading dropped never takes away a detail a person is
+    /// reading.
     ///
     /// Preparing reads only: nothing is displayed, so nothing is read. A review
-    /// that follows without [`Self::display`] marks nothing. The selection is
-    /// kept even when the endpoint refuses the visit, so the list states why no
-    /// row is the person's.
+    /// that follows without [`Self::display`] marks nothing.
     pub(crate) fn choose_row(
         &mut self,
         endpoint: &mut Endpoint,
         selection: Selection,
     ) -> Result<Rc<Detail>, Refusal> {
-        // The pick is the person's own act whatever the reading does next, so
-        // the selection stands even when no row of the reading can be it. The
-        // visit and detail it replaces belong to the choice before this one.
-        self.prepared = None;
-        self.visit = None;
-        self.selection = Some(selection.clone());
-        let mut visit = endpoint.open_visit(&selection)?;
+        // The choice opens its visit before it replaces anything: a refusal is a
+        // decision about the row that was picked, not about the visit the person
+        // already has open, so a delayed click on a row the reading dropped
+        // cannot take that visit's detail away.
+        let mut visit = match endpoint.open_visit(&selection) {
+            Ok(visit) => visit,
+            Err(why) => {
+                // The one refusal that ends the visit in hand is a reading the
+                // records no longer follow, which ends it wherever else it is
+                // displayed or marked.
+                if matches!(why, Refusal::Detached) {
+                    self.prepared = None;
+                    self.visit = None;
+                }
+                return Err(why);
+            }
+        };
         let detail = endpoint.prepare_visit(&mut visit)?;
+        // Only the choice that opened and prepared its visit replaces the one
+        // before it, and the selection moves with the visit it opened.
         self.prepared = Some(Rc::clone(&detail));
+        self.selection = Some(selection);
         self.visit = Some(visit);
         Ok(detail)
     }

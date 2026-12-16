@@ -175,6 +175,9 @@ pub(super) struct Endpoint {
     pub(crate) last_seen: crate::palette::LastSeen,
     /// Back and Forward through the panes `live()` has focused.
     pub(crate) history: History,
+    /// Counts this endpoint's connection starts, so a reading, a record or a mark
+    /// names the connection it belongs to. A dial, a retirement and a connection
+    /// traded in each start another.
     pub generation: u64,
     pub(crate) toasts: crate::notifications::Toasts,
     /// Derived from `live().snapshot`; refreshed by `sync_live` whenever
@@ -370,6 +373,10 @@ impl Endpoint {
     /// client of the same daemon that said hello with an active surface, as
     /// an editor group's own connection does. The caller keeps the one this
     /// endpoint had.
+    ///
+    /// A traded connection is another connection start, so the Briefing reading
+    /// in hand, the records kept from it and any visit opened on it were the
+    /// traded connection's and none of them stands for the one held now.
     pub(crate) fn trade_connection(
         &mut self,
         connection: &mut ConnectionBridge,
@@ -378,6 +385,9 @@ impl Endpoint {
         std::mem::swap(&mut self.connection, connection);
         std::mem::swap(self.host.live_mut(), live);
         self.initial_surface = true;
+        // The connection read from here on is another one, so what was read
+        // from the traded one is not joined to it.
+        self.generation += 1;
         self.enter(Transition::Trade(self.transport()));
         self.sync_live();
     }
