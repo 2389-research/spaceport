@@ -7,6 +7,9 @@ import UIKit
 @main
 struct SpaceportMobileApp: App {
     init() {
+        // The alert capture fixture starts with nothing of the app: no signal handler, Live
+        // Activity, saved catalog or shortcut registration may run before the fixture draws.
+        #if !SPACEPORT_ALERT_FIXTURE
         // Rust's executable startup normally makes a closed pipe a write error.
         // This Swift process hosts the same worker and cancellation pipes.
         _ = signal(SIGPIPE, SIG_IGN)
@@ -15,8 +18,17 @@ struct SpaceportMobileApp: App {
             AgentWidgetSnapshot.publish(catalog.agentWidgetSnapshot)
         }
         SpaceportAppShortcuts.updateAppShortcutParameters()
+        #endif
     }
-    var body: some Scene { WindowGroup { HostList() } }
+    var body: some Scene {
+        WindowGroup {
+            #if SPACEPORT_ALERT_FIXTURE
+            AlertFixtureScene()
+            #else
+            HostList()
+            #endif
+        }
+    }
 }
 
 extension Binding where Value == String? {
