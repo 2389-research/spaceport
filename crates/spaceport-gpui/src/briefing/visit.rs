@@ -1,0 +1,256 @@
+// ABOUTME: Opens one selected session's detail and marks only what was displayed.
+// ABOUTME: Keeps a prepared detail apart from the one the person acknowledged.
+//! One selected session's detail, open for as long as its person is reading it.
+//!
+//! The roster in hand is a list and a [`Selection`] is a row of it; this is what
+//! a window opens from the two for the session the person picked. It decides
+//! four things and nothing else:
+//!
+//! - **Opening is the person's own act** ([`Visit::open`]). It resolves the
+//!   selection against the roster in hand, and only while the records in hand
+//!   are that reading's, before anything is kept; then it calls
+//!   [`Records::open`], so the session they asked about keeps its record even
+//!   when the roster already fills the ceiling. A session no single row of the
+//!   reading names keeps nothing.
+//! - **Preparing only reads** ([`Visit::prepare`]). It re-resolves the same
+//!   selection and prepares the detail with [`Records::detail`], which changes
+//!   no record, marks nothing and moves no place the ceiling measures. It
+//!   remembers the newest fact the detail shows ([`Detail::shown`]), and that
+//!   is all: a detail prepared for a newer reading reaches no mark by itself.
+//! - **Displaying is a separate acknowledgement** ([`Visit::display`]). Only a
+//!   detail this visit prepared may be acknowledged, and only that changes what
+//!   a review may mark. A detail carried in from another visit or record is
+//!   refused, so a displayed fact never moves between visits.
+//! - **Reviewing is explicit and reaches only what was displayed**
+//!   ([`Visit::review`]). It marks the acknowledged fact, never the newest one
+//!   the record holds when the person marks and never one merely prepared, so a
+//!   change that arrived while they were reading stays unread.
+//!
+//! # What binds the visit
+//!
+//! The attachment the roster was read in — its host and counted connection start
+//! — the records kept from that attachment, and the session's key: the host, the
+//! daemon boot and the pane. Both attachments and the key are compared with
+//! exact equality before a detail is prepared or a mark is made, so the records
+//! in hand are the ones the roster was read into and no session is resolved
+//! against another connection's rows. A roster read in another connection, one
+//! that no longer names the selected session, or records kept from another
+//! connection than the roster's answers a [`Refusal`] and marks nothing: a
+//! marker made in one connection, host, daemon boot or selection is never
+//! applied to another. Either refusal also forgets the fact this visit
+//! displayed, because it was shown against a reading that no longer stands; the
+//! person opens the detail again.
+//!
+//! # What it never does
+//!
+//! Nothing here reads a clock: a fact keeps the time its observation carried.
+//! Nothing here asks a daemon, draws, focuses, navigates, attaches to or writes
+//! a terminal, sends input, answers a request or persists anything. Opening,
+//! preparing, displaying and marking are all local: a mark records what a person
+//! read, and it is not an approval of anything that leaves this process.
+
+use super::{
+    Roster,
+    history::{Detail, Records},
+    selection::{self, Row, Selection},
+};
+use spaceport_client::{
+    ConnectTarget, briefing_attention::Failure, briefing_history::Marker, briefing_review::Marked,
+    briefing_roster::Attachment,
+};
+use std::rc::{Rc, Weak};
+
+/// One selected session's detail, bound to the reading it was opened in.
+#[allow(
+    dead_code,
+    reason = "2026-12-16: no view opens, displays or marks a detail yet (#752, #758)"
+)]
+pub(crate) struct Visit {
+    /// The host and counted connection start the detail was opened in. Every
+    /// record this visit may show was read in it.
+    attachment: Attachment<ConnectTarget>,
+    /// The newest fact a detail of this visit was displayed with, which a review
+    /// may mark. `None` before the first acknowledgement and again once the
+    /// reading in hand no longer shows the session.
+    displayed: Option<Marker>,
+    /// Identity of the latest preparation, even when two visits share a marker.
+    prepared: Option<Weak<Detail>>,
+    /// The session the person picked, kept apart from the row it was drawn in.
+    selection: Selection,
+}
+
+#[allow(
+    dead_code,
+    reason = "2026-12-16: no view opens, displays or marks a detail yet (#752, #758)"
+)]
+impl Visit {
+    /// Opens the detail of the session `selection` names in `roster`, keeping
+    /// its record through `records` and binding the visit to that reading.
+    ///
+    /// The reading in hand is what the selection is resolved against, so a
+    /// session no single row of it names is refused rather than kept, and a
+    /// delayed click on a vanished row cannot take a record from a session the
+    /// roster still lists. The records in hand must be the reading's own, so a
+    /// visit is never opened onto the record a previous connection kept of the
+    /// same host, daemon boot and pane.
+    pub(crate) fn open(
+        roster: &Roster,
+        records: &mut Records,
+        selection: &Selection,
+    ) -> Result<Self, Refusal> {
+        // A roster that holds no reading names no session, so there is nothing
+        // to open: the selection is what says so, because nothing has been said
+        // about this connection yet.
+        let Some(attachment) = roster_attachment(roster) else {
+            return Err(Refusal::Unresolved(selection::Refusal::Unavailable));
+        };
+        // The records in hand are kept per attachment, so a visit is opened only
+        // in the connection they were kept in: the same pane id after a restart
+        // is another session, and its record is the fresh one the next reading
+        // starts rather than the one the link left behind.
+        if !records.follows(roster) {
+            return Err(Refusal::Detached);
+        }
+        let row = selection.resolve(roster).map_err(Refusal::Unresolved)?;
+        // The one call that keeps the session the person asked about, so a
+        // roster that already fills the ceiling cannot turn their detail away.
+        records.open(roster, row.session());
+        Ok(Self {
+            attachment: attachment.clone(),
+            displayed: None,
+            prepared: None,
+            selection: selection.clone(),
+        })
+    }
+
+    /// Prepares the detail to show for this visit's session and remembers the
+    /// newest fact it shows, so [`Self::display`] can acknowledge it.
+    ///
+    /// `records` is read by reference: preparing a detail keeps no record, marks
+    /// nothing reviewed and moves no place, so preparing however often is not a
+    /// visit's second act. What a review reaches is untouched — a detail for a
+    /// newer reading advances no mark until the person's window displays it.
+    pub(crate) fn prepare(
+        &mut self,
+        roster: &Roster,
+        records: &Records,
+    ) -> Result<Rc<Detail>, Refusal> {
+        // A Herdr 1 snapshot reports no failure of its own, and it carries no
+        // conversation or request, so this detail has none to state.
+        let detail = Rc::new(records.detail(self.bound(roster, records)?, Failure::Unreported));
+        self.prepared = Some(Rc::downgrade(&detail));
+        Ok(detail)
+    }
+
+    /// Acknowledges that `detail`, the one this visit last prepared, is the
+    /// detail on display, so a review may reach the fact it shows.
+    ///
+    /// A detail this visit did not prepare last — one from another visit, or one
+    /// a newer preparation replaced — is refused and changes nothing. What a
+    /// person read moves only for the detail their window just prepared and saw.
+    pub(crate) fn display(&mut self, detail: &Rc<Detail>) -> Result<(), Refusal> {
+        if !self
+            .prepared
+            .as_ref()
+            .is_some_and(|pending| pending.ptr_eq(&Rc::downgrade(detail)))
+        {
+            return Err(Refusal::Unprepared);
+        }
+        self.displayed = Some(detail.shown());
+        Ok(())
+    }
+
+    /// Marks everything up to the newest fact the acknowledged detail showed
+    /// reviewed, and answers what that did to the record.
+    ///
+    /// A visit bound to another reading, a session the reading in hand no longer
+    /// names, and records kept from another connection mark nothing; so does a
+    /// visit with no display standing — one that has acknowledged none yet, or
+    /// one whose reading stopped showing the session. The marker this reaches is
+    /// the one [`Self::display`] acknowledged, never the newest fact `records`
+    /// holds now and never one only prepared.
+    pub(crate) fn review(
+        &mut self,
+        roster: &Roster,
+        records: &mut Records,
+    ) -> Result<Marked, Refusal> {
+        // The binding first: a visit whose reading changed marks nothing at all.
+        self.bound(roster, records)?;
+        let Some(shown) = self.displayed else {
+            return Err(Refusal::Undisplayed);
+        };
+        Ok(records.mark_reviewed(self.selection.key(), shown))
+    }
+
+    /// The row of `roster` this visit is bound to, or why the visit is over.
+    ///
+    /// A visit is bound to one reading's attachment, one set of records and one
+    /// session key. A roster read in another connection is another set of
+    /// records, a roster that names no single row of the session is a reading
+    /// that no longer shows it, and records kept from another connection hold
+    /// nothing this visit may show. Each way the facts this visit prepared and
+    /// displayed are forgotten rather than being marked from a reading they were
+    /// never shown in.
+    fn bound<'a>(&mut self, roster: &'a Roster, records: &Records) -> Result<&'a Row, Refusal> {
+        if roster_attachment(roster) != Some(&self.attachment) || !records.follows(roster) {
+            self.forget();
+            return Err(Refusal::Detached);
+        }
+        match self.selection.resolve(roster) {
+            Ok(row) => Ok(row),
+            Err(why) => {
+                self.forget();
+                Err(Refusal::Unresolved(why))
+            }
+        }
+    }
+
+    /// Forgets what this visit prepared and displayed, because the reading or
+    /// the records in hand no longer stand for what they were read in.
+    fn forget(&mut self) {
+        self.displayed = None;
+        self.prepared = None;
+    }
+}
+
+/// The host and connection generation the roster in hand was read in, or `None`
+/// before its first reading.
+#[allow(
+    dead_code,
+    reason = "2026-12-16: no view opens, displays or marks a detail yet (#752, #758)"
+)]
+fn roster_attachment(roster: &Roster) -> Option<&Attachment<ConnectTarget>> {
+    roster.held().map(|held| held.attachment())
+}
+
+/// Why a visit shows, displays or marks nothing.
+///
+/// A refusal is a decision, not a fault: a caller says what changed and asks for
+/// a fresh choice rather than showing or marking a substitute. Its words belong
+/// to the caller, which localizes them; this module names only the case.
+#[allow(
+    dead_code,
+    reason = "2026-12-16: no view opens, displays or marks a detail yet (#752, #758)"
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Refusal {
+    /// The reading in hand is not the one this visit was opened in: the roster
+    /// was read on another host or in another counted connection start, holds no
+    /// reading at all, or the records in hand were kept from another of those.
+    /// The visit is over: the fact it prepared or displayed is forgotten rather
+    /// than marked from a reading it was not shown in.
+    Detached,
+    /// No display of this visit stands, so an explicit review has nothing it
+    /// could have read: no detail has been acknowledged yet, or the reading that
+    /// showed one has stopped showing the session.
+    Undisplayed,
+    /// The detail offered for display is not the one this visit last prepared,
+    /// so it is not the detail this visit's person is reading. Nothing is
+    /// acknowledged and no mark moves.
+    Unprepared,
+    /// The selection resolves no single row of the reading in hand, for the
+    /// reason the selection gives. Nothing is kept, shown or marked for a
+    /// session the reading in hand does not name exactly once, and the fact this
+    /// visit prepared or displayed before is forgotten with it.
+    Unresolved(selection::Refusal),
+}

@@ -86,6 +86,14 @@ fn host(host: &str, color: Option<u32>) -> Preference {
 use Full::{Notifications as InNotifications, Root, Tail};
 
 rows! {
+    AgentEntry {
+        Preference::AgentEntry(AgentEntry::Briefing) =>
+            "agent_entry = \"briefing\"\n", Root("agent_entry = \"briefing\"\n"),
+            |c| c.agent_entry == AgentEntry::Briefing;
+        Preference::AgentEntry(AgentEntry::Existing) =>
+            "agent_entry = \"existing\"\n", Root("agent_entry = \"existing\"\n"),
+            |c| c.agent_entry == AgentEntry::Existing;
+    }
     AgentsPlacement {
         Preference::AgentsPlacement(AgentsPlacement::Nested) =>
             "agents_placement = \"nested\"\n", Root("agents_placement = \"nested\"\n"),
