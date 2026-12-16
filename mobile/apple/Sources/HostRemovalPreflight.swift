@@ -69,7 +69,7 @@ struct HostRemovalPreflight: Equatable {
     }
 }
 
-private extension HostCatalog {
+extension HostCatalog {
     /// The saved sessions `host` groups, as the profiles the removal reads, ordered by session ID so
     /// the write, the question and its answer all name one batch.
     func groupedProfiles(of host: SavedHost) -> [HostProfile] {
