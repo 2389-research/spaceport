@@ -50,6 +50,10 @@ struct HostList: View {
     @State private var refreshFailures: Set<UUID> = []
     @State private var eviction: EvictionQuestion?
     @State private var refusedEviction: EvictionQuestion?
+    /// The card an explicit saved-host removal answers before its catalog write, and the question
+    /// waiting for the card it replaced to close.
+    @State private var hostRemoval: HostRemovalQuestion?
+    @State private var requeuedHostRemoval: HostRemovalQuestion?
 
     private var navigation: some View {
         NavigationStack(path: $path) {
@@ -92,11 +96,9 @@ struct HostList: View {
                     if let host = catalog.hosts.first(where: { $0.id == id }) {
                         HostDetail(host: host,
                                    saveTags: { try store.tagHost(id, text: $0); reload() },
-                                   edit: { sheet = .editHost(host) }, remove: {
-                            try store.removeHost(id)
-                            path.removeLast()
-                            reload()
-                        })
+                                   edit: { sheet = .editHost(host) },
+                                   askBeforeRemoving: { askBeforeRemoving(host) },
+                                   remove: { try removeHost(id) })
                     }
                 }
             }
@@ -188,6 +190,10 @@ struct HostList: View {
             }
         }
         .onChange(of: path) { previous, path in
+            if previous.last != path.last {
+                hostRemoval = nil
+                requeuedHostRemoval = nil
+            }
             if previous.last?.presentation != nil && path.last?.presentation == nil { reload() }
             if let current = sessions.current, !path.contains(where: { $0.presentation == current }) {
                 sessions.detach(current)
@@ -232,6 +238,11 @@ struct HostList: View {
             }
             Task { @MainActor in
                 if eviction == nil, leaving == nil, stillSaved(again) { eviction = again }
+            }
+        }
+        .overlay {
+            if let question = hostRemoval {
+                HostRemovalQuestionCard(question: question) { answer(question, removing: $0) }
             }
         }
     }
@@ -575,9 +586,87 @@ struct HostList: View {
     }
 
     /// Writes the removal. The write comes first: `reload()` applies the new catalog, and applying
-    /// it is what retires the retained connection and the draft it holds.
+    /// it is what retires the retained connections and the drafts they hold.
     private func remove(_ profile: HostProfile) {
         do { try store.remove(profile); reload() } catch { notice = error.localizedDescription }
+    }
+
+    /// Asks Home whether removing `host` must name drafts first. `true` means the card opened and
+    /// the plain dialog writes nothing; `false` leaves today's dialog to write at once. Asking reads
+    /// the saved catalog and this scene's drafts, and writes nothing.
+    private func askBeforeRemoving(_ host: SavedHost) -> Bool {
+        do {
+            let live = try store.catalog()
+            guard path.last == .host(host.id), live.hosts.contains(host),
+                  live.groupedProfiles(of: host) == catalog.groupedProfiles(of: host) else {
+                throw ProfileError.missingHost
+            }
+        } catch {
+            notice = error.localizedDescription
+            return true
+        }
+        guard let question = HostRemovalQuestion(removing: host, from: catalog, in: sessions) else {
+            return false
+        }
+        hostRemoval = question
+        return true
+    }
+
+    /// Answers the host-removal card. Only the exact saved host, its saved sessions and every draft
+    /// the question named may be written: a changed draft, a recreated connection or a moved catalog
+    /// row fails closed, and the fresh question opens once the answered card has closed.
+    private func answer(_ question: HostRemovalQuestion, removing: Bool) {
+        hostRemoval = nil
+        guard removing else { return }
+        guard question.stillApplies(in: sessions) else {
+            refuse(question)
+            return
+        }
+        do {
+            guard question.stillSaved(in: try store.catalog()) else {
+                notice = "\(question.hostTitle) changed or was removed. Nothing was removed."
+                return
+            }
+            try removeHost(question.preflight.host.id)
+        } catch { notice = error.localizedDescription }
+    }
+
+    /// Answers a refused question. Nothing is written: the fresh question names the drafts as they
+    /// are now, or nothing is asked when no draft would go.
+    private func refuse(_ question: HostRemovalQuestion) {
+        let fresh: HostRemovalQuestion?
+        do { fresh = question.askedAgain(in: sessions, from: try store.catalog()) }
+        catch {
+            notice = error.localizedDescription
+            return
+        }
+        guard let fresh else {
+            notice = "Nothing was removed. The drafts changed before your answer arrived."
+            return
+        }
+        requeuedHostRemoval = fresh
+        presentRequeuedHostRemoval()
+    }
+
+    /// Writes the host removal and leaves its details screen. The write comes first: `reload()`
+    /// applies the new catalog, and applying it is what retires the drafts the question named.
+    private func removeHost(_ id: SavedHost.ID) throws {
+        guard path.last == .host(id) else { throw ProfileError.missingHost }
+        try store.removeHost(id)
+        path.removeLast()
+        reload()
+    }
+
+    /// Opens the buffered host question once the card it replaced has closed, retiring on the next
+    /// turn when that card is still presented: SwiftUI dismisses during its update, so a question
+    /// opened with that dismissal is dropped.
+    private func presentRequeuedHostRemoval() {
+        Task { @MainActor in
+            guard hostRemoval == nil, removalQuestion == nil, removal == nil, leaving == nil,
+                  eviction == nil, let next = requeuedHostRemoval else { return }
+            requeuedHostRemoval = nil
+            hostRemoval = next
+        }
     }
 
     /// Opens the buffered removal question once the surface it replaced has closed, retiring on the
@@ -588,7 +677,8 @@ struct HostList: View {
         Task { @MainActor in
             guard removalQuestion == nil, removal == nil, let next = requeuedRemovalQuestion else { return }
             requeuedRemovalQuestion = nil
-            guard leaving == nil, eviction == nil, stillSaved(next) else { return }
+            guard leaving == nil, eviction == nil, hostRemoval == nil, requeuedHostRemoval == nil,
+                  stillSaved(next) else { return }
             removalQuestion = next
         }
     }
@@ -619,7 +709,7 @@ struct HostList: View {
 
     private func openShortcut(_ request: SpaceportShortcut) throws {
         guard sheet == nil, removal == nil, removalQuestion == nil, requeuedRemovalQuestion == nil,
-              leaving == nil, requeuedLeaving == nil,
+              leaving == nil, requeuedLeaving == nil, hostRemoval == nil, requeuedHostRemoval == nil,
               eviction == nil, refusedEviction == nil else { throw ShortcutFailure.editing }
         let presentation = try sessions.openShortcut(request, in: store.catalog())
         if path.last?.presentation != presentation { path = [.session(presentation, browseSession: false)] }
