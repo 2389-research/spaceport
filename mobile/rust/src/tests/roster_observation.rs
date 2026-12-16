@@ -35,7 +35,7 @@ fn a_verified_resume_refreshes_the_roster_after_the_correlated_daemon_reply() {
     state.surface(Arc::new(surface()));
     state.park();
     let now = Instant::now();
-    state.start_resume("current".into(), now);
+    state.start_resume("current".into(), now, spaceport_activation::TIMEOUT);
     state.surface(Arc::new(surface()));
     assert!(!state.finish_resume("current", now).unwrap());
     assert_eq!(state.view().roster_observed_at_ms, Some(1_000));

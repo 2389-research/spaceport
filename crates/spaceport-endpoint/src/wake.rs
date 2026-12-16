@@ -1,30 +1,22 @@
-//! Told from the two clocks when the machine slept, and from the system's
-//! network monitor when its network came back or changed.
+//! When the machine slept, as the shared sleep clock in `spaceport-client`
+//! tells it, and when the system's network monitor saw its network come back
+//! or change.
 //!
-//! Sleep is told from the two clocks: the monotonic clock behind `Instant`
-//! stops while macOS and Linux are suspended, and the wall clock does not. A
-//! wall clock set forward looks the same, and costs only one extra ping.
-//! Whether Windows' monotonic clock stops in sleep is unproven; SSH endpoints,
-//! the links this matters for, are not supported there.
-//!
-//! The network after a wake is often not up yet: Wi-Fi joins seconds later,
-//! and a dial made before then hangs until its timeout. On macOS the system's
-//! network path monitor says when a usable path comes back, which recovers
-//! connections as a wake does, and when a usable path changes, such as a VPN
-//! coming up or the primary interface moving, which only live links
-//! prove themselves: such reports also arrive for changes that matter to no
-//! connection, so they must not abandon dials or start backoffs over.
-//! Elsewhere only the clocks are watched.
+//! A wake recovery is only half of it: the network after a wake is often not
+//! up yet, so Wi-Fi joins seconds later and a dial made before then hangs until
+//! its timeout. On macOS the system's network path monitor says when a usable
+//! path comes back, which recovers connections as a wake does, and when a
+//! usable path changes, such as a VPN coming up or the primary interface
+//! moving, which only live links prove themselves: such reports also arrive for
+//! changes that matter to no connection, so they must not abandon dials or
+//! start backoffs over. Elsewhere only the clocks are watched.
 
-use spaceport_client::Suspicion;
+use spaceport_client::{SleepClock, Suspicion};
 use std::time::{Duration, Instant, SystemTime};
 
 #[cfg(target_os = "macos")]
 mod network;
 
-/// How far the wall clock must run ahead of the monotonic one to count as a
-/// sleep. Long enough that scheduling jitter and small clock slews never do.
-const SLEEP_GAP: Duration = Duration::from_secs(5);
 /// The fewest seconds between recoveries a network change starts. A path
 /// settling reports several changes in a burst; the first recovers at once,
 /// and the rest wait out this gap and recover once more for the final path.
@@ -62,8 +54,7 @@ pub struct NetworkChanges {
 
 /// The two clocks and the network changes, read once per poll.
 pub struct WakeClock {
-    instant: Instant,
-    wall: SystemTime,
+    sleep: SleepClock,
     /// The network changes reported at the last reading.
     network: NetworkChanges,
     /// The strongest network change seen but not yet recovered from, held
@@ -75,8 +66,7 @@ pub struct WakeClock {
 impl WakeClock {
     pub fn new(instant: Instant, wall: SystemTime, network: NetworkChanges) -> Self {
         Self {
-            instant,
-            wall,
+            sleep: SleepClock::new(instant, wall),
             network,
             pending: None,
             recovered: None,
@@ -87,14 +77,10 @@ impl WakeClock {
         Self::new(Instant::now(), SystemTime::now(), network_changes())
     }
 
-    /// Whether the machine slept since the last reading. A wall clock set
-    /// backwards is no sleep.
+    /// Whether the machine slept since the last reading, as the shared sleep
+    /// clock tells it.
     pub fn woke(&mut self, instant: Instant, wall: SystemTime) -> bool {
-        let awake = instant.saturating_duration_since(self.instant);
-        let passed = wall.duration_since(self.wall).unwrap_or_default();
-        self.instant = instant;
-        self.wall = wall;
-        passed.saturating_sub(awake) >= SLEEP_GAP
+        self.sleep.woke(instant, wall)
     }
 
     /// Whether connections should be recovered now, and why. `network` is the

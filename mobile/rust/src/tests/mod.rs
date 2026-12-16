@@ -255,6 +255,14 @@ fn initial_window_focus_waits_for_herdr_surface_but_accepts_its_existing_size() 
     assert!(state.initial_focus().is_none());
 }
 
+/// Serializes the tests that use the process-wide reconnect timeline: a cause
+/// named by one test is the cause the next attempt of another takes.
+fn timeline_turn() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    TURN.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 mod pane_map;
 
 mod fence;
@@ -276,4 +284,5 @@ mod new_terminal;
 mod pane_tools;
 mod reconnect;
 mod roster_observation;
+mod sleep;
 mod workspace_creation;

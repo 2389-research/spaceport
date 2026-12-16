@@ -3,6 +3,7 @@
 use crate::liveness::{
     AppPresence, BACKGROUND_INTERVAL, FOREGROUND_INTERVAL, Link, PROBE_BUDGET, Proof, prove,
 };
+use crate::reconnect::ReconnectCause;
 use std::future::pending;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -43,7 +44,7 @@ fn a_foreground_link_is_probed_on_its_short_interval() {
 fn a_background_link_waits_for_the_quiet_interval() {
     paused().block_on(async {
         let link = Link::default();
-        link.set_presence(false);
+        assert_eq!(link.set_presence(false), None);
         assert_eq!(link.presence(), AppPresence::Background);
         let before = Instant::now();
         link.proof_due().await;
@@ -55,13 +56,17 @@ fn a_background_link_waits_for_the_quiet_interval() {
 fn a_foreground_return_or_a_new_path_proves_at_once() {
     paused().block_on(async {
         let link = Link::default();
-        link.set_presence(false);
-        link.set_presence(true);
+        assert_eq!(link.set_presence(false), None);
+        assert_eq!(
+            link.set_presence(true),
+            Some(ReconnectCause::AppResume),
+            "an awake return names the resume itself"
+        );
         let before = Instant::now();
         link.proof_due().await;
         assert_eq!(Instant::now(), before, "a foreground return never waits");
 
-        link.set_presence(false);
+        assert_eq!(link.set_presence(false), None);
         link.path_changed();
         let before = Instant::now();
         link.proof_due().await;
@@ -70,11 +75,19 @@ fn a_foreground_return_or_a_new_path_proves_at_once() {
 }
 
 #[test]
-fn only_a_return_to_the_foreground_reports_a_return() {
+fn only_a_return_to_the_foreground_names_a_cause() {
     let link = Link::default();
-    assert!(!link.set_presence(true), "the app opens in the foreground");
-    assert!(!link.set_presence(false));
-    assert!(link.set_presence(true), "a background link returned");
+    assert_eq!(
+        link.set_presence(true),
+        None,
+        "the app opens in the foreground"
+    );
+    assert_eq!(link.set_presence(false), None);
+    assert_eq!(
+        link.set_presence(true),
+        Some(ReconnectCause::AppResume),
+        "a background link returned"
+    );
 }
 
 #[test]

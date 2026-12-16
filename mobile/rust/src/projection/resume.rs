@@ -2,8 +2,7 @@
 // ABOUTME: Prevents old keyboard targets and replies from affecting a new presentation.
 use super::Projection;
 use crate::MobileError;
-use spaceport_activation::TIMEOUT;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[derive(Clone)]
 pub(super) enum Visibility {
@@ -46,12 +45,14 @@ impl Projection {
         self.version += 1;
     }
 
-    /// Begins proving a retained session. The budget is the one barrier any
-    /// activation gets: this is the same acknowledgement, asked again.
-    pub(crate) fn start_resume(&mut self, request: String, now: Instant) {
+    /// Begins proving a retained session: the same acknowledgement an
+    /// activation gets, asked again. The caller sets the budget, because a link
+    /// the app is racing a fresh handshake against is not worth the wait a
+    /// routine barrier gets.
+    pub(crate) fn start_resume(&mut self, request: String, now: Instant, budget: Duration) {
         self.visibility = Visibility::Checking {
             request,
-            deadline: now + TIMEOUT,
+            deadline: now + budget,
             revision: None,
         };
     }

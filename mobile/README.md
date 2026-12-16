@@ -220,7 +220,8 @@ In Host Details, choose **Edit tags**. Separate tags with commas. The Home filte
 
 Choose **Copy connection diagnostics** from the connected session menu or the connection failure screen. The report includes the build, connection stage, most recent failure stage, known negotiated capabilities and last roster observation.
 It ends with a reconnect timeline of the most recent attempts: why each one started, how long TCP connect, key exchange, authentication, exec and the first snapshot took, and how it ended.
-A reconnect reads as an initial connect or a transport error when nothing can name it better, and as a foreground return, a network change or a keepalive that went unanswered when the link itself said so.
+A reconnect reads as an initial connect or a transport error when nothing can name it better, and as a foreground return, a phone that slept, a network change or a keepalive that went unanswered when the link itself said so.
+A sleep is told from the phone's two clocks: the monotonic one stops while the phone is suspended and the wall clock does not, so the same comparison the desktop app uses names it without a platform API.
 The timeline names no host, user, key or password.
 
 Debug builds also include a [loopback HTTP service preview](test-support/loopback-preview/README.md).
@@ -363,6 +364,7 @@ Cancel keeps both sessions and the draft.
 If that draft or the session you are opening changes before you answer, Spaceport asks again about what is there now.
 It never opens on the older answer, and a session no longer saved opens nothing.
 On return to a parked session, Spaceport checks the existing SSH connection and waits for Herdr before enabling input.
+After a sleep, a network change or a return to the foreground, that check gets a shorter deadline than a routine one, because the connection it is checking is the one most likely to be dead.
 If the active session loses its SSH transport or the host stops answering the resume check, Spaceport tries one fresh connection.
 It checks the host key again. If the password is no longer available, sign in again.
 A refused resume or an interrupted agent switch requires a fresh selection. Spaceport never replays terminal input.
