@@ -16,6 +16,9 @@ impl Render for Auxiliary {
     }
 }
 
+/// The headless platform's quit does nothing, so this covers the condition
+/// the quit branch reads, not the quit: only a desktop run can show the app
+/// leaving with its log and Settings windows.
 #[gpui::test]
 fn closing_the_last_main_window_quits_with_a_log_or_settings_window_open(cx: &mut TestAppContext) {
     let main = cx.add_window(|window, cx| {
@@ -34,11 +37,13 @@ fn closing_the_last_main_window_quits_with_a_log_or_settings_window_open(cx: &mu
     cx.run_until_parked();
     assert!(
         cx.read(no_main_window_left),
-        "the auxiliary window left the app running"
+        "an auxiliary window counted as a main one"
     );
+    // The auxiliary window is still open, which is why the app has to look
+    // for a main window rather than for any window at all.
     assert_eq!(
         cx.read(|cx| cx.windows().len()),
         1,
-        "the auxiliary window closed with the main one"
+        "the auxiliary window went with the main one"
     );
 }

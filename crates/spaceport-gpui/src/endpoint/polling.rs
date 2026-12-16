@@ -217,9 +217,10 @@ impl SpaceportWindow {
         // `latest_snapshot` borrows `&self`, so resolve it before the
         // `&mut` borrows; the clone is the one `Service::poll` already made.
         let snapshot = endpoint.live().latest_snapshot().cloned();
-        // The daemon forwards a bell from the pane this window shows, so a
-        // muted device, workspace, tab, or pane silences it as it silences
-        // that place's notifications.
+        // Herdr forwards a bell to its session's foreground client and drops
+        // one without, so the bell this window receives came from the pane it
+        // shows: a muted device, workspace, tab, or pane silences it as it
+        // silences that place's notifications.
         let bell_muted = silenced.host()
             || snapshot.as_deref().is_some_and(|snapshot| {
                 silenced.notice(
