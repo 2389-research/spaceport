@@ -45,10 +45,9 @@
 //! # What bounds it
 //!
 //! [`MAX_SESSIONS`] records, and room is made before a record arrives, so the
-//! ceiling holds at every step of a reading rather than only once it is done. A
-//! record nobody opened never turns out one the ceiling already keeps, so a
-//! roster longer than the ceiling keeps the same records from one poll to the
-//! next, and only the rows a person opens are kept beyond it. Each record is
+//! ceiling holds at every step of a reading rather than only once it is done.
+//! Repeating the same roster keeps the same records. Reordering the roster
+//! can displace unopened records, but not a record a person opened. Each record is
 //! bounded by the client's own ceilings, so one connection keeps at most this
 //! many of them and nothing here needs a ceiling of its own per session. Every
 //! way a record goes — cleared by a connection start, dropped for room, dropped
@@ -106,8 +105,7 @@ pub(crate) type Session = SessionKey<ConnectTarget, Unnamed, Unnamed>;
 /// opened longest ago makes room for a new one, and a record nobody opened goes
 /// before any they did, so a session a person keeps returning to keeps its facts
 /// and its marker while one they never open does not hold a place. Two records
-/// nobody opened are told apart by the row a roster listed them at, so a roster
-/// longer than this keeps the same records from one poll to the next.
+/// nobody opened are ranked by their positions in the latest roster.
 pub(crate) const MAX_SESSIONS: usize = 64;
 
 /// One session's record: the facts its readings added, the marker of what its
@@ -133,8 +131,9 @@ struct Held {
 impl Held {
     /// The record of `session`, holding nothing yet.
     fn new(session: Session) -> Self {
+        let history = History::new();
         Self {
-            history: History::new(),
+            history,
             listed: None,
             read: 0,
             review: Review::new(),
@@ -188,10 +187,8 @@ impl Records {
                 held.history.record(row);
             }
         }
-        // The rest start a record only where one fits. A session nobody opened
-        // never turns out a record the ceiling already keeps, so a roster longer
-        // than the ceiling keeps the same records from one poll to the next
-        // instead of replacing one of them every time it is read.
+        // At capacity a new row can replace only an unopened record
+        // listed earlier in this same reading.
         for (index, row) in rows.iter().enumerate() {
             if self.held.iter().any(|held| held.session == *row.session()) {
                 continue;
