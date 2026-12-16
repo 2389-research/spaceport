@@ -201,6 +201,18 @@ pub(super) fn is_current(
         && cursor.map(|cursor| cursor.epoch) == captured_cursor.map(|cursor| cursor.epoch)
 }
 
+/// The files a path attached now joins. While a browse shows another prompt,
+/// the draft's own files wait beside it instead: the files on screen go out
+/// with the prompt shown alone, and a copy that lands mid-browse is given back
+/// to the draft rather than replaced by the next step.
+fn draft_files(pane: &mut ChatPane) -> &mut Vec<PathBuf> {
+    if pane.recall.is_some() {
+        &mut pane.parked
+    } else {
+        &mut pane.attachments
+    }
+}
+
 impl ChatPane {
     pub(crate) fn uploading(&self) -> usize {
         self.file_work.pending(&self.target, self.session.since())
@@ -239,7 +251,7 @@ impl SpaceportWindow {
             cx.notify();
             return;
         }
-        let available = MAX_ATTACHMENTS.saturating_sub(pane.attachments.len());
+        let available = MAX_ATTACHMENTS.saturating_sub(draft_files(pane).len());
         if paths.len() > available {
             pane.error = Some(fl!("chat-files-too-many", count = MAX_ATTACHMENTS));
             paths.truncate(available);
@@ -307,7 +319,7 @@ impl SpaceportWindow {
             Ok(remote) => {
                 // Reject the whole batch if capacity changed, so the caller
                 // cleans every copy instead of leaking a discarded suffix.
-                if remote.len() > MAX_ATTACHMENTS.saturating_sub(pane.attachments.len()) {
+                if remote.len() > MAX_ATTACHMENTS.saturating_sub(draft_files(pane).len()) {
                     pane.error = Some(fl!("chat-files-too-many", count = MAX_ATTACHMENTS));
                     self.redraw_terminal(cx);
                     cx.notify();
@@ -346,12 +358,13 @@ impl SpaceportWindow {
             return;
         }
         for path in paths {
-            if pane.attachments.len() >= MAX_ATTACHMENTS {
+            if draft_files(pane).len() >= MAX_ATTACHMENTS {
                 pane.error = Some(fl!("chat-files-too-many", count = MAX_ATTACHMENTS));
                 break;
             }
-            if !pane.attachments.contains(&path) {
-                pane.attachments.push(path);
+            let files = draft_files(pane);
+            if !files.contains(&path) {
+                files.push(path);
             }
         }
         if let Some(input) = pane.composer.clone() {

@@ -129,18 +129,22 @@ fn two_refused_prompts_are_taken_back_one_at_a_time() {
             .all(|submission| submission.delivery != Delivery::Pending)
     });
     let pane = harness.chats.pane_mut("p1").unwrap();
-    // Recalling one prompt's words takes back only the files it carried.
-    assert_eq!(
-        pane.outbox.recover_recalled(&pane.target, "second"),
-        Some(vec![PathBuf::from("/work/two.png")])
-    );
-    assert_eq!(
-        pane.outbox.recover_recalled(&pane.target, "first"),
-        Some(vec![PathBuf::from("/work/one.md")])
-    );
+    // Recalling one prompt's words offers only the files it carried.
+    let second = pane
+        .outbox
+        .recalled_text(&pane.target, "second")
+        .expect("its payload");
+    assert_eq!(second.files, [PathBuf::from("/work/two.png")]);
+    assert!(pane.outbox.discard(second.id));
+    let first = pane
+        .outbox
+        .recalled_text(&pane.target, "first")
+        .expect("its payload");
+    assert_eq!(first.files, [PathBuf::from("/work/one.md")]);
+    assert!(pane.outbox.discard(first.id));
     assert!(pane.outbox.submissions.is_empty());
-    // A payload is taken once, and a prompt that never failed has none.
-    assert_eq!(pane.outbox.recover_recalled(&pane.target, "first"), None);
+    // A payload is taken once, and a prompt that never failed offers none.
+    assert_eq!(pane.outbox.recalled_text(&pane.target, "first"), None);
 }
 
 #[test]
@@ -176,10 +180,7 @@ fn a_payload_is_discarded_only_when_it_is_asked_for() {
     assert!(!pane.outbox.discard(CommandId::random()));
     assert!(pane.outbox.discard(id));
     assert!(pane.outbox.submissions.is_empty());
-    assert_eq!(
-        pane.outbox.recover_recalled(&pane.target, "Let this go"),
-        None
-    );
+    assert_eq!(pane.outbox.recalled_text(&pane.target, "Let this go"), None);
 }
 
 #[test]
@@ -269,17 +270,17 @@ fn a_payload_is_never_taken_back_for_another_target() {
         vec![Attachment {
             path: "/work/notes.md".into(),
         }],
+        1_000,
     );
     outbox.apply(vec![(id, Delivery::Uncertain)]);
     // Another program in the same pane counts as another target, however
     // exactly the words match.
     let replacement = target("p1", B);
-    assert_eq!(outbox.recover_recalled(&replacement, "Keep me"), None);
+    assert_eq!(outbox.recalled_text(&replacement, "Keep me"), None);
     assert_eq!(outbox.submissions.len(), 1);
-    assert_eq!(
-        outbox.recover_recalled(&sent, "Keep me"),
-        Some(vec![PathBuf::from("/work/notes.md")])
-    );
+    let kept = outbox.recalled_text(&sent, "Keep me").expect("its payload");
+    assert_eq!(kept.files, [PathBuf::from("/work/notes.md")]);
+    assert!(outbox.discard(kept.id));
     assert!(outbox.submissions.is_empty());
 }
 

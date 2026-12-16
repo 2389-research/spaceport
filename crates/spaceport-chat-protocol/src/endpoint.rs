@@ -7,6 +7,7 @@ use std::{
     str::FromStr,
 };
 
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::Error;
@@ -21,7 +22,8 @@ pub const TOKEN: &str = "acp";
 pub const ENDPOINT_ENV: &str = "HERDR_ACP_ENDPOINT";
 
 /// A program's socket name: 32 lowercase hexadecimal digits.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct EndpointId(String);
 
 impl EndpointId {
@@ -54,6 +56,22 @@ impl FromStr for EndpointId {
             return Err(Error::InvalidEndpoint);
         }
         Ok(Self(value.to_owned()))
+    }
+}
+
+/// A saved endpoint is checked when it is read, so a file naming something
+/// else never becomes a target.
+impl TryFrom<String> for EndpointId {
+    type Error = Error;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        value.parse()
+    }
+}
+
+impl From<EndpointId> for String {
+    fn from(id: EndpointId) -> Self {
+        id.0
     }
 }
 

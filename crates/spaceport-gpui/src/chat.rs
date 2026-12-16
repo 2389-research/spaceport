@@ -21,6 +21,7 @@ mod chats;
 mod clearing;
 mod core_pane;
 mod discovery;
+pub(crate) mod draft_store;
 mod files;
 mod glide;
 mod harnesses;
@@ -115,7 +116,11 @@ impl Error {
 /// The pane a chat belongs to, where its transcript comes from, and how the
 /// window reaches that source. Every field is part of the chat's identity:
 /// a pane whose target changes gets a new connection and a new transcript.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+///
+/// This is also the identity a saved draft is bound to: the drafts file writes
+/// it whole, so nothing it saves can be handed to another pane, program, host,
+/// or surface.
+#[derive(Clone, Debug, Eq, Hash, PartialEq, serde::Deserialize, serde::Serialize)]
 pub(crate) struct Target {
     /// The chat's key in the window: a Herdr pane's id, or for a herdr-core
     /// terminal the key [`core_pane::key`] makes. Code that acts on the pane
@@ -127,7 +132,8 @@ pub(crate) struct Target {
 }
 
 /// Where a chat pane's transcript comes from.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Source {
     /// An agent CLI the user started themselves, watched read-only by a
     /// `sheprd-acp observe` the window starts. Two panes may observe one
@@ -140,7 +146,8 @@ pub(crate) enum Source {
 }
 
 /// Which daemon's pane a chat is drawn over.
-#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Surface {
     /// A pane of the selected Herdr, drawn over its surface frame.
     #[default]

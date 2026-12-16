@@ -1,5 +1,5 @@
 use super::*;
-use crate::assist::{History, completions, next_mode, step};
+use crate::assist::{History, Prompt, completions, next_mode, step};
 
 fn command(name: &str) -> SlashCommand {
     SlashCommand {
@@ -30,6 +30,24 @@ fn select(id: &str, category: OptionCategory, choices: &[&str], current: &str) -
     }
 }
 
+fn shown(text: &str) -> Option<Prompt> {
+    Some(Prompt {
+        id: None,
+        text: text.to_owned(),
+    })
+}
+
+fn own(text: &str, id: CommandId) -> Option<Prompt> {
+    Some(Prompt {
+        id: Some(id),
+        text: text.to_owned(),
+    })
+}
+
+fn gone() -> Option<Prompt> {
+    Some(Prompt::default())
+}
+
 #[test]
 fn slash_commands_complete_a_name_being_typed() {
     let mut transcript = Transcript::new("Claude");
@@ -58,11 +76,11 @@ fn history_steps_back_and_forth() {
         user(3, "two"),
         user(4, "two"),
     ];
-    assert_eq!(history.older(&transcript), Some("two"));
-    assert_eq!(history.older(&transcript), Some("one"));
-    assert_eq!(history.older(&transcript), Some("one"));
-    assert_eq!(history.newer(), Some("two"));
-    assert_eq!(history.newer(), Some(""));
+    assert_eq!(history.older(&transcript), shown("two"));
+    assert_eq!(history.older(&transcript), shown("one"));
+    assert_eq!(history.older(&transcript), shown("one"));
+    assert_eq!(history.newer(), shown("two"));
+    assert_eq!(history.newer(), gone());
     assert!(!history.recalling());
 }
 
@@ -90,13 +108,89 @@ fn history_recalls_prompts_from_every_client_and_the_queue() {
         text: "waiting".to_owned(),
     }];
     let mut history = History::default();
-    assert_eq!(history.older(&transcript), Some("waiting"));
+    assert_eq!(history.older(&transcript), shown("waiting"));
     assert_eq!(
         history.older(&transcript),
-        Some("look"),
+        shown("look"),
         "files are not text"
     );
-    assert_eq!(history.older(&transcript), Some("replayed"));
+    assert_eq!(history.older(&transcript), shown("replayed"));
+}
+
+#[test]
+fn history_recalls_a_prompt_a_launch_could_not_deliver() {
+    let mut transcript = Transcript::new("Claude");
+    let mut history = History::default();
+    // A launch that ended before the program answered kept these, and no
+    // transcript shows them: nothing else can give their words back.
+    let (lost, also) = (CommandId::random(), CommandId::random());
+    history.restore("lost", lost);
+    history.restore("also lost", also);
+    assert_eq!(history.older(&transcript), own("also lost", also));
+    assert_eq!(history.older(&transcript), own("lost", lost));
+    // What the conversation shows is older than what a launch kept for its
+    // person, so stepping on reaches it.
+    history.stop();
+    transcript.entries = vec![user(1, "shown")];
+    assert_eq!(history.older(&transcript), own("also lost", also));
+    assert_eq!(history.older(&transcript), own("lost", lost));
+    assert_eq!(history.older(&transcript), shown("shown"));
+}
+
+#[test]
+fn history_keeps_prompts_that_carried_files_alone() {
+    let transcript = Transcript::new("Claude");
+    let mut history = History::default();
+    // A prompt whose words were all in the file it carried is one a person
+    // can still want back, files and all, and no transcript shows it.
+    let only = CommandId::random();
+    history.restore("", only);
+    assert_eq!(history.older(&transcript), own("", only));
+}
+
+#[test]
+fn history_steps_onto_each_prompt_this_view_made_by_its_own_submit() {
+    let transcript = Transcript::new("Claude");
+    let mut history = History::default();
+    // Two prompts with the same words, whose files differ, stay apart: each
+    // step names the submit it came from, so recall gives back its own.
+    let (first, second) = (CommandId::random(), CommandId::random());
+    history.restore("Review this", first);
+    history.restore("Review this", second);
+    assert_eq!(history.older(&transcript), own("Review this", second));
+    assert_eq!(history.older(&transcript), own("Review this", first));
+}
+
+#[test]
+fn history_keeps_a_restored_prompt_apart_from_a_matching_transcript_entry() {
+    let mut transcript = Transcript::new("Claude");
+    transcript.entries = vec![user(1, "lost"), user(2, "one")];
+    let mut history = History::default();
+    let lost = CommandId::random();
+    history.restore("lost", lost);
+    assert_eq!(history.older(&transcript), own("lost", lost));
+    assert_eq!(history.older(&transcript), shown("one"));
+    assert_eq!(history.older(&transcript), shown("lost"));
+}
+
+#[test]
+fn history_keeps_a_file_only_sibling_through_resend_and_echo() {
+    let mut transcript = Transcript::new("Claude");
+    let mut history = History::default();
+    let (first, second) = (CommandId::random(), CommandId::random());
+    history.restore("", first);
+    history.restore("", second);
+    assert_eq!(history.older(&transcript), own("", second));
+    let resend = CommandId::random();
+    history.push("", Some(resend), &transcript);
+    history.discard_restored(second);
+    assert_eq!(history.older(&transcript), own("", resend));
+    assert_eq!(history.older(&transcript), own("", first));
+    history.stop();
+    transcript
+        .entries
+        .push(with_files(1, "\u{1f4ce} second.png", 1));
+    assert_eq!(history.older(&transcript), own("", first));
 }
 
 #[test]
@@ -108,12 +202,12 @@ fn history_keeps_typed_lines_that_look_like_files() {
         with_files(3, "see\n\u{1f4ce} mine\n\u{1f4ce} shot.png", 1),
     ];
     let mut history = History::default();
-    assert_eq!(history.older(&transcript), Some("see\n\u{1f4ce} mine"));
+    assert_eq!(history.older(&transcript), shown("see\n\u{1f4ce} mine"));
     assert_eq!(
         history.older(&transcript),
-        Some("summarize\n\u{1f4ce} keep this line")
+        shown("summarize\n\u{1f4ce} keep this line")
     );
-    assert_eq!(history.older(&transcript), Some("\u{1f4ce} typed"));
+    assert_eq!(history.older(&transcript), shown("\u{1f4ce} typed"));
 }
 
 #[test]
@@ -121,18 +215,18 @@ fn history_recalls_a_sent_prompt_before_the_program_shows_it() {
     let mut transcript = Transcript::new("Claude");
     transcript.entries = vec![user(1, "one")];
     let mut history = History::default();
-    history.push("two", &transcript);
-    assert_eq!(history.older(&transcript), Some("two"));
-    assert_eq!(history.older(&transcript), Some("one"));
+    history.push("two", None, &transcript);
+    assert_eq!(history.older(&transcript), shown("two"));
+    assert_eq!(history.older(&transcript), shown("one"));
 
     // Once shown, it is recalled once, and later prompts come after it.
     history.stop();
     transcript
         .entries
         .extend([user(2, "two"), user(3, "three")]);
-    assert_eq!(history.older(&transcript), Some("three"));
-    assert_eq!(history.older(&transcript), Some("two"));
-    assert_eq!(history.older(&transcript), Some("one"));
+    assert_eq!(history.older(&transcript), shown("three"));
+    assert_eq!(history.older(&transcript), shown("two"));
+    assert_eq!(history.older(&transcript), shown("one"));
 }
 
 #[test]
@@ -140,14 +234,14 @@ fn history_recalls_a_repeated_prompt_first_before_its_echo() {
     let mut transcript = Transcript::new("Claude");
     transcript.entries = vec![user(1, "one"), user(2, "two")];
     let mut history = History::default();
-    history.push("one", &transcript);
-    assert_eq!(history.older(&transcript), Some("one"));
-    assert_eq!(history.older(&transcript), Some("two"));
+    history.push("one", None, &transcript);
+    assert_eq!(history.older(&transcript), shown("one"));
+    assert_eq!(history.older(&transcript), shown("two"));
 
     history.stop();
     transcript.entries.push(user(3, "one"));
-    assert_eq!(history.older(&transcript), Some("one"));
-    assert_eq!(history.older(&transcript), Some("two"), "recalled once");
+    assert_eq!(history.older(&transcript), shown("one"));
+    assert_eq!(history.older(&transcript), shown("two"), "recalled once");
 }
 
 #[test]
@@ -155,14 +249,14 @@ fn history_knows_a_sent_prompts_echo_after_the_transcript_trims() {
     let mut transcript = Transcript::new("Claude");
     transcript.entries = vec![user(1, "one"), user(2, "two")];
     let mut history = History::default();
-    history.push("three", &transcript);
+    history.push("three", None, &transcript);
 
     // The oldest prompt is trimmed away before the echo arrives, and
     // another client sends a prompt after it.
     transcript.entries = vec![user(2, "two"), user(3, "three"), user(4, "four")];
-    assert_eq!(history.older(&transcript), Some("four"));
-    assert_eq!(history.older(&transcript), Some("three"));
-    assert_eq!(history.older(&transcript), Some("two"), "recalled once");
+    assert_eq!(history.older(&transcript), shown("four"));
+    assert_eq!(history.older(&transcript), shown("three"));
+    assert_eq!(history.older(&transcript), shown("two"), "recalled once");
 }
 
 #[test]
@@ -176,12 +270,12 @@ fn history_knows_a_sent_prompt_that_waits_in_the_queue() {
     transcript.entries = vec![user(1, "one")];
     transcript.queued = vec![waiting("two")];
     let mut history = History::default();
-    history.push("two", &transcript);
+    history.push("two", None, &transcript);
     transcript.queued.push(waiting("two"));
     transcript.queued.push(waiting("three"));
-    assert_eq!(history.older(&transcript), Some("three"));
-    assert_eq!(history.older(&transcript), Some("two"));
-    assert_eq!(history.older(&transcript), Some("one"), "recalled once");
+    assert_eq!(history.older(&transcript), shown("three"));
+    assert_eq!(history.older(&transcript), shown("two"));
+    assert_eq!(history.older(&transcript), shown("one"), "recalled once");
 }
 
 #[test]
@@ -189,10 +283,10 @@ fn history_steps_through_what_it_had_when_recall_started() {
     let mut transcript = Transcript::new("Claude");
     transcript.entries = vec![user(1, "one"), user(2, "two")];
     let mut history = History::default();
-    assert_eq!(history.older(&transcript), Some("two"));
+    assert_eq!(history.older(&transcript), shown("two"));
     transcript.entries.push(user(3, "three"));
-    assert_eq!(history.older(&transcript), Some("one"));
-    assert_eq!(history.newer(), Some("two"));
+    assert_eq!(history.older(&transcript), shown("one"));
+    assert_eq!(history.newer(), shown("two"));
 }
 
 #[test]

@@ -2,12 +2,16 @@
 //! offer and pass on its command line. One table, so the program and its
 //! clients cannot disagree about which names exist.
 
+use serde::{Deserialize, Serialize};
 use std::{fmt, str::FromStr};
 
 macro_rules! agents {
     ($($variant:ident => $name:literal, $display:literal, $login:literal, [$(($program:literal $(, $arg:literal)*)),+ $(,)?];)+) => {
         /// An agent `herdr-acp` starts by name.
-        #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+        #[derive(
+            Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize,
+        )]
+        #[serde(try_from = "String", into = "String")]
         pub enum Agent {
             $($variant,)+
         }
@@ -69,6 +73,22 @@ impl FromStr for Agent {
             .copied()
             .find(|agent| agent.name() == name)
             .ok_or(UnknownAgent)
+    }
+}
+
+/// A saved agent is matched by name, so a name this build does not start is
+/// refused rather than guessed at.
+impl TryFrom<String> for Agent {
+    type Error = UnknownAgent;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        name.parse()
+    }
+}
+
+impl From<Agent> for String {
+    fn from(agent: Agent) -> Self {
+        agent.name().to_owned()
     }
 }
 

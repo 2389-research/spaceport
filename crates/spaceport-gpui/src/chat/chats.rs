@@ -4,7 +4,7 @@
 //! with its connection, retries, and the view state drawn from it.
 
 use super::{
-    Error, MAX_FAILURES, Result, Route, Source, Target,
+    Error, Result, Route, Source, Target,
     link::{Dial, Link},
     list::{self, Splice},
     prepared::Prepared,
@@ -13,15 +13,19 @@ use super::{
 use crate::multiline_input::MultilineInput;
 use crate::search_input::SearchInput;
 use gpui::{App, Entity, FocusHandle, ListAlignment, ListState, Window, px};
-use retained::{Retained, shelve};
 use spaceport_chat_core::briefing_delivery::Answers;
-use spaceport_chat_protocol::{Change, ClientMessage, Command, Cursor, EntryId, ServerMessage};
+use spaceport_chat_protocol::{Change, Cursor, EntryId, ServerMessage};
 use std::{
     collections::HashSet,
     time::{Duration, Instant},
 };
 
+mod connection;
+mod drafts;
 mod retained;
+
+use connection::Phase;
+use retained::{Retained, shelve};
 
 /// Messages applied per pane per poll, so a burst cannot stall a frame.
 const POLL_BUDGET: usize = 512;
@@ -116,22 +120,6 @@ struct OpenMenu {
     search: Option<(Entity<SearchInput>, gpui::Subscription)>,
 }
 
-/// Where a chat's connection to its program stands.
-enum Phase {
-    /// A failed attempt; connect again at this time.
-    Backoff(Instant),
-    /// Never connected; connect on the next reconcile.
-    Due,
-    /// Trying again cannot help, or the observed agent exited: no more
-    /// attempts.
-    Ended,
-    /// Connected. Replacing the link drops it, which closes it.
-    Linked(Link),
-    /// A native fixture: no connection, and none is ever started.
-    #[cfg(feature = "integration-test")]
-    Preview,
-}
-
 /// What takes the user's typing in a chat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ChatInput {
@@ -160,6 +148,18 @@ pub(crate) struct ComposerButtons {
     pub(crate) show_stop: bool,
 }
 
+/// A browse through earlier prompts, while one of them stands in the
+/// composer in place of the draft.
+pub(crate) struct Recall {
+    /// The payload the browse put on screen, by the exact submit that carried
+    /// it. Editing the words leaves it as it is: only the payload that was
+    /// shown is spent with the edit, and one refused after the browse began
+    /// was never shown, so nothing here names it.
+    pub(crate) payload: Option<spaceport_chat_protocol::CommandId>,
+    /// The words the browse put in the composer.
+    pub(crate) text: String,
+}
+
 pub(crate) struct ChatPane {
     /// The answers this chat handed to its session, by the command the session
     /// correlated each with, and what became of the ones that settled. They
@@ -177,6 +177,11 @@ pub(crate) struct ChatPane {
     /// Which slash-command completion is selected.
     pub(crate) completion: usize,
     pub(crate) composer: Option<Entity<MultilineInput>>,
+    /// The words a previous launch saved for this chat, until the composer
+    /// that takes them exists.
+    pub(crate) draft: Option<String>,
+    /// The exact record this pane restored or last handed to the store.
+    draft_revision: Option<super::draft_store::Revision>,
     /// The last command this window could not send.
     pub(crate) error: Option<String>,
     /// Thoughts shown in full.
@@ -197,6 +202,10 @@ pub(crate) struct ChatPane {
     /// The prompts this chat submitted and still owes an answer for, with the
     /// exact payload each carried.
     pub(crate) outbox: super::outgoing::Outbox,
+    /// The draft's own files, kept out of the prompt a browse shows and out of
+    /// any edit of it. No send carries them; a send that clears the composer
+    /// gives them back.
+    pub(crate) parked: Vec<std::path::PathBuf>,
     phase: Phase,
     pub(crate) prepared: Prepared,
     /// Drafts of the structured questions the agent is waiting on.
@@ -205,10 +214,17 @@ pub(crate) struct ChatPane {
     pub(crate) rail: bool,
     /// A read-only overlay owns the keyboard without installing an input handler.
     pub(crate) read_only_focus: Option<FocusHandle>,
+    /// The browse Up and Down are in, while one of them shows an earlier
+    /// prompt in the composer in place of the draft and its files.
+    pub(crate) recall: Option<Recall>,
     /// What became of each answer this chat handed its session, bound to the
     /// draft it was reviewed from. It belongs to that session as [`Answers`]
     /// does, so a chat that comes back to the window starts with none.
     pub(super) receipts: super::question_form::receipts::Receipts,
+    /// Whether this chat has already taken back what a previous launch saved
+    /// for its target. It happens once, so a later poll never offers the same
+    /// words to a chat that has already given them back.
+    pub(crate) restored: bool,
     /// Whether the table of running sub-agents and shells is open.
     pub(crate) running: crate::motion::Toggle,
     pub(crate) selection: super::selection::Selection,
@@ -337,6 +353,8 @@ impl ChatPane {
             clearing: Default::default(),
             completion: 0,
             composer: None,
+            draft: None,
+            draft_revision: None,
             error: None,
             expanded: HashSet::new(),
             failures: 0,
@@ -349,12 +367,15 @@ impl ChatPane {
             list_snapshots: 0,
             menu: None,
             outbox: Default::default(),
+            parked: Vec::new(),
             phase: Phase::Due,
             prepared,
             questions: Default::default(),
             rail: true,
             read_only_focus: None,
+            recall: None,
             receipts: Default::default(),
+            restored: false,
             running: Default::default(),
             selection: Default::default(),
             buttons: ComposerButtons::default(),
@@ -370,77 +391,72 @@ impl ChatPane {
         }
     }
 
-    /// Whether the view can stand in for the pane's terminal: it has a
-    /// transcript, and its program is reachable or only briefly away.
-    pub(crate) fn available(&self) -> bool {
-        self.session.synced() && !matches!(self.phase, Phase::Ended) && self.failures < MAX_FAILURES
-    }
-
-    pub(crate) fn attached(&self) -> bool {
-        match self.phase {
-            Phase::Linked(_) => self.session.live(),
-            #[cfg(feature = "integration-test")]
-            Phase::Preview => self.session.live(),
-            Phase::Backoff(_) | Phase::Due | Phase::Ended => false,
+    /// Takes back what this exact target left when its chat left the window:
+    /// the draft its composer held, the files beside it, and the prompts it
+    /// still owed an answer for. Nothing here moves to another target, and no
+    /// answer comes back with them: the session that carried one left too.
+    fn adopt(&mut self, retained: Retained) {
+        self.attachments = retained.attachments;
+        self.composer = retained.composer;
+        self.draft = retained.draft;
+        self.draft_revision = retained.draft_revision;
+        if let Some(revision) = &mut self.draft_revision {
+            revision.reopen();
         }
+        self.history = retained.history;
+        self.outbox = retained.outbox;
+        // The draft's files a browse kept out of sight wait under it again, so
+        // going back to the chat still gives them back.
+        self.parked = retained.parked;
+        // A browse comes back with the chat, so the prompt it shows is still
+        // one step of it and the draft's files still wait beside it.
+        self.recall = retained.recall;
+        // What the window kept is all this launch has to give back.
+        self.restored = true;
     }
 
-    #[cfg(test)]
-    pub(crate) fn has_link(&self) -> bool {
-        matches!(self.phase, Phase::Linked(_))
-    }
-
-    /// Whether to start a connection at `now`.
-    fn due(&self, now: Instant) -> bool {
-        match self.phase {
-            Phase::Backoff(at) => at <= now,
-            Phase::Due => true,
-            Phase::Ended | Phase::Linked(_) => false,
-            #[cfg(feature = "integration-test")]
-            Phase::Preview => false,
+    /// What a restart must keep of this chat, or `None` when it holds nothing
+    /// a person could lose. `text` is what the composer held this poll.
+    fn saved(&self, text: &str, now_ms: u64) -> Option<super::draft_store::Record> {
+        drafts::Snapshot {
+            attachments: &self.attachments,
+            draft: self.draft.as_deref(),
+            epoch: self.session.since().map(|cursor| cursor.epoch),
+            now_ms,
+            outbox: &self.outbox,
+            parked: &self.parked,
+            recall: self.recall.as_ref(),
+            target: &self.target,
+            text,
         }
+        .record()
     }
 
-    pub(crate) fn generation(&self) -> u64 {
-        self.generation
-    }
-
-    /// Queues `command` for the program. It waits for its acknowledgement
-    /// either way, so a command sent while reconnecting goes out with the
-    /// next connection.
-    pub(crate) fn send(&mut self, command: Command) -> Result<()> {
-        // A command from this window settles whatever Clear Queue waited for.
-        self.clearing.disarm();
-        let message = self.session.submit(command)?;
-        // Only a prompt carries words and files, so only a prompt keeps a
-        // record; every other command is answered by the transcript itself.
-        if let ClientMessage::Command { command, id } = &message
-            && let Command::Prompt { text, attachments } = command
-        {
-            let epoch = self.session.since().map(|cursor| cursor.epoch);
-            self.outbox
-                .hold(&self.target, epoch, *id, text.clone(), attachments.clone());
+    /// Takes back what a previous launch saved for this exact target: the
+    /// draft its composer held, the files beside it, and the prompts it never
+    /// saw answered. Says whether it brought words for the composer. Nothing
+    /// here is sent again.
+    fn restore(&mut self, record: &super::draft_store::Record) -> bool {
+        self.attachments = record.attachments.clone();
+        // The files a browse kept out of sight wait under the draft again, and
+        // only the send that clears the composer gives them back: a restart
+        // must not put them on the prompt they were kept off.
+        self.parked = record.parked.clone();
+        for recovery in &record.unanswered {
+            // Each prompt comes back as a submit of its own, so two prompts
+            // with the same words are recalled with the files each carried.
+            let submission = recovery.submission(&self.target);
+            let id = submission.id;
+            self.outbox.restore(submission);
+            // Its words are recalled through the history alone: the
+            // conversation this launch attaches to never showed them.
+            self.history.restore(&recovery.text, id);
         }
-        self.dispatch();
-        self.settle_concluded();
-        Ok(())
-    }
-
-    /// Queue success only transfers ownership to the writer. Its receipt
-    /// distinguishes an unsent command from an uncertain delivery.
-    fn dispatch(&mut self) {
-        let Phase::Linked(link) = &self.phase else {
-            return;
-        };
-        if link.stopped() {
-            return;
+        if record.draft.is_empty() {
+            return false;
         }
-        for message in self.session.resend() {
-            if let Err(error) = link.send(message) {
-                link.stop(error);
-                break;
-            }
-        }
+        self.draft = Some(record.draft.clone());
+        true
     }
 
     /// Hands every conclusion the session reported to the one owner it belongs
@@ -458,56 +474,6 @@ impl ChatPane {
         let concluded = self.session.take_concluded();
         let rest = self.receipts.apply(&mut self.answers, concluded);
         self.outbox.apply(rest);
-    }
-
-    fn start(&mut self, now: Instant, connect: &mut Connect<'_>) {
-        self.generation += 1;
-        self.session.begin();
-        match connect(&self.target, self.session.since()) {
-            Ok(link) => self.phase = Phase::Linked(link),
-            Err(error) => self.fail(&error, now),
-        }
-    }
-
-    fn fail(&mut self, error: &Error, now: Instant) {
-        tracing::debug!(%error, pane = %self.target.pane_id, "Chat connection ended");
-        // Ended unless a retry is set below; this drops and closes the link.
-        self.phase = Phase::Ended;
-        // Only a failure to attach can have ended the connection's transcript.
-        if let Error::Attach(error) = error {
-            self.session.lost(error);
-        }
-        // A write the connection lost settles here, as one a person may still
-        // take back.
-        self.settle_concluded();
-        // An answer waiting on this connection was never acknowledged, so the
-        // form is editable again rather than wedged on a pending submission.
-        self.questions.stop_sending();
-        // No window here: `poll_chats_with` gives the keyboard back to the
-        // composer when the closed menu's search field held it.
-        self.close_menu();
-        if error.permanent()
-            || (matches!(self.target.source, Source::Observed(_))
-                && matches!(
-                    error,
-                    Error::Attach(spaceport_chat_core::Error::Bye(
-                        spaceport_chat_protocol::ByeReason::Exiting
-                    ))
-                ))
-        {
-            return;
-        }
-        // A stream that stopped fitting is fetched again at once, as a
-        // snapshot; anything else backs off.
-        let delay = if error.desynced() {
-            Duration::ZERO
-        } else {
-            self.failures = self.failures.saturating_add(1);
-            FIRST_RETRY
-                .saturating_mul(1 << self.failures.min(5))
-                .min(LAST_RETRY)
-        };
-        self.phase = Phase::Backoff(now + delay);
     }
 
     /// Applies what the link read, returning whether anything shown changed.
@@ -902,6 +868,24 @@ impl Chats {
         self.panes
             .iter_mut()
             .fold(false, |changed, pane| pane.poll(now) | changed)
+    }
+
+    /// Takes back what an earlier launch saved for a chat's exact target. It
+    /// runs before anything makes a composer, so the words are in the field
+    /// the first time one exists. Says whether a chat took words back.
+    pub(crate) fn restore_drafts(&mut self, store: &super::draft_store::Store) -> bool {
+        let mut changed = false;
+        for pane in &mut self.panes {
+            if pane.restored {
+                continue;
+            }
+            pane.restored = true;
+            if let Some(revision) = store.claim(&pane.target) {
+                changed |= pane.restore(revision.record());
+                pane.draft_revision = Some(revision);
+            }
+        }
+        changed
     }
 
     pub(crate) fn take_released(&mut self) -> Vec<std::sync::Arc<gpui::RenderImage>> {

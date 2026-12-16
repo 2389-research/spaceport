@@ -4,7 +4,9 @@
 //! reports, moving the keyboard between a chat's composer and the terminal
 //! as Herdr's focus moves, and sending what the user asks.
 
+mod composer;
 mod questions;
+mod recall;
 
 use super::{
     Source,
@@ -52,7 +54,10 @@ impl SpaceportWindow {
     }
 
     /// [`Self::poll_chats`], connecting through `connect`.
-    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 180 lines")]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "2026-12-15: 135 lines; one pass over every chat's connections, drafts, and focus"
+    )]
     pub(super) fn poll_chats_with(
         &mut self,
         connect: &mut Connect<'_>,
@@ -166,86 +171,9 @@ impl SpaceportWindow {
             changed |= pane.session.set_observed_status(status);
         }
         self.prepare_chat_visuals(window, cx);
-        let font = self.chat_font();
-        let theme = self.theme.clone();
-        for pane in self.chats.panes_mut() {
-            if !pane.available() {
-                continue;
-            }
-            pane.text_focus.get_or_insert_with(|| {
-                changed = true;
-                cx.focus_handle()
-            });
-            match pane.input() {
-                ChatInput::Composer => {}
-                // An observed live agent still owns its original terminal
-                // editor below the rich conversation. It needs no second
-                // composer and must retain normal terminal focus and IME.
-                ChatInput::Terminal => {
-                    pane.read_only_focus = None;
-                    continue;
-                }
-                ChatInput::ReadOnly => {
-                    pane.read_only_focus.get_or_insert_with(|| {
-                        changed = true;
-                        cx.focus_handle()
-                    });
-                    continue;
-                }
-            }
-            let composer = pane
-                .composer
-                .get_or_insert_with(|| {
-                    changed = true;
-                    cx.new(MultilineInput::new)
-                })
-                .clone();
-            let accepts = pane.session.transcript().status.accepts_prompts();
-            // An agent that exited starts again with the next prompt.
-            let restarts = matches!(
-                pane.session.transcript().status,
-                Status::Exited { restarts: true, .. }
-            )
-            .then(|| pane.session.transcript().agent.clone());
-            // The selected command shows as ghost text after the typed name.
-            let text = composer.read(cx).text().to_owned();
-            let buttons = pane.buttons(&text);
-            if pane.buttons != buttons {
-                pane.buttons = buttons;
-                changed = true;
-            }
-            let found = assist::completions(pane.session.transcript(), &text);
-            if pane.completion >= found.len() {
-                pane.completion = 0;
-            }
-            let ghost = found
-                .get(pane.completion)
-                .and_then(|command| command.name.strip_prefix(text.get(1..).unwrap_or("")))
-                .map(str::to_owned);
-            composer.update(cx, |input, cx| {
-                input.set_completion(ghost, cx);
-                input.set_appearance(font.clone(), theme.clone(), cx);
-                input.set_placeholder_with(
-                    move || {
-                        if let Some(agent) = &restarts {
-                            fl!("chat-composer-restart", agent = agent.as_str())
-                        } else if accepts {
-                            fl!("chat-composer-placeholder")
-                        } else {
-                            fl!("chat-composer-closed")
-                        }
-                    },
-                    cx,
-                );
-            });
-            // A pending question's draft is kept across a lost connection and
-            // a reconcile, and dropped once its request is answered.
-            let ChatPane {
-                session, questions, ..
-            } = pane;
-            let epoch = session.since().map(|cursor| cursor.epoch);
-            changed |= questions.sync(&session.transcript().questions, epoch, &font, &theme, cx);
-        }
+        changed |= self.restore_chat_drafts(cx);
+        changed |= self.sync_chat_composers(cx);
+        self.save_chat_drafts(cx);
         // A running turn's timer moves once a second.
         let second = super::now_ms() / 1000;
         if self
@@ -680,31 +608,13 @@ impl SpaceportWindow {
                 };
             }
             "up" | "down" if text.is_empty() || pane.history.recalling() => {
-                let recalled = if key == "up" {
-                    pane.history.older(pane.session.transcript())
-                } else {
-                    pane.history.newer()
-                };
-                let Some(recalled) = recalled.map(str::to_owned) else {
-                    return;
-                };
-                // A prompt this window still owes an answer for comes back
-                // whole: its words through the history, and the files it went
-                // out with from the record the submit left. A draft holding
-                // files of its own keeps them.
-                let files = if pane.attachments.is_empty() {
-                    pane.outbox.recover_recalled(&pane.target, &recalled)
-                } else {
-                    None
-                };
-                if let Some(files) = files {
-                    pane.attachments = files;
-                }
-                self.set_chat_prompt(&input, &recalled, window, cx);
+                self.recall_chat_prompt(pane_id, &input, key, window, cx);
             }
             _ => {
-                if key != "up" && key != "down" {
-                    pane.history.stop();
+                // Enter is the send's own: it ends the browse with the files
+                // the browse shows alone, never the ones it kept out of sight.
+                if key != "up" && key != "down" && key != "enter" {
+                    self.take_chat_recall(pane_id, cx);
                 }
                 return;
             }
@@ -782,6 +692,8 @@ impl SpaceportWindow {
         input.update(cx, |input, cx| {
             input.replace_text_in_range(None, &text, window, cx)
         });
+        // Pasted words make the prompt a browse showed the person's own.
+        self.take_chat_recall(pane_id, cx);
         self.redraw_terminal(cx);
         cx.notify();
         true
@@ -845,6 +757,9 @@ impl SpaceportWindow {
         {
             return;
         }
+        // A file added to the prompt a browse shows makes it the person's
+        // own, so the browse ends before it joins the files already shown.
+        self.take_chat_recall(pane_id, cx);
         let host = match self.chats.pane(pane_id).map(|pane| &pane.target.route) {
             Some(super::Route::Ssh(host)) => host.clone(),
             Some(super::Route::Local) => return self.add_chat_files(pane_id, paths, window, cx),
@@ -855,6 +770,9 @@ impl SpaceportWindow {
 
     /// Takes a file back off the next prompt.
     pub(super) fn detach_chat_file(&mut self, pane_id: &str, index: usize, cx: &mut Context<Self>) {
+        // Taking one of the files a browse showed makes its prompt the
+        // person's own, as writing in it does.
+        self.take_chat_recall(pane_id, cx);
         if let Some(pane) = self.chats.pane_mut(pane_id)
             && index < pane.attachments.len()
         {
@@ -907,20 +825,26 @@ impl SpaceportWindow {
                 path: path.to_string_lossy().into_owned(),
             })
             .collect();
-        match pane.send(Command::Prompt {
+        let sent = match pane.send(Command::Prompt {
             text: text.clone(),
             attachments,
         }) {
             Ok(()) => {
                 // Only a prompt that reached the link is one this window
-                // sent: one it could not send stays in the composer alone.
-                if !text.trim().is_empty() {
-                    pane.history.push(&text, pane.session.transcript());
-                }
-                pane.error = None;
-                // The record holds the words and files until the program
-                // answers, so clearing the composer loses none of them.
+                // sent: one it could not send stays in the composer alone. Its
+                // step names the exact submit it went out as, so its files are
+                // recalled from that submit and no other prompt with the same
+                // words.
+                let id = pane.outbox.newest(&pane.target);
+                pane.history.push(&text, id, pane.session.transcript());
+                // A browse ends with the send: the box spends the payload it
+                // showed, so it is never recalled twice, and the draft's own
+                // files come back to the composer the send clears. What went
+                // out is only the files the browse showed.
+                Self::end_chat_recall(pane);
                 pane.attachments.clear();
+                Self::release_parked(pane);
+                pane.error = None;
                 // The reply to a new prompt lands below what the reader
                 // left: the list goes back to its end and follows, and a
                 // selection lets go of it.
@@ -928,8 +852,18 @@ impl SpaceportWindow {
                 pane.text_drag = Default::default();
                 pane.glide.reset(&pane.list);
                 input.update(cx, |input, cx| input.clear(cx));
+                true
             }
-            Err(error) => pane.error = Some(error.localize()),
+            Err(error) => {
+                pane.error = Some(error.localize());
+                false
+            }
+        };
+        // The box holds the prompt until the program answers, and the send
+        // cleared the composer that held it. The file keeps it now, not at the
+        // next poll: a launch that ends here would lose the only copy of it.
+        if sent {
+            self.save_chat_drafts(cx);
         }
     }
 

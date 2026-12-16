@@ -19,15 +19,13 @@ pub(crate) const MAX_UNANSWERED: usize = 8;
 pub(crate) struct Submission {
     /// The files the prompt carried, exactly as they went out.
     pub(crate) attachments: Vec<Attachment>,
+    /// When it was submitted, in Unix milliseconds, which is how long a
+    /// restart keeps it for.
+    pub(crate) created_ms: u64,
     /// How far its delivery got, from the evidence this window has.
     pub(crate) delivery: Delivery,
-    /// The conversation epoch the program had when it was submitted. Nothing
-    /// reads it yet: it completes the record's identity at a glance and is
-    /// what #582's persistence and the inspect surface name.
-    #[allow(
-        dead_code,
-        reason = "2026-12-15: read by #582's persistence and its inspect surface, not by recovery"
-    )]
+    /// The conversation epoch the program had when it was submitted, which is
+    /// the one a saved record names for it.
     pub(crate) epoch: Option<uuid::Uuid>,
     pub(crate) id: CommandId,
     /// Every part of where the prompt was addressed: surface, route, pane, and
@@ -48,12 +46,21 @@ impl Submission {
     }
 
     /// The files it carried, as the composer holds them.
-    fn files(&self) -> Vec<PathBuf> {
+    pub(crate) fn files(&self) -> Vec<PathBuf> {
         self.attachments
             .iter()
             .map(|attachment| PathBuf::from(&attachment.path))
             .collect()
     }
+}
+
+/// One payload a person may still take back, named by the exact prompt it
+/// came from so an edit spends the one a browse showed and no other.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Recalled {
+    /// The files the prompt carried, as the composer holds them.
+    pub(crate) files: Vec<PathBuf>,
+    pub(crate) id: CommandId,
 }
 
 /// The prompts one chat submitted and has not seen accepted, oldest first.
@@ -72,6 +79,7 @@ impl Outbox {
         id: CommandId,
         text: String,
         attachments: Vec<Attachment>,
+        created_ms: u64,
     ) {
         if self.submissions.len() >= MAX_UNANSWERED
             && let Some(oldest) = self.submissions.front().map(|held| held.id)
@@ -80,12 +88,41 @@ impl Outbox {
         }
         self.submissions.push_back(Submission {
             attachments,
+            created_ms,
             delivery: Delivery::Pending,
             epoch,
             id,
             target: target.clone(),
             text,
         });
+    }
+
+    /// Takes back a prompt a previous launch saved as unanswered, as one this
+    /// launch keeps for its person. Nothing here is ever sent again.
+    pub(crate) fn restore(&mut self, submission: Submission) {
+        if self.submissions.len() >= MAX_UNANSWERED
+            && let Some(oldest) = self.submissions.front().map(|held| held.id)
+        {
+            self.discard(oldest);
+        }
+        self.submissions.push_back(submission);
+    }
+
+    /// Every payload a person may still take back, oldest first: one the
+    /// program refused, or one nothing proves either way. A prompt still
+    /// awaiting its answer is not one of these: it may yet run, so taking it
+    /// back would put it in front of the program twice.
+    #[cfg(test)]
+    pub(crate) fn unanswered(&self) -> impl Iterator<Item = &Submission> {
+        self.submissions.iter().filter(|held| held.unanswered())
+    }
+
+    /// Every payload this chat holds, oldest first, whichever stage its
+    /// delivery reached. Submitting a prompt cleared the composer and the
+    /// files beside it, so until the program answers, this is the only copy
+    /// of them a restart could keep.
+    pub(crate) fn held(&self) -> impl Iterator<Item = &Submission> {
+        self.submissions.iter()
     }
 
     /// Applies what the session settled since the last poll. A prompt the
@@ -117,23 +154,52 @@ impl Outbox {
         }
     }
 
-    /// Takes back the newest prompt addressed to `target` whose delivery was
-    /// not confirmed and whose words are `text`, returning the files it
-    /// carried. Recalling those words is how the whole prompt comes back: its
-    /// words through the history, and its files here. A payload made for
-    /// another surface, route, pane, or program is never taken, whatever the
-    /// words are.
-    pub(crate) fn recover_recalled(&mut self, target: &Target, text: &str) -> Option<Vec<PathBuf>> {
-        let index = self
-            .submissions
+    /// The newest prompt this chat gave to `target`, which is the one a send
+    /// that just returned made: the exact submit its recall comes back as.
+    pub(crate) fn newest(&self, target: &Target) -> Option<CommandId> {
+        self.submissions
             .iter()
-            .rposition(|held| held.target == *target && held.unanswered() && held.text == text)?;
-        let held = self.submissions.remove(index)?;
-        Some(held.files())
+            .rev()
+            .find(|held| held.target == *target)
+            .map(|held| held.id)
     }
 
-    /// Lets go of one prompt's payload without restoring it. The bound in
-    /// [`Self::hold`] is the only other way one leaves.
+    /// The payload the exact submit `id` carried, addressed to `target`,
+    /// without taking anything. Recall reads this for each step it shows, so
+    /// stepping past a payload and back reaches it again, and two prompts with
+    /// the same words never trade files. A payload made for another surface,
+    /// route, pane, or program is never shown, whatever its id.
+    pub(crate) fn recalled(&self, target: &Target, id: CommandId) -> Option<Recalled> {
+        let held = self
+            .submissions
+            .iter()
+            .find(|held| held.target == *target && held.id == id && held.unanswered())?;
+        Some(Recalled {
+            files: held.files(),
+            id: held.id,
+        })
+    }
+
+    /// The payload for `text` as a person reads it, for a test that names a
+    /// prompt by its words. The window never matches on words: it resolves a
+    /// recall by the exact submit the prompt came from.
+    #[cfg(test)]
+    pub(crate) fn recalled_text(&self, target: &Target, text: &str) -> Option<Recalled> {
+        let held = self
+            .submissions
+            .iter()
+            .rev()
+            .find(|held| held.target == *target && held.unanswered() && held.text == text)?;
+        Some(Recalled {
+            files: held.files(),
+            id: held.id,
+        })
+    }
+
+    /// Lets go of one prompt's payload without restoring it: the one `id`
+    /// names, and no other whose words happen to match. It is how a shown
+    /// payload is spent once, so it is never recalled with the same files
+    /// again.
     pub(crate) fn discard(&mut self, id: CommandId) -> bool {
         let before = self.submissions.len();
         self.submissions.retain(|held| held.id != id);

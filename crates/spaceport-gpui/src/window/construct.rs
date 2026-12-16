@@ -231,6 +231,7 @@ impl SpaceportWindow {
             // keep-sorted end
         };
 
+        Self::save_chat_drafts_on_release(cx);
         // Quitting need not drop this window, so its SSH children (port
         // forwards and listening-port tunnels) are killed here rather than
         // left forwarding after the app is gone.

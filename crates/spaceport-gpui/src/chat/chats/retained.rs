@@ -1,14 +1,12 @@
-// ABOUTME: Holds what a chat leaves behind when its pane leaves the window.
-// ABOUTME: Hands a draft, its files, and its unanswered prompts back to the same target.
-//! What a chat keeps for the person who navigated away from it: the draft its
-//! composer held, the files beside it, and the prompts it still owes an answer
-//! for. Each entry is held for the exact [`Target`] it was made for, so none of
-//! it ever reaches a replacement pane, program, host, or conversation, and a
-//! chat that left with nothing to lose keeps no place at all.
+// ABOUTME: Keeps what a chat left behind for the exact target it was made for.
+//! The shelf of chats that left the window: each entry is one target's unsent
+//! draft, the files beside it, and the prompts it still owes an answer for.
+//! Nothing on the shelf is ever handed to another target, and it holds only
+//! what a person could still use. The first save after a chat leaves reads
+//! its composer. After that the store ages the record like any closed chat.
 
-use super::{ChatPane, MAX_RETAINED};
-use crate::chat::Target;
-use crate::chat::outgoing::Outbox;
+use super::{ChatPane, MAX_RETAINED, drafts::Snapshot};
+use crate::chat::{Target, draft_store, outgoing};
 use crate::multiline_input::MultilineInput;
 use gpui::Entity;
 
@@ -23,12 +21,27 @@ use gpui::Entity;
 /// answering that question again writes a fresh answer rather than adopting one
 /// no connection could settle.
 pub(super) struct Retained {
-    attachments: Vec<std::path::PathBuf>,
+    pub(super) attachments: Vec<std::path::PathBuf>,
     /// The composer, with the text it held.
-    composer: Option<Entity<MultilineInput>>,
+    pub(super) composer: Option<Entity<MultilineInput>>,
+    /// Words a launch took back before any composer existed for them, which
+    /// this one must not drop either.
+    pub(super) draft: Option<String>,
+    pub(super) draft_revision: Option<draft_store::Revision>,
+    /// The conversation the chat was attached to when it left, which nothing
+    /// in the window names any more.
+    pub(super) epoch: Option<uuid::Uuid>,
     /// Prompts sent from this pane, for Up and Down to recall.
-    history: spaceport_chat_protocol::assist::History,
-    outbox: Outbox,
+    pub(super) history: spaceport_chat_protocol::assist::History,
+    /// Still owes the store the state the chat held when it left.
+    pub(super) needs_save: bool,
+    pub(super) outbox: outgoing::Outbox,
+    /// The draft's files a browse kept out of sight, so going back to the chat
+    /// still gives them back.
+    pub(super) parked: Vec<std::path::PathBuf>,
+    /// The browse the chat was in, so going back to the chat shows the same
+    /// prompt and still gives the draft back.
+    pub(super) recall: Option<super::Recall>,
     pub(super) target: Target,
 }
 
@@ -40,39 +53,64 @@ impl Retained {
         Self {
             attachments: std::mem::take(&mut pane.attachments),
             composer: pane.composer.take(),
+            draft: pane.draft.take(),
+            draft_revision: pane.draft_revision.take(),
+            epoch: pane.session.since().map(|cursor| cursor.epoch),
             history: std::mem::take(&mut pane.history),
+            needs_save: true,
             outbox: std::mem::take(&mut pane.outbox),
+            parked: std::mem::take(&mut pane.parked),
+            recall: pane.recall.take(),
             target: pane.target.clone(),
         }
     }
 
-    /// Whether it holds nothing a person could lose: no composer, no files
-    /// beside it, and no prompt waiting for an answer. A composer's text
-    /// cannot be read here, so an entry holding one is never taken as empty.
-    fn empty(&self) -> bool {
-        self.composer.is_none() && self.attachments.is_empty() && self.outbox.submissions.is_empty()
+    /// What a restart must keep of this chat, or `None` when it holds nothing
+    /// a person could lose. `text` is what its composer held this poll, and a
+    /// chat whose composer is not there keeps the words it was given back
+    /// with. The rules are the window's own: a chat on the shelf is described
+    /// by the same [`Snapshot`].
+    pub(super) fn saved(&self, text: &str, now_ms: u64) -> Option<draft_store::Record> {
+        Snapshot {
+            attachments: &self.attachments,
+            draft: self.draft.as_deref(),
+            epoch: self.epoch,
+            now_ms,
+            outbox: &self.outbox,
+            parked: &self.parked,
+            recall: self.recall.as_ref(),
+            target: &self.target,
+            text,
+        }
+        .record()
     }
-}
 
-impl ChatPane {
-    /// Takes back what this exact target left when its chat left the window:
-    /// the draft its composer held, the files beside it, and the prompts it
-    /// still owed an answer for. Nothing here moves to another target, and no
-    /// answer comes back with them: the session that carried one left too.
-    pub(super) fn adopt(&mut self, retained: Retained) {
-        self.attachments = retained.attachments;
-        self.composer = retained.composer;
-        self.history = retained.history;
-        self.outbox = retained.outbox;
+    /// Whether it holds nothing a person could lose: no composer, no saved
+    /// words, no files beside them, and no prompt waiting for an answer. A
+    /// composer's text cannot be read here, so an entry holding one is never
+    /// taken as empty.
+    fn empty(&self) -> bool {
+        // Even a cleared chat may still owe the store its deletion.
+        self.draft_revision.is_none()
+            && self.composer.is_none()
+            && self.draft.as_deref().unwrap_or_default().is_empty()
+            && self.attachments.is_empty()
+            // The files a browse kept out of sight are the draft's own.
+            && self.parked.is_empty()
+            && self.outbox.submissions.is_empty()
     }
 }
 
 /// Keeps what a chat left behind, bounded. A chat that left with nothing to
 /// lose is not kept at all: a place on the shelf belongs to a chat that holds
 /// something a person can still use. Past the bound, the oldest entry goes.
+/// One place belongs to one target, so a chat shelved twice stands here once.
 pub(super) fn shelve(shelf: &mut Vec<Retained>, leaving: Retained) {
     if leaving.empty() {
         return;
+    }
+    if let Some(index) = shelf.iter().position(|held| held.target == leaving.target) {
+        shelf.remove(index);
     }
     if shelf.len() >= MAX_RETAINED {
         shelf.remove(0);
