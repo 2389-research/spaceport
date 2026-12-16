@@ -283,12 +283,10 @@ impl CoreTerminalView {
         cx.notify();
     }
 
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn live_screen(&self) -> Option<&Screen> {
         (self.screen.failure.is_none() && !self.ended()).then_some(&self.screen)
     }
 
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn live_frame(&self) -> Option<&FrameData> {
         self.live_screen()?.frame.as_deref()
     }
