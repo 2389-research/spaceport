@@ -60,6 +60,7 @@ mod session;
 pub mod session_key;
 pub mod sessions;
 pub mod settings_files;
+mod sleep;
 pub mod ssh;
 pub mod staging;
 mod surface_images;
@@ -122,6 +123,7 @@ pub use sessions::{
     LocalSession, RemoteSession, SessionState, delete_local_session, delete_remote_session,
     list_local_sessions, list_remote_sessions, list_running_sessions_in,
 };
+pub use sleep::SleepClock;
 pub use ssh::mux::Lane as SshLane;
 pub use ssh::{
     Destination, FORWARD_READY, HostProbe, MAX_UNVERIFIED_HOSTS, SshChannel, SshFailure,

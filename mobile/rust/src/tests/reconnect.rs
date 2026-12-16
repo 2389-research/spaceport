@@ -250,6 +250,47 @@ fn a_failed_attempt_reports_the_category_and_no_fingerprint() {
 }
 
 #[test]
+fn a_deliberately_dropped_attempt_is_replaced_rather_than_failed() {
+    let (mut timeline, clock) = timeline(4);
+    let attempt = timeline.begin();
+    clock.advance(75);
+    timeline.mark(Some(attempt), ReconnectStage::TcpConnect);
+    timeline.discard(Some(attempt));
+    // The bridge loss a dropped session would otherwise report cannot reopen it.
+    timeline.failed(Some(attempt), ReconnectFailure::Bridge);
+    assert_eq!(
+        timeline.report(),
+        concat!(
+            "Reconnect timeline (1 recent attempt, oldest first):\n",
+            "1. initial connect: replaced before it reported\n",
+            "   tcp 75 ms"
+        )
+    );
+}
+
+#[test]
+fn a_discard_from_another_attempt_cannot_end_the_active_one() {
+    let (mut timeline, clock) = timeline(4);
+    let superseded = timeline.begin();
+    timeline.discard(Some(superseded));
+    let active = timeline.begin();
+    clock.advance(80);
+    timeline.discard(Some(superseded));
+    clock.advance(20);
+    timeline.succeeded(Some(active));
+    assert_eq!(
+        timeline.report(),
+        concat!(
+            "Reconnect timeline (2 recent attempts, oldest first):\n",
+            "1. initial connect: replaced before it reported\n",
+            "   no stage completed\n",
+            "2. transport error: connected in 100 ms\n",
+            "   first snapshot 100 ms"
+        )
+    );
+}
+
+#[test]
 fn a_named_cause_opens_the_next_attempt_and_says_why() {
     let (mut timeline, clock) = timeline(4);
     let first = timeline.begin();
@@ -333,8 +374,9 @@ fn a_withdrawn_note_cannot_clear_the_cause_that_replaced_it() {
 
 #[test]
 fn a_link_names_the_next_attempt_and_a_probe_retires_its_own_cause() {
-    // The process keeps one timeline, and this is the only test that names a
-    // cause on it, so the report holds these attempts and nothing else.
+    // The process keeps one timeline: the tests that name a cause on it take
+    // turns, so the report holds these attempts and nothing else.
+    let _turn = timeline_turn();
     let link = crate::liveness::Link::default();
     link.suspect(ReconnectCause::NetworkChange);
     link.settled();

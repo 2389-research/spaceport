@@ -58,6 +58,7 @@ mod partial_input;
 mod partial_input_windows;
 mod session_key;
 mod session_state;
+mod sleep;
 mod surface_encoding;
 mod surfaces;
 mod version_mismatch;

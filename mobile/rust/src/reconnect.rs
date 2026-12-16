@@ -28,6 +28,8 @@ pub(crate) struct AttemptId(u64);
 pub(crate) enum ReconnectCause {
     /// The app came back to the foreground and asked the link to prove itself.
     AppResume,
+    /// The phone slept while the app was away, as the two clocks tell it.
+    Slept,
     /// The platform reported a different network path.
     NetworkChange,
     /// The link went unanswered: a liveness probe or the resume check.
@@ -38,6 +40,7 @@ impl ReconnectCause {
     fn label(self) -> &'static str {
         match self {
             Self::AppResume => "app resumed",
+            Self::Slept => "slept",
             Self::NetworkChange => "network changed",
             Self::KeepaliveExpired => "keepalive expired",
         }
@@ -373,6 +376,15 @@ impl ReconnectTimeline {
         self.finish(outcome);
     }
 
+    /// Ends an attempt the client dropped on purpose before it reached a
+    /// verdict, such as the loser of a race between a fresh handshake and a
+    /// retained link. Nothing failed, so nothing is reported as a failure.
+    pub(crate) fn discard(&mut self, attempt: Option<AttemptId>) {
+        if self.owns(attempt) {
+            self.abandon();
+        }
+    }
+
     /// Ends an attempt that reached neither verdict, such as a retired generation.
     fn abandon(&mut self) {
         self.finish(ReconnectOutcome::Abandoned);
@@ -469,6 +481,12 @@ pub(crate) fn attempt_failed(attempt: Option<AttemptId>, reason: ReconnectFailur
 
 pub(crate) fn attempt_failed_with(attempt: Option<AttemptId>, error: &SshError) {
     timeline().failed(attempt, ReconnectFailure::from(error));
+}
+
+/// Ends the attempt the client gave up on in favour of another, so a dropped
+/// session reads as replaced rather than as a bridge that never sent a snapshot.
+pub(crate) fn attempt_discarded(attempt: Option<AttemptId>) {
+    timeline().discard(attempt);
 }
 
 pub(crate) fn note_cause(cause: ReconnectCause) -> CauseNote {

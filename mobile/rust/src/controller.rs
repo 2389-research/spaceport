@@ -114,6 +114,7 @@ pub(crate) fn geometry(
 
 #[derive(uniffi::Object)]
 pub struct MobileSession {
+    attempt: Option<reconnect::AttemptId>,
     enrollment: Mutex<Option<tokio::sync::oneshot::Sender<EnrollmentRequest>>>,
     /// Signalled whenever the drain takes in an event, so a blocking search can
     /// wait for a frame instead of asking the daemon about content it is still
@@ -126,6 +127,9 @@ pub struct MobileSession {
 
 impl Drop for MobileSession {
     fn drop(&mut self) {
+        // A session the app let go of was given up on, not failed: the loser of
+        // a race between two attempts most often leaves this way.
+        reconnect::attempt_discarded(self.attempt);
         self.routes.preview.cancel();
         self.routes.cancel();
         self.handle.disconnect();
@@ -240,7 +244,8 @@ impl MobileSession {
     pub fn begin_resume(&self, boot_id: String) -> Result<String, MobileError> {
         let mut state = self.current(&boot_id)?;
         let request = self.handle.set_surface_active(&boot_id, true)?;
-        state.start_resume(request.clone(), Instant::now());
+        let budget = self.routes.link.resume_budget();
+        state.start_resume(request.clone(), Instant::now(), budget);
         self.frames.notify_all();
         Ok(request)
     }
@@ -285,9 +290,10 @@ impl MobileSession {
 
     /// Declares whether the app can show this screen. Returning to the
     /// foreground proves the link at once; the background keeps the quiet pace.
+    /// Either change names the sleep it lived through, if the two clocks saw one.
     pub fn set_foreground(&self, foreground: bool) {
-        if self.routes.link.set_presence(foreground) {
-            self.routes.link.suspect(ReconnectCause::AppResume);
+        if let Some(cause) = self.routes.link.set_presence(foreground) {
+            self.routes.link.suspect(cause);
         }
     }
 
@@ -312,6 +318,7 @@ impl MobileSession {
     }
 
     pub fn disconnect(&self) {
+        reconnect::attempt_discarded(self.attempt);
         self.routes.preview.cancel();
         self.routes.cancel();
         self.handle.disconnect();
@@ -528,6 +535,7 @@ impl MobileSession {
     ) -> Result<Arc<Self>, MobileError> {
         let frames = Arc::new(Condvar::new());
         let session = Arc::new(Self {
+            attempt,
             enrollment: Mutex::new(enrollment),
             frames: frames.clone(),
             handle: client.handle.clone(),
