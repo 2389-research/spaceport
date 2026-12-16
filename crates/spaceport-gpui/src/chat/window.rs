@@ -12,6 +12,7 @@ use super::{
     Source,
     chats::{self, ChatInput, ChatPane, Connect},
     discovery,
+    draft_store::Store,
     visual::{DiagramStyle, Output, VisualId},
 };
 use crate::{
@@ -64,6 +65,10 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A window opened during the final write must not get a new composer.
+        if Store::of(cx).is_some_and(Store::is_quitting) {
+            return;
+        }
         // Off, every chat is let go and its pane shows its terminal again.
         let enabled = self.config.features.acp_chats;
         let route = self
@@ -171,11 +176,12 @@ impl SpaceportWindow {
             changed |= pane.session.set_observed_status(status);
         }
         self.prepare_chat_visuals(window, cx);
-        changed |= self.restore_chat_drafts(cx);
+        let now_ms = super::now_ms();
+        changed |= self.restore_chat_drafts(cx, now_ms);
         changed |= self.sync_chat_composers(cx);
-        self.save_chat_drafts(cx);
+        self.save_chat_drafts_at(cx, now_ms);
         // A running turn's timer moves once a second.
-        let second = super::now_ms() / 1000;
+        let second = now_ms / 1000;
         if self
             .chats
             .panes()

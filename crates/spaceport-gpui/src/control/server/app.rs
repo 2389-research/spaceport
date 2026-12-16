@@ -168,7 +168,7 @@ pub(super) fn app(call: Call<AppOp>, cx: &mut App) -> Response {
                     // Settings goes with the app, so what it was holding is
                     // committed rather than lost with the window.
                     settings_window::commit_edits_before_quit(cx);
-                    cx.quit();
+                    crate::chat::draft_store::Store::request_quit(cx);
                 });
             })
             .detach();

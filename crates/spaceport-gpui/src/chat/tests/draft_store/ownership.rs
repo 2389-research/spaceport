@@ -27,8 +27,8 @@ fn blank_polls_leave_a_shelved_record_intact_for_the_next_launch() {
     store.finish();
     let store = Store::at(Some(path), NOW + 3);
     let mut reopened = chats_showing(&chat);
-    assert!(reopened.restore_drafts(&store));
-    assert!(!reopened.restore_drafts(&store));
+    assert!(reopened.restore_drafts(&store, NOW + 3));
+    assert!(!reopened.restore_drafts(&store, NOW + 3));
     let pane = reopened.pane("p1").unwrap();
     assert_eq!(pane.draft.as_deref(), Some("unsent"));
     assert_eq!(pane.attachments, [PathBuf::from("visible")]);
@@ -51,7 +51,7 @@ fn each_window_edits_and_clears_only_its_own_record() {
     let mut first = chats_showing(&chat);
     let mut second = chats_showing(&chat);
     poll_drafts(&mut first, &mut store, &[drafted(&chat, "one")], NOW);
-    assert!(!second.restore_drafts(&store));
+    assert!(!second.restore_drafts(&store, NOW));
     poll_drafts(&mut second, &mut store, &[drafted(&chat, "two")], NOW + 1);
     let other = store.record(&chat).unwrap().clone();
     assert_eq!(other.draft, "two");
@@ -83,12 +83,12 @@ fn identical_words_and_timestamps_still_have_separate_owners() {
     let mut store = Store::default();
     let mut first = chats_showing(&chat);
     let mut second = chats_showing(&chat);
-    second.restore_drafts(&store);
+    second.restore_drafts(&store, NOW);
     poll_drafts(&mut first, &mut store, &[drafted(&chat, "same")], NOW);
     poll_drafts(&mut second, &mut store, &[drafted(&chat, "same")], NOW);
     poll_drafts(&mut second, &mut store, &[], NOW + 1);
     assert_eq!(store.record(&chat).unwrap().draft, "same");
-    assert!(!chats_showing(&chat).restore_drafts(&store));
+    assert!(!chats_showing(&chat).restore_drafts(&store, NOW + 1));
     poll_drafts(&mut first, &mut store, &[], NOW + 2);
     assert!(store.record(&chat).is_none());
 }
@@ -103,7 +103,7 @@ fn restart_claims_whole_records_newest_first_before_and_after_an_edit_or_clear()
         let mut first = chats_showing(&chat);
         let mut second = chats_showing(&chat);
         for (window, name, stamp) in [(&mut first, "one", NOW), (&mut second, "two", NOW + 1)] {
-            assert!(!window.restore_drafts(&store));
+            assert!(!window.restore_drafts(&store, stamp));
             let pane = window.pane_mut("p1").unwrap();
             pane.attachments.push(format!("{name} visible").into());
             pane.parked.push(format!("{name} parked").into());
@@ -124,7 +124,7 @@ fn restart_claims_whole_records_newest_first_before_and_after_an_edit_or_clear()
         store.finish();
         let mut store = Store::at(Some(path.clone()), NOW + 2);
         let mut newest = chats_showing(&chat);
-        assert!(newest.restore_drafts(&store));
+        assert!(newest.restore_drafts(&store, NOW + 2));
         assert_recovered(&newest, "two", NOW + 1);
         let pane = newest.pane_mut("p1").unwrap();
         pane.draft = None;
@@ -136,9 +136,9 @@ fn restart_claims_whole_records_newest_first_before_and_after_an_edit_or_clear()
         let text = if clear { "" } else { "edited" };
         poll_drafts(&mut newest, &mut store, &[drafted(&chat, text)], NOW + 3);
         let mut older = chats_showing(&chat);
-        assert!(older.restore_drafts(&store));
+        assert!(older.restore_drafts(&store, NOW + 3));
         assert_recovered(&older, "one", NOW);
-        assert!(!chats_showing(&chat).restore_drafts(&store));
+        assert!(!chats_showing(&chat).restore_drafts(&store, NOW + 3));
         store.finish();
         let records = draft_store::parse(&fs::read(path).unwrap(), NOW + 4).unwrap();
         let words: Vec<_> = records.iter().map(|record| record.draft.as_str()).collect();
@@ -216,7 +216,7 @@ fn restart_composers(cx: &mut TestAppContext, edit: &str) {
     store.finish();
 
     let restarted = Store::at(Some(path.clone()), now);
-    cx.update(|cx| restarted.install(cx));
+    let drain = shutdown::install(restarted, cx);
     let (first, _first_peer, first_cx) = open(cx, ConnectTarget::Local);
     let program = Program::new();
     let _first_stream = attach_with(&first, &program, idle(), first_cx);
@@ -246,6 +246,7 @@ fn restart_composers(cx: &mut TestAppContext, edit: &str) {
     let second_id = assert_restored_composer(&second, second_cx, &older);
     assert_ne!(first_id, second_id);
     second_cx.cx.update(|cx| cx.shutdown());
+    drain.finish();
     let records = draft_store::parse(&fs::read(path).unwrap(), now).unwrap();
     if edit.is_empty() {
         assert_eq!(records, [older]);
@@ -286,8 +287,9 @@ fn equal_time_claims_follow_file_order_and_only_the_unclaimed_copy_expires() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("chat-drafts.json");
     let chat = target("p1", A);
+    // The file deliberately disagrees with the size and byte order of fresh quit edits.
     let records =
-        [("older", NOW), ("first", NOW + 1), ("second", NOW + 1)].map(|(draft, updated_ms)| {
+        [("older", NOW), ("z-first", NOW + 1), ("a-next", NOW + 1)].map(|(draft, updated_ms)| {
             serde_json::json!({"target": chat, "draft": draft, "updated_ms": updated_ms,
             "attachments": [], "unanswered": []})
         });
@@ -299,19 +301,43 @@ fn equal_time_claims_follow_file_order_and_only_the_unclaimed_copy_expires() {
     let mut store = Store::at(Some(path), NOW + 1);
     let mut first = chats_showing(&chat);
     let mut second = chats_showing(&chat);
-    assert!(first.restore_drafts(&store));
-    assert!(second.restore_drafts(&store));
-    assert_eq!(first.pane("p1").unwrap().draft.as_deref(), Some("first"));
-    assert_eq!(second.pane("p1").unwrap().draft.as_deref(), Some("second"));
+    assert!(first.restore_drafts(&store, NOW + 1));
+    assert!(second.restore_drafts(&store, NOW + 1));
+    assert_eq!(first.pane("p1").unwrap().draft.as_deref(), Some("z-first"));
+    assert_eq!(second.pane("p1").unwrap().draft.as_deref(), Some("a-next"));
     poll_drafts(&mut first, &mut store, &[], NOW + RETENTION_MS + 1);
-    assert!(!chats_showing(&chat).restore_drafts(&store));
+    assert!(!chats_showing(&chat).restore_drafts(&store, NOW + RETENTION_MS + 1));
     drop(second);
     let mut reopened = chats_showing(&chat);
-    assert!(reopened.restore_drafts(&store));
+    assert!(reopened.restore_drafts(&store, NOW + RETENTION_MS + 1));
     assert_eq!(
         reopened.pane("p1").unwrap().draft.as_deref(),
-        Some("second")
+        Some("a-next")
     );
+}
+
+#[test]
+fn claim_checks_the_retention_boundary_even_without_an_intervening_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let chat = target("p1", A);
+    let mut store = Store::at(Some(path.clone()), NOW);
+    let mut writer = chats_showing(&chat);
+    poll_drafts(&mut writer, &mut store, &[drafted(&chat, "unsent")], NOW);
+    store.finish();
+
+    let boundary = NOW + RETENTION_MS;
+    for claimed in [false, true] {
+        let store = Store::at(Some(path.clone()), NOW);
+        if claimed {
+            let mut owner = chats_showing(&chat);
+            assert!(owner.restore_drafts(&store, boundary));
+            assert_eq!(owner.pane("p1").unwrap().draft.as_deref(), Some("unsent"));
+        }
+        // The record was either never claimed, or just released by its owner.
+        assert!(store.record(&chat).is_some());
+        assert!(!chats_showing(&chat).restore_drafts(&store, boundary + 1));
+    }
 }
 
 #[test]
@@ -328,16 +354,16 @@ fn a_legacy_record_is_claimed_once_and_released_with_its_shelf() {
     let mut store = Store::at(Some(path), NOW);
     let mut writer = chats_showing(&chat);
     let mut blank = chats_showing(&chat);
-    assert!(writer.restore_drafts(&store));
+    assert!(writer.restore_drafts(&store, NOW));
     assert!(!poll_drafts(&mut blank, &mut store, &[], NOW + 1));
     assert!(blank.pane("p1").unwrap().outbox.held().next().is_none());
     assert_eq!(store.fit_count, 0, "connecting is not a draft edit");
     writer.reconcile(vec![], Instant::now(), &mut closed());
     writer.save_drafts(&mut store, &[], NOW + 2).unwrap();
-    assert!(!chats_showing(&chat).restore_drafts(&store));
+    assert!(!chats_showing(&chat).restore_drafts(&store, NOW + 2));
     drop(writer);
     let mut reopened = chats_showing(&chat);
-    assert!(reopened.restore_drafts(&store));
+    assert!(reopened.restore_drafts(&store, NOW + 2));
     let pane = reopened.pane("p1").unwrap();
     assert_eq!(pane.draft.as_deref(), Some("legacy"));
     let prompt = pane.outbox.held().next().unwrap();
@@ -359,8 +385,8 @@ fn a_restored_holder_can_discard_its_last_legacy_prompt_just_before_leaving() {
     let mut store = Store::at(Some(path.clone()), NOW);
     let mut holder = chats_showing(&chat);
     let mut blank = chats_showing(&chat);
-    holder.restore_drafts(&store);
-    blank.restore_drafts(&store);
+    holder.restore_drafts(&store, NOW);
+    blank.restore_drafts(&store, NOW);
     assert!(blank.pane("p1").unwrap().outbox.held().next().is_none());
     let pane = holder.pane_mut("p1").unwrap();
     let id = pane.outbox.held().next().unwrap().id;
@@ -403,7 +429,7 @@ fn a_late_acceptance_cannot_replace_another_windows_draft_or_files() {
     let mut store = Store::default();
     let mut first = chats_showing(&chat);
     let mut second = chats_showing(&chat);
-    second.restore_drafts(&store);
+    second.restore_drafts(&store, NOW);
     let pending = CommandId::random();
     let pane = first.pane_mut("p1").unwrap();
     pane.attachments.push("old visible".into());
@@ -443,7 +469,7 @@ fn a_late_acceptance_cannot_replace_another_windows_draft_or_files() {
     assert_eq!(store.fit_count, fits + 1);
     drop(second);
     let mut other = chats_showing(&chat);
-    assert!(other.restore_drafts(&store));
+    assert!(other.restore_drafts(&store, NOW + 2));
     let saved = other.pane("p1").unwrap();
     assert_eq!(saved.draft.as_deref(), Some("two"));
     assert_eq!(saved.attachments, [PathBuf::from("new visible")]);
@@ -478,7 +504,7 @@ fn blank_polls_cannot_expire_an_open_revision_in_either_poll_order() {
     for blank_first in [true, false] {
         let mut store = Store::default();
         let mut blank = chats_showing(&chat);
-        blank.restore_drafts(&store);
+        blank.restore_drafts(&store, NOW);
         let mut writer = chats_showing(&chat);
         writer.pane_mut("p1").unwrap().draft = Some("open".into());
         poll_drafts(&mut writer, &mut store, &[], NOW);
@@ -506,7 +532,7 @@ fn a_reopened_shelf_protects_only_its_own_revision_from_expiry() {
     writer.reconcile(vec![], Instant::now(), &mut closed());
     writer.save_drafts(&mut store, &[], NOW + 1).unwrap();
     let mut reader = chats_showing(&chat);
-    assert!(!reader.restore_drafts(&store));
+    assert!(!reader.restore_drafts(&store, NOW + 1));
     poll_drafts(&mut reader, &mut store, &[drafted(&chat, "other")], NOW + 2);
     writer.reconcile(vec![chat.clone()], Instant::now(), &mut closed());
     let later = NOW + RETENTION_MS + 3;
@@ -523,7 +549,7 @@ fn a_reopened_shelf_protects_only_its_own_revision_from_expiry() {
     );
     drop(writer);
     assert!(
-        !chats_showing(&chat).restore_drafts(&store),
+        !chats_showing(&chat).restore_drafts(&store, later + 2),
         "shelf expired"
     );
     assert_eq!(store.record(&chat).unwrap().draft, "other");
