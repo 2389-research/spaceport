@@ -283,6 +283,179 @@ final class DraftLossTests: XCTestCase {
         XCTAssertTrue(owner.stillReplaces(later, opening: edited))
     }
 
+    func testAReloadThatDropsASavedSessionNamesItsDraftBeforeItGoes() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B"), c = try profile("C")
+        let first = owner.connection(for: a)
+        _ = owner.connection(for: b)
+        let pane = InputTarget(connection: 1, bootId: "boot", paneId: "one", popupId: nil)
+        first.draft.open(at: DraftDestination(target: pane, workspaces: [], tabs: [], panes: []))
+        first.draft.text = "unfinished"
+        let approval = try XCTUnwrap(owner.retirements(applying: [b]))
+        XCTAssertEqual(approval.saved, [b], "The answer names the catalog the person agreed to apply")
+        XCTAssertEqual(approval.losses.count, 1, "A kept saved session names no draft")
+        let loss = try XCTUnwrap(approval.losses.first)
+        XCTAssertEqual(loss.session, a.id)
+        XCTAssertEqual(loss.owner, first.draftOwner)
+        XCTAssertEqual(loss.ending, .removal)
+        XCTAssertEqual(loss.pane, DraftPane(pane))
+        XCTAssertEqual(loss.text, "unfinished")
+        XCTAssertTrue(loss.stillApplies(to: first))
+        XCTAssertNil(owner.retirements(applying: [a, b]), "An unchanged catalog retires no draft")
+        XCTAssertTrue(owner.contains(a), "Asking retires nothing")
+        XCTAssertEqual(first.draft.text, "unfinished")
+        XCTAssertEqual(owner.retirements(applying: [b]), approval, "Asking twice names the same answer")
+        XCTAssertTrue(owner.stillRetires(approval, applying: [b]))
+        XCTAssertFalse(owner.stillRetires(approval, applying: [b, c]),
+                       "A different saved catalog re-asks even while the same draft retires")
+        XCTAssertFalse(owner.stillRetires(approval, applying: []),
+                       "Dropping a second saved session is not the answer the person gave")
+    }
+
+    func testAReloadNamesTheDraftOfTheSessionOnScreen() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B")
+        let presentation = owner.open(a, agent: nil)
+        presentation.connection.draft.text = "unfinished"
+        _ = owner.connection(for: b)
+        let approval = try XCTUnwrap(owner.retirements(applying: [b]))
+        XCTAssertEqual(approval.losses.map(\.session), [a.id], "The open session's draft is at risk too")
+        owner.reconcile([b])
+        XCTAssertNil(owner.current, "The reload ended the presentation")
+        XCTAssertTrue(presentation.connection.draft.isEmpty)
+    }
+
+    func testAReloadNamesEveryDraftItWouldDiscardIncludingAnEditedSessions() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B")
+        let first = owner.connection(for: a)
+        let second = owner.connection(for: b)
+        first.draft.text = "one"
+        second.draft.text = "two"
+        let edited = try HostProfile.make(id: b.id, hostname: "draft-loss.invalid", port: "22",
+                                          username: "test", session: "B-renamed", login: .password)
+        let approval = try XCTUnwrap(owner.retirements(applying: [edited]))
+        XCTAssertEqual(approval.losses.count, 2, "Both retained connections retire")
+        XCTAssertEqual(Set(approval.losses.map(\.session)), [a.id, b.id])
+        XCTAssertEqual(Set(approval.losses.map(\.text)), ["one", "two"])
+        XCTAssertEqual(approval.losses.first { $0.session == a.id }?.ending, .removal)
+        XCTAssertEqual(approval.losses.first { $0.session == b.id }?.ending, .replacement,
+                       "The saved session still names the ID, so the edit replaces its connection")
+        XCTAssertEqual(approval.losses,
+                       approval.losses.sorted { $0.session.uuidString < $1.session.uuidString },
+                       "The preview reads the same however the connections were opened")
+        let opened = try XCTUnwrap(owner.replacement(opening: edited))
+        let editedLoss = try XCTUnwrap(approval.losses.first { $0.session == b.id })
+        XCTAssertEqual(editedLoss, opened.loss,
+                       "A reload and an open name the same draft, owner, content and ending")
+        XCTAssertTrue(owner.contains(a), "Asking retires nothing")
+        XCTAssertTrue(owner.contains(b))
+        XCTAssertEqual(first.draft.text, "one")
+        XCTAssertEqual(second.draft.text, "two")
+    }
+
+    func testACleanSessionRetiringUnderAReloadAsksNothing() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B")
+        let first = owner.connection(for: a)
+        _ = owner.connection(for: b)
+        XCTAssertNil(owner.retirements(applying: []), "Neither empty draft asks anything")
+        first.draft.text = "unfinished"
+        let approval = try XCTUnwrap(owner.retirements(applying: []))
+        XCTAssertEqual(approval.losses.map(\.session), [a.id], "The clean session retires without a question")
+    }
+
+    func testCancellingTheReloadQuestionKeepsEverySessionAndDraft() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B")
+        let first = owner.connection(for: a)
+        let second = owner.connection(for: b)
+        first.draft.text = "one"
+        second.draft.text = "two"
+        let approval = try XCTUnwrap(owner.retirements(applying: []))
+        // Asking is read-only, so a cancelled question names the same sessions next time.
+        XCTAssertEqual(owner.retirements(applying: []), approval)
+        XCTAssertEqual(approval.losses.map(\.text).sorted(), ["one", "two"])
+        XCTAssertTrue(owner.contains(a))
+        XCTAssertTrue(owner.contains(b))
+        XCTAssertEqual(first.draft.text, "one")
+        XCTAssertEqual(second.draft.text, "two")
+        XCTAssertTrue(owner.stillRetires(approval, applying: []))
+    }
+
+    func testWithoutAConfirmationAReloadStillDiscardsEveryDraft() throws {
+        // The decision layer only names the losses; no confirmation is wired to the app yet.
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B")
+        let first = owner.connection(for: a)
+        let second = owner.connection(for: b)
+        first.draft.text = "one"
+        second.draft.text = "two"
+        XCTAssertNotNil(owner.retirements(applying: []))
+        owner.reconcile([])
+        XCTAssertFalse(owner.contains(a))
+        XCTAssertFalse(owner.contains(b))
+        XCTAssertTrue(first.draft.isEmpty)
+        XCTAssertTrue(second.draft.isEmpty)
+        XCTAssertNil(owner.retirements(applying: []), "The retiring sessions are already gone")
+    }
+
+    func testAnUnchangedSavedSessionIsNeverNamedByAReload() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B"), c = try profile("C")
+        let first = owner.connection(for: a)
+        let second = owner.connection(for: b)
+        first.draft.text = "one"
+        second.draft.text = "two"
+        let approval = try XCTUnwrap(owner.retirements(applying: [a, c]))
+        XCTAssertEqual(approval.losses.map(\.session), [b.id], "Only the deleted session has a draft at risk")
+        owner.reconcile([a, c])
+        XCTAssertTrue(owner.connection(for: a) === first, "A kept saved session keeps its connection")
+        XCTAssertEqual(first.draft.text, "one")
+        XCTAssertFalse(owner.contains(b))
+        XCTAssertTrue(second.draft.isEmpty)
+    }
+
+    func testReorderingRetainedSessionsOrTheCatalogKeepsTheSameAnswer() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B"), c = try profile("C"), d = try profile("D")
+        let first = owner.connection(for: a)
+        let second = owner.connection(for: b)
+        first.draft.text = "one"
+        second.draft.text = "two"
+        let approval = try XCTUnwrap(owner.retirements(applying: [c, d]))
+        _ = owner.connection(for: a)
+        XCTAssertEqual(owner.retirements(applying: [c, d]), approval,
+                       "The retained order is not part of the answer")
+        XCTAssertTrue(owner.stillRetires(approval, applying: [d, c]),
+                      "The catalog's order is not part of the answer")
+        first.draft.text = "one, revised"
+        XCTAssertFalse(owner.stillRetires(approval, applying: [c, d]),
+                       "An edit after the question is a stale answer")
+        XCTAssertEqual(second.draft.text, "two")
+    }
+
+    func testARecreatedConnectionNeverSatisfiesAnEarlierReload() throws {
+        let owner = SceneSessions()
+        let a = try profile("A")
+        let first = owner.connection(for: a)
+        first.draft.text = "unfinished"
+        let approval = try XCTUnwrap(owner.retirements(applying: []))
+        owner.reconcile([])
+        XCTAssertFalse(owner.contains(a))
+        let recreated = owner.connection(for: a)
+        recreated.draft.text = "unfinished"
+        let later = try XCTUnwrap(owner.retirements(applying: []))
+        XCTAssertEqual(later.losses.map(\.session), approval.losses.map(\.session))
+        XCTAssertEqual(later.losses.map(\.text), approval.losses.map(\.text))
+        XCTAssertEqual(later.losses.first?.ending, approval.losses.first?.ending)
+        XCTAssertNotEqual(later.losses.first?.owner, approval.losses.first?.owner)
+        XCTAssertNotEqual(later, approval, "The saved session's UUID alone is not a connection")
+        XCTAssertFalse(owner.stillRetires(approval, applying: []),
+                       "A recreated connection's identical draft is not the answered draft")
+        XCTAssertTrue(owner.stillRetires(later, applying: []))
+    }
+
     func testExplicitLeaveAsksOnlyWhileTheDraftIsNotEmpty() throws {
         let connection = MobileConnection(profile: try profile("A"))
         XCTAssertNil(connection.draftLoss(on: .leave))
@@ -307,8 +480,10 @@ final class DraftLossTests: XCTestCase {
         XCTAssertTrue(owner.contains(saved))
         XCTAssertEqual(connection.draft.text, "half written")
         XCTAssertNotNil(connection.draftLoss(on: .eviction), "Backgrounding answered nothing")
-        XCTAssertEqual(DraftEnding.allCases, [.eviction, .leave, .replacement],
-                       "Only leave, eviction and replacement end a draft")
+        for ending in DraftEnding.allCases {
+            XCTAssertNotNil(connection.draftLoss(on: ending),
+                            "Backgrounding is not an ending, so every ending still asks")
+        }
     }
 
     func testAnEditOrANewRecipientMakesTheAnswerStale() throws {

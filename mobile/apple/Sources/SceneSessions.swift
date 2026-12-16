@@ -170,6 +170,38 @@ final class SceneSessions: ObservableObject {
         connection.profile.id == profile.id && connection.profile != profile
     }
 
+    /// The drafts applying `profiles` would discard, or `nil` when the reload retires no draft.
+    /// `reconcile(_:)` retires every connection whose saved session the catalog no longer holds
+    /// exactly: a deleted session (`.removal`) and an edit under the same ID (`.replacement`) both
+    /// end a draft before anything is opened. Asking discards nothing, so a cancelled question
+    /// leaves the sessions and their drafts in place.
+    func retirements(applying profiles: [HostProfile]) -> DraftLossOnReconcile? {
+        let saved = Set(profiles)
+        let losses = recent
+            .filter { !retains($0, in: saved) }
+            .compactMap { connection -> DraftLoss? in
+                let stillSaved = saved.contains { $0.id == connection.profile.id }
+                return connection.draftLoss(on: stillSaved ? .replacement : .removal)
+            }
+            .sorted { $0.session.uuidString < $1.session.uuidString }
+        guard !losses.isEmpty else { return nil }
+        return DraftLossOnReconcile(saved: saved, losses: losses)
+    }
+
+    /// Whether applying `profiles` would still discard exactly `approval`. An edited or emptied
+    /// draft, a session that stops retiring, another saved catalog or a connection recreated for
+    /// the same saved session all make the answer stale, so an old approval never discards
+    /// something else. Reordering the saved sessions or the retained connections changes neither.
+    func stillRetires(_ approval: DraftLossOnReconcile, applying profiles: [HostProfile]) -> Bool {
+        retirements(applying: profiles) == approval
+    }
+
+    /// Whether the saved catalog still holds `connection`'s session exactly. A reload retires every
+    /// connection this rejects, so `reconcile(_:)` and `retirements(applying:)` read one rule.
+    private func retains(_ connection: MobileConnection, in saved: Set<HostProfile>) -> Bool {
+        saved.contains(connection.profile)
+    }
+
     func disconnect(_ profile: HostProfile) {
         RosterObservers.shared.pause(profile)
         disconnected.insert(profile.id)
@@ -183,7 +215,7 @@ final class SceneSessions: ObservableObject {
         let saved = Set(profiles)
         disconnected.formIntersection(profiles.map(\.id))
         forgottenPins.formIntersection(profiles.map(\.pinAccount))
-        discard { !saved.contains($0.profile) }
+        discard { !retains($0, in: saved) }
         updateObservers()
     }
 
