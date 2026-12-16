@@ -10,6 +10,7 @@ mod mutes;
 mod page;
 mod poll;
 mod presets;
+mod row_keys;
 mod sections;
 
 use super::{Key, Open, Row, State};
@@ -20,6 +21,7 @@ fn key(agent: &str) -> Key {
         endpoint: "local".into(),
         checkout: "herdr".into(),
         agent: agent.into(),
+        pane: format!("pane-{agent}"),
     }
 }
 
