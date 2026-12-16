@@ -80,3 +80,42 @@ fn a_finished_terminal_is_not_offered_to_a_group(cx: &mut gpui::TestAppContext) 
     assert!(!offered(LOST), "a lost terminal cannot join the group");
     assert!(!offered(MEMBER), "a member is not offered again");
 }
+
+/// A click that lands after a terminal ended but before the next redraw drops
+/// its row cannot add the finished terminal to the group.
+#[gpui::test]
+fn a_stale_click_cannot_add_a_finished_terminal(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(sidebar::layout_tests::fixture_core_window);
+    let (backend, _peer) = connect_backend_for_test(HUB);
+    cx.update(|_, cx| {
+        observation::set_document_for_test_as(
+            cx,
+            HUB,
+            Doc {
+                value: serde_json::json!({"schema_version": 1, "workspaces": [{
+                    "id": GROUP, "label": "One",
+                    "members": [{"core_id": HUB, "terminal_id": MEMBER}]
+                }]}),
+                version: 1,
+            },
+        );
+        set_terminals_for_test(
+            cx,
+            vec![
+                info(MEMBER, RunState::Running),
+                info(FINISHED, RunState::Exited(Exit { code: Some(0) })),
+            ],
+        );
+        view.update(cx, |view, cx| {
+            view.core_terminals.hub.set_backend_for_test(backend);
+            view.clear_flash(false);
+            view.toggle_core_workspace_member(GROUP, HUB.to_owned(), FINISHED.to_owned(), true, cx);
+        });
+    });
+    // The guard refuses it: nothing is queued for the document, and the
+    // window says the terminal is gone.
+    cx.update(|_, cx| {
+        let view = view.read(cx);
+        assert!(view.core_terminals.workspace_ui.pending.is_none(), "no edit submitted");
+    });
+}
