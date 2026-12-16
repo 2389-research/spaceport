@@ -2,9 +2,9 @@
 // ABOUTME: Preserves unrelated settings and comments in personal overrides.
 //! Targeted native preference edits, serialized by the managed-config lock.
 use crate::{
-    AgentsPlacement, AppIcon, Axis, ChatLauncher, ChatLayoutMode, ClipboardToastPosition, Config,
-    Error, Feature, LOCAL_CONFIG, NotificationConfig, Result, SelectMode, SidebarOverrides, Sides,
-    SoundConfig, StatusIcons, TabLayoutMode, chat,
+    AgentEntry, AgentsPlacement, AppIcon, Axis, ChatLauncher, ChatLayoutMode,
+    ClipboardToastPosition, Config, Error, Feature, LOCAL_CONFIG, NotificationConfig, Result,
+    SelectMode, SidebarOverrides, Sides, SoundConfig, StatusIcons, TabLayoutMode, chat,
     edit::{NewTable, set, table_at},
     sidebar_style::DeviceFooter,
     status_bar,
@@ -15,6 +15,8 @@ use std::{fs, io::ErrorKind, path::Path};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Preference {
+    /// `agent_entry`: which way the next agent selection visits it.
+    AgentEntry(AgentEntry),
     AgentsPlacement(AgentsPlacement),
     /// `app_icon`: the artwork the Dock and the About box show.
     AppIcon(AppIcon),
@@ -122,6 +124,7 @@ impl Config {
             // split: a host's name may hold a dot of its own.
             let (table, key, value): (Option<&'static str>, &str, _) = match edit {
                 Preference::QuietAfter(after) => (None, "quiet_after", Some(spelled(after)?)),
+                Preference::AgentEntry(entry) => (None, "agent_entry", Some(entry.name().into())),
                 Preference::AgentsPlacement(placement) => {
                     (None, "agents_placement", Some(spelled(placement)?))
                 }
