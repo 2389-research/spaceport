@@ -26,6 +26,7 @@ mod localize;
 
 pub mod briefing_actions;
 pub mod briefing_confirmation;
+pub mod briefing_delivery;
 pub mod briefing_pending;
 pub mod briefing_request;
 pub mod briefing_search;
