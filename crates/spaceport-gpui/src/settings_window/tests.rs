@@ -19,6 +19,8 @@ mod language_picker;
 mod language_reload;
 #[cfg(windows)]
 mod launch_at_login;
+#[cfg(target_os = "macos")]
+mod launch_at_login_macos;
 mod layout_drafts;
 mod load_save;
 mod mixed_follow;

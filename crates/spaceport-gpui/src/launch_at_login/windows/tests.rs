@@ -32,10 +32,7 @@ fn startup_apps_marks_decide_whether_a_present_entry_runs() {
         assert_eq!(State::of(true, Some(&[on, 0, 0, 0])), State::On);
     }
     for off in [3, 7] {
-        assert_eq!(
-            State::of(true, Some(&[off, 0, 0, 0])),
-            State::DisabledByWindows
-        );
+        assert_eq!(State::of(true, Some(&[off, 0, 0, 0])), State::Disabled);
     }
 }
 
@@ -84,7 +81,7 @@ fn an_entry_is_written_read_back_and_removed_with_its_mark() {
     approved
         .set_bytes(VALUE, windows_registry::Type::Bytes, &off)
         .unwrap();
-    assert_eq!(state_in(root).unwrap(), State::DisabledByWindows);
+    assert_eq!(state_in(root).unwrap(), State::Disabled);
 
     set_in(root, None).unwrap();
     assert_eq!(state_in(root).unwrap(), State::Off);

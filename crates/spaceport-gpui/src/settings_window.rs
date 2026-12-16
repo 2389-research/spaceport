@@ -6,7 +6,7 @@ mod catalog;
 mod controls;
 mod drafts;
 mod inputs;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod launch_at_login;
 mod layouts;
 mod navigation;
@@ -104,7 +104,7 @@ pub(crate) fn open(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
         open_with(source, cx, |view, window, cx| {
             view.initialize_theme_browser(window, cx);
             view.initialize_controls(cx);
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             view.refresh_launch_at_login(None, cx);
             view.reload(cx);
             view.watch_config(cx);
@@ -160,7 +160,7 @@ fn open_with(
         });
         model.update(cx, |view, cx| {
             view.retarget_source(source, cx);
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             view.watch_launch_at_login(window, cx);
             view._appearance = Some(cx.observe_window_appearance(window, |view, _, cx| {
                 view.apply_window_appearance(cx);
@@ -223,7 +223,7 @@ struct SettingsWindow {
     number_preview: Option<inputs::NumberPreview>,
     /// The host colour being typed as hex, if any.
     hex_edit: Option<sidebar::HexEdit>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     launch_at_login: launch_at_login::LaunchAtLogin,
     error: Option<String>,
     status: Option<String>,
@@ -331,7 +331,7 @@ impl SettingsWindow {
             number_edit: None,
             number_preview: None,
             hex_edit: None,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             launch_at_login: Default::default(),
             error: appearance.error,
             status: None,

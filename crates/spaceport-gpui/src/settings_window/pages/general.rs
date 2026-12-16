@@ -109,11 +109,11 @@ impl SettingsWindow {
         }
     }
 
-    /// Windows' **Launch at login**; other platforms have no such setting yet.
+    /// **Launch at login** on Windows and macOS; Linux has no such setting.
     fn startup_rows(&self, page: &PageState<'_>, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         return self.launch_at_login_rows(page, cx);
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "macos")))]
         {
             let _ = (page, cx);
             Vec::new()

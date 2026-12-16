@@ -16,9 +16,7 @@ use crate::{
     terminal::{Selection, WheelAccumulator},
 };
 use gpui::{prelude::*, *};
-use spaceport_client::ConnectOptions;
-#[cfg(feature = "integration-test")]
-use spaceport_client::ConnectTarget;
+use spaceport_client::{ConnectOptions, ConnectTarget};
 #[cfg(feature = "integration-test")]
 use std::sync::Arc;
 use std::time::Duration;
@@ -110,6 +108,7 @@ impl SpaceportWindow {
             config_watch: None,
             configured_terminal_size,
             copy_mode: None,
+            core_fallback: launched.core_fallback,
             core_terminals: crate::core_terminals::CoreTerminals::new(
                 crate::core_feature::enabled(cx),
             ),
@@ -420,6 +419,8 @@ impl Startup {
 /// shows, and the error it could not start with.
 struct Launched {
     catalog: endpoint::Catalog,
+    /// The launch target a restored window opens once its Core group is gone.
+    core_fallback: Option<ConnectTarget>,
     core_key: Option<crate::browser::CoreGroupKey>,
     endpoints: Vec<endpoint::Endpoint>,
 }
@@ -429,6 +430,7 @@ impl Launched {
         match launch {
             WindowLaunch::Legacy(target) => Self {
                 catalog: endpoint::Catalog::new(&target),
+                core_fallback: None,
                 core_key: None,
                 endpoints: vec![endpoint::Endpoint::new(
                     endpoint::LOCAL.into(),
@@ -439,6 +441,13 @@ impl Launched {
             },
             WindowLaunch::Core(key) => Self {
                 catalog: endpoint::Catalog::inactive(),
+                core_fallback: None,
+                core_key: Some(key),
+                endpoints: Vec::new(),
+            },
+            WindowLaunch::RestoredCore { key, fallback } => Self {
+                catalog: endpoint::Catalog::inactive(),
+                core_fallback: Some(fallback),
                 core_key: Some(key),
                 endpoints: Vec::new(),
             },

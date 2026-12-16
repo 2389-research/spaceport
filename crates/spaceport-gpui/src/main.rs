@@ -57,7 +57,7 @@ mod integrations;
 #[cfg(windows)]
 mod jump_list;
 mod keymap;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod launch_at_login;
 mod link;
 mod links;
@@ -150,7 +150,7 @@ pub(crate) use {
         Hide, HideOthers, MenuCommand, Minimize, PlaySound, Quit, RunCommand, ShowAll, ShowLogs,
         ZoomWindow, bind_keys,
     },
-    app::open_additional_window,
+    app::{open_additional_window, open_additional_window_then},
     constants::{APP_VERSION, TAB_HEIGHT, TAB_WIDTH, WINDOW_TITLE},
     menus::menus,
     navigation::NavigationTarget,

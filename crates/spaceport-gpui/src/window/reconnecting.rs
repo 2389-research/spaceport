@@ -29,7 +29,12 @@ impl SpaceportWindow {
         if self.selected_core_group().is_some() {
             return false;
         }
-        self.endpoints[self.selected_endpoint].outage().is_some() || self.presentation.stale()
+        // A window opened for a Core group has no legacy endpoint, and none to
+        // reconnect while it shows Core's own workspaces.
+        let Some(endpoint) = self.endpoints.get(self.selected_endpoint) else {
+            return false;
+        };
+        endpoint.outage().is_some() || self.presentation.stale()
     }
 
     #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 119 lines")]

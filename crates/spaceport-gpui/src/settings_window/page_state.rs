@@ -60,8 +60,10 @@ impl<'a> PageState<'a> {
                 self.config.features.acp_chats && self.config.chat.max_width != 0
             }
             catalog::Availability::Linux => cfg!(target_os = "linux"),
+            catalog::Availability::LoginItem => {
+                cfg!(any(windows, target_os = "macos"))
+            }
             catalog::Availability::Rex => catalog::REX_SUPPORTED,
-            catalog::Availability::Windows => cfg!(windows),
         }
     }
 

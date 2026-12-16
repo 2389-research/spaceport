@@ -12,6 +12,7 @@ mod core_window;
 #[cfg(feature = "integration-test")]
 mod quit;
 mod window_options;
+mod window_targets;
 
 /// Settings as a launch reads them, with a keymap that resolved cleanly.
 fn loaded(config: Config) -> super::LoadedSettings {
