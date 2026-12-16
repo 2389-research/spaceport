@@ -284,6 +284,14 @@ impl Visit {
         roster_attachment(roster) == Some(&self.attachment)
     }
 
+    /// Whether this visit's selected row still stands in `roster`, as well as
+    /// the attachment matching. A restarted daemon can repeat a reading revision
+    /// while naming none of the rows of the boot this visit was opened in, so
+    /// the revision alone cannot stand in for the reading's own rows.
+    pub(crate) fn stands_in(&self, roster: &Roster) -> bool {
+        self.opened_in(roster) && self.selection.resolve(roster).is_ok()
+    }
+
     /// Forgets what this visit prepared and displayed, because the reading or
     /// the records in hand no longer stand for what they were read in.
     fn forget(&mut self) {

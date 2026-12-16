@@ -21,6 +21,37 @@ use std::rc::Rc;
 const DRAWN_AT_MS: u64 = 1_766_016_000_000;
 
 #[test]
+fn a_restarted_daemons_equal_revision_does_not_draw_the_detail_before_it() {
+    let mut endpoint = endpoint_of(
+        "local",
+        listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
+    );
+    let selection = selecting(&endpoint.briefing, "w1:p1");
+    let mut controller = VisitController::default();
+    controller
+        .choose_row(&mut endpoint, selection)
+        .expect("a named row");
+
+    // Same connection, another boot whose first snapshot repeats revision 7.
+    receive(
+        &endpoint,
+        listing("boot-v2", 7, &[("w2:p2", AgentStatus::Blocked, 12)]),
+    );
+    endpoint.poll(Instant::now());
+
+    assert!(
+        controller.detail(&endpoint).is_none(),
+        "the boot the detail was prepared in no longer stands, whatever its revision says"
+    );
+    assert_eq!(
+        controller.refresh(&endpoint),
+        Err(Refusal::Unresolved(selection::Refusal::Missing)),
+        "the pick is kept, and the reading in hand prepares nothing for it"
+    );
+    assert!(controller.selection().is_some());
+}
+
+#[test]
 fn a_chosen_row_prepares_its_detail_and_marks_only_after_display() {
     let mut endpoint = endpoint_of(
         "local",
