@@ -293,15 +293,15 @@ class MainActivity : ComponentActivity(), Pages {
         phone.routeError = null
         phone.toWorkspaces = false
         phone.nextWaiting = false
-        if (controller?.phase == ConnectionPhase.Connected) {
-            controller.park()
-        } else if (
-            host != null && controller != null && controller.phase != ConnectionPhase.Parked
-        ) {
-            controller.changed = null
-            phone.sessions.remove(host)
-            phone.previews.remove(host)
-            controller.close()
+        when (HomeLeavePolicy.decide(controller?.phase, controller?.draft)) {
+            HomeExit.None, HomeExit.Keep -> {}
+            HomeExit.Park -> controller?.park()
+            is HomeExit.Close -> if (host != null && controller != null) {
+                controller.changed = null
+                phone.sessions.remove(host)
+                phone.previews.remove(host)
+                controller.close()
+            }
         }
         showHome()
     }
