@@ -8,6 +8,7 @@ use spaceport_client::{
     session_key::Place,
 };
 
+mod history;
 mod selection;
 
 /// The time every test reads at, so the clock in a row is the test's own.

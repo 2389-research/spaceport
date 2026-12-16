@@ -148,6 +148,10 @@ pub(super) struct Endpoint {
     /// The Briefing roster read from this connection's newest snapshot; see
     /// [`crate::briefing`].
     briefing: crate::briefing::Roster,
+    /// One bounded record per session that roster names, for the detail a
+    /// person opens and the mark they make of what they read; see
+    /// [`crate::briefing::history`].
+    briefing_records: crate::briefing::history::Records,
     /// The link machine and the live state it is read from, below GPUI: seen
     /// through the readings and performers below, and never entering a view.
     pub(crate) host: Host,
@@ -410,6 +414,11 @@ impl Endpoint {
             snapshot.as_deref(),
             observed_at_ms,
         );
+        // The records follow the same roster, so the fact a detail shows and the
+        // marker a person marks are positions in one record instead of a value
+        // kept beside the reading it came from.
+        let roster = self.briefing.held();
+        self.briefing_records.observe(roster);
     }
 
     pub fn new(id: String, label: String, target: ConnectTarget, enabled: bool) -> Self {
@@ -423,6 +432,7 @@ impl Endpoint {
             label,
             connection: ConnectionBridge::new(target),
             briefing,
+            briefing_records: Default::default(),
             host,
             saved: None,
             collapsed: false,
