@@ -17,7 +17,10 @@ package ai.spaceport.mobile
  * whole batch, which [RetainedForget] asks.
  */
 internal object RetainedLeave {
-    /** Explicit destructive actions only. Home can also close a session that cannot be parked. */
+    /**
+     * Explicit destructive actions only. Home can also close a session that cannot be parked, which
+     * [HomeCloseLeave] asks about.
+     */
     enum class Action {
         /** Remove host, Remove session, a host edit or a trusted-key forget. */
         Forget,

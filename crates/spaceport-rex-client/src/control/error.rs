@@ -4,8 +4,13 @@
 pub enum Error {
     #[error("Rex event backlog reached the local limit")]
     Backlog,
+    #[error("Rex session creation was cancelled before sending")]
+    Cancelled,
     #[error("Rex control response did not match the pending request")]
     Correlation,
+    #[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+    #[error("Rex session creation was not confirmed")]
+    CreationUnknown(#[source] Box<crate::Error>),
     #[error("Rex refused access")]
     Denied,
     #[error("Rex control handshake failed")]

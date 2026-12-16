@@ -8,8 +8,17 @@ pub(in crate::surface) struct Canvas {
     width: u32,
     height: u32,
     pixels: Vec<u8>,
+    backgrounds: HashMap<u32, Background>,
     dirty: bool,
     pending: Option<direct::Transfer>,
+}
+
+// A browser tile replaces its previous pixels, including transparency.
+// Save only the covered rows for snapshot tiles. Their summed byte lengths
+// are bounded by the original graphics records. Live IDs never grow this map.
+struct Background {
+    rect: [u32; 4],
+    pixels: Vec<u8>,
 }
 
 impl Canvas {
@@ -25,7 +34,14 @@ impl Canvas {
         })
     }
 
-    fn paint(&mut self, x: u32, y: u32, tile: &Tile) -> Result<()> {
+    fn paint(
+        &mut self,
+        x: u32,
+        y: u32,
+        tile: &Tile,
+        id: Option<u32>,
+        snapshot: bool,
+    ) -> Result<()> {
         if tile.width > self.width
             || tile.height > self.height
             || x > self.width - tile.width
@@ -34,12 +50,23 @@ impl Canvas {
             return Err(Error::Invalid);
         }
         let stride = self.width as usize * 4;
+        let rect = [x, y, tile.width, tile.height];
+        let saved = id
+            .and_then(|id| self.backgrounds.get(&id))
+            .filter(|b| b.rect == rect);
+        let mut background = Vec::new();
         for (i, row) in tile.data.chunks_exact(tile.width as usize * 4).enumerate() {
             let offset = (y as usize + i) * stride + x as usize * 4;
             let dst = &mut self.pixels[offset..offset + row.len()];
+            if snapshot && id.is_some() {
+                background.extend_from_slice(dst);
+            }
             if row.as_chunks::<4>().0.iter().all(|p| p[3] == 255) {
                 dst.copy_from_slice(row);
             } else {
+                if let Some(saved) = saved {
+                    dst.copy_from_slice(&saved.pixels[i * row.len()..(i + 1) * row.len()]);
+                }
                 for (d, s) in dst
                     .as_chunks_mut::<4>()
                     .0
@@ -49,6 +76,15 @@ impl Canvas {
                     blend(d, s);
                 }
             }
+        }
+        if snapshot && let Some(id) = id {
+            self.backgrounds.insert(
+                id,
+                Background {
+                    rect,
+                    pixels: background,
+                },
+            );
         }
         self.dirty = true;
         Ok(())
@@ -159,6 +195,7 @@ pub(super) fn restore(
         width,
         height,
         pixels: vec![0; len],
+        backgrounds: HashMap::new(),
         dirty: false,
         pending: None,
     };
@@ -171,7 +208,8 @@ pub(super) fn restore(
     let cw = width / u32::from(size.cols());
     let ch = height / u32::from(size.rows());
     for (index, p) in layers.into_iter().enumerate() {
-        let tile = tiles.remove(&number(p, 0)?).ok_or(Error::Invalid)?;
+        let id = number(p, 0)?;
+        let tile = tiles.remove(&id).ok_or(Error::Invalid)?;
         let x = u32::from(word(p, 14)?) * cw;
         let y = u32::from(word(p, 12)?) * ch;
         let dx = number(p, 16)?;
@@ -190,7 +228,8 @@ pub(super) fn restore(
         if index == 0 && (tile.width != width || tile.height != height) {
             return Err(Error::Unsupported);
         }
-        canvas.paint(x + dx, y + dy, &tile)?;
+        let overlay = (index > 0 && number(p, 48)? == 1).then_some(id);
+        canvas.paint(x + dx, y + dy, &tile, overlay, true)?;
     }
     Ok(canvas)
 }

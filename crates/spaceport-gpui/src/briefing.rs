@@ -25,7 +25,16 @@
 //! roster is prepared state; drawing reads it and never asks a daemon.
 //!
 //! What a person had in a visit they left for its terminal is kept beside the
-//! roster, in [`return_path`], until they come back.
+//! roster, in [`return_path`], until they come back. The rows a window draws are
+//! [`list`]'s: each is keyed by the session it names, carries the age of the
+//! reading behind it, and the list says what the person's selection is not when
+//! the reading no longer names it. [`roster_list`] draws those rows and hands the
+//! exact session of the row a person acts on to the window that owns the action.
+//! The detail a person opens is [`visit`]'s: [`detail`] draws the prepared
+//! catch-up it hands back, and drawing that reads no record and marks nothing.
+//! [`roster_detail`] draws the two as one surface and hands the exact row a
+//! person acted on back to the window, named with the endpoint instance and the
+//! attachment the frame drew it on.
 
 use spaceport_client::{
     ConnectTarget,
@@ -117,10 +126,28 @@ impl Roster {
     pub(crate) fn held(&self) -> Option<&Held> {
         self.reader.roster()
     }
+
+    /// The host and counted connection start this roster is pinned to,
+    /// whether or not a reading has arrived. A frame draws its rows on it and a
+    /// row action names it, so a delayed action is told from one the reading in
+    /// hand can still serve.
+    #[allow(
+        dead_code,
+        reason = "2026-12-16: no window draws the combined roster and detail yet (#752, #758)"
+    )]
+    pub(crate) fn attachment(&self) -> &Attachment<ConnectTarget> {
+        &self.attachment
+    }
 }
 
+pub(crate) mod detail;
+pub(crate) mod list;
+pub(crate) mod roster_detail;
+pub(crate) mod roster_list;
 pub(crate) mod selection;
 mod status;
+#[cfg(test)]
+pub(crate) use status::Refusal as StatusRefusal;
 pub(crate) mod visit;
 
 #[cfg(test)]

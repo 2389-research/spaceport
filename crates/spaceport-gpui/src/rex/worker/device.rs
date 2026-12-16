@@ -1,4 +1,4 @@
-// ABOUTME: Verify both SSH streams and the initial roster before saving a Rex device.
+// ABOUTME: Verify both Rex streams and the initial roster before saving a Rex device.
 // ABOUTME: The monitor owns the connection and both UI tasks until explicit disconnect.
 use super::*;
 use crate::rex::hosts::{self, Host};
@@ -23,12 +23,12 @@ impl Ready {
         saved: Option<&Host>,
         ticket: Weak<()>,
     ) -> Result<Self> {
-        let ssh::Connection {
+        let spaceport_rex_client::device::Connection {
             guard,
             observer,
             pin,
             screens,
-        } = ssh::connect_pending(target, ticket.clone())?;
+        } = spaceport_rex_client::device::connect_pending(target, ticket.clone())?;
         let host = if let Some(saved) = saved {
             if saved.target != target {
                 return Err(Error::Identity);
@@ -44,7 +44,7 @@ impl Ready {
         std::thread::Builder::new()
             .name("rex-device".into())
             .spawn(move || {
-                if let Err(error) = watch(&observer, &pin, &send) {
+                if let Err(error) = watch(observer, &pin, &send) {
                     let _ = send.publish(Err(error));
                 }
             })?;
@@ -68,11 +68,12 @@ impl Ready {
     pub(crate) fn install(self, cx: &mut App) {
         let mut monitor = Monitor::alongside_herdr();
         monitor.guard = Some(self.guard);
-        monitor.device = Some(self.host.target);
+        let target = Some(self.host.target);
+        monitor.device = target.clone();
         monitor.pin = Some(self.identity.into());
         monitor.publish(self.initial);
-        cx.set_global(monitor);
-        self.screens.install(cx);
-        receive_observations(self.receive, cx);
+        monitor.register(cx);
+        self.screens.install(target.clone(), cx);
+        receive_observations(self.receive, target, cx);
     }
 }

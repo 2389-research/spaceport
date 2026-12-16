@@ -1,5 +1,6 @@
 // ABOUTME: Use Add Device for Rex and reconnect saved devices from the existing picker.
-// ABOUTME: Keep one verified observation per app and never replay a connection after a loss.
+// ABOUTME: Keep one verified observation per target and never replay a connection after a loss.
+use super::super::catalog_keys::Action as CatalogAction;
 use super::{Runtime, Step};
 use crate::{
     SpaceportWindow,
@@ -10,14 +11,73 @@ use crate::{
     },
 };
 use gpui::{prelude::*, *};
+use spaceport_rex_client::device::Target;
 use std::sync::{Arc, Weak};
 #[cfg(all(target_os = "macos", feature = "integration-test"))]
 mod native;
 #[cfg(test)]
 mod tests;
 
+fn device_lines(target: &str, label: &str) -> (String, String) {
+    // Shorten generated labels only. Keep the original target for every action.
+    let mut title = label.to_owned();
+    let detail = match Target::parse(target) {
+        Some(Target::Local(None)) => {
+            if label == target {
+                title = fl!("devices-this-device");
+            }
+            fl!("devices-local-default")
+        }
+        Some(Target::Local(Some(path))) => {
+            if label == target
+                && let Some(file) = path.file_name()
+            {
+                title = file.to_string_lossy().into_owned();
+            }
+            fl!("devices-local", target = path.display().to_string())
+        }
+        Some(Target::Tailscale(host)) => {
+            if label == target
+                && let Some((name, _)) = host.split_once('.')
+            {
+                title = name.to_owned();
+            }
+            fl!("devices-tailscale", target = host)
+        }
+        Some(Target::Ssh(host)) => fl!("devices-ssh", target = host),
+        None => fl!("add-device-rex-invalid"),
+    };
+    (title, detail)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::menu::devices) enum Action {
+    Connect,
+    Reconnect,
+    Disconnect,
+}
+
+impl Action {
+    fn primary(target: &str, cx: &App) -> Self {
+        match Monitor::find(Some(target), cx) {
+            None => Self::Connect,
+            Some(m) if m.stale_device().is_some() => Self::Reconnect,
+            Some(_) => Self::Disconnect,
+        }
+    }
+
+    fn label(self) -> String {
+        match self {
+            Self::Connect => fl!("add-device-rex-connect"),
+            Self::Reconnect => fl!("sidebar-rex-reconnect"),
+            Self::Disconnect => fl!("add-device-rex-disconnect"),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Devices {
+    pub(crate) background: Vec<Monitor>,
     error: Option<String>,
     hosts: Vec<Host>,
     input_workers: Vec<futures_channel::oneshot::Receiver<()>>,
@@ -42,6 +102,23 @@ impl Pending {
 impl Global for Devices {}
 
 impl Devices {
+    pub(crate) fn header(
+        target: &str,
+        cx: &App,
+    ) -> (String, spaceport_sidebar::origin::Origin, String) {
+        use spaceport_sidebar::origin::Origin;
+        let label = cx
+            .try_global::<Self>()
+            .and_then(|devices| devices.hosts.iter().find(|h| h.target == target))
+            .map_or(target, |h| h.label.as_str());
+        let (title, detail) = device_lines(target, label);
+        let origin = match Target::parse(target) {
+            Some(Target::Local(_)) => Origin::Local,
+            Some(Target::Tailscale(_)) => Origin::Tailscale,
+            _ => Origin::Ssh,
+        };
+        (title, origin, detail)
+    }
     pub(crate) fn reserves_window(cx: &App) -> bool {
         cx.has_global::<Monitor>()
             || match cx.try_global::<Self>().and_then(|d| d.pending.as_ref()) {
@@ -117,7 +194,9 @@ impl Devices {
     }
 
     fn shutdown(cx: &mut App) {
-        cx.global_mut::<Self>().pending = None;
+        let devices = cx.global_mut::<Self>();
+        devices.pending = None;
+        devices.background.clear();
         if cx
             .try_global::<Monitor>()
             .is_some_and(|m| m.device.is_some())
@@ -126,7 +205,11 @@ impl Devices {
         }
     }
 
-    pub(crate) fn report(&self, observation: Option<serde_json::Value>) -> serde_json::Value {
+    pub(crate) fn report(
+        &self,
+        observation: Option<serde_json::Value>,
+        cx: &App,
+    ) -> serde_json::Value {
         use serde_json::json;
         let state = if self.pending.is_some() {
             "connecting"
@@ -137,10 +220,20 @@ impl Devices {
         };
         let mut report =
             observation.unwrap_or_else(|| json!({"state":state,"observed_at":null,"roster":null}));
+        if let Some(target) = cx.try_global::<Monitor>().and_then(|m| m.device.as_ref()) {
+            report["target"] = json!(target);
+        }
         report["devices"] = self
             .hosts
             .iter()
-            .map(|host| json!({"label":host.label,"target":host.target}))
+            .map(|host| {
+                let monitor = Monitor::find(Some(&host.target), cx);
+                let state = monitor.map_or_else(|| json!("disconnected"), |m| json!(m.health));
+                let sessions = monitor
+                    .and_then(|m| m.observation.as_ref())
+                    .map(|o| o.spaces.len());
+                json!({"label":host.label,"target":host.target,"state":state,"sessions":sessions})
+            })
             .collect();
         report
     }
@@ -153,9 +246,9 @@ impl Devices {
 }
 
 fn can_install(ready: &Ready, reconnecting: bool, cx: &App) -> bool {
-    match cx.try_global::<Monitor>() {
+    match Monitor::find(Some(&ready.host.target), cx) {
         None => !reconnecting,
-        Some(m) => reconnecting && m.stale_device() == Some(&ready.host.target),
+        Some(m) => reconnecting && m.stale_device().is_some(),
     }
 }
 
@@ -179,9 +272,10 @@ impl SpaceportWindow {
         {
             return;
         }
-        let target = form.fields[0].read(cx).text().trim().to_owned();
+        let input = form.fields[0].read(cx).text().trim();
+        let target = spaceport_rex_client::device::address(input);
         let label = form.fields[1].read(cx).text().trim().to_owned();
-        if !spaceport_rex_client::ssh::valid_target(&target) {
+        if Target::parse(&target).is_none() {
             self.set_device_error(Some(fl!("add-device-rex-invalid")));
             cx.notify();
             return;
@@ -192,10 +286,19 @@ impl SpaceportWindow {
     fn disconnect_rex(&mut self, target: &str, cx: &mut Context<Self>) {
         if cx.try_global::<Monitor>().and_then(|m| m.device.as_deref()) == Some(target) {
             self.clear_pending_input();
-            cx.remove_global::<Monitor>();
-            cx.global_mut::<Devices>().error = None;
-            cx.notify();
+            if let Some(next) = cx.global_mut::<Devices>().background.pop() {
+                // Remain on Herdr until an explicit selection grants input.
+                cx.set_global(next);
+            } else {
+                cx.remove_global::<Monitor>();
+            }
+        } else {
+            cx.global_mut::<Devices>()
+                .background
+                .retain(|m| m.device.as_deref() != Some(target));
         }
+        cx.global_mut::<Devices>().error = None;
+        cx.notify();
     }
 
     pub(crate) fn reconnect_rex(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -222,8 +325,9 @@ impl SpaceportWindow {
 
     pub(crate) fn rex_recovery(&self, cx: &Context<Self>) -> AnyElement {
         let devices = cx.global::<Devices>();
-        let message = devices
-            .error
+        let message = cx
+            .global::<Monitor>()
+            .reconnect_error
             .clone()
             .unwrap_or_else(|| fl!("sidebar-rex-lost"));
         div()
@@ -274,12 +378,12 @@ impl SpaceportWindow {
             return;
         };
         let add = saved.is_none();
-        let busy = cx
-            .try_global::<Monitor>()
-            .is_some_and(|m| add || m.stale_device() != Some(&target));
-        let refusal = if busy || devices.pending.is_some() {
+        let connected = Monitor::find(Some(&target), cx);
+        let refusal = if devices.pending.is_some() {
             Some(fl!("add-device-rex-busy"))
-        } else if !single_window(cx) {
+        } else if connected.is_some_and(|m| add || m.stale_device().is_none()) {
+            Some(fl!("add-device-rex-duplicate"))
+        } else if !single_window(cx) || Monitor::find(None, cx).is_some() {
             Some(fl!("add-device-rex-window"))
         } else {
             None
@@ -325,11 +429,11 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         let add = saved.is_none();
-        let reconnecting = cx
-            .try_global::<Monitor>()
-            .and_then(|m| m.stale_device())
-            .is_some();
-        let restore = self.rex_pane_key(cx).filter(|_| reconnecting);
+        let reconnecting = Monitor::find(Some(&target), cx).is_some();
+        let restore = self
+            .rex_pane_key(cx)
+            .filter(|_| reconnecting && cx.global::<Monitor>().device.as_ref() == Some(&target));
+        let destination = target.clone();
         let request = ticket.clone();
         let app = cx.to_async();
         let job = cx.background_spawn(async move {
@@ -390,10 +494,8 @@ impl SpaceportWindow {
                 match result {
                     Ok(ready) if single_window(cx) && can_install(&ready, reconnecting, cx) => {
                         let shown = this.rex_pane_key(cx);
-                        let visible = cx.try_global::<Monitor>().is_some_and(Monitor::visible);
-                        if reconnecting {
-                            cx.remove_global::<Monitor>();
-                        }
+                        let visible =
+                            Monitor::find(Some(&destination), cx).is_some_and(Monitor::visible);
                         ready.install(cx);
                         if visible {
                             this.restore_rex_pane(shown.as_ref(), restore == shown, window, cx);
@@ -412,6 +514,9 @@ impl SpaceportWindow {
                             let focus = form.fields[0].read(cx).focus.clone();
                             window.focus(&focus, cx);
                         } else {
+                            if let Some(monitor) = Monitor::find_mut(Some(&destination), cx) {
+                                monitor.reconnect_error = Some(error.clone());
+                            }
                             cx.global_mut::<Devices>().error = Some(error);
                         }
                     }
@@ -422,6 +527,33 @@ impl SpaceportWindow {
         .detach();
     }
 
+    pub(in crate::menu::devices) fn rex_device_action(
+        &mut self,
+        target: &str,
+        action: Action,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(devices) = cx.try_global::<Devices>().filter(|d| d.pending.is_none()) else {
+            return;
+        };
+        let Some(host) = devices.hosts.iter().find(|h| h.target == target).cloned() else {
+            return;
+        };
+        let primary = Action::primary(target, cx);
+        if action == Action::Disconnect && primary != Action::Connect {
+            self.disconnect_rex(target, cx);
+        } else if action == primary {
+            self.join_rex(
+                host.target.clone(),
+                host.label.clone(),
+                Some(host),
+                window,
+                cx,
+            );
+        }
+    }
+
     pub(in crate::menu::devices) fn render_rex_devices(
         &self,
         cx: &mut Context<Self>,
@@ -430,9 +562,9 @@ impl SpaceportWindow {
             return None;
         }
         let devices = cx.try_global::<Devices>()?;
-        let active = cx.try_global::<Monitor>().and_then(|m| m.device.as_deref());
         let mut list = div()
             .id("rex-devices")
+            .flex_none()
             .flex()
             .flex_col()
             .gap_1()
@@ -440,11 +572,7 @@ impl SpaceportWindow {
             .border_color(rgb(self.theme.active))
             .pt_2()
             .px_2()
-            .child(
-                div()
-                    .text_color(rgb(self.theme.muted))
-                    .child(fl!("add-device-rex")),
-            );
+            .child(self.runtime_heading(fl!("add-device-rex")));
         if let Some(error) = devices.error.clone() {
             list = list.child(
                 div()
@@ -457,57 +585,62 @@ impl SpaceportWindow {
             list = list.child(fl!("add-device-rex-empty"));
         }
         for (index, host) in devices.hosts.iter().enumerate() {
-            let connected = Some(host.target.as_str()) == active;
-            let enabled = devices.pending.is_none() && (active.is_none() || connected);
-            let button = if connected {
-                fl!("add-device-rex-disconnect")
-            } else {
-                fl!("add-device-rex-connect")
-            };
-            let host = host.clone();
-            list = list.child(
-                div()
-                    .id(("rex-device", index))
-                    .debug_selector(move || format!("rex-device-{index}"))
+            let (title, detail) = device_lines(&host.target, &host.label);
+            let action = Action::primary(&host.target, cx);
+            let button = action.label();
+            let foreground = self.theme.foreground;
+            let surface = self.theme.surface;
+            let text = SharedString::from(host.target.clone());
+            let row = div()
+                .id(("rex-device", index))
+                .debug_selector(move || format!("rex-device-{index}"))
+                .role(Role::Button)
+                .aria_label(format!("{button} {title} · {text}"))
+                .tooltip(move |_, cx| {
+                    cx.new(|_| crate::hint::Hint {
+                        text: text.clone(),
+                        foreground,
+                        surface,
+                    })
+                    .into()
+                })
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .py_1()
+                .min_w_0()
+                .child(
+                    div()
+                        .min_w_0()
+                        .child(div().truncate().child(title.clone()))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_color(rgb(self.theme.muted))
+                                .text_size(px(self.config.ui.size * 0.85))
+                                .child(detail),
+                        ),
+                )
+                .child(div().flex_none().child(button));
+            if devices.pending.is_some() {
+                list = list.child(row.opacity(0.5));
+                continue;
+            }
+            let key = |a| CatalogAction::Rex(host.target.clone(), a);
+            list = list.child(self.catalog_row(row, key(action), cx));
+            if action == Action::Reconnect {
+                let button = Action::Disconnect.label();
+                let disconnect = div()
+                    .id(("rex-disconnect", index))
+                    .debug_selector(move || format!("rex-disconnect-{index}"))
                     .role(Role::Button)
-                    .aria_label(format!("{} {}", button, host.label))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
+                    .aria_label(format!("{button} {title} · {}", host.target))
                     .py_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .min_w_0()
-                            .child(div().truncate().child(host.label.clone()))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_color(rgb(self.theme.muted))
-                                    .child(host.target.clone()),
-                            ),
-                    )
-                    .child(div().flex_none().child(button))
-                    .when(!enabled, |b| b.opacity(0.5))
-                    .when(enabled, |b| {
-                        b.cursor_pointer()
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                if connected {
-                                    this.disconnect_rex(&host.target, cx);
-                                } else {
-                                    this.join_rex(
-                                        host.target.clone(),
-                                        host.label.clone(),
-                                        Some(host.clone()),
-                                        window,
-                                        cx,
-                                    );
-                                }
-                            }))
-                    }),
-            );
+                    .truncate()
+                    .child(format!("{button} {title}"));
+                list = list.child(self.catalog_row(disconnect, key(Action::Disconnect), cx));
+            }
         }
         Some(list)
     }

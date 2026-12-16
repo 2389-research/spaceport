@@ -134,6 +134,11 @@ impl Monitor {
             .as_deref()
             .filter(|_| self.health == Health::Stale)
     }
+    fn contains(&self, key: &Key) -> bool {
+        self.observation
+            .as_ref()
+            .is_some_and(|o| o.rows.iter().any(|row| &row.key == key))
+    }
     fn show_rex(&mut self) {
         if self.view == View::Herdr {
             self.view = View::Rex;
@@ -173,6 +178,71 @@ impl SpaceportWindow {
     pub(crate) fn rex_pane_key(&self, cx: &App) -> Option<Key> {
         cx.try_global::<Monitor>()?.space()?.key().cloned()
     }
+    pub(crate) fn select_rex_device_space(
+        &mut self,
+        target: Option<&str>,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !Monitor::find(target, cx).is_some_and(|m| {
+            m.observation
+                .as_ref()
+                .is_some_and(|o| o.spaces.iter().any(|s| s.id.as_ref() == id))
+        }) {
+            return false;
+        }
+        Monitor::foreground(target, cx) && self.select_rex_space(id, window, cx)
+    }
+
+    pub(crate) fn select_empty_rex_device(
+        &mut self,
+        target: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if Monitor::find(Some(target), cx)
+            .is_some_and(|m| m.observation.as_ref().is_some_and(|o| o.spaces.is_empty()))
+            && Monitor::foreground(Some(target), cx)
+        {
+            let monitor = cx.global_mut::<Monitor>();
+            monitor.selected = None;
+            monitor.show_rex();
+            self.focus_rex(window, cx);
+        }
+    }
+
+    pub(crate) fn select_rex_device_pane(
+        &mut self,
+        target: Option<&str>,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        Monitor::find(target, cx).is_some_and(|m| m.contains(key))
+            && Monitor::foreground(target, cx)
+            && self.select_rex_pane(key, window, cx)
+    }
+
+    // The CLI has no target field. A stale duplicate also makes the request ambiguous.
+    pub(crate) fn preview_unique_rex_pane(
+        &mut self,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let mut matches = Monitor::all(cx).into_iter().filter(|m| m.contains(key));
+        let Some(monitor) = matches.next() else {
+            return false;
+        };
+        if matches.next().is_some() || monitor.health != Health::Live || !monitor.samples_screens()
+        {
+            return false;
+        }
+        let target = monitor.device.clone();
+        Monitor::foreground(target.as_deref(), cx) && self.preview_rex_pane(key, window, cx)
+    }
+
     pub(crate) fn select_rex_space(
         &mut self,
         id: &str,
@@ -192,7 +262,7 @@ impl SpaceportWindow {
         if let Some(key) = space.key().cloned() {
             return self.select_rex_pane(&key, window, cx);
         }
-        if monitor.health != Health::Live {
+        if !matches!(monitor.health, Health::Live | Health::Stale) {
             return false;
         }
         #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]

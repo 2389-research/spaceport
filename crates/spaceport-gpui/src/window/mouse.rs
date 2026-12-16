@@ -560,11 +560,7 @@ impl SpaceportWindow {
         }) else {
             return false;
         };
-        let grab = if bar.thumb.contains(&local) {
-            f32::from(local.y - bar.thumb.top())
-        } else {
-            f32::from(bar.thumb.size.height) / 2.
-        };
+        let grab = bar.grab(local);
         self.scrollbar_drag = Some(ScrollbarDrag {
             pane,
             boot: snapshot.boot_id.clone(),

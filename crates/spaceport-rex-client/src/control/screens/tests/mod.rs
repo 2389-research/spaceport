@@ -1,6 +1,7 @@
 // ABOUTME: Reject partial screen exports and malformed terminal dimensions.
 // ABOUTME: Verify independent redraws keep colors but cannot carry parser state forward.
 use super::*;
+use std::os::unix::net::UnixStream;
 #[cfg(target_os = "macos")]
 mod live;
 
@@ -92,7 +93,7 @@ fn screen_read_checks_order_without_buffering_idle_roster_events() -> Result<()>
         s.set_write_timeout(Some(Duration::from_secs(4)))?;
     }
     let mut screen = Screens(Control {
-        socket: WebSocket::from_raw_socket(a, Role::Client, None),
+        socket: WebSocket::from_raw_socket(a.into(), Role::Client, None),
         inbox: Default::default(),
         limit: MAX_EXPORT,
         request: 0,

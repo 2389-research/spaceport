@@ -94,6 +94,14 @@ class RetainedForgetTest {
         assertTrue(permits(approval, listOf(work)))
     }
 
+    @Test fun aHostThatSavedAnotherSessionIsADifferentForget() {
+        drafts[work] = composing("work text")
+        val approval = approvalOf(listOf(work, lab))
+        val spare = lab.copy(session = "spare")
+        assertFalse("a session saved after the question is not covered", permits(approval, listOf(work, lab, spare)))
+        assertTrue(permits(approval, listOf(lab, work)))
+    }
+
     @Test fun aMissingTargetIsNotCovered() {
         drafts[work] = composing("unfinished")
         val approval = approvalOf(listOf(work, lab, sibling))

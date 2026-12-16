@@ -32,7 +32,9 @@ class SessionController(context: Context) {
     private var paneTrail: uniffi.spaceport_mobile.MobilePaneTrail? = null
     @Volatile private var generation = 0L
     private var closed = false
-    private var pinnedAtOpen: String? = null
+    /** The fingerprint this attempt checks against; forgetting the key must still find it saved. */
+    internal var pinnedAtOpen: String? = null
+        private set
     private var parkedBoot: String? = null
     private var reopenOnResume = false
     private var passwordLogin = false

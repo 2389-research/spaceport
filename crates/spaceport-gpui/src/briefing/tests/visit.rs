@@ -4,12 +4,14 @@
 use super::*;
 use crate::briefing::{
     history::{MAX_SESSIONS, Records},
+    status,
     visit::{Refusal, Visit},
 };
 use spaceport_client::{
     briefing_attention::Failure,
     briefing_catchup::{Change, Unknown},
     briefing_review::Marked,
+    briefing_status::Age,
 };
 
 /// One more session than a connection keeps a record of: a pane, and the state
@@ -672,5 +674,54 @@ fn a_reading_that_cannot_identify_the_session_forgets_its_display() {
         unread(&records, &roster, selection.key()),
         1,
         "nothing was marked in the record the visit was opened in"
+    );
+}
+
+/// A status is the detail's own facts, and only the reading the visit was opened
+/// in may report it: the connection that replaced that reading says nothing.
+#[test]
+fn a_visit_reports_no_status_from_another_connections_records() {
+    let target = local();
+    let mut records = Records::default();
+    let roster = keep(
+        &mut records,
+        &target,
+        &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Blocked, 4)]),
+    );
+    let selection = selecting(&roster, "w1:p1");
+    let visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
+        .expect("a session its reading names");
+
+    // The status is the catch-up the detail shows, asked at the caller's time.
+    let reported = visit
+        .status(&roster, &records, true, OBSERVED_MS + 60_000)
+        .expect("a session its own reading names");
+    let row = selection.resolve(&roster).expect("the row it selected");
+    let detail = records.detail(row, Failure::Unreported);
+    assert_eq!(reported.label(), detail.catchup().label());
+    assert_eq!(reported.unread(), detail.catchup().changes().len());
+    assert_eq!(reported.gaps(), detail.catchup().unknown());
+    assert_eq!(reported.age(), Age::Elapsed { ms: 60_000 });
+
+    // The link starts again over the same daemon boot and names the same pane,
+    // so only the counted connection start tells the two readings apart.
+    let mut restarted = attached(&target, 4);
+    read(
+        &mut restarted,
+        &target,
+        4,
+        &listing("boot-v1", 1, &[("w1:p1", AgentStatus::Blocked, 9)]),
+    );
+    records.observe(restarted.held());
+
+    assert_eq!(
+        visit.status(&restarted, &records, true, OBSERVED_MS).err(),
+        Some(status::Refusal::Detached),
+        "a status is never reported from the connection that replaced the visit's"
+    );
+    assert_eq!(
+        visit.status(&roster, &records, true, OBSERVED_MS).err(),
+        Some(status::Refusal::Detached),
+        "and the reading the visit was opened in has no records here any more"
     );
 }

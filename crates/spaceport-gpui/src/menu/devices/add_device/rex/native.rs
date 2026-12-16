@@ -5,6 +5,7 @@ use crate::smoke::{draw, key, with_root};
 use anyhow::{Context as _, Result, ensure};
 use std::time::{Duration, Instant};
 mod graphics;
+mod hosts;
 mod input;
 
 type Handle = WindowHandle<SpaceportWindow>;
@@ -54,7 +55,7 @@ async fn until(handle: Handle, cx: &mut AsyncApp, ready: impl Fn(&App) -> bool) 
     }
 }
 
-async fn add(handle: Handle, cx: &mut AsyncApp, target: String) -> Result<()> {
+async fn add(handle: Handle, cx: &mut AsyncApp, target: &str, label: &str) -> Result<()> {
     handle.update(cx, |view, window, cx| view.open_device_setup(window, cx))?;
     with_root(handle, cx, |_, window, cx| {
         draw(window, cx);
@@ -85,12 +86,27 @@ async fn add(handle: Handle, cx: &mut AsyncApp, target: String) -> Result<()> {
             .context("no Add Device form")?;
         ensure!(form.runtime == Runtime::Rex, "Rex choice missing");
         let fields = form.fields.clone();
-        fields[0].update(cx, |f, cx| f.set_text_at(&target, target.len(), cx));
-        // i18n: data
-        fields[1].update(cx, |f, cx| f.set_text_at("Fixture", 7, cx));
+        fields[0].update(cx, |f, cx| f.set_text_at(target, target.len(), cx));
+        fields[1].update(cx, |f, cx| f.set_text_at(label, label.len(), cx));
         draw(window, cx);
         key("enter", window, cx)
     })
+}
+
+async fn capture_picker(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
+    if std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_CAPTURE").is_none() {
+        return Ok(());
+    }
+    handle.update(cx, |view, window, cx| -> Result<()> {
+        ensure!(view.open_menu(window, cx), "cannot open Devices");
+        view.menu.anchor = view.sessions_anchor.get();
+        view.menu.page = Some(crate::menu::Page::Devices);
+        view.menu.selected = Some(0);
+        Ok(())
+    })??;
+    input::capture_pane(handle, cx, "devices").await?;
+    handle.update(cx, |view, window, cx| view.dismiss_menu(window, cx))?;
+    Ok(())
 }
 
 impl Devices {
@@ -110,7 +126,8 @@ impl Devices {
             Ok(())
         })??;
         if std::env::var("SPACEPORT_REX_TEST_STEP")? == "add" {
-            add(handle, cx, target.clone()).await?;
+            // i18n: data
+            add(handle, cx, &target, "Fixture").await?;
         } else {
             until(handle, cx, |cx| !cx.global::<Devices>().hosts.is_empty()).await?;
             handle.update(cx, |view, window, cx| -> Result<()> {
@@ -132,6 +149,10 @@ impl Devices {
         until(handle, cx, |cx| cx.has_global::<Monitor>())
             .await
             .context("device connection")?;
+        if let Ok(second) = std::env::var("SPACEPORT_REX_TEST_HOST_TWO") {
+            return hosts::exercise(handle, cx, &target, &second).await;
+        }
+        capture_picker(handle, cx).await?;
         handle.update(cx, |view, window, cx| -> Result<()> {
             let monitor = cx.global::<Monitor>();
             ensure!(

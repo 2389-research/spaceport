@@ -8,6 +8,9 @@ struct HostDetail: View {
     @State private var editingTags = false
     @State private var tagText = ""
     let edit: () -> Void
+    /// Asks Home whether this removal must name drafts first. `true` means Home's card owns the
+    /// answer and nothing is written here; `false` leaves today's dialog to write at once.
+    let askBeforeRemoving: () -> Bool
     let remove: () throws -> Void
     @State private var fingerprint: String?
     @State private var installingKey = false
@@ -48,7 +51,9 @@ struct HostDetail: View {
                 }
             }
             Section {
-                Button("Remove Host", role: .destructive) { confirmRemove = true }.frame(maxWidth: .infinity)
+                Button("Remove Host", role: .destructive) {
+                    if !askBeforeRemoving() { confirmRemove = true }
+                }.frame(maxWidth: .infinity)
             }
         }
         .listStyle(.insetGrouped).textCase(nil).navigationTitle(host.title).navigationBarTitleDisplayMode(.inline)
@@ -77,6 +82,9 @@ struct HostDetail: View {
         } message: { Text("You will need to verify the host key again before connecting.") }
         .confirmationDialog("Remove \(host.title) from this device?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove Host", role: .destructive) {
+                // A draft typed while the dialog was open owes its own question, which opens once
+                // this dialog has closed. Until it is answered nothing is written.
+                guard !askBeforeRemoving() else { return }
                 do { try remove() } catch { notice = error.localizedDescription }
             }
         } message: { Text("This removes its saved sessions from this device. Herdr keeps running on the host.") }

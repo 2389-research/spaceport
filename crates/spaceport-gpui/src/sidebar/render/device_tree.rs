@@ -84,6 +84,7 @@ impl SpaceportWindow {
         };
         let mut count = 0;
         let mut focused = None;
+        let now = spaceport_client::agent_idle::now_ms();
         for agent in sorted_agents(snapshot, self.agent_sort) {
             // Configured `[sidebar_layout.agents]` rows apply here as in the
             // agents panel, gap included.
@@ -94,9 +95,9 @@ impl SpaceportWindow {
                 focused = Some(count);
             }
             let gap = self.agent_row_gap(count);
-            list = list.child(
-                self.agent_cell(index, agent, snapshot, &row_cx, lines, gap, false, None, cx),
-            );
+            list = list.child(self.agent_cell(
+                index, agent, snapshot, &row_cx, lines, gap, false, None, now, cx,
+            ));
             count += 1;
         }
         if count == 0 {
