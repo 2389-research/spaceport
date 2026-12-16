@@ -159,12 +159,13 @@ impl SpaceportWindow {
         }
     }
 
-    /// Runs a close on the Core pane `terminal` of `tab` while its view or its
-    /// chat holds the keyboard: a mirror stops watching, and a driving pane
-    /// asks through the confirmation a Herdr pane's close goes through. False
-    /// when the tab's last pane closes with its tab, which the window's own
-    /// close does.
-    fn core_close_command(
+    /// Runs a close on the Core pane `terminal` of `tab`, wherever it was asked
+    /// from: a mirror stops watching, and a driving pane asks through the
+    /// confirmation a Herdr pane's close goes through. False when nothing was
+    /// done here because the tab's last pane closes with its tab, as a mirror's
+    /// does: the caller closes the tab, and a shortcut's close is the window's
+    /// own.
+    pub(super) fn core_close_command(
         &mut self,
         tab: TabId,
         terminal: &TerminalId,

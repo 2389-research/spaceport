@@ -10,12 +10,34 @@ use crate::{
     },
     sidebar::layout_tests::fixture_core_window,
 };
-use gpui::{TestAppContext, WindowHandle, point, px};
+use gpui::{KeyDownEvent, Keystroke, TestAppContext, WindowHandle, point, px};
 use spaceport_backend::TerminalId;
 use spaceport_panes::{Axis, Panes};
 
 fn id(name: &str) -> TerminalId {
     TerminalId::new(name).unwrap()
+}
+
+/// The key the close dialog's own handler reads, as the window's keys
+/// deliver it.
+fn key(typed: &'static str) -> KeyDownEvent {
+    KeyDownEvent {
+        keystroke: Keystroke::parse(typed).unwrap(),
+        is_held: false,
+        prefer_character_input: false,
+    }
+}
+
+/// The panes `tab` holds, as the store has them.
+fn panes_of(cx: &mut TestAppContext, tab: TabId) -> Vec<TerminalId> {
+    cx.update(
+        |cx| match &cx.global::<Store>().get(tab).unwrap().location {
+            Some(Location::CoreTerminal { panes, .. }) => {
+                panes.terminals().into_iter().cloned().collect()
+            }
+            other => panic!("a Core tab, not {other:?}"),
+        },
+    )
 }
 
 /// A window holding one herdr-core tab of `panes`, as a restored tab is: the
@@ -172,29 +194,140 @@ fn renaming_a_tab_from_its_menu_names_it_in_its_strip(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn closing_a_split_pane_from_its_menu_takes_it_out_of_the_tab(cx: &mut TestAppContext) {
+fn a_split_panes_menu_close_asks_before_it_takes_the_pane_out(cx: &mut TestAppContext) {
+    let mut panes = Panes::single(id("t1"));
+    panes.split(&id("t1"), Axis::Row, id("t2")).unwrap();
+    let (window, tab) = window_with(cx, panes, false);
+    let terminal = id("t2");
+    window
+        .update(cx, |view, window, cx| {
+            let target = Target::Pane {
+                tab,
+                terminal: terminal.clone(),
+            };
+            view.open_core_menu(target, point(px(10.), px(10.)), window, cx);
+            assert_eq!(view.menu.page, Some(crate::menu::Page::CoreMenu));
+            view.activate_core_menu(Action::Close, window, cx);
+            // The menu's Close asks as the shortcut's does, over the same pane.
+            assert_eq!(view.menu.page, Some(crate::menu::Page::ConfirmClose));
+            assert_eq!(
+                view.menu.close.as_ref().unwrap().core_pane(),
+                Some((tab, &terminal))
+            );
+        })
+        .unwrap();
+    assert_eq!(panes_of(cx, tab), [id("t1"), id("t2")], "nothing yet");
+    window
+        .update(cx, |view, window, cx| {
+            view.close_confirmation_key(&key("tab"), window, cx);
+            view.close_confirmation_key(&key("enter"), window, cx);
+            assert!(view.menu.page.is_none(), "the dialog is gone");
+        })
+        .unwrap();
+    assert_eq!(panes_of(cx, tab), [id("t1")]);
+}
+
+#[gpui::test]
+fn a_cancelled_menu_close_leaves_the_driving_pane_running(cx: &mut TestAppContext) {
+    let mut panes = Panes::single(id("t1"));
+    panes.split(&id("t1"), Axis::Row, id("t2")).unwrap();
+    let (window, tab) = window_with(cx, panes, false);
+    let terminal = id("t2");
+    window
+        .update(cx, |view, window, cx| {
+            let target = Target::Pane {
+                tab,
+                terminal: terminal.clone(),
+            };
+            view.open_core_menu(target, point(px(10.), px(10.)), window, cx);
+            view.activate_core_menu(Action::Close, window, cx);
+            assert_eq!(view.menu.page, Some(crate::menu::Page::ConfirmClose));
+            view.close_confirmation_key(&key("escape"), window, cx);
+            assert!(view.menu.page.is_none(), "the dialog is gone");
+        })
+        .unwrap();
+    assert_eq!(panes_of(cx, tab), [id("t1"), id("t2")]);
+}
+
+#[gpui::test]
+fn without_the_preference_a_menu_close_takes_the_pane_out_at_once(cx: &mut TestAppContext) {
     let mut panes = Panes::single(id("t1"));
     panes.split(&id("t1"), Axis::Row, id("t2")).unwrap();
     let (window, tab) = window_with(cx, panes, false);
     window
         .update(cx, |view, window, cx| {
+            view.config.confirm_close_pane = false;
             let target = Target::Pane {
                 tab,
                 terminal: id("t2"),
             };
             view.open_core_menu(target, point(px(10.), px(10.)), window, cx);
-            assert_eq!(view.menu.page, Some(crate::menu::Page::CoreMenu));
             view.activate_core_menu(Action::Close, window, cx);
+            assert!(view.menu.page.is_none(), "no dialog without the preference");
         })
         .unwrap();
-    let panes = cx.update(
-        |cx| match &cx.global::<Store>().get(tab).unwrap().location {
-            Some(Location::CoreTerminal { panes, .. }) => panes.clone(),
-            other => panic!("a Core tab, not {other:?}"),
-        },
+    assert_eq!(panes_of(cx, tab), [id("t1")]);
+}
+
+#[gpui::test]
+fn a_lone_driving_panes_menu_close_asks_before_its_tab_goes(cx: &mut TestAppContext) {
+    let (window, tab) = window_with(cx, Panes::single(id("t1")), false);
+    let terminal = id("t1");
+    window
+        .update(cx, |view, window, cx| {
+            let target = Target::Pane {
+                tab,
+                terminal: terminal.clone(),
+            };
+            view.open_core_menu(target, point(px(10.), px(10.)), window, cx);
+            view.activate_core_menu(Action::Close, window, cx);
+            // The last pane closes with its tab, so the ask covers the tab too.
+            assert_eq!(view.menu.page, Some(crate::menu::Page::ConfirmClose));
+            view.close_confirmation_key(&key("escape"), window, cx);
+            assert!(
+                cx.global::<Store>().get(tab).is_some(),
+                "cancelling keeps the tab"
+            );
+        })
+        .unwrap();
+    window
+        .update(cx, |view, window, cx| {
+            let target = Target::Pane {
+                tab,
+                terminal: terminal.clone(),
+            };
+            view.open_core_menu(target, point(px(10.), px(10.)), window, cx);
+            view.activate_core_menu(Action::Close, window, cx);
+            view.close_confirmation_key(&key("tab"), window, cx);
+            view.close_confirmation_key(&key("enter"), window, cx);
+        })
+        .unwrap();
+    assert!(
+        cx.update(|cx| cx.global::<Store>().get(tab).is_none()),
+        "the last pane takes its tab with it"
     );
-    assert_eq!(panes.len(), 1);
-    assert!(panes.contains(&id("t1")));
+}
+
+#[gpui::test]
+fn a_mirror_panes_menu_close_stops_watching_without_asking(cx: &mut TestAppContext) {
+    let mut panes = Panes::single(id("m1"));
+    panes.split(&id("m1"), Axis::Row, id("m2")).unwrap();
+    let (window, tab) = window_with(cx, panes, true);
+    window
+        .update(cx, |view, window, cx| {
+            let target = Target::Pane {
+                tab,
+                terminal: id("m2"),
+            };
+            view.open_core_menu(target, point(px(10.), px(10.)), window, cx);
+            view.activate_core_menu(Action::Close, window, cx);
+            assert!(
+                view.menu.page.is_none(),
+                "a mirror ends nothing to ask about"
+            );
+        })
+        .unwrap();
+    assert_eq!(panes_of(cx, tab), [id("m1")]);
 }
 
 #[gpui::test]
