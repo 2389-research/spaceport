@@ -11,7 +11,7 @@
 
 use super::State;
 use objc2::msg_send;
-use objc2::rc::Retained;
+use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2_foundation::NSError;
 
@@ -51,10 +51,14 @@ fn service() -> Result<Retained<AnyObject>, Error> {
 /// What the login item says about itself now. System access, so the caller
 /// runs it off the UI thread, as it does the Windows registry read.
 pub(crate) fn state() -> Result<State, Error> {
-    let service = service()?;
-    // SAFETY: `status` takes no arguments and returns an integer.
-    let status: isize = unsafe { msg_send![&*service, status] };
-    Ok(state_of(status))
+    // The caller runs this on a background executor thread, which owns no
+    // autorelease pool of its own, so this drains what the replies autorelease.
+    autoreleasepool(|_| {
+        let service = service()?;
+        // SAFETY: `status` takes no arguments and returns an integer.
+        let status: isize = unsafe { msg_send![&*service, status] };
+        Ok(state_of(status))
+    })
 }
 
 /// The row `status`, an `SMAppServiceStatus`, asks for.
@@ -69,30 +73,36 @@ fn state_of(status: isize) -> State {
 /// Registers or unregisters the app's login item. System access, so the
 /// caller runs it off the UI thread.
 pub(crate) fn set(enabled: bool) -> Result<(), Error> {
-    let service = service()?;
-    let mut error: *mut NSError = std::ptr::null_mut();
-    // SAFETY: each selector takes an `NSError**` this passes, and returns
-    // whether it registered or unregistered the item.
-    let done: Bool = unsafe {
-        if enabled {
-            msg_send![&*service, registerAndReturnError: &mut error]
-        } else {
-            msg_send![&*service, unregisterAndReturnError: &mut error]
+    // The caller runs this on a background executor thread, which owns no
+    // autorelease pool of its own, so this drains the `NSError` a refusal
+    // hands back rather than leaving it to a pool that never comes.
+    autoreleasepool(|_| {
+        let service = service()?;
+        let mut error: *mut NSError = std::ptr::null_mut();
+        // SAFETY: each selector takes an `NSError**` this passes, and returns
+        // whether it registered or unregistered the item.
+        let done: Bool = unsafe {
+            if enabled {
+                msg_send![&*service, registerAndReturnError: &mut error]
+            } else {
+                msg_send![&*service, unregisterAndReturnError: &mut error]
+            }
+        };
+        if done.as_bool() {
+            return Ok(());
         }
-    };
-    if done.as_bool() {
-        return Ok(());
-    }
-    // SAFETY: the call set `error` only when it failed, and its description
-    // is copied out here while the object is alive.
-    let reason = unsafe { error.as_ref() }.map_or_else(
-        || "no reason given".to_owned(), // i18n: data
-        |error| error.localizedDescription().to_string(),
-    );
-    Err(if enabled {
-        Error::AddRefused { reason }
-    } else {
-        Error::RemoveRefused { reason }
+        // SAFETY: the call set `error` only when it failed, and its description
+        // is copied out here while the object is alive, inside the pool the
+        // failure autoreleased it into.
+        let reason = unsafe { error.as_ref() }.map_or_else(
+            || "no reason given".to_owned(), // i18n: data
+            |error| error.localizedDescription().to_string(),
+        );
+        Err(if enabled {
+            Error::AddRefused { reason }
+        } else {
+            Error::RemoveRefused { reason }
+        })
     })
 }
 
