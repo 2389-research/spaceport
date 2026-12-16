@@ -1,5 +1,5 @@
 // ABOUTME: Pins the question an explicit Android Disconnect asks before it discards a draft.
-// ABOUTME: Covers the clean leave, an answered question, changed drafts and a recreated session.
+// ABOUTME: Covers the clean leave, changed drafts, a bounded quote and a recreated session.
 package ai.spaceport.mobile
 
 import org.junit.Assert.*
@@ -30,6 +30,8 @@ class DisconnectLeaveTest {
 
     private fun answer(asked: DisconnectStep.Ask, host: HostProfile = work): DisconnectStep =
         DisconnectLeave.answer(asked, host, drafts::get)
+
+    private fun quote(message: String): String = message.substringAfter("“").substringBefore("”")
 
     private fun reask(asked: DisconnectStep.Ask, host: HostProfile = work): DisconnectStep.Ask {
         val step = answer(asked, host)
@@ -128,6 +130,24 @@ class DisconnectLeaveTest {
         assertEquals("lab work", forLab.approval.draft.note)
         assertEquals(work, asked.approval.host)
         assertEquals("unfinished", drafts.getValue(work).note)
+        val reasked = DisconnectLeave.message(forLab, lab)
+        assertTrue(reasked.startsWith(DisconnectLeave.REASKED))
+        assertTrue(reasked.contains("“lab work”"))
+    }
+
+    @Test fun aReaskReadsTheSameWhetherTheSessionOrTheDraftChanged() {
+        drafts[work] = composing("unfinished")
+        drafts[lab] = composing("lab work")
+        val asked = question()
+        val afterSession = DisconnectLeave.message(reask(asked, lab), lab)
+        drafts.getValue(work).note = "unfinished, then ship"
+        val afterDraft = DisconnectLeave.message(reask(asked), work)
+        assertEquals(
+            "one wording covers both reasons, so it names neither alone",
+            afterSession.substringBefore("\n\n"),
+            afterDraft.substringBefore("\n\n"),
+        )
+        assertTrue("the wording covers a changed session", DisconnectLeave.REASKED.contains("session"))
     }
 
     @Test fun theQuestionNamesTheSessionItsPaneAndTheDraftText() {
@@ -138,6 +158,49 @@ class DisconnectLeaveTest {
                 "work › 1 › shell\n“unfinished”",
             DisconnectLeave.message(question(), work),
         )
+    }
+
+    @Test fun theQuestionQuotesAShortDraftWhole() {
+        val note = "z".repeat(DisconnectLeave.PREVIEW_LIMIT)
+        drafts[work] = composing(note)
+        assertEquals(note, quote(DisconnectLeave.message(question(), work)))
+    }
+
+    @Test fun aLongDraftIsQuotedUpToTheLimitAndMarkedAsShortened() {
+        val note = "y".repeat(DisconnectLeave.PREVIEW_LIMIT + 40)
+        drafts[work] = composing(note)
+        val message = DisconnectLeave.message(question(), work)
+        val quoted = quote(message)
+        assertEquals(
+            "a shortened quote stops at the limit",
+            DisconnectLeave.PREVIEW_LIMIT,
+            quoted.removeSuffix("…").length,
+        )
+        assertTrue("a shortened quote says so", quoted.endsWith("…"))
+        assertTrue(note.startsWith(quoted.removeSuffix("…")))
+        assertFalse("the question shows no more than the quote", message.contains(note))
+    }
+
+    @Test fun aQuoteOfEmojiStopsWithoutSplittingAPair() {
+        val note = "a" + "👍".repeat(DisconnectLeave.PREVIEW_LIMIT)
+        drafts[work] = composing(note)
+        val quoted = quote(DisconnectLeave.message(question(), work)).removeSuffix("…")
+        assertEquals(DisconnectLeave.PREVIEW_LIMIT, quoted.codePointCount(0, quoted.length))
+        assertFalse("the quote halves no emoji", quoted.last().isHighSurrogate())
+        assertTrue(note.startsWith(quoted))
+    }
+
+    @Test fun anEditPastTheQuoteIsStillAskedAgain() {
+        val head = "y".repeat(DisconnectLeave.PREVIEW_LIMIT)
+        val draft = composing("$head then ship")
+        drafts[work] = draft
+        val asked = question()
+        assertFalse(DisconnectLeave.message(asked, work).contains("then ship"))
+        draft.note = "$head then ship it"
+        val again = reask(asked)
+        assertTrue(again.reasked)
+        assertEquals("$head then ship it", again.approval.draft.note)
+        assertSame(DisconnectStep.Disconnect, answer(again))
     }
 
     @Test fun anAttachmentIsNamedInTheQuestion() {

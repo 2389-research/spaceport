@@ -1,5 +1,5 @@
 // ABOUTME: Asks Android's dialog before Disconnect ends a retained session with an unsent draft.
-// ABOUTME: Keeps Cancel default, rechecks the answer, and asks again when the draft changed.
+// ABOUTME: Keeps Cancel default, rechecks the answer, and re-asks on a changed session or draft.
 package ai.spaceport.mobile
 
 import android.app.Activity
@@ -10,7 +10,8 @@ import android.app.AlertDialog
  *
  * Cancel is the default answer and writes nothing: the session keeps its draft, its attachment and
  * the pane it was written for. The question belongs to the activity that asked it and is stored
- * nowhere, so a rotation dismisses it unanswered and no answer can outlive the session it named.
+ * nowhere once it dismisses, so a rotation destroys it unanswered and no answer can outlive the
+ * session it named.
  */
 internal class DisconnectLeaveDialog(
     private val activity: Activity,
@@ -18,11 +19,20 @@ internal class DisconnectLeaveDialog(
     private val draftOf: (HostProfile) -> SessionDraft?,
     private val disconnect: () -> Unit,
 ) {
+    /** The question on screen, or null. Cleared as the question dismisses, so it holds nothing after. */
+    private var shown: AlertDialog? = null
+
     /** Asks when the leave would discard an unsent draft, and disconnects at once when it would not. */
     fun ask() = proceed(DisconnectLeave.preflight(host, draftOf))
 
     private fun proceed(next: DisconnectStep) {
-        if (activity.isFinishing || activity.isDestroyed || activity.isChangingConfigurations) return
+        // A rotating or finished activity takes its windows with it, and the activity's own
+        // lifecycle destroys the question. Dismiss it here too rather than leave one that cannot be
+        // answered, or answer after the activity it was asked from is gone.
+        if (activity.isFinishing || activity.isDestroyed || activity.isChangingConfigurations) {
+            dismiss()
+            return
+        }
         when (next) {
             DisconnectStep.Disconnect -> disconnect()
             DisconnectStep.Stay -> Unit
@@ -30,8 +40,16 @@ internal class DisconnectLeaveDialog(
         }
     }
 
+    val showing get() = shown?.isShowing == true
+
+    fun dismiss() {
+        val question = shown
+        shown = null
+        question?.dismiss()
+    }
+
     private fun show(asked: DisconnectStep.Ask) {
-        val dialog = AlertDialog.Builder(activity)
+        val question = AlertDialog.Builder(activity)
             .setTitle(DisconnectLeave.TITLE)
             .setMessage(DisconnectLeave.message(asked, host))
             .setNegativeButton(DisconnectLeave.CANCEL, null)
@@ -41,8 +59,10 @@ internal class DisconnectLeaveDialog(
             .create()
         // A tap outside the question never answers it. Cancel and the back gesture still dismiss it
         // without discarding anything, as a system alert does.
-        dialog.setCanceledOnTouchOutside(false)
-        dialog.show()
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus()
+        question.setCanceledOnTouchOutside(false)
+        question.setOnDismissListener { if (shown === question) shown = null }
+        shown = question
+        question.show()
+        question.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus()
     }
 }
