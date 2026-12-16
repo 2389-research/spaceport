@@ -144,7 +144,6 @@ impl SpaceportWindow {
             .read(cx)
             .text()
             .split_whitespace()
-            .take(9) // The keymap rejects more than eight aliases.
             .map(str::to_owned)
             .collect();
         let name = info.name;

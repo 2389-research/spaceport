@@ -99,3 +99,45 @@ fn a_change_is_saved_as_the_difference_from_herdrs_keys(cx: &mut TestAppContext)
         )
     );
 }
+
+/// A draft longer than nine words is not truncated on save: only the keys the
+/// user added are written, never a silent removal of the tail (CMD-077).
+#[gpui::test]
+fn a_draft_with_more_than_nine_words_keeps_every_key(cx: &mut TestAppContext) {
+    let (view, cx) = herdr_close_tab(cx);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let added = ["alt-a", "alt-e", "alt-i", "alt-o", "alt-u", "alt-y", "alt-q", "alt-r"];
+    view.update_in(cx, |view, window, cx| {
+        view.open_keybinds(window, cx);
+        view.edit_shortcut(info(Command::CloseTab), window, cx);
+        let seeded = view.keys_inherited(info(Command::CloseTab)).join(" ");
+        let draft = format!("{seeded} {}", added.join(" "));
+        assert!(draft.split_whitespace().count() > 9, "{draft}");
+        view.menu
+            .shortcut_editor
+            .as_ref()
+            .unwrap()
+            .input
+            .update(cx, |input, cx| input.set_text_selected(&draft, cx));
+        view.save_shortcut_with(
+            Edit::Save,
+            move |name, binding| {
+                let _ = tx.send((name, binding));
+                Ok(())
+            },
+            window,
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        rx.try_recv().unwrap(),
+        (
+            "close_tab",
+            Some(Binding::Delta {
+                add: added.iter().map(|key| (*key).to_owned()).collect(),
+                remove: Vec::new(),
+            })
+        )
+    );
+}
