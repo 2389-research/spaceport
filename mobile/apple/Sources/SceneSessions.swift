@@ -14,6 +14,7 @@ struct SessionPresentation: Identifiable, Hashable {
 @MainActor
 final class SceneSessions: ObservableObject {
     static let forgotPin = Notification.Name("SpaceportForgotHostPin")
+    static let retainedLimit = 2
     private let sceneID = UUID()
     private var profiles: [HostProfile] = []
     private var active = false
@@ -76,13 +77,13 @@ final class SceneSessions: ObservableObject {
     }
 
     func connection(for profile: HostProfile) -> MobileConnection {
+        if let evicted = evicted(for: profile) { discard(evicted) }
         discard { $0.profile.id == profile.id && $0.profile != profile }
         if let index = recent.firstIndex(where: { $0.profile == profile }) {
             let connection = recent.remove(at: index)
             recent.append(connection)
             return connection
         }
-        if recent.count == 2 { discard(recent[0]) }
         let connection = MobileConnection(profile: profile)
         connection.parkedRosterChanged = { [weak self] in self?.publishClaims() }
         recent.append(connection)
@@ -114,6 +115,15 @@ final class SceneSessions: ObservableObject {
         let connection = presentation.connection
         if !connection.keepOnHome() { discard(connection) }
         updateObservers()
+    }
+
+    /// The session `connection(for:)` would end to make room for `profile`, or `nil` when a
+    /// connection for it ends nothing. Asking first is `DraftLoss.asking(before: .eviction, …)`.
+    func evicted(for profile: HostProfile) -> MobileConnection? {
+        let remaining = recent.filter { $0.profile.id != profile.id }
+        guard !recent.contains(where: { $0.profile == profile }), remaining.count >= Self.retainedLimit
+        else { return nil }
+        return remaining.first
     }
 
     func disconnect(_ profile: HostProfile) {

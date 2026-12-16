@@ -1,0 +1,186 @@
+// ABOUTME: Checks that ending a session asks about its unsent draft and refuses a stale answer.
+// ABOUTME: Exercises the real retained-session pair and the session's only draft store.
+import SwiftUI
+import UIKit
+import XCTest
+@testable import SpaceportMobile
+
+@MainActor
+final class DraftLossTests: XCTestCase {
+    private func profile(_ name: String) throws -> HostProfile {
+        try HostProfile.make(hostname: "draft-loss.invalid", port: "22", username: "test", session: name, login: .password)
+    }
+
+    func testTwoParkedSessionsKeepSeparateDraftsAndEvictNothing() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B")
+        let first = owner.connection(for: a)
+        let second = owner.connection(for: b)
+        first.draft.text = "one"
+        second.draft.text = "two"
+        XCTAssertNil(owner.evicted(for: a), "Reopening a retained session ends nothing")
+        XCTAssertNil(owner.evicted(for: b))
+        XCTAssertEqual(first.draftLoss(on: .leave)?.session, a.id)
+        XCTAssertEqual(second.draftLoss(on: .leave)?.session, b.id)
+        XCTAssertEqual(first.draft.text, "one")
+        XCTAssertEqual(second.draft.text, "two")
+    }
+
+    func testAThirdSessionNamesTheOldestDirtyDraftItWouldDiscard() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B"), c = try profile("C")
+        let first = owner.connection(for: a)
+        let second = owner.connection(for: b)
+        first.draft.text = "unfinished"
+        let evicted = try XCTUnwrap(owner.evicted(for: c))
+        XCTAssertTrue(evicted === first, "The pair evicts its oldest session, not the dirtiest")
+        XCTAssertNil(second.draftLoss(on: .eviction), "An empty draft asks nothing")
+        let loss = try XCTUnwrap(evicted.draftLoss(on: .eviction))
+        XCTAssertEqual(loss.session, a.id)
+        XCTAssertEqual(loss.ending, .eviction)
+        XCTAssertEqual(loss.text, "unfinished")
+        XCTAssertTrue(loss.stillApplies(to: first))
+    }
+
+    func testCancellingTheEvictionQuestionKeepsBothSessionsAndTheDraft() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B"), c = try profile("C")
+        let first = owner.connection(for: a)
+        first.draft.text = "unfinished"
+        _ = owner.connection(for: b)
+        let loss = try XCTUnwrap(owner.evicted(for: c)?.draftLoss(on: .eviction))
+        // Asking is read-only, so a cancelled question names the same session next time.
+        XCTAssertEqual(owner.evicted(for: c)?.draftLoss(on: .eviction), loss)
+        XCTAssertTrue(owner.contains(a))
+        XCTAssertTrue(owner.contains(b))
+        XCTAssertEqual(first.draft.text, "unfinished")
+        XCTAssertTrue(loss.stillApplies(to: first))
+    }
+
+    func testWithoutAConfirmationAThirdSessionStillDiscardsTheDraft() throws {
+        // The decision layer only names the loss; no confirmation is wired to the app yet.
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B"), c = try profile("C")
+        let first = owner.connection(for: a)
+        first.draft.text = "unfinished"
+        _ = owner.connection(for: b)
+        XCTAssertNotNil(first.draftLoss(on: .eviction))
+        _ = owner.connection(for: c)
+        XCTAssertFalse(owner.contains(a))
+        XCTAssertTrue(first.draft.isEmpty)
+    }
+
+    func testExplicitLeaveAsksOnlyWhileTheDraftIsNotEmpty() throws {
+        let connection = MobileConnection(profile: try profile("A"))
+        XCTAssertNil(connection.draftLoss(on: .leave))
+        connection.draft.text = "unsent"
+        let loss = try XCTUnwrap(connection.draftLoss(on: .leave))
+        XCTAssertEqual(loss.session, connection.profile.id)
+        XCTAssertEqual(loss.ending, .leave)
+        XCTAssertTrue(loss.stillApplies(to: connection))
+        XCTAssertNotEqual(connection.draftLoss(on: .eviction), loss, "An eviction answer is not a Disconnect answer")
+        connection.leave()
+        XCTAssertTrue(connection.draft.isEmpty)
+        XCTAssertNil(connection.draftLoss(on: .leave))
+        XCTAssertFalse(loss.stillApplies(to: connection), "An emptied draft no longer matches the answer")
+    }
+
+    func testBackgroundingParksWithoutAnEndingQuestion() throws {
+        let owner = SceneSessions()
+        let saved = try profile("A")
+        let connection = owner.connection(for: saved)
+        connection.draft.text = "half written"
+        owner.scenePhaseChanged(.background)
+        XCTAssertTrue(owner.contains(saved))
+        XCTAssertEqual(connection.draft.text, "half written")
+        XCTAssertNotNil(connection.draftLoss(on: .eviction), "Backgrounding answered nothing")
+        XCTAssertEqual(DraftEnding.allCases, [.eviction, .leave], "Only leave and eviction end a draft")
+    }
+
+    func testAnEditOrANewRecipientMakesTheAnswerStale() throws {
+        let connection = MobileConnection(profile: try profile("A"))
+        let pane = InputTarget(connection: 1, bootId: "boot", paneId: "one", popupId: nil)
+        connection.draft.open(at: DraftDestination(target: pane, workspaces: [], tabs: [], panes: []))
+        connection.draft.text = "review this"
+        let loss = try XCTUnwrap(connection.draftLoss(on: .leave))
+        XCTAssertEqual(loss.pane, DraftPane(pane))
+        XCTAssertTrue(loss.stillApplies(to: connection))
+        connection.draft.text += " then ship"
+        XCTAssertFalse(loss.stillApplies(to: connection), "An edit after the question is a stale answer")
+        connection.draft.text = "review this"
+        XCTAssertTrue(loss.stillApplies(to: connection), "Restoring the text revives the same answer")
+        var other = pane
+        other.paneId = "two"
+        connection.draft.retarget(to: DraftDestination(target: other, workspaces: [], tabs: [], panes: []))
+        XCTAssertFalse(loss.stillApplies(to: connection), "A new recipient is a different draft")
+        connection.draft.retarget(to: DraftDestination(target: pane, workspaces: [], tabs: [], panes: []))
+        XCTAssertTrue(loss.stillApplies(to: connection))
+        var resumed = pane
+        resumed.inputEpoch += 1
+        connection.draft.open(at: DraftDestination(target: resumed, workspaces: [], tabs: [], panes: []))
+        XCTAssertTrue(loss.stillApplies(to: connection), "A renewed input epoch authorizes the same pane")
+    }
+
+    func testAnIdenticalDraftOnAnotherSessionIsNotTheAnsweredDraft() throws {
+        let answered = MobileConnection(profile: try profile("A"))
+        let other = MobileConnection(profile: try profile("B"))
+        let pane = InputTarget(connection: 1, bootId: "boot", paneId: "one", popupId: nil)
+        let destination = DraftDestination(target: pane, workspaces: [], tabs: [], panes: [])
+        answered.draft.open(at: destination)
+        answered.draft.text = "deploy the staging build"
+        other.draft.open(at: destination)
+        other.draft.text = "deploy the staging build"
+        let loss = try XCTUnwrap(answered.draftLoss(on: .leave))
+        let elsewhere = try XCTUnwrap(other.draftLoss(on: .leave))
+        XCTAssertEqual(loss.pane, elsewhere.pane)
+        XCTAssertEqual(loss.attachment, elsewhere.attachment)
+        XCTAssertEqual(loss.text, elsewhere.text)
+        XCTAssertNotEqual(loss.session, elsewhere.session)
+        XCTAssertEqual(elsewhere,
+                       DraftLoss(session: other.profile.id, owner: other.draftOwner, ending: loss.ending,
+                                 pane: loss.pane, attachment: loss.attachment, text: loss.text),
+                       "Only the bound session and its owning connection separate the two identical drafts")
+        XCTAssertFalse(loss.stillApplies(to: other),
+                       "Another session's identical draft is not the answered draft")
+        XCTAssertTrue(loss.stillApplies(to: answered))
+    }
+
+    func testARecreatedConnectionForTheSameSavedSessionRefusesAnIdenticalDraftAnswer() throws {
+        let saved = try profile("A")
+        let pane = InputTarget(connection: 1, bootId: "boot", paneId: "one", popupId: nil)
+        let destination = DraftDestination(target: pane, workspaces: [], tabs: [], panes: [])
+        let answered = MobileConnection(profile: saved)
+        answered.draft.open(at: destination)
+        answered.draft.text = "deploy the staging build"
+        let loss = try XCTUnwrap(answered.draftLoss(on: .leave))
+        let recreated = MobileConnection(profile: saved)
+        recreated.draft.open(at: destination)
+        recreated.draft.text = "deploy the staging build"
+        let twin = try XCTUnwrap(recreated.draftLoss(on: .leave))
+        XCTAssertEqual(twin.session, loss.session, "The saved session's UUID alone is not a connection")
+        XCTAssertEqual(twin.pane, loss.pane)
+        XCTAssertEqual(twin.attachment, loss.attachment)
+        XCTAssertEqual(twin.text, loss.text)
+        XCTAssertNotEqual(twin.owner, loss.owner)
+        XCTAssertNotEqual(twin, loss)
+        XCTAssertFalse(loss.stillApplies(to: recreated),
+                       "A recreated connection's identical draft is not the answered draft")
+        XCTAssertTrue(loss.stillApplies(to: answered), "The answered draft still matches its own connection")
+    }
+
+    func testAnAttachmentOnlyDraftIsNamedByItsIdentityNotItsBytes() throws {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4))
+        let png = renderer.pngData { context in
+            UIColor.systemBlue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+        let connection = MobileConnection(profile: try profile("A"))
+        connection.draft.image = try DraftImage(data: png)
+        let loss = try XCTUnwrap(connection.draftLoss(on: .leave))
+        XCTAssertEqual(loss.attachment, connection.draft.image?.id)
+        XCTAssertTrue(loss.stillApplies(to: connection))
+        connection.draft.image = try DraftImage(data: png)
+        XCTAssertNotEqual(loss.attachment, connection.draft.image?.id)
+        XCTAssertFalse(loss.stillApplies(to: connection), "A replaced screenshot is a different draft")
+    }
+}
