@@ -14,6 +14,7 @@
 
 pub mod accent;
 pub mod agent_entry;
+mod agent_idle_icon;
 pub mod agent_skill;
 pub mod agents_placement;
 pub mod app_icon;
@@ -70,6 +71,7 @@ pub mod zen;
 
 pub use accent::Accent;
 pub use agent_entry::{AgentEntry, AgentVisit};
+pub use agent_idle_icon::AgentIdleIcon;
 pub use agent_skill::{AgentSkillConfig, SkillInstall};
 pub use agents_placement::AgentsPlacement;
 pub use app_icon::AppIcon;

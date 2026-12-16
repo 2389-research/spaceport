@@ -28,6 +28,8 @@ pub struct Dropdown {
     pub options: Vec<SharedString>,
     pub selected: usize,
     focus: FocusHandle,
+    /// Where the list scrolled to, so the highlighted row stays visible.
+    scroll: ScrollHandle,
 }
 
 impl Dropdown {
@@ -40,11 +42,15 @@ impl Dropdown {
     ) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        // The list opens on the entry in force, which may sit below its box.
+        let scroll = ScrollHandle::new();
+        scroll.scroll_to_item(selected);
         Self {
             field,
             options,
             selected,
             focus,
+            scroll,
         }
     }
 
@@ -57,13 +63,20 @@ impl Dropdown {
     pub fn key(&mut self, event: &KeyDownEvent) -> Option<usize> {
         let count = self.options.len();
         match event.keystroke.key.as_str() {
-            "down" if count > 0 => self.selected = (self.selected + 1) % count,
-            "up" if count > 0 => self.selected = (self.selected + count - 1) % count,
+            "down" if count > 0 => self.select((self.selected + 1) % count),
+            "up" if count > 0 => self.select((self.selected + count - 1) % count),
             "enter" => return (self.selected < count).then_some(self.selected),
             "escape" => return Some(usize::MAX),
             _ => {}
         }
         None
+    }
+
+    /// Highlights `index` and asks the list to scroll to it, so a key that
+    /// wrapped the highlight to the other end also brings that row into view.
+    fn select(&mut self, index: usize) {
+        self.selected = index;
+        self.scroll.scroll_to_item(index);
     }
 }
 
@@ -297,6 +310,7 @@ pub fn popover_list(
         .min_w(px(180.))
         .max_h(px(260.))
         .overflow_y_scroll()
+        .track_scroll(&open.scroll)
         .p(px(4.))
         .rounded(px(corners::CONTROL))
         .border_1()

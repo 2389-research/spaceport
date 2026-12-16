@@ -15,6 +15,7 @@ mod device_tree;
 mod edges;
 mod frame;
 pub(super) mod header;
+pub(super) mod idle_badge;
 mod measure;
 mod nested_agents;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]

@@ -4,6 +4,7 @@ use super::*;
 use crate::config::preferences::Preference;
 use crate::herdr_settings::TabBarPosition;
 use crate::settings_window::inputs::NumberField;
+use spaceport_settings::AgentIdleIcon;
 use std::sync::{Arc, Mutex};
 
 fn recording(view: &mut SettingsWindow) -> Arc<Mutex<Vec<Preference>>> {
@@ -25,6 +26,20 @@ fn show(view: &Entity<SettingsWindow>, section: Section, cx: &mut VisualTestCont
         cx.notify();
     });
     draw(cx);
+}
+
+/// Debug selectors are `&'static str`; the few this file builds may leak.
+fn leak(name: String) -> &'static str {
+    Box::leak(name.into_boxed_str())
+}
+
+fn idle_icon_option(index: usize) -> &'static str {
+    leak(format!("sidebar-agent-idle-icon-control-option-{index}"))
+}
+
+/// The row sits within the box the list paints, give or take its border.
+fn shows(list: Bounds<Pixels>, row: Bounds<Pixels>) -> bool {
+    row.top() >= list.top() && row.bottom() <= list.bottom() + px(1.)
 }
 
 #[gpui::test]
@@ -158,6 +173,47 @@ fn dropdown_keys_move_pick_and_escape(cx: &mut TestAppContext) {
         view.read_with(cx, |view, _| assert!(view.dropdown.is_none(), "{keys}"));
         assert_eq!(edits.lock().unwrap().last(), expected.as_ref(), "{keys}");
         draw(cx);
+    }
+}
+
+/// The idle icon list holds more icons than its box shows, so a key that moves
+/// the highlight, wrap included, has to bring that icon into the box.
+#[gpui::test]
+fn keyboard_selection_stays_visible_in_the_idle_icon_list(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(skill_fixture);
+    cx.simulate_resize(size(px(960.), px(2000.)));
+    cx.update(|window, _| window.activate_window());
+    show(&view, Section::Sidebar, cx);
+    let button = cx
+        .debug_bounds("sidebar-agent-idle-icon-control")
+        .unwrap()
+        .center();
+    cx.simulate_click(button, Default::default());
+    cx.run_until_parked();
+    draw(cx);
+    let list = cx
+        .debug_bounds("sidebar-agent-idle-icon-control-list")
+        .unwrap();
+    let ends = [0, AgentIdleIcon::ALL.len() - 1];
+    assert!(
+        ends.iter().any(|index| {
+            let row = cx.debug_bounds(idle_icon_option(*index)).unwrap();
+            !shows(list, row)
+        }),
+        "the list must hide an end of the icons it holds"
+    );
+    for key in ["up", "down"] {
+        cx.simulate_keystrokes(key);
+        draw(cx);
+        let index = view.read_with(cx, |view, _| view.dropdown.as_ref().unwrap().selected);
+        let list = cx
+            .debug_bounds("sidebar-agent-idle-icon-control-list")
+            .unwrap();
+        let row = cx.debug_bounds(idle_icon_option(index)).unwrap();
+        assert!(
+            shows(list, row),
+            "{key}: row {index} at {row:?} is outside {list:?}"
+        );
     }
 }
 

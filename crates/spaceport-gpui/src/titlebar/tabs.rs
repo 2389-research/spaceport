@@ -13,7 +13,10 @@ use super::{
     HEIGHT, LEADING, SIDEBAR_TOGGLE_INSET, SIDEBAR_TOGGLE_SIZE, movable, navigation::Style,
 };
 use crate::{
-    SpaceportWindow, browser::GroupId, herdr_settings::TabBarPosition, sidebar::SidebarMode,
+    SpaceportWindow,
+    browser::{GroupId, Slot},
+    herdr_settings::TabBarPosition,
+    sidebar::SidebarMode,
 };
 use gpui::{prelude::*, *};
 
@@ -257,15 +260,53 @@ impl SpaceportWindow {
     /// stands in for the header, and simply fills the row otherwise. The
     /// rightmost one also shows the usage the header's center would, which
     /// truncates before the room gets too small to grab.
-    pub(crate) fn strip_room(&self, ends: Option<Ends>, window: &Window) -> Div {
-        let room = div().flex_1().min_w_0();
+    ///
+    /// It also tells the strip how much room its tabs have: what is left of
+    /// this room beside the drag room a strip standing in for the header
+    /// keeps, plus the list's own width, which is what the tabs may take
+    /// before they scroll.
+    pub(crate) fn strip_room(
+        &mut self,
+        slot: Slot,
+        ends: Option<Ends>,
+        needs_room: bool,
+        window: &Window,
+    ) -> Div {
+        // What is left of its width beside the drag room, plus the list's,
+        // is the room the tabs have, recorded as the strip lays out. A wider
+        // tab takes this room's width and leaves the two as wide as they
+        // were together, so the room a label is measured in never depends on
+        // that label. A move asks for one more frame, and a resize makes one
+        // even with this room spent and nil, since the list beside it moves.
+        let recorded = self.browser.tab_scroll.room_handle(slot.id);
+        let list = self.browser.tab_scroll.handle(slot.id);
+        // The canvas covers the room's whole width, the drag room it pads
+        // included, while no tab grows into that padding.
+        let drag_room = if ends.is_some() { DRAG_ROOM } else { 0. };
+        let room = div().relative().flex_1().min_w_0().child(
+            canvas(
+                move |bounds, window, _| {
+                    let spare = f32::from(bounds.size.width) - drag_room;
+                    let tabs = spare + f32::from(list.bounds().size.width);
+                    if (tabs - recorded.get()).abs() >= 0.5 {
+                        recorded.set(tabs);
+                        if needs_room {
+                            window.request_animation_frame();
+                        }
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        );
         let Some(ends) = ends else {
             return room;
         };
         let room = room
             .debug_selector(|| "strip-titlebar-room".into())
             .flex()
-            .pl(px(DRAG_ROOM))
+            .pl(px(drag_room))
             .when(ends.trailing && self.config.usage.topbar, |room| {
                 room.child(super::status::render(
                     &self.live,

@@ -18,12 +18,11 @@ use spaceport_settings::catalog::{self, Entry};
 use spaceport_settings::fields::{DropdownField, NumberField, Spacing};
 use spaceport_settings::preferences::Preference;
 use spaceport_settings::{
-    AgentsPlacement, DeviceFooter, FontConfig, LayoutMode, QuietAfter, SelectMode, Theme,
+    AgentIdleIcon, AgentsPlacement, DeviceFooter, FontConfig, LayoutMode, QuietAfter, SelectMode,
+    Theme,
 };
 use std::rc::Rc;
 
-/// The one dropdown this page draws.
-const FIELD: DropdownField = DropdownField::Layout;
 /// The messages naming the page's sections.
 const LAYOUT: &str = "settings-sidebar-section-layout";
 const SPACING: &str = "settings-sidebar-section-spacing";
@@ -109,6 +108,7 @@ pub struct SpacingNumber {
 pub struct Values<'a> {
     /// Whether the activity bar leads the sidebar.
     pub activity_bar: bool,
+    pub agent_idle_icon: AgentIdleIcon,
     /// Where a device's agents are listed.
     pub agents_placement: AgentsPlacement,
     /// When the device footer is drawn.
@@ -127,6 +127,7 @@ pub struct Values<'a> {
     pub ready: bool,
     /// What selecting a workspace marks.
     pub select: SelectMode,
+    pub show_agent_idle_age: bool,
     pub show_agents: bool,
     pub show_agents_header: bool,
     pub show_device_icons: bool,
@@ -193,7 +194,13 @@ impl Drawn<'_> {
     fn layout_rows(&self) -> Vec<ui::Row> {
         let values = self.values;
         vec![
-            self.layout_row(),
+            self.dropdown_row(
+                &catalog::SIDEBAR_LAYOUT,
+                DropdownField::Layout,
+                &LayoutMode::ALL,
+                values.layout,
+                LayoutMode::message,
+            ),
             self.switch_row(
                 &catalog::SIDEBAR_ACTIVITY_BAR,
                 "sidebar-activity-bar-toggle",
@@ -247,6 +254,19 @@ impl Drawn<'_> {
                 |after| Report::Preference(Preference::QuietAfter(after)),
             ),
             self.preference_row(
+                &catalog::SIDEBAR_SHOW_AGENT_IDLE_AGE,
+                "sidebar-show-agent-idle-age-toggle",
+                values.show_agent_idle_age,
+                Preference::ShowAgentIdleAge(!values.show_agent_idle_age),
+            ),
+            self.dropdown_row(
+                &catalog::SIDEBAR_AGENT_IDLE_ICON,
+                DropdownField::AgentIdleIcon,
+                AgentIdleIcon::ALL,
+                values.agent_idle_icon,
+                AgentIdleIcon::message,
+            ),
+            self.preference_row(
                 &catalog::SIDEBAR_SHOW_SEARCH,
                 "sidebar-show-search-toggle",
                 values.show_search,
@@ -267,40 +287,46 @@ impl Drawn<'_> {
         ]
     }
 
-    /// The preset's dropdown: the layout in use, over every named layout.
-    fn layout_row(&self) -> ui::Row {
-        let mode = self.values.layout;
-        let options: Vec<SharedString> = LayoutMode::ALL
+    /// The local choices in the same order `inputs::picked` reads them.
+    fn dropdown_row<T: Copy + PartialEq>(
+        &self,
+        entry: &Entry,
+        field: DropdownField,
+        choices: &[T],
+        current: T,
+        name: fn(T) -> &'static str,
+    ) -> ui::Row {
+        let options: Vec<SharedString> = choices
             .iter()
-            .map(|mode| message(mode.message(), &[]).into())
+            .map(|&choice| message(name(choice), &[]).into())
             .collect();
-        let selected = LayoutMode::ALL
+        let selected = choices
             .iter()
-            .position(|candidate| *candidate == mode)
+            .position(|&choice| choice == current)
             .unwrap_or(0);
         let label = options.get(selected).cloned().unwrap_or_default();
-        let open = self.values.open.filter(|open| open.field == FIELD);
+        let open = self.values.open.filter(|open| open.field == field);
         let (opener, picker, dismisser) = (
             self.on_report.clone(),
             self.on_report.clone(),
             self.on_report.clone(),
         );
-        ui::row(self.theme, &catalog::SIDEBAR_LAYOUT)
+        ui::row(self.theme, entry)
             .tag(ui::Source::Spaceport)
             .control(ui::dropdown(
                 self.theme,
-                FIELD.selector(),
+                field.selector(),
                 label,
                 false,
                 self.values.ready,
                 open,
                 move |window, cx| {
-                    let open = DropdownReport::Open(FIELD, options.clone(), selected);
+                    let open = DropdownReport::Open(field, options.clone(), selected);
                     opener(Report::Dropdown(open), window, cx);
                 },
                 move |index, window, cx| {
                     picker(
-                        Report::Dropdown(DropdownReport::Pick(FIELD, index)),
+                        Report::Dropdown(DropdownReport::Pick(field, index)),
                         window,
                         cx,
                     );

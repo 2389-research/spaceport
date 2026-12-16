@@ -2,9 +2,11 @@
 //! `[tab_labels] agent_title` on, the terminal title of the agent in a tab
 //! that has no name of its own. Only the strip's own drawing reads this; the
 //! rename and close dialogs keep the daemon's label.
-use crate::SpaceportWindow;
+use crate::{SpaceportWindow, tab_layout::TabLabel};
 use gpui::SharedString;
-use spaceport_client::protocol::{ClientShellAgent, ClientShellSnapshot, ClientShellTab};
+use spaceport_client::protocol::{
+    AgentStatus, ClientShellAgent, ClientShellSnapshot, ClientShellTab,
+};
 
 impl SpaceportWindow {
     /// The label the strip, its drag ghost, and its stand-in show for `tab`.
@@ -13,14 +15,53 @@ impl SpaceportWindow {
         snapshot: &ClientShellSnapshot,
         tab: &ClientShellTab,
     ) -> SharedString {
-        self.config
+        self.strip_label_at(snapshot, tab, spaceport_client::agent_idle::now_ms())
+            .text()
+    }
+
+    pub(super) fn strip_label_at(
+        &self,
+        snapshot: &ClientShellSnapshot,
+        tab: &ClientShellTab,
+        now: u64,
+    ) -> TabLabel {
+        let label = self
+            .config
             .tab_labels
             .agent_title
             .then(|| title(snapshot, tab))
             .flatten()
-            .unwrap_or_else(|| spaceport_client::text::tab_label(snapshot, tab).to_owned())
-            .into()
+            .unwrap_or_else(|| spaceport_client::text::tab_label(snapshot, tab).to_owned());
+        if self.config.show_agent_idle_age
+            && tab.agent_status == AgentStatus::Idle
+            && let Some(agent) = single_agent(snapshot, tab)
+            && let Some(age) = self.agent_idle_age(&self.live, agent, now)
+        {
+            if let Some(path) = spaceport_icons::Icons::idle_path(self.config.agent_idle_icon) {
+                return TabLabel::Idle {
+                    title: label.into(),
+                    icon: path.into(),
+                    size: self.config.tabs.size,
+                    age: age.into(),
+                };
+            }
+            return TabLabel::Plain(format!("{label} · {age}").into());
+        }
+        TabLabel::Plain(label.into())
     }
+}
+
+/// Count all agents on the tab, even those a plugin leaves out of its view.
+fn single_agent<'a>(
+    snapshot: &'a ClientShellSnapshot,
+    tab: &ClientShellTab,
+) -> Option<&'a ClientShellAgent> {
+    let mut agents = snapshot
+        .agents
+        .iter()
+        .filter(|agent| agent.workspace_id == tab.workspace_id && agent.tab_id == tab.tab_id);
+    let agent = agents.next()?;
+    agents.next().is_none().then_some(agent)
 }
 
 /// The title of `tab`'s first agent, unless the tab was named or that agent
