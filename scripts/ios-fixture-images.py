@@ -2,7 +2,8 @@
 """Copy the named synthetic fixture images out of a simulator test run.
 
 `SyntheticDraftFixtureTests` and `SyntheticBriefingRosterFixtureTests` render a
-stranded draft's Home row and the Briefing roster as XCT attachments, and a
+stranded draft's Home row and the Briefing roster as XCT attachments,
+`AlertCaptureTests` screenshots Home's four alerts over that row, and a
 simulator's app container never reaches the runner, so the test result bundle is
 the only way such an image leaves the run. `xcrun xcresulttool export
 attachments` writes every attachment plus a `manifest.json`; this script reads
@@ -26,9 +27,15 @@ import re
 import sys
 from pathlib import Path
 
-# The only attachments this script copies, keyed by the name the Swift test sets
+# The only attachments this script copies, keyed by the name the Swift tests set
 # on each `XCTAttachment`, with the file name each one is written under. A test
 # that renames a capture fails the export instead of publishing a stale image.
+ROW_PHONE = "synthetic-draft-home-row-phone"
+ROW_IPAD = "synthetic-draft-home-row-ipad"
+# One Home alert each: the row before it opens, the alert itself, and the row
+# after Cancel returns.
+ALERT_STATES = ("before", "shown", "cancelled")
+ALERT_SLUGS = ("removal", "eviction", "disconnect", "replacement")
 IMAGES = {
     "synthetic-briefing-roster-duplicate-names-ipad":
         "synthetic-briefing-roster-duplicate-names-ipad.png",
@@ -36,14 +43,17 @@ IMAGES = {
         "synthetic-briefing-roster-duplicate-names-phone.png",
     "synthetic-briefing-roster-offline-ipad": "synthetic-briefing-roster-offline-ipad.png",
     "synthetic-briefing-roster-offline-phone": "synthetic-briefing-roster-offline-phone.png",
-    "synthetic-draft-home-row-ipad": "synthetic-draft-home-row-ipad.png",
-    "synthetic-draft-home-row-phone": "synthetic-draft-home-row-phone.png",
+    ROW_IPAD: ROW_IPAD + ".png",
+    ROW_PHONE: ROW_PHONE + ".png",
+    **{f"synthetic-alert-{slug}-{state}": f"synthetic-alert-{slug}-{state}.png"
+       for slug in ALERT_SLUGS for state in ALERT_STATES},
 }
 # The tests whose attachments may be copied, as the class and method the result
 # bundle names. A capture another test attaches is never read, whatever it is
 # called, and a fixture that adds a capture fails the export until its method is
 # listed here.
 TESTS = {
+    ("AlertCaptureTests", "testEachHomeAlertPresentsOverTheSyntheticRow()"),
     ("SyntheticBriefingRosterFixtureTests",
      "testRosterRendersEachStateForPhoneAndIPadWithoutAHost()"),
     ("SyntheticDraftFixtureTests", "testHomeRowRendersForPhoneAndIPadWithoutAHost()"),
@@ -53,7 +63,8 @@ SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # A PNG opens with that signature and one IHDR chunk: 25 more bytes for the
 # chunk's length, type, its 13 data bytes and the CRC.
 HEADER_BYTES = len(SIGNATURE) + 25
-# A phone or iPad fixture image renders to a few kilobytes.
+# A phone or iPad fixture image renders to a few kilobytes, and a full-screen
+# alert capture to a few hundred; both stay far below this ceiling.
 MAX_BYTES = 8 * 1024 * 1024
 
 

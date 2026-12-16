@@ -4,7 +4,7 @@
 The manifest shape comes from `xcrun xcresulttool export attachments --schema`;
 every case here is a manifest or a file the real export could hand over, and the
 ones that must fail are the ways an untrusted export could reach past the names
-the two synthetic fixtures set.
+the fixtures set.
 """
 
 import json
@@ -18,16 +18,27 @@ SCRIPT = Path(__file__).with_name("ios-fixture-images.py")
 DRAFT_TEST = "SyntheticDraftFixtureTests/testHomeRowRendersForPhoneAndIPadWithoutAHost()"
 ROSTER_TEST = ("SyntheticBriefingRosterFixtureTests/"
                "testRosterRendersEachStateForPhoneAndIPadWithoutAHost()")
+ALERT_TEST = "AlertCaptureTests/testEachHomeAlertPresentsOverTheSyntheticRow()"
 PHONE = "synthetic-draft-home-row-phone"
 IPAD = "synthetic-draft-home-row-ipad"
 ROSTER_DUPLICATE_PHONE = "synthetic-briefing-roster-duplicate-names-phone"
 ROSTER_DUPLICATE_IPAD = "synthetic-briefing-roster-duplicate-names-ipad"
 ROSTER_OFFLINE_PHONE = "synthetic-briefing-roster-offline-phone"
 ROSTER_OFFLINE_IPAD = "synthetic-briefing-roster-offline-ipad"
+ALERT_SLUGS = ("removal", "eviction", "disconnect", "replacement")
+ALERT_STATES = ("before", "shown", "cancelled")
+ALERT_NAMES = tuple(f"synthetic-alert-{slug}-{state}"
+                    for slug in ALERT_SLUGS for state in ALERT_STATES)
 DRAFT_NAMES = (PHONE, IPAD)
 ROSTER_NAMES = (ROSTER_DUPLICATE_PHONE, ROSTER_DUPLICATE_IPAD,
                 ROSTER_OFFLINE_PHONE, ROSTER_OFFLINE_IPAD)
-NAMES = DRAFT_NAMES + ROSTER_NAMES
+NAMES = DRAFT_NAMES + ROSTER_NAMES + ALERT_NAMES
+# The test that renders and attaches each allowlisted image.
+FIXTURES = {
+    **{name: DRAFT_TEST for name in DRAFT_NAMES},
+    **{name: ROSTER_TEST for name in ROSTER_NAMES},
+    **{name: ALERT_TEST for name in ALERT_NAMES},
+}
 # The signature plus one IHDR chunk, which is all the export checks for.
 PNG = (b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR"
        + b"\x00\x00\x01\x89\x00\x00\x00<" + b"\x08\x06\x00\x00\x00" + b"\x00\x00\x00\x00")
@@ -56,8 +67,7 @@ class FixtureImageExportTests(unittest.TestCase):
 
     def complete(self):
         """A record for every allowlisted name, attached by the fixture that renders it."""
-        return [(DRAFT_TEST if name in DRAFT_NAMES else ROSTER_TEST,
-                 record(name, f"{index}_{name}.png"))
+        return [(FIXTURES[name], record(name, f"{index}_{name}.png"))
                 for index, name in enumerate(NAMES)]
 
     def replaced(self, name, **changes):
@@ -115,15 +125,28 @@ class FixtureImageExportTests(unittest.TestCase):
         return {path.name for path in self.output.iterdir()}
 
     def test_copies_every_named_image_and_nothing_else(self):
-        self.write_export(self.complete() + [("SessionWorkflowTests/testAConsole",
-                                              record("console", "console.txt"))],
-                          {"console.txt": b"another test's log\n"})
+        expected = {name + ".png": PNG for name in NAMES}
+        expected[IPAD + ".png"] = PNG + b"ipad"
+        self.write_export(
+            self.complete() + [("SessionWorkflowTests/testAConsole",
+                                record("console", "console.txt"))],
+            {self.file_of(IPAD): PNG + b"ipad", "console.txt": b"another test's log\n"},
+        )
 
         result = self.run_script()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.written(), {name + ".png" for name in NAMES})
-        for name in NAMES:
+        self.assertEqual(self.written(), set(expected))
+        for name, data in expected.items():
+            self.assertEqual((self.output / name).read_bytes(), data, name)
+
+    def test_copies_every_alert_capture_by_its_fixed_name(self):
+        self.write_export(self.complete())
+
+        result = self.run_script()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in ALERT_NAMES:
             self.assertEqual((self.output / (name + ".png")).read_bytes(), PNG, name)
 
     def test_accepts_generated_names_only_with_an_index_uuid_and_png_extension(self):
@@ -134,6 +157,16 @@ class FixtureImageExportTests(unittest.TestCase):
             self.assertEqual(self.written(), set())
         self.write_export(self.replaced(PHONE, suggestedHumanReadableName=PHONE + suffix))
         result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.written(), {name + '.png' for name in NAMES})
+
+    def test_accepts_a_generated_name_on_an_alert_capture(self):
+        capture = ALERT_NAMES[0]
+        suffix = '_2_12345678-1234-ABCD-9876-abcdeffedcba.png'
+        self.write_export(self.replaced(capture, suggestedHumanReadableName=capture + suffix))
+
+        result = self.run_script()
+
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.written(), {name + '.png' for name in NAMES})
 
@@ -150,7 +183,7 @@ class FixtureImageExportTests(unittest.TestCase):
         result = self.run_script()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.written(), {name + ".png" for name in NAMES})
+        self.assertEqual(self.written(), {name + '.png' for name in NAMES})
 
     def test_refuses_an_exported_name_outside_the_export(self):
         self.write_export(self.replaced(PHONE, exportedFileName="../escape.png"),
