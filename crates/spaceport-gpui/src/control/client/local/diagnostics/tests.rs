@@ -109,6 +109,27 @@ fn log_fields_and_words_that_look_like_credentials_are_replaced() {
             "{\"a\":\"b\",\"password\":\"[redacted]\"}",
         ),
         ("B=--password='x'", "B=--password='[redacted]'"),
+        // The word's first pair arms the same continuation for every quote
+        // form: a single-quoted or escaped-quote value left open here holds
+        // the words after it, so no tail of the secret prints.
+        (
+            "WARN x password='ab cd'",
+            "WARN x password=[redacted] [redacted]",
+        ),
+        (
+            "WARN x cookie=\"say \\\"hi\\\" there\"",
+            "WARN x cookie=[redacted] [redacted] [redacted]",
+        ),
+        // An escaped quote inside the value is part of the value, not its
+        // closer, and a lone quote opens nothing: neither prints a tail.
+        (
+            "WARN x --password=\"ab\\\"cd ef\"",
+            "WARN x --password=[redacted] [redacted]",
+        ),
+        (
+            "WARN x password=\" hunter2\"",
+            "WARN x password=[redacted] [redacted]",
+        ),
         (
             "detail=\"{\\\"password\\\":\\\"say \\\\\\\"hi\\\\\\\" there\\\"}\"",
             "detail=\"{\\\"password\\\":\\\"[redacted] [redacted] [redacted]",
