@@ -58,7 +58,7 @@ final class DraftLossTests: XCTestCase {
     }
 
     func testWithoutAConfirmationAThirdSessionStillDiscardsTheDraft() throws {
-        // The decision layer only names the loss; no screen asks about an eviction yet.
+        // Home asks first. This lower-level call performs the eviction without asking.
         let owner = SceneSessions()
         let a = try profile("A"), b = try profile("B"), c = try profile("C")
         let first = owner.connection(for: a)

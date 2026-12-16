@@ -829,8 +829,8 @@ final class MobileConnection: ObservableObject {
     }
 
     /// The question an explicit Disconnect, a capacity eviction or a replaced connection would ask
-    /// before the draft goes. `SceneSessions.disconnectConfirmation(_:)` asks it for Disconnect;
-    /// eviction and replacement have no question wired yet.
+    /// before the draft goes. Home asks before Disconnect and capacity eviction.
+    /// Callers must check before `leave()`, which discards without asking.
     func draftLoss(on ending: DraftEnding) -> DraftLoss? {
         DraftLoss.asking(before: ending, session: profile.id, owner: draftOwner, draft: draft)
     }
