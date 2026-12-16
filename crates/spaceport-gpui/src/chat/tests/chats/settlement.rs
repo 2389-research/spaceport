@@ -1,14 +1,18 @@
 // ABOUTME: Exercises which owner a session's conclusion settles, and once.
-// ABOUTME: Covers a handed answer beside a prompt, and what a returning chat keeps.
+// ABOUTME: Covers a handed answer beside a prompt, the draft it names, and what
+// ABOUTME: a returning chat keeps.
 //!
 //! A conclusion belongs to the owner that made it: an answer this chat handed
 //! to its session, or the payload the outbox kept for a prompt. These cases
-//! read both from one drain, and read what a chat that comes back to the window
-//! keeps of the session it left — which is nothing, because a command id is the
-//! session's own.
+//! read both from one drain, read the outcome an answer keeps against the draft
+//! it was reviewed from rather than a draft asked again under the same id, and
+//! read what a chat that comes back to the window keeps of the session it left —
+//! which is nothing, because a command id is the session's own.
 
 use super::*;
+use crate::chat::question_form::{Outcome, Review};
 use crate::chat::session::{Delivery, Session};
+use gpui::TestAppContext;
 use spaceport_chat_core::{
     briefing_confirmation::Confirmation,
     briefing_delivery::{ProviderIdentity, Target as Reading},
@@ -19,6 +23,7 @@ use spaceport_chat_protocol::{
     QuestionOption, QuestionValue, Rejection, SessionInfo,
 };
 use spaceport_client::session_key::{ConnectionGeneration, Location, SessionKey};
+use spaceport_settings::{Config, Theme};
 
 /// The provider process a review was made in, which no case reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -353,5 +358,242 @@ fn a_chat_that_comes_back_takes_no_answer_back_with_it() {
             .answers
             .answering(QuestionId(7)),
         Some(fresh)
+    );
+}
+
+/// Syncs the survey the fixture program waits on into the chat's form, in the
+/// epoch the fixture review names, as a poll beside the transcript does.
+fn synced(chats: &mut Chats, cx: &mut TestAppContext) {
+    let font = Config::default().ui;
+    let theme = Theme::default();
+    let pane = chats
+        .pane_mut("p1")
+        .expect("the chat attached to its target");
+    cx.update(|cx| {
+        pane.questions
+            .sync(&[survey()], Some(epoch(1)), &font, &theme, cx);
+    });
+}
+
+/// The chat's one draft of the fixture survey, ticked with the choice
+/// [`answered`] names, and the review a write records from it.
+fn drafted(chats: &mut Chats, cx: &mut TestAppContext) -> Review {
+    synced(chats, cx);
+    let card = chats
+        .pane_mut("p1")
+        .expect("the chat attached to its target")
+        .questions
+        .card_mut(0)
+        .expect("the survey is the form's one draft");
+    card.choose(0, 0);
+    card.review().expect("a draft in a known epoch is reviewed")
+}
+
+fn reconnect_for_prompts(session: &mut Session) {
+    session.lost(&spaceport_chat_core::Error::Closed);
+    session.begin();
+    session
+        .receive(welcome())
+        .expect("a welcome of the version this client reads");
+    session
+        .receive(asking())
+        .expect("a snapshot at the start of an epoch");
+}
+
+#[gpui::test]
+fn one_drain_settles_an_answer_before_the_prompts_it_keeps_in_order(cx: &mut TestAppContext) {
+    let mut chats = chat();
+    let stamp = drafted(&mut chats, cx);
+    // The answer goes out before two prompts, and the connection that carried
+    // it ends, so one drain reports the answer first and the prompts after it.
+    let answer = hand(&mut chats);
+    let pane = chats
+        .pane_mut("p1")
+        .expect("the chat attached to its target");
+    pane.receipts.handed(answer, stamp);
+    pane.send(Command::Prompt {
+        text: "First".into(),
+        attachments: Vec::new(),
+    })
+    .expect("a transcript holding a cursor takes a prompt");
+    let first = pane
+        .outbox
+        .submissions
+        .front()
+        .expect("the first prompt keeps its payload")
+        .id;
+    pane.send(Command::Prompt {
+        text: "Second".into(),
+        attachments: Vec::new(),
+    })
+    .expect("a transcript holding a cursor takes a prompt");
+    let second = pane
+        .outbox
+        .submissions
+        .back()
+        .expect("the second prompt keeps its payload")
+        .id;
+    // The answer was written once and no writer took it, so the connection
+    // ending settles it unsent. An ordinary prompt is written again on the next
+    // connection, so both wait for the program's own word there.
+    reconnect_for_prompts(&mut pane.session);
+    for (id, rejected) in [
+        (first, Rejection::NotReady),
+        (second, Rejection::UnknownPermission),
+    ] {
+        pane.session
+            .receive(ServerMessage::Ack {
+                id,
+                rejected: Some(rejected),
+            })
+            .expect("an acknowledgement is a protocol message");
+    }
+    // One drain settles all three, each with the one owner it belongs to.
+    pane.settle_concluded();
+    // Each prompt keeps the refusal the program gave it, in submission order,
+    // and the answer's conclusion is no prompt payload beside them.
+    let kept: Vec<_> = pane
+        .outbox
+        .submissions
+        .iter()
+        .map(|held| (held.id, held.delivery))
+        .collect();
+    assert_eq!(
+        kept,
+        vec![
+            (
+                first,
+                Delivery::Refused(Refusal::Remote(Rejection::NotReady))
+            ),
+            (
+                second,
+                Delivery::Refused(Refusal::Remote(Rejection::UnknownPermission))
+            ),
+        ],
+        "the prompts stay in submission order with their own outcomes"
+    );
+    assert!(
+        pane.outbox.submissions.iter().all(|held| held.id != answer),
+        "an answer's conclusion is not a prompt this chat owes an answer for"
+    );
+    // The answer settled once, in `Answers`, and its outcome stays bound to the
+    // draft it was reviewed from.
+    assert_eq!(pane.answers.answering(QuestionId(7)), None);
+    assert_eq!(
+        pane.answers.take_settled(),
+        vec![(QuestionId(7), Delivery::NotSent)],
+        "an answer no writer took is kept as unsent"
+    );
+    let card = pane
+        .questions
+        .card(0)
+        .expect("the survey's draft is still in the form");
+    let receipt = pane
+        .receipts
+        .receipt(card)
+        .expect("the answer settled against the draft it was reviewed from");
+    assert_eq!(receipt.command(), answer);
+    assert_eq!(receipt.delivery(), Delivery::NotSent);
+    assert!(
+        !receipt.clears(card),
+        "an answer that never left leaves the draft with the person"
+    );
+    // Settling clears no draft: the choice the person ticked is still there.
+    let still = cx
+        .update(|cx| card.answer(Outcome::Submit, cx))
+        .expect("the ticked choice still answers the request");
+    assert_eq!(still, answered());
+    // One drain, and no second one: nothing is left to conclude, and neither
+    // owner changed.
+    pane.settle_concluded();
+    assert!(pane.session.take_concluded().is_empty());
+    assert_eq!(pane.outbox.submissions.len(), 2);
+    assert_eq!(pane.receipts.len(), 1);
+}
+
+#[gpui::test]
+fn a_settled_answer_tells_nothing_to_the_draft_asked_again_under_the_same_id(
+    cx: &mut TestAppContext,
+) {
+    let mut chats = chat();
+    let stamp = drafted(&mut chats, cx);
+    let pane = chats
+        .pane_mut("p1")
+        .expect("the chat attached to its target");
+    pane.send(Command::Prompt {
+        text: "Keep me".into(),
+        attachments: Vec::new(),
+    })
+    .expect("a transcript holding a cursor takes a prompt");
+    let prompt = pane
+        .outbox
+        .submissions
+        .front()
+        .expect("the prompt keeps its payload")
+        .id;
+    // The program refuses the prompt, and the answer beside it is still on its
+    // way as the form takes up the same request asked again.
+    pane.session
+        .receive(ServerMessage::Ack {
+            id: prompt,
+            rejected: Some(Rejection::NotReady),
+        })
+        .expect("an acknowledgement is a protocol message");
+    let answer = hand(&mut chats);
+    let pane = chats
+        .pane_mut("p1")
+        .expect("the chat attached to its target");
+    pane.receipts.handed(answer, stamp.clone());
+    assert!(
+        pane.questions.resolve(QuestionId(7)),
+        "the program resolved the request the answer was reviewed from"
+    );
+    synced(&mut chats, cx);
+    let pane = chats
+        .pane_mut("p1")
+        .expect("the chat attached to its target");
+    pane.session.lost(&spaceport_chat_core::Error::Closed);
+    pane.settle_concluded();
+    // The draft in hand is a later one, so the outcome behind that id reaches
+    // neither it nor its words.
+    let card = pane
+        .questions
+        .card(0)
+        .expect("the request asked again has its draft");
+    assert!(
+        !stamp.names(card),
+        "the draft in hand is not the one the answer was reviewed from"
+    );
+    assert!(
+        pane.receipts.receipt(card).is_none(),
+        "an outcome for another draft is never reported for this one"
+    );
+    assert_eq!(
+        pane.receipts.len(),
+        1,
+        "the older outcome is still kept, and reaches no draft"
+    );
+    assert!(
+        cx.update(|cx| card.answer(Outcome::Submit, cx)).is_err(),
+        "settling wrote nothing into the draft the program asked again"
+    );
+    // The prompt beside the answer kept its own outcome from the same drain,
+    // and the answer's conclusion is no payload of its own.
+    let kept: Vec<_> = pane
+        .outbox
+        .submissions
+        .iter()
+        .map(|held| (held.id, held.delivery))
+        .collect();
+    assert_eq!(
+        kept,
+        vec![(
+            prompt,
+            Delivery::Refused(Refusal::Remote(Rejection::NotReady))
+        )]
+    );
+    assert_eq!(
+        pane.answers.take_settled(),
+        vec![(QuestionId(7), Delivery::NotSent)]
     );
 }
