@@ -905,10 +905,10 @@ pub(super) mod handoff;
 )]
 pub(super) mod reviewed;
 
-// #935 shows what became of an answer beside the draft it came from. Until it
-// lands only this module's own tests keep a receipt. Dated 2026-12-16.
+// The pane routes conclusions here. Only tests record and read receipts
+// until the reviewed send and its result view are connected.
 #[allow(
     dead_code,
-    reason = "2026-12-16: no surface shows what became of an answer yet (#935)"
+    reason = "2026-12-16: the reviewed send and result view (#755) will record and read receipts"
 )]
 pub(super) mod receipts;
