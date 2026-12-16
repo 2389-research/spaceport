@@ -4,12 +4,14 @@
 use super::*;
 use crate::briefing::{
     history::{MAX_SESSIONS, Records},
+    status,
     visit::{Refusal, Visit},
 };
 use spaceport_client::{
     briefing_attention::Failure,
     briefing_catchup::{Change, Unknown},
     briefing_review::Marked,
+    briefing_status::Age,
 };
 
 /// One more session than a connection keeps a record of: a pane, and the state
@@ -54,7 +56,8 @@ fn unread(records: &Records, roster: &Roster, session: &Key) -> usize {
 /// Opens the visit of the one session `roster` names and displays its detail,
 /// which is what a window does before the person marks anything.
 fn opened_displayed(roster: &Roster, records: &mut Records, selection: &Selection) -> Visit {
-    let mut visit = Visit::open(roster, records, selection).expect("a session its reading names");
+    let mut visit = Visit::open(roster, records, selection, &std::sync::Arc::new(()))
+        .expect("a session its reading names");
     let detail = visit
         .prepare(roster, records)
         .expect("the detail it opened");
@@ -86,8 +89,8 @@ fn opening_a_visit_keeps_its_record_at_the_ceiling() {
 
     // Opening the detail is the person's own act, and the place it gives the
     // record is what the next poll measures.
-    let mut visit =
-        Visit::open(&roster, &mut records, &selection).expect("a session its reading names");
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
+        .expect("a session its reading names");
     let later = keep_sessions(&mut records, &target, 2, &sessions);
     let detail = visit
         .prepare(&later, &records)
@@ -112,8 +115,8 @@ fn preparing_shows_the_clients_detail_without_reading_it() {
         &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
     );
     let selection = selecting(&roster, "w1:p1");
-    let mut visit =
-        Visit::open(&roster, &mut records, &selection).expect("a session its reading names");
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
+        .expect("a session its reading names");
 
     let first = visit
         .prepare(&roster, &records)
@@ -157,8 +160,8 @@ fn a_review_reaches_only_the_fact_the_detail_displayed() {
         &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
     );
     let selection = selecting(&roster, "w1:p1");
-    let mut visit =
-        Visit::open(&roster, &mut records, &selection).expect("a session its reading names");
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
+        .expect("a session its reading names");
     let first = visit
         .prepare(&roster, &records)
         .expect("the detail it opened");
@@ -212,8 +215,8 @@ fn a_prepared_detail_never_advances_the_review() {
         &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
     );
     let selection = selecting(&roster, "w1:p1");
-    let mut visit =
-        Visit::open(&roster, &mut records, &selection).expect("a session its reading names");
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
+        .expect("a session its reading names");
     let first = visit
         .prepare(&roster, &records)
         .expect("the detail it opened");
@@ -270,8 +273,8 @@ fn a_review_before_a_detail_was_displayed_marks_nothing() {
         &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
     );
     let selection = selecting(&roster, "w1:p1");
-    let mut visit =
-        Visit::open(&roster, &mut records, &selection).expect("a session its reading names");
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
+        .expect("a session its reading names");
 
     assert_eq!(
         visit.review(&roster, &mut records),
@@ -301,11 +304,16 @@ fn another_visits_display_reaches_no_mark() {
             ],
         ),
     );
-    let mut first = Visit::open(&roster, &mut records, &selecting(&roster, "w1:p1"))
-        .expect("a session its reading names");
+    let mut first = Visit::open(
+        &roster,
+        &mut records,
+        &selecting(&roster, "w1:p1"),
+        &std::sync::Arc::new(()),
+    )
+    .expect("a session its reading names");
     let other = selecting(&roster, "w1:p2");
-    let mut second =
-        Visit::open(&roster, &mut records, &other).expect("a session its reading names");
+    let mut second = Visit::open(&roster, &mut records, &other, &std::sync::Arc::new(()))
+        .expect("a session its reading names");
 
     let theirs = first
         .prepare(&roster, &records)
@@ -356,7 +364,8 @@ fn a_reopened_visit_marks_nothing_until_its_own_display() {
 
     // The person leaves the detail and comes back: the visit they open next
     // starts with nothing displayed, even for the same session and record.
-    let mut again = Visit::open(&roster, &mut records, &selection).expect("the session again");
+    let mut again = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
+        .expect("the session again");
     assert_eq!(
         again.display(&shown),
         Err(Refusal::Unprepared),
@@ -411,7 +420,13 @@ fn a_visit_is_not_opened_onto_another_connections_records() {
     );
 
     assert_eq!(
-        Visit::open(&restarted, &mut records, &selection).err(),
+        Visit::open(
+            &restarted,
+            &mut records,
+            &selection,
+            &std::sync::Arc::new(())
+        )
+        .err(),
         Some(Refusal::Detached),
         "the records in hand are the connection that was left"
     );
@@ -482,8 +497,8 @@ fn a_roster_read_on_another_host_ends_the_visit() {
         &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
     );
     let selection = selecting(&roster, "w1:p1");
-    let mut visit =
-        Visit::open(&roster, &mut records, &selection).expect("a session its reading names");
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
+        .expect("a session its reading names");
     let detail = visit
         .prepare(&roster, &records)
         .expect("the detail it showed");
@@ -532,8 +547,8 @@ fn a_connection_restart_ends_the_visit() {
         &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
     );
     let selection = selecting(&roster, "w1:p1");
-    let mut visit =
-        Visit::open(&roster, &mut records, &selection).expect("a session its reading names");
+    let mut visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
+        .expect("a session its reading names");
     let detail = visit
         .prepare(&roster, &records)
         .expect("the detail it showed");
@@ -659,5 +674,54 @@ fn a_reading_that_cannot_identify_the_session_forgets_its_display() {
         unread(&records, &roster, selection.key()),
         1,
         "nothing was marked in the record the visit was opened in"
+    );
+}
+
+/// A status is the detail's own facts, and only the reading the visit was opened
+/// in may report it: the connection that replaced that reading says nothing.
+#[test]
+fn a_visit_reports_no_status_from_another_connections_records() {
+    let target = local();
+    let mut records = Records::default();
+    let roster = keep(
+        &mut records,
+        &target,
+        &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Blocked, 4)]),
+    );
+    let selection = selecting(&roster, "w1:p1");
+    let visit = Visit::open(&roster, &mut records, &selection, &std::sync::Arc::new(()))
+        .expect("a session its reading names");
+
+    // The status is the catch-up the detail shows, asked at the caller's time.
+    let reported = visit
+        .status(&roster, &records, true, OBSERVED_MS + 60_000)
+        .expect("a session its own reading names");
+    let row = selection.resolve(&roster).expect("the row it selected");
+    let detail = records.detail(row, Failure::Unreported);
+    assert_eq!(reported.label(), detail.catchup().label());
+    assert_eq!(reported.unread(), detail.catchup().changes().len());
+    assert_eq!(reported.gaps(), detail.catchup().unknown());
+    assert_eq!(reported.age(), Age::Elapsed { ms: 60_000 });
+
+    // The link starts again over the same daemon boot and names the same pane,
+    // so only the counted connection start tells the two readings apart.
+    let mut restarted = attached(&target, 4);
+    read(
+        &mut restarted,
+        &target,
+        4,
+        &listing("boot-v1", 1, &[("w1:p1", AgentStatus::Blocked, 9)]),
+    );
+    records.observe(restarted.held());
+
+    assert_eq!(
+        visit.status(&restarted, &records, true, OBSERVED_MS).err(),
+        Some(status::Refusal::Detached),
+        "a status is never reported from the connection that replaced the visit's"
+    );
+    assert_eq!(
+        visit.status(&roster, &records, true, OBSERVED_MS).err(),
+        Some(status::Refusal::Detached),
+        "and the reading the visit was opened in has no records here any more"
     );
 }
