@@ -151,7 +151,8 @@ class MainActivity : ComponentActivity(), Pages {
     }
 
     private fun shortcutBlocked() = phone.pending != null || hostEditor != null || picker != null ||
-        terminal?.isEditing == true || phone.pickingFileFor != null
+        terminal?.isEditing == true || phone.pickingFileFor != null || disconnectQuestion?.get()?.showing == true
+    private var disconnectQuestion: java.lang.ref.WeakReference<DisconnectLeaveDialog>? = null
 
     private fun launchShortcut(intent: Intent) {
         val action = LauncherAction.from(this, intent) ?: return
@@ -204,6 +205,7 @@ class MainActivity : ComponentActivity(), Pages {
 
     override fun onDestroy() {
         handler.removeCallbacks(refresh)
+        disconnectQuestion?.get()?.dismiss()
         picker?.dismiss()
         install?.dispose()
         terminal?.dispose()
@@ -862,14 +864,15 @@ class MainActivity : ComponentActivity(), Pages {
                     3 -> copyDiagnostics(c, host)
                     0 -> openPicker(true)
                     1 -> phoneKey(c)
-                    2 -> {
+                    2 -> DisconnectLeaveDialog(this, host, { phone.sessions[it]?.draft }) leave@{
+                        if (phone.selected != host || active !== c) return@leave
                         phone.hosts.allowHomeObservation(host, false)
                         goHome()
                         phone.sessions.remove(host)
                         phone.previews.remove(host)
                         c.changed = null
                         c.close()
-                    }
+                    }.also { disconnectQuestion = java.lang.ref.WeakReference(it) }.ask()
                 }
             }
             .show()
