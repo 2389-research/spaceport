@@ -389,6 +389,17 @@ fn drafted(chats: &mut Chats, cx: &mut TestAppContext) -> Review {
     card.review().expect("a draft in a known epoch is reviewed")
 }
 
+fn reconnect_for_prompts(session: &mut Session) {
+    session.lost(&spaceport_chat_core::Error::Closed);
+    session.begin();
+    session
+        .receive(welcome())
+        .expect("a welcome of the version this client reads");
+    session
+        .receive(asking())
+        .expect("a snapshot at the start of an epoch");
+}
+
 #[gpui::test]
 fn one_drain_settles_an_answer_before_the_prompts_it_keeps_in_order(cx: &mut TestAppContext) {
     let mut chats = chat();
@@ -425,14 +436,7 @@ fn one_drain_settles_an_answer_before_the_prompts_it_keeps_in_order(cx: &mut Tes
     // The answer was written once and no writer took it, so the connection
     // ending settles it unsent. An ordinary prompt is written again on the next
     // connection, so both wait for the program's own word there.
-    pane.session.lost(&spaceport_chat_core::Error::Closed);
-    pane.session.begin();
-    pane.session
-        .receive(welcome())
-        .expect("a welcome of the version this client reads");
-    pane.session
-        .receive(asking())
-        .expect("a snapshot at the start of an epoch");
+    reconnect_for_prompts(&mut pane.session);
     for (id, rejected) in [
         (first, Rejection::NotReady),
         (second, Rejection::UnknownPermission),
