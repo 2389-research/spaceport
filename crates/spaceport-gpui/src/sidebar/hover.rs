@@ -9,6 +9,13 @@ use crate::SpaceportWindow;
 use gpui::{Context, Pixels, Point, Window, px};
 use std::time::Instant;
 
+/// Whether the pointer has moved off `from` further than the slop a rest may
+/// drift within.
+fn drifted(from: Point<Pixels>, to: Point<Pixels>) -> bool {
+    let drift = to - from;
+    drift.x.abs() > px(HOVER_MENU_SLOP) || drift.y.abs() > px(HOVER_MENU_SLOP)
+}
+
 impl SpaceportWindow {
     pub(super) fn save_sidebar_width(&mut self) {
         self.sidebar_modified = true;
@@ -71,8 +78,13 @@ impl SpaceportWindow {
         }
         // Arriving at a row is the entry its dwell counts from. A row that a
         // scroll slid under a still pointer is not entered, and waits for the
-        // pointer to move over it.
-        let moved = !std::mem::take(&mut self.hover_scrolled);
+        // pointer to move over it. Only an entry at the spot the pointer stood
+        // still on is that row; one past the slop is the pointer's own arrival,
+        // so the row it walks onto after a scroll counts from being entered.
+        let moved = self
+            .hover_scrolled
+            .take()
+            .is_none_or(|scrolled| drifted(scrolled, position));
         self.hover = Some(HoverRest {
             workspace: workspace.to_owned(),
             position,
@@ -127,13 +139,12 @@ impl SpaceportWindow {
         // covers is not entered either: it waits for the pointer to move.
         if hover.scroll != scroll {
             self.hover = None;
-            self.hover_scrolled = true;
+            self.hover_scrolled = Some(position);
             return;
         }
         // Drifting inside the row is not a rest: the dwell starts again from
         // where the pointer stopped.
-        let drift = position - hover.position;
-        if drift.x.abs() > px(HOVER_MENU_SLOP) || drift.y.abs() > px(HOVER_MENU_SLOP) {
+        if drifted(hover.position, position) {
             hover.position = position;
             hover.since = now;
             hover.moved = true;
@@ -174,10 +185,7 @@ impl SpaceportWindow {
             self.hover_menu = None;
             return false;
         }
-        let drift = position - open.position;
-        if open.inside
-            || (drift.x.abs() <= px(HOVER_MENU_SLOP) && drift.y.abs() <= px(HOVER_MENU_SLOP))
-        {
+        if open.inside || !drifted(open.position, position) {
             return false;
         }
         // The row the pointer moved on to keeps its own dwell, so leaving one

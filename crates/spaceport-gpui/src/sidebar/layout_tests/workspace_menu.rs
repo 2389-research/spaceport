@@ -451,3 +451,130 @@ fn a_pointer_that_enters_a_workspace_and_stops_opens_its_menu(cx: &mut gpui::Tes
         assert_eq!(crate::menu::workspace_tests::target_id(view), Some("w0"));
     });
 }
+
+/// A scroll voids the dwell of the row the pointer rested on, and that void
+/// ends with the pointer's own move: the next row it walks onto is entered,
+/// and its dwell counts from the arrival rather than waiting for a nudge.
+#[gpui::test]
+fn the_pointer_walking_onto_a_row_after_a_scroll_counts_from_its_arrival(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::bind_keys(cx);
+        let mut view = fixture_window(window, cx);
+        view.live.status = crate::state::ConnectionStatus::Connected;
+        view.active = true;
+        view.config.features.sidebar_hover_menu = true;
+        view
+    });
+    cx.simulate_resize(size(px(900.), px(700.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let poll = |view: &Entity<SpaceportWindow>,
+                cx: &mut gpui::VisualTestContext,
+                elapsed: std::time::Duration| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.poll_hover_menu(std::time::Instant::now() + elapsed, window, cx)
+            });
+        });
+    };
+    let draw = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    };
+    let rested = cx.debug_bounds("row-herdr").unwrap().center();
+    cx.simulate_mouse_move(rested, None, Modifiers::default());
+    assert!(
+        view.read_with(cx, |view, _| view.hover.is_some()),
+        "row armed"
+    );
+
+    // Scrolling slides other rows under the pointer, voiding that dwell.
+    cx.update(|_, cx| {
+        view.read(cx).sidebar_scroll[0].set_offset(point(px(0.), px(-40.)));
+    });
+    poll(&view, cx, std::time::Duration::ZERO);
+    // The pointer leaves the rows the scroll moved before the frame lands.
+    // Nothing it passes is a workspace row, so the void still stands when it
+    // walks onto one.
+    cx.simulate_mouse_move(point(px(700.), px(400.)), None, Modifiers::default());
+    draw(cx);
+    assert!(
+        view.read_with(cx, |view, _| view.hover_scrolled.is_some()),
+        "the scroll still holds"
+    );
+    let next = cx.debug_bounds("row-agent-launcher").unwrap().center();
+    let walked = next - rested;
+    assert!(
+        walked.x.abs() > px(super::super::HOVER_MENU_SLOP)
+            || walked.y.abs() > px(super::super::HOVER_MENU_SLOP),
+        "the next row is a move away: {rested:?} {next:?}"
+    );
+    cx.simulate_mouse_move(next, None, Modifiers::default());
+    let armed = view.read_with(cx, |view, _| {
+        let hover = view.hover.as_ref()?;
+        assert!(hover.moved, "the deliberate entry is a move");
+        Some(hover.workspace.clone())
+    });
+    assert!(armed.is_some(), "row armed");
+    poll(&view, cx, super::super::HOVER_MENU_DELAY);
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.menu.page, Some(crate::menu::Page::Workspace));
+        assert_eq!(
+            crate::menu::workspace_tests::target_id(view),
+            armed.as_deref()
+        );
+    });
+}
+
+/// A row the scroll slides under a still pointer is not entered: arriving at
+/// the spot it covers is no move, so its dwell keeps waiting for one.
+#[gpui::test]
+fn a_row_slid_under_a_still_pointer_waits_for_the_pointer_to_move(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::bind_keys(cx);
+        let mut view = fixture_window(window, cx);
+        view.live.status = crate::state::ConnectionStatus::Connected;
+        view.active = true;
+        view.config.features.sidebar_hover_menu = true;
+        view
+    });
+    cx.simulate_resize(size(px(900.), px(700.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let poll = |view: &Entity<SpaceportWindow>,
+                cx: &mut gpui::VisualTestContext,
+                elapsed: std::time::Duration| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.poll_hover_menu(std::time::Instant::now() + elapsed, window, cx)
+            });
+        });
+    };
+    let rested = cx.debug_bounds("row-herdr").unwrap().center();
+    cx.simulate_mouse_move(rested, None, Modifiers::default());
+    cx.update(|_, cx| {
+        view.read(cx).sidebar_scroll[0].set_offset(point(px(0.), px(-40.)));
+    });
+    poll(&view, cx, std::time::Duration::ZERO);
+    assert!(view.read_with(cx, |view, _| view.hover.is_none()));
+
+    // The row the scroll put under the pointer reports the entry the pointer
+    // never made, at the spot it stood still on.
+    cx.update(|window, cx| {
+        view.update(cx, |view, _| view.hover_workspace("w1", true, window));
+    });
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.hover.as_ref().is_some_and(|hover| !hover.moved),
+            "the scrolled row's dwell waits for a move"
+        );
+    });
+    poll(&view, cx, super::super::HOVER_MENU_DELAY);
+    view.read_with(cx, |view, _| {
+        assert!(view.menu.page.is_none(), "the slid-under row opened");
+        assert!(
+            view.hover.as_ref().is_some_and(|hover| !hover.moved),
+            "the scrolled row's dwell still waits"
+        );
+    });
+}
