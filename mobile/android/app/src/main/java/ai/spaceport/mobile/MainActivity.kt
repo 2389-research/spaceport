@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity(), Pages {
     private val eviction = EvictionAsk()
     private var disconnectQuestion: java.lang.ref.WeakReference<DisconnectLeaveDialog>? = null
     private val homeClose = HomeCloseAsk()
+    private val forgetAsk = ForgetAsk(this) { phone.sessions[it]?.draft }
     private fun shortcutBlocked() = eviction.showing || homeClose.showing || disconnectQuestion?.get()?.showing == true ||
         phone.pending != null || hostEditor != null || picker != null || terminal?.isEditing == true ||
         phone.pickingFileFor != null
@@ -191,6 +192,7 @@ class MainActivity : ComponentActivity(), Pages {
         eviction.dismiss()
         handler.removeCallbacks(refresh)
         homeClose.dismiss()
+        forgetAsk.dismiss()
         disconnectQuestion?.get()?.dismiss()
         picker?.dismiss()
         install?.dispose()
@@ -275,10 +277,7 @@ class MainActivity : ComponentActivity(), Pages {
         root.removeAllViews()
     }
 
-    /**
-     * Leaves the terminal for Home, asking first when that leave would close the session and
-     * discard its unsent draft. Parking and staying parked keep the draft, so those ask nothing.
-     */
+    /** Only a close can discard a draft. Parking asks nothing. */
     private fun goHome() {
         val host = phone.selected
         if (host != null && homeClose.show(this, phone, host, ::leaveHome)) return
@@ -993,7 +992,7 @@ class MainActivity : ComponentActivity(), Pages {
             Page.Settings -> SettingsScreen(this, ui, this).build(body)
             Page.ToolbarKeys -> ToolbarKeyEditor(this, ui, this).build(body)
             is Page.InstallKey -> install = KeyInstallScreen(this, ui, this, group!!).also { it.build(body) }
-            is Page.HostDetail -> HostDetailScreen(this, ui, this, group!!).build(body)
+            is Page.HostDetail -> HostDetailScreen(this, ui, this, group!!, forgetAsk).build(body)
         }
     }
 }
