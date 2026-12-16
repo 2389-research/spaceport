@@ -54,6 +54,7 @@ jobs:
           xcodebuild -project mobile/apple/SpaceportMobile.xcodeproj \
             -scheme SpaceportMobile -destination "id=$udid" \
             -only-testing:SpaceportMobileTests/AgentStatusFreshnessTests \
+            -only-testing:SpaceportMobileTests/BriefingRouteTests \
             -only-testing:SpaceportMobileTests/BriefingRosterRowsTests \
             -only-testing:SpaceportMobileTests/BriefingRosterSelectionTests \
             -only-testing:SpaceportMobileTests/DraftLossTests \
