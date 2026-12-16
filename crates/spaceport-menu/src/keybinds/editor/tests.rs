@@ -15,7 +15,8 @@ fn words() -> Words {
     Words {
         cancel: "Cancel".into(),
         hint: "Write a shortcut as GPUI names its keys.".into(),
-        note: "Saving replaces the command's own shortcut.".into(),
+        inherited: "Inherited from Herdr: ctrl-b c".into(),
+        note: "Saving keeps the keys Herdr sets.".into(),
         reset: "Reset".into(),
         save: "Save".into(),
         saving: "Saving…".into(),
@@ -92,6 +93,7 @@ fn the_editor_draws_its_heading_field_lines_and_buttons(cx: &mut TestAppContext)
         "shortcut-editor",
         "shortcut-draft",
         "shortcut-hint",
+        "shortcut-inherited",
         "shortcut-note",
         "shortcut-save",
         "shortcut-unbind",

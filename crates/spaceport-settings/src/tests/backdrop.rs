@@ -1,6 +1,8 @@
 use super::*;
 use crate::backdrop::Edit;
 
+mod opacity;
+
 /// A path absolute on every platform, which a Unix root path is not on
 /// Windows.
 fn picture() -> PathBuf {
@@ -40,8 +42,8 @@ fn backdrop_keys_parse_and_bad_values_are_refused() -> anyhow::Result<()> {
     assert!(config.backdrop.translucent());
     assert_eq!(config.unknown_keys, ["backdrop.fit"]);
     for (invalid, expected) in [
-        ("[backdrop]\nopacity = 1.5\n", "opacity"),
-        ("[backdrop]\nopacity = -0.1\n", "opacity"),
+        ("[backdrop]\nopacity = +inf\n", "opacity"),
+        ("[backdrop]\nopacity = -inf\n", "opacity"),
         ("[backdrop]\nopacity = nan\n", "opacity"),
         ("[backdrop]\nimage = ''\n", "empty"),
         ("[backdrop]\nimage = 'pictures/sea.jpg'\n", "relative"),
@@ -107,6 +109,7 @@ fn backdrop_edits_round_trip_and_keep_the_rest_of_the_file() -> anyhow::Result<(
     let before = fs::read_to_string(&path)?;
     for edit in [
         Edit::Opacity(f32::NAN),
+        Edit::Opacity(-0.1),
         Edit::Opacity(2.),
         Edit::Image(Some(PathBuf::new())),
         Edit::Image(Some("relative.png".into())),

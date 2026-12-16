@@ -85,6 +85,31 @@ fn every_herdr_agent_label_has_its_own_embedded_mark() {
 }
 
 #[test]
+fn every_idle_icon_choice_except_none_has_a_listed_svg() {
+    use spaceport_settings::AgentIdleIcon;
+    let listed = Icons
+        .list("icons/idle-")
+        .unwrap()
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+    let mut expected = Vec::new();
+    for &choice in AgentIdleIcon::ALL {
+        let path = Icons::idle_path(choice);
+        if choice == AgentIdleIcon::None {
+            assert!(path.is_none());
+            continue;
+        }
+        let path = path.unwrap();
+        assert_eq!(path, format!("icons/idle-{}.svg", choice.as_str()));
+        assert!(Icons.load(&path).unwrap().is_some(), "{path}");
+        expected.push(path);
+    }
+    expected.sort();
+    assert_eq!(listed, expected);
+}
+
+#[test]
 fn every_app_icon_choice_has_its_artwork_embedded() {
     let mut seen = Vec::new();
     for &icon in spaceport_settings::AppIcon::ALL {

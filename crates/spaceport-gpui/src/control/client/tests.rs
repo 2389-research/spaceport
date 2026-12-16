@@ -5,9 +5,11 @@ mod caller;
 mod chat_lines;
 mod core_catalog;
 mod documented_commands;
+mod exit_contract;
 mod family_help;
 mod rex_lines;
 mod tab_help;
+mod theme_fallback;
 mod transport;
 mod wire;
 

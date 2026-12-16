@@ -114,9 +114,12 @@ impl SpaceportWindow {
             Command::MirrorCorePane => self.mirror_core_pane(tab, terminal, window, cx),
             // The last pane closes as its tab does: the window's own close.
             Command::ClosePane if panes.len() > 1 => {
-                // A mirror's pane stops watching; the terminal runs on.
-                if self.remove_core_pane(tab, &terminal, window, cx) && !observe {
-                    self.end_core_terminal(terminal);
+                // The Core that ran the pane, read before the tree loses it.
+                let proof = self.core_pane_end(tab, &terminal, cx);
+                // A mirror's pane stops watching, and a pane the tree kept,
+                // keeps its terminal running.
+                if self.remove_core_pane(tab, &terminal, window, cx) {
+                    self.end_core_pane(proof);
                 }
             }
             _ => return false,

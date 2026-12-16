@@ -6,6 +6,7 @@
 
 mod area;
 mod backgrounds;
+mod blink;
 mod composition;
 mod decorations;
 mod diagnostics;
@@ -20,6 +21,8 @@ mod surface;
 mod text;
 
 pub(crate) use self::area::{Layer, Part, Span, cell_ranges, clip, covers};
+pub(crate) use self::blink::BlinkAsked;
+use self::blink::CursorBlink;
 pub(crate) use self::decorations::decoration_spans;
 use self::diagnostics::PaintDiagnostics;
 use self::glyphs::GlyphCache;
@@ -38,6 +41,8 @@ use gpui::{Bounds, Pixels, Rgba};
 use std::time::Instant;
 
 pub(crate) struct TerminalPainter {
+    /// The cursor a program asked to blink, and whether it shows this frame.
+    blink: CursorBlink,
     font_size: f32,
     cell_height: f32,
     theme: Theme,
@@ -60,6 +65,7 @@ pub(crate) struct TerminalPainter {
 impl Default for TerminalPainter {
     fn default() -> Self {
         Self {
+            blink: CursorBlink::default(),
             font_size: FONT_SIZE,
             cell_height: CELL_HEIGHT,
             theme: Theme::default(),
@@ -75,6 +81,28 @@ impl Default for TerminalPainter {
             #[cfg(feature = "integration-test")]
             uncached: false,
         }
+    }
+}
+
+impl TerminalPainter {
+    /// Records that the user typed into the terminal at `now`, which holds a
+    /// blinking cursor solid for [`blink::TYPE_HOLD`].
+    pub(crate) fn typed(&mut self, now: Instant) {
+        self.blink.typed(now);
+    }
+
+    /// Whether `cursor` draws at `now`: a steady shape, a keyboard held
+    /// solid while the user types, and reduced motion all show it, while one
+    /// that asked to blink shows in half its phases. Pure, because every
+    /// view over this painter asks each tick and records the answer with its
+    /// own [`BlinkAsked`].
+    pub(crate) fn cursor_shown(
+        &self,
+        cursor: &spaceport_client::protocol::CursorState,
+        now: Instant,
+        reduced: bool,
+    ) -> bool {
+        self.blink.shown(cursor.shape, now, reduced)
     }
 }
 

@@ -65,6 +65,8 @@ pub(crate) use tests::scripted_core::connect as connect_backend_for_test;
 
 pub(crate) use error::Error;
 pub(crate) use hub::{Hub, Mismatch, Start, State};
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+pub(crate) use view::PanePaint;
 pub(crate) use view::{CoreTerminalView, Look};
 
 /// A terminal Core acknowledged and the app placed in its native tab.
@@ -661,6 +663,11 @@ impl SpaceportWindow {
                     self.core_terminals.focus_wanted = Some(tab);
                 }
                 self.core_terminals.views.clear();
+                // A shown shell lost its worker too. A pending start may
+                // still deliver a repaired connection.
+                if matches!(self.core_terminals.fallback, fallback::Fallback::Shown(_)) {
+                    self.core_terminals.fallback = fallback::Fallback::Off;
+                }
             }
             if let State::Unavailable { error, .. } = self.core_terminals.hub.state()
                 && matches!(
@@ -762,12 +769,11 @@ impl SpaceportWindow {
             return;
         };
         let spawning::Spawned { replaced, result } = *outcome;
-        // The start restarted this computer's core, or found it restarted: the
-        // window's link to the old one is gone, so take the start's link to the
-        // new one before placing or reporting the terminal through it. That
-        // link's core is the one that ran this start, whatever the link before
-        // it named.
-        let repaired = replaced.is_some();
+        // A repaired start ran on the replacement, not the queued Core.
+        let actual = replaced
+            .as_ref()
+            .map_or(&core, |backend| &backend.core().hello().core.id)
+            .clone();
         if let Some(backend) = replaced {
             self.adopt_local_core(backend, window, cx);
         }
@@ -785,14 +791,11 @@ impl SpaceportWindow {
                 return;
             }
         };
-        // Only the Core that ran the request can show its new terminal: once
-        // the window has joined another Core, or holds no Core connection,
-        // the terminal cannot be placed here, and a receipt naming it would
-        // claim a tab this window does not have. Dropping the report leaves
-        // the outcome unknown.
-        if !repaired
-            && matches!(
-                self.core_terminals.hub.backend_for(&core),
+        // Never give a scoped tab authority over a different Core's terminal.
+        if !purpose_matches_core(&purpose, &actual)
+            || (matches!(purpose, Purpose::Split { .. }) && actual != core)
+            || matches!(
+                self.core_terminals.hub.backend_for(&actual),
                 Err(Mismatch::Absent | Mismatch::Other)
             )
         {
@@ -805,13 +808,8 @@ impl SpaceportWindow {
         let terminal = info.id.clone();
         let placed = match purpose {
             Purpose::Tab { scope, workspace } => {
-                let location = Location::CoreTerminal {
-                    panes: Panes::single(info.id),
-                    observe: false,
-                    name: None,
-                };
                 let opened = Store::update(cx, |store| {
-                    store.open(scope, &workspace, Some(location), None)
+                    store.open_spawned(scope, &workspace, &terminal, &actual)
                 });
                 match opened {
                     Some(id) => {
@@ -826,7 +824,7 @@ impl SpaceportWindow {
                 opened
             }
             Purpose::Split { tab, at, axis } => self
-                .place_split(tab, &at, axis, info.id, window, cx)
+                .place_started_split(tab, &at, axis, (info.id, Some(&actual)), window, cx)
                 .then_some(tab),
         };
         if let Some(report) = report {

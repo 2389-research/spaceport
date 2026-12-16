@@ -204,3 +204,140 @@ fn reconnect_never_falls_through_to_another_terminal(cx: &mut gpui::TestAppConte
         });
     });
 }
+
+#[gpui::test]
+fn split_frames_leave_a_gutter_and_align_with_the_terminal_grid(cx: &mut gpui::TestAppContext) {
+    use gpui::{px, size};
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let mut monitor = Monitor::default();
+        monitor.publish(workspace_sample());
+        assert!(monitor.select(&("s".into(), "b".into())));
+        cx.set_global(monitor);
+        crate::sidebar::layout_tests::fixture_window(window, cx)
+    });
+    for width in [1280., 390.] {
+        cx.simulate_resize(size(px(width), px(800.)));
+        let left = cx.debug_bounds("rex-pane-0").unwrap();
+        let right = cx.debug_bounds("rex-pane-1").unwrap();
+        assert!(right.left() - left.right() >= px(4.), "{left:?} {right:?}");
+        assert_eq!(left.top(), right.top());
+        assert_eq!(left.bottom(), right.bottom());
+        assert!(right.right() <= px(width));
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn external_tabs_and_splits_follow_their_device_without_taking_focus(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (front, shown) = worker::feed();
+    let (back, hidden) = worker::feed();
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        for (target, receive) in [("lab", shown), ("office", hidden)] {
+            let mut roster: spaceport_rex_client::Roster =
+                serde_json::from_value(workspace_sample().roster).unwrap();
+            roster.sessions.truncate(1);
+            roster.sessions[0].blocks.retain(|b| b.block_id == "b");
+            roster.sessions[0].revision -= 1;
+            let mut monitor = Monitor::alongside_herdr();
+            monitor.device = Some(target.into());
+            monitor.publish(Observation::prepare(&roster).unwrap());
+            monitor.register(cx);
+            worker::receive_observations(receive, Some(target.into()), cx);
+        }
+        assert!(cx.global_mut::<Monitor>().select(&("s".into(), "b".into())));
+        cx.observe_global::<Monitor>(|_, cx| cx.notify()).detach();
+        crate::sidebar::layout_tests::fixture_window(window, cx)
+    });
+    cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(780.)));
+    cx.run_until_parked();
+    let tick = |cx: &mut gpui::VisualTestContext| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(100));
+        cx.run_until_parked();
+    };
+    back.publish(Ok(workspace_sample())).unwrap();
+    tick(cx);
+    cx.update(|_, cx| {
+        let office = Monitor::find(Some("office"), cx).unwrap();
+        assert_eq!(office.observation.as_ref().unwrap().spaces.len(), 2);
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
+    });
+    assert!(cx.debug_bounds("rex-tab-1").is_none());
+    assert!(cx.debug_bounds("rex-pane-1").is_none());
+    front.publish(Ok(workspace_sample())).unwrap();
+    tick(cx);
+    assert!(cx.debug_bounds("rex-tab-1").is_some());
+    assert!(cx.debug_bounds("rex-pane-1").is_some());
+    cx.update(|_, cx| {
+        let space = cx.global::<Monitor>().space().unwrap();
+        assert_eq!(space.key(), Some(&("s".into(), "b".into())));
+    });
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn passive_focus_refuses_ambiguous_native_ids_and_tracks_the_sole_host(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    view.update_in(cx, |view, window, cx| {
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        for target in ["lab", "office"] {
+            let mut monitor = Monitor::alongside_herdr();
+            monitor.device = Some(target.into());
+            monitor.publish(sample());
+            monitor.screens.health = Some(Health::Live);
+            monitor.register(cx);
+        }
+        let key = ("s".into(), "a".into());
+        assert!(!view.preview_unique_rex_pane(&key, window, cx));
+        assert!(!cx.global::<Monitor>().visible());
+        cx.global_mut::<Monitor>().fail(false);
+        assert!(!view.preview_unique_rex_pane(&key, window, cx));
+        cx.global_mut::<Monitor>().observation = None;
+        assert!(view.preview_unique_rex_pane(&key, window, cx));
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("office"));
+        assert!(cx.global::<Monitor>().input_view().is_none());
+        assert_eq!(report(cx).unwrap()["selected"]["read_only"], true);
+    });
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn observers_follow_the_connection_when_the_foreground_changes(cx: &mut gpui::TestAppContext) {
+    let (lab, lab_feed) = worker::feed();
+    let (office, office_feed) = worker::feed();
+    cx.update(|cx| {
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        for (target, feed) in [("lab", lab_feed), ("office", office_feed)] {
+            let mut monitor = Monitor::alongside_herdr();
+            monitor.device = Some(target.into());
+            monitor.publish(sample());
+            monitor.register(cx);
+            worker::receive_observations(feed, Some(target.into()), cx);
+        }
+        assert!(Monitor::foreground(Some("office"), cx));
+    });
+    cx.run_until_parked();
+    let mut update = sample();
+    update.spaces[0].label = "updated lab".into();
+    lab.publish(Ok(update)).unwrap();
+    office
+        .publish(Err(spaceport_rex_client::Error::Disconnected))
+        .unwrap();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(80));
+    cx.run_until_parked();
+    cx.update(|cx| {
+        assert_eq!(cx.global::<Monitor>().stale_device(), Some("office"));
+        let lab = Monitor::find(Some("lab"), cx).unwrap();
+        assert!(lab.health == Health::Live);
+        assert_eq!(
+            lab.observation.as_ref().unwrap().spaces[0].label,
+            "updated lab"
+        );
+    });
+}

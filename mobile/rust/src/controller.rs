@@ -146,7 +146,11 @@ impl MobileSession {
     ) -> Result<Arc<Self>, MobileError> {
         let options = geometry(cols, rows, cell_width, cell_height)?;
         let mut projection = Projection::new(options);
-        projection.trail_host = pane_tools::TrailHost::new(&host, &session);
+        let connection = pane_tools::TrailHost::new(&host, &session);
+        projection.host = connection
+            .as_ref()
+            .and_then(pane_tools::TrailHost::identity);
+        projection.trail_host = connection;
         let projection = Arc::new(Mutex::new(projection));
         let connecting = projection.clone();
         let (sender, request) = tokio::sync::oneshot::channel();

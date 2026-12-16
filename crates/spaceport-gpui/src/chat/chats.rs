@@ -13,6 +13,7 @@ use super::{
 use crate::multiline_input::MultilineInput;
 use crate::search_input::SearchInput;
 use gpui::{App, Entity, FocusHandle, ListAlignment, ListState, Window, px};
+use spaceport_chat_core::briefing_delivery::Answers;
 use spaceport_chat_protocol::{Change, Cursor, EntryId, ServerMessage};
 use std::{
     collections::HashSet,
@@ -160,6 +161,11 @@ pub(crate) struct Recall {
 }
 
 pub(crate) struct ChatPane {
+    /// The answers this chat handed to its session, by the command the session
+    /// correlated each with, and what became of the ones that settled. They
+    /// belong to that session: a command id means nothing to another connection,
+    /// so a chat that comes back to the window starts with none.
+    pub(crate) answers: Answers,
     /// Files the next prompt carries, in the order they were added.
     pub(crate) attachments: Vec<std::path::PathBuf>,
     /// What a first click on Clear Queue armed, so a second one drops the
@@ -211,6 +217,10 @@ pub(crate) struct ChatPane {
     /// The browse Up and Down are in, while one of them shows an earlier
     /// prompt in the composer in place of the draft and its files.
     pub(crate) recall: Option<Recall>,
+    /// What became of each answer this chat handed its session, bound to the
+    /// draft it was reviewed from. It belongs to that session as [`Answers`]
+    /// does, so a chat that comes back to the window starts with none.
+    pub(super) receipts: super::question_form::receipts::Receipts,
     /// Whether this chat has already taken back what a previous launch saved
     /// for its target. It happens once, so a later poll never offers the same
     /// words to a chat that has already given them back.
@@ -338,6 +348,7 @@ impl ChatPane {
         let mut prepared = Prepared::default();
         prepared.set_remote_links(!target.is_local());
         Self {
+            answers: Default::default(),
             attachments: Vec::new(),
             clearing: Default::default(),
             completion: 0,
@@ -363,6 +374,7 @@ impl ChatPane {
             rail: true,
             read_only_focus: None,
             recall: None,
+            receipts: Default::default(),
             restored: false,
             running: Default::default(),
             selection: Default::default(),
@@ -381,7 +393,8 @@ impl ChatPane {
 
     /// Takes back what this exact target left when its chat left the window:
     /// the draft its composer held, the files beside it, and the prompts it
-    /// still owed an answer for. Nothing here moves to another target.
+    /// still owed an answer for. Nothing here moves to another target, and no
+    /// answer comes back with them: the session that carried one left too.
     fn adopt(&mut self, retained: Retained) {
         self.attachments = retained.attachments;
         self.composer = retained.composer;
@@ -446,6 +459,23 @@ impl ChatPane {
         true
     }
 
+    /// Hands every conclusion the session reported to the one owner it belongs
+    /// to, and settles each once, from a single drain. An answer this chat
+    /// handed over settles in its [`Answers`], which frees the question for a
+    /// fresh review, and its [`Receipts`](super::question_form::receipts::Receipts)
+    /// keeps what became of it against the draft it was reviewed from, so a
+    /// surface reads an outcome beside the draft it belongs to. Every other
+    /// command is offered to the outbox, in the order the session reported it,
+    /// which settles the payload of the prompt it kept. The question drafts are
+    /// not touched here: a settled answer clears none, least of all one a
+    /// request that reused its id is being written into, and an answer that may
+    /// have run is never taken as a refusal.
+    pub(crate) fn settle_concluded(&mut self) {
+        let concluded = self.session.take_concluded();
+        let rest = self.receipts.apply(&mut self.answers, concluded);
+        self.outbox.apply(rest);
+    }
+
     /// Applies what the link read, returning whether anything shown changed.
     fn poll(&mut self, now: Instant) -> bool {
         let Phase::Linked(link) = &self.phase else {
@@ -502,9 +532,9 @@ impl ChatPane {
         for outcome in polled.writes {
             changed |= self.session.delivered(outcome);
         }
-        // What the program answered leaves the payload's record, or marks it
-        // as one a person may still take back.
-        self.outbox.apply(self.session.take_concluded());
+        // What the program answered settles with the owner that made it: the
+        // payload's record, or the answer a chat handed over.
+        self.settle_concluded();
         if live {
             self.failures = 0;
         }

@@ -74,6 +74,10 @@ impl Entry {
 pub struct Layouts {
     layouts: HashMap<Key, SavedLayout>,
     next_tab_id: u64,
+    /// Every saved key, oldest save first: the order the cap evicts in and
+    /// the order the file keeps. Sorted last, so it is carried across the
+    /// Cartesian product of layouts and keys.
+    recency: Vec<Key>,
     writer: Option<spaceport_state_file::Writer<Saved>>,
     quitting: bool,
 }
@@ -91,6 +95,19 @@ impl Saved {
 
     fn into_layouts(self) -> HashMap<Key, SavedLayout> {
         self.layouts.into_iter().map(Entry::into_pair).collect()
+    }
+
+    /// The keys in the order the file lists them, which is the order they were
+    /// last saved in, without a repeated key.
+    fn recency(&self) -> Vec<Key> {
+        let mut recency: Vec<Key> = Vec::with_capacity(self.layouts.len());
+        for entry in &self.layouts {
+            let key = (entry.scope.clone(), entry.workspace.clone());
+            if !recency.contains(&key) {
+                recency.push(key);
+            }
+        }
+        recency
     }
 }
 
@@ -128,7 +145,7 @@ impl Layouts {
         let Some(bytes) = spaceport_state_file::read(path, MAX_FILE_BYTES)? else {
             return Ok(());
         };
-        self.layouts = match Saved::parse(&bytes) {
+        let (layouts, recency) = match Saved::parse(&bytes) {
             Ok(saved) => {
                 let ids = saved
                     .layouts
@@ -136,22 +153,33 @@ impl Layouts {
                     .flat_map(|entry| entry.layout.pages())
                     .map(u64::from);
                 self.next_tab_id = identities::reserve(saved.next_tab_id, ids);
-                saved.into_layouts()
+                let recency = saved.recency();
+                (saved.into_layouts(), recency)
             }
             Err(error) => {
                 tracing::warn!(%error, "Cannot fully restore editor groups");
                 spaceport_state_file::preserve_rejected(path, &bytes)?;
                 let file: Entries = identities::rows(&bytes)?;
                 self.next_tab_id = file.next_tab_id();
-                file.layouts
+                let mut layouts = HashMap::new();
+                let mut recency: Vec<Key> = Vec::new();
+                for (key, layout) in file
+                    .layouts
                     .into_iter()
                     .take(MAX_LAYOUTS)
                     .filter_map(SavedEntry::parsed)
                     .filter(Entry::valid)
                     .map(Entry::into_pair)
-                    .collect()
+                {
+                    if layouts.insert(key.clone(), layout).is_none() {
+                        recency.push(key);
+                    }
+                }
+                (layouts, recency)
             }
         };
+        self.layouts = layouts;
+        self.recency = recency;
         self.next_tab_id = self.next_tab_id.max(identities::layouts(&bytes)?);
         Ok(())
     }
@@ -193,16 +221,25 @@ impl Layouts {
         }
         let layouts = cx.global_mut::<Self>();
         match layout {
-            Some(layout)
-                if layouts.layouts.len() < MAX_LAYOUTS || layouts.layouts.contains_key(key) =>
-            {
+            Some(layout) => {
+                // At the cap, the workspace saved longest ago gives up its
+                // layout for one that is in use now.
+                if !layouts.layouts.contains_key(key)
+                    && layouts.layouts.len() >= MAX_LAYOUTS
+                    && let Some(evicted) = layouts.recency.first().cloned()
+                {
+                    layouts.layouts.remove(&evicted);
+                    layouts.recency.retain(|saved| *saved != evicted);
+                }
                 layouts.next_tab_id =
                     identities::reserve(layouts.next_tab_id, layout.pages().map(u64::from));
                 layouts.layouts.insert(key.clone(), layout);
+                layouts.recency.retain(|saved| saved != key);
+                layouts.recency.push(key.clone());
             }
-            Some(_) => return,
             None => {
                 layouts.layouts.remove(key);
+                layouts.recency.retain(|saved| saved != key);
             }
         }
         layouts.save();
@@ -224,6 +261,9 @@ impl Layouts {
         layouts
             .layouts
             .retain(|(saved, workspace), _| saved != scope || !closed.contains(workspace));
+        layouts
+            .recency
+            .retain(|(saved, workspace)| saved != scope || !closed.contains(workspace));
         layouts.save();
     }
 
@@ -235,12 +275,15 @@ impl Layouts {
             writer.save(Saved {
                 next_tab_id: self.next_tab_id,
                 layouts: self
-                    .layouts
+                    .recency
                     .iter()
-                    .map(|((scope, workspace), layout)| Entry {
-                        scope: scope.clone(),
-                        workspace: workspace.clone(),
-                        layout: layout.clone(),
+                    .filter_map(|(scope, workspace)| {
+                        let layout = self.layouts.get(&(scope.clone(), workspace.clone()))?;
+                        Some(Entry {
+                            scope: scope.clone(),
+                            workspace: workspace.clone(),
+                            layout: layout.clone(),
+                        })
                     })
                     .collect(),
             });

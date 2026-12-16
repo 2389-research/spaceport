@@ -10,6 +10,8 @@
 //! entries a view draws out of that — their parts, the pictures they ask for,
 //! and the words written into them, which this crate reads from
 //! `spaceport-i18n` — the one status a chat shows by precedence,
+//! the search of the bounded copy this client retains of a conversation and
+//! the walk over the entries it found,
 //! the selectable text of a transcript and
 //! the selection over it, and the catalog agent JSON is read into.
 //! The transcript's own wire types are [`spaceport_chat_protocol`]'s.
@@ -23,6 +25,12 @@
 mod error;
 mod localize;
 
+pub mod briefing_actions;
+pub mod briefing_confirmation;
+pub mod briefing_delivery;
+pub mod briefing_pending;
+pub mod briefing_request;
+pub mod briefing_search;
 pub mod discovery;
 pub mod env;
 pub mod existing;

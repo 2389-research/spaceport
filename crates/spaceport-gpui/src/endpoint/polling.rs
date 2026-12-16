@@ -207,10 +207,6 @@ impl SpaceportWindow {
         // Bells are a presentation effect: only the selected endpoint's
         // ring, as the TUI drops them from inactive endpoints.
         let bells = std::mem::take(&mut endpoint.live_mut().bells);
-        let host_muted = Mutes::any(cx).is_some_and(|mutes| mutes.host(&endpoint.id));
-        if index == self.selected_endpoint && !host_muted {
-            self.bell.queue(bells);
-        }
         polled.selected_changed |= index == self.selected_endpoint && updated != Redraw::None;
         let silenced = Mutes::any(cx)
             .map(|mutes| match &muted {
@@ -221,6 +217,21 @@ impl SpaceportWindow {
         // `latest_snapshot` borrows `&self`, so resolve it before the
         // `&mut` borrows; the clone is the one `Service::poll` already made.
         let snapshot = endpoint.live().latest_snapshot().cloned();
+        // Herdr forwards a bell to its session's foreground client and drops
+        // one without, so the bell this window receives came from the pane it
+        // shows: a muted device, workspace, tab, or pane silences it as it
+        // silences that place's notifications.
+        let bell_muted = silenced.host()
+            || snapshot.as_deref().is_some_and(|snapshot| {
+                silenced.notice(
+                    snapshot.focused_workspace_id.as_deref(),
+                    snapshot.focused_tab_id.as_deref(),
+                    snapshot.focused_pane_id.as_deref(),
+                )
+            });
+        if index == self.selected_endpoint && !bell_muted {
+            self.bell.queue(bells);
+        }
         // The policy borrows the host's state and the sound policy's own field,
         // which a whole-endpoint borrow through `live_mut` could not split.
         let live = endpoint.host.live_mut().sound_live(snapshot.as_deref());

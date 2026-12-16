@@ -17,6 +17,7 @@ use std::sync::mpsc;
 pub(super) fn spawn_worker(
     mut backend: CoreBackend,
     spawn: Spawn,
+    expected: Option<String>,
     send: mpsc::SyncSender<Spawned>,
 ) -> std::io::Result<()> {
     std::thread::Builder::new()
@@ -26,7 +27,7 @@ pub(super) fn spawn_worker(
             let (result, replaced) = retry(
                 &mut backend,
                 |core| core.spawn(&spawn).map_err(Error::from),
-                || super::hub::repair(seen),
+                || replacement(expected.as_deref(), super::hub::repair(seen)?),
             );
             let _ = send.send(Spawned {
                 replaced: replaced.then_some(backend),
@@ -34,6 +35,24 @@ pub(super) fn spawn_worker(
             });
         })
         .map(drop)
+}
+
+/// Validate before handing a new provider to `retry`: after that point a
+/// program would already have been started on the replacement.
+pub(super) fn replacement(
+    expected: Option<&str>,
+    backend: CoreBackend,
+) -> Result<CoreBackend, Error> {
+    let actual = &backend.core().hello().core.id;
+    if let Some(expected) = expected
+        && expected != actual
+    {
+        return Err(Error::WrongCore {
+            expected: expected.to_owned(),
+            actual: actual.clone(),
+        });
+    }
+    Ok(backend)
 }
 
 /// What [`spawn_worker`] decides, over any provider: `start` once, and when

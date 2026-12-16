@@ -70,6 +70,9 @@ final class MobileConnection: ObservableObject {
     @Published var enrollmentNotice: String?
     @Published var method: LoginMethod
     @Published var draft = TerminalDraft()
+    /// Names this connection as its draft's owner. A recreated connection for the same saved
+    /// session gets a different owner, so an old answer cannot reach its identical draft.
+    let draftOwner = DraftOwner()
     @Published var password = ""
     @Published private(set) var phase: Phase = .credentials
     @Published private(set) var view: MobileView?
@@ -825,8 +828,17 @@ final class MobileConnection: ObservableObject {
         } else { startConnection() }
     }
 
+    /// The question an explicit Disconnect, a capacity eviction or a replaced connection would ask
+    /// before the draft goes. Home asks before Disconnect and capacity eviction.
+    /// Callers must check before `leave()`, which discards without asking.
+    func draftLoss(on ending: DraftEnding) -> DraftLoss? {
+        DraftLoss.asking(before: ending, session: profile.id, owner: draftOwner, draft: draft)
+    }
+
     func leave() {
         closePresentation()
+        // The draft has no other copy, so ending the session takes it. `draftLoss(on: .leave)`
+        // names what this discards; `SceneSessions.answer(_:)` asks the person before it runs.
         draft = TerminalDraft()
     }
 

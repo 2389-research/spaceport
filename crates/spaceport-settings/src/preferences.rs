@@ -2,9 +2,9 @@
 // ABOUTME: Preserves unrelated settings and comments in personal overrides.
 //! Targeted native preference edits, serialized by the managed-config lock.
 use crate::{
-    AgentsPlacement, AppIcon, Axis, ChatLauncher, ChatLayoutMode, ClipboardToastPosition, Config,
-    Error, Feature, LOCAL_CONFIG, NotificationConfig, Result, SelectMode, SidebarOverrides, Sides,
-    SoundConfig, StatusIcons, TabLayoutMode, chat,
+    AgentEntry, AgentsPlacement, AppIcon, Axis, ChatLauncher, ChatLayoutMode,
+    ClipboardToastPosition, Config, Error, Feature, LOCAL_CONFIG, NotificationConfig, Result,
+    SelectMode, SidebarOverrides, Sides, SoundConfig, StatusIcons, TabLayoutMode, chat,
     edit::{NewTable, set, table_at},
     sidebar_style::DeviceFooter,
     status_bar,
@@ -15,6 +15,9 @@ use std::{fs, io::ErrorKind, path::Path};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Preference {
+    /// `agent_entry`: which way the next agent selection visits it.
+    AgentEntry(AgentEntry),
+    AgentIdleIcon(crate::AgentIdleIcon),
     AgentsPlacement(AgentsPlacement),
     /// `app_icon`: the artwork the Dock and the About box show.
     AppIcon(AppIcon),
@@ -34,6 +37,7 @@ pub enum Preference {
     ShowNetworkQuality(bool),
     ShowHostLoad(bool),
     ShowListeningPorts(bool),
+    ShowAgentIdleAge(bool),
     ShowAgentsHeader(bool),
     /// `herdr_2_terminals`: new tabs on this computer run in herdr-core.
     Herdr2Terminals(bool),
@@ -122,6 +126,10 @@ impl Config {
             // split: a host's name may hold a dot of its own.
             let (table, key, value): (Option<&'static str>, &str, _) = match edit {
                 Preference::QuietAfter(after) => (None, "quiet_after", Some(spelled(after)?)),
+                Preference::AgentEntry(entry) => (None, "agent_entry", Some(entry.name().into())),
+                Preference::AgentIdleIcon(icon) => {
+                    (None, "agent_idle_icon", Some(icon.as_str().into()))
+                }
                 Preference::AgentsPlacement(placement) => {
                     (None, "agents_placement", Some(spelled(placement)?))
                 }
@@ -150,6 +158,9 @@ impl Config {
                 Preference::ShowHostLoad(value) => (None, "show_host_load", Some(value.into())),
                 Preference::ShowListeningPorts(value) => {
                     (None, "show_listening_ports", Some(value.into()))
+                }
+                Preference::ShowAgentIdleAge(value) => {
+                    (None, "show_agent_idle_age", Some(value.into()))
                 }
                 Preference::ShowAgentsHeader(value) => {
                     (None, "show_agents_header", Some(value.into()))

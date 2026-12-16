@@ -302,7 +302,9 @@ fn saved_rex_host_groups_sessions_above_core_and_keeps_stale_rows_selectable(
         cx.update(|window, cx| full_draw(window, cx).clear(cx));
     };
     scroll_to_device(cx);
-    let host = cx.debug_bounds("rex-device-header").unwrap();
+    let host = cx
+        .debug_bounds("rex-device-header-fixture.example")
+        .unwrap();
     let second = cx.debug_bounds("rex-row-1").unwrap();
     let viewport = cx.debug_bounds("spaces-scroll").unwrap();
     assert!(
@@ -321,7 +323,9 @@ fn saved_rex_host_groups_sessions_above_core_and_keeps_stale_rows_selectable(
         )
     });
     assert!(cx.debug_bounds("rex-row-1").is_none());
-    let folded = cx.debug_bounds("rex-device-header").unwrap();
+    let folded = cx
+        .debug_bounds("rex-device-header-fixture.example")
+        .unwrap();
     cx.simulate_click(folded.center(), Modifiers::default());
     cx.update(|window, cx| {
         cx.global_mut::<crate::rex::Monitor>().health = crate::rex::Health::Stale;
@@ -335,4 +339,155 @@ fn saved_rex_host_groups_sessions_above_core_and_keeps_stale_rows_selectable(
     view.read_with(cx, |host, cx| assert_eq!(host.rex_space_id(cx), Some("r")));
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
     assert!(cx.debug_bounds("rex-reconnect").is_some());
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn identical_rex_ids_follow_their_host_across_clicks_search_and_shortcuts(
+    cx: &mut gpui::TestAppContext,
+) {
+    use crate::rex::Monitor;
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::bind_keys(cx);
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        for target in ["a@lab", "b@lab"] {
+            let mut monitor = Monitor::alongside_herdr();
+            monitor.device = Some(target.into());
+            monitor.publish(sessions());
+            monitor.register(cx);
+        }
+        let mut view = fixture_window(window, cx);
+        view.live.snapshot = Some(Arc::new(snapshot(1)));
+        view
+    });
+    cx.simulate_resize(size(px(1280.), px(960.)));
+    let click = |cx: &mut gpui::VisualTestContext, selector: &'static str| {
+        cx.update(|window, cx| full_draw(window, cx).clear(cx));
+        let point = cx.debug_bounds(selector).unwrap().center();
+        cx.simulate_click(point, Modifiers::default());
+        cx.run_until_parked();
+    };
+    click(cx, "rex-row-0");
+    click(cx, "rex-tab-1");
+    click(cx, "rex-agent-1");
+    view.update_in(cx, |host, window, cx| {
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("b@lab"));
+        assert_eq!(host.rex_pane_key(cx).unwrap().1.as_ref(), "a");
+        assert!(!host.select_rex_device_space(Some("missing"), "s", window, cx));
+        assert!(!host.select_rex_device_space(Some("a@lab"), "missing", window, cx));
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("b@lab"));
+        host.command(crate::Command::PreviousWorkspace, window, cx);
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("a@lab"));
+        assert_eq!(host.rex_space_id(cx), Some("r"));
+        host.command(crate::Command::WorkspaceNumber(1), window, cx);
+        assert_eq!(host.rex_pane_key(cx).unwrap().1.as_ref(), "b");
+        window.focus(&host.sidebar_search.input.read(cx).focus.clone(), cx);
+    });
+    cx.simulate_input("orchard");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("down enter");
+    cx.run_until_parked();
+    view.read_with(cx, |host, cx| {
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("b@lab"));
+        assert_eq!(host.rex_space_id(cx), Some("r"));
+        assert!(host.pending_navigation.is_none());
+    });
+    click(cx, "rex-device-header-a@lab");
+    cx.update(|_, cx| {
+        assert!(Monitor::find(Some("a@lab"), cx).unwrap().collapsed);
+        assert!(!cx.global::<Monitor>().collapsed);
+    });
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn empty_rex_host_can_own_new_workspace_without_an_open_terminal(cx: &mut gpui::TestAppContext) {
+    use crate::rex::Monitor;
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        for target in ["lab", "office"] {
+            let mut monitor = Monitor::alongside_herdr();
+            monitor.device = Some(target.into());
+            let mut data = sessions();
+            if target == "office" {
+                data.rows.clear();
+                data.spaces.clear();
+            }
+            monitor.publish(data);
+            monitor.register(cx);
+        }
+        let mut view = fixture_window(window, cx);
+        view.live.snapshot = Some(Arc::new(snapshot(1)));
+        view
+    });
+    cx.simulate_resize(size(px(1280.), px(960.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let point = cx.debug_bounds("rex-empty").unwrap().center();
+    cx.simulate_click(point, Modifiers::default());
+    view.read_with(cx, |host, cx| {
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("office"));
+        assert!(SpaceportWindow::rex_visible(cx));
+        assert!(host.rex_pane_key(cx).is_none());
+    });
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn device_review_empty_rex_host_adds_a_keyboard_stop(cx: &mut gpui::TestAppContext) {
+    use crate::rex::Monitor;
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::bind_keys(cx);
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        for target in ["lab", "office"] {
+            let mut monitor = Monitor::alongside_herdr();
+            monitor.device = Some(target.into());
+            let mut data = sessions();
+            if target == "office" {
+                data.rows.clear();
+                data.spaces.clear();
+                monitor.collapsed = true;
+            }
+            monitor.publish(data);
+            monitor.register(cx);
+        }
+        let mut view = fixture_window(window, cx);
+        view.live.snapshot = Some(Arc::new(snapshot(1)));
+        view.chrome_region = Some(crate::window::chrome_focus::Region::Sidebar);
+        view
+    });
+    let stops = |window: &mut Window, cx: &mut App| {
+        full_draw(window, cx).clear(cx);
+        window.blur(cx);
+        let mut handles = Vec::new();
+        loop {
+            window.focus_next(cx);
+            let focus = window.focused(cx).unwrap();
+            if handles.contains(&focus) {
+                break handles;
+            }
+            handles.push(focus);
+        }
+    };
+    cx.simulate_resize(size(px(1280.), px(960.)));
+    cx.update(|window, cx| {
+        let before = stops(window, cx);
+        Monitor::find_mut(Some("office"), cx).unwrap().collapsed = false;
+        view.update(cx, |_, cx| cx.notify());
+        let after = stops(window, cx);
+        let empty = after.iter().find(|stop| !before.contains(stop)).unwrap();
+        window.focus(empty, cx);
+        full_draw(window, cx).clear(cx);
+    });
+    let keystroke = spaceport_keymap::parse_keystroke("enter").unwrap();
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: keystroke.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    cx.simulate_event(gpui::KeyUpEvent { keystroke });
+    view.read_with(cx, |host, cx| {
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("office"));
+        assert!(SpaceportWindow::rex_visible(cx));
+        assert!(host.rex_pane_key(cx).is_none());
+    });
 }

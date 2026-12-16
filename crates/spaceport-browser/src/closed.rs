@@ -87,10 +87,14 @@ pub enum ClosedTab {
 
 const MAX_RECORDED_HERDR: usize = 256;
 
+/// A workspace of one daemon boot: the same workspace and tab IDs come back
+/// with every boot, so a record of a closed tab means nothing to the next.
+type RecordedKey = (Scope, String, String);
+
 #[derive(Default)]
 pub(super) struct ClosedTabs {
     workspaces: Vec<((Scope, String), Vec<ClosedTab>)>,
-    recorded_herdr: Vec<((Scope, String), Vec<String>)>,
+    recorded_herdr: Vec<(RecordedKey, Vec<String>)>,
 }
 
 impl ClosedTabs {
@@ -112,7 +116,7 @@ impl ClosedTabs {
         &mut self.workspaces[last].1
     }
 
-    fn recorded_herdr_mut(&mut self, key: (Scope, String)) -> &mut Vec<String> {
+    fn recorded_herdr_mut(&mut self, key: RecordedKey) -> &mut Vec<String> {
         if let Some(index) = self
             .recorded_herdr
             .iter()
@@ -143,9 +147,9 @@ impl ClosedTabs {
         entries.push(ClosedTab::Page(tab));
     }
 
-    pub(super) fn push_herdr(&mut self, scope: Scope, tab: ClosedHerdrTab) {
-        let key = (scope, tab.workspace_id.clone());
-        let recorded = self.recorded_herdr_mut(key.clone());
+    pub(super) fn push_herdr(&mut self, scope: Scope, boot: &str, tab: ClosedHerdrTab) {
+        let workspace = (scope.clone(), tab.workspace_id.clone());
+        let recorded = self.recorded_herdr_mut((scope, boot.to_owned(), tab.workspace_id.clone()));
         if recorded.contains(&tab.tab_id) {
             return;
         }
@@ -153,22 +157,22 @@ impl ClosedTabs {
             recorded.remove(0);
         }
         recorded.push(tab.tab_id.clone());
-        self.push_herdr_entry(key, tab);
+        self.push_herdr_entry(workspace, tab);
     }
 
     /// Puts back a terminal tab whose reopen could not be sent. It was
     /// recorded when it closed, so the cross-window guard in [`Self::push_herdr`]
     /// would otherwise drop it.
-    pub(super) fn restore_herdr(&mut self, scope: Scope, tab: ClosedHerdrTab) {
-        let key = (scope, tab.workspace_id.clone());
-        let recorded = self.recorded_herdr_mut(key.clone());
+    pub(super) fn restore_herdr(&mut self, scope: Scope, boot: &str, tab: ClosedHerdrTab) {
+        let workspace = (scope.clone(), tab.workspace_id.clone());
+        let recorded = self.recorded_herdr_mut((scope, boot.to_owned(), tab.workspace_id.clone()));
         if !recorded.contains(&tab.tab_id) {
             if recorded.len() >= MAX_RECORDED_HERDR {
                 recorded.remove(0);
             }
             recorded.push(tab.tab_id.clone());
         }
-        self.push_herdr_entry(key, tab);
+        self.push_herdr_entry(workspace, tab);
     }
 
     fn push_herdr_entry(&mut self, key: (Scope, String), tab: ClosedHerdrTab) {
@@ -212,7 +216,7 @@ impl ClosedTabs {
         self.workspaces
             .retain(|((saved, workspace), _)| saved != scope || !closed.contains(workspace));
         self.recorded_herdr
-            .retain(|((saved, workspace), _)| saved != scope || !closed.contains(workspace));
+            .retain(|((saved, _, workspace), _)| saved != scope || !closed.contains(workspace));
     }
 
     pub(super) fn has_workspaces(&self, scope: &Scope, closed: &[String]) -> bool {
@@ -227,12 +231,14 @@ impl Store {
         self.closed.push_page(tab);
     }
 
-    pub fn record_closed_herdr_tab(&mut self, scope: Scope, tab: ClosedHerdrTab) {
-        self.closed.push_herdr(scope, tab);
+    /// `boot` is the daemon boot the tab closed under: a later boot hands the
+    /// same workspace and tab IDs to new tabs, whose closes must record too.
+    pub fn record_closed_herdr_tab(&mut self, scope: Scope, boot: &str, tab: ClosedHerdrTab) {
+        self.closed.push_herdr(scope, boot, tab);
     }
 
-    pub fn restore_closed_herdr_tab(&mut self, scope: Scope, tab: ClosedHerdrTab) {
-        self.closed.restore_herdr(scope, tab);
+    pub fn restore_closed_herdr_tab(&mut self, scope: Scope, boot: &str, tab: ClosedHerdrTab) {
+        self.closed.restore_herdr(scope, boot, tab);
     }
 
     pub fn peek_closed(&self, scope: &Scope, workspace_id: &str) -> Option<&ClosedTab> {

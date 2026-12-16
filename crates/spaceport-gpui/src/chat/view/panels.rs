@@ -1,7 +1,17 @@
 //! What sits between the entries and the composer: structured questions,
-//! permission requests, queued prompts, and slash-command completions.
+//! permission requests, queued prompts, slash-command completions, the review
+//! of an answer before it goes, and what became of one.
 
+mod delivery;
 mod questions;
+
+// #755's reviewed send is the review panel's first caller: until it lands only
+// the panel's own tests draw one. Dated 2026-12-16.
+#[allow(
+    dead_code,
+    reason = "2026-12-16: the reviewed send (#755) is the review panel's first caller"
+)]
+mod review;
 
 use super::{super::chats::ChatPane, Hues};
 use crate::i18n::fl;

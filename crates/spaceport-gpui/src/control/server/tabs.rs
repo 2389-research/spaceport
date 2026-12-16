@@ -227,9 +227,9 @@ fn close(caller: &Caller, id: u64, cx: &mut App) -> Response {
             if let Some(window) = caller.window {
                 return not_found(format!("Window {window} does not show tab {id}"));
             }
+            Store::update(cx, |store| store.close(tab.id));
         }
     }
-    Store::update(cx, |store| store.close(tab.id));
     Response::done(format!("Closed tab {id} ({})", tab.title))
 }
 

@@ -55,6 +55,27 @@ fn every_kind(id: u64) -> Question {
     }
 }
 
+/// A question whose message is the whole text budget, so any other text it
+/// carries is past the limit.
+fn question_with_a_full_message(field: QuestionField) -> Question {
+    Question {
+        call_id: None,
+        fields: vec![field],
+        id: QuestionId(10),
+        message: "x".repeat(MAX_QUESTION_SIZE),
+    }
+}
+
+/// A field of `kind` carrying no text of its own.
+fn unlabelled_field(id: &str, kind: QuestionKind) -> QuestionField {
+    QuestionField {
+        id: id.to_owned(),
+        kind,
+        label: String::new(),
+        required: false,
+    }
+}
+
 #[test]
 fn a_question_round_trips_every_field_kind() {
     let question = every_kind(3);
@@ -176,6 +197,81 @@ fn a_question_past_its_size_limit_is_refused() {
         .apply(&Change::QuestionAsked { question })
         .unwrap_err();
     assert!(matches!(error, Error::QuestionSize(QuestionId(5))));
+}
+
+#[test]
+fn a_question_past_its_field_or_choice_count_is_refused() {
+    let choices = |count: usize| -> Vec<QuestionOption> {
+        (0..count)
+            .map(|at| QuestionOption {
+                description: None,
+                id: format!("c{at}"),
+                label: format!("Choice {at}"),
+            })
+            .collect()
+    };
+    let question = |fields: usize, offered: usize| -> Question {
+        let options = choices(offered);
+        Question {
+            call_id: None,
+            fields: (0..fields)
+                .map(|at| {
+                    unlabelled_field(
+                        &format!("f{at}"),
+                        QuestionKind::Select {
+                            options: options.clone(),
+                        },
+                    )
+                })
+                .collect(),
+            id: QuestionId(11),
+            message: "Which?".to_owned(),
+        }
+    };
+    assert!(
+        question(MAX_QUESTION_FIELDS, MAX_QUESTION_OPTIONS).fits(),
+        "a question at both limits fits"
+    );
+    assert!(!question(MAX_QUESTION_FIELDS + 1, 1).fits());
+    assert!(!question(1, MAX_QUESTION_OPTIONS + 1).fits());
+}
+
+#[test]
+fn the_tool_call_id_counts_against_the_question_size() {
+    let mut question = question_with_a_full_message(unlabelled_field(
+        "",
+        QuestionKind::Editor { max_length: None },
+    ));
+    assert!(question.fits(), "the message alone is exactly the budget");
+    question.call_id = Some("call-1".to_owned());
+    assert!(!question.fits(), "the tool call it is about counts too");
+
+    let mut transcript = Transcript::new("Claude");
+    let error = transcript
+        .apply(&Change::QuestionAsked { question })
+        .unwrap_err();
+    assert!(matches!(error, Error::QuestionSize(QuestionId(10))));
+    assert!(
+        transcript.questions.is_empty(),
+        "the transcript is unchanged"
+    );
+}
+
+#[test]
+fn the_name_of_a_kind_this_program_cannot_show_counts_against_the_question_size() {
+    let question = |kind: &str| {
+        question_with_a_full_message(unlabelled_field(
+            "",
+            QuestionKind::Unsupported {
+                kind: kind.to_owned(),
+            },
+        ))
+    };
+    assert!(question("").fits(), "a field with no text of its own fits");
+    assert!(
+        !question("integer").fits(),
+        "the agent's own name for the kind counts too"
+    );
 }
 
 #[test]
@@ -345,6 +441,144 @@ fn more_choices_than_the_field_allows_are_refused() {
 }
 
 #[test]
+fn an_answer_naming_one_choice_twice_is_refused() {
+    let question = Question {
+        call_id: None,
+        fields: vec![QuestionField {
+            id: "checks".to_owned(),
+            kind: QuestionKind::MultiSelect {
+                max: None,
+                options: vec![
+                    QuestionOption {
+                        description: None,
+                        id: "build".to_owned(),
+                        label: "Build".to_owned(),
+                    },
+                    QuestionOption {
+                        description: None,
+                        id: "test".to_owned(),
+                        label: "Test".to_owned(),
+                    },
+                ],
+            },
+            label: "Which checks?".to_owned(),
+            required: false,
+        }],
+        id: QuestionId(12),
+        message: "Deploy now?".to_owned(),
+    };
+    let answer = |ids: &[&str]| Answer::Submit {
+        answers: vec![FieldAnswer {
+            field: "checks".to_owned(),
+            value: QuestionValue::Choices {
+                ids: ids.iter().map(|id| (*id).to_owned()).collect(),
+            },
+        }],
+    };
+    assert!(
+        question.fits(),
+        "a multi-select offering distinct ids is within bounds"
+    );
+    assert_eq!(
+        question.validate(&answer(&["build", "test"])),
+        Ok(()),
+        "each choice named once is an answer"
+    );
+    assert_eq!(
+        question.validate(&answer(&["build", "build"])),
+        Err(AnswerError::DuplicateOption {
+            field: "checks".to_owned(),
+            option: "build".to_owned(),
+        })
+    );
+    assert_eq!(
+        question.validate(&answer(&["build", "release", "release"])),
+        Err(AnswerError::UnknownOption {
+            field: "checks".to_owned(),
+            option: "release".to_owned(),
+        }),
+        "a choice the field does not offer is named before a repeat"
+    );
+}
+
+#[test]
+fn a_required_multi_select_answered_with_nothing_is_unanswered() {
+    let question = |required: bool| Question {
+        call_id: None,
+        fields: vec![
+            QuestionField {
+                id: "host".to_owned(),
+                kind: QuestionKind::Select {
+                    options: vec![QuestionOption {
+                        description: None,
+                        id: "staging".to_owned(),
+                        label: "Staging".to_owned(),
+                    }],
+                },
+                label: "Which host?".to_owned(),
+                required: true,
+            },
+            QuestionField {
+                id: "checks".to_owned(),
+                kind: QuestionKind::MultiSelect {
+                    max: None,
+                    options: vec![QuestionOption {
+                        description: None,
+                        id: "build".to_owned(),
+                        label: "Build".to_owned(),
+                    }],
+                },
+                label: "Which checks?".to_owned(),
+                required,
+            },
+        ],
+        id: QuestionId(13),
+        message: "Deploy now?".to_owned(),
+    };
+    let host = FieldAnswer {
+        field: "host".to_owned(),
+        value: QuestionValue::Choice {
+            id: "staging".to_owned(),
+        },
+    };
+    let nothing = FieldAnswer {
+        field: "checks".to_owned(),
+        value: QuestionValue::Choices { ids: Vec::new() },
+    };
+    let chosen = FieldAnswer {
+        field: "checks".to_owned(),
+        value: QuestionValue::Choices {
+            ids: vec!["build".to_owned()],
+        },
+    };
+    let submit = |answers: Vec<FieldAnswer>| Answer::Submit { answers };
+
+    assert_eq!(
+        question(false).validate(&submit(vec![host.clone(), nothing.clone()])),
+        Ok(()),
+        "an optional field may be submitted with nothing chosen"
+    );
+    assert_eq!(
+        question(true).validate(&submit(vec![host.clone(), chosen])),
+        Ok(()),
+        "a chosen choice answers a required field"
+    );
+    assert_eq!(
+        question(true).validate(&submit(vec![host.clone(), nothing.clone()])),
+        Err(AnswerError::MissingField {
+            field: "checks".to_owned()
+        })
+    );
+    assert_eq!(
+        question(true).validate(&submit(vec![nothing])),
+        Err(AnswerError::MissingField {
+            field: "host".to_owned()
+        }),
+        "the first required field without an answer is the one named"
+    );
+}
+
+#[test]
 fn free_text_is_bounded_by_the_question_and_the_model() {
     let question = |id: &str, kind: QuestionKind| Question {
         call_id: None,
@@ -450,6 +684,55 @@ fn a_question_with_an_unsupported_field_is_named_and_never_answered() {
             field: "count".to_owned()
         }
     );
+}
+
+#[test]
+fn a_question_with_an_optional_unsupported_field_refuses_a_submission_that_skips_it() {
+    let question = Question {
+        call_id: None,
+        fields: vec![
+            QuestionField {
+                id: "note".to_owned(),
+                kind: QuestionKind::Text { max_length: None },
+                label: "Why?".to_owned(),
+                required: false,
+            },
+            QuestionField {
+                id: "count".to_owned(),
+                kind: QuestionKind::Unsupported {
+                    kind: "integer".to_owned(),
+                },
+                label: "How many?".to_owned(),
+                required: false,
+            },
+        ],
+        id: QuestionId(9),
+        message: "How many?".to_owned(),
+    };
+    let refused = AnswerError::Unsupported {
+        field: "count".to_owned(),
+    };
+    assert_eq!(
+        question.validate(&Answer::Submit {
+            answers: Vec::new(),
+        }),
+        Err(refused.clone()),
+        "an answer carrying nothing is refused all the same"
+    );
+    assert_eq!(
+        question.validate(&Answer::Submit {
+            answers: vec![FieldAnswer {
+                field: "note".to_owned(),
+                value: QuestionValue::Text {
+                    text: "the release".to_owned(),
+                },
+            }],
+        }),
+        Err(refused),
+        "answering the other fields is refused all the same"
+    );
+    assert_eq!(question.validate(&Answer::Decline), Ok(()));
+    assert_eq!(question.validate(&Answer::Cancel), Ok(()));
 }
 
 #[test]

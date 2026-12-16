@@ -6,6 +6,7 @@ use spaceport_chat_protocol::{ByeReason, Change, Command, Entry, EntryKind, Stat
 
 mod concluded;
 mod delivery;
+mod replay;
 mod stopping;
 mod stream;
 

@@ -294,6 +294,7 @@ fn recovery_creates_a_layout_file_when_the_saved_file_is_missing() {
 
     let mut layouts = Layouts::load(Some(path.clone()));
     layouts.layouts.insert(key.clone(), layout.clone());
+    layouts.recency.push(key.clone());
     layouts.save();
     assert!(finish_writes(&mut layouts));
     let mut reloaded = Layouts::load(Some(path));

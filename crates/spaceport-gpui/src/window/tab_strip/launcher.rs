@@ -35,13 +35,18 @@ pub(super) enum Spot {
 
 impl SpaceportWindow {
     /// The agents the strips offer: the installed ones, unless the launcher
-    /// is off or no chat can start.
+    /// is off or no chat can start. Until the host answers which agents it
+    /// has, every catalog agent stands there marked as checking, so the
+    /// buttons do not appear late and shift the tabs.
     fn launcher_agents(&self, group: Slot, cx: &App) -> Vec<Agent> {
         if self.config.chat.launcher == ChatLauncher::Off
             || (self.selected_core_group().is_some()
                 && self.core_chat_group_tab(Some(group.id), cx).is_none())
         {
             return Vec::new();
+        }
+        if self.chat_agents_checking() {
+            return Agent::ALL.to_vec();
         }
         self.chat_agents()
     }
@@ -173,13 +178,24 @@ impl SpaceportWindow {
     /// and click, for the caller to shape and fill.
     fn agent_button(&self, slot: Slot, agent: Agent, cx: &mut Context<Self>) -> Stateful<Div> {
         let selector = format!("chat-launch-{}", agent.name());
-        let label = SharedString::from(fl!("tab-strip-new-chat", agent = agent.display_name()));
+        // A host that has not answered yet is a place being checked, not one
+        // a chat starts from: the button says so and does nothing.
+        let checking = self.chat_agents_checking();
+        let label = SharedString::from(if checking {
+            fl!("tab-strip-new-chat-checking", agent = agent.display_name())
+        } else {
+            fl!("tab-strip-new-chat", agent = agent.display_name())
+        });
         // What the button will do, before it does it: the host and folder of
         // the focused pane, and who will type in the chat.
-        let hint = SharedString::from(self.chat_entry(Some(slot.id), cx).map_or_else(
-            |_| label.to_string(),
-            |entry| entry.line(agent.display_name()),
-        ));
+        let hint = SharedString::from(if checking {
+            label.to_string()
+        } else {
+            self.chat_entry(Some(slot.id), cx).map_or_else(
+                |_| label.to_string(),
+                |entry| entry.line(agent.display_name()),
+            )
+        });
         let (foreground, surface) = (self.theme.foreground, self.theme.surface);
         div()
             .id(SharedString::from(slot.selector(&selector)))
@@ -196,10 +212,13 @@ impl SpaceportWindow {
                 .into()
             })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(move |this, _, _, cx| {
-                cx.stop_propagation();
-                this.start_chat_in(agent, slot.id, cx);
-            }))
+            .when(checking, |button| button.opacity(0.5))
+            .when(!checking, |button| {
+                button.on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.start_chat_in(agent, slot.id, cx);
+                }))
+            })
     }
 
     /// One button, named, for the agent last started (else the first), with

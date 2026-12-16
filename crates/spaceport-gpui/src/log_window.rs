@@ -541,6 +541,10 @@ impl Render for LogWindow {
             .on_action(cx.listener(|_, action: &crate::RunCommand, window, cx| {
                 crate::window::run_window_command(action.command, window, cx);
             }))
+            // A menu bar names the same commands, so its items stay live here.
+            .on_action(cx.listener(|_, action: &crate::MenuCommand, window, cx| {
+                crate::window::run_window_command(action.command, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &FocusSearch, window, cx| {
                 this.level_menu = None;
                 window.focus(&this.search.read(cx).focus.clone(), cx);

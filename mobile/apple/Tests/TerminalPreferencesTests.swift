@@ -21,17 +21,36 @@ final class TerminalPreferencesTests: XCTestCase {
 
     @MainActor
     func testOnlyTheDockedToolbarPaintsTheOuterMargin() throws {
+        // The toolbar is one row at every key count, so its height is fixed and
+        // the margin probe is a point, not a search: three points into the
+        // eight-point horizontal padding, on the middle row, clear of both the
+        // image edge and the keycaps that begin at the padding's inner edge.
+        let size = CGSize(width: 720, height: SessionToolbar.rowHeight)
+        let sample = CGPoint(x: 3, y: size.height / 2)
         for keyboard in [false, true] {
-            let toolbar = SessionToolbar(width: 720, keyboard: keyboard, modifiers: .constant(0),
+            let toolbar = SessionToolbar(width: size.width, keyboard: keyboard, modifiers: .constant(0),
                                          sendKey: { _, _ in }, toggleKeyboard: {})
-            let image = try XCTUnwrap(ImageRenderer(content: toolbar.frame(width: 720)).cgImage)
-            let margin = try XCTUnwrap(image.cropping(to: CGRect(x: 0, y: 23, width: 1, height: 1)))
-            let context = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8,
-                                                  bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+            let renderer = ImageRenderer(content: toolbar.frame(width: size.width, height: size.height)
+                .environment(\.colorScheme, .light))
+            // Rasterize into a bitmap this test owns. The renderer's cgImage
+            // export yields nil with no stated reason when it cannot produce
+            // one, which leaves a failed run saying nothing about the pixels;
+            // its drawing closure always runs, so the probe below reports what
+            // the renderer actually painted.
+            let context = try XCTUnwrap(CGContext(data: nil, width: Int(size.width), height: Int(size.height),
+                                                  bitsPerComponent: 8, bytesPerRow: Int(size.width) * 4,
+                                                  space: CGColorSpaceCreateDeviceRGB(),
                                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(margin, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            let opacity = try XCTUnwrap(context.data).load(fromByteOffset: 3, as: UInt8.self)
-            XCTAssertEqual(opacity, keyboard ? 255 : 0)
+            var drawn = CGSize.zero
+            renderer.render(rasterizationScale: 1) { reported, draw in
+                drawn = reported
+                draw(context)
+            }
+            XCTAssertEqual(drawn, size, "keyboard=\(keyboard)")
+            let alphaOffset = Int(sample.y) * Int(size.width) * 4 + Int(sample.x) * 4 + 3
+            let opacity = try XCTUnwrap(context.data).load(fromByteOffset: alphaOffset, as: UInt8.self)
+            XCTAssertEqual(opacity, keyboard ? 255 : 0,
+                           "keyboard=\(keyboard), sample=\(sample), size=\(drawn)")
         }
     }
 

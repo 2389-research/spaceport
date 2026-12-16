@@ -14,6 +14,12 @@ use gpui::Entity;
 /// person had not sent, the files beside it, and the prompts it still owes an
 /// answer for. It is held for the exact target it was made for, so none of it
 /// is ever handed to a replacement pane, program, host, or conversation.
+///
+/// The answers a chat handed to its session are not here: a command id belongs
+/// to the session that carried it, and that session leaves with the pane. Its
+/// loss proves neither that an answer ran nor that it did not, so a person
+/// answering that question again writes a fresh answer rather than adopting one
+/// no connection could settle.
 pub(super) struct Retained {
     pub(super) attachments: Vec<std::path::PathBuf>,
     /// The composer, with the text it held.

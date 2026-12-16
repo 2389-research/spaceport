@@ -10,8 +10,9 @@ use gpui::{prelude::*, *};
 use serde_json::{Value, json};
 use spaceport_client::{
     Method,
-    protocol::{AgentStatus, ClientShellSnapshot},
+    protocol::{AgentStatus, ClientShellPane, ClientShellSnapshot},
 };
+use spaceport_sidebar::agents::PANE_CAPTION_LIMIT;
 use spaceport_widgets::controls::checkbox_row;
 
 mod sequence;
@@ -31,6 +32,31 @@ pub(super) struct CloseConfirmation {
     error: Option<String>,
 }
 
+/// What the dialog calls the pane: the label Rename set, else the title its
+/// program reported, else the program itself, else "Untitled pane". A pane ID
+/// names nothing to the user, so it is never shown. All of it is daemon and
+/// terminal text, so it is bounded and stripped of controls.
+fn pane_name(snapshot: &ClientShellSnapshot, pane: &ClientShellPane) -> String {
+    let caption = |text: Option<&str>| {
+        text.map(|text| spaceport_client::text::safe_text(text, PANE_CAPTION_LIMIT))
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty())
+    };
+    let agent = snapshot
+        .agents
+        .iter()
+        .find(|agent| agent.pane_id == pane.pane_id);
+    caption(pane.label.as_deref())
+        .or_else(|| agent.and_then(|agent| caption(agent.title.as_deref())))
+        .or_else(|| agent.and_then(|agent| caption(agent.terminal_title_stripped.as_deref())))
+        .or_else(|| {
+            agent.and_then(|agent| {
+                caption(agent.display_agent.as_deref()).or_else(|| caption(agent.agent.as_deref()))
+            })
+        })
+        .unwrap_or_else(|| fl!("close-modal-untitled-pane"))
+}
+
 impl CloseConfirmation {
     pub(super) fn capture_pane(snapshot: &ClientShellSnapshot, id: &str) -> Option<Self> {
         let pane = snapshot.panes.iter().find(|pane| pane.pane_id == id)?;
@@ -39,7 +65,7 @@ impl CloseConfirmation {
             return None;
         }
         close.pane = Some(pane.pane_id.clone());
-        close.label = pane.label.clone().unwrap_or_else(|| pane.pane_id.clone());
+        close.label = pane_name(snapshot, pane);
         close.interrupts = close.interrupted(snapshot);
         close.request(snapshot).ok()?;
         Some(close)
@@ -87,7 +113,7 @@ impl CloseConfirmation {
             tab: tab.tab_id.clone(),
             pane: pane.map(|pane| pane.pane_id.clone()),
             label: pane
-                .map(|pane| pane.label.clone().unwrap_or_else(|| pane.pane_id.clone()))
+                .map(|pane| pane_name(snapshot, pane))
                 .unwrap_or_else(|| tab.label.clone()),
             interrupts: None,
             confirm_selected: false,

@@ -5,10 +5,14 @@
 //! as it has one definition. The messages are `error-chat.ftl`.
 // i18n: migrated
 
+mod briefing;
 mod cards;
+mod confirmation;
+mod delivery;
 mod environment;
 mod refusal;
 mod root;
+mod search;
 
 #[cfg(test)]
 mod tests;

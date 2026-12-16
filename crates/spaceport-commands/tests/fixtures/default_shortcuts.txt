@@ -46,12 +46,12 @@ equalize_splits windows: -
 find linux: ctrl-shift-f
 find macos: cmd-f
 find windows: ctrl-shift-f
-find_next linux: ctrl-shift-g
+find_next linux: ctrl-g
 find_next macos: cmd-g
-find_next windows: ctrl-shift-g
-find_previous linux: ctrl-alt-shift-g
+find_next windows: ctrl-g
+find_previous linux: ctrl-shift-g
 find_previous macos: cmd-shift-g
-find_previous windows: ctrl-alt-shift-g
+find_previous windows: ctrl-shift-g
 focus_agent_1 linux: -
 focus_agent_1 macos: -
 focus_agent_1 windows: -

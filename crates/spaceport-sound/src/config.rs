@@ -1,7 +1,8 @@
-//! Herdr's `[ui.sound]` and toast delay, from the `config.toml` it writes.
+//! Spaceport reads `[ui.sound]` and `ui.toast.delay_seconds` from its own
+//! `spaceport/view.toml`. The file uses Herdr's settings schema.
 //!
-//! The file is read leniently ([`spaceport_lenient`]) and bounded: this crate
-//! never owns it, and Herdr may write values this build cannot read.
+//! Reads are bounded. Invalid field values fall back to defaults
+//! ([`spaceport_lenient`]).
 
 use crate::{Error, Result};
 use serde::Deserialize;
@@ -12,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// A settings file no larger than this is read; Herdr's is far smaller.
+/// Maximum size of the view settings file in bytes.
 const MAX_FILE_BYTES: usize = 1_048_576;
 
 #[derive(Default, Deserialize)]
@@ -86,7 +87,7 @@ impl Default for SoundConfig {
 }
 
 impl SoundConfig {
-    /// Whether Herdr's settings let `agent`'s notifications play at all.
+    /// Whether `[ui.sound]` allows notifications for `agent` to play.
     pub(crate) fn allows(&self, agent: Option<&str>) -> bool {
         if !self.enabled {
             return false;
@@ -138,8 +139,7 @@ impl SoundConfig {
     }
 }
 
-/// Herdr's sound settings, its toast delay, and the directory its sound paths
-/// are relative to.
+/// Sound settings, toast delay, and the base directory for relative sound paths.
 pub(crate) struct Settings {
     pub(crate) sound: SoundConfig,
     delay: u64,
@@ -157,8 +157,7 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// The settings in `path`, which is Herdr's `config.toml`; a missing file
-    /// keeps every default.
+    /// Load the view settings from `path`. A missing file keeps every default.
     pub(crate) fn load(path: &Path) -> Result<Self> {
         Self::load_path(path)
     }
@@ -192,13 +191,13 @@ impl Settings {
         })
     }
 
-    /// How long Herdr waits before it sounds a notification, in seconds.
+    /// The configured toast delay in seconds.
     pub(crate) fn ui_delay(&self) -> u64 {
         self.delay
     }
 
-    /// The file Herdr's settings name for `sound`, relative to the settings
-    /// file, and `None` when they name none.
+    /// Resolve the custom file for `sound` relative to the view settings file.
+    /// Return `None` if no path is set.
     pub(crate) fn path_for(&self, sound: Sound) -> Option<PathBuf> {
         let path = match sound {
             Sound::Done => self.sound.done_path.as_ref(),

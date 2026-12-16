@@ -120,7 +120,10 @@ impl Mirror {
                     self.clients.remove(&conn);
                 }
             }
-            Input::Agent(_) | Input::AgentExited { .. } | Input::Shutdown => {}
+            Input::Agent(_)
+            | Input::AgentExited { .. }
+            | Input::Deadline { .. }
+            | Input::Shutdown => {}
         }
     }
 

@@ -22,6 +22,7 @@ pub(crate) mod file_drop;
 mod file_links;
 mod find;
 mod flash;
+pub(crate) use commands::Refusal;
 pub(crate) use commands::run_window_command;
 pub(crate) use flash::Flash;
 pub(crate) use zen::slide_start;
@@ -136,6 +137,9 @@ pub(crate) struct SpaceportWindow {
     /// The picture and platform appearance `[backdrop]` asks for.
     pub(crate) backdrop: backdrop::State,
     pub(crate) bell: crate::bell::Bell,
+    /// The blink half this window asked for last, for the herdr surface's
+    /// cursor. Kept apart from every pane view's own, which share the painter.
+    pub(crate) blink_asked: terminal_painter::BlinkAsked,
     pub(crate) bounds: Bounds<Pixels>,
     /// Browser tabs this window shows, and its pages for them.
     pub(crate) browser: crate::browser::Browser,
@@ -542,6 +546,7 @@ impl SpaceportWindow {
         }
         self.post_system_notifications(window, cx);
         self.ring_bell(window);
+        self.blink_cursor(cx);
         self.poll_integrations(cx);
         self.poll_links(window, cx);
         if self.settings.task.is_none() {

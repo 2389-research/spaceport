@@ -1,4 +1,7 @@
-# The sidebar's device footer and the device picker it opens.
+# The sidebar's device footer, the device picker and the Windows jump list.
+
+# A task in the Windows jump list. $name is the saved device's name.
+devices-jump-list-show = Show { $name }
 
 # Shown where Add Device cannot open.
 devices-unavailable-socket = Device setup is unavailable with an explicit socket.
@@ -17,8 +20,13 @@ devices-hosts = { $count ->
         [one] { $count } host
        *[other] { $count } hosts
     }
-# The picker's heading.
-devices-heading = DEVICES & SESSIONS
+# The device scope and session picker apply to Herdr 1.
+devices-heading = Herdr 1
+devices-ssh = SSH · { $target }
+devices-local = Local · { $target }
+devices-local-default = Local
+devices-tailscale = Tailscale HTTPS · { $target }
+devices-add-methods = SSH, Tailscale or local
 devices-multi-select-macos = ⌘-click or Space for several
 devices-multi-select = Ctrl-click or Space for several
 devices-all-detail = { $count ->

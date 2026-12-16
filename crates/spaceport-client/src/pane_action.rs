@@ -21,10 +21,17 @@ impl Action<'_> {
                 Method::PaneZoom,
                 json!({"pane_id":pane, "mode":if *enabled { "on" } else { "off" }}),
             ),
-            Self::Rename(label) => (
-                Method::PaneRename,
-                json!({"pane_id":pane, "label":label.trim()}),
-            ),
+            Self::Rename(label) => {
+                // Herdr clears a pane's label only through a label of null, which
+                // `herdr pane rename --clear` sends; an empty string would set one.
+                let label = label.trim();
+                let label = if label.is_empty() {
+                    Value::Null
+                } else {
+                    Value::String(label.to_owned())
+                };
+                (Method::PaneRename, json!({"pane_id":pane, "label":label}))
+            }
         }
     }
 }

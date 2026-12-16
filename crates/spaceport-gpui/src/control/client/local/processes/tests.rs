@@ -2,6 +2,8 @@
 use super::*;
 use crate::processes::{Entry, Identity, Row};
 
+mod coverage;
+
 fn row(pid: u32, parent: Option<u32>, depth: usize, cpu: Option<f32>) -> Row {
     Row {
         entry: Entry {

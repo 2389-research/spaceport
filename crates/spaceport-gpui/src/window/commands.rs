@@ -5,7 +5,10 @@
 //! navigation and its projection are still in flight.
 // i18n: migrated
 
-use super::{Flash, SpaceportWindow, layout_save::LayoutSaves};
+use super::{
+    Flash, SpaceportWindow,
+    layout_save::{LatestSave, LayoutSaves},
+};
 use crate::{
     app::InitialAppearance,
     config::{
@@ -23,6 +26,27 @@ use gpui::{Context, Window};
 
 mod dispatch;
 mod handlers;
+
+/// Why a command did not run. Interactive callers keep their usual flashes
+/// and notices; the control socket reports the refusal to the caller.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Refusal {
+    /// A focus change is still in flight, so the daemon request it needs
+    /// could not follow it.
+    Fenced,
+    /// The window has no connected host, or the shown host has no surface to
+    /// make the request against yet.
+    NotConnected,
+    /// The snapshot has no usable target for this command.
+    NoTarget,
+    /// The client did not accept the request into its outgoing queue.
+    QueueFailed,
+    /// The daemon is older than the method this command needs, worded as the
+    /// notice the window shows.
+    Unsupported(String),
+    /// The selected host is turned off, so it will not reconnect.
+    HostDisabled,
+}
 
 /// Keeps a chat layout choice, as the chat view switches it.
 fn save_chat_layout(mode: ChatLayoutMode) -> crate::Result<()> {
@@ -64,13 +88,34 @@ impl SpaceportWindow {
         crate::menus::install(cx);
         cx.notify();
         let saves = cx.default_global::<LayoutSaves>().sidebar.clone();
-        saves.want(mode);
+        self.save_layout_choice(saves, mode, fl!("menus-layout"), save, cx);
+    }
+
+    /// Keeps a layout choice off the UI thread and says when the file could not
+    /// be written: the new layout stays on screen, but a restart will not show
+    /// it, so the flash says it was not saved.
+    fn save_layout_choice<T: Copy + Send + 'static>(
+        &mut self,
+        saves: LatestSave<T>,
+        choice: T,
+        layout: String,
+        save: impl FnOnce(T) -> crate::Result<()> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        saves.want(choice);
         let save = cx
             .background_executor()
             .spawn(async move { saves.write_latest(save) });
-        cx.spawn(async move |_, _| {
+        cx.spawn(async move |this, cx| {
             if let Err(error) = save.await {
-                tracing::warn!(%error, "Could not save the sidebar layout");
+                tracing::warn!(%error, %layout, "Could not save a layout choice");
+                this.update(cx, |this, cx| {
+                    this.show_flash(
+                        Flash::warning(fl!("window-notices-layout-not-saved", layout = layout)),
+                        cx,
+                    );
+                })
+                .ok();
             }
         })
         .detach();
@@ -104,16 +149,7 @@ impl SpaceportWindow {
         crate::menus::install(cx);
         cx.notify();
         let saves = cx.default_global::<LayoutSaves>().tabs.clone();
-        saves.want(mode);
-        let save = cx
-            .background_executor()
-            .spawn(async move { saves.write_latest(save) });
-        cx.spawn(async move |_, _| {
-            if let Err(error) = save.await {
-                tracing::warn!(%error, "Could not save the tab layout");
-            }
-        })
-        .detach();
+        self.save_layout_choice(saves, mode, fl!("menus-tab-layout"), save, cx);
     }
 
     /// Switches how chat views draw, then keeps it as [`Self::set_layout`]
@@ -160,16 +196,7 @@ impl SpaceportWindow {
         crate::menus::install(cx);
         cx.notify();
         let saves = cx.default_global::<LayoutSaves>().chat.clone();
-        saves.want(mode);
-        let save = cx
-            .background_executor()
-            .spawn(async move { saves.write_latest(save) });
-        cx.spawn(async move |_, _| {
-            if let Err(error) = save.await {
-                tracing::warn!(%error, "Could not save the chat layout");
-            }
-        })
-        .detach();
+        self.save_layout_choice(saves, mode, fl!("menus-chat-layout"), save, cx);
     }
 
     #[track_caller]
@@ -357,27 +384,47 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let _ = self.run_command(command, window, cx);
+    }
+
+    /// Runs `command` and says why the window did not run it, for the control
+    /// socket. Everything else is [`Self::command`]'s: a dialog holding the
+    /// window, a command Rex does not allow, and a Core command with Core
+    /// turned off are refused before this, by the socket that asked and by
+    /// this window's own checks.
+    pub(crate) fn run_command(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), Refusal> {
         if self.menu.page.is_some() {
-            return;
+            return Ok(());
         }
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if Self::rex_visible(cx) && !crate::rex::allows(command) {
-            return;
+            return Ok(());
         }
         if !self.core_enabled() && crate::core_feature::command_requires_core(command) {
             self.show_flash(Flash::warning(crate::core_feature::disabled_message()), cx);
-            return;
+            return Ok(());
         }
         #[cfg(feature = "integration-test")]
         {
             self.input_probe.actions += 1;
         }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if command == Command::Workspace && Self::rex_visible(cx) {
+            self.new_rex_workspace(window, cx);
+            return Ok(());
+        }
         if self.core_pane_command(command, window, cx) {
-            return;
+            return Ok(());
         }
         match self.dispatch(command, window, cx) {
-            Run::Done => {}
-            Run::FallsThrough if Self::rex_visible(cx) => {}
+            Run::Done => Ok(()),
+            Run::Refused(refusal) => Err(refusal),
+            Run::FallsThrough if Self::rex_visible(cx) => Ok(()),
             Run::FallsThrough => self.request_daemon_command(command, window, cx),
         }
     }
@@ -396,7 +443,7 @@ impl SpaceportWindow {
         };
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if let Some(monitor) = cx.try_global::<crate::rex::Monitor>() {
-            let step = monitor.step(self, rows, agents, command);
+            let step = monitor.step(self, rows, agents, command, cx);
             if let Some(step) = step {
                 step.open(self, _window, cx);
             }

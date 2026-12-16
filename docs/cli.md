@@ -24,11 +24,20 @@ opens `spaceport-launcher.exe` instead, which starts it without a console
 window.
 
 ```sh
-spaceport --help              # every command
+spaceport --help              # every command, then how to launch the app
 spaceport COMMAND --help      # one command
 spaceport --build-info        # the executable's build identity
 ```
 
+A desktop runs one app instance whenever one answers on its socket: launching
+Spaceport again with nothing else asked brings the running app's window forward
+and exits. An app that cannot answer, because it hung, was replaced, or runs
+another version, leaves the launch to start a second one rather than leaving it
+with nothing to show.
+
+`spaceport --help` prints the control overview first: every command, the
+shared `--json` and `--window` options, and the exit statuses below. The
+options that start the app itself follow it.
 `spaceport --build-info` prints the executable's build identity without
 starting the GUI, and `spaceport --socket CLIENT_SOCKET` starts it attached
 only to that existing daemon, discovering and starting no other.
@@ -80,10 +89,10 @@ holding the keyboard, or Herdr's focused pane.
 | 8 | Not available on this platform or in this version of the app |
 
 With `--json`, an error the app returns keeps the app's exact code, such as
-`workspace_not_found`, `no_window`, `not_found`, `invalid_request`, or
+`workspace_not_found`, `no_window`, `not_found`, `invalid_url`, `invalid_request`, or
 `failed`; the exit status stays the coarser category above. Errors the
 command line finds itself use the category's name: `usage`, `not_running`,
-`timeout`, `unsupported`, or `refused`.
+`not_found`, `busy`, `timeout`, `unsupported`, or `refused`.
 
 An answer this command line cannot read, or a `status` from another control
 protocol version, exits 8. A read or write timeout on the control connection
@@ -118,7 +127,7 @@ Changing this preference never stops Core or its terminals.
 | `ui panel workspaces\|overview` | Show an activity bar section: Workspaces with the sidebar expanded, or Overview of what needs you on every host. Exits 8 when the activity bar is off (`[sidebar] activity_bar = false`) |
 | `ui agent-idle [--pane ID]` | Read this app’s idle estimate for a pane in the targeted workspace. Defaults to the caller’s pane, then the focused pane. JSON includes seconds and a lower-bound flag. Exits 4 when the app has no usable age. |
 | `run check-for-updates` | Open Sparkle’s native update check in an installed signed macOS build, preview or production; development, worktree and other-platform builds refuse it |
-| `run COMMAND` | Any app command by its `[keybindings]` name, as the palette runs it; an unknown name exits 5 |
+| `run COMMAND` | Any app command by its `[keybindings]` name, as the palette runs it; an unknown name exits 5. A command that needs the daemon and reaches none exits 1 with the reason, such as no connected host, no focused target for that command in the snapshot, a window still activating a terminal, or an outgoing queue that would not take the request |
 | `commands` | The names `run` accepts (no app needed) |
 
 When a Core presentation group is selected, `window list` reports its exact
@@ -167,35 +176,44 @@ not take it either.
 | --- | --- |
 | `host [list]`, `host select ID` | The window's hosts, with their tags; show another one |
 | `host mute\|unmute [HOST]` | Silence a host's notifications as a whole, or let them through again, by ID or label; absent, your host. Works while it is offline |
-| `host tag ID [TAG...]` | Replace the local tags that group a host in the sidebar; with no tags, clear them. At most 8 tags of 24 characters each, as the sidebar keeps them |
+| `host tag ID [TAG...]` | Replace the local tags that group a host in the sidebar; with no tags, clear them. At most 8 tags of 24 characters each, as the sidebar keeps them. More than that exits 2 and saves nothing, rather than keep fewer tags or cut their ends |
 | `host load` | Each host's CPU and memory load, as its sidebar row shows it, from the sample the app already takes. Memory is a percentage, except on macOS, which reports pressure (`normal`, `warn`, `critical`). A host that has not reported says nothing rather than zero |
 | `ports [list]` | Ports your workspace listens on, and forwards |
 | `ports forward\|unforward PORT` | Forward a port of the SSH host to this machine |
-| `ports open PORT` | Open `localhost:PORT` with the system handler; forwards a remote port before opening |
+| `ports open PORT` | Open `localhost:PORT` with the system handler; forwards a remote port before opening. Waits up to 20 seconds for a tunnel or forward before reporting the open result. A connection still pending at the deadline exits 7. A connection that ended or no longer belongs to this port exits 1 |
 | `processes [--pane ID]` | The processes under a pane, with CPU and memory (no app needed) |
 
 ### Rex
 
 On macOS or Linux, turn on **Settings → General → Use Rex** and restart Spaceport.
 Open **Devices → Add Device**. If Herdr 2 is also on, choose **Rex**.
-Enter a verified SSH host or alias and choose **Add device**.
+Enter the address and choose **Add device**.
+
+- For a direct connection, paste Rex's full Tailscale URL, such as `https://studio.example.ts.net`.
+- For the current computer, enter `local`. For a private socket, use `unix:///absolute/path/to/server.sock`.
+- For SSH, enter a verified host, alias or `user@host`. A bare hostname always uses SSH.
+
 Use Control-Tab to switch runtimes without losing the target or label.
 Spaceport checks only the selected runtime. It never starts or installs Rex.
 See the [Linux requirements](../crates/spaceport-rex-client/README.md#connect-to-an-existing-linux-rex-from-macos-or-linux).
 
 Choose a workspace and type in the selected terminal once it connects.
 Select another tab or click a split pane to move keyboard focus.
-Other clients can type in the same shell. Spaceport keeps the remote grid size and leaves server focus alone.
+Other clients can type in the same shell. Spaceport fits unowned text grids and leaves server focus alone.
 Spaceport keeps up to four recent terminal connections. Only the selected pane accepts keystrokes.
 Click an image-only pane to load its graphics. Passive screen exports contain text.
 If input fails, select the pane again. If the device goes offline, choose **Reconnect** in the workspace.
 Spaceport checks the device identity and restores the selected pane only if its IDs still match.
 It never replays keystrokes.
 
-Saved Rex devices appear below Core machines in Devices.
+Devices groups hosts under **Herdr 1**, **Herdr 2** and **Rex**. Each row shows its connection method.
+**Add Device** stays at the bottom while you scroll. The Herdr 1 selection controls apply only to that group.
 Use **Disconnect** to leave the server running. Use **Connect** to return, including after a restart.
-This preview supports one connected Rex host in one main window.
-Switching back to Herdr keeps Rex connected. Disconnect Rex before opening another main window.
+Add another Rex host in the same window. Each target keeps its own connection and workspace list.
+When another client opens a workspace, tab or split, Spaceport updates that device and keeps your selection.
+Choose a Rex workspace, then use **New Workspace** to open a shell on that host.
+For an empty host, select its empty row first. If creation times out, check the list before trying again.
+Switching back to Herdr keeps Rex connected. Disconnect all Rex hosts before opening another main window.
 Spaceport stores Rex targets separately from Herdr 1. Disabling Rex preserves those records.
 
 `rex list` reads the running app's last Rex observation. It never starts Rex,
@@ -223,11 +241,13 @@ Use `host select ID` to return to a connected Herdr host.
 
 Saved connections and the `--spaces` preview add `read_only`, `window_id`, `panes` and the sampled grid's `columns` and `rows`.
 For a saved device, `read_only` turns false when the selected terminal receives its first live frame.
-With device setup enabled, `devices` lists each saved Rex label and target. The app never reconnects on a list request.
+With device setup enabled, `devices` lists each saved label, target, connection state and session count when known.
+The top-level `target` identifies the device that owns the reported roster. The app never reconnects on a list request.
 The response excludes terminal contents.
 
 `spaceport rex focus SESSION_ID BLOCK_ID` selects a workspace, tab and pane in the target window.
 Pass both exact IDs from the same entry in the roster. The command never attaches, sends text or retries.
+If two devices share both IDs, select the workspace under its device in the sidebar.
 For saved connections and `--spaces`, selection stays local. It never changes focus on the server or enables input.
 The metadata-only preview refuses focus. If the pane disconnects, choose another live pane explicitly.
 
@@ -236,7 +256,7 @@ The metadata-only preview refuses focus. If the pane disconnects, choose another
 | Command | What it does |
 | --- | --- |
 | `config [path]` | The Spaceport settings files, including the private `view.toml` path (no app needed) |
-| `config get\|set\|unset KEY [VALUE]` | Read a key's effective value (your override, else the default), or change `spaceport/config.local.toml`, keeping its comments. A value that would not load, or an unknown key, is refused and nothing is written; most changes apply at once; `herdr_core_enabled` requires restart (no app needed) |
+| `config get\|set\|unset KEY [VALUE]` | Read a key's effective value (your override, else the default), or change `spaceport/config.local.toml`, keeping its comments. With `--json`, `get` also reports the source as `local` or `default`; a key neither file sets exits 4, and its `--json` answer has a null `value` and `source`. A value that would not load, or an unknown key, is refused and nothing is written; most changes apply at once; `herdr_core_enabled` requires restart (no app needed) |
 | `config check` | Report settings that do not load and unknown keys, and, when the app runs, configured fonts that are not installed; exits 1 if there are any. Without a running app it says the fonts were not checked |
 | `config reload` | Reread Spaceport's settings files |
 | `theme [list]`, `theme set NAME...` | The app theme, or `light:NAME,dark:NAME` to follow the system appearance. A device's terminal theme is `config set devices.ID.theme NAME`, with the ID from `host list` minus its `ssh:` prefix. `list` needs no app; `set` saves the setting whether or not the app runs |
@@ -246,11 +266,18 @@ The metadata-only preview refuses focus. If the pane disconnects, choose another
 | `caffeine [status]`, `caffeine on\|off\|toggle [--for 30m]` | Keep the machine awake. `status` reports `off`, `pending`, `on`, or `until_agents_finish` (the status bar cup's agents mode, which no command sets); `--for` takes `90s`, `30m`, or `2h`, from 1 second to 24 hours, and turns it off then |
 | `sound [list]`, `sound play [done\|request]`, `bell` | Sounds play at `sound.volume` percent (`config set sound.volume 30`) |
 | `integrations [list]` | What Herdr offers the selected host |
-| `integrations install-skill` | Install the agent skill (no app needed) |
+| `integrations install-skill` | Install the skill in existing `.claude` and `.agents` directories under your home and save that choice. Skip unmanaged copies with the same name. Exit 1 if neither directory exists or both destinations are skipped (no app needed) |
 | `skill` | Print the agent skill `integrations install-skill` installs (no app needed) |
 | `logs [--lines N] [--path]` | The app's log, or the path of its file: 100 records by default, at most 5000. Exits 4 when there is no log yet (no app needed) |
 | `diagnostics bundle PATH` | A redacted report for a bug, with the newest crash reports (no app needed) |
 
+Spaceport does not prompt you to install the skill at startup. After you install it and save that choice, a production release
+keeps each installed copy current on its own, so the skill names the
+executable that runs. A development or preview build never refreshes it automatically, and
+`config set agent_skill.install off` stops even a production release. Only
+files carrying the app's managed-skill marker are rewritten or removed: a copy
+you deleted is not put back, and a copy you saved under another name stays
+yours.
 
 Focus-on-hover between split terminal panes is on by default. Disable it with
 `spaceport config set focus_follows_mouse false`.
@@ -295,7 +322,7 @@ answer then exits 4, as it does without `--wait`.
 
 | Command | What it does |
 | --- | --- |
-| `wait window\|online\|tab-closed ID [--timeout SECONDS]` | Block until the app has a window, the selected host comes online, or app tab `ID` closes: 60 seconds unless `--timeout` says otherwise, and at most 600. Exits 4 when the time runs out. `wait online` is about the window's host, so it exits 5 at once when no window shows the caller's workspace |
+| `wait window\|online\|tab-closed ID [--timeout SECONDS]` | Block until the app has a window, the selected host comes online, or app tab `ID` closes: 60 seconds unless `--timeout` says otherwise, and at most 600. A timeout exits 4 and reports `{"met": false}` with `--json`. This includes `wait window` when no app starts in time: while nothing listens at the socket, or a stale socket outlived its app, it looks again rather than report exit 3. A socket it cannot open for another reason, such as a permission denial, is an error and keeps its own exit. `wait online` needs the running app, so it exits 3 at once when none runs, and 5 at once when no window shows the caller's workspace. The host counts as online once the window's connection reports it connected, which a window still awaiting its first snapshot does not |
 
 ```sh
 spaceport events --follow --kind tab_closed
@@ -342,8 +369,9 @@ exactly at the running executable and have not been verified on Windows.
 
 A link is untrusted input, checked by the command and again by the app: only
 those shapes, each parameter once, bounded lengths, and no control characters.
-A link only ever shows something; it never runs a command. A
-refused link exits 2, an unknown device or notification 5, as for commands.
+A link only ever shows something; it never runs a command. A refused link
+exits 2, and the app's answer names it `invalid_url`. An unknown device or
+notification exits 5, as for commands.
 The request is `{"method": "link", "caller", "op": {"url"}}`.
 
 ## The protocol

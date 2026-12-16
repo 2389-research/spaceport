@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 mod en_xa;
 mod interrupts;
+mod pane_name;
 mod pane_option;
 
 #[gpui::test]

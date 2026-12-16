@@ -150,6 +150,46 @@ fn oversized_and_non_utf8_configs_are_refused() -> anyhow::Result<()> {
     Ok(())
 }
 
+fn assert_host_config(error: &Error) {
+    let text = error.to_string();
+    assert!(text.contains("host's Herdr config.toml"), "{text}");
+    assert!(!text.contains("view.toml"), "{text}");
+}
+
+#[test]
+fn malformed_toml_names_the_hosts_config() -> anyhow::Result<()> {
+    let error = RemotePaneHistory::parse(Some("[broken".into()))
+        .err()
+        .ok_or_else(|| anyhow::anyhow!("parsed malformed TOML"))?;
+    assert!(std::error::Error::source(&error).is_some_and(|cause| cause.is::<toml::de::Error>()));
+    assert_host_config(&error);
+    Ok(())
+}
+
+#[test]
+fn edit_failures_name_the_hosts_config() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("config.toml");
+    let malformed = RemotePaneHistory {
+        text: Some("[broken".into()),
+        enabled: false,
+    };
+    let error = save(&path, &malformed, true)
+        .err()
+        .ok_or_else(|| anyhow::anyhow!("saved malformed TOML"))?;
+    assert!(
+        std::error::Error::source(&error).is_some_and(|cause| cause.is::<toml_edit::TomlError>())
+    );
+    assert_host_config(&error);
+    let non_table = RemotePaneHistory::parse(Some("experimental = 1".into()))?;
+    let non_table_error = save(&path, &non_table, true)
+        .err()
+        .ok_or_else(|| anyhow::anyhow!("saved a non-table config"))?;
+    assert_host_config(&non_table_error);
+    assert!(!path.exists());
+    Ok(())
+}
+
 #[test]
 fn debug_omits_the_config_text() -> anyhow::Result<()> {
     let history = RemotePaneHistory::parse(Some(

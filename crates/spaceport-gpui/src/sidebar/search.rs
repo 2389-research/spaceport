@@ -86,6 +86,7 @@ pub(super) enum Target {
     },
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
     Rex {
+        device: Option<String>,
         session: std::sync::Arc<str>,
         block: Option<std::sync::Arc<str>>,
     },
@@ -294,10 +295,13 @@ impl SpaceportWindow {
             } else {
                 hits
             };
-            if let Some(snapshot) = &monitor.observation {
-                hits.extend(rex_hits(snapshot, query));
-                hits.sort_by_key(|hit| hit.kind);
+            for device in crate::rex::Monitor::all(cx) {
+                if let Some(snapshot) = &device.observation {
+                    hits.extend(rex_hits(snapshot, device.device.as_deref(), query));
+                }
             }
+            hits.sort_by_key(|hit| hit.kind);
+            hits.truncate(RESULT_LIMIT);
             return hits;
         }
         hits
@@ -313,12 +317,21 @@ impl SpaceportWindow {
     ) {
         match target {
             #[cfg(any(target_os = "macos", target_os = "linux", test))]
-            Target::Rex { session, block } => {
+            Target::Rex {
+                device,
+                session,
+                block,
+            } => {
                 self.clear_heading_search(Heading::Spaces, window, cx);
                 if let Some(block) = block {
-                    self.select_rex_pane(&(session.clone(), block.clone()), window, cx);
+                    self.select_rex_device_pane(
+                        device.as_deref(),
+                        &(session.clone(), block.clone()),
+                        window,
+                        cx,
+                    );
                 } else {
-                    self.select_rex_space(session, window, cx);
+                    self.select_rex_device_space(device.as_deref(), session, window, cx);
                 }
                 return;
             }
@@ -391,7 +404,7 @@ impl SpaceportWindow {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
-fn rex_hits(snapshot: &crate::rex::Observation, query: &str) -> Vec<Hit> {
+fn rex_hits(snapshot: &crate::rex::Observation, device: Option<&str>, query: &str) -> Vec<Hit> {
     let needle = query.to_lowercase();
     snapshot
         .spaces
@@ -415,12 +428,15 @@ fn rex_hits(snapshot: &crate::rex::Observation, query: &str) -> Vec<Hit> {
             Some(Hit {
                 kind: Kind::Worktree,
                 target: Target::Rex {
+                    device: device.map(str::to_owned),
                     session: space.id.clone(),
                     block: block.clone(),
                 },
                 text,
                 range,
-                context: if block.is_some() {
+                context: if let Some(target) = device {
+                    format!("{target} · {}", space.label)
+                } else if block.is_some() {
                     space.label.clone()
                 } else {
                     matched.map_or_else(String::new, |r| r.title.clone())

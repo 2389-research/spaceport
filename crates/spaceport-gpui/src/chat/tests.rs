@@ -82,6 +82,7 @@ mod uploads;
 mod user_messages;
 mod viewer;
 mod visual;
+mod widget_metric;
 mod widget_toggle;
 mod widgets;
 mod width;

@@ -1,0 +1,54 @@
+{
+  "schema": "spaceport.briefing-pair-baseline/1",
+  "subject": "paired macOS and iPhone no-AI baseline",
+  "note": "Every task here names a journey already recorded in this directory. No run is recorded, no person was timed, and no capture of anyone's machine is kept here.",
+  "delivery": "none",
+  "sources": {
+    "evaluation": "spaceport.briefing-evaluation/1",
+    "journeys": "spaceport.briefing-fixtures/1"
+  },
+  "platforms": [
+    "desktop-macos",
+    "iphone"
+  ],
+  "tasks": [
+    {
+      "id": "buried-request",
+      "source": "evaluation"
+    },
+    {
+      "id": "collision-same-name-other-host",
+      "source": "journeys"
+    },
+    {
+      "id": "display-only-rename",
+      "source": "journeys"
+    },
+    {
+      "id": "generation-restart",
+      "source": "journeys"
+    },
+    {
+      "id": "replaced-conversation-in-place",
+      "source": "journeys"
+    },
+    {
+      "id": "replaced-pane",
+      "source": "journeys"
+    }
+  ],
+  "gates": {
+    "registered_before_runs": true,
+    "runs_recorded": 0,
+    "zero_tolerance": [
+      "hidden-request",
+      "invented-outcome",
+      "lost-draft",
+      "wrong-target"
+    ]
+  },
+  "limits": {
+    "platforms": 2,
+    "tasks": 6
+  }
+}

@@ -60,6 +60,8 @@ mod host_origin;
 #[cfg(test)]
 mod host_wash;
 #[cfg(test)]
+mod idle_age;
+#[cfg(test)]
 mod idle_row_labels;
 #[cfg(test)]
 mod layouts;
@@ -618,6 +620,7 @@ pub(crate) fn fixture_window(
         chats: Default::default(),
         sound: Default::default(),
         bell: Default::default(),
+        blink_asked: Default::default(),
         daemon_text: Default::default(),
         #[cfg(feature = "integration-test")]
         navigations: Default::default(),

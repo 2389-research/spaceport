@@ -77,6 +77,12 @@ pub fn panel(
                 .debug_selector(|| "shortcut-hint".into())
                 .child(words.hint.clone()),
         )
+        .children((!words.inherited.is_empty()).then(|| {
+            div()
+                .text_color(rgb(theme.muted))
+                .debug_selector(|| "shortcut-inherited".into())
+                .child(words.inherited.clone())
+        }))
         .child(
             div()
                 .text_color(rgb(theme.muted))

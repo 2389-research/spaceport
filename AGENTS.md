@@ -14,6 +14,23 @@ Rex remains an opt-in qualification project under D81. Read the
 Never start Rex during discovery or route Rex work through Herdr.
 Only explicit disposable test fixtures may launch a test server.
 
+## Working loop
+
+- Keep an explicit next-work queue. Do not end a turn with only a status
+  summary or while CI or review is pending.
+- Work is more than implementation: claiming a ready task as a PR, triaging
+  open PRs, maintaining the crew/kanban board and GitHub issues, moving
+  finished items out of review, splitting icebox issues into backlog items,
+  and promoting backlog items to ready are all valid next work.
+- When a PR waits on CI, advance an independent implementation, review, or
+  native-proof item. Do not poll; use the wait that matches the event and
+  work another lane meanwhile.
+- If no item is ready, run that grooming pass over open PRs, board tasks,
+  unresolved reviews, missing native evidence, and stale board rows, then
+  claim or start the best next item.
+- End a turn only when the remaining work is genuinely blocked on an external
+  event or complete. State the blocker and what was checked.
+
 ## Machine-checked rules
 
 `just ci` runs these; CI runs them on code pull requests, though the checks job
@@ -45,28 +62,60 @@ a hook or widen an allowance to get past one.
   Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored`
   for `src/menu/devices/add_device/rex/native.rs` and `tests/live_gui/rex_device.rs`.
   This requires a running Rex server with a terminal. It verifies Add Device, passive screens and reconnect across launches.
+  Run `probe-rex-macos.sh /absolute/path/to/rex --devices` for the local socket, typing, splits and reconnect.
+  Set `SPACEPORT_REX_TEST_HOST` and `SPACEPORT_REX_TEST_SESSION` for an approved disposable SSH session to test both targets.
+  This checks `native/hosts.rs` and `rex/workspace.rs`. Only the private local fixture receives a workspace request.
+  Set `HERDR_TEST_LOCAL_CONTROLS_CAPTURE` to a private absolute directory to capture the Devices picker at both widths.
+  The `menu::devices::` suite checks keyboard actions in `src/menu/devices/catalog_keys.rs`.
+  The `sidebar::layout_tests::rex::` suite checks keyboard access to an empty Rex host.
+  The `menu::devices::` suite checks runtime headings, connection details and the pinned footer in `src/menu/devices/picker.rs`.
+  Run `--terminal` for local peer checks in `spaceport-rex-client/src/local.rs`.
+  With permission, set `SPACEPORT_REX_IDENTITY_TARGET` to `local://` or a full Rex Tailscale HTTPS URL.
+  Run `cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact`.
+  This verifies both channels in `src/device/` without observing sessions.
   For keyboard checks, use a dedicated workspace with two disposable Bash panes. Set `HERDR_TEST_TMPDIR=/tmp` on macOS.
   Set `SPACEPORT_REX_TEST_HOST` and `SPACEPORT_REX_TEST_SESSION` to that verified host and session ID.
   Set `SPACEPORT_REX_TEST_BLOCK` and `SPACEPORT_REX_TEST_SECOND` to the left and right block IDs.
   Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_input -- --ignored --exact`.
   This types into both shells through `src/rex/input.rs` and `src/menu/devices/add_device/rex/native/input.rs` across two launches.
+  For unowned test panes, set `HERDR_TEST_LOCAL_CONTROLS_CAPTURE` to a private absolute directory.
+  This records opening and live screens and checks both streams fit at both sizes in `core_terminals/view.rs`.
+  Check real history and scroll offsets with the attachment tests in `control/attachment/tests/shared.rs`.
+  The GPUI suite checks split bounds in `rex/panes.rs` and history dragging in `core_terminals/view/pointer.rs`.
+  Run `cargo test --locked -p spaceport-settings -p spaceport-backend --lib` for pane colors and backend contracts.
   The same GPUI suite covers `src/rex/worker/feed.rs` and the shared terminal mailbox in `core_terminals/worker.rs`.
   Run `cargo test --locked -p spaceport-rex-client --all-features --lib` for snapshot, graphics and control tests.
+  This also checks setup cancellation in `device/opening.rs`, `device/attach.rs` and `local.rs`.
+  Session tests cover lost receipts in `control/session.rs` and keepalives in `control/mod.rs`.
+  Use `core_terminals::` in the GPUI suite for resize retries, pixel motion and ordered input.
+  The socket tests in `control/attachment/tests/` exercise consecutive frames and clicks during output.
   The snapshot tests cover bounded history in `surface/snapshot.rs` and pending wrap in `spaceport-terminal/src/emulator.rs`.
+  The primary screen tests cover the saved cursor and inactive alternate screen after Pi exits.
   They also check row continuations and resizing in `surface/grid.rs`.
   The attachment tests cover bounded output batches and exit ordering in `control/attachment.rs`.
+  Run `probe-rex-macos.sh /absolute/path/to/rex --terminal` to check that detaching revokes writes and shared resizing respects another owner.
+  This covers shared input in `control/attachment.rs` and session targeting in `control/projection.rs`.
+  The lost reply and conflict tests cover request correlation in `control/mod.rs` and `control/inbox.rs`.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- core_terminals:: rex::` for mailbox, painting and recovery.
   This covers text grouping and cancellation in `core_terminals/worker.rs` and passive pane selection in `rex/panes.rs`.
   For a verified split with a shell and Pixel, set `SPACEPORT_REX_TEST_HOST`, `SPACEPORT_REX_TEST_SESSION` and `SPACEPORT_REX_TEST_GRAPHICS`.
   Use the right block ID for graphics. Optionally set `SPACEPORT_REX_TEST_OTHER_SESSION` to check a second workspace.
   Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_graphics -- --ignored --exact`.
   This checks `src/menu/devices/add_device/rex/native/graphics.rs`, the shared painter and the parked split without typing.
+  Only for the two-color Pixel fixture, set `SPACEPORT_REX_TEST_LINKS=1` to follow both links.
+  Use full-page links between solid backgrounds `#0066bb` and `#d75513` on the disposable right pane.
+  This covers the pointer, pixel encoding and synchronized graphics through the native window.
+  For two verified SSH targets on the same disposable session, set `SPACEPORT_REX_TEST_HOST_TWO` alongside the first target and session.
+  Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_hosts -- --ignored --exact`.
+  This creates one shell on the second target. It covers `rex/connections.rs`, `rex/workspace.rs` and `native/hosts.rs`.
+  The macOS terminal probe also checks `control/session.rs` on its own empty server.
 - Run `cargo test --locked -p spaceport-control-protocol` for the Rex request and response.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- rex:: sidebar::layout_tests:: control::client::tests:: control::server::tests::`
   for the observer, sidebar and control commands. Run `cargo test --locked -p spaceport-gpui --test cli` for the executable.
   From `docs/spaceport`, run `bash tools/test-rex-app.sh` to check the launcher's stream handoff.
   Build the GPUI debug binary with `--features integration-test` before running `probe-rex-macos.sh` with `--app`.
-  That mode checks native captures, passive status changes and quit with an isolated real server.
+  That mode checks native captures, passive status, external workspaces, tabs, splits, selection and quit with an isolated real server.
+  The `rex::tests::spaces` tests also check event routing across background devices in `src/rex/spaces.rs`.
   Use `--desktop` instead for the isolated Mac shell, Vim, keyboard, resize and detach check.
   It covers `src/rex/desktop/`, `src/rex/desktop.rs`, the shared terminal view and the Rex attachment.
   Build with `--features rex-terminal-preview` for `--interactive` on a Mac.

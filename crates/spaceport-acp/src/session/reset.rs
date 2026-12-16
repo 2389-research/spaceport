@@ -21,13 +21,14 @@ impl<R: FnMut(Update)> Session<R> {
         {
             return;
         }
+        // Everything the conversation that ended left in flight is stale: the
+        // agent hears each request it still waits on cancelled, and an answer
+        // that arrives later is refused rather than answered into the cleared
+        // conversation. The words above stay, because the chat still has them.
+        self.next_generation();
         if let Some(new) = reset.new_session_id {
             self.replace_session(new);
         }
-        // A question asked about the conversation that ended is stale: the
-        // agent hears it was cancelled, and an answer that arrives later is
-        // refused rather than answered into the cleared conversation.
-        self.withdraw_questions();
         if let Some(usage) = self.transcript.usage.clone() {
             self.emit(Change::Usage {
                 usage: Some(Usage { used: 0, ..usage }),

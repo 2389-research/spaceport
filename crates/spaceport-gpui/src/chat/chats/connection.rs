@@ -84,7 +84,7 @@ impl ChatPane {
             );
         }
         self.dispatch();
-        self.outbox.apply(self.session.take_concluded());
+        self.settle_concluded();
         Ok(())
     }
 
@@ -124,7 +124,7 @@ impl ChatPane {
         }
         // A write the connection lost settles here, as one a person may still
         // take back.
-        self.outbox.apply(self.session.take_concluded());
+        self.settle_concluded();
         // An answer waiting on this connection was never acknowledged, so the
         // form is editable again rather than wedged on a pending submission.
         self.questions.stop_sending();

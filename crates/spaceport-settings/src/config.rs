@@ -13,11 +13,11 @@ use crate::daemon::view_settings_path;
 use crate::keys::{Binding, PaneKeys};
 use crate::notifications::{ClipboardToastSettings, NotificationSettings as SavedNotifications};
 use crate::{
-    Accent, AgentSkillConfig, AgentsPlacement, AppIcon, Backdrop, BellConfig, ClipboardToast,
-    Error, Features, FontConfig, FontSettings, Layout, NotificationConfig, OptionAsAlt, Padding,
-    Result, SidebarLayout, SidebarStyle, SoundConfig, SshConfig, StatusBar, StatusIcons, TabLabels,
-    TabLayoutMode, ThemeName, Weight, Worktrees, Zen, chat, daemon, devices, font_weight, fonts,
-    palette, sidebar_style, status_icons, worktrees, zen,
+    Accent, AgentEntry, AgentSkillConfig, AgentsPlacement, AppIcon, Backdrop, BellConfig,
+    ClipboardToast, Error, Features, FontConfig, FontSettings, Layout, NotificationConfig,
+    OptionAsAlt, Padding, Result, SidebarLayout, SidebarStyle, SoundConfig, SshConfig, StatusBar,
+    StatusIcons, TabLabels, TabLayoutMode, ThemeName, Weight, Worktrees, Zen, chat, daemon,
+    devices, font_weight, fonts, palette, sidebar_style, status_icons, worktrees, zen,
 };
 use daemon::{Daemon, daemon_settings};
 use devices::{DeviceSettings, MAX_DEVICES};
@@ -48,6 +48,11 @@ pub struct Config {
     // keep-sorted start
     /// Where the app's own accent color comes from.
     pub accent: Accent,
+    /// Which way selecting an agent visits it. Read when the next selection
+    /// is made, so a change never moves the view already open.
+    pub agent_entry: AgentEntry,
+    /// The mark beside an agent's idle age.
+    pub agent_idle_icon: crate::AgentIdleIcon,
     /// Where the managed agent skill may go on its own.
     pub agent_skill: AgentSkillConfig,
     /// Where the sidebar lists agents while `show_agents` is on.
@@ -110,6 +115,8 @@ pub struct Config {
     pub quiet_after: crate::QuietAfter,
     /// Whether Spaceport connects to Rex on its next macOS launch.
     pub rex_enabled: bool,
+    /// Observed idle durations in the sidebar and on single-agent tabs.
+    pub show_agent_idle_age: bool,
     pub show_agents: bool,
     /// The "Agents" title row above the agents list, which also holds the sort
     /// toggle. The sort then follows Herdr's `ui.agent_panel_sort` unless it
@@ -192,6 +199,8 @@ impl Default for Config {
         Self {
             // keep-sorted start
             accent: Accent::default(),
+            agent_entry: AgentEntry::default(),
+            agent_idle_icon: crate::AgentIdleIcon::default(),
             agent_skill: AgentSkillConfig::default(),
             agents_placement: AgentsPlacement::default(),
             app_icon: AppIcon::default(),
@@ -224,6 +233,7 @@ impl Default for Config {
             pane_keys: PaneKeys::new(),
             quiet_after: crate::QuietAfter::default(),
             rex_enabled: false,
+            show_agent_idle_age: true,
             show_agents: true,
             show_agents_header: true,
             show_device_icons: true,
@@ -260,11 +270,19 @@ impl Default for Config {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum ParseMode {
+    Load,
+    Edit,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Settings {
     // keep-sorted start
     accent: Accent,
+    agent_entry: AgentEntry,
+    agent_idle_icon: crate::AgentIdleIcon,
     agent_skill: AgentSkillConfig,
     agents_placement: AgentsPlacement,
     app_icon: AppIcon,
@@ -292,6 +310,7 @@ struct Settings {
     pane_keys: PaneKeys,
     quiet_after: crate::QuietAfter,
     rex_enabled: bool,
+    show_agent_idle_age: Option<bool>,
     show_agents: Option<bool>,
     show_agents_header: Option<bool>,
     show_device_icons: Option<bool>,
@@ -466,10 +485,18 @@ impl Config {
         Ok(loaded.try_deserialize()?)
     }
 
-    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 139 lines")]
     pub(crate) fn parse_layers<'a>(
         texts: impl IntoIterator<Item = &'a str>,
         base: &Daemon,
+    ) -> Result<Self> {
+        Self::parse_layers_for(texts, base, ParseMode::Load)
+    }
+
+    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 139 lines")]
+    pub(crate) fn parse_layers_for<'a>(
+        texts: impl IntoIterator<Item = &'a str>,
+        base: &Daemon,
+        mode: ParseMode,
     ) -> Result<Self> {
         let value = Self::merged(texts)?;
         let mut unknown_keys = Vec::new();
@@ -558,6 +585,7 @@ impl Config {
         config.confirm_close_pane = settings.confirm_close_pane.unwrap_or(true);
         config.confirm_close_tab = settings.confirm_close_tab.unwrap_or(true);
         config.focus_follows_mouse = settings.focus_follows_mouse.unwrap_or(true);
+        config.show_agent_idle_age = settings.show_agent_idle_age.unwrap_or(true);
         config.show_agents = settings.show_agents.unwrap_or(true);
         config.show_agents_header = settings.show_agents_header.unwrap_or(true);
         config.show_device_icons = settings.show_device_icons.unwrap_or(true);
@@ -581,15 +609,21 @@ impl Config {
         config.edge_rail = settings.edge_rail.unwrap_or(legacy_rail);
         config.zen = settings.zen.try_into()?;
         config.worktrees = settings.worktrees.resolve()?;
+        // Match the Settings slider on load, but validate edits as written.
+        if matches!(mode, ParseMode::Load) && settings.backdrop.opacity.is_finite() {
+            settings.backdrop.opacity = settings.backdrop.opacity.clamp(0.1, 1.0);
+        }
         settings.backdrop.validate()?;
         config.backdrop = settings.backdrop;
         config.accent = settings.accent;
         config.contrast = settings.contrast;
         config.usage = settings.usage;
+        config.agent_idle_icon = settings.agent_idle_icon;
         config.agents_placement = settings.agents_placement;
         config.app_icon = settings.app_icon;
         config.quiet_after = settings.quiet_after;
         config.agent_skill = settings.agent_skill;
+        config.agent_entry = settings.agent_entry;
         config.option_as_alt = settings.option_as_alt;
         config.keep_selection_after_copy = settings.keep_selection_after_copy.unwrap_or(true);
         config.herdr_2_terminals = settings.herdr_2_terminals.unwrap_or(false);

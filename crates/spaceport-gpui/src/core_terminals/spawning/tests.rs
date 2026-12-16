@@ -92,7 +92,12 @@ fn connection_failure_discards_waiting_work_but_consumes_the_running_request_onc
 #[cfg(unix)]
 #[test]
 fn a_worker_launch_error_preserves_its_typed_io_source_until_completion() {
-    fn fail(_: CoreBackend, _: Spawn, _: mpsc::SyncSender<Spawned>) -> std::io::Result<()> {
+    fn fail(
+        _: CoreBackend,
+        _: Spawn,
+        _: Option<String>,
+        _: mpsc::SyncSender<Spawned>,
+    ) -> std::io::Result<()> {
         Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             "fixture launch refusal",
@@ -115,4 +120,52 @@ fn a_worker_launch_error_preserves_its_typed_io_source_until_completion() {
     );
     assert!(matches!(spawning, Spawning::Idle));
     assert!(matches!(spawning.transition(Event::Poll), Outcome::None));
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_is_pinned_for_core_tabs_and_all_splits_but_not_new_legacy_tabs() {
+    fn pinned(
+        _: CoreBackend,
+        _: Spawn,
+        target: Option<String>,
+        _: mpsc::SyncSender<Spawned>,
+    ) -> std::io::Result<()> {
+        assert_eq!(target.as_deref(), Some("hub-a"));
+        Ok(())
+    }
+    fn local(
+        _: CoreBackend,
+        _: Spawn,
+        target: Option<String>,
+        _: mpsc::SyncSender<Spawned>,
+    ) -> std::io::Result<()> {
+        assert!(target.is_none());
+        Ok(())
+    }
+    let (backend, _peer) = crate::core_terminals::tests::scripted_core::connect("hub-a");
+    let (scope, workspace) =
+        crate::browser::CoreGroupKey::new("hub-a", None, "spaceport", uuid::Uuid::from_u128(71))
+            .unwrap()
+            .parts();
+    let split = Purpose::Split {
+        tab: 7.into(),
+        at: spaceport_backend::TerminalId::new("t1").unwrap(),
+        axis: spaceport_panes::Axis::Row,
+    };
+    for (purpose, launch) in [
+        (Purpose::Tab { scope, workspace }, pinned as SpawnWorker),
+        (split, pinned),
+        (purpose(), local),
+    ] {
+        let mut spawning = Spawning::default();
+        spawning.transition(Event::Queue(
+            purpose,
+            Box::default(),
+            Some("hub-a".into()),
+            None,
+        ));
+        spawning.transition(Event::Start(&backend, &Infos::default(), launch));
+        assert!(matches!(spawning, Spawning::Running { .. }));
+    }
 }

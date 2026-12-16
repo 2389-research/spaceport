@@ -4,7 +4,18 @@ package ai.spaceport.mobile
 
 import uniffi.spaceport_mobile.InputTarget
 
+/**
+ * Names the one draft a confirmation belongs to.
+ *
+ * Two sessions may compose identical text for the same pane, and their drafts are still different
+ * drafts. The policy compares this token by reference, so a confirmation can never be reused by
+ * another session. It never leaves memory and carries no content or durable identifier.
+ */
+internal class DraftOwner
+
 internal class SessionDraft {
+    /** This draft's in-memory identity for [DraftLossPolicy.permits]. */
+    val owner = DraftOwner()
     var note = ""
     var file: DraftFile? = null
     var png: ByteArray? = null
@@ -13,8 +24,11 @@ internal class SessionDraft {
     var label = ""
         private set
 
+    /** True until text, a screenshot or a file is waiting to be sent. */
+    val isEmpty get() = note.isEmpty() && png == null && file == null
+
     fun present(target: InputTarget, name: String) {
-        if (note.isEmpty() && png == null && file == null || destination == target) retarget(target, name)
+        if (isEmpty || destination == target) retarget(target, name)
     }
 
     fun retarget(target: InputTarget, name: String) {

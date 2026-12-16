@@ -4,7 +4,7 @@
 mod app;
 mod chat;
 mod events;
-mod help;
+pub(crate) mod help;
 mod hosts;
 mod local;
 mod rex;
@@ -181,13 +181,11 @@ pub(crate) fn send_link(link: &crate::link::Link) -> crate::Result<String> {
 /// Brings the running app's window forward, for a plain launch while it
 /// runs; what it did, for a person. [`crate::control::Error::Unavailable`]
 /// means no app is running.
-#[cfg(windows)]
 pub(crate) fn send_focus() -> crate::Result<String> {
     hand_off(&focus_request())
 }
 
 /// `app focus` for no workspace in particular: the frontmost window.
-#[cfg(any(windows, test))]
 fn focus_request() -> Request {
     Request::App(Call {
         caller: Caller::default(),
@@ -392,7 +390,7 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
     let context = Context::new(invocation.json, invocation.window);
     let result = match invocation.command {
         ControlCommand::Help(family) => {
-            println!("{}", help::usage(family));
+            println!("{}", help::usage(Some(family)));
             return ExitCode::SUCCESS;
         }
         ControlCommand::Skill => {

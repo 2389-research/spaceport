@@ -41,31 +41,73 @@ pub(crate) struct InitialAppearance {
     /// The keymap `shown.config` was resolved into when it loaded, so a
     /// window's keys and its settings never disagree.
     pub keymap: Keymap,
+    /// Whether `shown` is the user's own settings. False when a failed read
+    /// drew the defaults instead, which name no other theme side to resolve.
+    pub loaded: bool,
     /// The config and theme every window draws with.
     pub shown: Appearance,
 }
 
 impl Global for InitialAppearance {}
 
+/// The settings a launch reads, and what went wrong resolving their keymap.
+pub(crate) struct LoadedSettings {
+    config: Config,
+    /// `Some` when only the keymap could not be used: the settings are the
+    /// user's, the keys are the defaults, and the sentence says so.
+    keymap_error: Option<String>,
+    keymap: Keymap,
+}
+
 /// First-frame settings and the keymap they resolve into.
-fn load_startup_settings() -> crate::Result<(Config, Keymap)> {
-    let config = Config::load_startup()?;
-    let keymap = crate::config::keymap(&config)?;
-    Ok((config, keymap))
+fn load_startup_settings() -> crate::Result<LoadedSettings> {
+    let mut config = Config::load_startup()?;
+    let (keymap, keymap_error) = resolve_startup_keymap(&mut config);
+    Ok(LoadedSettings {
+        config,
+        keymap_error,
+        keymap,
+    })
+}
+
+/// The keymap `config` resolves into. A `[keybindings]` table the keymap
+/// refuses costs only the overrides: the theme and every other setting still
+/// load, the catalog and Herdr's own keys apply, and the sentence says so.
+fn resolve_startup_keymap(config: &mut Config) -> (Keymap, Option<String>) {
+    let error = match crate::config::keymap(config) {
+        Ok(keymap) => return (keymap, None),
+        Err(error) => error,
+    };
+    config.keybinding_overrides.clear();
+    (
+        crate::config::keymap(config).unwrap_or_default(),
+        Some(fl!("app-load-config-failed", error = error.localize())),
+    )
 }
 
 impl InitialAppearance {
-    fn load(load: impl FnOnce() -> crate::Result<(Config, Keymap)>, light: bool) -> Self {
-        match load().and_then(|(config, keymap)| Ok((Appearance::of(config, light)?, keymap))) {
-            Ok((shown, keymap)) => Self {
-                error: None,
-                keymap,
-                shown,
-            },
-            Err(error) => Self {
-                error: Some(fl!("app-load-config-failed", error = error.localize())),
-                ..Self::default()
-            },
+    /// The defaults, with the sentence a failed read or theme shows instead.
+    fn unloaded(error: impl Localize) -> Self {
+        Self {
+            error: Some(fl!("app-load-config-failed", error = error.localize())),
+            ..Self::default()
+        }
+    }
+
+    fn load(load: impl FnOnce() -> crate::Result<LoadedSettings>, light: bool) -> Self {
+        let loaded = match load() {
+            Ok(loaded) => loaded,
+            Err(error) => return Self::unloaded(error),
+        };
+        let shown = match Appearance::of(loaded.config, light) {
+            Ok(shown) => shown,
+            Err(error) => return Self::unloaded(error),
+        };
+        Self {
+            error: loaded.keymap_error,
+            keymap: loaded.keymap,
+            loaded: true,
+            shown,
         }
     }
 }
@@ -88,31 +130,36 @@ struct StartupAppearance {
     error: Option<String>,
     /// The keymap the config resolved into, carried to the first window.
     keymap: Keymap,
+    /// Whether these are the user's settings rather than the defaults a failed
+    /// read drew, which name no other theme side to resolve.
+    loaded: bool,
     /// Both sides of the theme the settings named.
     sides: ThemeSides,
 }
 
 impl StartupAppearance {
-    fn load(load: impl FnOnce() -> crate::Result<(Config, Keymap)>) -> Self {
+    fn load(load: impl FnOnce() -> crate::Result<LoadedSettings>) -> Self {
         let InitialAppearance {
             error,
             keymap,
+            loaded,
             shown,
         } = InitialAppearance::load(load, false);
-        let sides = if error.is_some() {
-            // The defaults are drawn instead, and they name no other side to
-            // resolve: nothing the user saved failed to load twice.
-            ThemeSides::default()
-        } else {
+        let sides = if loaded {
             let (sides, light_error) = ThemeSides::of(shown);
             if let Some(error) = light_error {
                 tracing::warn!(%error, "Could not load the light theme");
             }
             sides
+        } else {
+            // The defaults are drawn instead, and they name no other side to
+            // resolve: nothing the user saved failed to load twice.
+            ThemeSides::default()
         };
         Self {
             error,
             keymap,
+            loaded,
             sides,
         }
     }
@@ -121,6 +168,7 @@ impl StartupAppearance {
         InitialAppearance {
             error: self.error,
             keymap: self.keymap,
+            loaded: self.loaded,
             shown: self.sides.select(light),
         }
     }
@@ -432,11 +480,11 @@ pub(crate) fn run() -> std::process::ExitCode {
             }
         }
     }
-    // On Windows a plain second launch, from the Start menu or the launcher,
+    // A plain second launch, from a shell, the Start menu or the launcher,
     // brings the running app forward rather than starting another beside it
-    // that could not take the control pipe. A link it could not hand over
-    // starts the app with that link instead.
-    #[cfg(windows)]
+    // that could not take the control socket. Only one app instance runs, on
+    // every desktop platform. A link it could not hand over starts the app
+    // with that link instead.
     if pending_link.is_none()
         && let Some(exit) = focus_running(&mode, &target, crate::control::send_focus)
     {
@@ -447,24 +495,7 @@ pub(crate) fn run() -> std::process::ExitCode {
         return std::process::ExitCode::SUCCESS;
     }
     if mode == LaunchMode::Help {
-        println!(
-            // i18n: data
-            "spaceport [--socket CLIENT_SOCKET]\nConnects to Local and saved SSH hosts; never installs remote software.\nStarts the local Herdr daemon if needed; never stops it.\nExplicit --socket targets are attach-only and isolate the GUI to one existing daemon."
-        );
-        println!(
-            // i18n: data
-            "  --build-info        Print the executable's build identity without starting the GUI"
-        );
-        // i18n: data
-        println!("\nCommands for the running app (each with --help):");
-        for family in cli::control::FAMILIES {
-            println!("  {:<18}{}", family.name, family.summary);
-        }
-        #[cfg(feature = "integration-test")]
-        println!(
-            // i18n: data
-            "  --integration-test  Run native GUI checks (requires explicit --socket)\n  --sidebar-test      Run native sidebar fixtures without connecting to a daemon\n  --performance-test  Measure native dense-terminal hover/scroll without a daemon (macOS/Windows)"
-        );
+        print!("{}", cli::help_text());
         return std::process::ExitCode::SUCCESS;
     }
     #[cfg(feature = "integration-test")]
@@ -681,11 +712,14 @@ pub(crate) fn run() -> std::process::ExitCode {
             bind_keys(cx);
             menus::install(cx);
             cx.on_window_closed(move |cx, _| {
-                if cx.windows().is_empty() {
+                if no_main_window_left(cx) {
                     #[cfg(feature = "integration-test")]
                     if performance_test {
                         std::process::exit(1);
                     }
+                    // Settings goes too, so what it was holding is committed
+                    // rather than lost with the window.
+                    crate::settings_window::commit_edits_before_quit(cx);
                     cx.quit();
                 }
             })
@@ -752,12 +786,20 @@ pub(crate) fn run() -> std::process::ExitCode {
     }
 }
 
+/// Whether no main window is left, so closing the last one quits the app and
+/// the log and Settings windows close with it: they show what a main window's
+/// work did, and no other window can open one.
+fn no_main_window_left(cx: &App) -> bool {
+    !cx.windows()
+        .iter()
+        .any(|handle| handle.downcast::<SpaceportWindow>().is_some())
+}
+
 /// For a plain launch, the Local target with nothing else asked, asks the
 /// running app to come forward with `send` and returns this process's exit
 /// status once it has. `None` starts the app: none answers, or the one that
 /// does could not come forward (another version, or a hung window), and a
 /// second app beats leaving the click with nothing to show.
-#[cfg(any(windows, test))]
 fn focus_running(
     mode: &cli::LaunchMode,
     target: &ConnectTarget,
