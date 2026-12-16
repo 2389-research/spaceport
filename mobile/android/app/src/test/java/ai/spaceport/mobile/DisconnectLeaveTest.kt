@@ -161,19 +161,19 @@ class DisconnectLeaveTest {
     }
 
     @Test fun theQuestionQuotesAShortDraftWhole() {
-        val note = "z".repeat(DisconnectLeave.PREVIEW_LIMIT)
+        val note = "z".repeat(DraftQuote.LIMIT)
         drafts[work] = composing(note)
         assertEquals(note, quote(DisconnectLeave.message(question(), work)))
     }
 
     @Test fun aLongDraftIsQuotedUpToTheLimitAndMarkedAsShortened() {
-        val note = "y".repeat(DisconnectLeave.PREVIEW_LIMIT + 40)
+        val note = "y".repeat(DraftQuote.LIMIT + 40)
         drafts[work] = composing(note)
         val message = DisconnectLeave.message(question(), work)
         val quoted = quote(message)
         assertEquals(
             "a shortened quote stops at the limit",
-            DisconnectLeave.PREVIEW_LIMIT,
+            DraftQuote.LIMIT,
             quoted.removeSuffix("…").length,
         )
         assertTrue("a shortened quote says so", quoted.endsWith("…"))
@@ -182,16 +182,16 @@ class DisconnectLeaveTest {
     }
 
     @Test fun aQuoteOfEmojiStopsWithoutSplittingAPair() {
-        val note = "a" + "👍".repeat(DisconnectLeave.PREVIEW_LIMIT)
+        val note = "a" + "👍".repeat(DraftQuote.LIMIT)
         drafts[work] = composing(note)
         val quoted = quote(DisconnectLeave.message(question(), work)).removeSuffix("…")
-        assertEquals(DisconnectLeave.PREVIEW_LIMIT, quoted.codePointCount(0, quoted.length))
+        assertEquals(DraftQuote.LIMIT, quoted.codePointCount(0, quoted.length))
         assertFalse("the quote halves no emoji", quoted.last().isHighSurrogate())
         assertTrue(note.startsWith(quoted))
     }
 
     @Test fun anEditPastTheQuoteIsStillAskedAgain() {
-        val head = "y".repeat(DisconnectLeave.PREVIEW_LIMIT)
+        val head = "y".repeat(DraftQuote.LIMIT)
         val draft = composing("$head then ship")
         drafts[work] = draft
         val asked = question()

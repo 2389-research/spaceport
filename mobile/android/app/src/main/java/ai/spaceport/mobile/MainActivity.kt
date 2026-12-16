@@ -123,7 +123,8 @@ class MainActivity : ComponentActivity(), Pages {
 
     private val eviction = EvictionAsk()
     private var disconnectQuestion: java.lang.ref.WeakReference<DisconnectLeaveDialog>? = null
-    private fun shortcutBlocked() = eviction.showing || disconnectQuestion?.get()?.showing == true ||
+    private val homeClose = HomeCloseAsk()
+    private fun shortcutBlocked() = eviction.showing || homeClose.showing || disconnectQuestion?.get()?.showing == true ||
         phone.pending != null || hostEditor != null || picker != null || terminal?.isEditing == true ||
         phone.pickingFileFor != null
 
@@ -146,8 +147,18 @@ class MainActivity : ComponentActivity(), Pages {
             return
         }
         if (phone.selected == host && page == "terminal" && action == LauncherAction.RESUME) return
-        if (phone.selected != null) goHome()
-        open(host, nextWaiting = action == LauncherAction.NEXT)
+        // Home may close the current session on an answer, so the shortcut opens after that leave.
+        val openWanted = { open(host, nextWaiting = action == LauncherAction.NEXT) }
+        val leaving = phone.selected
+        if (leaving != null) {
+            if (homeClose.show(this, phone, leaving) {
+                    if (host in phone.hosts.profiles() && (widget == null || phone.hosts.lastOpened(widget) == host)) {
+                        leaveHome(); openWanted()
+                    } else toast("The shortcut changed. Choose a saved session.")
+                }) return
+            leaveHome()
+        }
+        openWanted()
     }
 
     override fun onStart() {
@@ -179,6 +190,7 @@ class MainActivity : ComponentActivity(), Pages {
     override fun onDestroy() {
         eviction.dismiss()
         handler.removeCallbacks(refresh)
+        homeClose.dismiss()
         disconnectQuestion?.get()?.dismiss()
         picker?.dismiss()
         install?.dispose()
@@ -263,7 +275,18 @@ class MainActivity : ComponentActivity(), Pages {
         root.removeAllViews()
     }
 
+    /**
+     * Leaves the terminal for Home, asking first when that leave would close the session and
+     * discard its unsent draft. Parking and staying parked keep the draft, so those ask nothing.
+     */
     private fun goHome() {
+        val host = phone.selected
+        if (host != null && homeClose.show(this, phone, host, ::leaveHome)) return
+        leaveHome()
+    }
+
+    /** Performs the exit [HomeLeavePolicy] decides for the selected session and shows Home. */
+    private fun leaveHome() {
         val host = phone.selected
         val controller = active
         if (host != null && controller != null) observe(host, controller)
@@ -847,7 +870,9 @@ class MainActivity : ComponentActivity(), Pages {
                     2 -> DisconnectLeaveDialog(this, host, { phone.sessions[it]?.draft }) leave@{
                         if (phone.selected != host || active !== c) return@leave
                         phone.hosts.allowHomeObservation(host, false)
-                        goHome()
+                        // The question above already approved discarding this draft, so Home's own
+                        // question must not ask about it a second time.
+                        leaveHome()
                         phone.sessions.remove(host)
                         phone.previews.remove(host)
                         c.changed = null

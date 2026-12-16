@@ -40,9 +40,6 @@ internal object DisconnectLeave {
     /** The default answer. It writes nothing, so the session keeps its draft. */
     const val CANCEL = "Cancel"
 
-    /** How many characters of the draft's own text a question quotes before it stops short. */
-    const val PREVIEW_LIMIT = 160
-
     /**
      * Said above a question whose earlier answer no longer matched.
      *
@@ -89,33 +86,16 @@ internal object DisconnectLeave {
      *
      * The pane line is [DisconnectStep.Ask.label] as the draft names it, so the question reads the
      * same words the Compose dialog shows. The draft's own text is quoted only up to
-     * [PREVIEW_LIMIT], so a long draft stays readable; [answer] still compares all of it, and an
+     * [DraftQuote.LIMIT], so a long draft stays readable; [answer] still compares all of it, and an
      * edit past the quote is a different draft. A refused answer's question says so first.
      */
     fun message(asked: DisconnectStep.Ask, host: HostProfile): String {
-        val discard = asked.approval.draft
-        val draft = buildList {
-            if (asked.label.isNotBlank()) add(asked.label)
-            if (discard.note.isNotEmpty()) add("“${preview(discard.note)}”")
-            if (discard.png != null) add("Screenshot attached")
-            discard.file?.let { add("${it.name} attached") }
-        }
+        val draft = DraftQuote.lines(asked.approval.draft, asked.label)
         return listOfNotNull(
             if (asked.reasked) REASKED else null,
             "Disconnecting from ${host.destination} · ${host.session} discards 1 unsent draft. " +
                 "Its Herdr session keeps running on the host.",
             draft.joinToString("\n").takeIf { it.isNotEmpty() },
         ).joinToString("\n\n")
-    }
-
-    /**
-     * [text] up to [PREVIEW_LIMIT] code points, marked with an ellipsis when it stops short.
-     *
-     * It counts code points rather than chars, so an emoji written as two chars is never cut in
-     * half and the dialog never shows a broken glyph.
-     */
-    private fun preview(text: String): String {
-        if (text.codePointCount(0, text.length) <= PREVIEW_LIMIT) return text
-        return text.substring(0, text.offsetByCodePoints(0, PREVIEW_LIMIT)) + "…"
     }
 }
