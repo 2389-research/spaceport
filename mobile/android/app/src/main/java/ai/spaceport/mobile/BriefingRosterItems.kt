@@ -45,7 +45,7 @@ internal sealed interface BriefingRosterItem {
 }
 
 /** What an unread roster says: it has no reading, so it knows nothing about any session. */
-private const val WAITING_FOR_READING = "Waiting for the first reading"
+internal const val WAITING_FOR_READING = "Waiting for the first reading"
 
 /** What a reading lists when it published no session and left nothing unshown. */
 private const val NO_SESSIONS_LISTED = "No agent sessions listed yet"
@@ -54,7 +54,7 @@ private const val NO_SESSIONS_LISTED = "No agent sessions listed yet"
 private const val SELECTED = "Selected"
 
 /** What a row says instead of a name the caller gave blank, so the row still names its agent. */
-private const val UNNAMED_AGENT = "Unnamed agent"
+internal const val UNNAMED_AGENT = "Unnamed agent"
 
 /**
  * The items [list] draws: one [BriefingRosterItem.Session] per row in the projection's order, then
@@ -104,13 +104,19 @@ internal fun briefingRosterItems(
  *
  * The roster's own [BriefingLink.RETAINED] says every row it prepared is retained, and a row's
  * [MobileReading.OFFLINE] says the same of one report. Either is enough to stop claiming the
- * report is fresh, so a report read before the connection ended is never drawn as current.
+ * report is fresh, so a report read before the connection ended is never drawn as current. The
+ * roster's rows and one session's detail read it here once, so a kept report colors no dot there
+ * either.
  */
-private fun retained(row: BriefingRow, link: BriefingLink): Boolean =
+internal fun retained(row: BriefingRow, link: BriefingLink): Boolean =
     row.reading == MobileReading.OFFLINE || link == BriefingLink.RETAINED
 
-/** The sentence one row states about how its report stands and how old it is. */
-private fun observationOf(row: BriefingRow, link: BriefingLink): String {
+/**
+ * The sentence one row states about how its report stands and how old it is.
+ *
+ * The roster's rows and one session's detail both state it, so a retained report is worded once.
+ */
+internal fun observationOf(row: BriefingRow, link: BriefingLink): String {
     val last = retained(row, link)
     return when (val age = row.age) {
         is BriefingAge.Elapsed -> (if (last) "Last report " else "Seen ") + elapsedOf(age.ms)
