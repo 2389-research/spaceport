@@ -135,7 +135,7 @@ impl SpaceportWindow {
             host_load: Default::default(),
             hover: None,
             hover_menu: None,
-            hover_scrolled: false,
+            hover_scrolled: None,
             hovered_terminal_link: false,
             icon_font_notice: Default::default(),
             #[cfg(feature = "integration-test")]

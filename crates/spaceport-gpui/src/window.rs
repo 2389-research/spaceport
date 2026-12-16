@@ -217,8 +217,11 @@ pub(crate) struct SpaceportWindow {
     /// The menu that resting opened, which the pointer closes by leaving it.
     pub(crate) hover_menu: Option<sidebar::HoverMenu>,
     /// The list scrolled under a still pointer, so the row it now covers waits
-    /// for the pointer to move over it before its dwell counts.
-    pub(crate) hover_scrolled: bool,
+    /// for the pointer to move over it before its dwell counts. The point is
+    /// where the pointer stood when the scroll voided the claim: an entry there
+    /// reports the row slid under, and one past the slop is the pointer's own
+    /// move.
+    pub(crate) hover_scrolled: Option<Point<Pixels>>,
     pub(crate) hovered_terminal_link: bool,
     /// Names the missing icon font once a pane draws an icon it lacks.
     pub(crate) icon_font_notice: crate::icon_font_notice::IconFontNotice,
