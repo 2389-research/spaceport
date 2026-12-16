@@ -54,7 +54,7 @@ impl Binding {
     }
 }
 
-fn named<'a>(keystrokes: &'a [String]) -> impl Iterator<Item = &'a str> {
+fn named(keystrokes: &[String]) -> impl Iterator<Item = &str> {
     keystrokes
         .iter()
         .map(|keystroke| keystroke.trim())

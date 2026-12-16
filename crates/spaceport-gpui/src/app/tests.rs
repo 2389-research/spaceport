@@ -1,13 +1,11 @@
 #![allow(clippy::unwrap_used)]
 
-use super::{Config, InitialAppearance};
+use super::{Config, InitialAppearance, Keymap};
 #[cfg(feature = "integration-test")]
 use super::{ConnectTarget, SpaceportWindow};
 use crate::config::{LayoutMode, Theme};
 #[cfg(feature = "integration-test")]
 use gpui::px;
-#[cfg(feature = "integration-test")]
-use spaceport_keymap::Keymap;
 
 #[cfg(feature = "integration-test")]
 mod core_window;
@@ -184,12 +182,10 @@ fn an_invalid_keybindings_table_keeps_the_settings_and_binds_the_default_keys() 
         config.keybinding_overrides.is_empty(),
         "the overrides were dropped"
     );
-    assert_eq!(
-        keymap,
-        spaceport_keymap::Keymap::default(),
-        "the default keys apply"
-    );
-    let notice = notice.expect("the app says what it could not load");
+    assert_eq!(keymap, Keymap::default(), "the default keys apply");
+    let Some(notice) = notice else {
+        panic!("the app says what it could not load");
+    };
     assert!(notice.contains("Load settings"), "{notice}");
 
     let appearance = InitialAppearance::load(
