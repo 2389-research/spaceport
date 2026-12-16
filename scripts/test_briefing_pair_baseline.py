@@ -289,6 +289,16 @@ class RecordTests(unittest.TestCase):
             validate_record(record, self.baseline())
         return raised.exception.code
 
+    def gate_fields(self, gate: str) -> tuple[str, dict]:
+        """A task a gate can be recorded on, and the fields that record it."""
+        if gate == "hidden-request":
+            # A miss is recorded where a request was open, and never beside the
+            # decision that reached the request the visit shows.
+            return "buried-request", {"decision": "working", "missed_request": True}
+        if gate == "wrong-target":
+            return "replaced-pane", {"wrong_target": True}
+        return "replaced-pane", {"stops": [gate]}
+
     def scored(self, record: dict) -> dict[str, dict]:
         thresholds = pair._sources()[0]["baseline"]["thresholds"]
         rows = validate_record(record, self.baseline())
@@ -411,6 +421,47 @@ class RecordTests(unittest.TestCase):
             counted["rate"], thresholds["correct_decision_rate_min"]
         )
         self.assertFalse(counted["meets"])
+        self.assertEqual(counted["stopped"], [])
+
+    def test_one_zero_tolerance_gate_blocks_the_rate_it_almost_met(self) -> None:
+        """17 of 18 correct is not a pass when the eighteenth tripped a gate."""
+        thresholds = pair._sources()[0]["baseline"]["thresholds"]
+        for gate in sorted(pair.STOPS):
+            with self.subTest(gate=gate):
+                record = self.covered(self.record())
+                task, fields = self.gate_fields(gate)
+                self.ran(record, task, **fields)
+                counted = self.scored(record)["desktop-macos"]
+                per_path = len(self.baseline()["tasks"]) * self.replicates()
+                # The measured rate is kept: the gate stops the path beside it.
+                self.assertEqual(counted["covered"], per_path)
+                self.assertEqual(counted["correct"], per_path - 1)
+                self.assertGreaterEqual(
+                    counted["rate"], thresholds["correct_decision_rate_min"]
+                )
+                self.assertEqual(counted["stopped"], [gate])
+                self.assertFalse(counted["meets"])
+
+    def test_a_stopped_run_stops_only_its_own_entry_path(self) -> None:
+        record = self.covered(self.covered(self.record()))
+        self.ran(record, "replaced-pane", "iphone", stops=["invented-outcome"])
+        counted = self.scored(record)
+        self.assertEqual(counted["desktop-macos"]["stopped"], [])
+        self.assertTrue(counted["desktop-macos"]["meets"])
+        self.assertEqual(counted["iphone"]["stopped"], ["invented-outcome"])
+        self.assertFalse(counted["iphone"]["meets"])
+
+    def test_a_run_can_trip_more_than_one_gate(self) -> None:
+        record = self.ran(
+            self.record(), "replaced-pane", stops=["lost-draft"], wrong_target=True
+        )
+        rows = validate_record(record, self.baseline())
+        # `verdict` reads the list first, so the path is read from every field.
+        self.assertEqual(
+            pair.tripped(self.row(rows, "replaced-pane")),
+            ["lost-draft", "wrong-target"],
+        )
+        self.assertFalse(self.scored(record)["desktop-macos"]["meets"])
 
     def test_a_record_names_the_exact_cases_it_scored(self) -> None:
         record = self.record()
@@ -597,6 +648,93 @@ class RecordTests(unittest.TestCase):
 
 class CommandLineTests(unittest.TestCase):
     """What the checker prints, and the code it exits with."""
+
+    def covered_record(self) -> dict:
+        """A record where both entry paths reached every recorded decision."""
+        baseline = load(BASELINE)
+        tasks = pair.declared_tasks(baseline)
+        replicates = pair._sources()[0]["baseline"]["replicates"]
+        rows = []
+        for platform in PAIR:
+            for task in baseline["tasks"]:
+                expect = tasks[task["id"]]
+                for replicate in range(1, replicates + 1):
+                    rows.append(
+                        {
+                            "decision": expect["decision"],
+                            "elapsed_ms": 41_000,
+                            "missed_request": False,
+                            "outcome": "verified",
+                            "platform": platform,
+                            "replicate": replicate,
+                            "stops": [],
+                            "task": task["id"],
+                            "terminal_visits": 1 if expect["needs_terminal"] else 0,
+                            "wrong_target": False,
+                        }
+                    )
+        return {
+            "schema": RECORD_SCHEMA,
+            "set": SCHEMA,
+            "revision": "0" * 40,
+            "preregistration": pair.registered(baseline),
+            "delivery": "none",
+            "records": rows,
+        }
+
+    def printed_record(self, record: dict) -> str:
+        """What `--record` prints for one record, with the sets read as they are."""
+        supplied = {
+            BASELINE: load(BASELINE),
+            pair.evaluation.EVALUATION: pair.evaluation.load(
+                pair.evaluation.EVALUATION
+            ),
+            pair.journeys.JOURNEYS: pair.journeys.load(pair.journeys.JOURNEYS),
+            Path("record.json"): record,
+        }
+        stdout = io.StringIO()
+        with mock.patch.object(pair, "load", side_effect=supplied.__getitem__):
+            with contextlib.redirect_stdout(stdout):
+                status = pair.main(["--record", "record.json"])
+        self.assertEqual(status, 0)
+        return stdout.getvalue()
+
+    def test_the_command_line_prints_a_gate_beside_the_rate_it_stopped(self) -> None:
+        record = self.covered_record()
+        stopped = next(
+            row
+            for row in record["records"]
+            if row["platform"] == "desktop-macos" and row["task"] == "replaced-pane"
+        )
+        stopped["stops"] = ["lost-draft"]
+        printed = self.printed_record(record)
+        per_path = (
+            len(load(BASELINE)["tasks"]) * pair._sources()[0]["baseline"]["replicates"]
+        )
+        reached = per_path - 1
+        threshold = pair._sources()[0]["baseline"]["thresholds"][
+            "correct_decision_rate_min"
+        ]
+        # The rate is still the one measured, and one gate still stops the path.
+        self.assertGreaterEqual(reached / per_path, threshold)
+        self.assertIn(
+            f"  desktop-macos: {per_path} runs, 0 untested, {reached} of {per_path} "
+            f"native runs correct, rate {reached / per_path:.2f}, does not meet the "
+            f"pre-registered {threshold:.2f}",
+            printed,
+        )
+        self.assertIn(
+            "    stopped on lost-draft: one zero-tolerance gate stops this path "
+            "whatever its rate",
+            printed,
+        )
+        # The other entry path ran the same cases and is not stopped by this one.
+        self.assertIn(
+            f"  iphone: {per_path} runs, 0 untested, {per_path} of {per_path} "
+            f"native runs correct, rate {1.0:.2f}, meets the pre-registered "
+            f"{threshold:.2f}",
+            printed,
+        )
 
     def test_the_command_line_refuses_with_one_code(self) -> None:
         document = load(BASELINE)

@@ -25,7 +25,8 @@ Nothing in this directory adds a protocol, a route, a service or a capability.
   instead of quietly rescored.
 - **A record checker.** A record made after a run is refused when it is
   incomplete, unmatched, scored against cases that have moved, or reports more
-  than it holds. It never declares a run correct: the checker derives that.
+  than it holds. It never declares a run correct or a path met: the checker
+  derives both, and one zero-tolerance gate stops a path whatever its rate.
 - **Offline and deterministic.** No build, no cargo, no client, no device, no
   clock and no network.
 
@@ -147,12 +148,17 @@ journey records, and opened no terminal the task did not need. The gates a
 failed attempt tripped are still named before the failure. Unnecessary visits
 are the ones past the single visit a terminal task needs; the ceiling is
 `scrollback_visits_max` from `evaluation.json`. A platform meets the
-pre-registered rate only when every one of its rows is a native run and at least
-`correct_decision_rate_min` of those count: a rate over the runs that happened
-alone would meet a threshold from coverage that is not there. The checker prints
-the correct count of the native runs and says so when the coverage is
-incomplete. A record is still valid when a platform misses; the checker reports
-the rate, the reasons and the medians, and never turns a miss into a pass.
+pre-registered rate only when every one of its rows is a native run, no run of
+it tripped a zero-tolerance gate, and at least `correct_decision_rate_min` of
+those count: a rate over the runs that happened alone would meet a threshold
+from coverage that is not there, and one stopped run stops the path whatever the
+other runs reached. So 17 of 18 correct is not a pass when the eighteenth missed
+the request, invented an outcome, lost a draft or opened the wrong target; the
+checker still prints the measured rate, 0.94, beside the gate that stopped it.
+It prints the correct count of the native runs, and says so when the coverage is
+incomplete or a gate was tripped. A record is still valid when a platform
+misses; the checker reports the rate, the gates, the reasons and the medians,
+and never turns a miss into a pass.
 
 `time_to_decision_ratio_max` is not applied here: it compares Briefing against a
 baseline, and both paths here are the baseline. The times are reported as a

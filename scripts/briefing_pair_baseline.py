@@ -21,7 +21,10 @@ request was missed and whether the wrong target was opened. It also names the
 exact cases it scored, as one digest over their answer key, so an answer key
 edited under a fixed version cannot rescore it. A record never says a run
 passed. This module derives that from the pre-registered decision, and neither a
-native run that failed nor a task that was not run counts as a win.
+native run that failed nor a task that was not run counts as a win. One stopped
+run blocks its entry path whatever the rest of the rate: a path with 17 of 18
+correct does not meet when the eighteenth tripped a zero-tolerance gate, and the
+measured rate is reported beside the gate rather than instead of it.
 
     python3 scripts/test_briefing_pair_baseline.py                  # check the set
     python3 scripts/briefing_pair_baseline.py --record record.json  # and a record
@@ -565,12 +568,29 @@ def medians(rows: list[dict]) -> dict[tuple[str, str], int]:
     }
 
 
+def tripped(row: dict) -> list[str]:
+    """The zero-tolerance gates one native run tripped, in one spelling.
+
+    Two of the four arrive as fields and two in `stops`; a run can trip more
+    than one, and every one of them stops its entry path.
+    """
+    found = set(row["stops"])
+    if row["wrong_target"]:
+        found.add("wrong-target")
+    if row["missed_request"]:
+        found.add("hidden-request")
+    return sorted(found)
+
+
 def summary(rows: list[dict], tasks: dict, thresholds: dict) -> dict[str, dict]:
     """What each entry path reached, so a miss is never read as a pass.
 
     A path meets the pre-registered rate only when every row of it is a native
-    run: a rate over the runs that happened alone would meet a threshold from
-    coverage that is not there.
+    run, no run of it tripped a zero-tolerance gate, and at least the rate's
+    count are correct: a rate over the runs that happened alone would meet a
+    threshold from coverage that is not there, and one stopped run stops the
+    path whatever the other runs reached. The measured rate is reported either
+    way, so what the runs reached is never lost to the gate that stopped them.
     """
     counted: dict[str, dict] = {}
     for platform in PAIR:
@@ -580,15 +600,18 @@ def summary(rows: list[dict], tasks: dict, thresholds: dict) -> dict[str, dict]:
         correct = sum(1 for reason in why if reason is None)
         rate = correct / len(native) if native else 0.0
         untested = len(mine) - len(native)
+        stopped = sorted({code for row in native for code in tripped(row)})
         counted[platform] = {
             "correct": correct,
             "covered": len(native),
             "meets": bool(native)
             and not untested
+            and not stopped
             and rate >= thresholds["correct_decision_rate_min"],
             "rate": rate,
             "reasons": sorted({reason for reason in why if reason is not None}),
             "runs": len(mine),
+            "stopped": stopped,
             "untested": untested,
         }
     return counted
@@ -622,6 +645,11 @@ def _print_record(record: dict, rows: list[dict], baseline: dict) -> None:
         )
         if counted["untested"]:
             print("    incomplete coverage: untested runs cannot meet the rate")
+        if counted["stopped"]:
+            print(
+                f"    stopped on {', '.join(counted['stopped'])}: one zero-tolerance "
+                "gate stops this path whatever its rate"
+            )
         if counted["reasons"]:
             print(f"    not counted: {', '.join(counted['reasons'])}")
     for (platform, task), middle in sorted(medians(rows).items()):
