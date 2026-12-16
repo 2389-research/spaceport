@@ -1,5 +1,5 @@
-// ABOUTME: Pins the questions an Android Remove and Edit host ask before discarding drafts.
-// ABOUTME: Covers a clean session, the lines, a bounded quote, a host batch and an edited host.
+// ABOUTME: Pins the questions an Android removal, host edit or trusted-key forget asks first.
+// ABOUTME: Covers a session, the lines, a quote, a host batch, an edit and a sibling key batch.
 package ai.spaceport.mobile
 
 import org.junit.Assert.*
@@ -10,6 +10,8 @@ class ForgetQuestionTest {
     private val api = HostProfile("build-7.invalid", 22, "test", "api")
     private val web = HostProfile("build-7.invalid", 22, "test", "web")
     private val spare = HostProfile("build-7.invalid", 22, "test", "spare")
+    private val ops = HostProfile("build-7.invalid", 22, "ops", "shell")
+    private val pin = "SHA256:6f3a…demo"
     private val pane = InputTarget(3u, "boot", "pane-A", null, 7u)
     private val drafts = mutableMapOf<HostProfile, SessionDraft>()
 
@@ -44,6 +46,12 @@ class ForgetQuestionTest {
 
     private fun hostDrafts(approval: RetainedForget.Approval): List<ForgetQuestion.NamedDraft> =
         ForgetQuestion.hostDrafts(approval) { drafts[it]?.label.orEmpty() }
+
+    private fun keyApproval(sessions: List<HostProfile>): ForgetKeyDraft.Approval {
+        val approval = ForgetKeyDraft.preflight(pin, sessions, drafts::get)
+        assertNotNull("expected a key approval for ${sessions.map { it.session }}", approval)
+        return approval as ForgetKeyDraft.Approval
+    }
 
     private fun editApproval(
         hostname: String = "10.0.0.5",
@@ -221,6 +229,58 @@ class ForgetQuestionTest {
             "a refused edit is not a refused removal",
             ForgetQuestion.REFUSED,
             ForgetQuestion.EDIT_REFUSED,
+        )
+    }
+
+    @Test fun theForgetKeyQuestionNamesEverySiblingDraft() {
+        drafts[api] = composing("unfinished")
+        drafts[ops] = composing("ops only", "build-7.invalid › ops › shell")
+        val approval = keyApproval(listOf(api, web, ops))
+        assertEquals("[build-7.invalid]:22", api.endpoint)
+        assertEquals(
+            "Forget the trusted key for [build-7.invalid]:22 and discard 2 drafts?",
+            ForgetQuestion.keyTitle(api.endpoint, approval.forget.drafts.size),
+        )
+        assertEquals(
+            "Forgetting the trusted key for [build-7.invalid]:22 affects 3 sessions and " +
+                "discards 2 unsent drafts on api and shell. Confirm any key change with the host " +
+                "administrator first. Verify the fingerprint before connecting. Herdr keeps running on the host.",
+            ForgetQuestion.keyMessage(api.endpoint, approval.forget.hosts.size, approval.forget),
+        )
+        assertEquals(listOf("api", "shell"), hostDrafts(approval.forget).map { it.session })
+        assertEquals("Forget Key and Discard", ForgetQuestion.KEY_CONFIRM)
+    }
+
+    @Test fun aForgetKeyQuestionForOneDraftSaysOne() {
+        drafts[ops] = composing("ops only", "build-7.invalid › ops › shell")
+        val approval = keyApproval(listOf(api, web, ops))
+        assertEquals(
+            "Forget the trusted key for [build-7.invalid]:22 and discard 1 draft?",
+            ForgetQuestion.keyTitle(api.endpoint, approval.forget.drafts.size),
+        )
+        assertEquals(
+            "Forgetting the trusted key for [build-7.invalid]:22 affects 3 sessions and " +
+                "discards 1 unsent draft on shell. Confirm any key change with the host " +
+                "administrator first. Verify the fingerprint before connecting. Herdr keeps running on the host.",
+            ForgetQuestion.keyMessage(api.endpoint, approval.forget.hosts.size, approval.forget),
+        )
+        assertEquals(listOf("shell"), hostDrafts(approval.forget).map { it.session })
+    }
+
+    @Test fun aRefusedKeyForgetSaysItForgotNothing() {
+        assertEquals(
+            "Nothing was forgotten. The host key, its sessions or a draft changed. Review the key again.",
+            ForgetQuestion.KEY_REFUSED,
+        )
+        assertNotEquals(
+            "a refused key forget is not a refused removal",
+            ForgetQuestion.REFUSED,
+            ForgetQuestion.KEY_REFUSED,
+        )
+        assertNotEquals(
+            "a refused key forget is not a refused edit",
+            ForgetQuestion.EDIT_REFUSED,
+            ForgetQuestion.KEY_REFUSED,
         )
     }
 }

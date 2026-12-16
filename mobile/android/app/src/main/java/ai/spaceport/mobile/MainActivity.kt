@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity(), Pages {
     private var disconnectQuestion: java.lang.ref.WeakReference<DisconnectLeaveDialog>? = null
     private val homeClose = HomeCloseAsk()
     private val forgetAsk = ForgetAsk(this) { phone.sessions[it]?.draft }
-    private fun shortcutBlocked() = eviction.showing || homeClose.showing || disconnectQuestion?.get()?.showing == true ||
+    private fun shortcutBlocked() = forgetAsk.showing || eviction.showing || homeClose.showing || disconnectQuestion?.get()?.showing == true ||
         phone.pending != null || hostEditor != null || picker != null || terminal?.isEditing == true ||
         phone.pickingFileFor != null
 
@@ -724,43 +724,7 @@ class MainActivity : ComponentActivity(), Pages {
             }
             ConnectionPhase.Failed -> {
                 val actions = mutableListOf<Pair<String, () -> Unit>>()
-                if (c.keyChanged)
-                    actions.add(
-                        "Review changed key" to
-                            {
-                                val challenged = c.fingerprint ?: return@to
-                                AlertDialog.Builder(this)
-                                    .setTitle("Forget trusted host key?")
-                                    .setMessage(
-                                        "Confirm the key change with the host administrator first. You will need to compare the new fingerprint."
-                                    )
-                                    .setNegativeButton("Cancel", null)
-                                    .setPositiveButton("Forget key") { _, _ ->
-                                        if (
-                                            active !== c ||
-                                                c.phase != ConnectionPhase.Failed ||
-                                                !c.keyChanged ||
-                                                c.fingerprint != challenged
-                                        )
-                                            return@setPositiveButton
-                                        phone.sessions
-                                            .filter { (p, _) ->
-                                                p != host && p.endpoint == host.endpoint
-                                            }
-                                            .keys
-                                            .toList()
-                                            .forEach { p ->
-                                                phone.sessions.remove(p)?.let {
-                                                    it.changed = null
-                                                    it.close()
-                                                }
-                                                phone.previews.remove(p)
-                                            }
-                                        c.forgetHostKey()
-                                    }
-                                    .show()
-                            }
-                    )
+                if (c.keyChanged) actions.add("Review changed key" to { reviewChangedKey(host, c) })
                 else {
                     actions.add("Reconnect" to { c.connect(host) })
                     actions.add("Use password" to { c.usePassword() })
@@ -797,6 +761,36 @@ class MainActivity : ComponentActivity(), Pages {
         clear(key)
         val col = statusContent(title, detail)
         actions.forEach { (label, fn) -> col.addView(ui.button(label, fn)) }
+    }
+
+    /** Forget a failed pin only after checking the drafts of every retained sibling account. */
+    private fun reviewChangedKey(host: HostProfile, c: SessionController) {
+        val challenged = c.fingerprint ?: return
+        val pin = c.pinnedAtOpen ?: return
+        val batch = { ForgetKeyDraft.siblingBatch(host, phone.sessions.keys) }
+        val forget = {
+            if (active === c && c.phase == ConnectionPhase.Failed && c.keyChanged &&
+                c.fingerprint == challenged
+            ) {
+                batch().forEach { p ->
+                    phone.sessions.remove(p)?.let {
+                        it.changed = null
+                        it.close()
+                    }
+                    phone.previews.remove(p)
+                }
+                c.forgetHostKey()
+            }
+        }
+        if (forgetAsk.showKey(this, ui, host, pin, batch, forget)) return
+        AlertDialog.Builder(this)
+            .setTitle("Forget trusted host key?")
+            .setMessage("Confirm the key change with the host administrator first. You will need to compare the new fingerprint.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Forget key") { _, _ ->
+                if (!forgetAsk.showKey(this, ui, host, pin, batch, forget)) forget()
+            }
+            .show()
     }
 
     private fun openPicker(workspaces: Boolean) {
@@ -956,9 +950,9 @@ class MainActivity : ComponentActivity(), Pages {
         phone.catalog.forget(host)
     }
 
-    override fun closeEndpoint(endpoint: String) {
-        forget((phone.hosts.profiles() + phone.sessions.keys).filter { it.endpoint == endpoint }.distinct())
-    }
+    override fun endpointSessions(endpoint: String) =
+        ForgetKeyDraft.endpointBatch(endpoint, (phone.hosts.profiles() + phone.sessions.keys).distinct())
+    override fun closeEndpoint(endpoint: String) = forget(endpointSessions(endpoint))
 
     override fun <T> background(work: () -> T, done: (T) -> Unit) {
         val token = pageToken
