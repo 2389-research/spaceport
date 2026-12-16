@@ -45,10 +45,10 @@ pub enum Availability {
     LimitedChatWidth,
     /// Only on Linux, where the app can draw its own window controls.
     Linux,
+    /// Only on Windows and macOS, which keep a login item for the app.
+    LoginItem,
     /// Only on platforms with the Rex SSH transport.
     Rex,
-    /// Only on Windows, which has the only platform code for it.
-    Windows,
 }
 
 impl Entry {
@@ -167,7 +167,7 @@ catalog! {
     GENERAL_COPIED_TOAST = entry(Section::General, "general-copied-toast", "settings-general-copied-toast", "");
     GENERAL_CLIPBOARD_POSITION = entry(Section::General, "general-clipboard-position", "settings-general-clipboard-position", "");
     GENERAL_BROWSER_SKILL = entry(Section::General, "general-browser-skill", "settings-general-browser-skill", "settings-general-browser-skill-description");
-    GENERAL_LAUNCH_AT_LOGIN = entry(Section::General, "general-launch-at-login", "settings-general-launch-at-login", "settings-general-launch-at-login-description").only(Availability::Windows);
+    GENERAL_LAUNCH_AT_LOGIN = entry(Section::General, "general-launch-at-login", "settings-general-launch-at-login", "settings-general-launch-at-login-description").only(Availability::LoginItem);
     TABS_LAYOUT = entry(Section::Tabs, "tabs-layout", "settings-tabs-layout", "settings-tabs-layout-description");
     TABS_POSITION = entry(Section::Tabs, "tabs-position", "settings-tabs-position", "");
     TABS_HERDR_2 = entry(Section::Tabs, "tabs-herdr-2", "settings-tabs-herdr-2", "settings-tabs-herdr-2-description").only(Availability::Core);

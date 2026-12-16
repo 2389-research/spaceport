@@ -17,7 +17,7 @@ mod clipboard;
 mod daemon;
 mod endpoint;
 mod file_drop;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod launch_at_login;
 mod listening_ports;
 mod notification_mutes;

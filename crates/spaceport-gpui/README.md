@@ -3404,16 +3404,27 @@ Apps > Startup** can switch the entry off without removing it (a mark under
 `Explorer\StartupApproved\Run`). The app never overrides that: the row then
 says where to turn it back on. The installer's uninstaller removes both values;
 an `install.ps1` copy has no uninstaller, so turn the setting off before
-deleting its folder. macOS and Linux have no launch-at-login setting yet
-(`src/launch_at_login.rs`).
+deleting its folder.
+
+On macOS the same row registers the app's own login item through
+`SMAppService.mainAppService` (`src/launch_at_login/macos.rs`), and the system
+is the setting there too. **System Settings > General > Login Items** can switch
+it off, which reads back as needing approval, and the row says where to allow
+it. Two limits come from macOS rather than the app: the service needs macOS 13
+or later, and it refuses a build it does not trust, so an unsigned development
+build reports the system's refusal instead of pretending the switch moved.
+Linux has no launch-at-login setting.
 
 The app runs once per user. A plain second launch, such as the Start menu
-entry or the launcher with no link, sends `app focus` over the control pipe,
-so the running app's window comes forward and the new process exits. The
-launcher and the new process pass on the shell's foreground right, so the
-window comes forward instead of flashing in the taskbar. A launch with
-`--socket` still starts a separate app. So does a plain launch
-when the running app cannot answer, for example one that hangs.
+entry or the launcher with no link, sends `app focus` over the control socket
+— the named pipe on Windows — so the running app's window comes forward and
+the new process exits. Windows' launcher and the new process pass on the
+shell's foreground right, so the window comes forward instead of flashing in
+the taskbar. macOS and Linux do the same, so a second copy started from a
+shell brings the running app forward rather than sitting beside it without a
+control socket of its own. A launch with `--socket` still starts a separate
+app. So does a plain launch when the running app cannot answer, for example
+one that hangs.
 
 Starting a local `herdr server` looks for `herdr.exe` and uses
 `CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW` in place of `process_group(0)`, so

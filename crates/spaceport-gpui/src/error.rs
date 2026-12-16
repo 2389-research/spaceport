@@ -101,7 +101,7 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error(transparent)]
     Keymap(#[from] spaceport_keymap::Error),
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[error(transparent)]
     LaunchAtLogin(#[from] crate::launch_at_login::Error),
     #[error("File not found: {}", path.display())]

@@ -1,7 +1,8 @@
-//! General > Startup's **Launch at login** row, on Windows. The registry is
-//! the setting (`crate::launch_at_login`), read when the window opens, each
-//! time it comes to the front (Task Manager may have changed it meanwhile),
-//! and after each change, so the row shows what Windows will do.
+//! General > Startup's **Launch at login** row, on Windows and macOS. The
+//! platform's record is the setting (`crate::launch_at_login`), read when the
+//! window opens, each time it comes to the front (Task Manager or Login Items
+//! may have changed it meanwhile), and after each change, so the row shows
+//! what the system will do at sign-in.
 // i18n: migrated
 use super::{PageState, SettingsWindow, catalog, ui};
 use crate::i18n::{Localize, fl};
@@ -82,9 +83,9 @@ impl SettingsWindow {
         let on = state == Some(State::On);
         let ready = !self.launch_at_login.busy && matches!(state, Some(State::On | State::Off));
         let row = ui::row(theme, &catalog::GENERAL_LAUNCH_AT_LOGIN);
-        // Windows' own switch wins; the app never clears its mark.
-        let row = if state == Some(State::DisabledByWindows) {
-            row.disabled(fl!("settings-general-launch-at-login-disabled"))
+        // The system's own switch wins; the app never clears its mark.
+        let row = if state == Some(State::Disabled) {
+            row.disabled(disabled_message())
         } else {
             row
         };
@@ -99,4 +100,16 @@ impl SettingsWindow {
             row.switch(toggle).into_any_element(),
         ]
     }
+}
+
+/// What to do about an entry the system has turned off, said in that
+/// system's own places.
+#[cfg(windows)]
+fn disabled_message() -> String {
+    fl!("settings-general-launch-at-login-disabled")
+}
+
+#[cfg(target_os = "macos")]
+fn disabled_message() -> String {
+    fl!("settings-general-launch-at-login-needs-approval")
 }

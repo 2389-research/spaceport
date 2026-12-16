@@ -57,7 +57,7 @@ mod integrations;
 #[cfg(windows)]
 mod jump_list;
 mod keymap;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod launch_at_login;
 mod link;
 mod links;
