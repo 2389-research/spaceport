@@ -400,3 +400,23 @@ fn do_not_ask_again_is_saved_when_the_tab_close_queues_the_end(cx: &mut TestAppC
         "its terminal is queued to end"
     );
 }
+
+#[gpui::test]
+fn do_not_ask_again_is_not_saved_for_a_terminal_the_store_cannot_end(cx: &mut TestAppContext) {
+    // A Core may name a pane the store does not end by address: closing its
+    // tab leaves that terminal running, so the next close still asks.
+    let (view, cx, tab) = core_window(cx, Panes::single(id("pane-a")), false);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.command(Command::ClosePane, window, cx);
+            asking(view, tab, &id("pane-a"));
+            view.close_confirmation_key(&key("space"), window, cx);
+            assert_eq!(view.send_close(window, cx), None);
+        })
+    });
+    assert!(
+        cx.update(|_, cx| cx.global::<Store>().get(tab).is_none()),
+        "the last pane still closes its tab"
+    );
+    assert!(!cx.update(|_, cx| cx.global::<Store>().has_ending()));
+}
