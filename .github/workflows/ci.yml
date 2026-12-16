@@ -205,6 +205,11 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: '1'
         run: python3 scripts/test_ios_fixture_images.py
+      - name: Check the iOS failure-line diagnostic
+        if: matrix.features == 'default'
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 scripts/test_ios_failure_lines.py
       - name: Check Fluent messages
         if: matrix.features == 'default'
         env:

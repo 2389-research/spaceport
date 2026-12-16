@@ -25,7 +25,10 @@
 //! roster is prepared state; drawing reads it and never asks a daemon.
 //!
 //! What a person had in a visit they left for its terminal is kept beside the
-//! roster, in [`return_path`], until they come back.
+//! roster, in [`return_path`], until they come back. The rows a window draws are
+//! [`list`]'s: each is keyed by the session it names, carries the age of the
+//! reading behind it, and the list says what the person's selection is not when
+//! the reading no longer names it.
 
 use spaceport_client::{
     ConnectTarget,
@@ -119,9 +122,12 @@ impl Roster {
     }
 }
 
-mod selection;
+pub(crate) mod list;
+pub(crate) mod selection;
 mod status;
-mod visit;
+#[cfg(test)]
+pub(crate) use status::Refusal as StatusRefusal;
+pub(crate) mod visit;
 
 #[cfg(test)]
 pub(crate) mod tests;

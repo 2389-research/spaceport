@@ -204,6 +204,25 @@ impl Records {
         }
     }
 
+    /// Whether these are the records `roster`'s reading was kept in.
+    ///
+    /// A reading from another host or another counted connection start is
+    /// another set of records, so the same host, daemon boot and pane named
+    /// again after a restart is a different session with a record of its own.
+    /// [`Self::observe`] clears the set in hand instead of joining it, and this
+    /// is what tells a caller that has not observed the reading yet apart from
+    /// one whose records are the reading's: nothing is shown, opened or marked
+    /// from a record of a connection the reading does not belong to.
+    ///
+    /// A set nothing has been observed into keeps nothing of any reading, so it
+    /// follows every roster and states the session's gap as its own.
+    pub(crate) fn follows(&self, roster: &Roster) -> bool {
+        let Some(kept) = self.attachment.as_ref() else {
+            return true;
+        };
+        roster.held().is_some_and(|held| held.attachment() == kept)
+    }
+
     /// Keeps `session`'s record, and the place a person opening its detail gives
     /// it: this is the one reading of a session that says the person is looking
     /// at it, and it is what [`MAX_SESSIONS`] measures.
@@ -213,6 +232,10 @@ impl Records {
     /// while the roster already fills the ceiling is not left without the record
     /// they asked for. [`Self::observe`] never calls this, so polling the roster
     /// moves no record's place.
+    ///
+    /// A call made against a reading these records do not follow
+    /// ([`Self::follows`]) keeps nothing and moves no place: another host or
+    /// another counted connection start is another set of records.
     pub(crate) fn open(&mut self, roster: &Roster, session: &Session) {
         // A delayed click on a vanished row must not evict a live record.
         let Some(current) = roster.held() else { return };
