@@ -45,6 +45,7 @@ struct HostRemovalQuestionCard: View {
             }
             .frame(maxWidth: 380)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+            .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
             .accessibilityIdentifier("home.hostRemoval")
         }

@@ -75,7 +75,10 @@ jobs:
             -only-testing:SpaceportMobileUITests/AlertCaptureTests \
             -only-testing:SpaceportMobileUITests/HostRemovalCardCaptureTests \
             -resultBundlePath target/ios-pr-tests.xcresult \
-            test 2>&1 | tee target/ios-unit-tests.log | tail -20
+            test 2>&1 | tee target/ios-unit-tests.log | tail -20 || {
+              grep -Eo '(HostRemovalCardCaptureTests|AlertCaptureTests)\.swift:[0-9]+' target/ios-unit-tests.log | sort -u || true
+              exit 1
+            }
           result=$(grep -m1 -E 'TEST (SUCCEEDED|FAILED)' target/ios-unit-tests.log || true)
           printf '### Hermetic iOS tests\n\n%s — device %s\n' \
             "${result:-no summary line}" "$udid" >> "$GITHUB_STEP_SUMMARY"
