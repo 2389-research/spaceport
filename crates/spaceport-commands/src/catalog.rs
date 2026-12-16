@@ -213,9 +213,9 @@ catalog! {
         mac: ["cmd-shift-enter"], linux: ["ctrl-shift-enter"];
     ClearPane, "clear_pane", "commands-clear-pane", mac: ["cmd-k"], linux: ["ctrl-shift-k"];
     Find, "find", "commands-find", mac: ["cmd-f"], linux: ["ctrl-shift-f"];
-    FindNext, "find_next", "commands-find-next", mac: ["cmd-g"], linux: ["ctrl-shift-g"];
+    FindNext, "find_next", "commands-find-next", mac: ["cmd-g"], linux: ["ctrl-g"];
     FindPrevious, "find_previous", "commands-find-previous",
-        mac: ["cmd-shift-g"], linux: ["ctrl-alt-shift-g"];
+        mac: ["cmd-shift-g"], linux: ["ctrl-shift-g"];
     CopyMode, "copy_mode", "commands-copy-mode", mac: ["cmd-shift-c"], linux: ["ctrl-alt-shift-c"];
     EditScrollback, "edit_scrollback", "commands-edit-scrollback", mac: [], linux: [];
     ClosePane, "close_pane", "commands-close-pane", mac: ["cmd-w"], linux: ["ctrl-shift-w"];

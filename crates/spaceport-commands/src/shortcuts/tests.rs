@@ -86,7 +86,19 @@ fn windows_profile_leaves_system_and_terminal_keys_alone() {
         control: true,
         ..Modifiers::default()
     };
-    for default in &defaults {
+    // The find commands are the one exception, by the 2026-12-02 decision on
+    // TERM-044: Ctrl-Shift-G steps to the newer match and Ctrl-G to the older
+    // one, as the find field's own keys always read. Ctrl-G is BEL, so this is
+    // accepted for those two steps only; no other bare Ctrl-letter default.
+    let find_steps = [Command::FindNext, Command::FindPrevious]
+        .into_iter()
+        .flat_map(|command| windows::defaults(command))
+        .map(|shortcut| parse(shortcut))
+        .collect::<Vec<_>>();
+    for default in defaults
+        .iter()
+        .filter(|default| !find_steps.contains(default))
+    {
         let letter = default.key.len() == 1 && default.key.bytes().all(|b| b.is_ascii_lowercase());
         assert!(!(default.modifiers == ctrl && letter), "{default:?}");
     }
