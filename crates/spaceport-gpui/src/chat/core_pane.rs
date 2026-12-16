@@ -266,6 +266,23 @@ impl SpaceportWindow {
         pane.input_focus(cx)
     }
 
+    /// Whether `terminal`'s pane of `tab` shows a chat of its own, which
+    /// keeps the pane open when its program ends: a chat whose agent exited
+    /// starts the agent again with the next prompt, so the pane it is drawn
+    /// over is still in use. A mirror shows no chat, and a pane switched back
+    /// to its terminal is only a terminal.
+    pub(crate) fn core_pane_has_chat(
+        &self,
+        tab: TabId,
+        terminal: &TerminalId,
+        cx: &gpui::App,
+    ) -> bool {
+        let pane_id = key(terminal);
+        self.core_terminals.drives(tab, cx)
+            && !self.chats.raw(&pane_id)
+            && self.chats.pane(&pane_id).is_some()
+    }
+
     /// Moves the keyboard from a herdr-core pane's terminal view to the chat
     /// drawn over it, as when the chat attaches while the pane has focus.
     pub(super) fn follow_core_chat_focus(

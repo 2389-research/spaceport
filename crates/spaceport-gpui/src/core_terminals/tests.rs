@@ -20,6 +20,8 @@ mod pane_processes;
 mod pane_swap;
 mod panes;
 mod paste;
+#[cfg(unix)]
+mod program_end;
 mod restart;
 mod saved_state;
 mod screen;
