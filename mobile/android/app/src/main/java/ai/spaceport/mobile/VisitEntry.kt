@@ -3,9 +3,7 @@
 package ai.spaceport.mobile
 
 /**
- * Whether this build opens the agent detail a Briefing visit asks for. The
- * Android detail arrives with #729, so until then a visit keeps the existing
- * terminal walk whatever choice is saved.
+ * No Android detail is available yet. The Home screen still opens the terminal.
  */
 internal const val AGENT_DETAIL_AVAILABLE = false
 
@@ -13,12 +11,9 @@ internal const val AGENT_DETAIL_AVAILABLE = false
  * What visiting an agent opens: the existing terminal walk, or the agent's
  * Briefing detail.
  *
- * [EXISTING] is the default and the only behavior this build can take, because
- * the Android detail arrives with #729. The saved value is read when a visit
- * starts rather than when the choice is saved, so changing it never moves the
- * current view, focuses or resizes a terminal, closes a session, reconnects,
- * sends or replays input, or touches a draft: only the next visit's decision
- * reads it.
+ * [EXISTING] is the default. This rule is not yet wired to Home. When the
+ * detail is available, consult it only for the next visit, never to move an
+ * open view or change a draft.
  */
 internal enum class VisitEntry(val saved: String) {
     EXISTING("existing"),
@@ -32,13 +27,12 @@ internal enum class VisitEntry(val saved: String) {
      * reads no session and writes nothing.
      */
     fun opensTerminal(detailAvailable: Boolean, explicitTerminal: Boolean): Boolean =
-        explicitTerminal || !detailAvailable || this == EXISTING
+        explicitTerminal || !detailAvailable || this != BRIEFING
 
     companion object {
         /**
          * The saved choice. Missing is normal, and a damaged value reads as
-         * [EXISTING] — the client's settings diagnostics never rewrite it — so
-         * a bad setting can never open something other than the terminal.
+         * [EXISTING] without rewriting the stored value.
          */
         fun parse(saved: String?): VisitEntry = entries.firstOrNull { it.saved == saved } ?: EXISTING
     }
