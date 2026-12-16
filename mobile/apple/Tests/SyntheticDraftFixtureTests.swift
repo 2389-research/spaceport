@@ -128,15 +128,20 @@ final class SyntheticDraftFixtureTests: XCTestCase {
         XCTAssertTrue(fixture.stillEvicts(eviction), "A reload preview leaves the retained pair alone")
     }
 
+    /// Each capture is named `synthetic-draft-home-row-<device>`, ASCII and free
+    /// of spaces: that name is the whole handover, since
+    /// `.github/workflows/ios-pr-tests.yml` exports exactly these two names from
+    /// the result bundle through `scripts/ios-fixture-images.py`, which carries no
+    /// other attachment, no log and no bundle out of the run.
     func testHomeRowRendersForPhoneAndIPadWithoutAHost() throws {
         let fixture = SyntheticDraftFixture()
-        let widths: [(String, CGFloat)] = [("Phone", 393), ("iPad", 820)]
-        for (name, width) in widths {
+        let widths: [(slug: String, width: CGFloat)] = [("phone", 393), ("ipad", 820)]
+        for (slug, width) in widths {
             let image = try XCTUnwrap(fixture.rowImage(width: width))
             XCTAssertEqual(image.size.width, width)
             XCTAssertGreaterThan(image.size.height, 0)
-            let capture = XCTAttachment(image: image)
-            capture.name = "Home row · retained session with an unsent draft · \(name)"
+            let capture = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
+            capture.name = "synthetic-draft-home-row-\(slug)"
             capture.lifetime = .keepAlways
             add(capture)
         }
