@@ -481,8 +481,10 @@ struct HostList: View {
     }
 
     /// Asks before an explicit Disconnect discards a draft; a session that holds none ends at
-    /// once, as it always has. `finish` runs only after the session really ended.
+    /// once, as it always has. `finish` runs only after the session really ended, so a row read
+    /// before its saved session moved cannot take the person away from a connection it does not end.
     private func requestDisconnect(_ profile: HostProfile, then finish: @escaping () -> Void) {
+        guard sessions.permitsDisconnect(profile) else { return }
         guard let confirmation = sessions.disconnectConfirmation(profile) else {
             sessions.disconnect(profile)
             finish()
@@ -491,8 +493,8 @@ struct HostList: View {
         leaving = LeavingRequest(confirmation: confirmation, finish: finish)
     }
 
-    /// Answers the open question. A changed draft ends nothing; the fresh question opens on the
-    /// current text once the answered alert has closed.
+    /// Answers the open question. A changed connection or draft ends nothing; the fresh question
+    /// opens on what would go now once the answered alert has closed.
     private func answer(_ request: LeavingRequest) {
         leaving = nil
         switch sessions.answer(request.confirmation) {

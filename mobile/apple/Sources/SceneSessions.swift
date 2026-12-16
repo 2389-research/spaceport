@@ -213,7 +213,9 @@ final class SceneSessions: ObservableObject {
 
     /// Answers `confirmation`. Only the exact saved session, owning connection and draft the
     /// question named may end: an edit, a new recipient, a replaced attachment, a draft that left
-    /// for its terminal or a recreated connection refuses the answer and names the fresh question.
+    /// for its terminal or a connection recreated for the same saved session refuses the answer and
+    /// names the fresh question. The owning connection is the gate, so a replacement that inherited
+    /// the saved session's ID is asked about, never ended.
     func answer(_ confirmation: DisconnectConfirmation) -> DisconnectAnswer {
         guard let connection = recent.first(where: { $0.profile.id == confirmation.loss.session }) else {
             return .refused(nil)
@@ -225,6 +227,19 @@ final class SceneSessions: ObservableObject {
         return .disconnected
     }
 
+    /// Whether an explicit Disconnect for `profile` may act. `connection(for:)` retires the retained
+    /// session an edited profile replaces, so a row read before that edit names the same saved
+    /// session as a connection it no longer describes: ending nothing would still take the person
+    /// away from a session that keeps running, and ending the replacement would throw its draft
+    /// away without the question `replacement(opening:)` asks. A session the scene does not retain
+    /// still disconnects, which is how an observer-only row pauses its passive reads.
+    func permitsDisconnect(_ profile: HostProfile) -> Bool {
+        replaced(for: profile) == nil
+    }
+
+    /// Ends `profile`'s retained session, or pauses its passive reads when the scene holds none.
+    /// The profile matches exactly: a replacement that inherited the saved session's ID after an
+    /// edit is not this row's to end. `permitsDisconnect(_:)` reads the same rule before asking.
     func disconnect(_ profile: HostProfile) {
         RosterObservers.shared.pause(profile)
         disconnected.insert(profile.id)

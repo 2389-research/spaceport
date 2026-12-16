@@ -35,6 +35,11 @@ final class DisconnectConfirmationTests: XCTestCase {
             + "Its Herdr session keeps running on the host."
     }
 
+    /// Why a refused answer came back. It names no cause, so it reads the same for a changed draft
+    /// and for a recreated connection holding an identical one.
+    private let askedAgainNote = "Something changed after the last question. This is a new question "
+        + "about the session and its draft as they are now.\n\n"
+
     func testASessionWithoutADraftAsksNothing() throws {
         let owner = SceneSessions()
         let a = try profile("A")
@@ -58,13 +63,47 @@ final class DisconnectConfirmationTests: XCTestCase {
         XCTAssertEqual(question.loss.ending, .leave)
         XCTAssertEqual(question.loss, connection.draftLoss(on: .leave),
                        "The question is the connection's own Disconnect loss")
+        XCTAssertEqual(question.destination, destination().label,
+                       "The question names the pane the way the composer does")
         XCTAssertEqual(DisconnectConfirmation.title, "Disconnect and discard draft?")
         XCTAssertEqual(DisconnectConfirmation.confirmTitle, "Disconnect and Discard")
         XCTAssertEqual(question.message,
                        heading("A") + "\n\n"
-                           + "disconnect.invalid · A, workspace api › tab 1 › shell\n"
+                           + "disconnect.invalid · A, shell · workspace api › tab 1\n"
                            + "“Could you rerun the lint step?”\n"
                            + "Screenshot attached")
+    }
+
+    func testALongPasteIsCutWithAnEllipsisButTheWholeDraftStillDecides() throws {
+        let owner = SceneSessions()
+        let a = try profile("A")
+        let connection = owner.connection(for: a)
+        let pasted = String(repeating: "paste ", count: 30)
+        let cut = String(pasted.prefix(DisconnectConfirmation.previewLimit))
+        connection.draft.text = pasted + "through the end"
+        let question = try XCTUnwrap(owner.disconnectConfirmation(a))
+        XCTAssertEqual(question.loss.text, pasted + "through the end",
+                       "The question keeps the whole paste for the stale check")
+        XCTAssertEqual(question.preview, cut + "…")
+        XCTAssertEqual(question.preview.count, DisconnectConfirmation.previewLimit + 1)
+        XCTAssertTrue(question.message.contains("“\(cut)…”"), "The alert quotes the cut preview")
+        XCTAssertFalse(question.message.contains("through the end"),
+                       "A long paste cannot bury the question")
+        connection.draft.text = pasted + "through the tail"
+        guard case .refused = owner.answer(question) else {
+            return XCTFail("An edit past the cut still changes the draft, so the answer is stale")
+        }
+    }
+
+    func testAPasteWithinTheLimitIsQuotedWhole() throws {
+        let owner = SceneSessions()
+        let a = try profile("A")
+        let connection = owner.connection(for: a)
+        let short = String(repeating: "x", count: DisconnectConfirmation.previewLimit)
+        connection.draft.text = short
+        let question = try XCTUnwrap(owner.disconnectConfirmation(a))
+        XCTAssertEqual(question.preview, short, "A draft at the limit needs no cut")
+        XCTAssertTrue(question.message.contains("“\(short)”"))
     }
 
     func testAnAttachmentOnlyDraftNamesTheFileInsteadOfQuotingNothing() throws {
@@ -92,7 +131,7 @@ final class DisconnectConfirmationTests: XCTestCase {
         let question = try XCTUnwrap(owner.disconnectConfirmation(a))
         connection.draft.retarget(to: destination(pane: "two", label: "vim"))
         connection.draft.text = "unsent, then ship"
-        XCTAssertEqual(question.destination, "workspace api › tab 1 › shell")
+        XCTAssertEqual(question.destination, "shell · workspace api › tab 1")
         XCTAssertEqual(question.loss.text, "unsent")
         XCTAssertTrue(question.message.contains("“unsent”"))
         XCTAssertFalse(question.message.contains("unsent, then ship"),
@@ -134,9 +173,8 @@ final class DisconnectConfirmationTests: XCTestCase {
         XCTAssertEqual(reasked.loss.text, "unsent, then ship")
         XCTAssertNotEqual(reasked.loss, question.loss)
         XCTAssertTrue(reasked.askedAgain)
-        XCTAssertTrue(reasked.message.hasPrefix("The draft changed after the last question. "
-            + "This is a new question about the current text.\n\n"))
-        XCTAssertFalse(question.message.contains("The draft changed"),
+        XCTAssertTrue(reasked.message.hasPrefix(askedAgainNote))
+        XCTAssertFalse(question.message.contains("Something changed"),
                        "The first question does not claim an earlier answer")
         XCTAssertEqual(owner.answer(reasked), .disconnected, "The fresh question is the one that ends it")
         XCTAssertFalse(owner.contains(a))
@@ -183,7 +221,30 @@ final class DisconnectConfirmationTests: XCTestCase {
         let reasked = try XCTUnwrap(fresh)
         XCTAssertEqual(reasked.loss.text, "unsent")
         XCTAssertNotEqual(reasked.loss.owner, question.loss.owner)
+        XCTAssertTrue(reasked.askedAgain)
+        XCTAssertTrue(reasked.message.hasPrefix(askedAgainNote),
+                      "The session changed, not the text, so the re-ask must not claim the draft did")
         XCTAssertEqual(owner.answer(reasked), .disconnected)
+    }
+
+    func testAnOlderRowNeverEndsTheReplacementHoldingItsSession() throws {
+        let owner = SceneSessions()
+        let a = try profile("A")
+        let connection = owner.connection(for: a)
+        connection.draft.text = "unsent"
+        var moved = a
+        moved.hostname = "moved.invalid"
+        XCTAssertEqual(moved.id, a.id, "A saved session keeps its ID when its target moves")
+        XCTAssertNil(owner.disconnectConfirmation(moved),
+                     "A row read before the move cannot see the replacement's draft")
+        XCTAssertFalse(owner.permitsDisconnect(moved),
+                       "So it must not end the replacement and leave the person somewhere else")
+        XCTAssertTrue(owner.contains(a), "Reading the rule ends nothing")
+        XCTAssertEqual(connection.draft.text, "unsent")
+        XCTAssertTrue(owner.permitsDisconnect(a), "The retained session still disconnects")
+        let unretained = try profile("B")
+        XCTAssertTrue(owner.permitsDisconnect(unretained),
+                      "An observer-only row still disconnects without a retained session")
     }
 
     func testAskingIsReadOnlySoCancelKeepsEverythingForTheSameQuestion() throws {
