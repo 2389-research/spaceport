@@ -132,6 +132,15 @@ pub enum RunState {
     Exited(Exit),
 }
 
+impl RunState {
+    /// Whether the program runs now. Core keeps a finished terminal's record
+    /// until it removes it, so a list that offers a terminal to start or add
+    /// must ask this rather than trust the record's presence.
+    pub fn live(self) -> bool {
+        matches!(self, Self::Running)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Exit {
     /// None when a signal or a kill ended it.

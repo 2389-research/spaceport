@@ -312,7 +312,10 @@ impl SpaceportWindow {
         }
         if let Some(local_core) = local_core {
             let available = terminals.iter().filter(|info| {
-                !info.id.as_str().contains('/')
+                // A closed tab's terminal keeps its record until Core removes
+                // it, so only one that still runs can join a group.
+                info.state.live()
+                    && !info.id.as_str().contains('/')
                     && !workspace.members.iter().any(|member| {
                         member.core_id == local_core && member.terminal_id == info.id.as_str()
                     })
