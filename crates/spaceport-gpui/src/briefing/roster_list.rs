@@ -136,7 +136,7 @@ impl RosterList {
             section = section.child(statement(
                 look,
                 "briefing-roster-retained",
-                fl!("briefing-list-retained"),
+                fl!("briefing-retained"),
             ));
         }
         if let Chosen::Refused(why) = chosen {
@@ -330,8 +330,9 @@ fn statement(look: &RosterLook<'_>, id: &'static str, text: String) -> Stateful<
 }
 
 /// What a row says the session asks of the person, in the words the client's
-/// own catch-up examples pin.
-fn attention_text(label: Attention) -> String {
+/// own catch-up examples pin. The detail says the label the same way, so one
+/// session's row and its detail never disagree.
+pub(crate) fn attention_text(label: Attention) -> String {
     match label {
         Attention::Working => fl!("briefing-attention-working"),
         Attention::Waiting => fl!("briefing-attention-waiting"),
@@ -344,8 +345,9 @@ fn attention_text(label: Attention) -> String {
     }
 }
 
-/// How long before the caller's clock the report behind a row was made.
-fn age_text(age: Age) -> String {
+/// How long before the caller's clock the report behind a row was made. The
+/// detail ages its own report with these words too.
+pub(crate) fn age_text(age: Age) -> String {
     match age {
         Age::Elapsed { ms } => fl!("briefing-row-age", age = ago::text(ms / 1_000)),
         Age::Unstated => fl!("briefing-row-age-unstated"),
