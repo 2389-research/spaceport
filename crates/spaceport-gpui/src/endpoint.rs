@@ -29,6 +29,7 @@ mod follow;
 mod order;
 pub(crate) mod origin;
 mod polling;
+mod visit;
 mod wake;
 
 pub use error::Error;

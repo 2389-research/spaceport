@@ -119,9 +119,9 @@ impl Roster {
     }
 }
 
-mod selection;
+pub(crate) mod selection;
 mod status;
-mod visit;
+pub(crate) mod visit;
 
 #[cfg(test)]
 pub(crate) mod tests;
