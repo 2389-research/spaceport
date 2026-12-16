@@ -1,7 +1,9 @@
 // ABOUTME: Exercises the reconnect timeline that Copy connection diagnostics prints.
 // ABOUTME: A step clock gives every stage duration without waiting on time.
 use super::*;
-use crate::reconnect::{Clock, ReconnectFailure, ReconnectStage, ReconnectTimeline};
+use crate::reconnect::{
+    Clock, ReconnectCause, ReconnectFailure, ReconnectStage, ReconnectTimeline,
+};
 use crate::ssh::SshError;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -245,4 +247,107 @@ fn a_failed_attempt_reports_the_category_and_no_fingerprint() {
     let report = timeline.report();
     assert!(report.contains("failed at handshake after 600 ms (host key refused)"));
     assert!(!report.contains("SHA256"));
+}
+
+#[test]
+fn a_named_cause_opens_the_next_attempt_and_says_why() {
+    let (mut timeline, clock) = timeline(4);
+    let first = timeline.begin();
+    clock.advance(100);
+    timeline.succeeded(Some(first));
+    timeline.note_cause(ReconnectCause::NetworkChange);
+    let second = timeline.begin();
+    clock.advance(240);
+    timeline.succeeded(Some(second));
+    assert_eq!(
+        timeline.report(),
+        concat!(
+            "Reconnect timeline (2 recent attempts, oldest first):\n",
+            "1. initial connect: connected in 100 ms\n",
+            "   first snapshot 100 ms\n",
+            "2. network changed: connected in 240 ms\n",
+            "   first snapshot 240 ms"
+        )
+    );
+}
+
+#[test]
+fn the_first_cause_stands_while_the_link_is_still_unproven() {
+    let (mut timeline, clock) = timeline(4);
+    timeline.note_cause(ReconnectCause::AppResume);
+    // The probe that then finds the link dead names its own cause too, and the
+    // attempt that follows still reads as the resume that made the link suspect.
+    timeline.note_cause(ReconnectCause::KeepaliveExpired);
+    let attempt = timeline.begin();
+    clock.advance(70);
+    timeline.failed(Some(attempt), ReconnectFailure::Transport);
+    assert_eq!(
+        timeline.report(),
+        concat!(
+            "Reconnect timeline (1 recent attempt, oldest first):\n",
+            "1. app resumed: failed at tcp after 70 ms (transport error)\n",
+            "   no stage completed"
+        )
+    );
+}
+
+#[test]
+fn a_probe_that_answers_withdraws_the_cause_it_was_proving() {
+    let (mut timeline, clock) = timeline(4);
+    let first = timeline.begin();
+    clock.advance(90);
+    timeline.succeeded(Some(first));
+    let note = timeline.note_cause(ReconnectCause::NetworkChange);
+    timeline.withdraw_cause(note);
+    let second = timeline.begin();
+    clock.advance(60);
+    timeline.succeeded(Some(second));
+    assert_eq!(
+        timeline.report(),
+        concat!(
+            "Reconnect timeline (2 recent attempts, oldest first):\n",
+            "1. initial connect: connected in 90 ms\n",
+            "   first snapshot 90 ms\n",
+            "2. transport error: connected in 60 ms\n",
+            "   first snapshot 60 ms"
+        )
+    );
+}
+
+#[test]
+fn a_withdrawn_note_cannot_clear_the_cause_that_replaced_it() {
+    let (mut timeline, clock) = timeline(4);
+    let stale = timeline.note_cause(ReconnectCause::NetworkChange);
+    timeline.withdraw_cause(stale);
+    timeline.note_cause(ReconnectCause::KeepaliveExpired);
+    timeline.withdraw_cause(stale);
+    let attempt = timeline.begin();
+    clock.advance(40);
+    timeline.succeeded(Some(attempt));
+    assert!(
+        timeline
+            .report()
+            .contains("1. keepalive expired: connected in 40 ms")
+    );
+}
+
+#[test]
+fn a_link_names_the_next_attempt_and_a_probe_retires_its_own_cause() {
+    // The process keeps one timeline, and this is the only test that names a
+    // cause on it, so the report holds these attempts and nothing else.
+    let link = crate::liveness::Link::default();
+    link.suspect(ReconnectCause::NetworkChange);
+    link.settled();
+    let answered = crate::reconnect::begin_attempt();
+    crate::reconnect::attempt_succeeded(Some(answered));
+    link.suspect(ReconnectCause::KeepaliveExpired);
+    let silent = crate::reconnect::begin_attempt();
+    crate::reconnect::attempt_succeeded(Some(silent));
+    let report = crate::reconnect::diagnostic_reconnect_timeline();
+    assert!(report.contains("initial connect: connected in"), "{report}");
+    assert!(
+        report.contains("keepalive expired: connected in"),
+        "{report}"
+    );
+    assert!(!report.contains("network changed"), "{report}");
 }

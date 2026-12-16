@@ -1,10 +1,11 @@
 // ABOUTME: Keeps a retained phone link honest at a foreground pace.
 // ABOUTME: A probe that misses its deadline ends the link so the app reconnects.
 
+use crate::reconnect::{self, CauseNote, ReconnectCause};
 use std::{
     future::Future,
     sync::{
-        Arc,
+        Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -53,6 +54,9 @@ pub(crate) struct Link {
     /// A phone opens a session from its foreground, and only there can it show a screen.
     foreground: AtomicBool,
     changed: Notify,
+    /// Why this link is suspect, until a probe of it answers. The note is the
+    /// link's own, so a probe retires only the cause it was proving.
+    noted: Mutex<Option<CauseNote>>,
 }
 
 impl Default for Link {
@@ -60,6 +64,7 @@ impl Default for Link {
         Self {
             foreground: AtomicBool::new(true),
             changed: Notify::new(),
+            noted: Mutex::new(None),
         }
     }
 }
@@ -74,16 +79,35 @@ impl Link {
     }
 
     /// Returning to the foreground asks for proof at once, not after an interval.
-    pub(crate) fn set_presence(&self, foreground: bool) {
+    /// Replies whether this was such a return, which names the link's cause.
+    pub(crate) fn set_presence(&self, foreground: bool) -> bool {
         let was = self.foreground.swap(foreground, Ordering::AcqRel);
-        if foreground && !was {
+        let returned = foreground && !was;
+        if returned {
             self.changed.notify_one();
         }
+        returned
     }
 
     /// A new network path makes the retained one suspect, so prove it now.
     pub(crate) fn path_changed(&self) {
         self.changed.notify_one();
+    }
+
+    /// Names why the attempt that replaces this link started. One cause stands
+    /// per link: a probe cannot relabel the event that made the link suspect.
+    pub(crate) fn suspect(&self, cause: ReconnectCause) {
+        let mut noted = lock(&self.noted);
+        if noted.is_none() {
+            *noted = Some(reconnect::note_cause(cause));
+        }
+    }
+
+    /// The link answered, so the cause named for it is spent.
+    pub(crate) fn settled(&self) {
+        if let Some(note) = lock(&self.noted).take() {
+            reconnect::withdraw_cause(note);
+        }
     }
 
     /// Resolves when the next probe is due, or at once after a foreground
@@ -119,3 +143,7 @@ where
 
 /// What the bridge hands the app to share.
 pub(crate) type SharedLink = Arc<Link>;
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}

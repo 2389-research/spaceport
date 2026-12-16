@@ -18,23 +18,41 @@ const TIMELINE_CAPACITY: usize = 4;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct AttemptId(u64);
 
+/// Why the link before an attempt became suspect, as the link itself saw it.
+///
+/// No attempt can tell a slept process from a transport error, so only a caller
+/// that watched the link can name these. One cause stands at a time, and an
+/// attempt takes it: a failed probe after a network change reads as the change
+/// that made the link suspect, not as the probe that noticed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReconnectCause {
+    /// The app came back to the foreground and asked the link to prove itself.
+    AppResume,
+    /// The platform reported a different network path.
+    NetworkChange,
+    /// The link went unanswered: a liveness probe or the resume check.
+    KeepaliveExpired,
+}
+
+impl ReconnectCause {
+    fn label(self) -> &'static str {
+        match self {
+            Self::AppResume => "app resumed",
+            Self::NetworkChange => "network changed",
+            Self::KeepaliveExpired => "keepalive expired",
+        }
+    }
+}
+
 /// Why a connection attempt started.
-// 2026-12-14: #340 step 2 adds the platform network and scene monitors that
-// report `AppResume`, `NetworkChange` and `KeepaliveExpired`. Until then the
-// timeline derives the trigger from the attempt before it.
-#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ReconnectTrigger {
     /// Nothing earlier in the retained window: the phone's first attempt.
     InitialConnect,
     /// An earlier attempt exists and its transport or bridge ended.
     TransportError,
-    /// The app came back to the foreground and started a fresh handshake.
-    AppResume,
-    /// The platform reported a different network path.
-    NetworkChange,
-    /// The session's keepalive found the link dead.
-    KeepaliveExpired,
+    /// The link that preceded this attempt reported why it became suspect.
+    Reported(ReconnectCause),
 }
 
 impl ReconnectTrigger {
@@ -42,11 +60,23 @@ impl ReconnectTrigger {
         match self {
             Self::InitialConnect => "initial connect",
             Self::TransportError => "transport error",
-            Self::AppResume => "app resumed",
-            Self::NetworkChange => "network changed",
-            Self::KeepaliveExpired => "keepalive expired",
+            Self::Reported(cause) => cause.label(),
         }
     }
+}
+
+/// A cause named and not yet taken by an attempt.
+///
+/// The link that named a cause answers for it: a probe that comes back retires
+/// only the note it was proving, so it cannot clear one named since.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CauseNote(u64);
+
+/// The cause the next attempt takes, with the note that named it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PendingCause {
+    note: u64,
+    cause: ReconnectCause,
 }
 
 /// The stages a fresh connection passes, in the order it passes them.
@@ -242,6 +272,10 @@ pub(crate) struct ReconnectTimeline {
     active: Option<ActiveAttempt>,
     capacity: usize,
     issued: u64,
+    /// How many causes were named, which tells one note from another.
+    noted: u64,
+    /// The cause standing for the next attempt, which only that attempt takes.
+    pending: Option<PendingCause>,
 }
 
 impl ReconnectTimeline {
@@ -252,6 +286,30 @@ impl ReconnectTimeline {
             active: None,
             capacity,
             issued: 0,
+            noted: 0,
+            pending: None,
+        }
+    }
+
+    /// Names why the next attempt started. A cause already standing is kept
+    /// and its note handed back, because the event that made the link suspect
+    /// is what a reader needs; whatever noticed it afterwards is its consequence.
+    pub(crate) fn note_cause(&mut self, cause: ReconnectCause) -> CauseNote {
+        if let Some(pending) = self.pending {
+            return CauseNote(pending.note);
+        }
+        self.noted += 1;
+        self.pending = Some(PendingCause {
+            note: self.noted,
+            cause,
+        });
+        CauseNote(self.noted)
+    }
+
+    /// Retires a cause whose link answered: nothing is left for it to explain.
+    pub(crate) fn withdraw_cause(&mut self, note: CauseNote) {
+        if self.pending.is_some_and(|pending| pending.note == note.0) {
+            self.pending = None;
         }
     }
 
@@ -259,7 +317,7 @@ impl ReconnectTimeline {
     /// kept as `Abandoned` rather than silently overwriting its evidence.
     pub(crate) fn begin(&mut self) -> AttemptId {
         self.abandon();
-        let trigger = self.derived_trigger();
+        let trigger = self.taken_trigger();
         let started = self.clock.now();
         self.issued += 1;
         let id = AttemptId(self.issued);
@@ -346,12 +404,13 @@ impl ReconnectTimeline {
         }
     }
 
-    /// A first attempt is the only one that is not a reconnect.
-    fn derived_trigger(&self) -> ReconnectTrigger {
-        if self.records.is_empty() {
-            ReconnectTrigger::InitialConnect
-        } else {
-            ReconnectTrigger::TransportError
+    /// A named cause wins over anything the timeline can infer. A first attempt
+    /// is the only one that is not a reconnect.
+    fn taken_trigger(&mut self) -> ReconnectTrigger {
+        match self.pending.take() {
+            Some(pending) => ReconnectTrigger::Reported(pending.cause),
+            None if self.records.is_empty() => ReconnectTrigger::InitialConnect,
+            None => ReconnectTrigger::TransportError,
         }
     }
 
@@ -410,6 +469,14 @@ pub(crate) fn attempt_failed(attempt: Option<AttemptId>, reason: ReconnectFailur
 
 pub(crate) fn attempt_failed_with(attempt: Option<AttemptId>, error: &SshError) {
     timeline().failed(attempt, ReconnectFailure::from(error));
+}
+
+pub(crate) fn note_cause(cause: ReconnectCause) -> CauseNote {
+    timeline().note_cause(cause)
+}
+
+pub(crate) fn withdraw_cause(note: CauseNote) {
+    timeline().withdraw_cause(note);
 }
 
 /// Stage timings of the recent connection attempts, for Copy connection diagnostics.

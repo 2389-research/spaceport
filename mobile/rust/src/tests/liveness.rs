@@ -70,6 +70,14 @@ fn a_foreground_return_or_a_new_path_proves_at_once() {
 }
 
 #[test]
+fn only_a_return_to_the_foreground_reports_a_return() {
+    let link = Link::default();
+    assert!(!link.set_presence(true), "the app opens in the foreground");
+    assert!(!link.set_presence(false));
+    assert!(link.set_presence(true), "a background link returned");
+}
+
+#[test]
 fn an_answer_inside_the_budget_keeps_the_link() {
     paused().block_on(async {
         let before = Instant::now();

@@ -8,7 +8,7 @@ use crate::{
     projection::{
         FocusAction, HostChallenge, InputTarget, MobileView, OwnedNavigationTarget, Projection,
     },
-    reconnect::{self, ReconnectFailure},
+    reconnect::{self, ReconnectCause, ReconnectFailure},
     ssh::{
         EnclaveSigner, EnrollmentRequest, MobilePty, PtyRoutes, SshAuth, SshError, SshHost,
         open_bridge,
@@ -248,7 +248,13 @@ impl MobileSession {
     /// Only the matching reply and a sufficiently recent projection can unlock input.
     pub fn check_resume(&self, boot_id: String, request: String) -> Result<bool, MobileError> {
         let mut state = self.current(&boot_id)?;
-        if !state.finish_resume(&request, Instant::now())? {
+        let finished = state.finish_resume(&request, Instant::now());
+        if matches!(finished, Err(MobileError::ResumeTimeout)) {
+            // A retained link that cannot answer the barrier has stopped
+            // answering, so name it for the handshake the app starts next.
+            self.routes.link.suspect(ReconnectCause::KeepaliveExpired);
+        }
+        if !finished? {
             return Ok(false);
         }
         if let Some(boot) = state.initial_focus() {
@@ -280,12 +286,15 @@ impl MobileSession {
     /// Declares whether the app can show this screen. Returning to the
     /// foreground proves the link at once; the background keeps the quiet pace.
     pub fn set_foreground(&self, foreground: bool) {
-        self.routes.link.set_presence(foreground);
+        if self.routes.link.set_presence(foreground) {
+            self.routes.link.suspect(ReconnectCause::AppResume);
+        }
     }
 
     /// A new network path makes the retained one suspect, so prove it now.
     pub fn link_path_changed(&self) {
         self.routes.link.path_changed();
+        self.routes.link.suspect(ReconnectCause::NetworkChange);
     }
 
     pub fn start_service_preview(&self, remote_port: u16) -> Result<u16, MobileError> {

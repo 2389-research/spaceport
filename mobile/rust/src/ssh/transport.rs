@@ -5,7 +5,7 @@ use super::*;
 use crate::{
     MobileError,
     liveness::{self, Link, Proof},
-    reconnect::{self, AttemptId, ReconnectStage},
+    reconnect::{self, AttemptId, ReconnectCause, ReconnectStage},
 };
 use russh::{
     Channel, ChannelMsg, client,
@@ -164,8 +164,10 @@ async fn verified_link(link: Arc<Link>, session: Arc<client::Handle<HostKey>>) {
         link.proof_due().await;
         let answer = async { session.send_ping().await.is_ok() };
         match liveness::prove(answer, std::future::pending()).await {
-            Proof::Answered => {}
+            Proof::Answered => link.settled(),
             Proof::Refused | Proof::TimedOut => {
+                // The path is dead, so the app's next handshake started here.
+                link.suspect(ReconnectCause::KeepaliveExpired);
                 let _ = session
                     .disconnect(
                         russh::Disconnect::ByApplication,

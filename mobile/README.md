@@ -219,7 +219,8 @@ On iOS and Android, **Finished for review** shows completed agents. Hold a compl
 In Host Details, choose **Edit tags**. Separate tags with commas. The Home filter applies the selected tag to hosts, sessions and agents. Tags and review marks stay on the phone.
 
 Choose **Copy connection diagnostics** from the connected session menu or the connection failure screen. The report includes the build, connection stage, most recent failure stage, known negotiated capabilities and last roster observation.
-It ends with a reconnect timeline of the most recent attempts: how each one started, how long TCP connect, key exchange, authentication, exec and the first snapshot took, and how it ended.
+It ends with a reconnect timeline of the most recent attempts: why each one started, how long TCP connect, key exchange, authentication, exec and the first snapshot took, and how it ended.
+A reconnect reads as an initial connect or a transport error when nothing can name it better, and as a foreground return, a network change or a keepalive that went unanswered when the link itself said so.
 The timeline names no host, user, key or password.
 
 Debug builds also include a [loopback HTTP service preview](test-support/loopback-preview/README.md).
