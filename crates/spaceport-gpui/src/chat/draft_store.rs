@@ -29,7 +29,10 @@
 //! chat its words, nor costs this chat the prompts it is owed an answer for.
 
 mod error;
+mod shutdown;
 pub(crate) use error::Error;
+#[cfg(test)]
+pub(crate) use shutdown::Drain;
 
 use super::{
     Target,
@@ -66,8 +69,8 @@ const END_OF_FILE: u64 = 1;
 pub(crate) const MAX_FILES: usize = 64;
 /// Bytes one draft, or the words of one prompt, keep.
 pub(crate) const MAX_TEXT_BYTES: usize = 64 * 1024;
-/// A record nobody touched for this long is dropped when a launch reads it.
-/// A chat that is still open keeps its own draft whatever its age.
+/// The oldest a record may be when read or claimed. A chat that is still open
+/// keeps its own draft whatever its age.
 pub(crate) const RETENTION_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 
 /// What one chat's composer held this poll, for the file. A chat with no
@@ -198,7 +201,7 @@ pub(crate) struct Store {
     /// and tries it again, so this only ever names a set still on its way or
     /// already there.
     saved: Option<Saved>,
-    writer: Option<spaceport_state_file::Writer<Saved>>,
+    writer: shutdown::Worker,
 }
 
 #[derive(Default)]
@@ -227,15 +230,10 @@ impl Store {
         );
         // A file this build could not keep a copy of holds the only words a
         // person wrote, and a worker here would be free to replace them.
-        let writer = path.filter(|_| found.replaceable).and_then(|path| {
-            match spaceport_state_file::Writer::start("chat-drafts", path) {
-                Ok(writer) => Some(writer),
-                Err(error) => {
-                    tracing::warn!(%error, "Cannot start the chat drafts worker");
-                    None
-                }
-            }
-        });
+        let writer = path
+            .filter(|_| found.replaceable)
+            .map(|path| shutdown::Worker::start(path, || ()))
+            .unwrap_or_default();
         if let Some(saved) = &mut found.saved {
             saved
                 .records
@@ -262,32 +260,6 @@ impl Store {
 
     fn path() -> Option<PathBuf> {
         crate::preferences::state_dir().map(|dir| dir.join(FILE))
-    }
-
-    pub(crate) fn install(self, cx: &mut App) {
-        cx.set_global(self);
-        cx.on_app_quit(|cx| {
-            // The words each live window's composer holds right now are saved
-            // here, in the store's own hook, rather than in a window's: the
-            // last poll may be behind what a person typed since it, and no
-            // window's quit order may decide whether its drafts are kept.
-            // Taking them costs no disk wait, and the writer stops below with
-            // every one of them pending.
-            let now_ms = super::now_ms();
-            crate::SpaceportWindow::save_every_chat_draft(cx, now_ms);
-            let store = cx.global_mut::<Self>();
-            if let Err(error) = store.merge_quit_batch(now_ms) {
-                tracing::debug!(%error, "Cannot save the chat drafts");
-            }
-            store.quitting = true;
-            let writer = store.writer.take();
-            cx.background_executor().spawn(async move {
-                if let Some(writer) = writer {
-                    writer.finish();
-                }
-            })
-        })
-        .detach();
     }
 
     /// The app's store, for the window that takes a saved draft back before
@@ -324,15 +296,10 @@ impl Store {
         self.quitting
     }
 
-    /// Writes whatever is still pending, then stops the worker. It blocks, so
-    /// the app runs it off the UI thread: a test calls it to read the file it
-    /// just wrote.
+    /// Finish a fixture's writer before reading the file outside GPUI.
     #[cfg(test)]
-    pub(crate) fn finish(mut self) {
-        self.quitting = true;
-        if let Some(writer) = self.writer.take() {
-            writer.finish();
-        }
+    pub(crate) fn finish(self) {
+        self.drain().finish();
     }
 
     /// The newest fitted record for this target, whether claimed or not.
@@ -345,11 +312,14 @@ impl Store {
             .find(|record| record.target == *target)
     }
 
-    /// Only a record that made the file can be offered to a new pane.
-    pub(super) fn claim(&self, target: &Target) -> Option<Revision> {
+    /// A record can age out between load (or its owner's release) and the
+    /// next save. Check before a new live claim would protect it from expiry.
+    pub(super) fn claim(&self, target: &Target, now_ms: u64) -> Option<Revision> {
         self.input
             .iter()
-            .filter(|item| item.fitted.get() && item.record.target == *target)
+            .filter(|item| {
+                item.fitted.get() && item.record.target == *target && kept(&item.record, now_ms)
+            })
             .find_map(Revision::claim)
     }
 
@@ -367,6 +337,9 @@ impl Store {
         snapshots: Vec<(&mut Option<Revision>, Option<Record>)>,
         now_ms: u64,
     ) -> Result<()> {
+        if self.quitting {
+            return Ok(());
+        }
         let mut retired = Vec::new();
         let mut records = Vec::new();
         let mut updates = Vec::new();
@@ -478,11 +451,7 @@ impl Store {
         if self.saved.as_ref() == Some(&saved) {
             return Ok(());
         }
-        if let Some(writer) = &self.writer
-            && !self.quitting
-        {
-            writer.save(saved.clone());
-        }
+        self.writer.save(&saved);
         self.saved = Some(saved);
         Ok(())
     }
@@ -555,8 +524,7 @@ fn check(record: &Record) -> Result<()> {
     Ok(())
 }
 
-/// Whether a record is recent enough to keep: one nobody touched for
-/// [`RETENTION_MS`] has been left behind.
+/// Records exactly at the retention boundary are still eligible.
 fn kept(record: &Record, now_ms: u64) -> bool {
     now_ms.saturating_sub(record.updated_ms) <= RETENTION_MS
 }
@@ -712,17 +680,22 @@ impl Measured {
         })
     }
 
-    /// The order the file is fitted in: newest first, then by the bytes the
-    /// file would hold. A quit stamps every draft it saves at one moment, so
-    /// the clock alone would leave the window the pass visited first deciding
-    /// which of them gets the last room. Distinct revisions of one target part
-    /// company here, and two records with the same bytes are the same record,
-    /// so their order decides nothing.
+    /// The order the file is fitted in: newest first, then by the room the
+    /// file would take for it, then by those bytes. A quit stamps every draft
+    /// it saves at one moment, so the clock alone would leave the window the
+    /// pass visited first deciding which of them gets the last room. The
+    /// smaller edit goes first so a full file keeps as many drafts as it can,
+    /// and the bytes decide between two of one size. Distinct revisions of one
+    /// target part company here, and two records with the same bytes are the
+    /// same record, so their order decides nothing.
     fn newest_first(a: &Rc<Self>, b: &Rc<Self>) -> std::cmp::Ordering {
-        b.record
-            .updated_ms
-            .cmp(&a.record.updated_ms)
-            .then_with(|| a.payload.as_deref().cmp(&b.payload.as_deref()))
+        b.record.updated_ms.cmp(&a.record.updated_ms).then_with(|| {
+            // A record this build cannot encode never fits, so it sorts last.
+            let room = |item: &Self| item.payload.as_deref().map_or(usize::MAX, <[u8]>::len);
+            room(a)
+                .cmp(&room(b))
+                .then_with(|| a.payload.as_deref().cmp(&b.payload.as_deref()))
+        })
     }
 }
 

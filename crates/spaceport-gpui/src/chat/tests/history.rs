@@ -185,9 +185,10 @@ fn sent(text: &str, files: &[&str], created_ms: u64) -> Recovery {
 }
 
 /// Installs a store holding `record`, as a launch that ended would leave it.
-fn install_record(record: draft_store::Record, cx: &mut TestAppContext) {
+fn install_record(mut record: draft_store::Record, cx: &mut TestAppContext) {
     let target = record.target.clone();
-    let now = record.updated_ms;
+    let now = now_ms();
+    record.updated_ms = now;
     cx.update(|cx| {
         let mut store = Store::at(None, now);
         store

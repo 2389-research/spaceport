@@ -684,6 +684,9 @@ pub(crate) struct Chats {
     pub(crate) agents: super::harnesses::Harnesses,
     /// Exact CLI sessions already running in this connected daemon's panes.
     pub(crate) existing: super::existing::Existing,
+    /// The final quit snapshot has been handed to the writer. Keep showing
+    /// the panes, but stop accepting actions and delayed file completions.
+    pub(super) input_frozen: bool,
     /// The agent a chat was last started with, which the strips' one-button
     /// launcher offers first.
     pub(crate) last_started: Option<spaceport_chat_protocol::Agent>,
@@ -872,15 +875,21 @@ impl Chats {
 
     /// Takes back what an earlier launch saved for a chat's exact target. It
     /// runs before anything makes a composer, so the words are in the field
-    /// the first time one exists. Says whether a chat took words back.
-    pub(crate) fn restore_drafts(&mut self, store: &super::draft_store::Store) -> bool {
+    /// the first time one exists. A claim renews a record's protection from
+    /// expiry, so the store checks the record against `now_ms` first. Says
+    /// whether a chat took words back.
+    pub(crate) fn restore_drafts(
+        &mut self,
+        store: &super::draft_store::Store,
+        now_ms: u64,
+    ) -> bool {
         let mut changed = false;
         for pane in &mut self.panes {
             if pane.restored {
                 continue;
             }
             pane.restored = true;
-            if let Some(revision) = store.claim(&pane.target) {
+            if let Some(revision) = store.claim(&pane.target, now_ms) {
                 changed |= pane.restore(revision.record());
                 pane.draft_revision = Some(revision);
             }
@@ -906,7 +915,11 @@ impl Chats {
             .find(|pane| pane.target.pane_id == pane_id)
     }
 
+    /// A chat's pane for an action, unless the quit snapshot has frozen them.
     pub(crate) fn pane_mut(&mut self, pane_id: &str) -> Option<&mut ChatPane> {
+        if self.input_frozen {
+            return None;
+        }
         self.panes
             .iter_mut()
             .find(|pane| pane.target.pane_id == pane_id)

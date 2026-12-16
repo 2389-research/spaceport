@@ -28,7 +28,7 @@ fn a_quit_keeps_the_words_every_window_typed_since_its_last_poll(cx: &mut TestAp
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("chat-drafts.json");
     // The store the app installs before any window opens, writing only here.
-    cx.update(|cx| Store::at(Some(path.clone()), NOW).install(cx));
+    let drain = shutdown::install(Store::at(Some(path.clone()), NOW), cx);
     // A second window whose chat holds words no poll of its own has saved
     // either: quitting must ask every window, not only the one in front.
     let other_target = target("p2", A);
@@ -53,6 +53,7 @@ fn a_quit_keeps_the_words_every_window_typed_since_its_last_poll(cx: &mut TestAp
 
     // The app quits as the menu or the last window asks it to.
     local_cx.cx.update(|cx| cx.shutdown());
+    drain.finish();
 
     assert_eq!(
         saved_draft(&path, &local_target).as_deref(),
@@ -92,12 +93,12 @@ fn full_store_quit(cx: &mut TestAppContext, edits: [&str; 2]) {
         );
         inactive.push((other, "saved".to_owned()));
     }
-    cx.update(|cx| store.install(cx));
+    let drain = shutdown::install(store, cx);
     for _ in 0..2 {
         cx.add_window(|window, cx| {
             let mut view = crate::sidebar::layout_tests::fixture_window(window, cx);
             view.chats = chats_showing(&chat);
-            assert!(!view.chats.restore_drafts(Store::of(cx).unwrap()));
+            assert!(!view.chats.restore_drafts(Store::of(cx).unwrap(), now));
             view
         });
     }
@@ -129,6 +130,7 @@ fn full_store_quit(cx: &mut TestAppContext, edits: [&str; 2]) {
         cx.shutdown();
         fits
     });
+    drain.finish();
     let mut expected = vec![(chat, "new".to_owned())];
     expected.extend(inactive);
     assert_eq!(by_pane(saved(&path)), by_pane(expected));
@@ -159,12 +161,12 @@ fn same_target_quit(cx: &mut TestAppContext, edits: [&str; 2]) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("chat-drafts.json");
     let chat = target("p1", A);
-    cx.update(|cx| Store::at(Some(path.clone()), NOW).install(cx));
+    let drain = shutdown::install(Store::at(Some(path.clone()), NOW), cx);
     for _ in 0..2 {
         cx.add_window(|window, cx| {
             let mut view = crate::sidebar::layout_tests::fixture_window(window, cx);
             view.chats = chats_showing(&chat);
-            view.chats.restore_drafts(Store::of(cx).unwrap());
+            view.chats.restore_drafts(Store::of(cx).unwrap(), NOW);
             view.chats.pane_mut("p1").unwrap().composer = Some(cx.new(MultilineInput::new));
             view
         });
@@ -189,6 +191,7 @@ fn same_target_quit(cx: &mut TestAppContext, edits: [&str; 2]) {
         }
         cx.shutdown();
     });
+    drain.finish();
     let actual = saved(&path);
     let expected: Vec<_> = edits
         .into_iter()
