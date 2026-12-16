@@ -480,6 +480,19 @@ fn exported_records(text: &str) -> Vec<Record> {
         .collect()
 }
 
+/// A pasted or filed export has to say which build produced it, without the
+/// window: the header is the only record of the version the app ran as.
+#[test]
+fn an_export_header_names_the_app_version_and_the_platform() {
+    let header: serde_json::Value =
+        serde_json::from_str(export_text(&[], 3).unwrap().trim()).unwrap();
+    assert_eq!(header["schema_version"], 1);
+    assert_eq!(header["app_version"], crate::APP_VERSION);
+    assert_eq!(header["os"], std::env::consts::OS);
+    assert_eq!(header["arch"], std::env::consts::ARCH);
+    assert_eq!(header["dropped"], 3);
+}
+
 #[test]
 fn structured_filters_and_minimum_severity_apply_to_json_exports() {
     let records: Vec<_> = LEVELS

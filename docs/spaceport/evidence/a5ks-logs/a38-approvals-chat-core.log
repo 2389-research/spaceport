@@ -1,0 +1,139 @@
+   Compiling serde_core v1.0.230
+   Compiling smallvec v1.16.6
+   Compiling syn v3.0.10
+   Compiling rust-embed-impl v8.14.0
+   Compiling dispatch2 v0.3.1
+   Compiling block2 v0.6.2
+   Compiling num-traits v0.2.19
+   Compiling core-foundation-sys v0.8.7
+   Compiling objc2-core-audio-types v0.3.2
+   Compiling dirs-sys v0.4.1
+   Compiling parking_lot_core v0.9.12
+   Compiling core-foundation v0.10.1
+   Compiling pathfinder_geometry v0.5.1
+   Compiling dirs v5.0.1
+   Compiling mach2 v0.5.0
+   Compiling parking_lot v0.12.5
+   Compiling objc2-core-foundation v0.3.2
+   Compiling core-graphics-types v0.2.0
+   Compiling crc32fast v1.5.6
+   Compiling simd-adler32 v0.3.10
+   Compiling regex-automata v0.4.19
+   Compiling miniz_oxide v0.9.1
+   Compiling rust-embed v8.14.0
+   Compiling pulldown-cmark v0.13.6
+   Compiling num-integer v0.1.47
+   Compiling num-bigint v0.4.8
+   Compiling flate2 v1.1.11
+   Compiling objc2-foundation v0.3.2
+   Compiling num-rational v0.4.2
+   Compiling serde_json v1.0.157
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling serde_spanned v1.1.3
+   Compiling uuid v1.29.3
+   Compiling serde_ignored v0.1.14
+   Compiling toml v1.2.3+spec-1.1.0
+   Compiling toml_edit v0.25.21+spec-1.1.0
+   Compiling synstructure v0.14.0
+   Compiling fancy-regex v0.16.2
+   Compiling config v0.15.27
+   Compiling displaydoc v0.2.7
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling serde_derive v1.0.230
+   Compiling zerovec-derive v0.11.7
+   Compiling thiserror-impl v2.0.21
+   Compiling bytemuck_derive v1.12.1
+   Compiling tinystr v0.8.5
+   Compiling tinystr v0.7.6
+   Compiling zerofrom v0.1.8
+   Compiling icu_locid v1.5.0
+   Compiling foreign-types-macros v0.2.4
+   Compiling yoke v0.8.4
+   Compiling bytemuck v1.25.2
+   Compiling thiserror v2.0.21
+   Compiling fluent-langneg v0.14.2
+   Compiling foreign-types v0.5.0
+   Compiling zerovec v0.11.9
+   Compiling zerotrie v0.2.5
+   Compiling symphonia-core v0.5.5
+   Compiling font-types v0.12.7
+   Compiling serde v1.0.230
+   Compiling core-graphics v0.24.0
+   Compiling read-fonts v0.46.0
+   Compiling fluent-syntax v0.12.0
+   Compiling core-text v21.0.0
+   Compiling zed-font-kit v0.14.1-zed
+   Compiling spaceport-i18n v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-i18n)
+   Compiling symphonia-metadata v0.5.5
+   Compiling symphonia-bundle-mp3 v0.5.5
+   Compiling potential_utf v0.1.6
+   Compiling bincode v2.0.1
+   Compiling spaceport-lenient v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-lenient)
+   Compiling bincode v1.3.3
+   Compiling unic-langid-impl v0.9.6
+   Compiling basic-toml v0.1.10
+   Compiling toml v0.5.11
+   Compiling unic-langid-macros-impl v0.9.6
+   Compiling unic-langid v0.9.6
+   Compiling icu_locale_core v2.4.0
+   Compiling i18n-config v0.4.8
+   Compiling icu_collections v2.4.0
+   Compiling symphonia v0.5.5
+   Compiling syntect v5.3.0
+   Compiling unic-langid-macros v0.9.6
+   Compiling find-crate v0.6.3
+   Compiling i18n-embed-impl v0.8.4
+   Compiling fluent-langneg v0.13.1
+   Compiling intl_pluralrules v7.0.2
+   Compiling intl-memoizer v0.5.3
+   Compiling icu_provider v2.4.0
+   Compiling fluent-bundle v0.16.0
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling fluent v0.17.0
+   Compiling i18n-embed v0.16.0
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling url v2.5.9
+   Compiling spaceport-protocol v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-protocol)
+   Compiling spaceport-chat-protocol v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-chat-protocol)
+   Compiling spaceport-web-url v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-web-url)
+   Compiling spaceport-client v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-client)
+   Compiling objc2-core-audio v0.3.2
+   Compiling objc2-audio-toolbox v0.3.2
+   Compiling coreaudio-rs v0.14.2
+   Compiling cpal v0.17.3
+   Compiling skrifa v0.49.0
+   Compiling rodio v0.22.2
+   Compiling spaceport-commands v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-commands)
+   Compiling spaceport-activation v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-activation)
+   Compiling spaceport-remote v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-remote)
+   Compiling spaceport-release-notes v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-release-notes)
+   Compiling spaceport-settings v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-settings)
+   Compiling spaceport-sound v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-sound)
+   Compiling spaceport-live v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-live)
+   Compiling spaceport-chat-core v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-chat-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.33s
+     Running unittests src/lib.rs (target/debug/build/spaceport-chat-core/cbe9c467ab3f83e7/out/spaceport_chat_core-cbe9c467ab3f83e7)
+
+running 16 tests
+test briefing_pending::tests::a_chat_that_has_read_no_transcript_holds_nothing ... ok
+test briefing_pending::tests::a_chat_that_waits_without_a_request_projects_nothing ... ok
+test briefing_pending::tests::a_question_beyond_the_transcript_bounds_is_not_held_at_all ... ok
+test briefing_pending::tests::a_permission_is_projected_as_a_request_and_never_as_a_reply ... ok
+test briefing_pending::tests::a_question_keeps_the_generation_of_the_reading_that_holds_it ... ok
+test briefing_pending::tests::a_permission_and_a_question_numbered_alike_are_two_requests ... ok
+test briefing_pending::tests::a_read_only_transcript_still_projects_the_requests_it_waits_on ... ok
+test briefing_pending::tests::a_replacement_updates_only_the_request_it_names ... ok
+test briefing_pending::tests::a_reading_of_the_same_transcript_again_changes_nothing ... ok
+test briefing_pending::tests::a_permissions_only_reading_is_a_display_no_op_under_a_new_generation ... ok
+test briefing_pending::tests::a_reading_projects_every_request_the_transcript_holds ... ok
+test briefing_pending::tests::a_transcript_that_names_no_session_projects_its_requests_without_one ... ok
+test briefing_pending::tests::a_withdrawn_request_leaves_no_reply_behind ... ok
+test briefing_pending::tests::a_whitespace_only_session_id_names_no_session_and_an_id_is_kept_as_sent ... ok
+test briefing_pending::tests::another_session_does_not_continue_a_request_it_numbers_alike ... ok
+test briefing_pending::tests::permissions_come_before_questions_in_the_one_list_a_view_draws ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 324 filtered out; finished in 0.00s
+

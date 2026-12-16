@@ -1,0 +1,156 @@
+   Compiling syn v3.0.10
+   Compiling smallvec v1.16.6
+   Compiling autocfg v1.5.1
+   Compiling core-foundation-sys v0.8.7
+   Compiling lazy_static v1.5.1
+   Compiling thread_local v1.1.10
+   Compiling sharded-slab v0.1.7
+   Compiling parking_lot_core v0.9.12
+   Compiling iana-time-zone v0.1.65
+   Compiling num-traits v0.2.19
+   Compiling parking_lot v0.12.5
+   Compiling tracing-subscriber v0.3.23
+   Compiling serde_derive v1.0.230
+   Compiling displaydoc v0.2.7
+   Compiling thiserror-impl v2.0.21
+   Compiling tinystr v0.8.5
+   Compiling tinystr v0.7.6
+   Compiling unic-langid-impl v0.9.6
+   Compiling icu_locid v1.5.0
+   Compiling thiserror v2.0.21
+   Compiling fluent-syntax v0.12.0
+   Compiling fluent-langneg v0.14.2
+   Compiling spaceport-i18n v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-i18n)
+   Compiling serde v1.0.230
+   Compiling basic-toml v0.1.10
+   Compiling toml v0.5.11
+   Compiling bincode v2.0.1
+   Compiling chrono v0.4.45
+   Compiling unic-langid v0.9.6
+   Compiling unic-langid-macros-impl v0.9.6
+   Compiling unic-langid-macros v0.9.6
+   Compiling i18n-config v0.4.8
+   Compiling intl-memoizer v0.5.3
+   Compiling fluent-langneg v0.13.1
+   Compiling intl_pluralrules v7.0.2
+   Compiling fluent-bundle v0.16.0
+   Compiling find-crate v0.6.3
+   Compiling i18n-embed-impl v0.8.4
+   Compiling fluent v0.17.0
+   Compiling i18n-embed v0.16.0
+   Compiling spaceport-protocol v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-protocol)
+   Compiling spaceport-client v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-client)
+   Compiling spaceport-control-protocol v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-control-protocol)
+   Compiling spaceport-diagnostics v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-diagnostics)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 06s
+     Running unittests src/lib.rs (target/debug/build/spaceport-control-protocol/4a441588337c466e/out/spaceport_control_protocol-4a441588337c466e)
+
+running 57 tests
+test protocol::chat::tests::chat_creation_has_a_bounded_acknowledgement_wait ... ok
+test protocol::hosts::tests::host_requests_have_a_stable_wire_form ... ok
+test protocol::hosts::tests::host_replies_round_trip ... ok
+test protocol::app::tests::core_catalog::status_core_catalog_keeps_unknown_distinct_from_an_empty_result ... ok
+test protocol::chat::tests::chat_new_has_a_stable_wire_form ... ok
+test protocol::chat::tests::chat_replies_round_trip ... ok
+test protocol::chat::tests::queue_requests_name_their_own_operation ... ok
+test protocol::chat::tests::chat_requests_have_a_stable_wire_form ... ok
+test protocol::hosts::tests::only_waiting_operations_extend_the_answer_timeout ... ok
+test protocol::hosts::tests::unknown_host_operations_and_fields_are_rejected ... ok
+test protocol::settings::tests::language::the_language_request_and_reply_have_a_stable_form ... ok
+test protocol::settings::tests::replies_round_trip ... ok
+test protocol::settings::tests::slow_operations_extend_the_answer_timeout ... ok
+test protocol::settings::tests::unknown_operations_and_fields_are_rejected ... ok
+test protocol::tabs::tests::devices_arrival_extends_the_answer_timeout ... ok
+test protocol::tabs::tests::kinds_are_named_as_json_spells_them ... ok
+test protocol::tabs::tests::replies_round_trip ... ok
+test protocol::tabs::tests::tab_operations_round_trip ... ok
+test protocol::tabs::tests::tab_requests_have_a_stable_wire_form ... ok
+test protocol::settings::tests::requests_round_trip_with_a_stable_form ... ok
+test protocol::tests::caller::every_request_family_names_its_caller ... ok
+test protocol::tests::requests_have_a_stable_wire_form ... ok
+test protocol::tests::responses_round_trip ... ok
+test protocol::tests::waits::every_operation_the_app_parks_reports_a_wait ... ok
+test protocol::tests::unknown_methods_and_fields_are_rejected ... ok
+test protocol::tests::waits::reading_caffeine_does_not_wait ... ok
+test protocol::work::tests::excluded_fan_out::fan_out_request_is_rejected ... ok
+test protocol::tests::waits::no_work_operation_waits ... ok
+test protocol::work::tests::malformed_work_requests_are_rejected ... ok
+test protocol::work::tests::mute_requests_keep_their_wire_names ... ok
+test protocol::work::tests::work_replies_round_trip ... ok
+test protocol::work::tests::work_requests_have_a_stable_wire_form ... ok
+test socket::tests::event_waits_are_bounded ... ok
+test socket::tests::cancellation::failed_socket_writes_do_not_enqueue_another_request ... ok
+test socket::tests::a_missing_server_is_reported_as_unavailable ... ok
+test socket::tests::a_live_server_keeps_its_address ... ok
+test socket::tests::framing::a_line_over_the_limit_is_refused_without_reading_further ... ok
+test socket::tests::framing::a_line_is_read_without_its_newline_and_nothing_after_it ... ok
+test socket::tests::framing::a_line_of_exactly_the_limit_is_read ... ok
+test socket::tests::framing::a_peer_that_closes_early_leaves_what_it_sent ... ok
+test socket::tests::framing::a_written_message_is_one_line_the_reader_takes_back ... ok
+test socket::tests::identity::windows_pipe_name_is_independent_of_upstream ... ok
+test socket::tests::rex::focus_needs_both_native_ids_and_cannot_send_input ... ok
+test socket::tests::a_request_reaches_the_ui_and_its_answer_reaches_the_caller ... ok
+test socket::tests::rex::rex_refuses_attach_and_arguments_to_list ... ok
+test socket::tests::an_answer_over_the_bound_is_refused ... ok
+test socket::tests::status_compatibility::a_newer_status_schema_reports_its_protocol_before_decoding_fields ... ok
+test socket::tests::unix::only_the_user_can_reach_the_socket ... ok
+test socket::tests::unix::a_stale_socket_is_replaced ... ok
+test socket::tests::a_waiting_caller_does_not_hold_up_the_next_one ... ok
+test socket::tests::status_compatibility::previews_with_retired_commands_or_without_workspaces_report_a_version_mismatch ... ok
+test socket::tests::framing::an_answer_must_leave_room_for_its_newline ... ok
+test socket::tests::malformed_and_oversized_requests_are_answered_without_the_ui ... ok
+test socket::tests::rex::rex_list_reads_the_cached_report_without_waiting ... ok
+test localize::tests::system_and_app_text_is_shown_as_it_is ... ok
+test socket::tests::cancellation::disconnected_receivers_cancel_without_waiting_for_the_deadline ... ok
+test localize::tests::every_control_variant_has_a_message ... ok
+
+test result: ok. 57 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running unittests src/lib.rs (target/debug/build/spaceport-diagnostics/8dd5aaa16bf12fea/out/spaceport_diagnostics-8dd5aaa16bf12fea)
+
+running 35 tests
+test crash::tests::end_to_end::crashing_child ... ignored, only crashes when the tests below run it as a child
+test crash::tests::bounds::the_home_directory_reads_as_a_tilde ... ok
+test crash::tests::bounds::a_bounded_message_keeps_the_reports_fields_on_their_own_lines ... ok
+test crash::tests::bounds::a_message_past_the_limit_is_cut_and_marked ... ok
+test crash::tests::a_report_names_the_build_place_and_backtrace ... ok
+test crash::tests::names_are_utc_so_a_clock_moving_back_keeps_their_order ... ok
+test crash::tests::bounds::control_characters_become_spaces_so_a_message_cannot_forge_a_field ... ok
+test crash::tests::bounds::content_past_the_limit_does_not_reach_the_report ... ok
+test crash::tests::a_report_never_replaces_an_existing_file ... ok
+test crash::tests::bounds::a_long_backtrace_is_bounded ... ok
+test crash::tests::names_sort_by_time_and_carry_the_process ... ok
+test crash::tests::payloads_read_as_text ... ok
+test tests::filtered_and_reentrant_events_never_format_fields ... ok
+test tests::a_full_queue_or_missing_writer_drops_without_blocking ... ok
+test crash::tests::only_names_the_app_writes_count_as_crash_files ... ok
+test tests::bounded_utf8_controls_and_debug_stream ... ok
+test tests::json_escaping_and_many_fields_share_one_record_budget ... ok
+test crash::tests::only_the_newest_reports_are_kept_and_nothing_else_is_touched ... ok
+test tests::flush::lines_the_writer_drops_still_answer_the_flush ... ok
+test tests::tails_read_appended_complete_lines_and_skip_foreign_ones ... ok
+test tests::levels_targets_and_span_context ... ok
+test tests::public_api_is_available_without_installing_a_global_subscriber ... ok
+test tests::json_schema_preserves_typed_fields_and_roundtrips ... ok
+test tests::targets::a_crate_with_the_prefix_is_kept_with_its_modules ... ok
+test tests::targets::a_root_is_kept_with_its_modules ... ok
+test tests::targets::other_targets_are_dropped ... ok
+test tests::timestamp_and_left_aligned_levels_have_exact_columns ... ok
+test tests::targets::an_empty_prefix_keeps_only_the_roots ... ok
+test tests::log_files_rotate_before_overflowing_and_reopen_after_failure ... ok
+test tests::targets::an_unlisted_workspace_crate_reaches_the_log_file ... ok
+test tests::flush::flushing_waits_until_earlier_lines_reach_the_file ... ok
+test crash::tests::end_to_end::a_panic_leaves_a_report_and_a_flushed_log_record ... ok
+test tests::flush::a_flush_is_answered_only_after_lines_queued_before_it ... ok
+test tests::concurrent_writers_reach_disk_or_count_as_dropped ... ok
+test tests::tails_start_near_the_end_and_keep_a_bounded_history ... ok
+
+test result: ok. 34 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running unittests src/lib.rs (target/debug/build/spaceport-protocol/d7d506ac780b4fb9/out/spaceport_protocol-d7d506ac780b4fb9)
+
+running 1 test
+test localize::tests::every_protocol_variant_has_a_message ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+

@@ -1,0 +1,172 @@
+   Compiling allocator-api2 v0.2.22
+   Compiling serde v1.0.230
+   Compiling rustix v1.1.6
+   Compiling spaceport-i18n v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-i18n)
+   Compiling darling_core v0.24.1
+   Compiling core-foundation v0.10.1
+   Compiling strum_macros v0.28.0
+   Compiling uuid v1.29.3
+   Compiling signal-hook v0.3.18
+   Compiling unicode-xid v0.2.6
+   Compiling itertools v0.14.0
+   Compiling hashbrown v0.17.2
+   Compiling derive_more-impl v2.1.1
+   Compiling core-graphics-types v0.2.0
+   Compiling core-graphics v0.24.0
+   Compiling castaway v0.2.4
+   Compiling compact_str v0.9.1
+   Compiling bincode v2.0.1
+   Compiling indexmap v2.14.2
+   Compiling core-text v21.0.0
+   Compiling lru v0.18.5
+   Compiling zed-font-kit v0.14.1-zed
+   Compiling kasuari v0.4.13
+   Compiling spaceport-lenient v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-lenient)
+   Compiling mio v1.2.5
+   Compiling serde_json v1.0.157
+   Compiling unicode-truncate v2.0.1
+   Compiling toml_edit v0.25.21+spec-1.1.0
+   Compiling strum v0.28.0
+   Compiling indoc v2.0.8
+   Compiling litrs v1.1.0
+   Compiling signal-hook-mio v0.2.5
+   Compiling bincode v1.3.3
+   Compiling ratatui-core v0.1.2
+   Compiling line-clipping v0.3.8
+   Compiling document-features v0.2.12
+   Compiling spaceport-web-url v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-web-url)
+   Compiling derive_more v2.1.1
+   Compiling syntect v5.3.0
+   Compiling chrono v0.4.45
+   Compiling spaceport-protocol v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-protocol)
+   Compiling spaceport-chat-protocol v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-chat-protocol)
+   Compiling tempfile v3.27.0
+   Compiling darling_macro v0.24.1
+   Compiling crossterm v0.29.0
+   Compiling darling v0.24.1
+   Compiling instability v0.3.14
+   Compiling serde_with_macros v3.25.0
+   Compiling ratatui-crossterm v0.1.2
+   Compiling ratatui-widgets v0.3.2
+   Compiling serde_with v3.25.0
+   Compiling ratatui v0.30.2
+   Compiling spaceport-client v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-client)
+   Compiling agent-client-protocol-schema v1.24.0
+   Compiling spaceport-commands v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-commands)
+   Compiling spaceport-activation v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-activation)
+   Compiling spaceport-remote v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-remote)
+   Compiling spaceport-release-notes v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-release-notes)
+   Compiling spaceport-settings v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-settings)
+   Compiling spaceport-sound v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-sound)
+   Compiling spaceport-live v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-live)
+   Compiling spaceport-chat-core v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-chat-core)
+   Compiling spaceport-acp v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-acp)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.14s
+     Running unittests src/main.rs (target/debug/build/spaceport-acp/6502e44ed92c92d0/out/sheprd_acp-6502e44ed92c92d0)
+
+running 102 tests
+test codex::bridge::tests::a_loaded_session_resumes_its_thread ... ok
+test codex::bridge::tests::a_dropped_approval_cancels_and_unknown_requests_are_refused ... ok
+test codex::bridge::tests::an_extra_access_request_shows_what_it_grants ... ok
+test codex::bridge::tests::a_question_with_no_answer_is_an_error_not_an_empty_answer ... ok
+test codex::bridge::tests::a_cancel_before_the_turn_has_an_id_waits_for_it ... ok
+test codex::bridge::tests::another_threads_events_are_skipped ... ok
+test codex::bridge::tests::a_failed_turn_fails_the_prompt ... ok
+test codex::bridge::tests::a_prompt_starts_a_turn_with_the_chosen_settings ... ok
+test codex::bridge::tests::background::a_sub_agent_activity_item_ends_it_without_a_card ... ok
+test codex::bridge::tests::background::a_command_still_running_when_its_turn_ends_is_a_background_shell ... ok
+test codex::bridge::tests::a_turn_streams_its_answer_and_tools_then_ends_with_its_tokens ... ok
+test codex::bridge::tests::background::a_failed_spawn_fails_its_sub_agent_and_unknown_threads_stay_skipped ... ok
+test codex::bridge::tests::an_approval_is_asked_and_its_answer_goes_back ... ok
+test codex::bridge::tests::background::a_sub_agents_calls_show_under_its_spawn_and_its_turn_ends_it ... ok
+test codex::bridge::tests::background::a_wait_that_reports_an_error_fails_the_sub_agent ... ok
+test codex::bridge::tests::branding::initialize_names_spaceport_without_renaming_the_wire_client ... ok
+test codex::bridge::tests::branding::unsupported_requests_name_spaceport_and_preserve_correlation ... ok
+test codex::bridge::tests::opening::a_pending_opening_gets_the_handshake_error_once ... ok
+test codex::bridge::tests::cancelling_interrupts_the_turn ... ok
+test codex::bridge::tests::opening::a_refused_thread_answers_without_waiting_for_models ... ok
+test codex::bridge::tests::opening::an_early_handshake_error_answers_later_openings ... ok
+test codex::bridge::tests::opening::a_finished_opening_can_be_followed_by_another_session ... ok
+test codex::bridge::tests::opening::missing_models_still_opens_a_valid_thread ... ok
+test codex::bridge::tests::opening::overlapping_opening_does_not_lose_the_first_request ... ok
+test codex::bridge::tests::opening::a_missing_thread_id_fails_instead_of_opening ... ok
+test codex::bridge::tests::every_question_is_asked_and_answered_by_its_id ... ok
+test codex::bridge::tests::reopening::a_pending_reopening_keeps_prompting_the_current_thread ... ok
+test codex::bridge::tests::signed_out::a_signed_out_codex_ends_the_turn_needing_auth ... ok
+test codex::bridge::tests::reopening::a_failed_reopening_keeps_prompting_the_current_thread ... ok
+test codex::bridge::tests::reopening::reopening_keeps_cancellation_routed_to_the_existing_turn ... ok
+test codex::bridge::tests::reopening::reopening_keeps_existing_turn_updates_and_completion_routed ... ok
+test codex::bridge::tests::tool_records::a_finished_command_keeps_its_output_and_its_exit_status ... ok
+test codex::bridge::tests::signed_out::another_codex_failure_is_still_a_failed_turn ... ok
+test codex::bridge::tests::the_session_opens_with_codexs_presets_and_models ... ok
+test codex::bridge::tests::turn_ended::a_turn_without_usage_sends_no_usage ... ok
+test codex::bridge::tests::turn_ended::a_finished_turn_sends_exactly_this_reply ... ok
+test codex::bridge::tests::signed_out::a_turn_codex_refuses_to_start_needing_auth_says_so ... ok
+test codex::bridge::tests::turn_state::a_failed_start_after_cancel_releases_the_prompt ... ok
+test codex::bridge::tests::turn_state::a_natural_completion_after_cancel_keeps_codexs_result ... ok
+test codex::bridge::tests::tool_records::an_item_with_no_exit_status_keeps_no_tag ... ok
+test codex::bridge::tests::turn_ended::a_failed_turn_and_a_second_prompt_are_refused_with_these_errors ... ok
+test codex::bridge::tests::warnings_and_final_errors_are_notices ... ok
+test codex::bridge::tests::turn_state::late_start_failure_and_old_completion_do_not_end_the_next_prompt ... ok
+test codex::bridge::tests::turn_state::repeated_cancel_and_started_messages_send_one_interrupt ... ok
+test mirror::transcript::tests::activities::a_sub_agent_call_is_marked_and_ends_with_its_result ... ok
+test mirror::transcript::tests::activities::records_without_a_time_or_a_known_origin_start_and_end_nothing ... ok
+test mirror::transcript::tests::claude_combines_tool_results_and_ignores_duplicate_and_sidechain_records ... ok
+test mirror::transcript::tests::codex_messages::codex_embedded_attachment_renders_image_keeps_caption_and_preserves_wrapper_source ... ok
+test mirror::transcript::tests::activities::a_background_shell_runs_from_its_call_to_its_notification ... ok
+test mirror::transcript::tests::codex_messages::codex_environment_words_cannot_replace_missing_or_malformed_provenance ... ok
+test mirror::transcript::tests::codex_messages::codex_harness_environment_is_a_compact_notice_with_exact_source_details ... ok
+test mirror::transcript::tests::a_path_missing_for_one_read_is_read_again_once_replaced ... ok
+test mirror::transcript::tests::codex_messages::codex_invalid_or_external_images_show_unavailable_without_base64_or_losing_user_text ... ok
+test mirror::transcript::tests::codex_messages::codex_mixed_user_and_harness_content_preserves_authorship_order_and_ids ... ok
+test mirror::transcript::tests::codex_messages::codex_pasted_attachment_wrappers_stay_user_text ... ok
+test mirror::transcript::tests::codex_messages::codex_wrapper_cleanup_requires_matching_provenance_and_does_not_strip_other_references ... ok
+test mirror::transcript::tests::codex_messages::legacy_native_context_requires_exact_aligned_kinds_and_no_per_item_metadata ... ok
+test mirror::transcript::tests::codex_messages::verified_harness_families_are_system_notices_without_tag_heuristics ... ok
+test mirror::transcript::tests::codex_uses_canonical_messages_and_never_replays_permissions ... ok
+test mirror::transcript::tests::directories_are_rejected_before_reading ... ok
+test mirror::transcript::tests::file_changes_and_truncation_are_observed_without_writes_to_the_source ... ok
+test mirror::transcript::tests::metadata::a_codex_header_names_the_same_session_the_observer_verifies ... ok
+test mirror::transcript::tests::metadata::claude_reports_only_the_primary_assistants_bounded_model ... ok
+test mirror::transcript::tests::metadata::codex_reports_latest_model_and_context_without_claiming_liveness ... ok
+test mirror::transcript::tests::metadata::invalid_context_counts_do_not_invent_usage ... ok
+test mirror::transcript::tests::notices::incomplete_notification_markup_keeps_the_source_and_a_generic_summary ... ok
+test mirror::transcript::tests::notices::notices_keep_stable_ids_and_ignore_duplicate_sidechain_and_partial_records ... ok
+test mirror::transcript::tests::notices::quoting_notification_xml_or_reminders_does_not_change_the_author ... ok
+test mirror::transcript::tests::notices::scheduled_and_unknown_system_origins_remain_distinct_from_user_prompts ... ok
+test mirror::transcript::tests::bounds::every_cut_shown_text_marks_the_transcript_truncated ... ok
+test mirror::transcript::tests::notices::task_notifications_are_inert_notices_with_the_complete_source ... ok
+test mirror::transcript::tests::partial_lines_wait_and_stable_entries_keep_their_ids ... ok
+test mirror::transcript::tests::oversized_and_malformed_records_do_not_hide_later_valid_messages ... ok
+test mirror::transcript::tests::question_replies::exact_async_reply_preserves_free_text_and_source_without_replaying_questions ... ok
+test mirror::transcript::tests::question_replies::consumed_question_ids_remain_bounded ... ok
+test mirror::transcript::tests::question_replies::multiple_answers_and_mixed_user_blocks_preserve_order_and_ids ... ok
+test mirror::transcript::tests::question_replies::malformed_batches_are_atomic_and_answered_ids_are_consumed ... ok
+test mirror::transcript::tests::codex_messages::codex_image_records_larger_than_one_mebibyte_keep_the_image_and_caption ... ok
+test mirror::transcript::tests::question_replies::optional_producer_fields_do_not_hide_a_correlated_reply ... ok
+test mirror::transcript::tests::question_replies::projected_question_and_answer_text_counts_toward_retention ... ok
+test mirror::transcript::tests::question_replies::remembered_question_text_has_a_separate_memory_bound ... ok
+test mirror::transcript::tests::question_replies::retained::changed_answers_remain_visible_and_explicit_user_pastes_stay_literal ... ok
+test mirror::transcript::tests::question_replies::answer_count_and_source_limits_fall_back_to_bounded_user_text ... ok
+test mirror::transcript::tests::question_replies::retained::empty_native_compaction_has_no_blank_source_expander ... ok
+test mirror::transcript::tests::question_replies::retained::interleaved_native_retained_raw_and_compacted_answers_do_not_repeat_cards_or_xml ... ok
+test mirror::transcript::tests::question_replies::retained::native_retained_answers_work_without_the_original_request ... ok
+test mirror::transcript::tests::question_replies::retained::partial_retained_overlap_keeps_new_rows_in_native_order ... ok
+test mirror::transcript::tests::question_replies::retained::retained_answers_correlate_later_raw_replies_without_the_old_tool ... ok
+test mirror::transcript::tests::question_replies::retained::compaction_only_exposes_its_bounded_message_and_preserves_later_entries ... ok
+test mirror::transcript::tests::question_replies::unmatched_or_unverified_replies_stay_literal_user_text ... ok
+test mirror::transcript::tests::a_large_files_tail_keeps_complete_records_and_absolute_entry_ids ... ok
+test mirror::transcript::tests::bounds::a_mirrored_transcript_keeps_no_more_than_a_live_chat ... ok
+test mirror::transcript::tests::trims::a_card_the_bound_kept_still_takes_its_later_result ... ok
+test mirror::transcript::tests::unicode_and_transcript_limits_keep_the_latest_complete_entries ... ok
+test mirror::transcript::tests::trims::a_clipped_calls_later_result_is_never_written_into_another_entry ... ok
+test mirror::transcript::tests::question_replies::retained::retained_rows_are_typed_bounded_and_not_inferred_from_pasted_json ... ok
+test mirror::transcript::tests::trims::repeated_reads_across_the_bound_keep_the_newest_entries ... ok
+test mirror::transcript::tests::codex_messages::codex_oversized_image_data_has_a_compact_fallback_and_keeps_its_caption ... ok
+test mirror::transcript::tests::trims::a_mirrored_transcript_at_every_entry_bound_keeps_its_newest_entries ... ok
+test mirror::transcript::tests::notices::notice_details_obey_field_and_transcript_limits_with_an_explicit_cut_marker ... ok
+test mirror::transcript::tests::codex_messages::codex_large_record_exception_requires_typed_images_and_never_exceeds_the_tail_bound ... ok
+test mirror::transcript::tests::codex_messages::codex_image_retention_obeys_the_media_budget_and_wire_frame_limit ... ok
+
+test result: ok. 102 passed; 0 failed; 0 ignored; 0 measured; 626 filtered out; finished in 0.56s
+

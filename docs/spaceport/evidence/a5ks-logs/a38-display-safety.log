@@ -1,0 +1,71 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.08s
+     Running unittests src/lib.rs (target/debug/build/spaceport-osc52/028eedfc137a1511/out/spaceport_osc52-028eedfc137a1511)
+
+running 3 tests
+test tests::decodes_padded_unpadded_and_multibyte_payloads ... ok
+test tests::rejects_malformed_and_noncanonical_payloads ... ok
+test tests::rejects_non_utf8_and_oversized_payloads ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+     Running unittests src/lib.rs (target/debug/build/spaceport-release-notes/45fbc26df9baec07/out/spaceport_release_notes-45fbc26df9baec07)
+
+running 9 tests
+test tests::controls_and_bidi_overrides_are_stripped ... ok
+test tests::highlights_are_in_text_order ... ok
+test tests::structure::emphasis_needs_a_word_boundary ... ok
+test tests::unmatched_markers_stay_literal ... ok
+test tests::only_web_links_become_clickable ... ok
+test tests::markdown_structure_becomes_typed_lines ... ok
+test tests::structure::lists_quotes_rules_and_tables_are_typed ... ok
+test tests::structure::numbers_need_a_marker_and_a_space ... ok
+test tests::bodies_are_bounded ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/debug/build/spaceport-truncate/22af35a2356be43d/out/spaceport_truncate-22af35a2356be43d)
+
+running 7 tests
+test tests::a_character_budget_bounds_clusters_of_combining_marks ... ok
+test tests::cjk_text_counts_one_cluster_per_character ... ok
+test tests::cuts_keep_every_cluster_whole ... ok
+test tests::one_line_keeps_words_apart_and_bounds_mark_runs ... ok
+test tests::width_cuts_count_wide_characters_twice ... ok
+test tests::a_long_blank_line_stays_empty ... ok
+test tests::one_line_never_ends_in_part_of_a_cluster ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/spaceport-web-url/734f09aa55ee464c/out/spaceport_web_url-734f09aa55ee464c)
+
+running 3 tests
+test tests::only_bounded_web_addresses_with_a_host_are_accepted ... ok
+test tests::saved_addresses_are_validated_when_read ... ok
+test localize::tests::the_invalid_address_message_is_complete ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+   Doc-tests spaceport_osc52
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests spaceport_release_notes
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests spaceport_truncate
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests spaceport_web_url
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

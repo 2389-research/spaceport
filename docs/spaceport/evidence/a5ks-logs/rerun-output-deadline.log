@@ -1,0 +1,19 @@
+   Compiling errno v0.3.15
+   Compiling spaceport-i18n v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-i18n)
+   Compiling nix v0.31.3
+   Compiling rustix v1.1.6
+   Compiling spaceport-protocol v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-protocol)
+   Compiling tempfile v3.27.0
+   Compiling spaceport-client v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-client)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.52s
+     Running unittests src/lib.rs (target/debug/build/spaceport-client/508690343c8459e8/out/spaceport_client-508690343c8459e8)
+
+running 5 tests
+test ssh::tests::output_deadline::stopping_the_reader_ends_it_with_the_pipe_still_open ... ok
+test ssh::tests::output_deadline::a_resolution_returns_the_same_output_as_before ... ok
+test ssh::tests::output_deadline::a_helper_holding_the_pipes_does_not_hold_the_resolution ... ok
+test ssh::tests::output_deadline::the_reader_ends_at_its_deadline_with_the_pipe_still_open ... ok
+test ssh::tests::output_deadline::a_child_that_never_exits_reports_a_timeout ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 683 filtered out; finished in 1.21s
+

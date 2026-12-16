@@ -1,0 +1,143 @@
+   Compiling errno v0.3.15
+   Compiling spaceport-i18n v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-i18n)
+   Compiling uuid v1.29.3
+   Compiling rustix v1.1.6
+   Compiling signal-hook-registry v1.4.9
+   Compiling signal-hook v0.4.6
+   Compiling spaceport-protocol v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-protocol)
+   Compiling spaceport-chat-protocol v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-chat-protocol)
+   Compiling rustix-openpty v0.2.0
+   Compiling polling v3.12.0
+   Compiling tempfile v3.27.0
+   Compiling alacritty_terminal v0.26.0
+   Compiling spaceport-backend v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-backend)
+   Compiling spaceport-client v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-client)
+   Compiling spaceport-terminal v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-terminal)
+   Compiling spaceport-core-client v0.1.0 (/Users/clint/code/spaceport/.worktrees/g591/crates/spaceport-core-client)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.17s
+     Running unittests src/lib.rs (target/debug/build/spaceport-core-client/f312b4db1dda2a08/out/spaceport_core_client-f312b4db1dda2a08)
+
+running 120 tests
+test connection::tests::abandoned::a_disconnected_waiter_closes_its_stream_with_a_full_outbound_queue ... ok
+test connection::tests::abandoned::a_full_waiter_closes_its_stream_with_a_full_outbound_queue ... ok
+test connection::tests::cycles::attach_and_subscription_cycles_close_each_route_once_and_hold_nothing ... ok
+test connection::tests::cycles::a_cycle_cut_by_loss_holds_nothing_and_closes_nothing ... ok
+test connection::tests::lifecycle::an_answer_before_the_sent_transition_remains_answered ... ok
+test connection::tests::cycles::live_streams_leave_the_full_call_budget_and_close_in_batches ... ok
+test connection::tests::lifecycle::an_answer_that_wins_the_timeout_fence_is_claimed ... ok
+test connection::tests::lifecycle::an_unsent_call_does_not_leave_a_tombstone ... ok
+test connection::tests::live::real_core_late_streams_close_without_ending_the_terminal ... ignored, needs HERDR_CORE_TEST_BINARY
+test connection::tests::cycles::a_loaded_queue_defers_two_closes_one_turn_and_writes_each_once ... ok
+test connection::tests::release::a_dropped_subscription_closes_behind_a_full_queue ... ok
+test connection::tests::release::a_release_never_closes_a_channel_the_core_reused ... ok
+test connection::tests::release::dropping_a_stream_after_remote_close_keeps_no_route_or_release_record ... ok
+test connection::tests::release::losing_the_connection_drops_pending_releases ... ok
+test connection::tests::release::a_dropped_attachment_closes_behind_a_full_queue ... ok
+test connection::tests::release::the_last_stream_closes_before_the_worker_stops ... ok
+test connection::tests::socket_wake::a_batch_bound_writes_its_share_and_leaves_the_rest_as_work ... ok
+test connection::tests::socket_wake::a_partial_frame_survives_a_wake_between_its_bytes ... ok
+test connection::tests::release::normal_frames_and_due_closes_share_the_budget_until_the_last_link_drains ... ok
+test connection::tests::socket_wake::inbound_data_and_hang_up_report_the_stream_readable ... ok
+test connection::tests::socket_wake::dropping_the_core_ends_the_worker_without_the_idle_cap ... ok
+test connection::tests::abandoned::loss_before_registration_is_lost_instead_of_a_timeout ... ok
+test connection::tests::socket_wake::a_queued_frame_ends_the_wait_before_the_idle_cap ... ok
+test connection::tests::socket_wake::a_dropped_stream_closes_its_channel_before_the_idle_cap ... ok
+test tests::backend::a_document_event_fences_older_terminal_changes ... ok
+test tests::backend::a_lost_kept_terminal_reads_as_lost ... ok
+test tests::backend::a_reported_pid_and_its_foreground_group_reach_the_app ... ok
+test connection::tests::socket_wake::more_frames_than_one_batch_arrive_whole_and_in_order ... ok
+test connection::tests::abandoned::malformed_stream_metadata_closes_the_unclaimed_channel ... ok
+test connection::tests::lifecycle::loss_ends_waiters_and_tombstones_and_refuses_registration ... ok
+test tests::backend::a_missed_snapshot_replaces_everything_and_fences_older_events ... ok
+test tests::backend::an_observer_never_types_resizes_or_focuses ... ok
+test tests::backend::an_attached_terminal_paints_cells_and_ends ... ok
+test tests::backend::the_view_is_told_when_the_program_starts_reading_the_mouse ... ok
+test tests::branding::a_newer_core_generation_requests_a_spaceport_update ... ok
+test tests::backend::events_update_whole_records ... ok
+test tests::backend::the_view_is_told_which_key_events_the_program_asks_for ... ok
+test tests::connection::a_refusal_hint_is_bounded_and_safe_for_one_line ... ok
+test tests::connection::a_closed_stream_reports_why_once ... ok
+test tests::connection::a_refusal_keeps_the_cores_kind_and_actionable_hint ... ok
+test tests::connection::a_subscription_turns_lines_into_notices ... ok
+test tests::connection::losing_the_core_fails_waiting_calls_and_ends_streams ... ok
+test tests::connection::calls_are_answered_by_id_even_out_of_order ... ok
+test tests::connection::stream_bytes_that_follow_the_answer_are_kept_and_credited ... ok
+test tests::connection::the_handshake_asks_for_framed_mode_and_checks_the_core ... ok
+test tests::document::absent_document_write_method_refuses_the_connection ... ok
+test tests::connection::viewer_frames_carry_keys_size_and_focus ... ok
+test tests::endpoint::a_session_must_be_a_folder_name ... ok
+test tests::endpoint::an_explicit_socket_wins_over_config_and_defaults ... ok
+test tests::endpoint::only_a_named_socket_is_explicit ... ok
+test tests::document::document_set_keeps_machine_and_expected_version ... ok
+test tests::document::document_get_targets_one_saved_machine ... ok
+test tests::endpoint::the_runtime_folder_holds_the_default_socket ... ok
+test tests::event::document_events_have_a_machine_but_no_terminal ... ok
+test tests::event::heartbeats_and_missed_snapshots_parse ... ok
+test tests::event::every_event_type_has_typed_data ... ok
+test tests::event::newer_words_do_not_fail ... ok
+test tests::file_read::absent_file_read_route_is_unsupported_before_dispatch ... ok
+test tests::frame::a_frame_round_trips_through_any_split ... ok
+test tests::frame::an_oversized_header_fails_before_its_payload_arrives ... ok
+test tests::frame::an_unknown_kind_is_refused ... ok
+test tests::frame::kinds_keep_their_wire_numbers ... ok
+test tests::hello::a_current_core_with_every_method_is_accepted ... ok
+test tests::file_read::text_read_preserves_exact_machine_id_path_and_line_bounds ... ok
+test tests::hello::an_old_or_newer_generation_is_refused ... ok
+test tests::hello::missing_methods_are_named ... ok
+test tests::labels::a_rename_labels_the_terminal_and_reads_the_name_back ... ok
+test tests::labels::a_spawn_preserves_the_core_machine_target ... ok
+test connection::tests::lifecycle::tombstones_keep_the_call_bound_until_the_late_answer ... ok
+test tests::live::a_real_core_runs_streams_and_stores ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::live::a_real_core_through_the_backend_traits ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::live::file_read::a_real_core_reads_only_text_from_the_renamed_machine_id ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::live::lifecycle::a_terminal_survives_detach_and_another_client_reattaches ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::live::machines::a_real_core_aggregates_a_fixture_machine ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::live::machines::a_real_core_does_not_save_a_refused_machine ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::live::machines::a_real_core_stages_distinct_binary_files_for_one_terminal ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::live::observation::reported_status_and_unreported_process_are_distinct ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::labels::a_spawn_sends_its_labels_and_reads_them_back ... ok
+test tests::live::observer::observer_input_and_resize_leave_the_program_for_its_active_view ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::live::remote_document::remote_document_reloads_by_core_id_after_hub_and_machine_reconnect ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::live::remote_terminal::run_and_attach_route_to_selected_remote_session_by_id ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::live::resize::a_private_core_orders_observer_resize_before_replacement_paint ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::live::start::a_start_brings_up_a_core_the_client_then_joins ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::live::termination::killing_one_address_keeps_same_labeled_terminal_and_other_views ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::live::start::a_start_at_a_binary_that_is_not_there_names_the_start ... ok
+test tests::machine::absent_machine_connect_is_unsupported ... ok
+test tests::labels::a_spawn_without_labels_sends_none ... ok
+test tests::machine::absent_machine_list_is_unsupported ... ok
+test tests::machine::machine_add_sends_only_a_core_ssh_target_without_install ... ok
+test tests::machine::machine_connect_requests_one_saved_name_and_returns_cores_line ... ok
+test tests::machine_manage::absent_machine_rename_is_unsupported_before_dispatch ... ok
+test tests::machine::machine_list_reads_core_owned_catalog ... ok
+test connection::tests::socket_wake::a_full_queue_is_busy_and_wakes_nothing ... ok
+test tests::machine_manage::machine_remove_is_one_exact_core_request ... ok
+test tests::machine::terminal_get_preserves_the_qualified_core_target ... ok
+test connection::tests::socket_wake::wakes_coalesce_and_are_drained_by_one_wait ... ok
+test tests::put::absent_put_route_is_unsupported_before_dispatch ... ok
+test tests::machine_manage::machine_rename_uses_core_names_and_returns_the_same_identity ... ok
+test tests::put::put_name_must_be_a_bounded_basename_before_dispatch ... ok
+test tests::observation::one_batch_carries_document_and_terminal_changes ... ok
+test tests::put::oversized_put_is_refused_before_dispatch ... ok
+test tests::observation::missed_snapshot_marks_documents_stale_and_fences_old_events ... ok
+test tests::put::put_preserves_the_qualified_terminal_and_binary_bytes ... ok
+test tests::resize::a_core_without_the_hello_feature_gets_the_old_attach_request ... ok
+test tests::observation::owner::dropping_the_backend_ends_its_watch_even_while_the_peer_stays_open ... ok
+test tests::resize::resize_frames_have_exactly_one_valid_bounded_grid ... ok
+test tests::resize::confirmed_observer_keeps_resize_before_later_data_and_credits_only_bytes ... ok
+test tests::resize::an_unrequested_resize_is_a_protocol_error_even_if_reply_claims_support ... ok
+test tests::stale::a_holder_of_another_build_reads_as_a_stale_core ... ok
+test tests::stale::other_refusals_are_not_a_stale_core ... ok
+test tests::resize::resize_markers_cannot_grow_without_a_reader ... ok
+test tests::resize::malformed_resize_ends_the_connection_without_delivering_later_data ... ok
+test tests::resize::confirmed_observer_resizes_its_emulator_before_replacement_paint ... ok
+test connection::tests::abandoned::late_stream_answers_close_the_core_channel ... ok
+test tests::event::lines_join_across_frames_and_stay_bounded ... ok
+test tests::backend::a_wheel_the_program_ignores_scrolls_history_and_typing_returns_live ... ok
+test tests::backend::a_synchronized_update_that_never_ends_is_shown_in_time ... ok
+test tests::start::a_restart_runs_server_restart ... ok
+test tests::backend::an_observer_draws_at_the_size_the_active_viewer_set ... ok
+test tests::start::failed_start_ends_the_stderr_drain_at_the_deadline ... ok
+
+test result: ok. 105 passed; 0 failed; 15 ignored; 0 measured; 0 filtered out; finished in 2.05s
+
