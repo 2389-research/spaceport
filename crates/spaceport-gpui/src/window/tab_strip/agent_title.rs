@@ -31,7 +31,7 @@ impl SpaceportWindow {
             .agent_title
             .then(|| title(snapshot, tab))
             .flatten()
-            .unwrap_or_else(|| spaceport_client::text::tab_label(snapshot, tab).to_owned());
+            .unwrap_or_else(|| spaceport_client::text::tab_label(snapshot, tab));
         if self.config.show_agent_idle_age
             && tab.agent_status == AgentStatus::Idle
             && let Some(agent) = single_agent(snapshot, tab)

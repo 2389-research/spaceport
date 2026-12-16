@@ -54,32 +54,44 @@ pub fn caption(text: &str) -> Option<&str> {
     (!body.is_empty()).then_some(body)
 }
 
+/// A tab label stays far longer than any strip can show, so the bound only
+/// stops a runaway daemon label from being scanned and laid out in full.
+const TAB_LABEL_LIMIT: usize = 160;
+
+/// `caption` made one safe line of display text: daemon labels are untrusted,
+/// so control and direction-override characters never reach the strip.
+fn safe_caption(text: Option<&str>) -> Option<String> {
+    let text = safe_text(caption(text?)?, TAB_LABEL_LIMIT);
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
 /// A tab's display label, with a useful fallback for an agent transport marker.
 /// This does not mutate the authoritative snapshot or a user's labels.
-pub fn tab_label<'a>(snapshot: &'a ClientShellSnapshot, tab: &'a ClientShellTab) -> &'a str {
-    caption(&tab.label)
+pub fn tab_label(snapshot: &ClientShellSnapshot, tab: &ClientShellTab) -> String {
+    safe_caption(Some(&tab.label))
         .or_else(|| {
             snapshot
                 .panes
                 .iter()
                 .filter(|pane| pane.tab_id == tab.tab_id)
-                .find_map(|pane| pane.label.as_deref().and_then(caption))
+                .find_map(|pane| safe_caption(pane.label.as_deref()))
         })
         .or_else(|| {
             snapshot
                 .agents
                 .iter()
                 .filter(|agent| agent.tab_id == tab.tab_id)
-                .find_map(|agent| agent.title.as_deref().and_then(caption))
+                .find_map(|agent| safe_caption(agent.title.as_deref()))
         })
         .or_else(|| {
             snapshot
                 .workspaces
                 .iter()
                 .find(|workspace| workspace.workspace_id == tab.workspace_id)
-                .and_then(|workspace| caption(&workspace.label))
+                .and_then(|workspace| safe_caption(Some(&workspace.label)))
         })
-        .unwrap_or("Terminal")
+        .unwrap_or_else(|| "Terminal".to_owned())
 }
 
 /// Bytes of clipboard payload this client will produce. Terminal content is

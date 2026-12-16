@@ -31,7 +31,7 @@ fn fixture() -> ClientShellSnapshot {
 #[test]
 fn a_tab_is_named_by_its_label_then_its_pane_then_its_agent_then_its_workspace() {
     let mut snapshot = fixture();
-    let name = |snapshot: &ClientShellSnapshot| tab_label(snapshot, &snapshot.tabs[0]).to_owned();
+    let name = |snapshot: &ClientShellSnapshot| tab_label(snapshot, &snapshot.tabs[0]);
     assert_eq!(name(&snapshot), "main", "the daemon's own tab label");
     snapshot.tabs[0].label = "  ".into();
     assert_eq!(name(&snapshot), "shell", "a blank tab label is no label");
@@ -53,5 +53,35 @@ fn a_transport_envelope_does_not_name_a_tab() {
         tab_label(&snapshot, &snapshot.tabs[0]),
         "shell",
         "the pane's label names the tab instead"
+    );
+}
+
+/// A daemon tab label is untrusted text: control and direction-override
+/// characters never reach the strip, and a label with nothing safe left falls
+/// through to the next candidate.
+#[test]
+fn a_tab_label_is_one_safe_line_and_falls_through_when_nothing_safe_is_left() {
+    let mut snapshot = fixture();
+    snapshot.tabs[0].label = "re\u{1b}[31mlease\u{202e}".into();
+    assert_eq!(
+        tab_label(&snapshot, &snapshot.tabs[0]),
+        "re[31mlease",
+        "an escape and a direction override are dropped"
+    );
+    snapshot.tabs[0].label = "\u{1b}\u{202e}\u{7}".into();
+    assert_eq!(
+        tab_label(&snapshot, &snapshot.tabs[0]),
+        "shell",
+        "nothing safe is no label"
+    );
+    snapshot.tabs[0].label = "x\n\ny".into();
+    assert_eq!(tab_label(&snapshot, &snapshot.tabs[0]), "xy", "one line");
+    snapshot.tabs[0].label = "t".repeat(400);
+    assert_eq!(tab_label(&snapshot, &snapshot.tabs[0]).chars().count(), 160);
+    snapshot.tabs[0].label = "  My chosen tab  ".into();
+    assert_eq!(
+        tab_label(&snapshot, &snapshot.tabs[0]),
+        "My chosen tab",
+        "surrounding blanks go"
     );
 }

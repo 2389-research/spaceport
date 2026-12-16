@@ -33,7 +33,7 @@ fn snapshot_names(snapshot: &ClientShellSnapshot) -> Vec<String> {
         }
     }
     for tab in &snapshot.tabs {
-        names.push(spaceport_client::text::tab_label(snapshot, tab).to_owned());
+        names.push(spaceport_client::text::tab_label(snapshot, tab));
     }
     names.extend(snapshot.panes.iter().filter_map(|pane| pane.label.clone()));
     for agent in &snapshot.agents {
