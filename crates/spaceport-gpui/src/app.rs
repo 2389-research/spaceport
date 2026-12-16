@@ -212,6 +212,7 @@ fn open_window_placed(
                 );
                 crate::window_state::WindowState::observe(
                     window,
+                    view.window_target(),
                     SpaceportWindow::window_target,
                     cx,
                 );

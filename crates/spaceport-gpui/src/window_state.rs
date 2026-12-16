@@ -380,19 +380,21 @@ impl WindowState {
         }
     }
 
-    /// Observes a new main window, saving its geometry with the target
-    /// `target` reads from its view: the host or Core group it shows now, as
-    /// a window can be told to show another one.
+    /// Observes a new main window, saving its geometry with `initial`, the
+    /// target its view shows as it was built, and with the target `target`
+    /// reads from its view on each bounds change: a window can be told to show
+    /// another host or Core group.
     pub(crate) fn observe<T: 'static>(
         window: &mut Window,
-        target: impl Fn(&T) -> Option<WindowTarget> + Clone + 'static,
+        initial: Option<WindowTarget>,
+        target: impl Fn(&T) -> Option<WindowTarget> + 'static,
         cx: &mut Context<T>,
     ) {
         let id = window.window_handle().window_id();
         if !cx.has_global::<Self>() {
             return;
         }
-        let geometry = Geometry::from_window(window, cx, target(cx.entity().read(cx)));
+        let geometry = Geometry::from_window(window, cx, initial);
         cx.global_mut::<Self>().update(id, geometry);
         cx.observe_window_bounds(window, move |view, window, cx| {
             let geometry = Geometry::from_window(window, cx, target(view));
