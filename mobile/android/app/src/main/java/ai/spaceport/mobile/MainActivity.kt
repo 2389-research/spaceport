@@ -3,7 +3,6 @@
 package ai.spaceport.mobile
 
 import android.app.AlertDialog
-import android.app.Application
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -19,36 +18,8 @@ import android.widget.*
 import androidx.core.net.toUri
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import uniffi.spaceport_mobile.MobileView
-
-internal class RetainedPhone(app: Application) : AndroidViewModel(app) {
-    val hosts = HostStore(app)
-    val catalog = AgentCatalog(app)
-    val sessions = linkedMapOf<HostProfile, SessionController>()
-    val previews = mutableMapOf<HostProfile, PanePreviews>()
-    var homeQuery = ""
-    var selected: HostProfile? = null
-    var pending: AgentRow? = null
-    var routed = false
-    var revision: ULong? = null
-    var pickingFileFor: Pair<SessionDraft, uniffi.spaceport_mobile.InputTarget>? = null
-    var toWorkspaces = false
-    var nextWaiting = false
-    var parkedShortcutHost: HostProfile? = null
-    var routeError: String? = null
-    /** Screens opened above Home, newest last. */
-    val pages = mutableListOf<Page>()
-    val work: ExecutorService = Executors.newSingleThreadExecutor()
-
-    override fun onCleared() {
-        sessions.values.forEach { it.close() }
-        work.shutdownNow()
-    }
-}
 
 class MainActivity : ComponentActivity(), Pages {
     private lateinit var phone: RetainedPhone
@@ -150,9 +121,11 @@ class MainActivity : ComponentActivity(), Pages {
         launchShortcut(intent)
     }
 
-    private fun shortcutBlocked() = phone.pending != null || hostEditor != null || picker != null ||
-        terminal?.isEditing == true || phone.pickingFileFor != null || disconnectQuestion?.get()?.showing == true
+    private val eviction = EvictionAsk()
     private var disconnectQuestion: java.lang.ref.WeakReference<DisconnectLeaveDialog>? = null
+    private fun shortcutBlocked() = eviction.showing || disconnectQuestion?.get()?.showing == true ||
+        phone.pending != null || hostEditor != null || picker != null || terminal?.isEditing == true ||
+        phone.pickingFileFor != null
 
     private fun launchShortcut(intent: Intent) {
         val action = LauncherAction.from(this, intent) ?: return
@@ -204,6 +177,7 @@ class MainActivity : ComponentActivity(), Pages {
     }
 
     override fun onDestroy() {
+        eviction.dismiss()
         handler.removeCallbacks(refresh)
         disconnectQuestion?.get()?.dismiss()
         picker?.dismiss()
@@ -232,7 +206,13 @@ class MainActivity : ComponentActivity(), Pages {
         phone.catalog.observe(host, view)
     }
 
-    private fun open(host: HostProfile, agent: AgentRow? = null, workspaces: Boolean = false, nextWaiting: Boolean = false) {
+    /** Opens [host], asking first when that open would retire a retained session's unsent draft. */
+    private fun open(host: HostProfile, agent: AgentRow? = null, workspaces: Boolean = false, nextWaiting: Boolean = false, fromPage: Boolean = false) {
+        val proceed = { if (fromPage) phone.pages.clear(); openNow(host, agent, workspaces, nextWaiting) }
+        if (!eviction.show(this, ui, phone, host, proceed)) proceed()
+    }
+
+    private fun openNow(host: HostProfile, agent: AgentRow?, workspaces: Boolean, nextWaiting: Boolean) {
         rosterRefresh.cancel()
         handler.removeCallbacks(refresh)
         phone.selected = host
@@ -380,7 +360,7 @@ class MainActivity : ComponentActivity(), Pages {
                 val details = buildList {
                     add(row.path)
                     add(observationLabel(row.seenAt, now))
-                    if (searching || profiles.size > 1) add("${row.host.destination} · ${row.host.session}")
+                    if (searching || profiles.size > 1) add(row.host.sessionLabel)
                     if (section == AgentSection.SNOOZED)
                         phone.catalog.marks[row.key]?.let {
                             add(
@@ -770,7 +750,7 @@ class MainActivity : ComponentActivity(), Pages {
             else ->
                 drawStatus(
                     "Connecting",
-                    host.destination + " · " + host.session,
+                    host.sessionLabel,
                     listOf("Back to agents" to ::goHome),
                 )
         }
@@ -941,10 +921,7 @@ class MainActivity : ComponentActivity(), Pages {
 
     override fun redraw() = showHome()
 
-    override fun open(profile: HostProfile) {
-        phone.pages.clear()
-        open(profile, null)
-    }
+    override fun open(profile: HostProfile) = open(host = profile, fromPage = true)
 
     override fun forget(profiles: Collection<HostProfile>) = profiles.forEach { host ->
         phone.sessions.remove(host)?.let {

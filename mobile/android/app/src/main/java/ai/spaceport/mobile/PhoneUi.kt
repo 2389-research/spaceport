@@ -203,3 +203,6 @@ internal val HostProfile.destination: String
         val address = if (':' in hostname) "[$hostname]" else hostname
         return "$username@$address" + if (port == 22) "" else ":$port"
     }
+
+/** One saved session as the app names it: its SSH destination and its Herdr session. */
+internal val HostProfile.sessionLabel: String get() = "$destination · $session"
