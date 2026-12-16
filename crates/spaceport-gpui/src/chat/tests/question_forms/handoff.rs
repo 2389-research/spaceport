@@ -643,6 +643,28 @@ fn another_provider_process_holding_the_session_hands_nothing(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn another_payload_for_the_same_action_hands_nothing(cx: &mut TestAppContext) {
+    let forms = answered(cx);
+    let reviewed = review(&forms, None, cx);
+    let mut session = waiting();
+    let mut answers = Answers::default();
+    let card = draft(&forms, 0);
+    let changed = Answer::Submit {
+        answers: Vec::new(),
+    };
+    let reading = live(card, &changed);
+    let result = handoff::answer(&mut answers, &mut session, reviewed, card, reading, 10);
+    assert!(matches!(
+        result,
+        Err(Refusal::Delivery(DeliveryRefusal::Confirmation(
+            ConfirmationRefusal::Payload
+        )))
+    ));
+    assert_eq!(answers.answering(QuestionId(1)), None);
+    assert!(session.resend().is_empty());
+}
+
+#[gpui::test]
 fn another_action_than_the_one_reviewed_hands_nothing(cx: &mut TestAppContext) {
     let forms = answered(cx);
     let reviewed = review(&forms, None, cx);
