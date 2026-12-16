@@ -1,5 +1,5 @@
 // ABOUTME: Checks that a tab closes when the program of its only pane ends.
-// ABOUTME: Checks that an ended split pane leaves its tab and that a running one stays.
+// ABOUTME: Keeps a chat's pane and a failed screen, and hands the keyboard on.
 
 use super::{
     ending, scripted_core,
@@ -8,6 +8,7 @@ use super::{
 use crate::{
     SpaceportWindow,
     browser::{Location, Store, TabId},
+    chat::{Surface, tests::core_panes},
     core_terminals::{CoreTerminalView, TabPanes, layout, worker::Link},
 };
 use gpui::{AppContext as _, TestAppContext, WindowHandle};
@@ -74,6 +75,22 @@ fn end(
         .update(cx, |view, _, cx| {
             view.core_terminals.views[&(tab, terminal.clone())]
                 .update(cx, |pane, cx| pane.end_for_test(cx));
+        })
+        .unwrap();
+}
+
+/// Reports why the worker of `terminal` could not show its screen.
+fn fail(
+    window: &WindowHandle<SpaceportWindow>,
+    tab: TabId,
+    terminal: &TerminalId,
+    cx: &mut TestAppContext,
+) {
+    window
+        .update(cx, |view, _, cx| {
+            view.core_terminals.views[&(tab, terminal.clone())].update(cx, |pane, cx| {
+                pane.fail_for_test("the Core refused the attach", cx)
+            });
         })
         .unwrap();
 }
@@ -209,6 +226,130 @@ fn a_program_that_has_not_ended_keeps_its_tab_and_its_pane(cx: &mut TestAppConte
                 .contains_key(&(tab, id("t1"))))
             .unwrap(),
         "the running pane keeps its view"
+    );
+    cx.quit();
+}
+
+/// The key of the chat drawn over `terminal`'s pane.
+fn chat_pane_id(view: &SpaceportWindow, terminal: &TerminalId) -> String {
+    view.chats
+        .panes()
+        .find(|pane| pane.target.surface == Surface::Core(terminal.clone()))
+        .map(|pane| pane.target.pane_id.clone())
+        .expect("a chat is drawn over the terminal's pane")
+}
+
+/// Leaves the driving tab of the chat fixture holding only the chat's
+/// terminal, with a view of it drawn, and answers the chat's key.
+fn lone_chat_pane(view: &gpui::Entity<SpaceportWindow>, tab: TabId, cx: &mut gpui::App) -> String {
+    assert_eq!(
+        Store::update(cx, |store| store
+            .edit_panes(tab, |panes| panes.remove(&id("t2")))),
+        Some(true),
+        "the shell leaves the chat alone in its tab"
+    );
+    view.update(cx, |view, cx| {
+        view.draw_core_view_for_test(tab, id("t1"), cx)
+    });
+    chat_pane_id(view.read(cx), &id("t1"))
+}
+
+#[gpui::test]
+fn an_ended_agent_keeps_the_pane_its_chat_is_drawn_over(cx: &mut TestAppContext) {
+    let (view, _stream, _program, cx) = core_panes::attached(cx);
+    cx.update(|window, cx| {
+        let tab = core_panes::tab(core_panes::DRIVEN, cx);
+        let pane_id = lone_chat_pane(&view, tab, cx);
+        view.update(cx, |view, cx| {
+            view.core_terminals.views[&(tab, id("t1"))].update(cx, |pane, cx| pane.end_for_test(cx))
+        });
+        view.update(cx, |view, cx| view.poll_core_panes(window, cx));
+        assert!(
+            !cx.global::<Store>().has_ending(),
+            "a kept pane ends nothing"
+        );
+        let shown = view.read(cx);
+        let chat = shown.chats.pane(&pane_id).expect("the chat's tab stayed");
+        assert!(
+            chat.composer.is_some(),
+            "the composer the next prompt restarts the agent from lives"
+        );
+        assert!(
+            !shown.chats.raw(&pane_id),
+            "the pane still shows the chat, not only its terminal"
+        );
+        assert!(
+            shown.core_chat_focus(tab, &id("t1"), window, cx).is_some(),
+            "the chat still takes the keyboard"
+        );
+        assert_eq!(
+            layout(tab, cx).map(|(panes, _)| panes.len()),
+            Some(1),
+            "the pane stays in its tab"
+        );
+    });
+}
+
+#[gpui::test]
+fn a_pane_switched_back_to_its_terminal_still_closes_when_its_agent_ends(cx: &mut TestAppContext) {
+    let (view, _stream, _program, cx) = core_panes::attached(cx);
+    cx.update(|window, cx| {
+        let tab = core_panes::tab(core_panes::DRIVEN, cx);
+        let pane_id = lone_chat_pane(&view, tab, cx);
+        assert!(view.update(cx, |view, _| view.chats.set_raw(&pane_id, true)));
+        view.update(cx, |view, cx| {
+            view.core_terminals.views[&(tab, id("t1"))].update(cx, |pane, cx| pane.end_for_test(cx))
+        });
+        view.update(cx, |view, cx| view.poll_core_panes(window, cx));
+        assert!(
+            cx.global::<Store>().get(tab).is_none(),
+            "a pane showing only its terminal closes its tab"
+        );
+    });
+}
+
+#[gpui::test]
+fn the_tab_beside_an_ended_pane_takes_the_keyboard(cx: &mut TestAppContext) {
+    let (window, key) = window_on(cx);
+    let gone = open(&key, Panes::single(id("t1")), false, cx);
+    let kept = open(&key, Panes::single(id("t3")), false, cx);
+    show(&window, kept, false, cx);
+    show(&window, gone, false, cx);
+
+    end(&window, gone, &id("t1"), cx);
+    tick(&window, cx);
+    assert_eq!(panes_of(gone, cx), None, "the ended tab closes");
+    assert_eq!(
+        window
+            .update(cx, |view, window, cx| view
+                .core_terminals
+                .focused_pane(window, cx))
+            .unwrap(),
+        Some((kept, id("t3"))),
+        "the tab beside it has the keyboard, not the gone tab's view"
+    );
+    cx.quit();
+}
+
+#[gpui::test]
+fn a_screen_that_failed_to_show_keeps_its_tab_while_an_ended_one_closes(cx: &mut TestAppContext) {
+    let (window, key) = window_on(cx);
+    let failed = open(&key, Panes::single(id("t1")), false, cx);
+    let ended = open(&key, Panes::single(id("t3")), false, cx);
+    show(&window, failed, false, cx);
+    show(&window, ended, false, cx);
+
+    fail(&window, failed, &id("t1"), cx);
+    end(&window, ended, &id("t3"), cx);
+    tick(&window, cx);
+    assert!(
+        panes_of(failed, cx).is_some(),
+        "a failure is shown in its tab, so the tab stays"
+    );
+    assert_eq!(
+        panes_of(ended, cx),
+        None,
+        "the ended program closes its tab"
     );
     cx.quit();
 }

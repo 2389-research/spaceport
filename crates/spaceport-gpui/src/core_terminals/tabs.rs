@@ -271,7 +271,9 @@ impl SpaceportWindow {
     /// its tab closes the tab, as the last pane of a close does, and a
     /// mirror's tab goes with the terminal it watched. Nothing is ended: the
     /// terminal's program is already gone, and the store's ending read finds
-    /// it finished and sends no kill.
+    /// it finished and sends no kill. A pane a chat is drawn over stays: the
+    /// chat starts its agent again with the next prompt, so closing the pane
+    /// would take the conversation and its composer with it.
     fn close_ended_core_pane(
         &mut self,
         tab: TabId,
@@ -279,6 +281,9 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.core_pane_has_chat(tab, terminal, cx) {
+            return;
+        }
         let alone =
             layout(tab, cx).is_some_and(|(panes, _)| panes.len() == 1 && panes.contains(terminal));
         if alone {
