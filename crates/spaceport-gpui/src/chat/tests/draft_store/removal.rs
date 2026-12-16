@@ -89,3 +89,27 @@ fn a_late_release_does_not_overwrite_the_quit_snapshot(cx: &mut TestAppContext) 
         assert_eq!(record.draft, "Half a thought");
     });
 }
+
+#[gpui::test]
+fn releasing_one_window_only_frees_its_own_same_target_draft(cx: &mut TestAppContext) {
+    cx.update(|cx| Store::at(None, NOW).install(cx));
+    let _live = edited_window(cx);
+    let leaving = edited_window(cx);
+    leaving
+        .update(cx, |_, window, _| window.remove_window())
+        .unwrap();
+    let chat = target("p1", A);
+    cx.update(|cx| {
+        let store = Store::of_mut(cx).unwrap();
+        let mut reopened = chats_showing(&chat);
+        assert!(reopened.restore_drafts(store));
+        assert_eq!(
+            reopened.pane("p1").unwrap().draft.as_deref(),
+            Some("Half a thought")
+        );
+        assert!(!chats_showing(&chat).restore_drafts(store));
+        reopened.pane_mut("p1").unwrap().draft = None;
+        reopened.save_drafts(store, &[], now_ms()).unwrap();
+        assert_eq!(store.record(&chat).unwrap().draft, "Half");
+    });
+}

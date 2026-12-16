@@ -850,7 +850,7 @@ impl Chats {
                 continue;
             }
             pane.restored = true;
-            if let Some(revision) = store.restored_revision(&pane.target) {
+            if let Some(revision) = store.claim(&pane.target) {
                 changed |= pane.restore(revision.record());
                 pane.draft_revision = Some(revision);
             }

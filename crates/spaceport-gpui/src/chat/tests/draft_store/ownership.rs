@@ -1,5 +1,5 @@
-// ABOUTME: Exercises windows sharing one exact chat target and one saved record.
-// ABOUTME: Only a local edit may replace a newer snapshot, and only its holder can clear it.
+// ABOUTME: Exercises independent window drafts for the same exact chat target.
+// ABOUTME: Only the holder of a saved revision can replace or clear it.
 use super::*;
 
 #[test]
@@ -45,77 +45,169 @@ fn blank_polls_leave_a_shelved_record_intact_for_the_next_launch() {
 }
 
 #[test]
-fn an_edit_replaces_the_whole_record_and_idle_windows_cannot_publish_it_again() {
+fn each_window_edits_and_clears_only_its_own_record() {
+    let chat = target("p1", A);
+    let mut store = Store::default();
+    let mut first = chats_showing(&chat);
+    let mut second = chats_showing(&chat);
+    poll_drafts(&mut first, &mut store, &[drafted(&chat, "one")], NOW);
+    assert!(!second.restore_drafts(&store));
+    poll_drafts(&mut second, &mut store, &[drafted(&chat, "two")], NOW + 1);
+    let other = store.record(&chat).unwrap().clone();
+    assert_eq!(other.draft, "two");
+    let fits = store.fit_count;
+    for now in [NOW + 2, NOW + 3] {
+        poll_drafts(&mut first, &mut store, &[drafted(&chat, "one")], now);
+        poll_drafts(&mut second, &mut store, &[drafted(&chat, "two")], now);
+    }
+    assert_eq!(store.fit_count, fits);
+    first
+        .pane_mut("p1")
+        .unwrap()
+        .attachments
+        .push("file".into());
+    poll_drafts(&mut first, &mut store, &[drafted(&chat, "one")], NOW + 4);
+    let saved = store.record(&chat).unwrap();
+    assert_eq!(saved.draft, "one");
+    assert_eq!(saved.attachments, [PathBuf::from("file")]);
+    first.pane_mut("p1").unwrap().attachments.clear();
+    poll_drafts(&mut first, &mut store, &[], NOW + 5);
+    assert_eq!(store.record(&chat), Some(&other));
+    poll_drafts(&mut second, &mut store, &[], NOW + 6);
+    assert!(store.record(&chat).is_none());
+}
+
+#[test]
+fn identical_words_and_timestamps_still_have_separate_owners() {
     let chat = target("p1", A);
     let mut store = Store::default();
     let mut first = chats_showing(&chat);
     let mut second = chats_showing(&chat);
     second.restore_drafts(&store);
-    let pane = first.pane_mut("p1").unwrap();
-    pane.attachments.push("first".into());
-    pane.parked.push("parked".into());
-    let owed = sent("first prompt", &["carried"], NOW);
-    pane.outbox.restore(held(&owed, &chat));
-    poll_drafts(&mut first, &mut store, &[drafted(&chat, "one")], NOW);
-    let mut stale = chats_showing(&chat);
-    assert!(stale.restore_drafts(&store));
-    second
-        .pane_mut("p1")
-        .unwrap()
-        .attachments
-        .push("second".into());
-    poll_drafts(&mut second, &mut store, &[drafted(&chat, "two")], NOW);
-    let fits = store.fit_count;
-    for now in [NOW + 1, NOW + 2] {
-        poll_drafts(&mut first, &mut store, &[drafted(&chat, "one")], now);
-        poll_drafts(&mut stale, &mut store, &[], now);
-        poll_drafts(&mut second, &mut store, &[drafted(&chat, "two")], now);
-    }
-    assert_eq!(store.fit_count, fits);
-    let saved = store.record(&chat).unwrap();
-    assert_eq!(saved.draft, "two");
-    assert_eq!(saved.attachments, [PathBuf::from("second")]);
-    assert!(saved.parked.is_empty());
-    assert!(saved.unanswered.is_empty());
-
-    // An edit to just the files is a change, even with the same draft text.
-    first.pane_mut("p1").unwrap().attachments.clear();
-    poll_drafts(&mut first, &mut store, &[drafted(&chat, "one")], NOW + 3);
-    let saved = store.record(&chat).unwrap();
-    assert_eq!(saved.draft, "one");
-    assert!(saved.attachments.is_empty());
-    assert_eq!(saved.parked, [PathBuf::from("parked")]);
-    assert_eq!(saved.unanswered, [owed]);
-    let pane = first.pane_mut("p1").unwrap();
-    pane.parked.clear();
-    pane.outbox = Default::default();
-    poll_drafts(&mut first, &mut store, &[], NOW + 4);
-    assert!(store.record(&chat).is_none());
-    poll_drafts(&mut stale, &mut store, &[], NOW + 5);
-    poll_drafts(&mut second, &mut store, &[drafted(&chat, "two")], NOW + 5);
-    assert!(store.record(&chat).is_none());
-}
-
-#[test]
-fn a_stale_clear_cannot_delete_a_new_edition_even_with_identical_words_and_timestamp() {
-    let chat = target("p1", A);
-    let mut store = Store::default();
-    let mut writer = chats_showing(&chat);
-    let mut stale = chats_showing(&chat);
-    poll_drafts(&mut writer, &mut store, &[drafted(&chat, "same")], NOW);
-    stale.restore_drafts(&store);
-    for text in ["new", "same"] {
-        poll_drafts(&mut writer, &mut store, &[drafted(&chat, text)], NOW);
-    }
-    stale.pane_mut("p1").unwrap().draft = None;
-    poll_drafts(&mut stale, &mut store, &[], NOW + 1);
+    poll_drafts(&mut first, &mut store, &[drafted(&chat, "same")], NOW);
+    poll_drafts(&mut second, &mut store, &[drafted(&chat, "same")], NOW);
+    poll_drafts(&mut second, &mut store, &[], NOW + 1);
     assert_eq!(store.record(&chat).unwrap().draft, "same");
-    poll_drafts(&mut writer, &mut store, &[], NOW + 2);
+    assert!(!chats_showing(&chat).restore_drafts(&store));
+    poll_drafts(&mut first, &mut store, &[], NOW + 2);
     assert!(store.record(&chat).is_none());
 }
 
 #[test]
-fn a_legacy_restore_survives_shelving_without_reclaiming_a_newer_record() {
+fn restart_claims_whole_records_newest_first_before_and_after_an_edit_or_clear() {
+    let chat = target("p1", A);
+    for clear in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("chat-drafts.json");
+        let mut store = Store::at(Some(path.clone()), NOW);
+        let mut first = chats_showing(&chat);
+        let mut second = chats_showing(&chat);
+        for (window, name, stamp) in [(&mut first, "one", NOW), (&mut second, "two", NOW + 1)] {
+            assert!(!window.restore_drafts(&store));
+            let pane = window.pane_mut("p1").unwrap();
+            pane.attachments.push(format!("{name} visible").into());
+            pane.parked.push(format!("{name} parked").into());
+            pane.outbox.hold(
+                &chat,
+                Some(epoch(stamp.into())),
+                CommandId::random(),
+                format!("{name} pending"),
+                vec![Attachment {
+                    path: format!("{name} sent"),
+                }],
+                stamp,
+            );
+            window
+                .save_drafts(&mut store, &[drafted(&chat, name)], stamp)
+                .unwrap();
+        }
+        store.finish();
+        let mut store = Store::at(Some(path.clone()), NOW + 2);
+        let mut newest = chats_showing(&chat);
+        assert!(newest.restore_drafts(&store));
+        assert_recovered(&newest, "two", NOW + 1);
+        let pane = newest.pane_mut("p1").unwrap();
+        pane.draft = None;
+        if clear {
+            pane.outbox = Default::default();
+            pane.attachments.clear();
+            pane.parked.clear();
+        }
+        let text = if clear { "" } else { "edited" };
+        poll_drafts(&mut newest, &mut store, &[drafted(&chat, text)], NOW + 3);
+        let mut older = chats_showing(&chat);
+        assert!(older.restore_drafts(&store));
+        assert_recovered(&older, "one", NOW);
+        assert!(!chats_showing(&chat).restore_drafts(&store));
+        store.finish();
+        let records = draft_store::parse(&fs::read(path).unwrap(), NOW + 4).unwrap();
+        let words: Vec<_> = records.iter().map(|record| record.draft.as_str()).collect();
+        if clear {
+            assert_eq!(words, ["one"]);
+        } else {
+            assert_eq!(words, ["edited", "one"]);
+        }
+        assert_eq!(records.last().unwrap().updated_ms, NOW);
+    }
+}
+
+fn assert_recovered(window: &Chats, name: &str, stamp: u64) {
+    let pane = window.pane("p1").unwrap();
+    assert_eq!(pane.draft.as_deref(), Some(name));
+    assert_eq!(pane.attachments, [PathBuf::from(format!("{name} visible"))]);
+    assert_eq!(pane.parked, [PathBuf::from(format!("{name} parked"))]);
+    let mut owed = sent(
+        &format!("{name} pending"),
+        &[&format!("{name} sent")],
+        stamp,
+    );
+    owed.epoch = Some(epoch(stamp.into()));
+    assert_eq!(
+        pane.outbox.held().map(Recovery::of).collect::<Vec<_>>(),
+        [owed]
+    );
+    assert_eq!(
+        pane.outbox.held().next().unwrap().delivery,
+        Delivery::Uncertain
+    );
+    assert!(!pane.has_link());
+}
+
+#[test]
+fn equal_time_claims_follow_file_order_and_only_the_unclaimed_copy_expires() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let chat = target("p1", A);
+    let records =
+        [("older", NOW), ("first", NOW + 1), ("second", NOW + 1)].map(|(draft, updated_ms)| {
+            serde_json::json!({"target": chat, "draft": draft, "updated_ms": updated_ms,
+            "attachments": [], "unanswered": []})
+        });
+    fs::write(
+        &path,
+        serde_json::json!({"version": 1, "records": records}).to_string(),
+    )
+    .unwrap();
+    let mut store = Store::at(Some(path), NOW + 1);
+    let mut first = chats_showing(&chat);
+    let mut second = chats_showing(&chat);
+    assert!(first.restore_drafts(&store));
+    assert!(second.restore_drafts(&store));
+    assert_eq!(first.pane("p1").unwrap().draft.as_deref(), Some("first"));
+    assert_eq!(second.pane("p1").unwrap().draft.as_deref(), Some("second"));
+    poll_drafts(&mut first, &mut store, &[], NOW + RETENTION_MS + 1);
+    assert!(!chats_showing(&chat).restore_drafts(&store));
+    drop(second);
+    let mut reopened = chats_showing(&chat);
+    assert!(reopened.restore_drafts(&store));
+    assert_eq!(
+        reopened.pane("p1").unwrap().draft.as_deref(),
+        Some("second")
+    );
+}
+
+#[test]
+fn a_legacy_record_is_claimed_once_and_released_with_its_shelf() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("chat-drafts.json");
     let chat = target("p1", A);
@@ -127,22 +219,23 @@ fn a_legacy_restore_survives_shelving_without_reclaiming_a_newer_record() {
     fs::write(&path, file.to_string()).unwrap();
     let mut store = Store::at(Some(path), NOW);
     let mut writer = chats_showing(&chat);
-    let mut stale = chats_showing(&chat);
+    let mut blank = chats_showing(&chat);
     assert!(writer.restore_drafts(&store));
-    poll_drafts(&mut stale, &mut store, &[], NOW + 1);
+    assert!(!poll_drafts(&mut blank, &mut store, &[], NOW + 1));
+    assert!(blank.pane("p1").unwrap().outbox.held().next().is_none());
     assert_eq!(store.fit_count, 0, "connecting is not a draft edit");
-    writer.pane_mut("p1").unwrap().draft = None;
-    poll_drafts(&mut writer, &mut store, &[drafted(&chat, "new")], NOW + 2);
-    stale.reconcile(vec![], Instant::now(), &mut closed());
-    stale.save_drafts(&mut store, &[], NOW + 3).unwrap();
-    stale.reconcile(vec![chat.clone()], Instant::now(), &mut closed());
-    poll_drafts(&mut stale, &mut store, &[], NOW + 4);
-    assert_eq!(store.record(&chat).unwrap().draft, "new");
-    let pane = stale.pane_mut("p1").unwrap();
-    pane.outbox = Default::default();
-    pane.draft = None;
-    poll_drafts(&mut stale, &mut store, &[], NOW + 5);
-    assert_eq!(store.record(&chat).unwrap().draft, "new");
+    writer.reconcile(vec![], Instant::now(), &mut closed());
+    writer.save_drafts(&mut store, &[], NOW + 2).unwrap();
+    assert!(!chats_showing(&chat).restore_drafts(&store));
+    drop(writer);
+    let mut reopened = chats_showing(&chat);
+    assert!(reopened.restore_drafts(&store));
+    let pane = reopened.pane("p1").unwrap();
+    assert_eq!(pane.draft.as_deref(), Some("legacy"));
+    let prompt = pane.outbox.held().next().unwrap();
+    assert_eq!(prompt.delivery, Delivery::Uncertain);
+    assert_eq!(prompt.epoch, None);
+    assert_eq!(store.record(&chat).unwrap().epoch, Some(epoch(2)));
 }
 
 #[test]
@@ -157,16 +250,17 @@ fn a_restored_holder_can_discard_its_last_legacy_prompt_just_before_leaving() {
     fs::write(&path, file.to_string()).unwrap();
     let mut store = Store::at(Some(path.clone()), NOW);
     let mut holder = chats_showing(&chat);
-    let mut stale = chats_showing(&chat);
+    let mut blank = chats_showing(&chat);
     holder.restore_drafts(&store);
-    stale.restore_drafts(&store);
+    blank.restore_drafts(&store);
+    assert!(blank.pane("p1").unwrap().outbox.held().next().is_none());
     let pane = holder.pane_mut("p1").unwrap();
     let id = pane.outbox.held().next().unwrap().id;
     assert!(pane.outbox.discard(id));
     holder.reconcile(vec![], Instant::now(), &mut closed());
     holder.save_drafts(&mut store, &[], NOW + 1).unwrap();
     assert!(store.record(&chat).is_none());
-    poll_drafts(&mut stale, &mut store, &[], NOW + 2);
+    poll_drafts(&mut blank, &mut store, &[], NOW + 2);
     store.finish();
     assert!(
         draft_store::parse(&fs::read(path).unwrap(), NOW + 2)
@@ -234,13 +328,24 @@ fn a_late_acceptance_cannot_replace_another_windows_draft_or_files() {
         poll_drafts(&mut second, &mut store, &[drafted(&chat, "two")], now);
     }
     let saved = store.record(&chat).unwrap();
-    assert_eq!(saved.draft, "two");
+    assert_eq!(saved.draft, "one");
+    assert_eq!(saved.attachments, [PathBuf::from("old visible")]);
+    assert_eq!(saved.parked, [PathBuf::from("old parked")]);
+    assert!(saved.unanswered.is_empty());
+    assert_eq!(store.fit_count, fits + 1);
+    drop(second);
+    let mut other = chats_showing(&chat);
+    assert!(other.restore_drafts(&store));
+    let saved = other.pane("p1").unwrap();
+    assert_eq!(saved.draft.as_deref(), Some("two"));
     assert_eq!(saved.attachments, [PathBuf::from("new visible")]);
     assert_eq!(saved.parked, [PathBuf::from("new parked")]);
-    assert_eq!(saved.unanswered, [owed]);
-    assert_eq!(store.fit_count, fits);
+    assert_eq!(
+        saved.outbox.held().map(Recovery::of).collect::<Vec<_>>(),
+        [owed]
+    );
 
-    // Submitting a new prompt from the stale pane is a real local change.
+    // Submitting a new prompt from the first pane is a real local change.
     let pane = first.pane_mut("p1").unwrap();
     let next = CommandId::random();
     pane.outbox
@@ -284,28 +389,36 @@ fn blank_polls_cannot_expire_an_open_revision_in_either_poll_order() {
 }
 
 #[test]
-fn restored_and_reopened_panes_hold_a_revision_but_saved_shelves_do_not() {
+fn a_reopened_shelf_protects_only_its_own_revision_from_expiry() {
     let chat = target("p1", A);
     let mut store = Store::default();
     let mut writer = chats_showing(&chat);
     writer.pane_mut("p1").unwrap().draft = Some("open".into());
     poll_drafts(&mut writer, &mut store, &[], NOW);
-    let mut reader = chats_showing(&chat);
-    assert!(reader.restore_drafts(&store));
     writer.reconcile(vec![], Instant::now(), &mut closed());
     writer.save_drafts(&mut store, &[], NOW + 1).unwrap();
-    let later = NOW + RETENTION_MS + 1;
-    writer.save_drafts(&mut store, &[], later).unwrap();
-    assert!(store.record(&chat).is_some());
+    let mut reader = chats_showing(&chat);
+    assert!(!reader.restore_drafts(&store));
+    poll_drafts(&mut reader, &mut store, &[drafted(&chat, "other")], NOW + 2);
     writer.reconcile(vec![chat.clone()], Instant::now(), &mut closed());
-    drop(reader);
-    let mut blank = Chats::default();
-    poll_drafts(&mut blank, &mut store, &[], later + 1);
-    assert!(store.record(&chat).is_some());
+    let later = NOW + RETENTION_MS + 3;
+    poll_drafts(&mut writer, &mut store, &[], later);
+    assert_eq!(writer.pane("p1").unwrap().draft.as_deref(), Some("open"));
+    assert_eq!(store.record(&chat).unwrap().draft, "other");
     writer.reconcile(vec![], Instant::now(), &mut closed());
-    writer.save_drafts(&mut store, &[], later + 2).unwrap();
-    poll_drafts(&mut blank, &mut store, &[], later + 3);
-    assert!(store.record(&chat).is_none());
+    writer.save_drafts(&mut store, &[], later + 1).unwrap();
+    poll_drafts(
+        &mut reader,
+        &mut store,
+        &[drafted(&chat, "other")],
+        later + 2,
+    );
+    drop(writer);
+    assert!(
+        !chats_showing(&chat).restore_drafts(&store),
+        "shelf expired"
+    );
+    assert_eq!(store.record(&chat).unwrap().draft, "other");
 }
 
 #[test]

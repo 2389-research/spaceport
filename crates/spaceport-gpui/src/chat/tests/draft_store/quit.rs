@@ -66,15 +66,25 @@ fn a_quit_keeps_the_words_every_window_typed_since_its_last_poll(cx: &mut TestAp
 
 #[gpui::test]
 fn same_target_quit_keeps_an_edit_before_a_blank_window(cx: &mut TestAppContext) {
-    same_target_quit(cx, 0);
+    same_target_quit(cx, ["last edit", ""]);
 }
 
 #[gpui::test]
 fn same_target_quit_keeps_an_edit_after_a_blank_window(cx: &mut TestAppContext) {
-    same_target_quit(cx, 1);
+    same_target_quit(cx, ["", "last edit"]);
 }
 
-fn same_target_quit(cx: &mut TestAppContext, edited: usize) {
+#[gpui::test]
+fn same_target_quit_keeps_both_edits_in_forward_order(cx: &mut TestAppContext) {
+    same_target_quit(cx, ["first", "second"]);
+}
+
+#[gpui::test]
+fn same_target_quit_keeps_both_edits_in_reverse_order(cx: &mut TestAppContext) {
+    same_target_quit(cx, ["second", "first"]);
+}
+
+fn same_target_quit(cx: &mut TestAppContext, edits: [&str; 2]) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("chat-drafts.json");
     let chat = target("p1", A);
@@ -90,21 +100,31 @@ fn same_target_quit(cx: &mut TestAppContext, edited: usize) {
     }
     // Use the quit hook's traversal order, not the order windows were created.
     cx.update(|cx| {
-        cx.windows()[edited]
-            .update(cx, |root, _, cx| {
-                let view = root.downcast::<SpaceportWindow>().unwrap();
-                let composer = view
-                    .read(cx)
-                    .chats
-                    .pane("p1")
-                    .unwrap()
-                    .composer
-                    .clone()
-                    .unwrap();
-                composer.update(cx, |input, cx| input.set_text_at("last edit", 9, cx));
-            })
-            .unwrap();
+        for (window, text) in cx.windows().into_iter().zip(edits) {
+            window
+                .update(cx, |root, _, cx| {
+                    let view = root.downcast::<SpaceportWindow>().unwrap();
+                    let composer = view
+                        .read(cx)
+                        .chats
+                        .pane("p1")
+                        .unwrap()
+                        .composer
+                        .clone()
+                        .unwrap();
+                    composer.update(cx, |input, cx| input.set_text_at(text, text.len(), cx));
+                })
+                .unwrap();
+        }
         cx.shutdown();
     });
-    assert_eq!(saved(&path), [(chat, "last edit".to_owned())]);
+    let mut actual = saved(&path);
+    actual.sort_by(|a, b| a.1.cmp(&b.1));
+    let mut expected: Vec<_> = edits
+        .into_iter()
+        .filter(|text| !text.is_empty())
+        .map(|text| (chat.clone(), text.to_owned()))
+        .collect();
+    expected.sort_by(|a, b| a.1.cmp(&b.1));
+    assert_eq!(actual, expected);
 }

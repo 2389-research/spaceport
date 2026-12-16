@@ -384,3 +384,59 @@ fn a_rejected_file_whose_copy_cannot_be_kept_is_never_replaced() {
     store.finish();
     assert_eq!(fs::read(&path).unwrap(), damaged);
 }
+
+#[test]
+fn same_target_records_share_the_global_bound_and_only_fitted_copies_can_be_claimed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let chat = target("p1", A);
+    let mut store = Store::at(Some(path.clone()), NOW);
+    let mut windows: Vec<_> = (0..=MAX_RETAINED).map(|_| chats_showing(&chat)).collect();
+    for (index, window) in windows.iter_mut().enumerate() {
+        assert!(!window.restore_drafts(&store));
+        window.pane_mut("p1").unwrap().draft = Some(index.to_string());
+        window
+            .save_drafts(&mut store, &[], NOW + index as u64)
+            .unwrap();
+    }
+    // The oldest draft is still an input, but did not fit. A saved sibling
+    // must not make it claimable or carry it once its window is gone.
+    windows.remove(0);
+    assert!(!chats_showing(&chat).restore_drafts(&store));
+    let later = NOW + MAX_RETAINED as u64 + 1;
+    poll_drafts(&mut Chats::default(), &mut store, &[], later);
+    store.finish();
+    let bytes = fs::read(&path).unwrap();
+    assert!(bytes.len() as u64 <= MAX_FILE_BYTES);
+    let saved = draft_store::parse(&bytes, later).unwrap();
+    assert_eq!(saved.len(), MAX_RETAINED);
+    for (index, record) in (1..=MAX_RETAINED).rev().zip(saved) {
+        assert_eq!(record.target, chat);
+        assert_eq!(record.draft, index.to_string());
+    }
+}
+
+#[test]
+fn a_sibling_that_fits_does_not_make_an_oversized_revision_available() {
+    let chat = target("p1", A);
+    let escaped = "\u{1}".repeat(MAX_TEXT_BYTES);
+    let oversized = draft_store::Record {
+        unanswered: vec![sent(&escaped, &[], NOW); MAX_UNANSWERED],
+        updated_ms: NOW + 1,
+        ..record(&chat, &escaped)
+    };
+    let mut store = Store::default();
+    store
+        .write(
+            &[chat.clone(), chat.clone()],
+            vec![oversized, record(&chat, "fits")],
+            NOW + 1,
+        )
+        .unwrap();
+    let mut window = chats_showing(&chat);
+    assert!(window.restore_drafts(&store));
+    let pane = window.pane("p1").unwrap();
+    assert_eq!(pane.draft.as_deref(), Some("fits"));
+    assert!(pane.outbox.held().next().is_none());
+    assert!(!chats_showing(&chat).restore_drafts(&store));
+}
