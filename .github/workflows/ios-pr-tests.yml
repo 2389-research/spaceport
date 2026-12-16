@@ -53,6 +53,7 @@ jobs:
             -only-testing:SpaceportMobileTests/BriefingRosterSelectionTests \
             -only-testing:SpaceportMobileTests/DraftLossTests \
             -only-testing:SpaceportMobileTests/SessionLayoutTests \
+            -only-testing:SpaceportMobileTests/SyntheticDraftFixtureTests \
             -only-testing:SpaceportMobileTests/TerminalPreferencesTests \
             -only-testing:SpaceportMobileTests/VibesAgentStatusTests \
             test 2>&1 | tee target/ios-unit-tests.log | tail -20
