@@ -50,7 +50,6 @@ fn every_own_variant_has_a_message() {
         Error::ImageTooLarge { limit: 2048 },
         Error::InvalidExternalUrl,
         Error::InvalidSidebarWidth,
-        Error::InvalidStoredWidth,
         Error::InvalidWindowState,
         Error::InvalidWorktreeNotes,
         Error::LinkedFileMissing { path: path.clone() },

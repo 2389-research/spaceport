@@ -63,7 +63,6 @@ impl Localize for Error {
             Self::ImageTooLarge { limit } => fl!("error-image-too-large", limit = *limit),
             Self::InvalidExternalUrl => fl!("error-invalid-external-url"),
             Self::InvalidSidebarWidth => fl!("error-invalid-sidebar-width"),
-            Self::InvalidStoredWidth => fl!("error-invalid-stored-width"),
             Self::InvalidWindowState => fl!("error-invalid-window-state"),
             Self::InvalidWorktreeNotes => fl!("error-invalid-worktree-notes"),
             // The system's own words, as `Json`, `Toml`, and `TomlEdit` are
