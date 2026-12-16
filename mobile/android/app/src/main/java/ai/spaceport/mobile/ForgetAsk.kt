@@ -1,9 +1,12 @@
-// ABOUTME: Asks Android's dialog before a catalog change ends a retained session with an unsent draft.
-// ABOUTME: Keeps Cancel default, then writes only while the saved session and draft still agree.
+// ABOUTME: Asks Android's dialog before a catalog change ends retained sessions with unsent drafts.
+// ABOUTME: Keeps Cancel default, then writes only while the saved sessions and drafts still agree.
 package ai.spaceport.mobile
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.view.View
+import android.widget.ScrollView
+import androidx.core.view.ViewCompat
 
 /** What one question shows: its title, its text, the answer that discards, and the words for a refusal. */
 private class Asked(
@@ -18,18 +21,19 @@ private class Asked(
  *
  * Removing a saved session closes its retained controller, and so does the older session a rename
  * replaces: `Pages.addSession` writes the new profile and forgets the older one, and
- * `SessionController.close` clears the only copy of a draft. Either way an unsent draft, its
+ * `SessionController.close` clears the only copy of a draft. Remove host ends every saved session of
+ * an account at once, so it can discard several drafts in one forget. Either way an unsent draft, its
  * attachment and the pane it was written for would go with the session. [RetainedForget] and
- * [RenameDraft] bind an answer to the action, the sessions and the draft's exact contents; [show]
- * asks only while that approval names a draft. Nothing leaves the catalog until the person presses
- * the positive button, and the write runs then only while the saved sessions, the new name, the
- * retained drafts and the answer still agree. A stale answer toasts and writes nothing, and asking
- * again describes what the change would discard then.
+ * [RenameDraft] bind an answer to the action, the sessions and the drafts' exact contents; [show]
+ * and [showHost] ask only while that approval names a draft. Nothing leaves the catalog until the
+ * person presses the positive button, and the write runs then only while the saved sessions, the new
+ * name, the retained drafts and the answer still agree. A stale answer toasts and writes nothing, and
+ * asking again describes what the change would discard then.
  *
- * Cancel is the default answer and writes nothing: the saved session keeps its draft, its
+ * Cancel is the default answer and writes nothing: each saved session keeps its draft, its
  * attachment and the pane it was written for. The question belongs to the activity that asked it and
  * is stored nowhere once it dismisses, so a rotation destroys it unanswered and no answer outlives
- * the session it named.
+ * the sessions it named.
  */
 internal class ForgetAsk(
     private val pages: Pages,
@@ -111,6 +115,52 @@ internal class ForgetAsk(
         )
     }
 
+    /**
+     * Asks once when removing every saved session of [group] would discard a draft.
+     *
+     * Remove host ends each saved session of the account, and every one of those closes a retained
+     * controller that keeps the only copy of its draft, so the batch leaves together or not at all.
+     * One question therefore names the whole batch and every draft it would discard. Returns true
+     * when the person must answer first, or when the activity is going away and no question can be
+     * answered; the caller must not remove [group] then. It returns false when the batch discards
+     * nothing, so the caller shows its own removal dialog instead. [forget] runs only from the
+     * positive button, and only while the saved sessions of that account are still exactly the batch
+     * the question named and every listed draft is still the one the person saw.
+     */
+    fun showHost(activity: Activity, ui: PhoneUi, group: HostGroup, forget: () -> Unit): Boolean {
+        if (!canAsk(activity)) return true
+        if (pages.group(group.account)?.sessions?.toSet() != group.sessions.toSet()) {
+            pages.toast(ForgetQuestion.REFUSED)
+            return true
+        }
+        val approval =
+            RetainedForget.preflight(RetainedLeave.Action.Forget, group.sessions, draftOf)
+                ?: return false
+        val host = pages.hostName(group)
+        val words =
+            Asked(
+                ForgetQuestion.hostTitle(host, approval.drafts.size),
+                ForgetQuestion.hostMessage(host, group.sessions.size, approval),
+                ForgetQuestion.CONFIRM,
+                ForgetQuestion.REFUSED,
+            )
+        val drafts = ForgetQuestion.hostDrafts(approval) { draftOf(it)?.label.orEmpty() }
+        return ask(
+            activity,
+            words,
+            body = bodyOf(activity, ui, words, drafts),
+            answerHolds = {
+                RetainedForget.permits(
+                    approval,
+                    RetainedLeave.Action.Forget,
+                    pages.group(group.account)?.sessions.orEmpty(),
+                    draftOf,
+                )
+            },
+            write = forget,
+        )
+    }
+
     /** False while a question is up or the activity is going away, when nothing may be written. */
     private fun canAsk(activity: Activity): Boolean =
         !showing && !activity.isFinishing && !activity.isDestroyed &&
@@ -121,14 +171,14 @@ internal class ForgetAsk(
         words: Asked,
         answerHolds: () -> Boolean,
         write: () -> Unit,
+        body: View? = null,
     ): Boolean {
-        val question =
-            AlertDialog.Builder(activity)
-                .setTitle(words.title)
-                .setMessage(words.message)
-                .setNegativeButton(ForgetQuestion.CANCEL, null)
-                .setPositiveButton(words.confirm, null)
-                .create()
+        val builder = AlertDialog.Builder(activity).setTitle(words.title)
+        if (body == null) builder.setMessage(words.message) else builder.setView(body)
+        val question = builder
+            .setNegativeButton(ForgetQuestion.CANCEL, null)
+            .setPositiveButton(words.confirm, null)
+            .create()
         // A tap outside the question never answers it. Cancel and the back gesture still dismiss it
         // without discarding anything, as a system alert does.
         question.setCanceledOnTouchOutside(false)
@@ -147,4 +197,34 @@ internal class ForgetAsk(
         }
         return true
     }
+
+    /**
+     * The question's text, then every draft it names, so a long batch scrolls instead of clipping.
+     *
+     * Each draft is its own heading followed by [DraftQuote]'s lines, so a screen reader reads the
+     * drafts one at a time in the order the batch stands.
+     */
+    private fun bodyOf(
+        activity: Activity,
+        ui: PhoneUi,
+        words: Asked,
+        drafts: List<ForgetQuestion.NamedDraft>,
+    ): View =
+        ScrollView(activity).apply {
+            addView(
+                ui.column().apply {
+                    setPadding(ui.dp(22), 0, ui.dp(22), ui.dp(4))
+                    addView(ui.text(words.message, 15, ui.ink))
+                    for (draft in drafts) {
+                        addView(
+                            ui.text(draft.session, 14, ui.ink, bold = true).apply {
+                                setPadding(0, ui.dp(12), 0, 0)
+                                ViewCompat.setAccessibilityHeading(this, true)
+                            }
+                        )
+                        for (line in draft.lines) addView(ui.text(line, 13, ui.ink))
+                    }
+                }
+            )
+        }
 }
