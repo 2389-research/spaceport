@@ -79,7 +79,7 @@ class TerminalPreferencesTest {
 
         check(stored().edit().putString("visitEntry", "terminal").commit())
         assertSame(VisitEntry.EXISTING, preferences().visitEntry)
-        // Settings diagnostics show the damaged word, so it must survive a read.
+        // Reading an unknown word must not overwrite it with the fallback.
         assertEquals("terminal", stored().getString("visitEntry", null))
         assertEquals(17, stored().getInt("textSize", -1))
     }
