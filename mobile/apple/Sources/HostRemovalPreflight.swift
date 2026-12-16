@@ -62,7 +62,10 @@ struct HostRemovalPreflight: Equatable {
     /// are now or finds nothing left to lose, and nothing is then written on that old answer.
     @MainActor
     func askedAgain(in sessions: SceneSessions, from catalog: HostCatalog) -> HostRemovalPreflight? {
-        HostRemovalPreflight(removing: host, from: catalog, in: sessions)
+        // A renamed, re-tagged or edited host still has the same ID; rebuilding the preflight
+        // must read that current row or the fresh question would keep failing stillSaved.
+        guard let current = catalog.hosts.first(where: { $0.id == host.id }) else { return nil }
+        return HostRemovalPreflight(removing: current, from: catalog, in: sessions)
     }
 }
 
