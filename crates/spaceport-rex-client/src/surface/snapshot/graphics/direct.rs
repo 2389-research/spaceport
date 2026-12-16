@@ -7,6 +7,7 @@ use spaceport_terminal::Emulator;
 
 pub(super) struct Transfer {
     compressed: bool,
+    overlay: Option<u32>,
     data: Vec<u8>,
     width: u32,
     height: u32,
@@ -44,6 +45,8 @@ impl Transfer {
                 height: self.height,
                 data: &data,
             },
+            self.overlay,
+            false,
         )
     }
 }
@@ -60,6 +63,8 @@ impl Canvas {
         let mut more = false;
         let mut transmit = false;
         let mut compressed = false;
+        let mut image = None;
+        let mut overlay = false;
         let (mut width, mut height, mut dx, mut dy) = (0, 0, 0, 0);
         let mut seen = [false; 256];
         for option in options.split(',') {
@@ -73,8 +78,10 @@ impl Canvas {
                 ("m", "0") | ("q", "0" | "1" | "2") => {}
                 _ if self.pending.is_some() => return Err(Error::Invalid),
                 ("a", "T") => transmit = true,
-                ("t", "d") | ("f", "32") | ("C", "1") | ("z", "0" | "1") => {}
-                ("i" | "p", _) => {
+                ("t", "d") | ("f", "32") | ("C", "1") | ("z", "0") => {}
+                ("z", "1") => overlay = true,
+                ("i", _) => image = Some(number()?),
+                ("p", _) => {
                     number()?;
                 }
                 ("o", "z") => compressed = true,
@@ -100,6 +107,7 @@ impl Canvas {
             }
             Transfer {
                 compressed,
+                overlay: image.filter(|_| overlay),
                 data: Vec::new(),
                 width,
                 height,

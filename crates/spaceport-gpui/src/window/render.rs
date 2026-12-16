@@ -511,7 +511,9 @@ impl SpaceportWindow {
         }
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if Self::rex_visible(_cx) {
-            return self.rex_body(_cx);
+            return self
+                .with_terminal_flash(div().relative().size_full().child(self.rex_body(_cx)))
+                .into_any_element();
         }
         // No Herdr 1 is installed: herdr-core's shell stands in.
         self.core_fallback_view()

@@ -68,6 +68,7 @@ impl SpaceportWindow {
         let theme = &self.theme;
         let mut section = div()
             .id("core-machines")
+            .flex_none()
             .flex()
             .flex_col()
             .gap(px(4.))
@@ -75,10 +76,8 @@ impl SpaceportWindow {
             .border_color(rgb(theme.active))
             .pt(px(8.))
             .child(
-                div()
-                    .px(px(8.))
-                    .text_color(rgb(theme.muted))
-                    .child(fl!("core-terminals-machine-heading")),
+                self.runtime_heading(fl!("core-terminals-machine-heading"))
+                    .px(px(8.)),
             );
         if let Some(machines) = machines {
             let selected = core_terminals::selected_remote_machine(cx);
@@ -95,45 +94,46 @@ impl SpaceportWindow {
                 let machine_id = machine.machine.id.clone();
                 let expanded = selected.as_deref() == Some(machine_id.as_str());
                 let connected = machine.state == "connected";
-                section = section.child(
-                    div()
-                        .id(id.clone())
-                        .debug_selector(move || id.to_string())
-                        .px(px(8.))
-                        .py(px(4.))
-                        .flex()
-                        .flex_col()
-                        .min_w_0()
-                        .when(expanded, |row| row.bg(rgb(theme.active)))
-                        .when(connected, |row| {
-                            row.role(Role::Button)
-                                .aria_label(short(&machine.machine.name))
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |_, _, _, cx| {
-                                    cx.stop_propagation();
-                                    core_terminals::select_remote_machine(cx, &machine_id);
-                                    cx.notify();
-                                }))
-                        })
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .child(short(&machine.machine.name)),
-                        )
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(self.config.ui.size * 0.85))
-                                .text_color(rgb(theme.muted))
-                                .child(format!(
-                                    "{} · {}",
-                                    short(&machine.machine.target),
-                                    short(&machine.state)
-                                )),
-                        ),
-                );
+                let row = div()
+                    .id(id.clone())
+                    .debug_selector(move || id.to_string())
+                    .px(px(8.))
+                    .py(px(4.))
+                    .flex()
+                    .flex_col()
+                    .min_w_0()
+                    .when(expanded, |row| row.bg(rgb(theme.primary_wash())))
+                    .when(connected, |row| {
+                        row.role(Role::Button)
+                            .aria_label(short(&machine.machine.name))
+                    })
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(short(&machine.machine.name)),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(self.config.ui.size * 0.85))
+                            .text_color(rgb(theme.muted))
+                            .child(format!(
+                                "{} · {}",
+                                fl!("devices-ssh", target = short(&machine.machine.target)),
+                                short(&machine.state)
+                            )),
+                    );
+                section = if connected {
+                    section.child(self.catalog_row(
+                        row,
+                        super::catalog_keys::Action::Machine(machine_id),
+                        cx,
+                    ))
+                } else {
+                    section.child(row)
+                };
                 if expanded {
                     let mut groups = div()
                         .id("core-remote-groups")

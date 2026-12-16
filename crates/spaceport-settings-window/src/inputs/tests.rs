@@ -61,6 +61,18 @@ fn a_local_list_picks_by_index_and_none_past_its_end() {
 }
 
 #[test]
+fn idle_icon_picks_the_displayed_preference_or_nothing_past_the_end() {
+    let field = DropdownField::AgentIdleIcon;
+    for (index, &icon) in AgentIdleIcon::ALL.iter().enumerate() {
+        assert_eq!(
+            picked(field, index, &[]),
+            Some(Choice::Preference(Preference::AgentIdleIcon(icon)))
+        );
+    }
+    assert_eq!(picked(field, AgentIdleIcon::ALL.len(), &[]), None);
+}
+
+#[test]
 fn only_a_slider_field_previews_and_only_inside_its_range() {
     assert_eq!(
         NumberPreview::dragged(NumberField::SoundVolume, 40.),

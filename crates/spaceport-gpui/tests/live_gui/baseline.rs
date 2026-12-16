@@ -21,15 +21,24 @@ fn a_relative_baseline_directory_is_refused() {
 
 #[test]
 fn a_run_reports_each_saved_frame_with_its_size() {
-    assert_eq!(saved_frames(""), Vec::<&Path>::new());
+    assert_eq!(saved_frames("", "SIDEBAR"), Vec::<&Path>::new());
     assert_eq!(
         saved_frames(
-            "noise\nSIDEBAR baseline saved: /run/a/sidebar-multi-host.png (480x600)\nSIDEBAR baseline saved: /run/b (copy)/second.png (480x600)"
+            "noise\nSIDEBAR baseline saved: /run/a/sidebar-multi-host.png (480x600)\nSIDEBAR baseline saved: /run/b (copy)/second.png (480x600)",
+            "SIDEBAR"
         ),
         [
             Path::new("/run/a/sidebar-multi-host.png"),
             Path::new("/run/b (copy)/second.png")
         ]
+    );
+    assert_eq!(
+        saved_frames(
+            "ROSTER baseline saved: /run/r/briefing-roster.png (420x220)",
+            "SIDEBAR"
+        ),
+        Vec::<&Path>::new(),
+        "one fixture's frames never count as another's"
     );
 }
 

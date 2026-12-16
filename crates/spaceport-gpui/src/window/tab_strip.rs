@@ -21,7 +21,7 @@ use crate::{
     herdr_settings::TabBarPosition,
     icons::AgentIcon,
     sidebar::Indicators,
-    tab_layout::{Mark, TabContext, TabLayout, TabShape, TabState},
+    tab_layout::{Mark, TabContext, TabLabel, TabLayout, TabShape, TabState},
     titlebar::Ends,
 };
 use gpui::{prelude::*, *};
@@ -76,6 +76,40 @@ impl SpaceportWindow {
         indicators: Indicators,
         window: &Window,
     ) -> f32 {
+        self.tab_layout().width(
+            self.tab_text_width(label, window),
+            shape,
+            &self.config.tabs,
+            indicators,
+        )
+    }
+
+    /// Preserve the duration if the measured tab would outgrow its own strip.
+    fn fit_tab_label(
+        &self,
+        label: TabLabel,
+        shape: TabShape,
+        indicators: Indicators,
+        room: f32,
+        window: &Window,
+    ) -> (TabLabel, f32) {
+        let width = self.tab_layout().width(
+            label.width(|part| self.tab_text_width(part, window)),
+            shape,
+            &self.config.tabs,
+            indicators,
+        );
+        // Until the first layout supplies bounds, reserve only the text.
+        if label.icon_path().is_some() && width > room {
+            let plain = label.text();
+            let width = self.tab_width(&plain, shape, indicators, window);
+            (TabLabel::Plain(plain), width)
+        } else {
+            (label, width)
+        }
+    }
+
+    fn tab_text_width(&self, label: &SharedString, window: &Window) -> f32 {
         let run = TextRun {
             len: label.len(),
             font: crate::config::font_for(&self.config.tabs),
@@ -91,8 +125,7 @@ impl SpaceportWindow {
                 .width,
         );
         // GPUI rounds the text element's intrinsic width up during layout.
-        self.tab_layout()
-            .width(text.ceil(), shape, &self.config.tabs, indicators)
+        text.ceil()
     }
 
     /// A closed tab where it stood, narrowing and fading out.

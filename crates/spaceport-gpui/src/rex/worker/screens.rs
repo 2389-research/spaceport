@@ -93,8 +93,8 @@ fn sample(
 #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
 pub(super) fn install(pin: PathBuf, cx: &mut App) {
     match Channel::launch(move || open(&pin)) {
-        Ok(channel) => channel.install(cx),
-        Err(_) => failed(cx),
+        Ok(channel) => channel.install(None, cx),
+        Err(_) => failed(None, cx),
     }
 }
 
@@ -121,20 +121,22 @@ impl Channel {
         Ok(Self { send, receive })
     }
 
-    pub(super) fn install(self, cx: &mut App) {
+    pub(super) fn install(self, host: Option<String>, cx: &mut App) {
+        let device = host.clone();
         let Self { send, receive } = self;
-        cx.global_mut::<Monitor>().screens.health = Some(Health::Connecting);
         let timer = cx.background_executor().clone();
         let task = cx.spawn(async move |cx| {
             let mut pending: Option<Arc<Target>> = None;
             loop {
                 timer.timer(Duration::from_millis(100)).await;
                 let keep = cx.update(|cx| {
-                    let monitor = cx.global::<Monitor>();
+                    let Some(monitor) = Monitor::find(device.as_deref(), cx) else {
+                        return false;
+                    };
                     if !matches!(monitor.health, Health::Connecting | Health::Live) {
                         return false;
                     }
-                    let target = monitor.screen_target();
+                    let target = monitor.preview_target(cx);
                     if pending.as_deref() != target.as_ref() {
                         pending = None;
                     }
@@ -143,17 +145,17 @@ impl Channel {
                             if pending
                                 .as_ref()
                                 .is_some_and(|request| Arc::ptr_eq(request, &requested))
+                                && let Some(monitor) = Monitor::find_mut(device.as_deref(), cx)
                             {
                                 pending = None;
-                                cx.global_mut::<Monitor>().screens =
-                                    result.unwrap_or_else(|| Samples {
-                                        health: Some(Health::Connecting),
-                                        ..Samples::default()
-                                    });
+                                monitor.screens = result.unwrap_or_else(|| Samples {
+                                    health: Some(Health::Connecting),
+                                    ..Samples::default()
+                                });
                             }
                         }
                         Err(TryRecvError::Disconnected) => {
-                            failed(cx);
+                            failed(device.as_deref(), cx);
                             return false;
                         }
                         Err(TryRecvError::Empty) => {}
@@ -173,12 +175,17 @@ impl Channel {
                 }
             }
         });
-        cx.global_mut::<Monitor>().tasks.push(task);
+        if let Some(monitor) = Monitor::find_mut(host.as_deref(), cx) {
+            monitor.screens.health = Some(Health::Connecting);
+            monitor.tasks.push(task);
+        }
     }
 }
 
-fn failed(cx: &mut App) {
-    let monitor = cx.global_mut::<Monitor>();
+fn failed(device: Option<&str>, cx: &mut App) {
+    let Some(monitor) = Monitor::find_mut(device, cx) else {
+        return;
+    };
     // Only the passive exporter failed. Drop its stale cells. The independent
     // roster still verifies destinations and owns the device connection.
     monitor.screens = Samples {

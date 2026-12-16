@@ -5,7 +5,20 @@ use super::*;
 #[test]
 #[ignore = "requires a verified Linux SSH target running Rex with at least one terminal"]
 fn native_rex_device() {
-    run_device(None, None);
+    run_device(None, None, None);
+}
+
+#[test]
+#[ignore = "creates one workspace on the second verified Rex target, requires a disposable session on each"]
+fn native_rex_hosts() {
+    run_device(
+        None,
+        None,
+        Some((
+            std::env::var("SPACEPORT_REX_TEST_HOST_TWO").unwrap(),
+            std::env::var("SPACEPORT_REX_TEST_SESSION").unwrap(),
+        )),
+    );
 }
 
 #[test]
@@ -17,6 +30,7 @@ fn native_rex_input() {
             std::env::var("SPACEPORT_REX_TEST_BLOCK").unwrap(),
             std::env::var("SPACEPORT_REX_TEST_SECOND").unwrap(),
         )),
+        None,
         None,
     );
 }
@@ -30,10 +44,15 @@ fn native_rex_graphics() {
             std::env::var("SPACEPORT_REX_TEST_SESSION").unwrap(),
             std::env::var("SPACEPORT_REX_TEST_GRAPHICS").unwrap(),
         )),
+        None,
     );
 }
 
-fn run_device(input: Option<(String, String, String)>, graphics: Option<(String, String)>) {
+fn run_device(
+    input: Option<(String, String, String)>,
+    graphics: Option<(String, String)>,
+    hosts: Option<(String, String)>,
+) {
     let target = std::env::var("SPACEPORT_REX_TEST_HOST").unwrap();
     let mut isolated = Isolated {
         sandbox: Sandbox::new(),
@@ -42,6 +61,20 @@ fn run_device(input: Option<(String, String, String)>, graphics: Option<(String,
     };
     for step in ["add", "reconnect"] {
         let mut command = gui_command(&isolated.sandbox, |name| std::env::var_os(name));
+        if let Some((second, session)) = &hosts {
+            if let Some(other) = std::env::var_os("SPACEPORT_REX_TEST_SECOND_SESSION") {
+                command.env("SPACEPORT_REX_TEST_SECOND_SESSION", other);
+            }
+            if std::env::var_os("SPACEPORT_REX_TEST_EXTERNAL_TAB").is_some() {
+                command.env("SPACEPORT_REX_TEST_EXTERNAL_TAB", "1");
+            }
+            if step != "add" {
+                break;
+            }
+            command
+                .env("SPACEPORT_REX_TEST_HOST_TWO", second)
+                .env("SPACEPORT_REX_TEST_SESSION", session);
+        }
         if let Some((session, block, second)) = &input {
             command
                 .env("SPACEPORT_REX_TEST_SESSION", session)
@@ -52,6 +85,9 @@ fn run_device(input: Option<(String, String, String)>, graphics: Option<(String,
             command
                 .env("SPACEPORT_REX_TEST_SESSION", session)
                 .env("SPACEPORT_REX_TEST_GRAPHICS", block);
+            if std::env::var_os("SPACEPORT_REX_TEST_LINKS").is_some() {
+                command.env("SPACEPORT_REX_TEST_LINKS", "1");
+            }
             if let Some(other) = std::env::var_os("SPACEPORT_REX_TEST_OTHER_SESSION") {
                 command.env("SPACEPORT_REX_TEST_OTHER_SESSION", other);
             }
@@ -88,10 +124,11 @@ fn run_device(input: Option<(String, String, String)>, graphics: Option<(String,
         let status = gui.wait().unwrap();
         let log = fs::read_to_string(isolated.sandbox.dir.join("gui.log")).unwrap();
         assert_gui_success(status, &log);
-        for line in log
-            .lines()
-            .filter(|line| line.starts_with("rex_workspace_reselect_us="))
-        {
+        for line in log.lines().filter(|line| {
+            line.starts_with("rex_workspace_reselect_us=")
+                || line.starts_with("rex_first_")
+                || line.starts_with("rex_created=")
+        }) {
             eprintln!("{step} {line}");
         }
         assert!(

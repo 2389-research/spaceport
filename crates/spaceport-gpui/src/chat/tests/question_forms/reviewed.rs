@@ -1,14 +1,32 @@
 // ABOUTME: Proves the answer a person reviewed is the one a write carries, once.
-// ABOUTME: Checks the exact answer, the action, and the draft each refusal names.
+// ABOUTME: Checks the exact answer, the frozen session, and each refusal it names.
 //!
-//! A reviewed answer is the form's own answer and the review of the draft it was
-//! read from. These cases drive [`Card`] and [`Forms`] directly, so what is
-//! reviewed is what the drawn form holds, and none of them writes a command.
+//! A reviewed answer is the form's own answer, the review of the draft it was
+//! read from, and the session facts read in the same moment. These cases drive
+//! [`Card`] and [`Forms`] directly, so what is reviewed is what the drawn form
+//! holds, and none of them writes a command.
 
 use super::*;
-use crate::chat::question_form::reviewed::{Cleared, Refusal, Reviewed};
+use crate::chat::question_form::reviewed::{Authority, Held, Refusal, Reviewed};
 use crate::chat::question_form::{Card, CardError, Edits, Empty, Forms, Outcome};
+use spaceport_chat_core::briefing_delivery::ProviderIdentity;
+use spaceport_chat_core::briefing_request::BriefingRequest;
+use spaceport_client::session_key::{ConnectionGeneration, Location, SessionKey};
 use spaceport_settings::{Config, Theme};
+
+/// The provider process the fixture review was recorded in.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Incarnation(u64);
+
+/// The provider conversation the fixture transcript names.
+const CONVERSATION: &str = "c0ffee";
+/// The connection generation the fixture request was read in.
+const GENERATION: u64 = 4;
+
+type Key = SessionKey<&'static str, u32, &'static str>;
+type Fixture = Reviewed<&'static str, u32, &'static str, Incarnation>;
+type Frozen = Held<&'static str, u32, &'static str, Incarnation>;
+type Facts = Authority<&'static str, u32, &'static str, Incarnation>;
 
 /// Syncs `questions` into `forms` in `epoch`, as the chat does for the pending
 /// requests a snapshot lists.
@@ -37,19 +55,40 @@ fn draft_mut(forms: &mut Forms, index: usize) -> &mut Card {
         .unwrap_or_else(|| panic!("the form holds no draft {index}"))
 }
 
-/// The reviewed action the form's `index`th draft records for `action`.
+/// The request the fixture review was made of, read in [`GENERATION`].
+fn request() -> BriefingRequest {
+    BriefingRequest::new(two_fields(), GENERATION, None).expect("the fixture request fits")
+}
+
+/// The session facts of the fixture: the pane `host-1`/`boot-1`/`p1` in
+/// [`CONVERSATION`], read in [`GENERATION`], held by [`Incarnation(1)`].
+fn facts() -> Facts {
+    let place = Location::herdr("host-1", "boot-1", "p1").expect("the fixture pane names a place");
+    let key: Key =
+        SessionKey::new(place, Some(CONVERSATION)).expect("the fixture key names a conversation");
+    Facts {
+        generation: ConnectionGeneration::new(GENERATION),
+        key,
+        provider: ProviderIdentity::new(CONVERSATION, epoch(1), Incarnation(1))
+            .expect("the fixture conversation names a provider session"),
+        request: request(),
+    }
+}
+
+/// The reviewed action the form's `index`th draft records for `action`, read in
+/// the fixture session.
 fn record(
     forms: &Forms,
     index: usize,
     action: Outcome,
     cx: &mut TestAppContext,
-) -> Result<Reviewed, Refusal> {
-    cx.update(|cx| Reviewed::record(draft(forms, index), action, cx))
+) -> Result<Fixture, Refusal> {
+    cx.update(|cx| Reviewed::record(draft(forms, index), action, facts(), cx))
 }
 
-/// The action, answer and request the review of the form's `index`th draft
-/// clears, panicking when the review no longer names that draft.
-fn clear(forms: &Forms, index: usize, reviewed: Reviewed) -> Cleared {
+/// The confirmation the review of the form's `index`th draft clears, panicking
+/// when the review no longer names that draft.
+fn clear(forms: &Forms, index: usize, reviewed: Fixture) -> Frozen {
     reviewed
         .clear(draft(forms, index))
         .unwrap_or_else(|refusal| panic!("draft {index} clears nothing: {refusal:?}"))
@@ -78,19 +117,50 @@ fn a_reviewed_submit_carries_the_answer_the_form_validated(cx: &mut TestAppConte
 
     let cleared = clear(&forms, 0, reviewed);
     assert_eq!(
-        cleared.action(),
+        *cleared.action(),
         Outcome::Submit,
         "the person pressed Submit"
     );
     assert_eq!(
-        cleared.answer(),
+        cleared.payload(),
         &lint_only(),
         "the answer is the form's own, unmodified"
     );
     assert_eq!(
-        cleared.question(),
+        cleared.request().question(),
         &two_fields(),
         "the request travels whole, in the words the person read"
+    );
+}
+
+#[gpui::test]
+fn a_recorded_review_keeps_the_session_it_was_read_in(cx: &mut TestAppContext) {
+    let mut forms = Forms::default();
+    sync(&mut forms, &[two_fields()], Some(epoch(1)), cx);
+    draft_mut(&mut forms, 0).toggle(0, 0);
+    let reviewed = record(&forms, 0, Outcome::Submit, cx)
+        .unwrap_or_else(|refusal| panic!("the ticked field answers the request: {refusal:?}"));
+
+    let cleared = clear(&forms, 0, reviewed);
+    assert_eq!(
+        cleared.generation(),
+        ConnectionGeneration::new(GENERATION),
+        "the generation the session and the request were read in"
+    );
+    assert_eq!(
+        cleared.key(),
+        &facts().key,
+        "the session the person was reading"
+    );
+    assert_eq!(
+        cleared.incarnation(),
+        &facts().provider,
+        "the provider session, stream epoch and process they were reading"
+    );
+    assert_eq!(
+        cleared.request(),
+        &request(),
+        "the source's request with the deadline it carried"
     );
 }
 
@@ -116,6 +186,50 @@ fn a_submit_the_model_refuses_records_nothing(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn session_facts_naming_another_request_record_nothing(cx: &mut TestAppContext) {
+    let mut forms = Forms::default();
+    sync(&mut forms, &[two_fields()], Some(epoch(1)), cx);
+    draft_mut(&mut forms, 0).toggle(0, 0);
+
+    // The caller read another question under the same id, so a review resting
+    // on those facts would answer a request this person never saw.
+    let mut reworded = facts();
+    reworded.request = BriefingRequest::new(
+        Question {
+            message: "Pick the checks again.".into(),
+            ..two_fields()
+        },
+        GENERATION,
+        None,
+    )
+    .expect("the reworded request fits");
+    assert_eq!(
+        cx.update(|cx| Reviewed::record(draft(&forms, 0), Outcome::Submit, reworded, cx))
+            .err(),
+        Some(Refusal::Request),
+        "the reviewed request is the draft's own, or there is no review"
+    );
+}
+
+#[gpui::test]
+fn session_facts_from_another_connection_record_nothing(cx: &mut TestAppContext) {
+    let mut forms = Forms::default();
+    sync(&mut forms, &[two_fields()], Some(epoch(1)), cx);
+    draft_mut(&mut forms, 0).toggle(0, 0);
+
+    // The request was read before the link started again, so the session and
+    // the request are two readings and neither of them is this review's.
+    let mut restarted = facts();
+    restarted.generation = ConnectionGeneration::new(GENERATION + 1);
+    assert_eq!(
+        cx.update(|cx| Reviewed::record(draft(&forms, 0), Outcome::Submit, restarted, cx))
+            .err(),
+        Some(Refusal::Generation),
+        "one review stands in one reading of one connection"
+    );
+}
+
+#[gpui::test]
 fn a_declined_or_cancelled_form_carries_no_field_of_the_draft(cx: &mut TestAppContext) {
     let mut forms = Forms::default();
     sync(&mut forms, &[two_fields()], Some(epoch(1)), cx);
@@ -127,14 +241,14 @@ fn a_declined_or_cancelled_form_carries_no_field_of_the_draft(cx: &mut TestAppCo
         let reviewed = record(&forms, 0, action, cx)
             .unwrap_or_else(|refusal| panic!("{action:?} carries no field: {refusal:?}"));
         let cleared = clear(&forms, 0, reviewed);
-        assert_eq!(cleared.action(), action, "the action the person took");
+        assert_eq!(*cleared.action(), action, "the action the person took");
         assert_eq!(
-            cleared.answer(),
+            cleared.payload(),
             &answer,
             "the wire value of the action, and none of the draft"
         );
         assert_eq!(
-            cleared.question(),
+            cleared.request().question(),
             &two_fields(),
             "of the request they read"
         );

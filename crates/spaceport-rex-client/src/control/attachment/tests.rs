@@ -5,16 +5,19 @@ use crate::surface::tests::{RESIZE, snapshot};
 use spaceport_backend::Terminal as _;
 use tungstenite::protocol::Role;
 
+mod boundaries;
+mod shared;
+
 type Socket = WebSocket<UnixStream>;
 
-fn pair() -> Result<(Socket, Socket)> {
+fn pair() -> Result<(WebSocket<Channel>, Socket)> {
     let (local, peer) = UnixStream::pair()?;
     for socket in [&local, &peer] {
         socket.set_read_timeout(Some(Duration::from_secs(1)))?;
         socket.set_write_timeout(Some(Duration::from_secs(1)))?;
     }
     Ok((
-        WebSocket::from_raw_socket(local, Role::Client, None),
+        WebSocket::from_raw_socket(local.into(), Role::Client, None),
         WebSocket::from_raw_socket(peer, Role::Server, None),
     ))
 }
@@ -38,9 +41,11 @@ fn connection() -> Result<(Terminal, Socket, Socket)> {
         session: "session:fixture".into(),
     };
     let term = Terminal {
-        data: Data(local),
+        data: Data::new(local),
         display,
+        input_yielded: false,
         keys: None,
+        last_hover: None,
         mouse: None,
         sync: None,
         target,
@@ -56,6 +61,21 @@ fn expect_detach(peer: &mut Socket) -> Result<()> {
     let response = json!({"type":"response","seq":0,"id":request["id"],"payload":{}});
     peer.send(Message::text(response.to_string()))
         .map_err(Error::from)?;
+    Ok(())
+}
+
+#[test]
+fn consecutive_sync_frames_get_separate_deadlines() -> Result<()> {
+    let (mut term, _control, _data) = connection()?;
+    term.updates()?;
+    term.display.feed(b"\x1b[?2026hA")?;
+    term.updates()?;
+    term.sync = Some(Instant::now() - SYNC_TIMEOUT);
+    term.display.feed(b"\x1b[?2026l\x1b[?2026hB")?;
+    term.updates()?;
+    assert!(term.display.emulator().is_some_and(|e| e.sync_pending()));
+    term.sync = Some(Instant::now() - SYNC_TIMEOUT);
+    assert!(!term.updates()?.is_empty());
     Ok(())
 }
 
@@ -104,17 +124,25 @@ fn mode_change_applies_to_the_very_next_paste() -> Result<()> {
 
 fn paste_after_mode_change(shared: bool) -> Result<()> {
     let (mut term, mut control, mut data) = connection()?;
-    let mut clients = vec![json!({"client_id":"local"})];
+    let clients = vec![json!({"client_id":"local"})];
     let selection = std::sync::Arc::new(());
     if shared {
-        clients.push(json!({"client_id":"other"}));
         term.target.access = Access::Shared(std::sync::Arc::downgrade(&selection));
-        term.resize(Size::new(99, 25).map_err(|_| Error::Invalid)?)?;
         term.focus(true)?;
     }
     data.send(Message::binary(b"\x1b[?2004h".to_vec()))
         .map_err(Error::from)?;
     let server = std::thread::spawn(move || -> Result<()> {
+        if shared {
+            shared::expect_write(
+                &mut control,
+                "\x1b[200~é\x1b[201~",
+                json!({"bytes_written":14}),
+            )?;
+            expect_detach(&mut control)?;
+            expect_close(&mut control);
+            return Ok(());
+        }
         for (id, method, reply) in [
             ("1", "session.list_clients", json!({"clients":clients})),
             (
@@ -138,9 +166,6 @@ fn paste_after_mode_change(shared: bool) -> Result<()> {
                 .send(Message::text(response.to_string()))
                 .map_err(Error::from)?;
         }
-        if shared {
-            expect_detach(&mut control)?;
-        }
         expect_close(&mut control);
         Ok(())
     });
@@ -153,19 +178,12 @@ fn paste_after_mode_change(shared: bool) -> Result<()> {
 }
 
 #[test]
-fn release_while_verifying_membership_cancels_the_write() -> Result<()> {
+fn releasing_selection_before_dispatch_cancels_the_write() -> Result<()> {
     let (mut term, mut control, mut data) = connection()?;
     let selection = std::sync::Arc::new(());
     term.target.access = Access::Shared(std::sync::Arc::downgrade(&selection));
+    drop(selection);
     let server = std::thread::spawn(move || -> Result<()> {
-        let packet = control.read().map_err(Error::from)?;
-        let request: Value = serde_json::from_slice(&packet.into_data())?;
-        assert_eq!(request["method"], "session.list_clients");
-        drop(selection);
-        let response = json!({"type":"response","seq":0,"id":"1","payload":{"clients":[{"client_id":"local"}]}});
-        control
-            .send(Message::text(response.to_string()))
-            .map_err(Error::from)?;
         expect_detach(&mut control)?;
         expect_close(&mut control);
         Ok(())

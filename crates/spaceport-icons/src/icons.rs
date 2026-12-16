@@ -7,6 +7,14 @@ use std::borrow::Cow;
 /// The one `gpui::AssetSource`: every embedded icon, by asset path.
 pub struct Icons;
 
+impl Icons {
+    /// Sidebar rows and tabs draw the same mark; number-only has no asset.
+    pub fn idle_path(icon: spaceport_settings::AgentIdleIcon) -> Option<String> {
+        (icon != spaceport_settings::AgentIdleIcon::None)
+            .then(|| format!("icons/idle-{}.svg", icon.as_str()))
+    }
+}
+
 /// Declares each agent mark once: its variant, Herdr's canonical
 /// `agent_label` identity, and the embedded asset named after that identity.
 macro_rules! agent_icons {
@@ -282,6 +290,22 @@ embedded_icons! {
     "folder.svg",
     "git-branch.svg",
     "globe.svg",
+    "idle-bat.svg",
+    "idle-black-cat.svg",
+    "idle-candle.svg",
+    "idle-clock.svg",
+    "idle-cobweb.svg",
+    "idle-coffee.svg",
+    "idle-crystal-ball.svg",
+    "idle-ghost.svg",
+    "idle-hollow-ring.svg",
+    "idle-hourglass.svg",
+    "idle-moon.svg",
+    "idle-potion.svg",
+    "idle-sleeping-frog.svg",
+    "idle-sleeping-wizard.svg",
+    "idle-tombstone.svg",
+    "idle-zzz.svg",
     "keyboard.svg",
     "lock.svg",
     "more.svg",

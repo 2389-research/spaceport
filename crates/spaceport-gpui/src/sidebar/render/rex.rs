@@ -26,6 +26,13 @@ pub(in crate::sidebar) fn status(state: Option<State>) -> AgentStatus {
     }
 }
 
+#[derive(Default)]
+struct Position {
+    spaces: usize,
+    agents: usize,
+    focused: Option<usize>,
+}
+
 impl SpaceportWindow {
     pub(super) fn rex_rows(
         &self,
@@ -35,16 +42,29 @@ impl SpaceportWindow {
         indicators: Indicators,
         cx: &Context<Self>,
     ) -> (SpacesRows, Stateful<Div>, usize, Option<usize>) {
-        let monitor = cx.global::<Monitor>();
-        let device = monitor
-            .device
-            .as_deref()
-            .map(spaceport_sidebar::origin::host_name);
-        let show_spaces = !m.workspaces_collapsed && !monitor.collapsed;
-        spaces = self.rex_header(spaces, monitor, device.as_deref(), m, cx);
+        let mut pos = Position::default();
+        for monitor in Monitor::all(cx) {
+            spaces = self.rex_header(spaces, monitor, monitor.device.as_deref(), m, cx);
+            (spaces, agents) =
+                self.rex_host_rows((spaces, agents), monitor, &mut pos, m, indicators, cx);
+        }
+        (spaces, agents, pos.agents, pos.focused)
+    }
+
+    fn rex_host_rows(
+        &self,
+        (mut spaces, mut agents): (SpacesRows, Stateful<Div>),
+        monitor: &Monitor,
+        pos: &mut Position,
+        m: &SidebarMeasure<'_>,
+        indicators: Indicators,
+        cx: &Context<Self>,
+    ) -> (SpacesRows, Stateful<Div>) {
         let Some(snapshot) = monitor.observation.as_ref() else {
-            return (spaces, agents, 0, None);
+            return (spaces, agents);
         };
+        let device = monitor.device.as_deref();
+        let show_spaces = !m.workspaces_collapsed && !monitor.collapsed;
         let row_cx = RowContext {
             icon_only_agent: false,
             indicators,
@@ -58,7 +78,7 @@ impl SpaceportWindow {
                 0.
             },
             mark: Default::default(),
-            host: device.as_deref().or_else(|| (!m.rex).then_some("Rex")), // i18n: data
+            host: device.or_else(|| (!m.rex).then_some("Rex")), // i18n: data
             right_to_left: crate::direction::is_rtl(),
             painters: crate::sidebar::paint::PAINTERS,
         };
@@ -66,14 +86,14 @@ impl SpaceportWindow {
         for (index, space) in snapshot.spaces.iter().enumerate() {
             let blocks = snapshot.rows.iter().filter(|r| r.key.0 == space.id);
             if show_spaces {
-                let selected = self.rex_space_id(cx) == Some(&space.id);
+                let selected = monitor.visible() && self.rex_space_id(cx) == Some(&space.id);
                 if selected {
                     spaces.highlighted = Some(spaces.rows);
                 }
                 let attention = blocks.clone().filter_map(|r| r.state).min();
                 spaces.list = spaces.list.child(self.rex_workspace(
-                    index,
-                    space,
+                    index + pos.spaces,
+                    (monitor, space),
                     status(attention),
                     selected,
                     &row_cx,
@@ -91,7 +111,7 @@ impl SpaceportWindow {
                     };
                     spaces.list = spaces.list.child(self.rex_agent(
                         spaces.rows,
-                        space,
+                        (monitor, space),
                         block,
                         &nested,
                         m,
@@ -101,25 +121,44 @@ impl SpaceportWindow {
                 }
             }
         }
+        pos.spaces += snapshot.spaces.len();
         if show_spaces && snapshot.spaces.is_empty() {
-            spaces.list = spaces.list.child(
-                div()
-                    .px(px(m.content_x))
-                    .text_color(rgb(self.theme.muted))
-                    .child(fl!("sidebar-rex-empty")),
-            );
+            let empty = div()
+                .px(px(m.content_x))
+                .text_color(rgb(self.theme.muted))
+                .child(fl!("sidebar-rex-empty"));
+            spaces.list = spaces.list.child(match monitor.device.clone() {
+                Some(target) => {
+                    let label = format!("{target} · {}", fl!("sidebar-rex-empty"));
+                    self.sidebar_button(
+                        empty
+                            .id(SharedString::from(format!("rex-empty-{target}")))
+                            .debug_selector(|| "rex-empty".into())
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |host, _, window, cx| {
+                                cx.stop_propagation();
+                                host.select_empty_rex_device(&target, window, cx);
+                            })),
+                        label,
+                    )
+                    .into_any_element()
+                }
+                None => empty.into_any_element(),
+            });
+            spaces.rows += 1;
         }
         if self.agent_sort == AgentSort::Priority {
             apps.sort_by_key(|(_, block)| block.state);
         }
-        let mut focused = None;
-        for (index, (space, block)) in apps.iter().enumerate() {
-            if self.rex_pane_key(cx).as_ref() == Some(&block.key) {
-                focused = Some(index);
+        for (space, block) in apps {
+            if monitor.visible() && self.rex_pane_key(cx).as_ref() == Some(&block.key) {
+                pos.focused = Some(pos.agents);
             }
-            agents = agents.child(self.rex_agent(index, space, block, &row_cx, m, cx));
+            agents =
+                agents.child(self.rex_agent(pos.agents, (monitor, space), block, &row_cx, m, cx));
+            pos.agents += 1;
         }
-        (spaces, agents, apps.len(), focused)
+        (spaces, agents)
     }
 
     fn rex_header(
@@ -163,14 +202,18 @@ impl SpaceportWindow {
     fn rex_workspace(
         &self,
         index: usize,
-        space: &Space,
+        (monitor, space): (&Monitor, &Space),
         status: AgentStatus,
         selected: bool,
         look: &RowContext<'_>,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
         let id = space.id.clone();
-        let key = format!("rex-space-{id}");
+        let target = monitor.device.clone();
+        let key = match &target {
+            Some(target) => format!("rex-space-{target:?}-{id}"),
+            None => format!("rex-space-{id}"),
+        };
         // Use the same painter as Herdr without inventing checkout or branch metadata.
         let button = row(
             &key,
@@ -206,7 +249,7 @@ impl SpaceportWindow {
         ))
         .on_click(cx.listener(move |host, _, window, cx| {
             cx.stop_propagation();
-            host.select_rex_space(&id, window, cx);
+            host.select_rex_device_space(target.as_deref(), &id, window, cx);
         }));
         #[cfg(all(target_os = "macos", feature = "integration-test"))]
         let button = button
@@ -220,7 +263,7 @@ impl SpaceportWindow {
     fn rex_agent(
         &self,
         index: usize,
-        space: &Space,
+        (monitor, space): (&Monitor, &Space),
         row: &Row,
         look: &RowContext<'_>,
         m: &SidebarMeasure<'_>,
@@ -238,8 +281,9 @@ impl SpaceportWindow {
         };
         let key = row.key.clone();
         let name = row.agent.as_deref().unwrap_or(&row.title);
-        let selected = self.rex_pane_key(cx).as_ref() == Some(&key);
-        let id = format!("rex-agent-{key:?}");
+        let target = monitor.device.clone();
+        let selected = monitor.visible() && self.rex_pane_key(cx).as_ref() == Some(&key);
+        let id = format!("rex-agent-{target:?}-{key:?}");
         let state = if row.detached {
             fl!("sidebar-rex-detached")
         } else {
@@ -268,7 +312,7 @@ impl SpaceportWindow {
         .aria_label(format!("{} · {state}", row.title))
         .on_click(cx.listener(move |host, _, window, cx| {
             cx.stop_propagation();
-            host.select_rex_pane(&key, window, cx);
+            host.select_rex_device_pane(target.as_deref(), &key, window, cx);
         }));
         self.chrome_stop(crate::window::chrome_focus::Region::Sidebar, button)
     }

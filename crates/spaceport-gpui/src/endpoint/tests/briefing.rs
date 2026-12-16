@@ -10,8 +10,9 @@ use spaceport_client::{
     session_key::ConnectionGeneration,
 };
 
-/// Applies `snapshot` to `endpoint`'s mailbox, as its event reader does.
-fn receive(endpoint: &Endpoint, snapshot: ClientShellSnapshot) {
+/// Applies `snapshot` to `endpoint`'s mailbox, as its event reader does; a test
+/// that needs a reading then polls it. The visit tests read through it too.
+pub(super) fn receive(endpoint: &Endpoint, snapshot: ClientShellSnapshot) {
     let mut state = endpoint.connection.inbox.lock().unwrap();
     state.apply(
         ClientEvent::Snapshot(Arc::new(snapshot)),

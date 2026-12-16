@@ -1,5 +1,5 @@
 // ABOUTME: Shows one SSH account's address, trusted host key, phone key and saved Herdr sessions.
-// ABOUTME: Confirms before a host key, a removal or a rename ends unsent drafts; Herdr keeps running.
+// ABOUTME: Confirms before a host key, removal, rename or edit ends unsent drafts; Herdr keeps running.
 package ai.spaceport.mobile
 
 import android.app.Activity
@@ -136,6 +136,15 @@ internal class HostDetailScreen(
         if (pages.addSession(old, new)) pages.redraw()
     }
 
+    /**
+     * Saves the edited address, port, account and name, asking first when the edit discards drafts.
+     *
+     * An edit writes every session of the account under the new destination and forgets the older
+     * profiles, so the batch leaves together or not at all: one question names every draft it would
+     * discard. Nothing is written while the question waits for an answer, and a declined or stale
+     * answer leaves the saved sessions, their tags, the host's name and every draft as they are. An
+     * edit that changes no address, port or account forgets nothing and only saves the name.
+     */
     private fun edit() {
         val form = ui.column().apply { setPadding(ui.dp(20), 0, ui.dp(20), 0) }
         fun field(hint: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(activity).apply {
@@ -162,30 +171,58 @@ internal class HostDetailScreen(
             // Moving onto another saved host's account would silently merge both groups and relabel it.
             if (account != group.account && pages.hosts.profiles().any { it.account == account })
                 return@setOnClickListener pages.toast("Another saved host already uses ${moved.first().destination}")
-            if (moved != group.sessions) {
-                val tags = pages.hosts.tags(group.account)
-                pages.hosts.replace(group.sessions, moved)
-                if (account != group.account) pages.hosts.tag(account, tags.joinToString(","))
-                pages.forget(group.sessions)
+            // A new destination replaces every saved session of the account and ends its drafts; a
+            // name-only save keeps them, so only a replacing edit can need an answer.
+            val replaces = moved != group.sessions
+            val write = {
+                if (replaces) {
+                    val tags = pages.hosts.tags(group.account)
+                    pages.hosts.replace(group.sessions, moved)
+                    if (account != group.account) pages.hosts.tag(account, tags.joinToString(","))
+                    pages.forget(group.sessions)
+                }
+                if (account != group.account) pages.hosts.rename(group.account, "")
+                pages.hosts.rename(account, name.text.toString())
+                dialog.dismiss()
+                if (account == group.account) pages.redraw()
+                else {
+                    pages.back()
+                    pages.go(Page.HostDetail(account))
+                }
             }
-            if (account != group.account) pages.hosts.rename(group.account, "")
-            pages.hosts.rename(account, name.text.toString())
-            dialog.dismiss()
-            if (account == group.account) pages.redraw()
-            else {
-                pages.back()
-                pages.go(Page.HostDetail(account))
+            if (replaces && forgetAsk.showEdit(activity, ui, group, moved, write)) {
+                return@setOnClickListener
             }
+            write()
         }
     }
 
-    private fun forget(pin: String) =
-        confirm("Forget the trusted key for ${first.endpoint}?", "This clears cached agents and marks for this host. Verify its key again before connecting.",
-            "Forget host key") {
+    /**
+     * Forgets the trusted key for this host's endpoint, asking first when that ends sibling drafts.
+     *
+     * A trusted key covers every account on the host and port, so forgetting it closes every retained
+     * session that trusted it, sibling accounts' sessions included, and each close discards the only
+     * copy of its draft. One question therefore names that whole batch and every draft it would
+     * discard; nothing is cleared while the question waits, and a pin saved for another key since, a
+     * changed batch or an edited draft refuses the answer and leaves the key, the saved sessions and
+     * every draft as they are. A batch with no unsent draft keeps the confirmation this screen has
+     * always shown.
+     */
+    private fun forget(pin: String) {
+        val done = {
             if (pages.hosts.forgetPin(first, pin)) pages.closeEndpoint(first.endpoint)
             else pages.toast("The saved host key changed. Review it again.")
             pages.redraw()
         }
+        val batch = {
+            pages.endpointSessions(first.endpoint)
+        }
+        if (forgetAsk.showKey(activity, ui, first, pin, batch, done)) return
+        confirm("Forget the trusted key for ${first.endpoint}?", "This clears cached agents and marks for this host. Verify its key again before connecting.",
+            "Forget host key") {
+            if (!forgetAsk.showKey(activity, ui, first, pin, batch, done)) done()
+        }
+    }
 
     private fun confirm(title: String, message: String, action: String, done: () -> Unit) {
         AlertDialog.Builder(activity).setTitle(title).setMessage(message)

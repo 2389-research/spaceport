@@ -81,7 +81,11 @@ impl Drop for Session {
 }
 
 impl Guard {
-    fn own(sessions: [Session; 2], pending: Weak<()>, deadline: Instant) -> io::Result<Self> {
+    pub(crate) fn own(
+        sessions: impl Send + 'static,
+        pending: Weak<()>,
+        deadline: Instant,
+    ) -> io::Result<Self> {
         let setup = Arc::new(Setup {
             claimed: AtomicBool::new(false),
             deadline,
@@ -90,7 +94,7 @@ impl Guard {
         let watchdog = Arc::clone(&setup);
         let (send, receive) = mpsc::sync_channel(0);
         std::thread::Builder::new()
-            .name("rex-ssh".into())
+            .name("rex-connection".into())
             .spawn(move || {
                 watchdog.wait(receive);
                 drop(sessions);
@@ -244,10 +248,12 @@ fn read_pin(stream: &mut UnixStream, deadline: Instant) -> Result<(Vec<u8>, Pin)
     let gid = fields.next().ok_or(Error::Identity)?;
     let pin = fields.next().ok_or(Error::Identity)?.as_bytes();
     let peer = Pin::decode(pin).map_err(|e| Error::InvalidPin(Box::new(e)))?;
+    let user = peer.principal.uid.ok_or(Error::Identity)?;
+    let group = peer.principal.gid.ok_or(Error::Identity)?;
     if peer.account != account
-        || peer.principal.uid.to_string() != uid
-        || peer.principal.gid.to_string() != gid
-        || peer.endpoint != endpoint(peer.principal.uid)
+        || user.to_string() != uid
+        || group.to_string() != gid
+        || peer.endpoint != endpoint(user)
     {
         return Err(Error::Identity);
     }

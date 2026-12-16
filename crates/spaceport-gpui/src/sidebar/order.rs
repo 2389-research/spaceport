@@ -80,20 +80,27 @@ impl SpaceportWindow {
             && !filtered
     }
 
+    /// The minute tick also updates the selected host's tabs when its sidebar
+    /// rows are hidden. Priority headings still change when ages are off.
     pub(crate) fn has_live_idle_rows(&self) -> bool {
-        self.config.show_agents
-            && self.agent_sort == crate::preferences::AgentSort::Priority
-            && self.listed_hosts().any(|(_, endpoint, live)| {
-                endpoint.enabled()
-                    && live.status.is_connected()
-                    && live.snapshot.as_deref().is_some_and(|s| {
-                        s.agent_view_label.is_none()
-                            && s.agents.iter().any(|a| {
-                                a.agent_status == spaceport_client::protocol::AgentStatus::Idle
-                                    && live.agent_idle(&a.pane_id).is_some()
-                            })
+        let ages = self.config.show_agent_idle_age;
+        if !ages && !self.shows_agent_sections(self.filtered_agent_view()) {
+            return false;
+        }
+        let ticking = |live: &LiveState| {
+            live.status.is_connected()
+                && live.snapshot.as_deref().is_some_and(|snapshot| {
+                    snapshot.agents.iter().any(|agent| {
+                        agent.agent_status == spaceport_client::protocol::AgentStatus::Idle
+                            && live.agent_idle(&agent.pane_id).is_some()
                     })
-            })
+                })
+        };
+        (ages && ticking(&self.live))
+            || ((self.config.show_agents || !self.config.layout.mode.lists_workspaces())
+                && self
+                    .listed_hosts()
+                    .any(|(_, endpoint, live)| endpoint.enabled() && ticking(live)))
     }
 
     /// Every listed host's agents in the panel's order, by host index. The

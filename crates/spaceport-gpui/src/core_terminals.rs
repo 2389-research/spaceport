@@ -65,6 +65,8 @@ pub(crate) use tests::scripted_core::connect as connect_backend_for_test;
 
 pub(crate) use error::Error;
 pub(crate) use hub::{Hub, Mismatch, Start, State};
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+pub(crate) use view::PanePaint;
 pub(crate) use view::{CoreTerminalView, Look};
 
 /// A terminal Core acknowledged and the app placed in its native tab.

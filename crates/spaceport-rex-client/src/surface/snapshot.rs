@@ -72,7 +72,7 @@ impl Decoder {
                 let size = terminal(header)?;
                 let (term, canvas) = match (word(header, 21)?, word(header, 23)?, self.graphics > 0)
                 {
-                    (0, 1, false) => (restore(header, size, &mut records)?, None),
+                    (0, 1 | 2, false) => (restore(header, size, &mut records)?, None),
                     (1, 2, graphics) => alternate(header, size, &mut records, graphics)?,
                     _ => return Err(Error::Unsupported),
                 };
@@ -145,8 +145,7 @@ fn terminal(header: &[u8]) -> Result<Size> {
 fn restore(header: &[u8], size: Size, records: Records<'_, '_>) -> Result<Emulator> {
     let modes = u64::from_le_bytes(field(header, 39)?);
     let screen = expect_tag(records, 2)?;
-    if screen.len() != 54 || word(screen, 0)? != 0 || screen[17] & 2 != 0 || screen[52..] != [0, 0]
-    {
+    if !matches!(screen.len(), 54 | 77) || word(screen, 0)? != 0 || screen[17] & 2 != 0 {
         return Err(Error::Unsupported);
     }
     let x = word(screen, 12)?;
@@ -162,6 +161,11 @@ fn restore(header: &[u8], size: Size, records: Records<'_, '_>) -> Result<Emulat
     let mut pages = Vec::new();
     for _ in 0..count {
         pages.push(expect_tag(records, 3)?)
+    }
+    let retained_alternate = word(header, 23)? == 2;
+    if retained_alternate {
+        // Rex can retain the inactive grid after a TUI exits. Only paint the shell.
+        alternate_page(size, records)?;
     }
     if !expect_tag(records, 7)?.is_empty() {
         return Err(Error::Unsupported);
@@ -186,6 +190,9 @@ fn restore(header: &[u8], size: Size, records: Records<'_, '_>) -> Result<Emulat
             return Err(Error::Invalid);
         }
         older.push(page)
+    }
+    if retained_alternate && expect_tag(records, 4)? != [1, 0, 0, 0, 0, 0] {
+        return Err(Error::Unsupported);
     }
     if !expect_tag(records, 6)?.is_empty() {
         return Err(Error::Invalid);
@@ -216,8 +223,35 @@ fn restore(header: &[u8], size: Size, records: Records<'_, '_>) -> Result<Emulat
     if rows != total || wrapped == Some(true) {
         return Err(Error::Invalid);
     }
+    restore_saved_cursor(&mut term, size, &screen[52..])?;
     restore_cursor(&mut term, screen, x, y, modes)?;
     Ok(term)
+}
+
+// Ghostty v1 puts the optional 23-byte saved cursor before the hyperlink tag.
+// Restore only the plain charset without protection, pending wrap or origin mode.
+fn restore_saved_cursor(term: &mut Emulator, size: Size, tail: &[u8]) -> Result<()> {
+    if tail == [0, 0] {
+        return Ok(());
+    }
+    // The default charset selects G0 on the left and G2 on the right.
+    if tail.len() != 25
+        || tail[0] != 1
+        || tail[21] != 0
+        || word(tail, 22)? != 2 << 10
+        || tail[24] != 0
+    {
+        return Err(Error::Unsupported);
+    }
+    let x = word(tail, 1)?;
+    let y = word(tail, 3)?;
+    if x >= size.cols() || y >= size.rows() {
+        return Err(Error::Invalid);
+    }
+    term.feed(format!("\x1b[{};{}H", y + 1, x + 1).as_bytes());
+    term.feed(grid::style(&tail[5..21])?.as_bytes());
+    term.feed(b"\x1b7");
+    Ok(())
 }
 
 fn restore_cursor(term: &mut Emulator, screen: &[u8], x: u16, y: u16, modes: u64) -> Result<()> {
@@ -241,6 +275,7 @@ fn restore_modes(term: &mut Emulator, modes: u64) {
         (23, 1004),
         (25, 1006),
         (26, 1007),
+        (28, 1016),
         (36, 2004),
     ] {
         let op = if modes & (1u64 << bit) != 0 { 'h' } else { 'l' };
@@ -262,25 +297,9 @@ fn alternate(
     for _ in 0..word(primary, 2)? {
         expect_tag(records, 3)?;
     }
-    let screen = expect_tag(records, 2)?;
-    if screen.len() != 54
-        || word(screen, 0)? != 1
-        || word(screen, 2)? != 1
-        || screen[17] & 2 != 0
-        || screen[52..] != [0, 0]
-    {
-        return Err(Error::Unsupported);
-    }
+    let (screen, page) = alternate_page(size, records)?;
     let x = word(screen, 12)?;
     let y = word(screen, 14)?;
-    let page = expect_tag(records, 3)?;
-    if x >= size.cols()
-        || y >= size.rows()
-        || word(page, 0)? != size.cols()
-        || word(page, 2)? != size.rows()
-    {
-        return Err(Error::Invalid);
-    }
     let storage = if graphics {
         Some(expect_tag(records, 8)?)
     } else {
@@ -317,4 +336,27 @@ fn alternate(
         u64::from_le_bytes(field(header, 39)?),
     )?;
     Ok((term, canvas))
+}
+
+fn alternate_page<'a>(size: Size, records: Records<'a, '_>) -> Result<(&'a [u8], &'a [u8])> {
+    let screen = expect_tag(records, 2)?;
+    if screen.len() != 54
+        || word(screen, 0)? != 1
+        || word(screen, 2)? != 1
+        || screen[17] & 2 != 0
+        || screen[52..] != [0, 0]
+    {
+        return Err(Error::Unsupported);
+    }
+    let x = word(screen, 12)?;
+    let y = word(screen, 14)?;
+    let page = expect_tag(records, 3)?;
+    if x >= size.cols()
+        || y >= size.rows()
+        || word(page, 0)? != size.cols()
+        || word(page, 2)? != size.rows()
+    {
+        return Err(Error::Invalid);
+    }
+    Ok((screen, page))
 }

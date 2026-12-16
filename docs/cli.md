@@ -181,24 +181,33 @@ not take it either.
 
 On macOS or Linux, turn on **Settings → General → Use Rex** and restart Spaceport.
 Open **Devices → Add Device**. If Herdr 2 is also on, choose **Rex**.
-Enter a verified SSH host or alias and choose **Add device**.
+Enter the address and choose **Add device**.
+
+- For a direct connection, paste Rex's full Tailscale URL, such as `https://studio.example.ts.net`.
+- For the current computer, enter `local`. For a private socket, use `unix:///absolute/path/to/server.sock`.
+- For SSH, enter a verified host, alias or `user@host`. A bare hostname always uses SSH.
+
 Use Control-Tab to switch runtimes without losing the target or label.
 Spaceport checks only the selected runtime. It never starts or installs Rex.
 See the [Linux requirements](../crates/spaceport-rex-client/README.md#connect-to-an-existing-linux-rex-from-macos-or-linux).
 
 Choose a workspace and type in the selected terminal once it connects.
 Select another tab or click a split pane to move keyboard focus.
-Other clients can type in the same shell. Spaceport keeps the remote grid size and leaves server focus alone.
+Other clients can type in the same shell. Spaceport fits unowned text grids and leaves server focus alone.
 Spaceport keeps up to four recent terminal connections. Only the selected pane accepts keystrokes.
 Click an image-only pane to load its graphics. Passive screen exports contain text.
 If input fails, select the pane again. If the device goes offline, choose **Reconnect** in the workspace.
 Spaceport checks the device identity and restores the selected pane only if its IDs still match.
 It never replays keystrokes.
 
-Saved Rex devices appear below Core machines in Devices.
+Devices groups hosts under **Herdr 1**, **Herdr 2** and **Rex**. Each row shows its connection method.
+**Add Device** stays at the bottom while you scroll. The Herdr 1 selection controls apply only to that group.
 Use **Disconnect** to leave the server running. Use **Connect** to return, including after a restart.
-This preview supports one connected Rex host in one main window.
-Switching back to Herdr keeps Rex connected. Disconnect Rex before opening another main window.
+Add another Rex host in the same window. Each target keeps its own connection and workspace list.
+When another client opens a workspace, tab or split, Spaceport updates that device and keeps your selection.
+Choose a Rex workspace, then use **New Workspace** to open a shell on that host.
+For an empty host, select its empty row first. If creation times out, check the list before trying again.
+Switching back to Herdr keeps Rex connected. Disconnect all Rex hosts before opening another main window.
 Spaceport stores Rex targets separately from Herdr 1. Disabling Rex preserves those records.
 
 `rex list` reads the running app's last Rex observation. It never starts Rex,
@@ -226,11 +235,13 @@ Use `host select ID` to return to a connected Herdr host.
 
 Saved connections and the `--spaces` preview add `read_only`, `window_id`, `panes` and the sampled grid's `columns` and `rows`.
 For a saved device, `read_only` turns false when the selected terminal receives its first live frame.
-With device setup enabled, `devices` lists each saved Rex label and target. The app never reconnects on a list request.
+With device setup enabled, `devices` lists each saved label, target, connection state and session count when known.
+The top-level `target` identifies the device that owns the reported roster. The app never reconnects on a list request.
 The response excludes terminal contents.
 
 `spaceport rex focus SESSION_ID BLOCK_ID` selects a workspace, tab and pane in the target window.
 Pass both exact IDs from the same entry in the roster. The command never attaches, sends text or retries.
+If two devices share both IDs, select the workspace under its device in the sidebar.
 For saved connections and `--spaces`, selection stays local. It never changes focus on the server or enables input.
 The metadata-only preview refuses focus. If the pane disconnects, choose another live pane explicitly.
 

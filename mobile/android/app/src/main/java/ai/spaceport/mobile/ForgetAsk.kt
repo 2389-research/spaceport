@@ -1,5 +1,5 @@
-// ABOUTME: Asks Android's dialog before a catalog change ends retained sessions with unsent drafts.
-// ABOUTME: Keeps Cancel default, then writes only while the saved sessions and drafts still agree.
+// ABOUTME: Asks Android's dialog before a removal, an edit or a key forget ends retained drafts.
+// ABOUTME: Keeps Cancel default, then writes only while the sessions, pin and drafts still agree.
 package ai.spaceport.mobile
 
 import android.app.Activity
@@ -22,13 +22,19 @@ private class Asked(
  * Removing a saved session closes its retained controller, and so does the older session a rename
  * replaces: `Pages.addSession` writes the new profile and forgets the older one, and
  * `SessionController.close` clears the only copy of a draft. Remove host ends every saved session of
- * an account at once, so it can discard several drafts in one forget. Either way an unsent draft, its
- * attachment and the pane it was written for would go with the session. [RetainedForget] and
- * [RenameDraft] bind an answer to the action, the sessions and the drafts' exact contents; [show]
- * and [showHost] ask only while that approval names a draft. Nothing leaves the catalog until the
- * person presses the positive button, and the write runs then only while the saved sessions, the new
- * name, the retained drafts and the answer still agree. A stale answer toasts and writes nothing, and
- * asking again describes what the change would discard then.
+ * an account at once, so it can discard several drafts in one forget, and Edit host saves the whole
+ * account under another address, port or account and ends those sessions the same way. Forgetting a
+ * trusted key clears the pin for the host and port, which ends every still-retained session on that
+ * endpoint, including sibling accounts' sessions that share it: `Pages.closeEndpoint` ends them from
+ * Host Details, and a failed attempt ends the ones it no longer trusts before it verifies again.
+ * Either way an unsent draft, its attachment and the pane it was written for would go with the
+ * session. [RetainedForget], [HostEditDraft], [ForgetKeyDraft] and [RenameDraft] bind an answer to
+ * the action, the sessions, the new destination, the reviewed fingerprint and the drafts' exact
+ * contents; [show], [showHost], [showEdit] and [showKey] ask only while that approval names a
+ * draft. Nothing leaves the catalog until the person presses the positive button, and the write runs
+ * then only while the saved sessions, the new name or destination, the retained drafts and the
+ * answer still agree. A stale answer toasts and writes nothing, and asking again describes what the
+ * change would discard then.
  *
  * Cancel is the default answer and writes nothing: each saved session keeps its draft, its
  * attachment and the pane it was written for. The question belongs to the activity that asked it and
@@ -156,6 +162,110 @@ internal class ForgetAsk(
                     pages.group(group.account)?.sessions.orEmpty(),
                     draftOf,
                 )
+            },
+            write = forget,
+        )
+    }
+
+    /**
+     * Asks once when saving [moved] in place of [group]'s sessions would discard a draft.
+     *
+     * An Edit host save writes every session of the account under the new address, port or account
+     * and forgets the older profiles, so the batch leaves together or not at all: one question names
+     * the batch, every draft it would discard and the destination the person typed. Returns true when
+     * the person must answer first, or when the activity is going away and no question can be
+     * answered; the caller must not save the edit then. It returns false when the edit discards
+     * nothing, so the caller saves at once. [save] runs only from the positive button, and only while
+     * the saved sessions of that account are still exactly the batch the question named, every listed
+     * draft is still the one the person saw, the destination is still the one the question named, and
+     * no other saved host has taken the account it moves to.
+     */
+    fun showEdit(
+        activity: Activity,
+        ui: PhoneUi,
+        group: HostGroup,
+        moved: List<HostProfile>,
+        save: () -> Unit,
+    ): Boolean {
+        if (!canAsk(activity)) return true
+        if (pages.group(group.account)?.sessions?.toSet() != group.sessions.toSet()) {
+            pages.toast(ForgetQuestion.EDIT_REFUSED)
+            return true
+        }
+        val approval = HostEditDraft.preflight(group.sessions, moved, draftOf) ?: return false
+        val target = moved.first()
+        val words =
+            Asked(
+                ForgetQuestion.editTitle(target.destination, approval.forget.drafts.size),
+                ForgetQuestion.editMessage(
+                    pages.hostName(group),
+                    group.sessions.size,
+                    target.destination,
+                    approval.forget,
+                ),
+                ForgetQuestion.EDIT_CONFIRM,
+                ForgetQuestion.EDIT_REFUSED,
+            )
+        val drafts = ForgetQuestion.hostDrafts(approval.forget) { draftOf(it)?.label.orEmpty() }
+        return ask(
+            activity,
+            words,
+            body = bodyOf(activity, ui, words, drafts),
+            answerHolds = {
+                val saved = pages.group(group.account)?.sessions.orEmpty()
+                val accountFree = target.account == group.account ||
+                    pages.hosts.profiles().none { it.account == target.account }
+                accountFree && HostEditDraft.permits(approval, saved, moved, draftOf)
+            },
+            write = save,
+        )
+    }
+
+    /**
+     * Asks once when forgetting the trusted key for [host]'s endpoint would discard a draft.
+     *
+     * A trusted key covers every account on that host and port, and clearing it ends every retained
+     * session on the endpoint, so sibling accounts' drafts can go in the same forget. One question
+     * therefore names the whole batch and every draft it would discard. Returns true when the person
+     * must answer first, or when the activity is going away and no question can be answered; the
+     * caller must not forget the key then. It returns false when the batch discards nothing, so the
+     * caller shows its own confirmation instead. [forget] runs only from the positive button, and
+     * only while [pin] is still the fingerprint this phone saves for the endpoint, [batch] is still
+     * exactly the sessions the question named and every listed draft is still the one the person
+     * saw.
+     */
+    fun showKey(
+        activity: Activity,
+        ui: PhoneUi,
+        host: HostProfile,
+        pin: String,
+        batch: () -> Collection<HostProfile>,
+        forget: () -> Unit,
+    ): Boolean {
+        if (!canAsk(activity)) return true
+        if (pages.hosts.pin(host) != pin) {
+            pages.toast(ForgetQuestion.KEY_REFUSED)
+            return true
+        }
+        val approval = ForgetKeyDraft.preflight(pin, batch(), draftOf) ?: return false
+        val words =
+            Asked(
+                ForgetQuestion.keyTitle(host.endpoint, approval.forget.drafts.size),
+                ForgetQuestion.keyMessage(
+                    host.endpoint,
+                    approval.forget.hosts.size,
+                    approval.forget,
+                ),
+                ForgetQuestion.KEY_CONFIRM,
+                ForgetQuestion.KEY_REFUSED,
+            )
+        val drafts = ForgetQuestion.hostDrafts(approval.forget) { draftOf(it)?.label.orEmpty() }
+        return ask(
+            activity,
+            words,
+            body = bodyOf(activity, ui, words, drafts),
+            answerHolds = {
+                ForgetKeyDraft.permits(approval, pages.hosts.pin(host), batch(), draftOf)
             },
             write = forget,
         )
