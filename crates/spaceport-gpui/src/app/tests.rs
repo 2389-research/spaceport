@@ -11,6 +11,8 @@ use spaceport_keymap::Keymap;
 
 #[cfg(feature = "integration-test")]
 mod core_window;
+#[cfg(feature = "integration-test")]
+mod quit;
 mod window_options;
 
 #[test]

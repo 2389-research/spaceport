@@ -657,7 +657,7 @@ pub(crate) fn run() -> std::process::ExitCode {
             bind_keys(cx);
             menus::install(cx);
             cx.on_window_closed(move |cx, _| {
-                if cx.windows().is_empty() {
+                if no_main_window_left(cx) {
                     #[cfg(feature = "integration-test")]
                     if performance_test {
                         std::process::exit(1);
@@ -726,6 +726,15 @@ pub(crate) fn run() -> std::process::ExitCode {
     } else {
         std::process::ExitCode::SUCCESS
     }
+}
+
+/// Whether no main window is left, so closing the last one quits the app and
+/// the log and Settings windows close with it: they show what a main window's
+/// work did, and no other window can open one.
+fn no_main_window_left(cx: &App) -> bool {
+    !cx.windows()
+        .iter()
+        .any(|handle| handle.downcast::<SpaceportWindow>().is_some())
 }
 
 /// For a plain launch, the Local target with nothing else asked, asks the
