@@ -1,5 +1,5 @@
 // ABOUTME: Stages two retained sessions and one unsent draft from real Android views with no SSH.
-// ABOUTME: Pins Home's retained label and Compose's draft destination for later native captures.
+// ABOUTME: Pins Home's retained label, Compose's destination and Disconnect's own question.
 package ai.spaceport.mobile
 
 import android.app.Activity
@@ -16,9 +16,11 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -46,12 +48,17 @@ private const val OTHER_TEXT = "Fixture draft for the other session"
 /** The opt-in run argument that saves the retained Home row's own pixels, and the file it writes. */
 private const val CAPTURE_RETAINED_HOME = "captureRetainedHome"
 private const val CAPTURE_RETAINED_HOME_FILE = "fixture-retained-home-row.png"
+private const val CAPTURE_DISCONNECT = "captureDisconnect"
 
 /** A clickable Home row: its detail line, where the retained label is drawn, and the row itself. */
 private class HomeRow(val detail: String, val view: View)
 
 private val RETAINED = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, RETAINED_SESSION)
 private val OTHER = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, OTHER_SESSION)
+private val OPENING = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, "fixture-open")
+private val RENAMED = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, "fixture-renamed")
+private const val EVICTION_TITLE = "Discard the least recently used session’s draft?"
+private const val RENAME_TITLE = "Save the rename and discard a draft?"
 
 /** The pane the fixture view offers for input; nothing behind it accepts a write. */
 private val TARGET = InputTarget(3u, BOOT, PANE, null, 7u)
@@ -233,6 +240,330 @@ class RetainedDraftSceneTest : LiveMobileUi() {
         }
     }
 
+    /** Home's close question drawn from a retained draft, with Cancel leaving the session intact. */
+    @Test fun homeCloseAsksBeforeLeavingADraftBehind() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            lateinit var phone: RetainedPhone
+            var left = false
+            val ask = HomeCloseAsk()
+            try {
+                settled {
+                    app.onActivity { activity ->
+                        phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                        val retained = SessionController(activity)
+                        phone.sessions[RETAINED] = retained
+                        retained.draft.present(TARGET, DESTINATION)
+                        retained.draft.note = DRAFT_TEXT
+                    }
+                }
+                assertNull("No question exists before Home asks", label(HomeCloseLeave.TITLE))
+                saveScreenIfAsked("fixture-home-close-before.png")
+                var showing = false
+                settled {
+                    app.onActivity { activity ->
+                        showing = ask.show(activity, phone, RETAINED) { left = true }
+                    }
+                }
+                assertTrue("Leaving a session with an unsent draft must ask", showing)
+                assertNotNull("The Home close question is shown", label(HomeCloseLeave.TITLE))
+                assertNotNull("The default answer must be offered", actionable(HomeCloseLeave.CANCEL))
+                assertNotNull("The destructive answer must be named", actionable(HomeCloseLeave.CONFIRM))
+                saveScreenIfAsked("fixture-home-close-shown.png")
+                after("Home close's default answer", { click(HomeCloseLeave.CANCEL) }, { label(HomeCloseLeave.TITLE) == null })
+                assertNull("Cancel must close the question", label(HomeCloseLeave.TITLE))
+                saveScreenIfAsked("fixture-home-close-cancelled.png")
+                app.onActivity {
+                    assertFalse("Cancel must not leave Home", left)
+                    assertFalse("Cancel must leave no question", ask.showing)
+                    assertEquals(DRAFT_TEXT, phone.sessions.getValue(RETAINED).draft.note)
+                    assertEquals(ConnectionPhase.Disconnected, phone.sessions.getValue(RETAINED).phase)
+                }
+            } finally {
+                settled { ask.dismiss() }
+            }
+        }
+    }
+
+    /** Removing a host asks once over the whole batch of drafts it would discard. */
+    @Test fun removeHostAsksBeforeDiscardingEveryRetainedDraft() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            lateinit var phone: RetainedPhone
+            lateinit var ask: ForgetAsk
+            lateinit var group: HostGroup
+            lateinit var title: String
+            var forgot = false
+            try {
+                settled {
+                    app.onActivity { activity ->
+                        phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                        for (host in listOf(RETAINED, OTHER)) {
+                            activity.hosts.save(host)
+                            staged.add(host)
+                            val retained = SessionController(activity)
+                            phone.sessions[host] = retained
+                            retained.draft.present(TARGET, DESTINATION)
+                            retained.draft.note = if (host == RETAINED) DRAFT_TEXT else OTHER_TEXT
+                        }
+                        ask = ForgetAsk(activity) { phone.sessions[it]?.draft }
+                        group = HostGroup.of(activity.hosts.profiles()).single()
+                        title = ForgetQuestion.hostTitle(activity.hostName(group), 2)
+                    }
+                }
+                assertNull("No question exists before Remove host asks", label(title))
+                saveScreenIfAsked("fixture-remove-host-before.png")
+                var showing = false
+                settled {
+                    app.onActivity { activity ->
+                        showing = ask.showHost(activity, PhoneUi(activity), group) { forgot = true }
+                    }
+                }
+                assertTrue("Removing a host with two drafts must ask", showing)
+                assertNotNull("The host question lists both drafts", label(title))
+                assertNotNull("The default answer must be offered", actionable(ForgetQuestion.CANCEL))
+                assertNotNull("The destructive answer must be named", actionable(ForgetQuestion.CONFIRM))
+                saveScreenIfAsked("fixture-remove-host-shown.png")
+                after("Remove host's default answer", { click(ForgetQuestion.CANCEL) }, { label(title) == null })
+                assertNull("Cancel must close the host question", label(title))
+                saveScreenIfAsked("fixture-remove-host-cancelled.png")
+                app.onActivity { activity ->
+                    assertFalse("Cancel must not remove the host", forgot)
+                    assertFalse("Cancel must leave no question", ask.showing)
+                    assertEquals(DRAFT_TEXT, phone.sessions.getValue(RETAINED).draft.note)
+                    assertEquals(OTHER_TEXT, phone.sessions.getValue(OTHER).draft.note)
+                    assertTrue("Both saved sessions stay", RETAINED in activity.hosts.profiles() && OTHER in activity.hosts.profiles())
+                }
+            } finally {
+                settled { ask.dismiss() }
+            }
+        }
+    }
+
+    /** Renaming one saved session asks before the older draft is discarded. */
+    @Test fun renameAsksBeforeDiscardingTheRetainedDraft() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            lateinit var phone: RetainedPhone
+            lateinit var ask: ForgetAsk
+            var saved = false
+            try {
+                settled {
+                    app.onActivity { activity ->
+                        phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                        activity.hosts.save(RETAINED)
+                        staged.add(RETAINED)
+                        val retained = SessionController(activity)
+                        phone.sessions[RETAINED] = retained
+                        retained.draft.present(TARGET, DESTINATION)
+                        retained.draft.note = DRAFT_TEXT
+                        ask = ForgetAsk(activity) { phone.sessions[it]?.draft }
+                    }
+                }
+                assertNull("No question exists before the rename", label(RENAME_TITLE))
+                saveScreenIfAsked("fixture-rename-before.png")
+                var showing = false
+                settled {
+                    app.onActivity { activity ->
+                        showing = ask.show(activity, RETAINED, RENAMED) { saved = true }
+                    }
+                }
+                assertTrue("Renaming a session with an unsent draft must ask", showing)
+                assertNotNull("The rename question is shown", label(RENAME_TITLE))
+                assertNotNull("The default answer must be offered", actionable("Cancel"))
+                assertNotNull("The destructive answer must be named", actionable("Save and Discard"))
+                saveScreenIfAsked("fixture-rename-shown.png")
+                after("Rename's default answer", { click("Cancel") }, { label(RENAME_TITLE) == null })
+                assertNull("Cancel must close the question", label(RENAME_TITLE))
+                saveScreenIfAsked("fixture-rename-cancelled.png")
+                app.onActivity { activity ->
+                    assertFalse("Cancel must not save the rename", saved)
+                    assertFalse("Cancel must leave no question", ask.showing)
+                    assertEquals(DRAFT_TEXT, phone.sessions.getValue(RETAINED).draft.note)
+                    assertTrue("The older session stays saved", RETAINED in activity.hosts.profiles())
+                    assertFalse("The new name is not saved", RENAMED in activity.hosts.profiles())
+                }
+            } finally {
+                settled { ask.dismiss() }
+            }
+        }
+    }
+
+    /** Removing one saved session asks before it discards the retained draft. */
+    @Test fun removeSessionAsksBeforeDiscardingTheRetainedDraft() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            lateinit var phone: RetainedPhone
+            lateinit var ask: ForgetAsk
+            var forgot = false
+            try {
+                settled {
+                    app.onActivity { activity ->
+                        phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                        activity.hosts.save(RETAINED)
+                        staged.add(RETAINED)
+                        val retained = SessionController(activity)
+                        phone.sessions[RETAINED] = retained
+                        retained.draft.present(TARGET, DESTINATION)
+                        retained.draft.note = DRAFT_TEXT
+                        ask = ForgetAsk(activity) { phone.sessions[it]?.draft }
+                    }
+                }
+                assertNull("No question exists before Remove asks", label(ForgetQuestion.title(RETAINED)))
+                saveScreenIfAsked("fixture-remove-session-before.png")
+                var showing = false
+                settled {
+                    app.onActivity { activity ->
+                        showing = ask.show(activity, RETAINED) { forgot = true }
+                    }
+                }
+                assertTrue("Removing a session with an unsent draft must ask", showing)
+                assertNotNull("The question names the session and draft", label(ForgetQuestion.title(RETAINED)))
+                assertNotNull("The default answer must be offered", actionable(ForgetQuestion.CANCEL))
+                assertNotNull("The destructive answer must be named", actionable(ForgetQuestion.CONFIRM))
+                saveScreenIfAsked("fixture-remove-session-shown.png")
+                after("Remove session's default answer", { click(ForgetQuestion.CANCEL) }, {
+                    label(ForgetQuestion.title(RETAINED)) == null
+                })
+                assertNull("Cancel must close the question", label(ForgetQuestion.title(RETAINED)))
+                saveScreenIfAsked("fixture-remove-session-cancelled.png")
+                app.onActivity { activity ->
+                    assertFalse("Cancel must not remove the session", forgot)
+                    assertFalse("Cancel must leave no question", ask.showing)
+                    assertEquals(DRAFT_TEXT, phone.sessions.getValue(RETAINED).draft.note)
+                    assertTrue("The saved session stays in the catalog", RETAINED in activity.hosts.profiles())
+                }
+            } finally {
+                settled { ask.dismiss() }
+            }
+        }
+    }
+
+    /** The capacity question drawn from two retained drafts, with Cancel leaving both untouched. */
+    @Test fun evictionAsksBeforeOpeningPastTheRetainedCapacity() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            lateinit var phone: RetainedPhone
+            var opened = false
+            val ask = EvictionAsk()
+            try {
+                settled {
+                    app.onActivity { activity ->
+                        phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                        for ((host, text) in listOf(RETAINED to DRAFT_TEXT, OTHER to OTHER_TEXT)) {
+                            val retained = SessionController(activity)
+                            phone.sessions[host] = retained
+                            retained.draft.present(TARGET, DESTINATION)
+                            retained.draft.note = text
+                        }
+                    }
+                }
+                assertNull("No question exists before the open asks", label(EVICTION_TITLE))
+                saveScreenIfAsked("fixture-eviction-before.png")
+                var showing = false
+                settled {
+                    app.onActivity { activity ->
+                        showing = ask.show(activity, PhoneUi(activity), phone, OPENING) { opened = true }
+                    }
+                }
+                assertTrue("Opening a third session with a retained draft must ask", showing)
+                assertNotNull("The question names the least recently used draft", label(EVICTION_TITLE))
+                assertNotNull("The default answer must be offered", actionable("Cancel"))
+                assertNotNull("The destructive answer must be named", actionable("Open and Discard"))
+                saveScreenIfAsked("fixture-eviction-shown.png")
+                after("Eviction's default answer", { click("Cancel") }, { label(EVICTION_TITLE) == null })
+                assertNull("Cancel must close the question", label(EVICTION_TITLE))
+                saveScreenIfAsked("fixture-eviction-cancelled.png")
+                app.onActivity {
+                    assertFalse("Cancel must not open the session", opened)
+                    assertFalse("Cancel must leave no question", ask.showing)
+                    assertEquals(DRAFT_TEXT, phone.sessions.getValue(RETAINED).draft.note)
+                    assertEquals(OTHER_TEXT, phone.sessions.getValue(OTHER).draft.note)
+                    assertEquals(ConnectionPhase.Disconnected, phone.sessions.getValue(RETAINED).phase)
+                    assertEquals(ConnectionPhase.Disconnected, phone.sessions.getValue(OTHER).phase)
+                }
+            } finally {
+                settled { ask.dismiss() }
+            }
+        }
+    }
+
+    /**
+     * Disconnect's production question, drawn before it would discard the retained draft.
+     *
+     * The dialog is the one `MainActivity` builds into its Disconnect item and reads the retained
+     * map for drafts the same way; only the disconnect that follows a confirmed answer is replaced
+     * by a flag, so a confirmed answer here would close nothing. Nothing is asked until the moment
+     * Disconnect would act, and the default answer writes nothing.
+     */
+    @Test fun disconnectAsksBeforeItDiscardsTheRetainedDraft() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            lateinit var phone: RetainedPhone
+            var disconnected = false
+            var asked: DisconnectLeaveDialog? = null
+            try {
+                settled {
+                    app.onActivity { activity ->
+                        phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                        val retained = SessionController(activity)
+                        phone.sessions[RETAINED] = retained
+                        retained.draft.present(TARGET, DESTINATION)
+                        retained.draft.note = DRAFT_TEXT
+                        asked = DisconnectLeaveDialog(activity, RETAINED, { phone.sessions[it]?.draft }) {
+                            disconnected = true
+                        }
+                    }
+                }
+                // Before Disconnect asks, no question is on screen and the draft is untouched.
+                assertNull("No question exists before Disconnect asks", label(DisconnectLeave.TITLE))
+                assertFalse("Nothing is discarded before the question", disconnected)
+                saveScreenIfAsked("fixture-disconnect-before.png")
+                app.onActivity {
+                    val draft = phone.sessions.getValue(RETAINED).draft
+                    assertEquals("The draft is unsent and still owned by its session", DRAFT_TEXT, draft.note)
+                    assertEquals(DESTINATION, draft.label)
+                }
+
+                settled { app.onActivity { requireNotNull(asked).ask() } }
+                // Shown: the app's own dialog names the session, the pane and the draft it would end.
+                assertNotNull("Disconnect must ask before it discards an unsent draft", label(DisconnectLeave.TITLE))
+                assertNotNull("The default answer must be offered", actionable(DisconnectLeave.CANCEL))
+                assertNotNull(
+                    "The destructive answer must be named for what it does",
+                    actionable(DisconnectLeave.CONFIRM),
+                )
+                var question = ""
+                app.onActivity {
+                    val step = DisconnectLeave.preflight(RETAINED) { phone.sessions[it]?.draft }
+                    question = DisconnectLeave.message(
+                        requireNotNull(step as? DisconnectStep.Ask) { "Disconnect must ask about this draft" },
+                        RETAINED,
+                    )
+                }
+                assertNotNull(
+                    "The question must name the draft Disconnect would discard",
+                    label(question),
+                )
+                saveScreenIfAsked("fixture-disconnect-shown.png")
+                // Cancel is the default answer: it dismisses the question and writes nothing.
+                after(
+                    "Disconnect's default answer",
+                    { click(DisconnectLeave.CANCEL) },
+                    { label(DisconnectLeave.TITLE) == null },
+                )
+                assertNull("Cancel must close the question", label(DisconnectLeave.TITLE))
+                saveScreenIfAsked("fixture-disconnect-cancelled.png")
+                app.onActivity {
+                    val dialog = requireNotNull(asked)
+                    assertFalse("Cancel must not leave a question", dialog.showing)
+                    assertFalse("Cancel must not disconnect", disconnected)
+                    val retained = phone.sessions.getValue(RETAINED)
+                    assertEquals("Cancel keeps the unsent text", DRAFT_TEXT, retained.draft.note)
+                    assertEquals("Cancel keeps the pane the draft was written for", DESTINATION, retained.draft.label)
+                    assertEquals("Disconnect opened no SSH connection", ConnectionPhase.Disconnected, retained.phase)
+                }
+            } finally {
+                // A failed assertion must not leave the question over the next test's activity.
+                settled { app.onActivity { asked?.dismiss() } }
+            }
+        }
+    }
+
     /** Runs [action] on the app and waits for the main thread to go idle, so layout has happened too. */
     private fun settled(action: () -> Unit) {
         action()
@@ -247,6 +578,18 @@ class RetainedDraftSceneTest : LiveMobileUi() {
         check(row.width > 0 && row.height > 0) { "The Home row must lay out before its capture" }
         return Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
             .also { row.draw(Canvas(it)) }
+    }
+
+    /** Writes the opt-in screen capture to app-private test files. */
+    private fun saveScreenIfAsked(name: String) {
+        if (InstrumentationRegistry.getArguments().getString(CAPTURE_DISCONNECT) != "true") return
+        val pixels = instrumentation.uiAutomation.takeScreenshot() ?: return
+        try {
+            val file = instrumentation.targetContext.cacheDir.resolve(name)
+            file.outputStream().use { check(pixels.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            pixels.recycle()
+        }
     }
 
     /** Writes the opt-in capture to app-private test files, then releases its pixels. */
