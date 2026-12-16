@@ -231,6 +231,35 @@ fn a_reading_from_another_host_is_stale() {
 }
 
 #[test]
+fn a_selected_pane_listed_twice_is_ambiguous_even_with_a_surviving_neighbor() {
+    let target = local();
+    let mut records = Records::default();
+    let first = keep(
+        &mut records,
+        &target,
+        &listing("boot-v1", 6, &[("w1:p1", AgentStatus::Working, 8)]),
+    );
+    let selection = selecting(&first, "w1:p1");
+    let next = keep(
+        &mut records,
+        &target,
+        &listing(
+            "boot-v1",
+            7,
+            &[
+                ("w1:p1", AgentStatus::Working, 9),
+                ("w1:p2", AgentStatus::Done, 4),
+                ("w1:p1", AgentStatus::Blocked, 12),
+            ],
+        ),
+    );
+    assert_eq!(
+        status_of(true, &next, &selection, &records, OBSERVED_MS).err(),
+        Some(Refusal::Ambiguous)
+    );
+}
+
+#[test]
 fn a_reading_that_could_not_attribute_a_listing_is_ambiguous() {
     let target = local();
     let mut records = Records::default();

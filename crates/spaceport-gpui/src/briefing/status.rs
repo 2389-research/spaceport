@@ -96,7 +96,12 @@ pub(crate) fn status_of(
     let Some(held) = roster.held() else {
         return Err(Refusal::Absent);
     };
-    let row = selection.resolve(roster).map_err(Refusal::of_selection)?;
+    // Duplicate listings are omitted before selection. Their absence cannot
+    // establish that a previously selected pane disappeared.
+    let row = selection.resolve(roster).map_err(|reason| match reason {
+        selection::Refusal::Missing if held.ambiguous() > 0 => Refusal::Ambiguous,
+        other => Refusal::of_selection(other),
+    })?;
     // The source that owns a Herdr 1 session's turn reports none, and a
     // snapshot carries no conversation or request, so this detail has no
     // failure to state.
