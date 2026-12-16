@@ -862,14 +862,15 @@ class MainActivity : ComponentActivity(), Pages {
                     3 -> copyDiagnostics(c, host)
                     0 -> openPicker(true)
                     1 -> phoneKey(c)
-                    2 -> {
+                    2 -> DisconnectLeaveDialog(this, host, { phone.sessions[it]?.draft }) leave@{
+                        if (phone.selected != host || active !== c) return@leave
                         phone.hosts.allowHomeObservation(host, false)
                         goHome()
                         phone.sessions.remove(host)
                         phone.previews.remove(host)
                         c.changed = null
                         c.close()
-                    }
+                    }.ask()
                 }
             }
             .show()
