@@ -1,5 +1,5 @@
 // ABOUTME: Stages two retained sessions and one unsent draft from real Android views with no SSH.
-// ABOUTME: Pins Home's retained label and Compose's draft destination for later native captures.
+// ABOUTME: Pins Home's retained label, Compose's destination and Disconnect's own question.
 package ai.spaceport.mobile
 
 import android.app.Activity
@@ -16,6 +16,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -230,6 +231,84 @@ class RetainedDraftSceneTest : LiveMobileUi() {
             }
         } finally {
             executor.shutdownNow()
+        }
+    }
+
+    /**
+     * Disconnect's production question, drawn before it would discard the retained draft.
+     *
+     * The dialog is the one `MainActivity` builds into its Disconnect item and reads the retained
+     * map for drafts the same way; only the disconnect that follows a confirmed answer is replaced
+     * by a flag, so a confirmed answer here would close nothing. Nothing is asked until the moment
+     * Disconnect would act, and the default answer writes nothing.
+     */
+    @Test fun disconnectAsksBeforeItDiscardsTheRetainedDraft() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            lateinit var phone: RetainedPhone
+            var disconnected = false
+            var asked: DisconnectLeaveDialog? = null
+            try {
+                settled {
+                    app.onActivity { activity ->
+                        phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                        val retained = SessionController(activity)
+                        phone.sessions[RETAINED] = retained
+                        retained.draft.present(TARGET, DESTINATION)
+                        retained.draft.note = DRAFT_TEXT
+                        asked = DisconnectLeaveDialog(activity, RETAINED, { phone.sessions[it]?.draft }) {
+                            disconnected = true
+                        }
+                    }
+                }
+                // Before Disconnect asks, no question is on screen and the draft is untouched.
+                assertNull("No question exists before Disconnect asks", label(DisconnectLeave.TITLE))
+                assertFalse("Nothing is discarded before the question", disconnected)
+                app.onActivity {
+                    val draft = phone.sessions.getValue(RETAINED).draft
+                    assertEquals("The draft is unsent and still owned by its session", DRAFT_TEXT, draft.note)
+                    assertEquals(DESTINATION, draft.label)
+                }
+
+                settled { app.onActivity { requireNotNull(asked).ask() } }
+                // Shown: the app's own dialog names the session, the pane and the draft it would end.
+                assertNotNull("Disconnect must ask before it discards an unsent draft", label(DisconnectLeave.TITLE))
+                assertNotNull("The default answer must be offered", actionable(DisconnectLeave.CANCEL))
+                assertNotNull(
+                    "The destructive answer must be named for what it does",
+                    actionable(DisconnectLeave.CONFIRM),
+                )
+                var question = ""
+                app.onActivity {
+                    val step = DisconnectLeave.preflight(RETAINED) { phone.sessions[it]?.draft }
+                    question = DisconnectLeave.message(
+                        requireNotNull(step as? DisconnectStep.Ask) { "Disconnect must ask about this draft" },
+                        RETAINED,
+                    )
+                }
+                assertNotNull(
+                    "The question must name the draft Disconnect would discard",
+                    label(question),
+                )
+                // Cancel is the default answer: it dismisses the question and writes nothing.
+                after(
+                    "Disconnect's default answer",
+                    { click(DisconnectLeave.CANCEL) },
+                    { label(DisconnectLeave.TITLE) == null },
+                )
+                assertNull("Cancel must close the question", label(DisconnectLeave.TITLE))
+                app.onActivity {
+                    val dialog = requireNotNull(asked)
+                    assertFalse("Cancel must not leave a question", dialog.showing)
+                    assertFalse("Cancel must not disconnect", disconnected)
+                    val retained = phone.sessions.getValue(RETAINED)
+                    assertEquals("Cancel keeps the unsent text", DRAFT_TEXT, retained.draft.note)
+                    assertEquals("Cancel keeps the pane the draft was written for", DESTINATION, retained.draft.label)
+                    assertEquals("Disconnect opened no SSH connection", ConnectionPhase.Disconnected, retained.phase)
+                }
+            } finally {
+                // A failed assertion must not leave the question over the next test's activity.
+                settled { app.onActivity { asked?.dismiss() } }
+            }
         }
     }
 
