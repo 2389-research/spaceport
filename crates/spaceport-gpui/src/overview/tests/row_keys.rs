@@ -40,9 +40,11 @@ fn twins() -> (crate::endpoint::Endpoint, LiveState) {
         spaceport_client::ConnectTarget::Local,
         true,
     );
-    let mut live = LiveState::default();
-    live.status = ConnectionStatus::Connected;
-    live.snapshot = Some(Arc::new(snapshot));
+    let live = LiveState {
+        status: ConnectionStatus::Connected,
+        snapshot: Some(Arc::new(snapshot)),
+        ..LiveState::default()
+    };
     (endpoint, live)
 }
 
