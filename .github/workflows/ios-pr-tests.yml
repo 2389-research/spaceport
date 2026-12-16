@@ -11,6 +11,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/ios-pr-tests.yml'
+      - 'scripts/ios-failure-lines.py'
+      - 'scripts/test_ios_failure_lines.py'
       - 'scripts/ios-fixture-images.py'
       - 'mobile/apple/**'
       - 'mobile/rust/**'
@@ -67,7 +69,11 @@ jobs:
             -only-testing:SpaceportMobileTests/TerminalPreferencesTests \
             -only-testing:SpaceportMobileTests/VibesAgentStatusTests \
             -resultBundlePath target/ios-pr-tests.xcresult \
-            test 2>&1 | tee target/ios-unit-tests.log | tail -20
+            test 2>&1 | tee target/ios-unit-tests.log | tail -20 || {
+              # Report source locations without publishing assertion values or the bundle.
+              python3 -B scripts/ios-failure-lines.py target/ios-unit-tests.log || true
+              exit 1
+            }
           result=$(grep -m1 -E 'TEST (SUCCEEDED|FAILED)' target/ios-unit-tests.log || true)
           printf '### Hermetic iOS unit tests\n\n%s — device %s\n' \
             "${result:-no summary line}" "$udid" >> "$GITHUB_STEP_SUMMARY"
