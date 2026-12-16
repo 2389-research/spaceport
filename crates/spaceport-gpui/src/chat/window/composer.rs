@@ -18,14 +18,15 @@ impl SpaceportWindow {
     /// Hands the drafts file what every live window's chats hold, for a launch
     /// that is ending: the last poll may be behind the words typed since it.
     /// A window of any other root view keeps no chat drafts and is passed
-    /// over, and nothing here waits for the disk.
-    pub(crate) fn save_every_chat_draft(cx: &mut App) {
+    /// over. The store fits the batch only after this traversal returns.
+    pub(crate) fn save_every_chat_draft(cx: &mut App, now_ms: u64) {
         for window in cx.windows() {
             let _ = window.update(cx, |root, _, cx| {
                 let Ok(view) = root.downcast::<SpaceportWindow>() else {
                     return;
                 };
-                view.update(cx, |view, cx| view.save_chat_drafts(cx));
+                cx.global_mut::<Store>().begin_quit_batch();
+                view.update(cx, |view, cx| view.save_chat_drafts_at(cx, now_ms));
             });
         }
     }
@@ -152,14 +153,15 @@ impl SpaceportWindow {
     /// leaves the prompt they are writing the same as it found it. A window
     /// saves once more on close or in the store's quit pass, whichever comes first.
     pub(super) fn save_chat_drafts(&mut self, cx: &mut App) {
+        self.save_chat_drafts_at(cx, super::super::now_ms());
+    }
+
+    fn save_chat_drafts_at(&mut self, cx: &mut App, now_ms: u64) {
         let drafted = self.chats.drafted(cx);
         let Some(store) = Store::of_mut(cx) else {
             return;
         };
-        if let Err(error) = self
-            .chats
-            .save_drafts(store, &drafted, super::super::now_ms())
-        {
+        if let Err(error) = self.chats.save_drafts(store, &drafted, now_ms) {
             tracing::debug!(%error, "Cannot save the chat drafts");
         }
     }

@@ -186,6 +186,9 @@ pub(crate) struct Store {
     /// The last fit's inputs, including records that did not fit. Otherwise
     /// every poll would treat an evicted draft as newly edited.
     input: Vec<Rc<Measured>>,
+    /// During quit, keep replacements and clears together until every window
+    /// has contributed. A temporary overflow must not evict an inactive draft.
+    quit_batch: Option<QuitBatch>,
     /// Whether the app is quitting, after which nothing else is saved.
     quitting: bool,
     /// The set last handed to the writer, so an unchanged one is not written
@@ -194,6 +197,12 @@ pub(crate) struct Store {
     /// already there.
     saved: Option<Saved>,
     writer: Option<spaceport_state_file::Writer<Saved>>,
+}
+
+#[derive(Default)]
+struct QuitBatch {
+    records: Vec<Rc<Measured>>,
+    retired: Vec<Rc<Measured>>,
 }
 
 impl Global for Store {}
@@ -242,6 +251,7 @@ impl Store {
             #[cfg(test)]
             fit_count: 0,
             input,
+            quit_batch: None,
             quitting: false,
             saved: found.saved,
             writer,
@@ -261,8 +271,14 @@ impl Store {
             // window's quit order may decide whether its drafts are kept.
             // Taking them costs no disk wait, and the writer stops below with
             // every one of them pending.
-            crate::SpaceportWindow::save_every_chat_draft(cx);
+            let now_ms = super::now_ms();
+            crate::SpaceportWindow::save_every_chat_draft(cx, now_ms);
             let store = cx.global_mut::<Self>();
+            if let Some(batch) = store.quit_batch.take()
+                && let Err(error) = store.merge(&batch.retired, batch.records, now_ms)
+            {
+                tracing::debug!(%error, "Cannot save the chat drafts");
+            }
             store.quitting = true;
             let writer = store.writer.take();
             cx.background_executor().spawn(async move {
@@ -285,6 +301,12 @@ impl Store {
     /// never reads or writes a person's drafts.
     pub(crate) fn of_mut(cx: &mut App) -> Option<&mut Self> {
         cx.has_global::<Self>().then(|| cx.global_mut::<Self>())
+    }
+
+    /// Start with the first live window. If the last window already closed,
+    /// its release saved the final snapshot and there is nothing to refit.
+    pub(super) fn begin_quit_batch(&mut self) {
+        self.quit_batch.get_or_insert_default();
     }
 
     /// The quit pass already saved every live window before stopping the writer.
@@ -368,7 +390,12 @@ impl Store {
                 (None, None) => {}
             }
         }
-        self.merge(&retired, records, now_ms)?;
+        if let Some(batch) = &mut self.quit_batch {
+            batch.retired.extend(retired);
+            batch.records.extend(records);
+        } else {
+            self.merge(&retired, records, now_ms)?;
+        }
         for (last, revision) in updates {
             *last = revision;
         }

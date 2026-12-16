@@ -65,6 +65,77 @@ fn a_quit_keeps_the_words_every_window_typed_since_its_last_poll(cx: &mut TestAp
 }
 
 #[gpui::test]
+fn a_full_store_keeps_inactive_drafts_when_quit_visits_the_edit_first(cx: &mut TestAppContext) {
+    full_store_quit(cx, ["new", ""]);
+}
+
+#[gpui::test]
+fn a_full_store_keeps_inactive_drafts_when_quit_visits_the_clear_first(cx: &mut TestAppContext) {
+    full_store_quit(cx, ["", "new"]);
+}
+
+fn full_store_quit(cx: &mut TestAppContext, edits: [&str; 2]) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let now = now_ms();
+    let chat = target("p1", A);
+    let mut store = Store::at(Some(path.clone()), now);
+    let mut inactive = Vec::new();
+    for index in 1..MAX_RETAINED {
+        let other = target(&format!("inactive-{index}"), A);
+        let mut closed = chats_showing(&other);
+        poll_drafts(
+            &mut closed,
+            &mut store,
+            &[drafted(&other, "saved")],
+            now - 1,
+        );
+        inactive.push((other, "saved".to_owned()));
+    }
+    cx.update(|cx| store.install(cx));
+    for _ in 0..2 {
+        cx.add_window(|window, cx| {
+            let mut view = crate::sidebar::layout_tests::fixture_window(window, cx);
+            view.chats = chats_showing(&chat);
+            assert!(!view.chats.restore_drafts(Store::of(cx).unwrap()));
+            view
+        });
+    }
+    // Assign the previous draft to the clearing window in quit traversal order.
+    // Neither window polls again after the edit and clear.
+    let fits = cx.update(|cx| {
+        for (window, text) in cx.windows().into_iter().zip(edits) {
+            window
+                .update(cx, |root, _, cx| {
+                    let view = root.downcast::<SpaceportWindow>().unwrap();
+                    view.update(cx, |view, cx| {
+                        if text.is_empty() {
+                            view.chats
+                                .save_drafts(
+                                    Store::of_mut(cx).unwrap(),
+                                    &[drafted(&chat, "old")],
+                                    now,
+                                )
+                                .unwrap();
+                        }
+                        let composer = cx.new(MultilineInput::new);
+                        composer.update(cx, |input, cx| input.set_text_at(text, text.len(), cx));
+                        view.chats.pane_mut("p1").unwrap().composer = Some(composer);
+                    });
+                })
+                .unwrap();
+        }
+        let fits = Store::of(cx).unwrap().fit_count;
+        cx.shutdown();
+        fits
+    });
+    let mut expected = vec![(chat, "new".to_owned())];
+    expected.extend(inactive);
+    assert_eq!(saved(&path), expected);
+    assert_eq!(cx.read(|cx| Store::of(cx).unwrap().fit_count), fits + 1);
+}
+
+#[gpui::test]
 fn same_target_quit_keeps_an_edit_before_a_blank_window(cx: &mut TestAppContext) {
     same_target_quit(cx, ["last edit", ""]);
 }

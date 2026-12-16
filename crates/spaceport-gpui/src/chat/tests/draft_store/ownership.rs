@@ -173,6 +173,114 @@ fn assert_recovered(window: &Chats, name: &str, stamp: u64) {
     assert!(!pane.has_link());
 }
 
+#[gpui::test]
+fn a_second_composer_restores_its_own_record_after_the_first_edits(cx: &mut TestAppContext) {
+    restart_composers(cx, "edited");
+}
+
+#[gpui::test]
+fn a_second_composer_restores_its_own_record_after_the_first_clears(cx: &mut TestAppContext) {
+    restart_composers(cx, "");
+}
+
+fn restart_composers(cx: &mut TestAppContext, edit: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-drafts.json");
+    let chat = target("w1:p1", A);
+    let now = now_ms();
+    let [older, newer] = [("one", now - 2), ("two", now - 1)].map(|(name, stamp)| {
+        let mut pending = sent(
+            &format!("{name} pending"),
+            &[&format!("{name} sent")],
+            stamp,
+        );
+        pending.epoch = Some(epoch(stamp.into()));
+        draft_store::Record {
+            attachments: vec![format!("{name} visible").into()],
+            draft: name.into(),
+            epoch: pending.epoch,
+            parked: vec![format!("{name} parked").into()],
+            target: chat.clone(),
+            unanswered: vec![pending],
+            updated_ms: stamp,
+        }
+    });
+    let mut store = Store::at(Some(path.clone()), now);
+    store
+        .write(
+            &[chat.clone(), chat.clone()],
+            vec![older.clone(), newer.clone()],
+            now,
+        )
+        .unwrap();
+    store.finish();
+
+    let restarted = Store::at(Some(path.clone()), now);
+    cx.update(|cx| restarted.install(cx));
+    let (first, _first_peer, first_cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let _first_stream = attach_with(&first, &program, idle(), first_cx);
+    let first_id = assert_restored_composer(&first, first_cx, &newer);
+    first.update(first_cx, |view, cx| {
+        let pane = view.chats.pane_mut(&chat.pane_id).unwrap();
+        if edit.is_empty() {
+            pane.attachments.clear();
+            pane.parked.clear();
+            assert!(pane.outbox.discard(first_id));
+        }
+        let composer = pane.composer.as_ref().unwrap();
+        composer.update(cx, |input, cx| input.set_text_at(edit, edit.len(), cx));
+    });
+    poll(&first, &program, first_cx);
+    assert_eq!(composer_text(&first, first_cx), edit);
+    first.read_with(first_cx, |_, cx| {
+        let saved = Store::of(cx).unwrap().record(&chat).unwrap();
+        assert_eq!(
+            saved.draft,
+            if edit.is_empty() { &older.draft } else { edit }
+        );
+    });
+
+    let (second, _second_peer, second_cx) = open(cx, ConnectTarget::Local);
+    let _second_stream = attach_with(&second, &program, idle(), second_cx);
+    let second_id = assert_restored_composer(&second, second_cx, &older);
+    assert_ne!(first_id, second_id);
+    second_cx.cx.update(|cx| cx.shutdown());
+    let records = draft_store::parse(&fs::read(path).unwrap(), now).unwrap();
+    if edit.is_empty() {
+        assert_eq!(records, [older]);
+    } else {
+        let edited = draft_store::Record {
+            draft: edit.into(),
+            updated_ms: records[0].updated_ms,
+            ..newer
+        };
+        assert_eq!(records, [edited, older]);
+    }
+}
+
+fn assert_restored_composer(
+    view: &Entity<SpaceportWindow>,
+    cx: &mut VisualTestContext,
+    expected: &draft_store::Record,
+) -> CommandId {
+    assert_eq!(composer_text(view, cx), expected.draft);
+    view.read_with(cx, |view, _| {
+        let pane = view.chats.pane(&expected.target.pane_id).unwrap();
+        assert_eq!(pane.target, expected.target);
+        assert_eq!(pane.attachments, expected.attachments);
+        assert_eq!(pane.parked, expected.parked);
+        assert_eq!(
+            pane.outbox.held().map(Recovery::of).collect::<Vec<_>>(),
+            expected.unanswered
+        );
+        let pending = pane.outbox.held().next().unwrap();
+        assert_eq!(pending.target, expected.target);
+        assert_eq!(pending.delivery, Delivery::Uncertain);
+        pending.id
+    })
+}
+
 #[test]
 fn equal_time_claims_follow_file_order_and_only_the_unclaimed_copy_expires() {
     let dir = tempfile::tempdir().unwrap();
