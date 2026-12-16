@@ -89,6 +89,8 @@ impl Target {
         Ok(())
     }
 
+    /// A blank name clears the label and returns the pane to automatic naming,
+    /// which Herdr takes as a null label, not an empty string.
     pub fn rename_params(&self, label: &str) -> Value {
         pane_action::Action::Rename(label).request(&self.pane).1
     }

@@ -83,6 +83,9 @@ impl Target {
         Ok(())
     }
 
+    /// A blank name is refused, not sent: Herdr's `tab.rename` requires a
+    /// label string and has no clear form (herdr 0.9.5 offers `--clear` only
+    /// for `pane rename`), so a tab cannot return to automatic naming yet.
     pub fn rename_params(&self, label: &str) -> Result<Value> {
         let label = label.trim();
         if label.is_empty() {
