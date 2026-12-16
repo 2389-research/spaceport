@@ -1,18 +1,20 @@
-// ABOUTME: Words the question an Android Remove asks before it discards a retained unsent draft.
-// ABOUTME: Names one saved session or a whole host, every draft it discards and what keeps running.
+// ABOUTME: Words the questions an Android Remove or Edit host asks before discarding unsent drafts.
+// ABOUTME: Names one saved session, a whole host or an edit, every draft and what keeps running.
 package ai.spaceport.mobile
 
 /**
- * The copy for the questions a removal asks before it discards unsent drafts.
+ * The copy for the questions a removal or a host edit asks before it discards unsent drafts.
  *
- * [RetainedForget] holds what an answer is bound to; these functions word what a question says,
- * and the dialog keeps the result, so an edit to a draft under the open question cannot change the
- * words already on screen. Refusing a stale answer stays with [RetainedForget.permits]; these strings
- * only describe the removal the person approved, and nothing here reads or writes a draft.
+ * [RetainedForget] and [HostEditDraft] hold what an answer is bound to; these functions word what a
+ * question says, and the dialog keeps the result, so an edit to a draft under the open question
+ * cannot change the words already on screen. Refusing a stale answer stays with `permits`; these
+ * strings only describe the leave the person approved, and nothing here reads or writes a draft.
  *
- * It words two questions: [title] and [message] name one saved session, whose removal discards at
- * most one draft, and [hostTitle], [hostMessage] and [hostDrafts] name a whole host, whose removal
- * ends every saved session of one account and so can discard several drafts at once.
+ * It words three questions: [title] and [message] name one saved session, whose removal discards at
+ * most one draft; [hostTitle], [hostMessage] and [hostDrafts] name a whole host, whose removal ends
+ * every saved session of one account; and [editTitle] and [editMessage] name a host edit, which saves
+ * those sessions under another address, port or account and so ends them too. The last two can
+ * discard several drafts at once, and both list them with [hostDrafts] for that reason.
  */
 internal object ForgetQuestion {
     /** The default answer. It writes nothing, so the session keeps its draft. */
@@ -23,6 +25,13 @@ internal object ForgetQuestion {
 
     /** Said when an answer no longer matches: the removal it approved did not happen. */
     const val REFUSED = "Nothing was removed. The session or draft changed. Remove it again."
+
+    /** The host edit's destructive answer, named for the save that discards the drafts. */
+    const val EDIT_CONFIRM = "Save and Discard"
+
+    /** Said when an edit answer no longer matches: the edit it approved was not saved. */
+    const val EDIT_REFUSED =
+        "Nothing was saved. The host, its sessions or a draft changed. Edit the host again."
 
     /** The title names the session and the loss; the positive button names the removal. */
     fun title(session: HostProfile): String = "Remove ${session.session} and discard its draft?"
@@ -77,6 +86,37 @@ internal object ForgetQuestion {
         labelOf: (HostProfile) -> String,
     ): List<NamedDraft> = approval.drafts.map { draft ->
         NamedDraft(draft.host.session, DraftQuote.lines(draft.draft, labelOf(draft.host)))
+    }
+
+    /**
+     * The title the Edit host question uses: the destination the person typed, then the drafts the
+     * edit discards.
+     *
+     * [drafts] counts the sessions of the batch with an unsent draft, so the title states the same
+     * count [hostDrafts] lists below it.
+     */
+    fun editTitle(movedTo: String, drafts: Int): String =
+        "Save this edit to $movedTo and discard $drafts ${draftWord(drafts)}?"
+
+    /**
+     * The text of the Edit host question: the sessions the edit ends, then its drafts and where the
+     * saved sessions go.
+     *
+     * [host] names the host as Home names it before the edit, [saved] is how many saved sessions it
+     * replaces, and [movedTo] is the destination the person typed. The batch and its drafts both come
+     * from [approval], so the count here and the list [hostDrafts] builds cannot disagree.
+     */
+    fun editMessage(
+        host: String,
+        saved: Int,
+        movedTo: String,
+        approval: RetainedForget.Approval,
+    ): String {
+        val drafts = approval.drafts
+        return "Saving this edit ends the ${savedSessions(saved)} of $host and discards " +
+            "${drafts.size} unsent ${draftWord(drafts.size)} on " +
+            "${listWords(drafts.map { it.host.session })}. The saved sessions now reach $movedTo. " +
+            "Herdr keeps running on the host."
     }
 
     /** One unsent draft a multi-draft question lists: the session that loses it, then its content. */
