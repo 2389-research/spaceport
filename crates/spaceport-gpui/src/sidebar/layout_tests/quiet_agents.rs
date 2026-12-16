@@ -16,15 +16,24 @@ fn quiet_agents_start_folded_and_resurface_when_working(cx: &mut gpui::TestAppCo
         view
     });
     cx.simulate_resize(size(px(800.), px(900.)));
-    cx.update(|window, cx| full_draw(window, cx).clear(cx));
     for expanded in [false, true] {
+        cx.update(|window, cx| {
+            cx.default_global::<TextProbes>().0.clear();
+            full_draw(window, cx).clear(cx);
+            let words = &cx.global::<TextProbes>().0;
+            assert_eq!(
+                words
+                    .keys()
+                    .any(|word| word.replace(['\u{2068}', '\u{2069}'], "") == "≥1d"),
+                expanded
+            );
+        });
         let heading = cx.debug_bounds("header-agents-quiet").unwrap();
         view.read_with(cx, |view, _| {
             assert_eq!(view.sidebar_agents().contains(&(0, "p0")), expanded);
         });
         assert_eq!(cx.debug_bounds("row-agent-p0").is_some(), expanded);
         cx.simulate_click(heading.center(), Default::default());
-        cx.update(|window, cx| full_draw(window, cx).clear(cx));
     }
     view.update(cx, |view, cx| {
         let listing = Arc::make_mut(view.live.snapshot.as_mut().unwrap());

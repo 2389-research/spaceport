@@ -4,6 +4,7 @@ use gpui::{App, Global};
 use serde::Serialize;
 use serde_json::{Value, json};
 use spaceport_rex_client::State;
+mod connections;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod hosts;
 mod navigation;
@@ -19,6 +20,8 @@ pub(crate) mod desktop;
 pub(crate) mod input;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod worker;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) mod workspace;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) use worker::Ready;
 #[cfg(target_os = "macos")]
@@ -58,7 +61,11 @@ pub(crate) struct Monitor {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     parked: std::collections::VecDeque<input::Active>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pending_workspace: Option<Arc<()>>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pin: Option<Arc<spaceport_rex_client::control::Pin>>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) reconnect_error: Option<String>,
     screens: panes::Samples,
     selected: Option<Arc<str>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -93,7 +100,7 @@ pub(crate) fn report(cx: &App) -> Option<Value> {
     let report = observation_report(cx);
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     if let Some(devices) = cx.try_global::<crate::menu::devices::RexDevices>() {
-        return Some(devices.report(report));
+        return Some(devices.report(report, cx));
     }
     report
 }
@@ -186,6 +193,7 @@ impl Monitor {
         self.guard.take();
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
+            self.pending_workspace = None;
             self.input.release();
             self.parked.clear();
         }

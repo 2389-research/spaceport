@@ -7,6 +7,7 @@ mod core_pane;
 mod en_xa;
 mod interrupts;
 mod labels;
+mod pane_name;
 mod pane_option;
 
 #[gpui::test]

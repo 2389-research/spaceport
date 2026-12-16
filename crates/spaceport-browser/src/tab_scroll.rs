@@ -3,7 +3,7 @@
 //! and a thin thumb along its foot shows where the view sits and drags it.
 use super::{GroupId, Pick};
 use gpui::{Pixels, ScrollHandle, point, px};
-use std::collections::HashMap;
+use std::{cell::Cell, collections::HashMap, rc::Rc};
 
 /// The frames a strip spends bringing a newly chosen tab into view.
 const MAX_TRIES: u8 = 4;
@@ -23,6 +23,10 @@ struct Strip {
     revealed: Option<(Pick, f32)>,
     /// Where on the thumb the pointer took hold of it.
     grab: f32,
+    /// How wide the room its tabs have was when the strip last laid out: the
+    /// list's own width plus the spare after it, which the tabs grow into
+    /// before the list scrolls. Shared, so the strip records it as it paints.
+    room: Rc<Cell<f32>>,
     /// The frames spent bringing `revealed` into view; at `MAX_TRIES` it is
     /// done, so a strip the user scrolls away stays put.
     tries: u8,
@@ -56,6 +60,19 @@ impl TabScroll {
     /// What tracks `group`'s strip.
     pub fn handle(&mut self, group: GroupId) -> ScrollHandle {
         self.strips.entry(group).or_default().handle.clone()
+    }
+
+    /// How wide the room `group`'s tabs have was when its strip last laid
+    /// out, which every tab's label is measured against. `0.` before that
+    /// first layout, which measures the plain title only.
+    pub fn room(&self, group: GroupId) -> f32 {
+        self.strips.get(&group).map_or(0., |strip| strip.room.get())
+    }
+
+    /// What `group`'s strip records that room into as it lays out. Shared, so
+    /// a strip painting reads and writes it without updating its window.
+    pub fn room_handle(&mut self, group: GroupId) -> Rc<Cell<f32>> {
+        Rc::clone(&self.strips.entry(group).or_default().room)
     }
 
     /// Brings the tab at `index`, `pick`, into view when it is newly chosen,

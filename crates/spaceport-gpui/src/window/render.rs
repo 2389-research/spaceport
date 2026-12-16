@@ -511,7 +511,9 @@ impl SpaceportWindow {
         }
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if Self::rex_visible(_cx) {
-            return self.rex_body(_cx);
+            return self
+                .with_terminal_flash(div().relative().size_full().child(self.rex_body(_cx)))
+                .into_any_element();
         }
         // No Herdr 1 is installed: herdr-core's shell stands in.
         self.core_fallback_view()
@@ -694,6 +696,17 @@ impl SpaceportWindow {
         .on_action(
             cx.listener(|this, action: &crate::actions::SetTabLayout, _, cx| {
                 this.set_tab_layout(action.mode, cx);
+            }),
+        )
+        .on_action(
+            cx.listener(|this, action: &crate::MenuCommand, window, cx| {
+                // A menu bar is outside the popup it lands over: choosing an item
+                // closes that popup and then runs the command. A keystroke behind a
+                // popup stays the popup's, which `RunCommand` below leaves to it.
+                if this.menu.page.is_some() {
+                    this.dismiss_menu(window, cx);
+                }
+                this.command(action.command, window, cx);
             }),
         )
         .on_action(cx.listener(|this, action: &RunCommand, window, cx| {

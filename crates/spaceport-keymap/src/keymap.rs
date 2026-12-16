@@ -17,7 +17,7 @@ use crate::{
     parse_keystroke,
 };
 use gpui::{KeybindingKeystroke, Keystroke, Modifiers};
-use spaceport_commands::{COMMANDS, Command};
+use spaceport_commands::{COMMANDS, Command, CommandInfo};
 use spaceport_settings::keys::{Binding, PaneKeys};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -84,6 +84,9 @@ pub(crate) struct Shortcut {
     /// A catalog default that neither config file assigned. A daemon custom
     /// command bound to the same keystroke takes it over.
     pub(crate) catalog_default: bool,
+    /// Herdr's own `[keys]` table bound this one, so a later change there
+    /// still reaches the command unless the user removed it.
+    pub(crate) inherited: bool,
 }
 
 impl Shortcut {
@@ -92,6 +95,40 @@ impl Shortcut {
             label: label.into(),
             chord: None,
             catalog_default: false,
+            inherited: false,
+        }
+    }
+
+    /// Whether `key`, as a config's removal names it, is this shortcut. A
+    /// direct shortcut compares as the keystroke it is, so another spelling of
+    /// it still matches; a prefix chord compares as the text it reads as.
+    fn named(&self, key: &str) -> bool {
+        if let (None, Ok(keystroke)) = (&self.chord, parse_keystroke(key)) {
+            return parse_keystroke(&self.label)
+                .is_ok_and(|label| identity(&label) == identity(&keystroke));
+        }
+        self.label == key.trim()
+    }
+}
+
+/// How the GUI config names a command's keys: as its whole list, or as the
+/// keys to add to and remove from the ones the command inherits from the
+/// catalog and from Herdr's `[keys]`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Configured {
+    Whole(Vec<String>),
+    Delta {
+        add: Vec<String>,
+        remove: Vec<String>,
+    },
+}
+
+impl Configured {
+    /// The keystrokes the config names, which no other command may take.
+    fn claimed(&self) -> &[String] {
+        match self {
+            Self::Whole(keystrokes) => keystrokes,
+            Self::Delta { add, .. } => add,
         }
     }
 }
@@ -142,22 +179,35 @@ impl Keymap {
         pane_keys: &PaneKeys,
         keys: &DaemonKeys,
     ) -> Result<Self> {
-        let mut configured = vec![None; COMMANDS.len()];
+        let mut configured: Vec<Option<Configured>> = vec![None; COMMANDS.len()];
         for (name, binding) in overrides {
             let index = COMMANDS
                 .iter()
                 .position(|info| info.name == name)
                 .ok_or_else(|| Error::UnknownKeybinding(name.clone()))?;
             let command = COMMANDS[index].name;
-            let keystrokes: Vec<String> = binding.keystrokes().map(str::to_owned).collect();
-            if keystrokes.len() > MAX_KEYSTROKES {
+            let entry = match binding {
+                Binding::Delta { .. } => {
+                    let add: Vec<String> = binding.added().map(str::to_owned).collect();
+                    let remove: Vec<String> = binding.removed().map(str::to_owned).collect();
+                    // An entry naming neither changes nothing.
+                    if add.is_empty() && remove.is_empty() {
+                        continue;
+                    }
+                    Configured::Delta { add, remove }
+                }
+                Binding::One(_) | Binding::Many(_) => {
+                    Configured::Whole(binding.keystrokes().map(str::to_owned).collect())
+                }
+            };
+            if entry.claimed().len() > MAX_KEYSTROKES {
                 return Err(Error::TooManyKeystrokes(command));
             }
-            configured[index] = Some(keystrokes);
+            configured[index] = Some(entry);
         }
         let mut claimed = Claimed::new();
-        for (info, keystrokes) in COMMANDS.iter().zip(&configured) {
-            for keystroke in keystrokes.iter().flatten() {
+        for (info, configured) in COMMANDS.iter().zip(&configured) {
+            for keystroke in configured.iter().flat_map(Configured::claimed) {
                 let parsed = parse(info.name, keystroke)?;
                 if let Some(first) = claimed.insert(identity(&parsed), info.name)
                     && first != info.name
@@ -167,6 +217,13 @@ impl Keymap {
                         first,
                         second: info.name,
                     });
+                }
+            }
+            // A removal that names no keystroke is refused rather than
+            // silently ignored.
+            if let Some(Configured::Delta { remove, .. }) = configured {
+                for keystroke in remove {
+                    parse(info.name, keystroke)?;
                 }
             }
         }
@@ -187,7 +244,7 @@ impl Keymap {
     /// rather than reported: the first daemon binding for a keystroke wins,
     /// as does any GUI-configured keystroke over the daemon's.
     fn layer(
-        configured: Vec<Option<Vec<String>>>,
+        configured: Vec<Option<Configured>>,
         claimed: &Claimed,
         keys: &DaemonKeys,
         pane_keys: Vec<(Keystroke, PaneKey)>,
@@ -206,7 +263,9 @@ impl Keymap {
             let Some(index) = COMMANDS.iter().position(|info| info.command == *command) else {
                 continue;
             };
-            if configured[index].is_some() {
+            // A command the GUI config names in full keeps exactly those
+            // keystrokes; one it only adds to still inherits these.
+            if matches!(configured[index], Some(Configured::Whole(_))) {
                 continue;
             }
             let shortcut = match trigger {
@@ -214,7 +273,10 @@ impl Keymap {
                     if !has_modifier(keystroke) || !taken.insert(identity(keystroke)) {
                         continue;
                     }
-                    Shortcut::direct(keystroke.unparse(HOST_OS))
+                    Shortcut {
+                        inherited: true,
+                        ..Shortcut::direct(keystroke.unparse(HOST_OS))
+                    }
                 }
                 Trigger::Prefixed(keystroke) => {
                     // A prefix typed after a prefix sends it to the terminal
@@ -237,6 +299,7 @@ impl Keymap {
                         ),
                         chord: Some(keystroke.clone()),
                         catalog_default: false,
+                        inherited: true,
                     }
                 }
             };
@@ -246,21 +309,25 @@ impl Keymap {
             .iter()
             .zip(configured)
             .zip(from_daemon)
-            .map(|((info, configured), from_daemon)| match configured {
-                Some(keystrokes) => keystrokes.into_iter().map(Shortcut::direct).collect(),
-                None => info
-                    .default_shortcuts()
-                    .iter()
-                    .filter(|shortcut| {
-                        parse_keystroke(shortcut)
-                            .is_ok_and(|parsed| !taken.contains(&identity(&parsed)))
-                    })
-                    .map(|&shortcut| Shortcut {
-                        catalog_default: true,
-                        ..Shortcut::direct(shortcut)
-                    })
-                    .chain(from_daemon)
-                    .collect(),
+            .map(|((info, configured), from_daemon)| {
+                let inherited = || catalog_shortcuts(info, &taken).chain(from_daemon);
+                match configured {
+                    Some(Configured::Whole(keystrokes)) => {
+                        keystrokes.into_iter().map(Shortcut::direct).collect()
+                    }
+                    Some(Configured::Delta { add, remove }) => {
+                        // The keys the user named lead, so a command they just
+                        // shortened reads as theirs in the menu.
+                        let mut kept: Vec<Shortcut> =
+                            add.into_iter().map(Shortcut::direct).collect();
+                        kept.extend(
+                            inherited()
+                                .filter(|shortcut| !remove.iter().any(|key| shortcut.named(key))),
+                        );
+                        kept
+                    }
+                    None => inherited().collect(),
+                }
             })
             .collect();
         Self {
@@ -289,6 +356,20 @@ impl Keymap {
             .and_then(|index| self.shortcuts.get(index))
             .into_iter()
             .flatten()
+            .map(|shortcut| shortcut.label.as_str())
+    }
+
+    /// The keystrokes GPUI binds directly that Herdr's own `[keys]` table set,
+    /// so an editor can say which keys a later Herdr change still reaches.
+    /// Prefix chords are Herdr's alone and are not editable here.
+    pub fn inherited(&self, command: Command) -> impl Iterator<Item = &str> {
+        COMMANDS
+            .iter()
+            .position(|info| info.command == command)
+            .and_then(|index| self.shortcuts.get(index))
+            .into_iter()
+            .flatten()
+            .filter(|shortcut| shortcut.inherited && shortcut.chord.is_none())
             .map(|shortcut| shortcut.label.as_str())
     }
 
@@ -468,6 +549,23 @@ fn resolve_pane_keys(
         resolved.push((parsed, PaneKey::Key(sent_parsed)));
     }
     Ok(resolved)
+}
+
+/// A command's catalog defaults that no other layer took, marked as the
+/// catalog's so a config's own keys read apart from them.
+fn catalog_shortcuts(
+    info: &'static CommandInfo,
+    taken: &HashSet<(Modifiers, String)>,
+) -> impl Iterator<Item = Shortcut> {
+    info.default_shortcuts()
+        .iter()
+        .filter(|shortcut| {
+            parse_keystroke(shortcut).is_ok_and(|parsed| !taken.contains(&identity(&parsed)))
+        })
+        .map(|&shortcut| Shortcut {
+            catalog_default: true,
+            ..Shortcut::direct(shortcut)
+        })
 }
 
 fn parse(command: &'static str, keystroke: &str) -> Result<Keystroke> {

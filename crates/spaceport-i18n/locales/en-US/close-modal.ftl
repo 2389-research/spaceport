@@ -4,6 +4,8 @@
 close-modal-agent-waiting = { $agent } is waiting on you.
 close-modal-agent-working = { $agent } is working.
 close-modal-agents-busy = { $count } agents are working or waiting on you.
+# A pane with no label, no reported title and no agent program.
+close-modal-untitled-pane = Untitled pane
 close-modal-pane-title = Close pane?
 close-modal-tab-title = Close tab?
 # A herdr-core pane closes in the window; only its Core ends its terminal.

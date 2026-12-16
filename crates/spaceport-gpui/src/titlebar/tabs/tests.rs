@@ -7,6 +7,7 @@ use core::prelude::v1::test;
 use gpui::{TestAppContext, VisualTestContext, point, px, size};
 use spaceport_client::protocol::ClientShellTabStatusSegment;
 
+mod drag_room;
 mod navigation_gap;
 mod toggle_position;
 

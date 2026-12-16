@@ -40,3 +40,22 @@ fn rex_reports_connection_state_without_a_roster() {
     assert_eq!(output.json, report);
     assert!(rex::output(json!({"state":"live","roster":"invalid"})).is_err());
 }
+
+#[test]
+fn rex_device_list_identifies_the_roster_and_other_connections() {
+    let report = json!({
+        "target": "lab",
+        "state":"live", "observed_at":42, "roster":null,
+        "devices":[
+            {"target":"lab", "state":"live", "sessions":2},
+            {"target":"office\u{1b}", "state":"stale", "sessions":1},
+            {"target":"studio", "state":"disconnected", "sessions":null}
+        ]
+    });
+    let output = rex::output(report.clone()).unwrap();
+    assert_eq!(
+        output.text,
+        "Rex live  lab  observed 42\nlab  live  2 sessions\noffice  stale  1 session\nstudio  disconnected"
+    );
+    assert_eq!(output.json, report);
+}

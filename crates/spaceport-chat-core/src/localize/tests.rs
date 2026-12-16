@@ -2,9 +2,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::{
-    Error, briefing_confirmation, briefing_request, briefing_search, env, session::Refusal, widgets,
+    Error, briefing_confirmation, briefing_delivery, briefing_request, briefing_search, env,
+    session::Refusal, widgets,
 };
-use spaceport_chat_protocol::{AnswerError, ByeReason, Cursor, Rejection};
+use spaceport_chat_protocol::{AnswerError, ByeReason, CommandId, Cursor, QuestionId, Rejection};
 use spaceport_client::{briefing_ranges::Refusal as RangeRefusal, session_key::Match};
 use spaceport_i18n::assertions::assert_localized;
 use std::io;
@@ -25,6 +26,7 @@ fn every_chat_variant_has_a_message() {
     let mut errors = vec![
         Error::Apply(protocol()),
         Error::BriefingConfirmation(briefing_confirmation::Error::Generation),
+        Error::BriefingDelivery(briefing_delivery::Error::Uncorrelated),
         Error::BriefingRequest(briefing_request::Error::Generation { read: 4, now: 5 }),
         Error::BriefingSearch(briefing_search::Refused::EmptyTerm),
         Error::Busy,
@@ -124,6 +126,30 @@ fn every_briefing_confirmation_refusal_has_a_message() {
         briefing_confirmation::Error::Session(Match::Stale),
         briefing_confirmation::Error::Session(Match::Terminal),
         briefing_confirmation::Error::Withdrawn,
+    ]);
+}
+
+#[test]
+fn every_briefing_delivery_refusal_has_a_message() {
+    assert_localized(&[
+        briefing_delivery::Error::Answer(AnswerError::MissingField {
+            field: "scope".into(),
+        }),
+        briefing_delivery::Error::Confirmation(briefing_confirmation::Error::Edited),
+        briefing_delivery::Error::Epoch {
+            live: uuid::Uuid::from_u128(2),
+            reviewed: uuid::Uuid::from_u128(1),
+        },
+        briefing_delivery::Error::Identity(Match::Stale),
+        briefing_delivery::Error::Identity(Match::Terminal),
+        briefing_delivery::Error::Session(Box::new(Error::ReadOnly)),
+        briefing_delivery::Error::Uncorrelated,
+        briefing_delivery::Error::Waiting {
+            id: CommandId(uuid::Uuid::nil()),
+        },
+        briefing_delivery::Error::Withdrawn {
+            request: QuestionId(7),
+        },
     ]);
 }
 

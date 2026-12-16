@@ -86,6 +86,22 @@ fn host(host: &str, color: Option<u32>) -> Preference {
 use Full::{Notifications as InNotifications, Root, Tail};
 
 rows! {
+    AgentEntry {
+        Preference::AgentEntry(AgentEntry::Briefing) =>
+            "agent_entry = \"briefing\"\n", Root("agent_entry = \"briefing\"\n"),
+            |c| c.agent_entry == AgentEntry::Briefing;
+        Preference::AgentEntry(AgentEntry::Existing) =>
+            "agent_entry = \"existing\"\n", Root("agent_entry = \"existing\"\n"),
+            |c| c.agent_entry == AgentEntry::Existing;
+    }
+    AgentIdleIcon {
+        Preference::AgentIdleIcon(AgentIdleIcon::SleepingWizard) =>
+            "agent_idle_icon = \"sleeping-wizard\"\n", Root("agent_idle_icon = \"sleeping-wizard\"\n"),
+            |c| c.agent_idle_icon == AgentIdleIcon::SleepingWizard;
+        Preference::AgentIdleIcon(AgentIdleIcon::None) =>
+            "agent_idle_icon = \"none\"\n", Root("agent_idle_icon = \"none\"\n"),
+            |c| c.agent_idle_icon == AgentIdleIcon::None;
+    }
     AgentsPlacement {
         Preference::AgentsPlacement(AgentsPlacement::Nested) =>
             "agents_placement = \"nested\"\n", Root("agents_placement = \"nested\"\n"),
@@ -291,6 +307,11 @@ rows! {
             "rex_enabled = true\n", Root("rex_enabled = true\n"), |c| c.rex_enabled;
         Preference::RexEnabled(false) =>
             "rex_enabled = false\n", Root("rex_enabled = false\n"), |c| !c.rex_enabled;
+    }
+    ShowAgentIdleAge {
+        Preference::ShowAgentIdleAge(false) =>
+            "show_agent_idle_age = false\n", Root("show_agent_idle_age = false\n"),
+            |c| !c.show_agent_idle_age;
     }
     ShowAgentsHeader {
         Preference::ShowAgentsHeader(false) =>

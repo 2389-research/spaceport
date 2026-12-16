@@ -18,6 +18,7 @@ use std::{
 };
 
 mod backdrop;
+mod blink;
 mod cells;
 mod composition;
 mod diagnostics;

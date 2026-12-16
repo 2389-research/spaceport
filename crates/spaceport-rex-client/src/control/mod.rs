@@ -11,6 +11,10 @@ mod projection;
 mod screens;
 #[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
 pub use screens::Screens;
+#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+mod session;
+#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+pub use session::{CreatedSession, create_session};
 #[cfg(all(
     test,
     any(target_os = "macos", target_os = "linux"),
@@ -49,7 +53,7 @@ struct Limits {
     max_message_bytes: usize,
 }
 
-struct Control<S> {
+pub(crate) struct Control<S> {
     inbox: Inbox,
     limit: usize,
     request: u64,
@@ -64,7 +68,7 @@ pub fn observe<S: Read + Write>(
     pin: &[u8],
     mut publish: impl FnMut(&Roster) -> Result<bool>,
 ) -> Result<()> {
-    let mut client = Control::open(stream)?;
+    let mut client = Control::open_at(stream, &Pin::decode(pin)?.endpoint)?;
     let result = client.run(pin, &mut publish);
     let closed = client.socket.close(None);
     result?;
@@ -72,9 +76,16 @@ pub fn observe<S: Read + Write>(
     Ok(())
 }
 
+fn websocket_url(endpoint: &str, channel: &str) -> String {
+    match crate::tailnet_host(endpoint) {
+        Some(host) => format!("wss://{host}/api/{channel}"),
+        None => format!("ws://localhost/api/{channel}"),
+    }
+}
+
 fn upgrade<S: Read + Write>(
     stream: S,
-    address: &'static str,
+    address: &str,
     protocol: &'static str,
     limit: usize,
 ) -> Result<WebSocket<S>> {
@@ -106,10 +117,15 @@ fn upgrade<S: Read + Write>(
 }
 
 impl<S: Read + Write> Control<S> {
+    #[cfg(all(test, target_os = "macos", feature = "terminal"))]
     fn open(stream: S) -> Result<Self> {
+        Self::open_at(stream, "")
+    }
+
+    pub(crate) fn open_at(stream: S, endpoint: &str) -> Result<Self> {
         let socket = upgrade(
             stream,
-            "ws://localhost/api/control",
+            &websocket_url(endpoint, "control"),
             PROTOCOL,
             MAX_ROSTER_BYTES,
         )?;
@@ -154,7 +170,14 @@ impl<S: Read + Write> Control<S> {
     }
 
     fn text(&mut self) -> Result<tungstenite::Utf8Bytes> {
+        self.text_until(None)
+    }
+
+    fn text_until(&mut self, deadline: Option<Instant>) -> Result<tungstenite::Utf8Bytes> {
         loop {
+            if deadline.is_some_and(|end| Instant::now() >= end) {
+                return Err(crate::Error::Disconnected);
+            }
             match self.socket.read().map_err(Error::from)? {
                 Message::Text(t) => return Ok(t),
                 Message::Ping(_) => self.socket.flush().map_err(Error::from)?,
@@ -166,12 +189,22 @@ impl<S: Read + Write> Control<S> {
     }
 
     fn call(&mut self, method: &'static str, payload: Value) -> Result<Reply> {
+        // A failed send or missing reply leaves the outcome unknown. Even teardown
+        // must not issue a second request on that connection.
+        if self.inbox.pending {
+            return Err(Error::Correlation.into());
+        }
         self.request = self.request.checked_add(1).ok_or(Error::Correlation)?;
         let id = self.request.to_string();
+        self.inbox.pending = true;
         self.send(json!({"type":"request","id":id,"method":method,"payload":payload}))?;
+        self.receive_reply(&id, Instant::now() + Duration::from_secs(4))
+    }
+
+    fn receive_reply(&mut self, id: &str, deadline: Instant) -> Result<Reply> {
         loop {
-            let text = self.text()?;
-            if let Some(reply) = self.inbox.receive(&text, &id)? {
+            let text = self.text_until(Some(deadline))?;
+            if let Some(reply) = self.inbox.receive(&text, id)? {
                 return Ok(reply);
             }
         }

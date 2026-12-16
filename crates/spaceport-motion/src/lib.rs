@@ -34,6 +34,10 @@ pub const LEAVE: Duration = Duration::from_millis(150);
 /// mark drawn in a row and one drawn in the window's layer turn at one rate.
 pub const MARK_MAX_FPS: f32 = 20.;
 
+/// How long a cursor that asked to blink shows, and then stays hidden, each
+/// half of its blink.
+pub const BLINK_PHASE: Duration = Duration::from_millis(530);
+
 /// When slow motion was turned on, while it is.
 static SINCE: Mutex<Option<Instant>> = Mutex::new(None);
 

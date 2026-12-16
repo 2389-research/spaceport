@@ -3,7 +3,6 @@
 package ai.spaceport.mobile
 
 import android.app.AlertDialog
-import android.app.Application
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -19,36 +18,8 @@ import android.widget.*
 import androidx.core.net.toUri
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import uniffi.spaceport_mobile.MobileView
-
-internal class RetainedPhone(app: Application) : AndroidViewModel(app) {
-    val hosts = HostStore(app)
-    val catalog = AgentCatalog(app)
-    val sessions = linkedMapOf<HostProfile, SessionController>()
-    val previews = mutableMapOf<HostProfile, PanePreviews>()
-    var homeQuery = ""
-    var selected: HostProfile? = null
-    var pending: AgentRow? = null
-    var routed = false
-    var revision: ULong? = null
-    var pickingFileFor: Pair<SessionDraft, uniffi.spaceport_mobile.InputTarget>? = null
-    var toWorkspaces = false
-    var nextWaiting = false
-    var parkedShortcutHost: HostProfile? = null
-    var routeError: String? = null
-    /** Screens opened above Home, newest last. */
-    val pages = mutableListOf<Page>()
-    val work: ExecutorService = Executors.newSingleThreadExecutor()
-
-    override fun onCleared() {
-        sessions.values.forEach { it.close() }
-        work.shutdownNow()
-    }
-}
 
 class MainActivity : ComponentActivity(), Pages {
     private lateinit var phone: RetainedPhone
@@ -150,8 +121,13 @@ class MainActivity : ComponentActivity(), Pages {
         launchShortcut(intent)
     }
 
-    private fun shortcutBlocked() = phone.pending != null || hostEditor != null || picker != null ||
-        terminal?.isEditing == true || phone.pickingFileFor != null
+    private val eviction = EvictionAsk()
+    private var disconnectQuestion: java.lang.ref.WeakReference<DisconnectLeaveDialog>? = null
+    private val homeClose = HomeCloseAsk()
+    private val forgetAsk = ForgetAsk(this) { phone.sessions[it]?.draft }
+    private fun shortcutBlocked() = forgetAsk.showing || eviction.showing || homeClose.showing || disconnectQuestion?.get()?.showing == true ||
+        phone.pending != null || hostEditor != null || picker != null || terminal?.isEditing == true ||
+        phone.pickingFileFor != null
 
     private fun launchShortcut(intent: Intent) {
         val action = LauncherAction.from(this, intent) ?: return
@@ -172,8 +148,18 @@ class MainActivity : ComponentActivity(), Pages {
             return
         }
         if (phone.selected == host && page == "terminal" && action == LauncherAction.RESUME) return
-        if (phone.selected != null) goHome()
-        open(host, nextWaiting = action == LauncherAction.NEXT)
+        // Home may close the current session on an answer, so the shortcut opens after that leave.
+        val openWanted = { open(host, nextWaiting = action == LauncherAction.NEXT) }
+        val leaving = phone.selected
+        if (leaving != null) {
+            if (homeClose.show(this, phone, leaving) {
+                    if (host in phone.hosts.profiles() && (widget == null || phone.hosts.lastOpened(widget) == host)) {
+                        leaveHome(); openWanted()
+                    } else toast("The shortcut changed. Choose a saved session.")
+                }) return
+            leaveHome()
+        }
+        openWanted()
     }
 
     override fun onStart() {
@@ -203,7 +189,11 @@ class MainActivity : ComponentActivity(), Pages {
     }
 
     override fun onDestroy() {
+        eviction.dismiss()
         handler.removeCallbacks(refresh)
+        homeClose.dismiss()
+        forgetAsk.dismiss()
+        disconnectQuestion?.get()?.dismiss()
         picker?.dismiss()
         install?.dispose()
         terminal?.dispose()
@@ -230,7 +220,13 @@ class MainActivity : ComponentActivity(), Pages {
         phone.catalog.observe(host, view)
     }
 
-    private fun open(host: HostProfile, agent: AgentRow? = null, workspaces: Boolean = false, nextWaiting: Boolean = false) {
+    /** Opens [host], asking first when that open would retire a retained session's unsent draft. */
+    private fun open(host: HostProfile, agent: AgentRow? = null, workspaces: Boolean = false, nextWaiting: Boolean = false, fromPage: Boolean = false) {
+        val proceed = { if (fromPage) phone.pages.clear(); openNow(host, agent, workspaces, nextWaiting) }
+        if (!eviction.show(this, ui, phone, host, proceed)) proceed()
+    }
+
+    private fun openNow(host: HostProfile, agent: AgentRow?, workspaces: Boolean, nextWaiting: Boolean) {
         rosterRefresh.cancel()
         handler.removeCallbacks(refresh)
         phone.selected = host
@@ -241,17 +237,18 @@ class MainActivity : ComponentActivity(), Pages {
         phone.toWorkspaces = workspaces
         phone.nextWaiting = nextWaiting
         lastNotice = null
+        val victim = RetainedSessions.evicted(phone.sessions.keys, host)
         val reused = phone.sessions.remove(host)
         val c = reused ?: SessionController(applicationContext)
         phone.sessions[host] = c
         phone.previews.getOrPut(host) { PanePreviews() }
-        if (phone.sessions.size > 2) {
-            val (old, retired) = phone.sessions.entries.first()
-            observe(old, retired)
+        if (victim != null) {
+            val retired = phone.sessions.getValue(victim)
+            observe(victim, retired)
             retired.changed = null
             retired.close()
-            phone.sessions.remove(old)
-            phone.previews.remove(old)
+            phone.sessions.remove(victim)
+            phone.previews.remove(victim)
         }
         listen(host, c)
         if (
@@ -280,7 +277,15 @@ class MainActivity : ComponentActivity(), Pages {
         root.removeAllViews()
     }
 
+    /** Only a close can discard a draft. Parking asks nothing. */
     private fun goHome() {
+        val host = phone.selected
+        if (host != null && homeClose.show(this, phone, host, ::leaveHome)) return
+        leaveHome()
+    }
+
+    /** Performs the exit [HomeLeavePolicy] decides for the selected session and shows Home. */
+    private fun leaveHome() {
         val host = phone.selected
         val controller = active
         if (host != null && controller != null) observe(host, controller)
@@ -292,15 +297,15 @@ class MainActivity : ComponentActivity(), Pages {
         phone.routeError = null
         phone.toWorkspaces = false
         phone.nextWaiting = false
-        if (controller?.phase == ConnectionPhase.Connected) {
-            controller.park()
-        } else if (
-            host != null && controller != null && controller.phase != ConnectionPhase.Parked
-        ) {
-            controller.changed = null
-            phone.sessions.remove(host)
-            phone.previews.remove(host)
-            controller.close()
+        when (HomeLeavePolicy.decide(controller?.phase, controller?.draft)) {
+            HomeExit.None, HomeExit.Keep -> {}
+            HomeExit.Park -> controller?.park()
+            is HomeExit.Close -> if (host != null && controller != null) {
+                controller.changed = null
+                phone.sessions.remove(host)
+                phone.previews.remove(host)
+                controller.close()
+            }
         }
         showHome()
     }
@@ -377,7 +382,7 @@ class MainActivity : ComponentActivity(), Pages {
                 val details = buildList {
                     add(row.path)
                     add(observationLabel(row.seenAt, now))
-                    if (searching || profiles.size > 1) add("${row.host.destination} · ${row.host.session}")
+                    if (searching || profiles.size > 1) add(row.host.sessionLabel)
                     if (section == AgentSection.SNOOZED)
                         phone.catalog.marks[row.key]?.let {
                             add(
@@ -719,43 +724,7 @@ class MainActivity : ComponentActivity(), Pages {
             }
             ConnectionPhase.Failed -> {
                 val actions = mutableListOf<Pair<String, () -> Unit>>()
-                if (c.keyChanged)
-                    actions.add(
-                        "Review changed key" to
-                            {
-                                val challenged = c.fingerprint ?: return@to
-                                AlertDialog.Builder(this)
-                                    .setTitle("Forget trusted host key?")
-                                    .setMessage(
-                                        "Confirm the key change with the host administrator first. You will need to compare the new fingerprint."
-                                    )
-                                    .setNegativeButton("Cancel", null)
-                                    .setPositiveButton("Forget key") { _, _ ->
-                                        if (
-                                            active !== c ||
-                                                c.phase != ConnectionPhase.Failed ||
-                                                !c.keyChanged ||
-                                                c.fingerprint != challenged
-                                        )
-                                            return@setPositiveButton
-                                        phone.sessions
-                                            .filter { (p, _) ->
-                                                p != host && p.endpoint == host.endpoint
-                                            }
-                                            .keys
-                                            .toList()
-                                            .forEach { p ->
-                                                phone.sessions.remove(p)?.let {
-                                                    it.changed = null
-                                                    it.close()
-                                                }
-                                                phone.previews.remove(p)
-                                            }
-                                        c.forgetHostKey()
-                                    }
-                                    .show()
-                            }
-                    )
+                if (c.keyChanged) actions.add("Review changed key" to { reviewChangedKey(host, c) })
                 else {
                     actions.add("Reconnect" to { c.connect(host) })
                     actions.add("Use password" to { c.usePassword() })
@@ -767,7 +736,7 @@ class MainActivity : ComponentActivity(), Pages {
             else ->
                 drawStatus(
                     "Connecting",
-                    host.destination + " · " + host.session,
+                    host.sessionLabel,
                     listOf("Back to agents" to ::goHome),
                 )
         }
@@ -792,6 +761,36 @@ class MainActivity : ComponentActivity(), Pages {
         clear(key)
         val col = statusContent(title, detail)
         actions.forEach { (label, fn) -> col.addView(ui.button(label, fn)) }
+    }
+
+    /** Forget a failed pin only after checking the drafts of every retained sibling account. */
+    private fun reviewChangedKey(host: HostProfile, c: SessionController) {
+        val challenged = c.fingerprint ?: return
+        val pin = c.pinnedAtOpen ?: return
+        val batch = { ForgetKeyDraft.siblingBatch(host, phone.sessions.keys) }
+        val forget = {
+            if (active === c && c.phase == ConnectionPhase.Failed && c.keyChanged &&
+                c.fingerprint == challenged
+            ) {
+                batch().forEach { p ->
+                    phone.sessions.remove(p)?.let {
+                        it.changed = null
+                        it.close()
+                    }
+                    phone.previews.remove(p)
+                }
+                c.forgetHostKey()
+            }
+        }
+        if (forgetAsk.showKey(this, ui, host, pin, batch, forget)) return
+        AlertDialog.Builder(this)
+            .setTitle("Forget trusted host key?")
+            .setMessage("Confirm the key change with the host administrator first. You will need to compare the new fingerprint.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Forget key") { _, _ ->
+                if (!forgetAsk.showKey(this, ui, host, pin, batch, forget)) forget()
+            }
+            .show()
     }
 
     private fun openPicker(workspaces: Boolean) {
@@ -861,14 +860,17 @@ class MainActivity : ComponentActivity(), Pages {
                     3 -> copyDiagnostics(c, host)
                     0 -> openPicker(true)
                     1 -> phoneKey(c)
-                    2 -> {
+                    2 -> DisconnectLeaveDialog(this, host, { phone.sessions[it]?.draft }) leave@{
+                        if (phone.selected != host || active !== c) return@leave
                         phone.hosts.allowHomeObservation(host, false)
-                        goHome()
+                        // The question above already approved discarding this draft, so Home's own
+                        // question must not ask about it a second time.
+                        leaveHome()
                         phone.sessions.remove(host)
                         phone.previews.remove(host)
                         c.changed = null
                         c.close()
-                    }
+                    }.also { disconnectQuestion = java.lang.ref.WeakReference(it) }.ask()
                 }
             }
             .show()
@@ -937,10 +939,7 @@ class MainActivity : ComponentActivity(), Pages {
 
     override fun redraw() = showHome()
 
-    override fun open(profile: HostProfile) {
-        phone.pages.clear()
-        open(profile, null)
-    }
+    override fun open(profile: HostProfile) = open(host = profile, fromPage = true)
 
     override fun forget(profiles: Collection<HostProfile>) = profiles.forEach { host ->
         phone.sessions.remove(host)?.let {
@@ -951,9 +950,9 @@ class MainActivity : ComponentActivity(), Pages {
         phone.catalog.forget(host)
     }
 
-    override fun closeEndpoint(endpoint: String) {
-        forget((phone.hosts.profiles() + phone.sessions.keys).filter { it.endpoint == endpoint }.distinct())
-    }
+    override fun endpointSessions(endpoint: String) =
+        ForgetKeyDraft.endpointBatch(endpoint, (phone.hosts.profiles() + phone.sessions.keys).distinct())
+    override fun closeEndpoint(endpoint: String) = forget(endpointSessions(endpoint))
 
     override fun <T> background(work: () -> T, done: (T) -> Unit) {
         val token = pageToken
@@ -987,7 +986,7 @@ class MainActivity : ComponentActivity(), Pages {
             Page.Settings -> SettingsScreen(this, ui, this).build(body)
             Page.ToolbarKeys -> ToolbarKeyEditor(this, ui, this).build(body)
             is Page.InstallKey -> install = KeyInstallScreen(this, ui, this, group!!).also { it.build(body) }
-            is Page.HostDetail -> HostDetailScreen(this, ui, this, group!!).build(body)
+            is Page.HostDetail -> HostDetailScreen(this, ui, this, group!!, forgetAsk).build(body)
         }
     }
 }

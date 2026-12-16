@@ -39,3 +39,7 @@ window-notices-shift-select = Hold Shift and drag to select text
 window-notices-diagnostic-app = Spaceport
 window-notices-diagnostic-copied = Copied the command
 window-notices-diagnostic-full = Full message
+
+# A View menu layout the config file would not take, named as its menu item is.
+# The layout stays in use in this window; a restart would not show it.
+window-notices-layout-not-saved = Could not save the { $layout } choice.

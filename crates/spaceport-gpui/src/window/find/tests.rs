@@ -13,6 +13,7 @@ mod application_menu;
 mod close_button;
 mod en_xa;
 mod padding;
+mod step_keys;
 mod tab_switch;
 
 /// The next find or scroll request on the wire. Resizes and focus reports

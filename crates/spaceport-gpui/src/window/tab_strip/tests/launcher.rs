@@ -19,6 +19,16 @@ fn strip(
     cx: &mut TestAppContext,
     launcher: ChatLauncher,
 ) -> (Entity<SpaceportWindow>, &mut VisualTestContext, MockPeer) {
+    strip_answering(cx, launcher, Some(&[Agent::Claude, Agent::Codex]))
+}
+
+/// The same window, with `agents` as the host's answer to which it has, or
+/// no answer at all while it is still being asked.
+fn strip_answering<'a>(
+    cx: &'a mut TestAppContext,
+    launcher: ChatLauncher,
+    agents: Option<&[Agent]>,
+) -> (Entity<SpaceportWindow>, &'a mut VisualTestContext, MockPeer) {
     let peer = MockPeer::advertising(&["tab.create"]);
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
     cx.update(|_, cx| {
@@ -30,10 +40,10 @@ fn strip(
             view.live.local_daemon_peer = true;
             *view.endpoints[0].live_mut() = view.live.clone();
             view.chats.program = Program::Found("/opt/herdr-acp".into());
-            let id = view.endpoints[0].id.clone();
-            view.chats
-                .agents
-                .record(&id, vec![Agent::Claude, Agent::Codex]);
+            if let Some(agents) = agents {
+                let id = view.endpoints[0].id.clone();
+                view.chats.agents.record(&id, agents.to_vec());
+            }
         })
     });
     cx.simulate_resize(size(px(1600.), px(600.)));
@@ -303,4 +313,38 @@ fn a_click_starts_that_agents_chat_in_the_strips_group(cx: &mut TestAppContext) 
     let request = peer.request();
     assert_eq!(request["method"], "tab.create");
     assert_eq!(request["params"]["label"], "Codex");
+}
+
+/// Before the host answers which agents it has, every catalog agent stands
+/// in the launcher marked as checking and starts nothing; the answer narrows
+/// the launcher to the agents the host has.
+#[gpui::test]
+fn the_launcher_lists_the_catalog_while_the_host_is_checked(cx: &mut TestAppContext) {
+    let (view, cx, _peer) = strip_answering(cx, ChatLauncher::Beside, None);
+    for &agent in Agent::ALL {
+        let selector: &'static str =
+            Box::leak(format!("chat-launch-{}", agent.name()).into_boxed_str());
+        assert!(shown(cx, selector), "{selector} is missing while checking");
+    }
+    // A checking button says what it waits for, and no click starts a chat
+    // with an agent the host may not have.
+    let claude = cx.debug_bounds(CLAUDE).unwrap().center();
+    cx.simulate_click(claude, Modifiers::none());
+    view.read_with(cx, |view, _| {
+        assert!(view.chats.last_started.is_none());
+        assert!(!view.chat_starting());
+    });
+
+    // The answer narrows the launcher to the host's own agents.
+    let id = view.read_with(cx, |view, _| view.endpoints[0].id.clone());
+    view.update(cx, |view, _| {
+        view.chats.agents.record(&id, vec![Agent::Codex]);
+    });
+    draw(cx);
+    assert!(shown(cx, CODEX));
+    for &agent in Agent::ALL.iter().filter(|agent| **agent != Agent::Codex) {
+        let selector: &'static str =
+            Box::leak(format!("chat-launch-{}", agent.name()).into_boxed_str());
+        assert!(!shown(cx, selector), "{selector} outlived the answer");
+    }
 }

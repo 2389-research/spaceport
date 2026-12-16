@@ -97,3 +97,30 @@ fn records_write_changes_only_and_closed_workspaces_are_forgotten(cx: &mut gpui:
         assert!(Layouts::snapshot(cx).is_empty());
     });
 }
+
+/// The daemon can name more workspaces than the file holds layouts for, and a
+/// window saves every one it shows. The cap evicts the workspace whose layout
+/// was saved longest ago, so the ones in use stay.
+#[gpui::test]
+fn the_layout_cap_evicts_the_least_recently_saved_workspace(cx: &mut gpui::TestAppContext) {
+    let layout: SavedLayout =
+        serde_json::from_str(r#"{"groups":[{"pick":null,"share":1}],"active":0}"#).unwrap();
+    let scope = Scope::endpoint("local");
+    let key = |workspace: usize| (scope.clone(), format!("w{workspace}"));
+    cx.update(|cx| {
+        for workspace in 0..MAX_LAYOUTS {
+            Layouts::record(cx, &key(workspace), Some(layout.clone()));
+        }
+        assert_eq!(Layouts::snapshot(cx).len(), MAX_LAYOUTS);
+        // W0 was saved first, but saving it again makes W1 the oldest now.
+        let resaved: SavedLayout =
+            serde_json::from_str(r#"{"groups":[{"pick":null,"share":0.5}],"active":0}"#).unwrap();
+        Layouts::record(cx, &key(0), Some(resaved));
+        Layouts::record(cx, &key(MAX_LAYOUTS), Some(layout.clone()));
+        let layouts = Layouts::snapshot(cx);
+        assert_eq!(layouts.len(), MAX_LAYOUTS);
+        assert!(!layouts.contains_key(&key(1)), "the oldest layout evicted");
+        assert!(layouts.contains_key(&key(0)), "a re-saved layout stays");
+        assert!(layouts.contains_key(&key(MAX_LAYOUTS)));
+    });
+}

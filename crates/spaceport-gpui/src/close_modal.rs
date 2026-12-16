@@ -13,8 +13,9 @@ use serde_json::{Value, json};
 use spaceport_backend::TerminalId;
 use spaceport_client::{
     Method,
-    protocol::{AgentStatus, ClientShellSnapshot, ClientShellTab},
+    protocol::{AgentStatus, ClientShellPane, ClientShellSnapshot, ClientShellTab},
 };
+use spaceport_sidebar::agents::PANE_CAPTION_LIMIT;
 use spaceport_widgets::controls::checkbox_row;
 
 mod sequence;
@@ -59,6 +60,31 @@ struct HerdrClose {
     workspace: String,
 }
 
+/// What the dialog calls the pane: the label Rename set, else the title its
+/// program reported, else the program itself, else "Untitled pane". A pane ID
+/// names nothing to the user, so it is never shown. All of it is daemon and
+/// terminal text, so it is bounded and stripped of controls.
+fn pane_name(snapshot: &ClientShellSnapshot, pane: &ClientShellPane) -> String {
+    let caption = |text: Option<&str>| {
+        text.map(|text| spaceport_client::text::safe_text(text, PANE_CAPTION_LIMIT))
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty())
+    };
+    let agent = snapshot
+        .agents
+        .iter()
+        .find(|agent| agent.pane_id == pane.pane_id);
+    caption(pane.label.as_deref())
+        .or_else(|| agent.and_then(|agent| caption(agent.title.as_deref())))
+        .or_else(|| agent.and_then(|agent| caption(agent.terminal_title_stripped.as_deref())))
+        .or_else(|| {
+            agent.and_then(|agent| {
+                caption(agent.display_agent.as_deref()).or_else(|| caption(agent.agent.as_deref()))
+            })
+        })
+        .unwrap_or_else(|| fl!("close-modal-untitled-pane"))
+}
+
 impl CloseConfirmation {
     pub(super) fn capture_pane(snapshot: &ClientShellSnapshot, id: &str) -> Option<Self> {
         let pane = snapshot.panes.iter().find(|pane| pane.pane_id == id)?;
@@ -70,7 +96,7 @@ impl CloseConfirmation {
             pane: Some(pane.pane_id.clone()),
             ..herdr
         };
-        let label = pane.label.clone().unwrap_or_else(|| pane.pane_id.clone());
+        let label = pane_name(snapshot, pane);
         let close = Self::of_herdr(snapshot, herdr, label);
         close.request(snapshot).ok()?;
         Some(close)
@@ -107,7 +133,7 @@ impl CloseConfirmation {
             workspace: tab.workspace_id.clone(),
         };
         let label = pane
-            .map(|pane| pane.label.clone().unwrap_or_else(|| pane.pane_id.clone()))
+            .map(|pane| pane_name(snapshot, pane))
             .unwrap_or_else(|| tab.label.clone());
         Some(Self::of_herdr(snapshot, herdr, label))
     }

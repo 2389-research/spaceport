@@ -182,6 +182,89 @@ fn attach_and_subscription_cycles_close_each_route_once_and_hold_nothing() {
 }
 
 #[test]
+fn live_streams_leave_the_full_call_budget_and_close_in_batches() {
+    let (mut worker, link) = memory_worker(MAX_IN_FLIGHT * 2);
+    let baseline = held(&worker);
+    let mut peak = baseline;
+    let mut streams = Vec::new();
+    let mut routes = Vec::new();
+    let mut expected = BTreeMap::new();
+    for channel in (1..).take(WRITE_BATCH + 1) {
+        let stream = open_stream(
+            &worker,
+            &link,
+            u64::from(channel),
+            Method::EventsSubscribe,
+            channel,
+            &mut peak,
+        );
+        routes.push(Arc::downgrade(&stream.route));
+        expected.insert(channel, 1);
+        streams.push(stream);
+    }
+    let live = Held {
+        routes: streams.len(),
+        ..baseline
+    };
+    assert_eq!(peak, Held { pending: 1, ..live });
+    assert_eq!(held(&worker), live);
+
+    // Each stream's opening call has finished, so all call slots are free.
+    let first = streams.len() as u64 + 1;
+    let past_limit = first + MAX_IN_FLIGHT as u64;
+    let mut waiting = Vec::new();
+    for id in first..past_limit {
+        let answer = worker
+            .shared
+            .register(id, Method::TerminalList, false)
+            .unwrap();
+        waiting.push((id, answer));
+    }
+    assert!(matches!(
+        worker
+            .shared
+            .register(past_limit, Method::TerminalList, false),
+        Err(Error::Busy)
+    ));
+    assert_eq!(
+        held(&worker),
+        Held {
+            pending: MAX_IN_FLIGHT,
+            ..live
+        }
+    );
+    for (id, answer) in waiting {
+        worker.shared.cancel_unsent(id);
+        assert!(matches!(answer.try_recv(), Err(TryRecvError::Disconnected)));
+    }
+    assert_eq!(held(&worker), live);
+
+    for stream in streams {
+        release(Method::EventsSubscribe, stream);
+    }
+    assert_eq!(
+        held(&worker),
+        Held {
+            released: live.routes,
+            ..live
+        }
+    );
+    assert!(worker.write_queued().unwrap());
+    assert_eq!(
+        held(&worker),
+        Held {
+            closing: 1,
+            routes: 1,
+            ..baseline
+        }
+    );
+    assert!(worker.write_queued().unwrap());
+    assert_eq!(closes(&worker), expected);
+    assert!(routes.iter().all(|route| route.upgrade().is_none()));
+    assert_eq!(held(&worker), baseline);
+}
+
+#[test]
 fn a_loaded_queue_defers_two_closes_one_turn_and_writes_each_once() {
     let (mut worker, link) = memory_worker(WRITE_BATCH);
     let baseline = held(&worker);

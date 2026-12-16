@@ -69,6 +69,7 @@ pub(crate) struct MenuState {
     /// The address the open-link question is about.
     pub(super) open_link: Option<crate::terminal::ExternalUrl>,
     pub(super) devices_scroll: ScrollHandle,
+    pub(super) catalog_keys: super::devices::catalog_keys::Keys,
     /// The picker line to scroll into view once the list has been laid out:
     /// on the frame it first appears, GPUI drops a scroll request unapplied.
     pub(super) devices_reveal: std::cell::Cell<Option<usize>>,
@@ -135,6 +136,7 @@ impl MenuState {
             folding: None,
             open_link: None,
             devices_scroll: ScrollHandle::new(),
+            catalog_keys: Default::default(),
             devices_reveal: std::cell::Cell::new(None),
             usage_scroll: ScrollHandle::new(),
             endpoint_target: (0, 0),
@@ -185,6 +187,7 @@ impl MenuState {
         self.folding = None;
         self.open_link = None;
         self.devices_scroll.set_offset(Point::default());
+        self.catalog_keys = Default::default();
         self.devices_reveal.set(None);
         self.usage_scroll.set_offset(Point::default());
         self.opening_right_click = false;

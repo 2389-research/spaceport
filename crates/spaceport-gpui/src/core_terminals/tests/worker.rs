@@ -23,6 +23,7 @@ struct Scripted {
     /// Updates for the terminal to hand out, one batch per `next`.
     updates: Arc<Mutex<Vec<Vec<SurfaceUpdate>>>>,
     fail_attach: bool,
+    defer: Option<String>,
     writing: Option<std::sync::mpsc::Sender<()>>,
     write: Option<std::sync::mpsc::SyncSender<()>>,
 }
@@ -44,6 +45,21 @@ impl Backend for Scripted {
 
 impl Terminal for ScriptedTerminal {
     type Error = Failure;
+
+    fn try_input(&mut self, input: &ClientPaneInputEvent) -> Result<bool, Failure> {
+        if let ClientPaneInputEvent::TextCommit(text) = input
+            && self.0.defer.as_ref() == Some(text)
+        {
+            self.0.defer = None;
+            self.0
+                .updates
+                .lock()
+                .unwrap()
+                .push(vec![SurfaceUpdate::Title("ready".into())]);
+            return Ok(false);
+        }
+        self.input(input).map(|()| true)
+    }
 
     fn input(&mut self, input: &ClientPaneInputEvent) -> Result<(), Failure> {
         self.0
@@ -295,4 +311,47 @@ fn grouped_writes_publish_output_and_cancel_the_pending_boundary() {
         Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
     );
     assert_eq!(&received.lock().unwrap()[1..], &[text("first"), text("ab")]);
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn a_deferred_write_keeps_its_place_and_polls_output() {
+    let (writing, started) = std::sync::mpsc::channel();
+    let (write, release) = std::sync::mpsc::sync_channel(0);
+    let backend = Scripted {
+        writing: Some(writing),
+        write: Some(write),
+        defer: Some("ab".into()),
+        ..Default::default()
+    };
+    let received = backend.received.clone();
+    let link = worker::spawn_with(
+        backend,
+        TerminalId::new("t1").unwrap(),
+        size(80, 24),
+        Role::Active,
+        worker::Writes::GroupText,
+    )
+    .unwrap();
+    let text = |s: &str| Command::Input(ClientPaneInputEvent::TextCommit(s.into()));
+    let limit = Duration::from_secs(5);
+    assert!(link.send(text("first")));
+    started.recv_timeout(limit).unwrap();
+    for key in ["a", "b", "\r"] {
+        assert!(link.send(text(key)));
+    }
+    release.recv_timeout(limit).unwrap();
+    started.recv_timeout(limit).unwrap();
+    assert_eq!(
+        link.mailbox.take().and_then(|s| s.title),
+        Some("ready".into())
+    );
+    release.recv_timeout(limit).unwrap();
+    started.recv_timeout(limit).unwrap();
+    drop(link);
+    release.recv_timeout(limit).unwrap();
+    assert_eq!(
+        &received.lock().unwrap()[1..],
+        &[text("first"), text("ab"), text("\r")]
+    );
 }

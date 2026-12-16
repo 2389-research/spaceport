@@ -16,6 +16,9 @@ pub struct Words {
     pub cancel: String,
     /// Under the field: how a shortcut is written.
     pub hint: String,
+    /// Under the field: the keys Herdr still sets for the command, so a later
+    /// change there reaches it; empty when it sets none.
+    pub inherited: String,
     /// Under the hint: what a shortcut replaces.
     pub note: String,
     /// The button that drops the command's own binding, so the default returns.

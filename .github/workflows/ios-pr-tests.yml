@@ -1,12 +1,21 @@
 # Runs the hermetic iOS unit tests on pull requests that touch the mobile
 # sources, so a Swift-only change is compiled and tested before it merges
 # rather than inside the next TestFlight build. The release route owns
-# signing; this workflow reads no secrets and publishes nothing.
+# signing; this workflow reads no secrets. Its one artifact holds the six
+# synthetic component images the draft and Briefing roster fixtures render, the
+# fifteen captures of Home's own alerts and the three captures of its saved-host
+# removal card, so a reviewer can see them without a Mac; the test log and the
+# result bundle stay on the runner.
 name: iOS PR tests
 
 on:
   pull_request:
     paths:
+      - '.github/workflows/ios-pr-tests.yml'
+      - 'scripts/ios-failure-lines.py'
+      - 'scripts/test_ios_failure_lines.py'
+      - 'scripts/ios-fixture-images.py'
+      - 'scripts/test_ios_fixture_images.py'
       - 'mobile/apple/**'
       - 'mobile/rust/**'
 
@@ -38,9 +47,12 @@ jobs:
         run: brew install xcodegen
       - name: Build the optimized Rust libraries and the Xcode project
         run: ./mobile/build-apple --release
-      # Run TestFlight, offline Vibes and Live Activity freshness tests.
-      # Live suites still need the separate fixtures in mobile/README.md.
-      - name: Run the hermetic unit tests on a simulator
+      # Run TestFlight, offline Vibes and Live Activity freshness tests, then
+      # the two capture UI tests. Those tests launch the app with the fixture
+      # flag, which bypasses the catalog, observers, keychain and defaults, so no
+      # host or saved session is needed. Live suites still need the separate
+      # fixtures in mobile/README.md.
+      - name: Run the hermetic tests on a simulator
         run: |
           set -euo pipefail
           udid=$(xcrun simctl list devices available | sed -n '/-- iOS/,/^--/p' | sed -n 's/.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -1)
@@ -48,13 +60,84 @@ jobs:
           set -o pipefail
           mkdir -p target
           xcodebuild -project mobile/apple/SpaceportMobile.xcodeproj \
-            -scheme SpaceportMobile -destination "id=$udid" \
+            -scheme SpaceportMobile -configuration Debug -destination "id=$udid" \
+            'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG SPACEPORT_ALERT_FIXTURE' \
             -only-testing:SpaceportMobileTests/AgentStatusFreshnessTests \
+            -only-testing:SpaceportMobileTests/BriefingDetailViewTests \
+            -only-testing:SpaceportMobileTests/BriefingEntryTests \
+            -only-testing:SpaceportMobileTests/BriefingRosterRowsTests \
+            -only-testing:SpaceportMobileTests/BriefingRosterSelectionTests \
+            -only-testing:SpaceportMobileTests/BriefingRosterViewTests \
+            -only-testing:SpaceportMobileTests/BriefingRouteTests \
+            -only-testing:SpaceportMobileTests/BriefingVisitTests \
+            -only-testing:SpaceportMobileTests/CatalogReloadTests \
+            -only-testing:SpaceportMobileTests/DisconnectConfirmationTests \
+            -only-testing:SpaceportMobileTests/DraftLossTests \
+            -only-testing:SpaceportMobileTests/EvictionQuestionTests \
+            -only-testing:SpaceportMobileTests/HostRemovalPreflightTests \
+            -only-testing:SpaceportMobileTests/HostRemovalQuestionTests \
+            -only-testing:SpaceportMobileTests/RemovalQuestionTests \
+            -only-testing:SpaceportMobileTests/SavedSessionEditQuestionTests \
             -only-testing:SpaceportMobileTests/SessionLayoutTests \
+            -only-testing:SpaceportMobileTests/SyntheticBriefingRosterFixtureTests \
+            -only-testing:SpaceportMobileTests/SyntheticDraftFixtureTests \
             -only-testing:SpaceportMobileTests/TerminalPreferencesTests \
             -only-testing:SpaceportMobileTests/VibesAgentStatusTests \
-            test 2>&1 | tee target/ios-unit-tests.log | tail -20
+            -only-testing:SpaceportMobileUITests/AlertCaptureTests \
+            -only-testing:SpaceportMobileUITests/HostRemovalCardCaptureTests \
+            -resultBundlePath target/ios-pr-tests.xcresult \
+            test 2>&1 | tee target/ios-unit-tests.log | tail -20 || {
+              # Report source locations without publishing assertion values or the bundle.
+              python3 -B scripts/ios-failure-lines.py target/ios-unit-tests.log || true
+              exit 1
+            }
           result=$(grep -m1 -E 'TEST (SUCCEEDED|FAILED)' target/ios-unit-tests.log || true)
-          printf '### Hermetic iOS unit tests\n\n%s — device %s\n' \
+          printf '### Hermetic iOS tests\n\n%s — device %s\n' \
             "${result:-no summary line}" "$udid" >> "$GITHUB_STEP_SUMMARY"
           grep -q 'TEST SUCCEEDED' target/ios-unit-tests.log
+      # The fixtures render their images as XCT attachments and a simulator's
+      # app container never reaches the runner, so the result bundle is the only
+      # way those images leave the run. Export exactly the PNGs the
+      # fixtures name; scripts/ios-fixture-images.py rejects anything else, so no
+      # log, no result bundle and no other test's attachment is handed on.
+      - name: Export the synthetic fixture images
+        run: |
+          set -euo pipefail
+          xcrun xcresulttool export attachments \
+            --path target/ios-pr-tests.xcresult \
+            --output-path target/ios-fixture-attachments
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/ios-fixture-images.py \
+            target/ios-fixture-attachments target/ios-fixture-images
+          printf '\nThe Home-row, roster, alert and host-removal card PNGs are in the `ios-fixture-images-%s` artifact.\n' \
+            "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain the fixture images
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-fixture-images-${{ github.run_id }}
+          path: |
+            target/ios-fixture-images/synthetic-briefing-roster-duplicate-names-ipad.png
+            target/ios-fixture-images/synthetic-briefing-roster-duplicate-names-phone.png
+            target/ios-fixture-images/synthetic-briefing-roster-offline-ipad.png
+            target/ios-fixture-images/synthetic-briefing-roster-offline-phone.png
+            target/ios-fixture-images/synthetic-draft-home-row-phone.png
+            target/ios-fixture-images/synthetic-draft-home-row-ipad.png
+            target/ios-fixture-images/synthetic-alert-removal-before.png
+            target/ios-fixture-images/synthetic-alert-removal-shown.png
+            target/ios-fixture-images/synthetic-alert-removal-cancelled.png
+            target/ios-fixture-images/synthetic-alert-eviction-before.png
+            target/ios-fixture-images/synthetic-alert-eviction-shown.png
+            target/ios-fixture-images/synthetic-alert-eviction-cancelled.png
+            target/ios-fixture-images/synthetic-alert-disconnect-before.png
+            target/ios-fixture-images/synthetic-alert-disconnect-shown.png
+            target/ios-fixture-images/synthetic-alert-disconnect-cancelled.png
+            target/ios-fixture-images/synthetic-alert-replacement-before.png
+            target/ios-fixture-images/synthetic-alert-replacement-shown.png
+            target/ios-fixture-images/synthetic-alert-replacement-cancelled.png
+            target/ios-fixture-images/synthetic-alert-rename-before.png
+            target/ios-fixture-images/synthetic-alert-rename-shown.png
+            target/ios-fixture-images/synthetic-alert-rename-cancelled.png
+            target/ios-fixture-images/synthetic-draft-host-removal-before.png
+            target/ios-fixture-images/synthetic-draft-host-removal-shown.png
+            target/ios-fixture-images/synthetic-draft-host-removal-cancelled.png
+          if-no-files-found: error
+          retention-days: 7

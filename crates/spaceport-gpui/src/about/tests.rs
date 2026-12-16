@@ -62,12 +62,12 @@ fn about_leads_the_application_menu() {
         panic!("the application menu must start with an action");
     };
     assert_eq!(name.as_ref(), "About Spaceport");
-    assert!(action.partial_eq(&crate::RunCommand {
+    assert!(action.partial_eq(&crate::MenuCommand {
         command: crate::controls::Command::About,
     }));
     assert!(matches!(
         &application.items[1],
-        MenuItem::Action { action, .. } if action.partial_eq(&crate::RunCommand {
+        MenuItem::Action { action, .. } if action.partial_eq(&crate::MenuCommand {
             command: crate::controls::Command::CheckForUpdates,
         })
     ));

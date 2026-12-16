@@ -23,10 +23,55 @@ const SCROLLBAR_INSET: f32 = 1.;
 const SCROLLBAR_ALPHA: u32 = 0xc0;
 
 impl TerminalPainter {
+    pub(crate) fn paint_scrollbar(
+        &self,
+        bar: Scrollbar,
+        origin: Point<Pixels>,
+        window: &mut Window,
+    ) {
+        let width = (f32::from(bar.track.size.width) - 2. * SCROLLBAR_INSET).clamp(2., 4.);
+        window.paint_quad(
+            fill(
+                Bounds::new(
+                    origin
+                        + point(
+                            bar.track.right() - px(width + SCROLLBAR_INSET),
+                            bar.thumb.top(),
+                        ),
+                    size(px(width), bar.thumb.size.height),
+                ),
+                rgba((self.theme.muted << 8) | SCROLLBAR_ALPHA),
+            )
+            .corner_radii(px(width / 2.)),
+        );
+    }
+
     /// Paints one layer of the cells of one frame that `part` covers, or
     /// every layer of all of them, tinting the cells `highlights` name in that frame's own grid. Rows
     /// outside the frame are ignored: a selection or search was made against
     /// the live surface, which a repaint may already have replaced.
+    #[allow(clippy::too_many_arguments)]
+    pub fn paint_frame(
+        &mut self,
+        frame: &FrameData,
+        origin: Point<Pixels>,
+        available: Option<Size<Pixels>>,
+        ground: Ground,
+        cell_width: f32,
+        font: &Font,
+        highlights: &[Highlight],
+        panes: &[PaneSurfacePane],
+        part: Option<Part<'_>>,
+        images: Option<PlacedImages<'_>>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.paint_cells(
+            frame, true, origin, available, ground, cell_width, font, highlights, panes, part,
+            images, window, cx,
+        );
+    }
+
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 299 lines")]
     #[cfg_attr(
@@ -36,9 +81,10 @@ impl TerminalPainter {
             reason = "2026-11-27 Linux tracing baseline: complexity 30"
         )
     )]
-    pub fn paint_frame(
+    pub(crate) fn paint_cells(
         &mut self,
         frame: &FrameData,
+        show_cursor: bool,
         origin: Point<Pixels>,
         available: Option<Size<Pixels>>,
         ground: Ground,
@@ -285,8 +331,15 @@ impl TerminalPainter {
                     }
                 }
                 if let Some(cursor) = frame.cursor.as_ref().filter(|c| {
-                    c.visible && c.x < frame.width && c.y < frame.height && covers(area, c.x, c.y)
+                    show_cursor
+                        && c.visible
+                        && c.x < frame.width
+                        && c.y < frame.height
+                        && covers(area, c.x, c.y)
                 }) {
+                    // A shape that asked to blink is drawn only in its shown
+                    // half, held solid while the user types.
+                    let shown = self.cursor_shown(cursor, crate::motion::now(), cx.reduce_motion());
                     let position = origin + metrics.origin(cursor.x, cursor.y);
                     let (offset, dimensions) = match cursor.shape {
                         3 | 4 => (
@@ -299,13 +352,15 @@ impl TerminalPainter {
                             size(px(cell_width), px(self.cell_height)),
                         ),
                     };
-                    window.paint_quad(fill(
-                        Bounds::new(position + offset, dimensions),
-                        rgba((self.theme.cursor << 8) | 0x80),
-                    ));
-                    #[cfg(feature = "integration-test")]
-                    {
-                        counts.decorations += 1;
+                    if shown {
+                        window.paint_quad(fill(
+                            Bounds::new(position + offset, dimensions),
+                            rgba((self.theme.cursor << 8) | 0x80),
+                        ));
+                        #[cfg(feature = "integration-test")]
+                        {
+                            counts.decorations += 1;
+                        }
                     }
                 }
                 // A scrollbar paints with the cells at its top, so one paint owns it.
@@ -317,22 +372,7 @@ impl TerminalPainter {
                     })
                     .filter_map(|pane| Scrollbar::new(pane, metrics))
                 {
-                    let width =
-                        (f32::from(bar.track.size.width) - 2. * SCROLLBAR_INSET).clamp(2., 4.);
-                    window.paint_quad(
-                        fill(
-                            Bounds::new(
-                                origin
-                                    + point(
-                                        bar.track.right() - px(width + SCROLLBAR_INSET),
-                                        bar.thumb.top(),
-                                    ),
-                                size(px(width), bar.thumb.size.height),
-                            ),
-                            rgba((self.theme.muted << 8) | SCROLLBAR_ALPHA),
-                        )
-                        .corner_radii(px(width / 2.)),
-                    );
+                    self.paint_scrollbar(bar, origin, window);
                 }
             });
         }

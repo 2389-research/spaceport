@@ -1,5 +1,5 @@
 // ABOUTME: Owns the device setup form and its confirmed background work.
-// ABOUTME: Route the same SSH fields to the explicitly selected runtime.
+// ABOUTME: Route the same address fields to the explicitly selected runtime.
 //! The Add Device dialog: its form's state, the words it says, and the Core
 //! request that adds the machine off the UI thread (see `core`). The paint is
 //! `spaceport_menu::devices`'s.
@@ -61,6 +61,27 @@ impl Step {
     }
 }
 
+fn set_placeholder(
+    input: &mut SearchInput,
+    index: usize,
+    runtime: Runtime,
+    cx: &mut Context<SearchInput>,
+) {
+    match (index, runtime) {
+        (0, Runtime::Core) => {
+            input.set_placeholder_with(|| fl!("add-device-target-placeholder"), cx)
+        }
+        (1, Runtime::Core) => {
+            input.set_placeholder_with(|| fl!("add-device-label-placeholder"), cx)
+        }
+        (0, Runtime::Rex) => input.set_placeholder_with(|| fl!("add-device-rex-placeholder"), cx),
+        (1, Runtime::Rex) => {
+            input.set_placeholder_with(|| fl!("add-device-rex-label-placeholder"), cx)
+        }
+        _ => input.set_placeholder("default", cx), // i18n: data
+    }
+}
+
 impl SpaceportWindow {
     /// Set the host form's error, which stays with that form.
     pub(super) fn set_device_error(&mut self, error: Option<String>) {
@@ -75,16 +96,16 @@ impl SpaceportWindow {
             return;
         }
         core::Gate::install(cx);
+        let runtime = if self.core_enabled() {
+            Runtime::Core
+        } else {
+            Runtime::Rex
+        };
         let fields = std::array::from_fn(|index| {
             let input = cx.new(SearchInput::new);
             input.update(cx, |input, cx| {
                 input.set_appearance(self.config.ui.clone(), self.theme.clone(), cx);
-                match index {
-                    0 => input.set_placeholder_with(|| fl!("add-device-target-placeholder"), cx),
-                    1 => input.set_placeholder_with(|| fl!("add-device-label-placeholder"), cx),
-                    // Herdr's default session's name.
-                    _ => input.set_placeholder("default", cx), // i18n: data
-                }
+                set_placeholder(input, index, runtime, cx);
             });
             input
         });
@@ -101,11 +122,7 @@ impl SpaceportWindow {
             }
         };
         self.menu.device_setup = Some(Setup {
-            runtime: if self.core_enabled() {
-                Runtime::Core
-            } else {
-                Runtime::Rex
-            },
+            runtime,
             fields,
             step,
             error,
@@ -172,6 +189,9 @@ impl SpaceportWindow {
             && form.runtime != runtime
         {
             form.runtime = runtime;
+            for (index, field) in form.fields.iter().take(2).enumerate() {
+                field.update(cx, |input, cx| set_placeholder(input, index, runtime, cx));
+            }
             form.error = None;
             window.focus(&form.fields[0].read(cx).focus.clone(), cx);
             cx.notify();
@@ -226,7 +246,10 @@ impl SpaceportWindow {
                 Runtime::Rex => fl!("add-device-rex-intro"),
             },
             fields: [
-                fl!("add-device-target"),
+                match setup.runtime {
+                    Runtime::Core => fl!("add-device-target"),
+                    Runtime::Rex => fl!("add-device-rex-address"),
+                },
                 fl!("add-device-label"),
                 fl!("add-device-session"),
             ]

@@ -34,9 +34,20 @@ pub(crate) use spaceport_textfield::actions::{Copy, Cut, Paste, SelectAll};
 /// element's key handler keeps owning the Edit keys, as it did before the menu.
 const EDIT_MENU_LABELS: &str = "EditMenuLabels";
 
+/// A catalog command, as a keystroke, the palette, or the control socket runs
+/// it: it does nothing while a popup is open.
 #[derive(Clone, PartialEq, serde::Deserialize, Action)]
 #[action(no_json)]
 pub(crate) struct RunCommand {
+    pub(crate) command: Command,
+}
+
+/// A catalog command chosen from a menu bar, which is outside the popup it may
+/// land over: choosing one closes that popup and then runs the command. A
+/// keystroke behind a popup stays the popup's, as [`RunCommand`] does.
+#[derive(Clone, PartialEq, serde::Deserialize, Action)]
+#[action(no_json)]
+pub(crate) struct MenuCommand {
     pub(crate) command: Command,
 }
 

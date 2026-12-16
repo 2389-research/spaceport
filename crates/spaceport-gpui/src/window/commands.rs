@@ -5,7 +5,10 @@
 //! navigation and its projection are still in flight.
 // i18n: migrated
 
-use super::{Flash, SpaceportWindow, layout_save::LayoutSaves};
+use super::{
+    Flash, SpaceportWindow,
+    layout_save::{LatestSave, LayoutSaves},
+};
 use crate::{
     app::InitialAppearance,
     config::{
@@ -85,13 +88,34 @@ impl SpaceportWindow {
         crate::menus::install(cx);
         cx.notify();
         let saves = cx.default_global::<LayoutSaves>().sidebar.clone();
-        saves.want(mode);
+        self.save_layout_choice(saves, mode, fl!("menus-layout"), save, cx);
+    }
+
+    /// Keeps a layout choice off the UI thread and says when the file could not
+    /// be written: the new layout stays on screen, but a restart will not show
+    /// it, so the flash says it was not saved.
+    fn save_layout_choice<T: Copy + Send + 'static>(
+        &mut self,
+        saves: LatestSave<T>,
+        choice: T,
+        layout: String,
+        save: impl FnOnce(T) -> crate::Result<()> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        saves.want(choice);
         let save = cx
             .background_executor()
             .spawn(async move { saves.write_latest(save) });
-        cx.spawn(async move |_, _| {
+        cx.spawn(async move |this, cx| {
             if let Err(error) = save.await {
-                tracing::warn!(%error, "Could not save the sidebar layout");
+                tracing::warn!(%error, %layout, "Could not save a layout choice");
+                this.update(cx, |this, cx| {
+                    this.show_flash(
+                        Flash::warning(fl!("window-notices-layout-not-saved", layout = layout)),
+                        cx,
+                    );
+                })
+                .ok();
             }
         })
         .detach();
@@ -125,16 +149,7 @@ impl SpaceportWindow {
         crate::menus::install(cx);
         cx.notify();
         let saves = cx.default_global::<LayoutSaves>().tabs.clone();
-        saves.want(mode);
-        let save = cx
-            .background_executor()
-            .spawn(async move { saves.write_latest(save) });
-        cx.spawn(async move |_, _| {
-            if let Err(error) = save.await {
-                tracing::warn!(%error, "Could not save the tab layout");
-            }
-        })
-        .detach();
+        self.save_layout_choice(saves, mode, fl!("menus-tab-layout"), save, cx);
     }
 
     /// Switches how chat views draw, then keeps it as [`Self::set_layout`]
@@ -181,16 +196,7 @@ impl SpaceportWindow {
         crate::menus::install(cx);
         cx.notify();
         let saves = cx.default_global::<LayoutSaves>().chat.clone();
-        saves.want(mode);
-        let save = cx
-            .background_executor()
-            .spawn(async move { saves.write_latest(save) });
-        cx.spawn(async move |_, _| {
-            if let Err(error) = save.await {
-                tracing::warn!(%error, "Could not save the chat layout");
-            }
-        })
-        .detach();
+        self.save_layout_choice(saves, mode, fl!("menus-chat-layout"), save, cx);
     }
 
     #[track_caller]
@@ -407,6 +413,11 @@ impl SpaceportWindow {
         {
             self.input_probe.actions += 1;
         }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if command == Command::Workspace && Self::rex_visible(cx) {
+            self.new_rex_workspace(window, cx);
+            return Ok(());
+        }
         if self.core_pane_command(command, window, cx) {
             return Ok(());
         }
@@ -432,7 +443,7 @@ impl SpaceportWindow {
         };
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if let Some(monitor) = cx.try_global::<crate::rex::Monitor>() {
-            let step = monitor.step(self, rows, agents, command);
+            let step = monitor.step(self, rows, agents, command, cx);
             if let Some(step) = step {
                 step.open(self, _window, cx);
             }

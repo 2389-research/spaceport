@@ -97,6 +97,7 @@ impl SpaceportWindow {
             arrival: None,
             backdrop: Default::default(),
             bell: crate::bell::Bell::default(),
+            blink_asked: crate::terminal_painter::BlinkAsked::default(),
             bounds: Bounds::default(),
             browser,
             catalog: launched.catalog,
@@ -283,7 +284,8 @@ impl SpaceportWindow {
                         if now >= next_idle_refresh {
                             next_idle_refresh = now + Duration::from_secs(60);
                             if this.has_live_idle_rows() {
-                                this.sidebar_view.update(cx, |_, cx| cx.notify());
+                                // The strip and its cached sidebar both follow this view.
+                                cx.notify();
                             }
                         }
                     })
@@ -401,6 +403,7 @@ impl Startup {
         let crate::app::InitialAppearance {
             error,
             keymap,
+            loaded: _,
             shown,
         } = appearance;
         Self {

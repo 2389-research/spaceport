@@ -8,6 +8,7 @@ mod delivery;
 mod observed_identity;
 mod outgoing;
 mod phase;
+mod settlement;
 
 const A: &str = "0123456789abcdef0123456789abcdef";
 const B: &str = "fedcba9876543210fedcba9876543210";

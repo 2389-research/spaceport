@@ -67,10 +67,23 @@ show_agents = true
 # plugin sets the agent view, which keeps the header shown. Also under
 # Settings > Sidebar.
 show_agents_header = true
+# Show observed idle time on agent rows and single-agent tabs. A leading ≥
+# means the agent was already idle when first seen. Hiding ages does not
+# affect sorting or the Quiet threshold.
+show_agent_idle_age = true
+# Choose the mark beside the idle age in Settings > Sidebar. Use "none" for
+# the number alone, or try "sleeping-wizard".
+agent_idle_icon = "moon"
 # Where the sidebar lists agents while show_agents is on: "panel", their own
 # section below Spaces, or "nested", under the workspace each one runs in.
 # Also under Settings > Sidebar.
 agents_placement = "panel"
+# Where selecting an agent takes you: "existing" navigation to the agent's own
+# pane, or "briefing" for the agent's Briefing. A Terminal shortcut and a
+# window restored at launch always use the existing navigation, and a change
+# applies to the next selection, never the view already open. Until Briefing
+# ships, "briefing" is stored and visits stay on the existing navigation.
+agent_entry = "existing"
 
 # Fold idle agents into Quiet in the Priority panel after 24h, 48h, or 7d.
 quiet_after = "24h"
@@ -233,8 +246,10 @@ project_roots = []
 # install = "local"
 
 # Native shortcuts. Each key is a command; the value is one keystroke or a list,
-# primary first. "" or [] unbinds it. Assigning a keystroke here takes it away
-# from its default command. Modifiers: cmd (Super on Linux, Win on Windows),
+# primary first. "" or [] unbinds it. A table names only a change to the keys the
+# command inherits from the catalog and Herdr's [keys], so a later Herdr change
+# still reaches it: { add = ["alt-w"], remove = ["ctrl-shift-w"] }. Assigning a
+# keystroke here takes it away from its default command. Modifiers: cmd (Super on Linux, Win on Windows),
 # ctrl, alt, shift, fn; keystrokes need at least one of cmd, ctrl, alt, or fn,
 # or a function key F1 through F24. Spaceport > Keyboard Shortcuts also edits,
 # unbinds, and resets them.

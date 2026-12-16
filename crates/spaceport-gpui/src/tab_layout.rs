@@ -150,9 +150,84 @@ impl Probe {
 /// A click listener, erased so Herdr and browser tabs share one type.
 pub(crate) type ClickHandler = dyn Fn(&ClickEvent, &mut Window, &mut App);
 
+/// A title stays plain unless the strip can fit a separate idle mark and age.
+/// The text version is also used for accessibility, tooltips and drag previews.
+#[derive(Clone, IntoElement)]
+pub(crate) enum TabLabel {
+    Plain(SharedString),
+    Idle {
+        title: SharedString,
+        icon: SharedString,
+        size: f32,
+        age: SharedString,
+    },
+}
+
+impl From<SharedString> for TabLabel {
+    fn from(label: SharedString) -> Self {
+        Self::Plain(label)
+    }
+}
+
+impl TabLabel {
+    const AGE_GAP: f32 = 4.;
+
+    pub(crate) fn text(&self) -> SharedString {
+        match self {
+            Self::Plain(label) => label.clone(),
+            Self::Idle { title, age, .. } => format!("{title} · {age}").into(),
+        }
+    }
+
+    pub(crate) fn icon_path(&self) -> Option<&str> {
+        match self {
+            Self::Plain(_) => None,
+            Self::Idle { icon, .. } => Some(icon.as_ref()),
+        }
+    }
+
+    pub(crate) fn width(&self, measure: impl Fn(&SharedString) -> f32) -> f32 {
+        match self {
+            Self::Plain(label) => measure(label),
+            Self::Idle {
+                title, size, age, ..
+            } => measure(title) + *size + 2. * Self::AGE_GAP + measure(age),
+        }
+    }
+}
+
+impl RenderOnce for TabLabel {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        match self {
+            Self::Plain(label) => label.into_any_element(),
+            Self::Idle {
+                title,
+                icon,
+                size,
+                age,
+            } => div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(Self::AGE_GAP))
+                .child(title)
+                .child(
+                    svg()
+                        .path(icon)
+                        .debug_selector(|| "tab-idle-icon".into())
+                        .size(px(size))
+                        .flex_none()
+                        .text_color(window.text_style().color),
+                )
+                .child(age)
+                .into_any_element(),
+        }
+    }
+}
+
 /// What one tab shows. The strip owns what closing it does.
 pub(crate) struct TabFace {
-    pub(crate) label: SharedString,
+    pub(crate) label: TabLabel,
     pub(crate) mark: Mark,
     /// Herdr's zoom: one pane fills the tab, the rest are hidden behind it.
     pub(crate) zoomed: bool,

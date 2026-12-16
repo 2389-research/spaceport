@@ -68,11 +68,18 @@ fn the_tree_is_the_roots_descendants_depth_first_oldest_first() {
 
 #[test]
 fn the_row_limit_still_counts_hidden_processes_in_the_totals() {
-    let entries = (0..10).map(|i| entry(100 + i, (i > 0).then_some(100), u64::from(i)));
-    let tree = listing(entries, 100, &[], 4).unwrap();
-    assert_eq!(tree.rows.len(), 4);
-    assert_eq!(tree.hidden, 6);
-    assert_eq!(tree.cpu, (100..110).sum::<u32>() as f32);
+    for (limit, hidden) in [(4, 6), (ROW_LIMIT, 37)] {
+        let pids = (100..).take(limit + hidden);
+        let entries = pids
+            .clone()
+            .map(|pid| entry(pid, (pid != 100).then_some(100), u64::from(pid)));
+        let tree = listing(entries, 100, &[], limit).unwrap();
+        assert_eq!(tree.rows.len(), limit);
+        assert_eq!(tree.hidden, hidden);
+        let total = pids.sum::<u32>();
+        assert_eq!(tree.cpu, total as f32);
+        assert_eq!(tree.memory, u64::from(total) * 1024);
+    }
 }
 
 #[test]

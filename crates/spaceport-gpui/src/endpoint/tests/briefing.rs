@@ -4,12 +4,15 @@
 use super::*;
 use crate::briefing::tests::listing;
 use spaceport_client::{
+    briefing_attention::{Attention, Failure},
+    briefing_review::Marked,
     protocol::{AgentStatus, ClientShellSnapshot},
     session_key::ConnectionGeneration,
 };
 
-/// Applies `snapshot` to `endpoint`'s mailbox, as its event reader does.
-fn receive(endpoint: &Endpoint, snapshot: ClientShellSnapshot) {
+/// Applies `snapshot` to `endpoint`'s mailbox, as its event reader does; a test
+/// that needs a reading then polls it. The visit tests read through it too.
+pub(super) fn receive(endpoint: &Endpoint, snapshot: ClientShellSnapshot) {
     let mut state = endpoint.connection.inbox.lock().unwrap();
     state.apply(
         ClientEvent::Snapshot(Arc::new(snapshot)),
@@ -174,4 +177,45 @@ fn a_retargeted_endpoint_shows_no_row_of_the_host_it_left() {
     );
     assert_eq!(roster.boot(), "boot-v2");
     assert_eq!(roster.rows()[0].source().sequence(), 1);
+}
+
+/// The session records follow the same roster the window draws, so the detail a
+/// person opens and the marker they mark are positions in one record.
+#[test]
+fn a_polled_snapshot_is_kept_as_a_record_this_connection_marks() {
+    let mut endpoint = Endpoint::new("local".into(), "Local".into(), ConnectTarget::Local, true);
+    endpoint.never_connect();
+    receive(
+        &endpoint,
+        listing("boot-v1", 7, &[("w1:p1", AgentStatus::Blocked, 4)]),
+    );
+    endpoint.poll(Instant::now());
+
+    let roster = endpoint
+        .briefing
+        .held()
+        .expect("the snapshot the poll took");
+    let row = &roster.rows()[0];
+    let session = row.session().clone();
+    let detail = endpoint.briefing_records.detail(row, Failure::Unreported);
+    assert_eq!(
+        detail.catchup().label(),
+        Attention::Waiting,
+        "a blocked agent waits for the person, with no request claimed"
+    );
+    assert_eq!(detail.catchup().changes().len(), 1);
+    let shown = detail.shown();
+
+    assert_eq!(
+        endpoint.briefing_records.mark_reviewed(&session, shown),
+        Marked::Advanced
+    );
+    assert!(
+        endpoint
+            .briefing_records
+            .detail(row, Failure::Unreported)
+            .catchup()
+            .is_quiet(),
+        "what the detail showed is read, and nothing else arrived"
+    );
 }

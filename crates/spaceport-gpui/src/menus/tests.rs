@@ -295,7 +295,7 @@ fn view_menu_carries_the_font_size_full_screen_and_zen_commands() {
     assert_eq!(actions.len(), expected.len());
     for ((name, action), (label, command)) in actions.iter().zip(expected) {
         assert_eq!(*name, label);
-        assert!(action.partial_eq(&RunCommand { command }), "{label}");
+        assert!(action.partial_eq(&MenuCommand { command }), "{label}");
     }
     // Reset is a different kind of act from stepping, so it sits apart.
     assert!(matches!(view.items[2], MenuItem::Separator));

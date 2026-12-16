@@ -14,7 +14,7 @@ pub use error::{Error, Result};
 pub use spaceport_protocol::{
     AgentStatus, ClientKeyCode, ClientKeyKind, ClientMouseButton, ClientMouseGeometry,
     ClientMouseKind, ClientMousePosition, ClientPaneInputEvent, CursorState, FrameData,
-    PaneSurfacePatchRow,
+    PaneSurfacePatchRow, PaneSurfaceScrollMetrics,
 };
 pub use terminal::{
     Change, Exit, Foreground, KeyReporting, MAX_CELLS, MAX_SIDE, MAX_TERMINAL_ID, Role, RunState,
@@ -48,9 +48,23 @@ pub trait Terminal: Send {
     /// current modes by whichever side emulates the terminal.
     fn input(&mut self, input: &ClientPaneInputEvent) -> Result<(), Self::Error>;
 
+    /// Return false only if no input was applied. Poll output and check cancellation before another attempt.
+    fn try_input(&mut self, input: &ClientPaneInputEvent) -> Result<bool, Self::Error> {
+        self.input(input).map(|()| true)
+    }
+
     fn resize(&mut self, size: Size) -> Result<(), Self::Error>;
 
     fn focus(&mut self, focused: bool) -> Result<(), Self::Error>;
+
+    /// Local history for the last frame. Only backends with a local
+    /// emulator expose a draggable scrollbar.
+    fn scroll_metrics(&mut self) -> Option<PaneSurfaceScrollMetrics> {
+        None
+    }
+
+    /// Move within local history without sending input to the program.
+    fn scroll_to(&mut self, _offset_from_bottom: u64) {}
 
     /// What changed, waiting at most `timeout`; empty when nothing did.
     fn next(&mut self, timeout: Duration) -> Result<Vec<SurfaceUpdate>, Self::Error>;

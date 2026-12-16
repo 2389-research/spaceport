@@ -8,7 +8,10 @@ shortcut-editor-reset = Reset
 shortcut-editor-title = Edit { $command }
 # Key names stay as typed in the config file: ctrl, shift, alt, cmd.
 shortcut-editor-hint = Type key names with modifiers, e.g. ctrl-shift-t. Separate alternatives with spaces.
-shortcut-editor-note = Save replaces this command's shortcuts, including daemon chords. Reset restores inherited defaults.
+shortcut-editor-note = Save keeps the keys Herdr sets and writes only your change. Reset restores inherited defaults.
+# The keys Herdr's own [keys] table still sets for the command. $keys is the
+# list as the field writes it, such as ctrl-shift-t.
+shortcut-editor-inherited = Inherited from Herdr: { $keys }
 # The empty field's placeholder. $example is a shortcut as the config file
 # writes it, such as ctrl-shift-t.
 shortcut-editor-placeholder = e.g. { $example }

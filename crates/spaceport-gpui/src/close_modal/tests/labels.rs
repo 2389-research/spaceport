@@ -1,5 +1,5 @@
-//! Checks that a Herdr close's dialog names its tab or pane by the snapshot's
-//! label, as the sidebar does, and by the pane's id only when it has no label.
+//! Checks that a Herdr close's dialog names its tab by the snapshot's label
+//! and its pane by the label, title or program CMD-097 gives it.
 use super::*;
 
 fn snapshot() -> ClientShellSnapshot {
@@ -16,12 +16,4 @@ fn a_herdr_tab_or_pane_is_named_by_its_label() {
     assert_eq!(tab.label, "main", "the tab's label, not its id");
     let pane = CloseConfirmation::capture_pane(&snapshot, "w1:p1").unwrap();
     assert_eq!(pane.label, "shell", "the pane's label, not its id");
-}
-
-#[::std::prelude::v1::test]
-fn a_pane_with_no_label_is_named_by_its_id() {
-    let mut snapshot = snapshot();
-    snapshot.panes[0].label = None;
-    let pane = CloseConfirmation::capture_pane(&snapshot, "w1:p1").unwrap();
-    assert_eq!(pane.label, "w1:p1");
 }
