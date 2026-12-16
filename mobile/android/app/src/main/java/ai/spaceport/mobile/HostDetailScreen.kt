@@ -1,5 +1,5 @@
 // ABOUTME: Shows one SSH account's address, trusted host key, phone key and saved Herdr sessions.
-// ABOUTME: Confirms before a host key, a removal or a rename ends unsent drafts; Herdr keeps running.
+// ABOUTME: Confirms before a host key, removal, rename or edit ends unsent drafts; Herdr keeps running.
 package ai.spaceport.mobile
 
 import android.app.Activity
@@ -136,6 +136,15 @@ internal class HostDetailScreen(
         if (pages.addSession(old, new)) pages.redraw()
     }
 
+    /**
+     * Saves the edited address, port, account and name, asking first when the edit discards drafts.
+     *
+     * An edit writes every session of the account under the new destination and forgets the older
+     * profiles, so the batch leaves together or not at all: one question names every draft it would
+     * discard. Nothing is written while the question waits for an answer, and a declined or stale
+     * answer leaves the saved sessions, their tags, the host's name and every draft as they are. An
+     * edit that changes no address, port or account forgets nothing and only saves the name.
+     */
     private fun edit() {
         val form = ui.column().apply { setPadding(ui.dp(20), 0, ui.dp(20), 0) }
         fun field(hint: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(activity).apply {
@@ -162,20 +171,29 @@ internal class HostDetailScreen(
             // Moving onto another saved host's account would silently merge both groups and relabel it.
             if (account != group.account && pages.hosts.profiles().any { it.account == account })
                 return@setOnClickListener pages.toast("Another saved host already uses ${moved.first().destination}")
-            if (moved != group.sessions) {
-                val tags = pages.hosts.tags(group.account)
-                pages.hosts.replace(group.sessions, moved)
-                if (account != group.account) pages.hosts.tag(account, tags.joinToString(","))
-                pages.forget(group.sessions)
+            // A new destination replaces every saved session of the account and ends its drafts; a
+            // name-only save keeps them, so only a replacing edit can need an answer.
+            val replaces = moved != group.sessions
+            val write = {
+                if (replaces) {
+                    val tags = pages.hosts.tags(group.account)
+                    pages.hosts.replace(group.sessions, moved)
+                    if (account != group.account) pages.hosts.tag(account, tags.joinToString(","))
+                    pages.forget(group.sessions)
+                }
+                if (account != group.account) pages.hosts.rename(group.account, "")
+                pages.hosts.rename(account, name.text.toString())
+                dialog.dismiss()
+                if (account == group.account) pages.redraw()
+                else {
+                    pages.back()
+                    pages.go(Page.HostDetail(account))
+                }
             }
-            if (account != group.account) pages.hosts.rename(group.account, "")
-            pages.hosts.rename(account, name.text.toString())
-            dialog.dismiss()
-            if (account == group.account) pages.redraw()
-            else {
-                pages.back()
-                pages.go(Page.HostDetail(account))
+            if (replaces && forgetAsk.showEdit(activity, ui, group, moved, write)) {
+                return@setOnClickListener
             }
+            write()
         }
     }
 

@@ -14,7 +14,9 @@ package ai.spaceport.mobile
  *
  * This policy is nonvisual and read-only: it closes nothing and writes no draft. A later caller
  * still performs the forget after [permits] agrees. [RetainedLeave] decides what one session's leave
- * discards, so this object adds only the batch.
+ * discards, so this object adds only the batch. A catalog write that also binds a new name or a new
+ * destination layers that on top: [RenameDraft] for one renamed session and [HostEditDraft] for a
+ * host edit's whole batch.
  */
 internal object RetainedForget {
     /** The action, exact batch and per-session drafts one person approved. */

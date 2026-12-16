@@ -1,5 +1,5 @@
-// ABOUTME: Pins the question an Android Remove asks before it discards a retained unsent draft.
-// ABOUTME: Covers a clean session, the session line, the draft line, a bounded quote and a host batch.
+// ABOUTME: Pins the questions an Android Remove and Edit host ask before discarding drafts.
+// ABOUTME: Covers a clean session, the lines, a bounded quote, a host batch and an edited host.
 package ai.spaceport.mobile
 
 import org.junit.Assert.*
@@ -44,6 +44,18 @@ class ForgetQuestionTest {
 
     private fun hostDrafts(approval: RetainedForget.Approval): List<ForgetQuestion.NamedDraft> =
         ForgetQuestion.hostDrafts(approval) { drafts[it]?.label.orEmpty() }
+
+    private fun editApproval(
+        hostname: String = "10.0.0.5",
+        port: Int = 22,
+        username: String = "ops",
+    ): HostEditDraft.Approval {
+        val group = HostGroup.of(listOf(api, spare, web)).single()
+        val moved = group.movedTo(hostname, port, username)
+        val approval = HostEditDraft.preflight(group.sessions, moved, drafts::get)
+        assertNotNull("expected an edit approval for ${group.account}", approval)
+        return approval as HostEditDraft.Approval
+    }
 
     @Test fun aSessionWithNothingUnsentAsksNoQuestion() {
         drafts[api] = composing()
@@ -157,5 +169,58 @@ class ForgetQuestionTest {
         val quoted = hostDrafts(hostApproval(listOf(api, web))).first().lines.single { it.startsWith("“") }
         assertEquals(DraftQuote.LIMIT, quoted.removeSurrounding("“", "”").removeSuffix("…").length)
         assertTrue(quoted.endsWith("…”"))
+    }
+
+    @Test fun theEditQuestionNamesTheDestinationAndEveryDraft() {
+        drafts[api] = composing("unfinished")
+        drafts[web] = composing("check the build", "build-7.invalid › web › workspace web › tab 1 › shell")
+        val approval = editApproval()
+        val movedTo = approval.moved.first().destination
+        assertEquals("ops@10.0.0.5", movedTo)
+        assertEquals(
+            "Save this edit to ops@10.0.0.5 and discard 2 drafts?",
+            ForgetQuestion.editTitle(movedTo, approval.forget.drafts.size),
+        )
+        assertEquals(
+            "Saving this edit ends the 3 saved sessions of build-7.invalid and discards " +
+                "2 unsent drafts on api and web. The saved sessions now reach ops@10.0.0.5. " +
+                "Herdr keeps running on the host.",
+            ForgetQuestion.editMessage("build-7.invalid", 3, movedTo, approval.forget),
+        )
+        assertEquals("Save and Discard", ForgetQuestion.EDIT_CONFIRM)
+        assertEquals(
+            listOf("api", "web"),
+            hostDrafts(approval.forget).map { it.session },
+        )
+    }
+
+    @Test fun anEditQuestionForOneDraftSaysOne() {
+        drafts[web] = composing("check the build", "build-7.invalid › web › shell")
+        val approval = editApproval(hostname = "build-8.invalid", port = 2222, username = "test")
+        val movedTo = approval.moved.first().destination
+        assertEquals("test@build-8.invalid:2222", movedTo)
+        assertEquals(
+            "Save this edit to test@build-8.invalid:2222 and discard 1 draft?",
+            ForgetQuestion.editTitle(movedTo, approval.forget.drafts.size),
+        )
+        assertEquals(
+            "Saving this edit ends the 3 saved sessions of build-7.invalid and discards " +
+                "1 unsent draft on web. The saved sessions now reach test@build-8.invalid:2222. " +
+                "Herdr keeps running on the host.",
+            ForgetQuestion.editMessage("build-7.invalid", 3, movedTo, approval.forget),
+        )
+        assertEquals(listOf("web"), hostDrafts(approval.forget).map { it.session })
+    }
+
+    @Test fun aRefusedEditSaysItSavedNothing() {
+        assertEquals(
+            "Nothing was saved. The host, its sessions or a draft changed. Edit the host again.",
+            ForgetQuestion.EDIT_REFUSED,
+        )
+        assertNotEquals(
+            "a refused edit is not a refused removal",
+            ForgetQuestion.REFUSED,
+            ForgetQuestion.EDIT_REFUSED,
+        )
     }
 }
