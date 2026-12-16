@@ -381,13 +381,22 @@ fn a_chat_cannot_end_a_proven_pane_before_the_shortcuts_confirmation(cx: &mut Te
                 cx.global::<Store>().terminal_core(tab, &terminal),
                 Some(HUB)
             );
+            // attached() starts on t2 with no terminal views. The composer
+            // is mounted alongside t1's terminal, not by focus alone.
+            assert!(view.core_terminals.set_active(tab, terminal.clone(), cx));
+            view.draw_core_view_for_test(tab, terminal.clone(), cx);
+            view.draw_core_view_for_test(tab, id("t2"), cx);
             view.show_browser_tab(tab, window, cx);
             let focus = view.core_chat_focus(tab, &terminal, window, cx).unwrap();
             window.focus(&focus, cx);
         });
-        // The attached fixture starts on a Herdr tab. Dispatch through the
-        // painted Core composer, not a focus handle outside the active tree.
         crate::sidebar::layout_tests::full_draw(window, cx).clear(cx);
+        assert!(window.is_action_available(
+            &crate::RunCommand {
+                command: Command::ClosePane,
+            },
+            cx,
+        ));
         assert_eq!(
             view.read(cx).focused_core_chat(window, cx),
             Some((tab, id("t1")))
