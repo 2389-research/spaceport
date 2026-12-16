@@ -2,9 +2,10 @@
 # sources, so a Swift-only change is compiled and tested before it merges
 # rather than inside the next TestFlight build. The release route owns
 # signing; this workflow reads no secrets. Its one artifact holds the six
-# synthetic component images the draft and Briefing roster fixtures render and
-# the fifteen captures of Home's own alerts, so a reviewer can see them without
-# a Mac; the test log and the result bundle stay on the runner.
+# synthetic component images the draft and Briefing roster fixtures render, the
+# fifteen captures of Home's own alerts and the three captures of its saved-host
+# removal card, so a reviewer can see them without a Mac; the test log and the
+# result bundle stay on the runner.
 name: iOS PR tests
 
 on:
@@ -47,10 +48,10 @@ jobs:
       - name: Build the optimized Rust libraries and the Xcode project
         run: ./mobile/build-apple --release
       # Run TestFlight, offline Vibes and Live Activity freshness tests, then
-      # the one alert capture UI test. That test launches the app with the
-      # fixture flag, which bypasses the catalog, observers, keychain and
-      # defaults, so no host or saved session is needed. Live suites still need
-      # the separate fixtures in mobile/README.md.
+      # the two capture UI tests. Those tests launch the app with the fixture
+      # flag, which bypasses the catalog, observers, keychain and defaults, so no
+      # host or saved session is needed. Live suites still need the separate
+      # fixtures in mobile/README.md.
       - name: Run the hermetic tests on a simulator
         run: |
           set -euo pipefail
@@ -83,6 +84,7 @@ jobs:
             -only-testing:SpaceportMobileTests/TerminalPreferencesTests \
             -only-testing:SpaceportMobileTests/VibesAgentStatusTests \
             -only-testing:SpaceportMobileUITests/AlertCaptureTests \
+            -only-testing:SpaceportMobileUITests/HostRemovalCardCaptureTests \
             -resultBundlePath target/ios-pr-tests.xcresult \
             test 2>&1 | tee target/ios-unit-tests.log | tail -20 || {
               # Report source locations without publishing assertion values or the bundle.
@@ -93,9 +95,9 @@ jobs:
           printf '### Hermetic iOS tests\n\n%s — device %s\n' \
             "${result:-no summary line}" "$udid" >> "$GITHUB_STEP_SUMMARY"
           grep -q 'TEST SUCCEEDED' target/ios-unit-tests.log
-      # The fixtures render their components as XCT attachments and a
-      # simulator's app container never reaches the runner, so the result bundle
-      # is the only way those images leave the run. Export exactly the PNGs the
+      # The fixtures render their images as XCT attachments and a simulator's
+      # app container never reaches the runner, so the result bundle is the only
+      # way those images leave the run. Export exactly the PNGs the
       # fixtures name; scripts/ios-fixture-images.py rejects anything else, so no
       # log, no result bundle and no other test's attachment is handed on.
       - name: Export the synthetic fixture images
@@ -106,7 +108,7 @@ jobs:
             --output-path target/ios-fixture-attachments
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/ios-fixture-images.py \
             target/ios-fixture-attachments target/ios-fixture-images
-          printf '\nThe Home-row, roster and alert PNGs are in the `ios-fixture-images-%s` artifact.\n' \
+          printf '\nThe Home-row, roster, alert and host-removal card PNGs are in the `ios-fixture-images-%s` artifact.\n' \
             "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
       - name: Retain the fixture images
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -134,5 +136,8 @@ jobs:
             target/ios-fixture-images/synthetic-alert-rename-before.png
             target/ios-fixture-images/synthetic-alert-rename-shown.png
             target/ios-fixture-images/synthetic-alert-rename-cancelled.png
+            target/ios-fixture-images/synthetic-draft-host-removal-before.png
+            target/ios-fixture-images/synthetic-draft-host-removal-shown.png
+            target/ios-fixture-images/synthetic-draft-host-removal-cancelled.png
           if-no-files-found: error
           retention-days: 7

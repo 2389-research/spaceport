@@ -19,6 +19,8 @@ DRAFT_TEST = "SyntheticDraftFixtureTests/testHomeRowRendersForPhoneAndIPadWithou
 ROSTER_TEST = ("SyntheticBriefingRosterFixtureTests/"
                "testRosterRendersEachStateForPhoneAndIPadWithoutAHost()")
 ALERT_TEST = "AlertCaptureTests/testEachHomeAlertPresentsOverTheSyntheticRow()"
+CARD_TEST = ("HostRemovalCardCaptureTests/"
+             "testTheHostRemovalCardListsBothSyntheticDraftsAndCancelKeepsThem()")
 PHONE = "synthetic-draft-home-row-phone"
 IPAD = "synthetic-draft-home-row-ipad"
 ROSTER_DUPLICATE_PHONE = "synthetic-briefing-roster-duplicate-names-phone"
@@ -27,17 +29,20 @@ ROSTER_OFFLINE_PHONE = "synthetic-briefing-roster-offline-phone"
 ROSTER_OFFLINE_IPAD = "synthetic-briefing-roster-offline-ipad"
 ALERT_SLUGS = ("removal", "eviction", "disconnect", "replacement", "rename")
 ALERT_STATES = ("before", "shown", "cancelled")
+CARD_STATES = ("before", "shown", "cancelled")
 ALERT_NAMES = tuple(f"synthetic-alert-{slug}-{state}"
                     for slug in ALERT_SLUGS for state in ALERT_STATES)
+CARD_NAMES = tuple(f"synthetic-draft-host-removal-{state}" for state in CARD_STATES)
 DRAFT_NAMES = (PHONE, IPAD)
 ROSTER_NAMES = (ROSTER_DUPLICATE_PHONE, ROSTER_DUPLICATE_IPAD,
                 ROSTER_OFFLINE_PHONE, ROSTER_OFFLINE_IPAD)
-NAMES = DRAFT_NAMES + ROSTER_NAMES + ALERT_NAMES
+NAMES = DRAFT_NAMES + ROSTER_NAMES + ALERT_NAMES + CARD_NAMES
 # The test that renders and attaches each allowlisted image.
 FIXTURES = {
     **{name: DRAFT_TEST for name in DRAFT_NAMES},
     **{name: ROSTER_TEST for name in ROSTER_NAMES},
     **{name: ALERT_TEST for name in ALERT_NAMES},
+    **{name: CARD_TEST for name in CARD_NAMES},
 }
 # The signature plus one IHDR chunk, which is all the export checks for.
 PNG = (b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR"
@@ -149,6 +154,15 @@ class FixtureImageExportTests(unittest.TestCase):
         for name in ALERT_NAMES:
             self.assertEqual((self.output / (name + ".png")).read_bytes(), PNG, name)
 
+    def test_copies_every_host_card_capture_by_its_fixed_name(self):
+        self.write_export(self.complete())
+
+        result = self.run_script()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in CARD_NAMES:
+            self.assertEqual((self.output / (name + ".png")).read_bytes(), PNG, name)
+
     def test_accepts_generated_names_only_with_an_index_uuid_and_png_extension(self):
         suffix = '_0_12345678-1234-ABCD-9876-abcdeffedcba.png'
         for invalid in ('_0_not-a-uuid.png', suffix + '.txt', '_other' + suffix, '.png'):
@@ -163,6 +177,16 @@ class FixtureImageExportTests(unittest.TestCase):
     def test_accepts_a_generated_name_on_an_alert_capture(self):
         capture = ALERT_NAMES[0]
         suffix = '_2_12345678-1234-ABCD-9876-abcdeffedcba.png'
+        self.write_export(self.replaced(capture, suggestedHumanReadableName=capture + suffix))
+
+        result = self.run_script()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.written(), {name + '.png' for name in NAMES})
+
+    def test_accepts_a_generated_name_on_a_host_card_capture(self):
+        capture = CARD_NAMES[1]
+        suffix = '_3_12345678-1234-ABCD-9876-abcdeffedcba.png'
         self.write_export(self.replaced(capture, suggestedHumanReadableName=capture + suffix))
 
         result = self.run_script()
@@ -240,6 +264,16 @@ class FixtureImageExportTests(unittest.TestCase):
         result = self.run_script()
 
         self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.written(), set())
+
+    def test_refuses_a_missing_host_card_capture(self):
+        missing = CARD_NAMES[-1]
+        self.write_export(self.without(missing))
+
+        result = self.run_script()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"no attachment named {missing}", result.stderr)
         self.assertEqual(self.written(), set())
 
     def test_refuses_a_roster_name_from_another_method_of_the_same_class(self):

@@ -3,9 +3,11 @@
 
 `SyntheticDraftFixtureTests` and `SyntheticBriefingRosterFixtureTests` render a
 stranded draft's Home row and the Briefing roster as XCT attachments,
-`AlertCaptureTests` screenshots Home's five alerts over that row, and a
-simulator's app container never reaches the runner, so the test result bundle is
-the only way such an image leaves the run. `xcrun xcresulttool export
+`AlertCaptureTests` screenshots Home's five alerts over that row, and
+`HostRemovalCardCaptureTests` screenshots Home's own saved-host removal card over
+the fixture screen, before it opens, while it is shown and after Cancel closes
+it. A simulator's app container never reaches the runner, so the test result
+bundle is the only way such an image leaves the run. `xcrun xcresulttool export
 attachments` writes every attachment plus a `manifest.json`; this script reads
 that manifest, keeps exactly the attachments the fixtures name, checks each one
 is a PNG inside the export directory, and copies it under a fixed file name in
@@ -36,6 +38,9 @@ ROW_IPAD = "synthetic-draft-home-row-ipad"
 # after Cancel returns.
 ALERT_STATES = ("before", "shown", "cancelled")
 ALERT_SLUGS = ("removal", "eviction", "disconnect", "replacement", "rename")
+# Home's saved-host removal card: the fixture screen before the card opens, the
+# card itself, and the screen after its own Cancel closes it.
+CARD_STATES = ("before", "shown", "cancelled")
 IMAGES = {
     "synthetic-briefing-roster-duplicate-names-ipad":
         "synthetic-briefing-roster-duplicate-names-ipad.png",
@@ -47,6 +52,8 @@ IMAGES = {
     ROW_PHONE: ROW_PHONE + ".png",
     **{f"synthetic-alert-{slug}-{state}": f"synthetic-alert-{slug}-{state}.png"
        for slug in ALERT_SLUGS for state in ALERT_STATES},
+    **{f"synthetic-draft-host-removal-{state}": f"synthetic-draft-host-removal-{state}.png"
+       for state in CARD_STATES},
 }
 # The tests whose attachments may be copied, as the class and method the result
 # bundle names. A capture another test attaches is never read, whatever it is
@@ -54,6 +61,8 @@ IMAGES = {
 # listed here.
 TESTS = {
     ("AlertCaptureTests", "testEachHomeAlertPresentsOverTheSyntheticRow()"),
+    ("HostRemovalCardCaptureTests",
+     "testTheHostRemovalCardListsBothSyntheticDraftsAndCancelKeepsThem()"),
     ("SyntheticBriefingRosterFixtureTests",
      "testRosterRendersEachStateForPhoneAndIPadWithoutAHost()"),
     ("SyntheticDraftFixtureTests", "testHomeRowRendersForPhoneAndIPadWithoutAHost()"),
@@ -63,8 +72,8 @@ SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # A PNG opens with that signature and one IHDR chunk: 25 more bytes for the
 # chunk's length, type, its 13 data bytes and the CRC.
 HEADER_BYTES = len(SIGNATURE) + 25
-# A phone or iPad fixture image renders to a few kilobytes, and a full-screen
-# alert capture to a few hundred; both stay far below this ceiling.
+# A phone or iPad fixture image renders to a few kilobytes, a full-screen alert
+# or card capture to a few hundred; both stay far below this ceiling.
 MAX_BYTES = 8 * 1024 * 1024
 
 
