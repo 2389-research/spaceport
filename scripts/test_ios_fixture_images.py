@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Tests that the fixture image export copies only the two named PNGs.
+"""Tests that the fixture image export copies only the allowlisted PNGs.
 
 The manifest shape comes from `xcrun xcresulttool export attachments --schema`;
 every case here is a manifest or a file the real export could hand over, and the
-ones that must fail are the ways an untrusted export could reach past the two
-images the fixture names.
+ones that must fail are the ways an untrusted export could reach past the names
+the two synthetic fixtures set.
 """
 
 import json
@@ -15,10 +15,19 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("ios-fixture-images.py")
+DRAFT_TEST = "SyntheticDraftFixtureTests/testHomeRowRendersForPhoneAndIPadWithoutAHost()"
+ROSTER_TEST = ("SyntheticBriefingRosterFixtureTests/"
+               "testRosterRendersEachStateForPhoneAndIPadWithoutAHost()")
 PHONE = "synthetic-draft-home-row-phone"
 IPAD = "synthetic-draft-home-row-ipad"
-PHONE_FILE = "0_phone.png"
-IPAD_FILE = "1_ipad.png"
+ROSTER_DUPLICATE_PHONE = "synthetic-briefing-roster-duplicate-names-phone"
+ROSTER_DUPLICATE_IPAD = "synthetic-briefing-roster-duplicate-names-ipad"
+ROSTER_OFFLINE_PHONE = "synthetic-briefing-roster-offline-phone"
+ROSTER_OFFLINE_IPAD = "synthetic-briefing-roster-offline-ipad"
+DRAFT_NAMES = (PHONE, IPAD)
+ROSTER_NAMES = (ROSTER_DUPLICATE_PHONE, ROSTER_DUPLICATE_IPAD,
+                ROSTER_OFFLINE_PHONE, ROSTER_OFFLINE_IPAD)
+NAMES = DRAFT_NAMES + ROSTER_NAMES
 # The signature plus one IHDR chunk, which is all the export checks for.
 PNG = (b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR"
        + b"\x00\x00\x01\x89\x00\x00\x00<" + b"\x08\x06\x00\x00\x00" + b"\x00\x00\x00\x00")
@@ -45,14 +54,52 @@ class FixtureImageExportTests(unittest.TestCase):
         self.export.mkdir()
         self.output = self.work / "images"
 
-    def write_export(self, records, files):
-        """Stage a manifest and the files its records name."""
+    def complete(self):
+        """A record for every allowlisted name, attached by the fixture that renders it."""
+        return [(DRAFT_TEST if name in DRAFT_NAMES else ROSTER_TEST,
+                 record(name, f"{index}_{name}.png"))
+                for index, name in enumerate(NAMES)]
+
+    def replaced(self, name, **changes):
+        """The complete export, with one record's fields replaced.
+
+        Renaming `suggestedHumanReadableName` is what a fixture that renames a
+        capture does; changing `exportedFileName` moves the file it is copied
+        from.
+        """
+        return [(test, {**one, **changes} if one["suggestedHumanReadableName"] == name else one)
+                for test, one in self.complete()]
+
+    def without(self, name, extra=()):
+        """The complete export, less one attachment, plus any `extra` pairs."""
+        return [(test, one) for test, one in self.complete()
+                if one["suggestedHumanReadableName"] != name] + list(extra)
+
+    def file_of(self, name):
+        """The exported file name the complete export stages for one attachment."""
+        return next(one["exportedFileName"] for _, one in self.complete()
+                    if one["suggestedHumanReadableName"] == name)
+
+    def write_export(self, records, files=None):
+        """Stage a manifest and the files its records name.
+
+        `records` is a list of `(test identifier, attachment record)` pairs.
+        `files` maps an exported file name to the bytes to stage for it; a
+        record's file holds `PNG` unless its name is in `files`.
+        """
+        files = dict(files or {})
+        tests = {}
+        for test, one in records:
+            tests.setdefault(test, []).append(one)
+            path = self.export / one["exportedFileName"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(files.pop(one["exportedFileName"], PNG))
         for name, data in files.items():
             path = self.export / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        manifest = [{"testIdentifier": "SyntheticDraftFixtureTests/testHomeRowRendersForPhoneAndIPadWithoutAHost()",
-                     "attachments": records}]
+        manifest = [{"testIdentifier": test, "attachments": entries}
+                    for test, entries in tests.items()]
         (self.export / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     def run_script(self):
@@ -67,52 +114,47 @@ class FixtureImageExportTests(unittest.TestCase):
             return set()
         return {path.name for path in self.output.iterdir()}
 
-    def test_copies_the_two_named_images_and_nothing_else(self):
-        self.write_export([record(PHONE, PHONE_FILE), record(IPAD, IPAD_FILE),
-                           record("console", "console.txt")],
-                          {PHONE_FILE: PNG, IPAD_FILE: PNG + b"ipad",
-                           "console.txt": b"other attachment\n"})
+    def test_copies_every_named_image_and_nothing_else(self):
+        self.write_export(self.complete() + [("SessionWorkflowTests/testAConsole",
+                                              record("console", "console.txt"))],
+                          {"console.txt": b"another test's log\n"})
 
         result = self.run_script()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.written(), {PHONE + ".png", IPAD + ".png"})
-        self.assertEqual((self.output / (PHONE + ".png")).read_bytes(), PNG)
-        self.assertEqual((self.output / (IPAD + ".png")).read_bytes(), PNG + b"ipad")
+        self.assertEqual(self.written(), {name + ".png" for name in NAMES})
+        for name in NAMES:
+            self.assertEqual((self.output / (name + ".png")).read_bytes(), PNG, name)
 
     def test_accepts_generated_names_only_with_an_index_uuid_and_png_extension(self):
         suffix = '_0_12345678-1234-ABCD-9876-abcdeffedcba.png'
-        files = {PHONE_FILE: PNG, IPAD_FILE: PNG}
         for invalid in ('_0_not-a-uuid.png', suffix + '.txt', '_other' + suffix, '.png'):
-            self.write_export([record(PHONE + invalid, PHONE_FILE), record(IPAD, IPAD_FILE)], files)
+            self.write_export(self.replaced(PHONE, suggestedHumanReadableName=PHONE + invalid))
             self.assertEqual(self.run_script().returncode, 1, invalid)
             self.assertEqual(self.written(), set())
-        self.write_export([record(PHONE + suffix, PHONE_FILE), record(IPAD + suffix, IPAD_FILE)], files)
+        self.write_export(self.replaced(PHONE, suggestedHumanReadableName=PHONE + suffix))
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.written(), {PHONE + '.png', IPAD + '.png'})
+        self.assertEqual(self.written(), {name + '.png' for name in NAMES})
 
     def test_rejects_duplicate_after_normalizing_generated_name(self):
         name = PHONE + '_12_12345678-1234-ABCD-9876-abcdeffedcba.png'
-        self.write_export([record(PHONE, PHONE_FILE), record(name, PHONE_FILE), record(IPAD, IPAD_FILE)],
-                          {PHONE_FILE: PNG, IPAD_FILE: PNG})
+        self.write_export(self.complete() + [(DRAFT_TEST, record(name, "9_phone.png"))])
         self.assertIn('two attachments', self.run_script().stderr)
         self.assertEqual(self.written(), set())
 
     def test_reads_an_exported_name_in_a_subdirectory(self):
         nested = "SyntheticDraftFixtureTests/home-row/0_phone.png"
-        self.write_export([record(PHONE, nested), record(IPAD, IPAD_FILE)],
-                          {nested: PNG, IPAD_FILE: PNG})
+        self.write_export(self.replaced(PHONE, exportedFileName=nested))
 
         result = self.run_script()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.written(), {PHONE + ".png", IPAD + ".png"})
+        self.assertEqual(self.written(), {name + ".png" for name in NAMES})
 
     def test_refuses_an_exported_name_outside_the_export(self):
-        self.write_export([record(PHONE, "../escape.png"), record(IPAD, IPAD_FILE)],
-                          {IPAD_FILE: PNG})
-        (self.work / "escape.png").write_bytes(PNG)
+        self.write_export(self.replaced(PHONE, exportedFileName="../escape.png"),
+                          {"../escape.png": PNG})
 
         result = self.run_script()
 
@@ -122,9 +164,7 @@ class FixtureImageExportTests(unittest.TestCase):
 
     def test_refuses_an_absolute_exported_name(self):
         elsewhere = self.work / "elsewhere.png"
-        self.write_export([record(PHONE, str(elsewhere)), record(IPAD, IPAD_FILE)],
-                          {IPAD_FILE: PNG})
-        elsewhere.write_bytes(PNG)
+        self.write_export(self.replaced(PHONE, exportedFileName=str(elsewhere)))
 
         result = self.run_script()
 
@@ -133,8 +173,7 @@ class FixtureImageExportTests(unittest.TestCase):
         self.assertEqual(self.written(), set())
 
     def test_refuses_an_exported_name_that_is_not_a_png(self):
-        self.write_export([record(PHONE, "0_phone.jpg"), record(IPAD, IPAD_FILE)],
-                          {"0_phone.jpg": PNG, IPAD_FILE: PNG})
+        self.write_export(self.replaced(PHONE, exportedFileName="0_phone.jpg"))
 
         result = self.run_script()
 
@@ -143,8 +182,8 @@ class FixtureImageExportTests(unittest.TestCase):
         self.assertEqual(self.written(), set())
 
     def test_refuses_bytes_that_are_not_a_png(self):
-        self.write_export([record(PHONE, PHONE_FILE), record(IPAD, IPAD_FILE)],
-                          {PHONE_FILE: b"PK\x03\x04 a zip, not an image", IPAD_FILE: PNG})
+        self.write_export(self.complete(),
+                          {self.file_of(PHONE): b"PK\x03\x04 a zip, not an image"})
 
         result = self.run_script()
 
@@ -153,8 +192,7 @@ class FixtureImageExportTests(unittest.TestCase):
         self.assertEqual(self.written(), set())
 
     def test_refuses_an_oversized_image(self):
-        self.write_export([record(PHONE, PHONE_FILE), record(IPAD, IPAD_FILE)],
-                          {PHONE_FILE: PNG + b"\x00" * (8 * 1024 * 1024), IPAD_FILE: PNG})
+        self.write_export(self.complete(), {self.file_of(PHONE): PNG + b"\x00" * (8 * 1024 * 1024)})
 
         result = self.run_script()
 
@@ -162,28 +200,38 @@ class FixtureImageExportTests(unittest.TestCase):
         self.assertIn("is larger than", result.stderr)
         self.assertEqual(self.written(), set())
 
-    def test_refuses_matching_names_from_another_test(self):
-        self.write_export([record(PHONE, PHONE_FILE), record(IPAD, IPAD_FILE)],
-                          {PHONE_FILE: PNG, IPAD_FILE: PNG})
-        manifest = self.export / 'manifest.json'
-        manifest.write_text(manifest.read_text().replace('SyntheticDraftFixtureTests', 'OtherTests'))
-        self.assertEqual(self.run_script().returncode, 1)
-        self.assertEqual(self.written(), set())
-
-    def test_refuses_a_missing_image(self):
-        self.write_export([record(PHONE, PHONE_FILE)], {PHONE_FILE: PNG})
+    def test_refuses_matching_names_from_another_class(self):
+        self.write_export([("OtherTests/" + test.split("/")[-1], one)
+                           for test, one in self.complete()])
 
         result = self.run_script()
 
         self.assertEqual(result.returncode, 1)
-        self.assertIn(f"no attachment named {IPAD}", result.stderr)
-        self.assertNotIn(PHONE, result.stderr)
+        self.assertEqual(self.written(), set())
+
+    def test_refuses_a_roster_name_from_another_method_of_the_same_class(self):
+        moved = ("SyntheticBriefingRosterFixtureTests/testAnotherStateDrawsAnotherReading()",
+                 record(ROSTER_OFFLINE_PHONE, "11_offline_phone.png"))
+        self.write_export(self.without(ROSTER_OFFLINE_PHONE, [moved]))
+
+        result = self.run_script()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"no attachment named {ROSTER_OFFLINE_PHONE}", result.stderr)
+        self.assertEqual(self.written(), set())
+
+    def test_refuses_a_missing_image(self):
+        self.write_export(self.without(ROSTER_OFFLINE_IPAD))
+
+        result = self.run_script()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"no attachment named {ROSTER_OFFLINE_IPAD}", result.stderr)
+        self.assertNotIn(ROSTER_DUPLICATE_PHONE, result.stderr)
         self.assertEqual(self.written(), set())
 
     def test_refuses_a_repeated_name(self):
-        self.write_export([record(PHONE, PHONE_FILE), record(PHONE, IPAD_FILE),
-                           record(IPAD, IPAD_FILE)],
-                          {PHONE_FILE: PNG, IPAD_FILE: PNG})
+        self.write_export(self.complete() + [(DRAFT_TEST, record(PHONE, "9_phone.png"))])
 
         result = self.run_script()
 
