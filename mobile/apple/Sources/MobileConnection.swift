@@ -825,8 +825,16 @@ final class MobileConnection: ObservableObject {
         } else { startConnection() }
     }
 
+    /// The question an explicit Disconnect or an eviction would ask before the draft goes.
+    /// No app screen asks it yet: `leave()` still discards without a confirmation.
+    func draftLoss(on ending: DraftEnding) -> DraftLoss? {
+        DraftLoss.asking(before: ending, session: profile.id, draft: draft)
+    }
+
     func leave() {
         closePresentation()
+        // The draft has no other copy, so ending the session takes it. `draftLoss(on: .leave)`
+        // names what this discards; nothing asks the person before it runs.
         draft = TerminalDraft()
     }
 
