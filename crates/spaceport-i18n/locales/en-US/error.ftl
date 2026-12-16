@@ -36,7 +36,6 @@ error-image-too-large = The image exceeds Herdr's { $limit }-byte upload limit.
 error-invalid-external-url = Not an address with a scheme other than http, https, and file, of at most 8 KiB.
 error-invalid-sidebar-width = invalid sidebar width
 # sidebar_width_px is a config key.
-error-invalid-stored-width = sidebar_width_px must be finite and positive, or null
 error-invalid-window-state = Invalid saved window geometry or too many saved windows
 error-invalid-worktree-notes = Invalid saved worktree notes
 error-linked-file-missing = File not found: { $path }
