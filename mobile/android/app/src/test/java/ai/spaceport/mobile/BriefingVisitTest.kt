@@ -263,6 +263,32 @@ class BriefingVisitTest {
     }
 
     @Test
+    fun aTapDrawnBeforeAReconnectNamesNoRow() {
+        // The roster the person tapped was drawn in the generation that ran before the reconnect, so
+        // the key it carried names no session the projection in hand can vouch for. The tap is asked
+        // about the generation that drew it, refused there, and binds nothing.
+        val visit = BriefingVisit()
+        assertEquals(
+            BriefingChoice.Refused(BriefingRefusal.OTHER_GENERATION),
+            visit.tap(reading(), view(), generation = GENERATION + 1, drawnIn = GENERATION),
+        )
+        assertNull(visit.selection(GENERATION))
+        assertNull(visit.selection(GENERATION + 1))
+        // Nothing was chosen, so Terminal has no row to open.
+        assertSame(BriefingTerminal.NothingChosen, visit.enter(view(), generation = GENERATION + 1))
+        // The same key tapped on the drawing now running is the person's row, and a tap from the old
+        // drawing leaves that row as it stands rather than binding the generation it came from.
+        val current = named(visit.tap(reading(), view(), generation = GENERATION + 1))
+        assertEquals(RosterSelection(keyOf(reading()), GENERATION + 1), current.selection)
+        assertEquals(
+            BriefingChoice.Refused(BriefingRefusal.OTHER_GENERATION),
+            visit.tap(reading(), view(), generation = GENERATION + 1, drawnIn = GENERATION),
+        )
+        assertEquals(current.selection, visit.selection(GENERATION + 1))
+        assertEquals(PANE, opened(visit.enter(view(), generation = GENERATION + 1)).route.destination.pane)
+    }
+
+    @Test
     fun aTerminalForADrawingTheConnectionHasLeftOpensNothing() {
         val visit = BriefingVisit()
         named(visit.tap(reading(), view()))
