@@ -56,7 +56,9 @@ private class HomeRow(val detail: String, val view: View)
 private val RETAINED = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, RETAINED_SESSION)
 private val OTHER = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, OTHER_SESSION)
 private val OPENING = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, "fixture-open")
+private val RENAMED = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, "fixture-renamed")
 private const val EVICTION_TITLE = "Discard the least recently used session’s draft?"
+private const val RENAME_TITLE = "Save the rename and discard a draft?"
 
 /** The pane the fixture view offers for input; nothing behind it accepts a write. */
 private val TARGET = InputTarget(3u, BOOT, PANE, null, 7u)
@@ -235,6 +237,201 @@ class RetainedDraftSceneTest : LiveMobileUi() {
             }
         } finally {
             executor.shutdownNow()
+        }
+    }
+
+    /** Home's close question drawn from a retained draft, with Cancel leaving the session intact. */
+    @Test fun homeCloseAsksBeforeLeavingADraftBehind() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            lateinit var phone: RetainedPhone
+            var left = false
+            val ask = HomeCloseAsk()
+            try {
+                settled {
+                    app.onActivity { activity ->
+                        phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                        val retained = SessionController(activity)
+                        phone.sessions[RETAINED] = retained
+                        retained.draft.present(TARGET, DESTINATION)
+                        retained.draft.note = DRAFT_TEXT
+                    }
+                }
+                assertNull("No question exists before Home asks", label(HomeCloseLeave.TITLE))
+                saveScreenIfAsked("fixture-home-close-before.png")
+                var showing = false
+                settled {
+                    app.onActivity { activity ->
+                        showing = ask.show(activity, phone, RETAINED) { left = true }
+                    }
+                }
+                assertTrue("Leaving a session with an unsent draft must ask", showing)
+                assertNotNull("The Home close question is shown", label(HomeCloseLeave.TITLE))
+                assertNotNull("The default answer must be offered", actionable(HomeCloseLeave.CANCEL))
+                assertNotNull("The destructive answer must be named", actionable(HomeCloseLeave.CONFIRM))
+                saveScreenIfAsked("fixture-home-close-shown.png")
+                after("Home close's default answer", { click(HomeCloseLeave.CANCEL) }, { label(HomeCloseLeave.TITLE) == null })
+                assertNull("Cancel must close the question", label(HomeCloseLeave.TITLE))
+                saveScreenIfAsked("fixture-home-close-cancelled.png")
+                app.onActivity {
+                    assertFalse("Cancel must not leave Home", left)
+                    assertFalse("Cancel must leave no question", ask.showing)
+                    assertEquals(DRAFT_TEXT, phone.sessions.getValue(RETAINED).draft.note)
+                    assertEquals(ConnectionPhase.Disconnected, phone.sessions.getValue(RETAINED).phase)
+                }
+            } finally {
+                settled { ask.dismiss() }
+            }
+        }
+    }
+
+    /** Removing a host asks once over the whole batch of drafts it would discard. */
+    @Test fun removeHostAsksBeforeDiscardingEveryRetainedDraft() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            lateinit var phone: RetainedPhone
+            lateinit var ask: ForgetAsk
+            lateinit var group: HostGroup
+            lateinit var title: String
+            var forgot = false
+            try {
+                settled {
+                    app.onActivity { activity ->
+                        phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                        for (host in listOf(RETAINED, OTHER)) {
+                            activity.hosts.save(host)
+                            staged.add(host)
+                            val retained = SessionController(activity)
+                            phone.sessions[host] = retained
+                            retained.draft.present(TARGET, DESTINATION)
+                            retained.draft.note = if (host == RETAINED) DRAFT_TEXT else OTHER_TEXT
+                        }
+                        ask = ForgetAsk(activity) { phone.sessions[it]?.draft }
+                        group = HostGroup.of(activity.hosts.profiles()).single()
+                        title = ForgetQuestion.hostTitle(activity.hostName(group), 2)
+                    }
+                }
+                assertNull("No question exists before Remove host asks", label(title))
+                saveScreenIfAsked("fixture-remove-host-before.png")
+                var showing = false
+                settled {
+                    app.onActivity { activity ->
+                        showing = ask.showHost(activity, PhoneUi(activity), group) { forgot = true }
+                    }
+                }
+                assertTrue("Removing a host with two drafts must ask", showing)
+                assertNotNull("The host question lists both drafts", label(title))
+                assertNotNull("The default answer must be offered", actionable(ForgetQuestion.CANCEL))
+                assertNotNull("The destructive answer must be named", actionable(ForgetQuestion.CONFIRM))
+                saveScreenIfAsked("fixture-remove-host-shown.png")
+                after("Remove host's default answer", { click(ForgetQuestion.CANCEL) }, { label(title) == null })
+                assertNull("Cancel must close the host question", label(title))
+                saveScreenIfAsked("fixture-remove-host-cancelled.png")
+                app.onActivity { activity ->
+                    assertFalse("Cancel must not remove the host", forgot)
+                    assertFalse("Cancel must leave no question", ask.showing)
+                    assertEquals(DRAFT_TEXT, phone.sessions.getValue(RETAINED).draft.note)
+                    assertEquals(OTHER_TEXT, phone.sessions.getValue(OTHER).draft.note)
+                    assertTrue("Both saved sessions stay", RETAINED in activity.hosts.profiles() && OTHER in activity.hosts.profiles())
+                }
+            } finally {
+                settled { ask.dismiss() }
+            }
+        }
+    }
+
+    /** Renaming one saved session asks before the older draft is discarded. */
+    @Test fun renameAsksBeforeDiscardingTheRetainedDraft() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            lateinit var phone: RetainedPhone
+            lateinit var ask: ForgetAsk
+            var saved = false
+            try {
+                settled {
+                    app.onActivity { activity ->
+                        phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                        activity.hosts.save(RETAINED)
+                        staged.add(RETAINED)
+                        val retained = SessionController(activity)
+                        phone.sessions[RETAINED] = retained
+                        retained.draft.present(TARGET, DESTINATION)
+                        retained.draft.note = DRAFT_TEXT
+                        ask = ForgetAsk(activity) { phone.sessions[it]?.draft }
+                    }
+                }
+                assertNull("No question exists before the rename", label(RENAME_TITLE))
+                saveScreenIfAsked("fixture-rename-before.png")
+                var showing = false
+                settled {
+                    app.onActivity { activity ->
+                        showing = ask.show(activity, RETAINED, RENAMED) { saved = true }
+                    }
+                }
+                assertTrue("Renaming a session with an unsent draft must ask", showing)
+                assertNotNull("The rename question is shown", label(RENAME_TITLE))
+                assertNotNull("The default answer must be offered", actionable("Cancel"))
+                assertNotNull("The destructive answer must be named", actionable("Save and Discard"))
+                saveScreenIfAsked("fixture-rename-shown.png")
+                after("Rename's default answer", { click("Cancel") }, { label(RENAME_TITLE) == null })
+                assertNull("Cancel must close the question", label(RENAME_TITLE))
+                saveScreenIfAsked("fixture-rename-cancelled.png")
+                app.onActivity { activity ->
+                    assertFalse("Cancel must not save the rename", saved)
+                    assertFalse("Cancel must leave no question", ask.showing)
+                    assertEquals(DRAFT_TEXT, phone.sessions.getValue(RETAINED).draft.note)
+                    assertTrue("The older session stays saved", RETAINED in activity.hosts.profiles())
+                    assertFalse("The new name is not saved", RENAMED in activity.hosts.profiles())
+                }
+            } finally {
+                settled { ask.dismiss() }
+            }
+        }
+    }
+
+    /** Removing one saved session asks before it discards the retained draft. */
+    @Test fun removeSessionAsksBeforeDiscardingTheRetainedDraft() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            lateinit var phone: RetainedPhone
+            lateinit var ask: ForgetAsk
+            var forgot = false
+            try {
+                settled {
+                    app.onActivity { activity ->
+                        phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                        activity.hosts.save(RETAINED)
+                        staged.add(RETAINED)
+                        val retained = SessionController(activity)
+                        phone.sessions[RETAINED] = retained
+                        retained.draft.present(TARGET, DESTINATION)
+                        retained.draft.note = DRAFT_TEXT
+                        ask = ForgetAsk(activity) { phone.sessions[it]?.draft }
+                    }
+                }
+                assertNull("No question exists before Remove asks", label(ForgetQuestion.title(RETAINED)))
+                saveScreenIfAsked("fixture-remove-session-before.png")
+                var showing = false
+                settled {
+                    app.onActivity { activity ->
+                        showing = ask.show(activity, RETAINED) { forgot = true }
+                    }
+                }
+                assertTrue("Removing a session with an unsent draft must ask", showing)
+                assertNotNull("The question names the session and draft", label(ForgetQuestion.title(RETAINED)))
+                assertNotNull("The default answer must be offered", actionable(ForgetQuestion.CANCEL))
+                assertNotNull("The destructive answer must be named", actionable(ForgetQuestion.CONFIRM))
+                saveScreenIfAsked("fixture-remove-session-shown.png")
+                after("Remove session's default answer", { click(ForgetQuestion.CANCEL) }, {
+                    label(ForgetQuestion.title(RETAINED)) == null
+                })
+                assertNull("Cancel must close the question", label(ForgetQuestion.title(RETAINED)))
+                saveScreenIfAsked("fixture-remove-session-cancelled.png")
+                app.onActivity { activity ->
+                    assertFalse("Cancel must not remove the session", forgot)
+                    assertFalse("Cancel must leave no question", ask.showing)
+                    assertEquals(DRAFT_TEXT, phone.sessions.getValue(RETAINED).draft.note)
+                    assertTrue("The saved session stays in the catalog", RETAINED in activity.hosts.profiles())
+                }
+            } finally {
+                settled { ask.dismiss() }
+            }
         }
     }
 
