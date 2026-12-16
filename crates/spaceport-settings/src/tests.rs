@@ -18,6 +18,7 @@ use std::{
 
 mod accent;
 mod activity_bar;
+mod agent_idle_age;
 mod agent_skill;
 mod agents_header;
 mod agents_placement;

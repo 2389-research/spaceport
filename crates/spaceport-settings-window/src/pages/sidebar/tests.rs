@@ -101,6 +101,7 @@ fn hosts() -> &'static [Host] {
 fn values() -> Values<'static> {
     Values {
         activity_bar: true,
+        agent_idle_icon: AgentIdleIcon::default(),
         agents_placement: AgentsPlacement::Panel,
         device_footer: DeviceFooter::Always,
         hosts: hosts(),
@@ -109,6 +110,7 @@ fn values() -> Values<'static> {
         quiet_after: QuietAfter::OneDay,
         ready: true,
         select: SelectMode::Row,
+        show_agent_idle_age: true,
         show_agents: true,
         show_agents_header: false,
         show_device_icons: true,
@@ -194,6 +196,8 @@ fn every_row_the_page_draws_is_a_catalogued_row(cx: &mut TestAppContext) {
         &catalog::SIDEBAR_SHOW_AGENTS_HEADER,
         &catalog::SIDEBAR_AGENTS_PLACEMENT,
         &catalog::SIDEBAR_QUIET_AFTER,
+        &catalog::SIDEBAR_SHOW_AGENT_IDLE_AGE,
+        &catalog::SIDEBAR_AGENT_IDLE_ICON,
         &catalog::SIDEBAR_SHOW_SEARCH,
         &catalog::SIDEBAR_REPOSITORY_ICONS,
         &catalog::SIDEBAR_DEVICE_ICONS,
@@ -297,6 +301,10 @@ fn a_switch_reports_the_preference_it_saves(cx: &mut TestAppContext) {
             Preference::ShowAgentsHeader(true),
         ),
         (
+            "sidebar-show-agent-idle-age-toggle",
+            Preference::ShowAgentIdleAge(false),
+        ),
+        (
             "sidebar-show-search-toggle",
             Preference::ShowSidebarSearch(false),
         ),
@@ -373,6 +381,36 @@ fn the_layout_dropdown_leads_with_the_layout_in_use(cx: &mut TestAppContext) {
         ),
         "{made:?}"
     );
+}
+
+#[gpui::test]
+fn idle_icon_dropdown_selects_the_saved_icon_and_reports_a_pick(cx: &mut TestAppContext) {
+    let (reports, cx) = harness(
+        cx,
+        Values {
+            agent_idle_icon: AgentIdleIcon::SleepingWizard,
+            ..values()
+        },
+    );
+    click(cx, "sidebar-agent-idle-icon-control");
+    let Some(Report::Dropdown(DropdownReport::Open(field, options, selected))) = reported(&reports)
+    else {
+        panic!("the idle icon dropdown did not open");
+    };
+    assert_eq!(field, DropdownField::AgentIdleIcon);
+    assert_eq!(AgentIdleIcon::ALL[selected], AgentIdleIcon::SleepingWizard);
+    assert_eq!(options.len(), AgentIdleIcon::ALL.len());
+    for (option, icon) in options.iter().zip(AgentIdleIcon::ALL) {
+        assert_eq!(*option, message(icon.message(), &[]));
+    }
+    click(cx, "sidebar-agent-idle-icon-control-option-0");
+    assert!(matches!(
+        reported(&reports),
+        Some(Report::Dropdown(DropdownReport::Pick(
+            DropdownField::AgentIdleIcon,
+            0
+        )))
+    ));
 }
 
 /// A spacing field keeps the catalog entry of the row it fills.
@@ -539,6 +577,7 @@ fn every_id_the_page_names_is_a_message() {
         .chain(FOOTERS.iter().map(|(_, id)| *id))
         .chain(PLACEMENTS.iter().map(|(_, id)| *id))
         .chain(QUIET.iter().map(|(_, id)| *id))
+        .chain(AgentIdleIcon::ALL.iter().map(|icon| icon.message()))
         .chain(LayoutMode::ALL.iter().map(|mode| mode.message()));
     for id in ids {
         assert_eq!(spaceport_i18n::takes(id), Some(none), "{id}");
