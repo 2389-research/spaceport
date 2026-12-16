@@ -277,9 +277,19 @@ impl Visit {
     ///
     /// A roster read on another host or in another counted connection start is
     /// another set of records, so it reports nothing about this visit even when
-    /// its rows are indistinguishable from the ones it was opened on.
-    fn opened_in(&self, roster: &Roster) -> bool {
+    /// its rows are indistinguishable from the ones it was opened on. A window
+    /// asks this before drawing a detail, so a frame never shows what a reading
+    /// the visit was not opened in says.
+    pub(crate) fn opened_in(&self, roster: &Roster) -> bool {
         roster_attachment(roster) == Some(&self.attachment)
+    }
+
+    /// Whether this visit's selected row still stands in `roster`, as well as
+    /// the attachment matching. A restarted daemon can repeat a reading revision
+    /// while naming none of the rows of the boot this visit was opened in, so
+    /// the revision alone cannot stand in for the reading's own rows.
+    pub(crate) fn stands_in(&self, roster: &Roster) -> bool {
+        self.opened_in(roster) && self.selection.resolve(roster).is_ok()
     }
 
     /// Forgets what this visit prepared and displayed, because the reading or

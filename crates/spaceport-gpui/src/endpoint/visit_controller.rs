@@ -27,6 +27,22 @@
 //!   choosing a row, preparing a detail, drawing the list or acknowledging a
 //!   display.
 //!
+//! # The reading a detail speaks for
+//!
+//! The detail [`VisitController::choose_row`] prepares is one reading's answer
+//! about the session, and every fact it shows belongs to that reading. A detail
+//! is drawn ([`VisitController::detail`]) only while all three of its owners
+//! still stand: the endpoint instance that opened the visit, the attachment it
+//! was opened in, and the revision of the reading it was prepared from. Another
+//! endpoint's rows, a connection start the endpoint left and a newer reading are
+//! another answer about the session, so a detail prepared before them is not
+//! drawn beside them as what the daemon says now.
+//!
+//! [`VisitController::refresh`] prepares that newer detail from the reading in
+//! hand. It is not one of the three acts above: it opens no visit, keeps the row
+//! the person picked, displays nothing and marks nothing, so a window may prepare
+//! a newer reading without making the person's acts automatic.
+//!
 //! # What it refuses
 //!
 //! The selection is kept even when the endpoint's current reading no longer
@@ -60,14 +76,25 @@ use crate::briefing::{
 use spaceport_client::briefing_review::Marked;
 use std::rc::Rc;
 
+/// The detail one row's visit last prepared, with the reading it speaks for.
+struct Prepared {
+    /// The prepared detail, which is what a caller draws and what
+    /// [`VisitController::display`] must be handed exactly.
+    detail: Rc<Detail>,
+    /// The revision of the reading it was prepared from. A newer reading is a
+    /// newer answer about the session, so this detail is drawn only while the
+    /// endpoint still holds this revision.
+    revision: u64,
+}
+
 /// The Briefing row one window's person selected, and the visit opened for it.
 #[derive(Default)]
 pub(crate) struct VisitController {
-    /// The detail the chosen row last prepared, which is what a caller draws and
-    /// what [`Self::display`] must be handed exactly. `None` until a choice opens
-    /// a visit, and again once the reading that visit was opened in no longer
-    /// stands.
-    prepared: Option<Rc<Detail>>,
+    /// The detail the chosen row last prepared, with the revision it speaks for,
+    /// which is what a caller draws and what [`Self::display`] must be handed
+    /// exactly. `None` until a visit opens and again once the reading that visit
+    /// was opened in no longer stands.
+    prepared: Option<Prepared>,
     /// The exact row the person picked, kept even while the endpoint's reading
     /// no longer names it, so the list says why no row is theirs instead of
     /// choosing a neighbour. `None` before the first pick.
@@ -91,6 +118,10 @@ impl VisitController {
     ///
     /// Preparing reads only: nothing is displayed, so nothing is read. A review
     /// that follows without [`Self::display`] marks nothing.
+    ///
+    /// The detail it answers speaks for the reading this endpoint holds now, and
+    /// [`Self::detail`] draws it only while that is still the reading in hand;
+    /// [`Self::refresh`] prepares the one a newer reading deserves.
     pub(crate) fn choose_row(
         &mut self,
         endpoint: &mut Endpoint,
@@ -116,16 +147,32 @@ impl VisitController {
         let detail = endpoint.prepare_visit(&mut visit)?;
         // Only the choice that opened and prepared its visit replaces the one
         // before it, and the selection moves with the visit it opened.
-        self.prepared = Some(Rc::clone(&detail));
+        self.prepared = prepared_at(endpoint, Rc::clone(&detail));
         self.selection = Some(selection);
         self.visit = Some(visit);
         Ok(detail)
     }
 
-    /// The detail [`Self::choose_row`] last prepared, for its caller to draw, or
-    /// `None` when no visit is open.
-    pub(crate) fn detail(&self) -> Option<&Rc<Detail>> {
-        self.prepared.as_ref()
+    /// The detail this controller prepared for the reading `endpoint` holds now,
+    /// for its caller to draw, or `None` when no detail speaks for that reading.
+    ///
+    /// A detail speaks for one endpoint instance, one attachment and one reading
+    /// revision, and it is drawn only while all three are this endpoint's own.
+    /// Another endpoint's rows, a connection start the endpoint left or a newer
+    /// reading is another answer about the session, so the detail prepared before
+    /// it is not drawn beside them: [`Self::refresh`] prepares the one the
+    /// reading in hand deserves. Drawing asks nothing of the endpoint, prepares
+    /// nothing and neither displays nor marks anything, so a frame is never the
+    /// person's act.
+    pub(crate) fn detail(&self, endpoint: &Endpoint) -> Option<&Rc<Detail>> {
+        let prepared = self.prepared.as_ref()?;
+        let visit = self.visit.as_ref()?;
+        if !endpoint.briefing_visit_stands(visit)
+            || endpoint.briefing_revision() != Some(prepared.revision)
+        {
+            return None;
+        }
+        Some(&prepared.detail)
     }
 
     /// Acknowledges that `detail`, the one this controller prepared, is the
@@ -163,6 +210,38 @@ impl VisitController {
         endpoint.briefing_list(self.selection.as_ref(), now_ms)
     }
 
+    /// Prepares this visit's detail again from the reading `endpoint` holds now,
+    /// so a newer reading replaces the detail a window draws without opening the
+    /// visit again or marking anything.
+    ///
+    /// The visit stays the one this endpoint opened: the row the person picked
+    /// stands, and choosing, acknowledging a display and reviewing remain their
+    /// own acts. Preparing again keeps no record, displays nothing and marks
+    /// nothing, so a window that refreshes on every newer reading reads nothing
+    /// on the person's behalf. A visit the reading or the records in hand no
+    /// longer serve prepares nothing ([`Refusal::Detached`],
+    /// [`Refusal::Unresolved`]) and keeps no detail to draw, while the pick
+    /// stands so the list states why no row is the person's. A controller with no
+    /// visit open has nothing to prepare again and answers no refusal.
+    pub(crate) fn refresh(&mut self, endpoint: &Endpoint) -> Result<(), Refusal> {
+        let Some(visit) = self.visit.as_mut() else {
+            return Ok(());
+        };
+        let prepared = match endpoint.prepare_visit(visit) {
+            Ok(detail) => prepared_at(endpoint, detail),
+            Err(why) => {
+                // A visit the reading no longer serves has forgotten what it
+                // prepared, so nothing of it is left here to draw either.
+                if matches!(why, Refusal::Detached | Refusal::Unresolved(_)) {
+                    self.prepared = None;
+                }
+                return Err(why);
+            }
+        };
+        self.prepared = prepared;
+        Ok(())
+    }
+
     /// Marks what the acknowledged detail showed reviewed in this endpoint's
     /// records, and answers what that did to the record.
     ///
@@ -190,4 +269,14 @@ impl VisitController {
     pub(crate) fn selection(&self) -> Option<&Selection> {
         self.selection.as_ref()
     }
+}
+
+/// `detail` with the revision of the reading `endpoint` holds now, which is the
+/// reading it was prepared from.
+///
+/// Preparing a detail reads the roster in hand, so a detail stands only beside a
+/// reading: this answers `None` only for the state that preparing refuses.
+fn prepared_at(endpoint: &Endpoint, detail: Rc<Detail>) -> Option<Prepared> {
+    let revision = endpoint.briefing_revision()?;
+    Some(Prepared { detail, revision })
 }
