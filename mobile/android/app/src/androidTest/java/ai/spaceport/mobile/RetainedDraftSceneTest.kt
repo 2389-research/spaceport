@@ -47,6 +47,7 @@ private const val OTHER_TEXT = "Fixture draft for the other session"
 /** The opt-in run argument that saves the retained Home row's own pixels, and the file it writes. */
 private const val CAPTURE_RETAINED_HOME = "captureRetainedHome"
 private const val CAPTURE_RETAINED_HOME_FILE = "fixture-retained-home-row.png"
+private const val CAPTURE_DISCONNECT = "captureDisconnect"
 
 /** A clickable Home row: its detail line, where the retained label is drawn, and the row itself. */
 private class HomeRow(val detail: String, val view: View)
@@ -263,6 +264,7 @@ class RetainedDraftSceneTest : LiveMobileUi() {
                 // Before Disconnect asks, no question is on screen and the draft is untouched.
                 assertNull("No question exists before Disconnect asks", label(DisconnectLeave.TITLE))
                 assertFalse("Nothing is discarded before the question", disconnected)
+                saveScreenIfAsked("fixture-disconnect-before.png")
                 app.onActivity {
                     val draft = phone.sessions.getValue(RETAINED).draft
                     assertEquals("The draft is unsent and still owned by its session", DRAFT_TEXT, draft.note)
@@ -289,6 +291,7 @@ class RetainedDraftSceneTest : LiveMobileUi() {
                     "The question must name the draft Disconnect would discard",
                     label(question),
                 )
+                saveScreenIfAsked("fixture-disconnect-shown.png")
                 // Cancel is the default answer: it dismisses the question and writes nothing.
                 after(
                     "Disconnect's default answer",
@@ -296,6 +299,7 @@ class RetainedDraftSceneTest : LiveMobileUi() {
                     { label(DisconnectLeave.TITLE) == null },
                 )
                 assertNull("Cancel must close the question", label(DisconnectLeave.TITLE))
+                saveScreenIfAsked("fixture-disconnect-cancelled.png")
                 app.onActivity {
                     val dialog = requireNotNull(asked)
                     assertFalse("Cancel must not leave a question", dialog.showing)
@@ -326,6 +330,18 @@ class RetainedDraftSceneTest : LiveMobileUi() {
         check(row.width > 0 && row.height > 0) { "The Home row must lay out before its capture" }
         return Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
             .also { row.draw(Canvas(it)) }
+    }
+
+    /** Writes the opt-in screen capture to app-private test files. */
+    private fun saveScreenIfAsked(name: String) {
+        if (InstrumentationRegistry.getArguments().getString(CAPTURE_DISCONNECT) != "true") return
+        val pixels = instrumentation.uiAutomation.takeScreenshot() ?: return
+        try {
+            val file = instrumentation.targetContext.cacheDir.resolve(name)
+            file.outputStream().use { check(pixels.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            pixels.recycle()
+        }
     }
 
     /** Writes the opt-in capture to app-private test files, then releases its pixels. */
