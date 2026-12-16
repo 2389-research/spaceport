@@ -63,6 +63,8 @@ body:
     attributes:
       label: How do you run the GUI?
       options:
+        - Preview release
+        - Stable release
         - cargo run / just run
         - Locally built app bundle
         - Other
