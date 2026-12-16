@@ -468,6 +468,7 @@ impl SettingsWindow {
         let mut appearance = crate::app::InitialAppearance {
             error: None,
             keymap: self.keymap.clone(),
+            loaded: true,
             shown: Appearance {
                 config: self.config.clone(),
                 theme: self.theme.clone(),

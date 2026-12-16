@@ -220,6 +220,7 @@ impl SpaceportWindow {
                         cx.set_global(crate::app::InitialAppearance {
                             error: None,
                             keymap: keymap.clone(),
+                            loaded: true,
                             shown: Appearance {
                                 config: config.clone(),
                                 theme: theme.clone(),
@@ -268,6 +269,7 @@ impl SpaceportWindow {
                         cx.set_global(crate::app::InitialAppearance {
                             error: None,
                             keymap: this.keymap.clone(),
+                            loaded: true,
                             shown: Appearance {
                                 config: this.config.clone(),
                                 theme: this.theme.clone(),

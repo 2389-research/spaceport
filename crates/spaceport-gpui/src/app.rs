@@ -41,31 +41,73 @@ pub(crate) struct InitialAppearance {
     /// The keymap `shown.config` was resolved into when it loaded, so a
     /// window's keys and its settings never disagree.
     pub keymap: Keymap,
+    /// Whether `shown` is the user's own settings. False when a failed read
+    /// drew the defaults instead, which name no other theme side to resolve.
+    pub loaded: bool,
     /// The config and theme every window draws with.
     pub shown: Appearance,
 }
 
 impl Global for InitialAppearance {}
 
+/// The settings a launch reads, and what went wrong resolving their keymap.
+pub(crate) struct LoadedSettings {
+    config: Config,
+    /// `Some` when only the keymap could not be used: the settings are the
+    /// user's, the keys are the defaults, and the sentence says so.
+    keymap_error: Option<String>,
+    keymap: Keymap,
+}
+
 /// First-frame settings and the keymap they resolve into.
-fn load_startup_settings() -> crate::Result<(Config, Keymap)> {
-    let config = Config::load_startup()?;
-    let keymap = crate::config::keymap(&config)?;
-    Ok((config, keymap))
+fn load_startup_settings() -> crate::Result<LoadedSettings> {
+    let mut config = Config::load_startup()?;
+    let (keymap, keymap_error) = resolve_startup_keymap(&mut config);
+    Ok(LoadedSettings {
+        config,
+        keymap_error,
+        keymap,
+    })
+}
+
+/// The keymap `config` resolves into. A `[keybindings]` table the keymap
+/// refuses costs only the overrides: the theme and every other setting still
+/// load, the catalog and Herdr's own keys apply, and the sentence says so.
+fn resolve_startup_keymap(config: &mut Config) -> (Keymap, Option<String>) {
+    let error = match crate::config::keymap(config) {
+        Ok(keymap) => return (keymap, None),
+        Err(error) => error,
+    };
+    config.keybinding_overrides.clear();
+    (
+        crate::config::keymap(config).unwrap_or_default(),
+        Some(fl!("app-load-config-failed", error = error.localize())),
+    )
 }
 
 impl InitialAppearance {
-    fn load(load: impl FnOnce() -> crate::Result<(Config, Keymap)>, light: bool) -> Self {
-        match load().and_then(|(config, keymap)| Ok((Appearance::of(config, light)?, keymap))) {
-            Ok((shown, keymap)) => Self {
-                error: None,
-                keymap,
-                shown,
-            },
-            Err(error) => Self {
-                error: Some(fl!("app-load-config-failed", error = error.localize())),
-                ..Self::default()
-            },
+    /// The defaults, with the sentence a failed read or theme shows instead.
+    fn unloaded(error: impl Localize) -> Self {
+        Self {
+            error: Some(fl!("app-load-config-failed", error = error.localize())),
+            ..Self::default()
+        }
+    }
+
+    fn load(load: impl FnOnce() -> crate::Result<LoadedSettings>, light: bool) -> Self {
+        let loaded = match load() {
+            Ok(loaded) => loaded,
+            Err(error) => return Self::unloaded(error),
+        };
+        let shown = match Appearance::of(loaded.config, light) {
+            Ok(shown) => shown,
+            Err(error) => return Self::unloaded(error),
+        };
+        Self {
+            error: loaded.keymap_error,
+            keymap: loaded.keymap,
+            loaded: true,
+            shown,
         }
     }
 }
@@ -88,31 +130,36 @@ struct StartupAppearance {
     error: Option<String>,
     /// The keymap the config resolved into, carried to the first window.
     keymap: Keymap,
+    /// Whether these are the user's settings rather than the defaults a failed
+    /// read drew, which name no other theme side to resolve.
+    loaded: bool,
     /// Both sides of the theme the settings named.
     sides: ThemeSides,
 }
 
 impl StartupAppearance {
-    fn load(load: impl FnOnce() -> crate::Result<(Config, Keymap)>) -> Self {
+    fn load(load: impl FnOnce() -> crate::Result<LoadedSettings>) -> Self {
         let InitialAppearance {
             error,
             keymap,
+            loaded,
             shown,
         } = InitialAppearance::load(load, false);
-        let sides = if error.is_some() {
-            // The defaults are drawn instead, and they name no other side to
-            // resolve: nothing the user saved failed to load twice.
-            ThemeSides::default()
-        } else {
+        let sides = if loaded {
             let (sides, light_error) = ThemeSides::of(shown);
             if let Some(error) = light_error {
                 tracing::warn!(%error, "Could not load the light theme");
             }
             sides
+        } else {
+            // The defaults are drawn instead, and they name no other side to
+            // resolve: nothing the user saved failed to load twice.
+            ThemeSides::default()
         };
         Self {
             error,
             keymap,
+            loaded,
             sides,
         }
     }
@@ -121,6 +168,7 @@ impl StartupAppearance {
         InitialAppearance {
             error: self.error,
             keymap: self.keymap,
+            loaded: self.loaded,
             shown: self.sides.select(light),
         }
     }
