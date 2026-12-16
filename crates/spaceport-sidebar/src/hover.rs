@@ -1,7 +1,8 @@
 //! What a resting pointer is claiming in the list: the row it entered and how
 //! long it has held it, and the menu its dwell opened. The rest and the menu it
 //! opened are separate so a small pointer jitter inside the slop does not
-//! cancel a pending open.
+//! cancel a pending open. The dwell runs from the entry, so a pointer that
+//! arrives and stops opens the menu it rests on.
 //!
 //! These are the claims only. Whether the feature is on, whether a menu may
 //! open over the current connection, and whether the pointer is still inside
@@ -17,8 +18,9 @@ pub struct HoverRest {
     /// rows under a still pointer, so a changed offset voids this dwell.
     pub scroll: Point<Pixels>,
     pub since: Instant,
-    /// The pointer has moved since it entered the row. Dismissing a menu leaves
-    /// the pointer where it was, so without this the menu would reopen under it.
+    /// Whether the pointer has moved since it took this claim. The dwell
+    /// counts from the entry, but a row that slid under a still pointer when
+    /// the list scrolled is not entered: that claim waits for movement.
     pub moved: bool,
     /// The row was clicked while the pointer was on it. A click already chose
     /// what to do with the row, so its menu waits until the pointer leaves.
