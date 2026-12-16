@@ -12,8 +12,7 @@ use crate::{
     config::{Config, Theme},
     i18n::fl,
 };
-use gpui::{Context, Render, TestAppContext, VisualTestContext, Window, div, prelude::*, px, size};
-use serde_json::Value;
+use gpui::{Context, Render, TestAppContext, Window, div, prelude::*, px, size};
 
 /// The time these tests ask their ages at: one and a half minutes after the
 /// reading every fixture takes, so no age here is a reading of a real clock.
@@ -105,52 +104,6 @@ fn name(key: &Key) -> String {
 /// A caller with no name for any session, as a partial snapshot leaves it.
 fn no_name(_: &Key) -> String {
     String::new()
-}
-
-/// Refresh and draw one frame of the harness.
-fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| {
-        window.refresh();
-        window.draw(cx).clear(cx);
-    });
-}
-
-/// The tree the last drawn frame leaves for the platform's accessibility
-/// adapter.
-fn drawn_tree(cx: &mut VisualTestContext) -> Value {
-    let tree = cx
-        .update(|window, _| window.debug_a11y_tree_json())
-        .unwrap_or_else(|| panic!("accessibility was not activated"));
-    serde_json::from_str(&tree)
-        .unwrap_or_else(|error| panic!("the tree GPUI dumps is JSON: {error}"))
-}
-
-/// Every node of a drawn tree.
-fn nodes(tree: &Value) -> impl Iterator<Item = &Value> {
-    tree["nodes"]
-        .as_object()
-        .unwrap_or_else(|| panic!("the tree GPUI dumps holds nodes: {tree}"))
-        .values()
-}
-
-/// The one node a listener hears as `label`. Two nodes are two announcements.
-fn named<'a>(tree: &'a Value, label: &str) -> &'a Value {
-    let wanted = plain(label);
-    let found = nodes(tree)
-        .filter(|node| {
-            node["aria"]["label"]
-                .as_str()
-                .is_some_and(|text| plain(text) == wanted)
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(found.len(), 1, "{label} is announced {} times", found.len());
-    found[0]
-}
-
-/// The words inside a label: Fluent wraps each placeable in bidi isolates, and
-/// the tree keeps them.
-fn plain(text: &str) -> String {
-    text.replace(['\u{2068}', '\u{2069}'], "")
 }
 
 /// What a row announces for a screen reader: the caller's name, the status word
@@ -384,7 +337,7 @@ fn the_drawn_tree_names_each_row_and_never_reads_out_its_key(cx: &mut TestAppCon
     );
     // The link's state is stated beside the rows it stopped refreshing, and the
     // list names itself.
-    named(&tree, &fl!("briefing-list-retained"));
+    named(&tree, &fl!("briefing-retained"));
     named(&tree, &fl!("briefing-list-label"));
     // A key is an address, not a name: no row reads out any part of one.
     for node in nodes(&tree) {
