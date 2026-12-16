@@ -63,10 +63,13 @@ fn paths() -> crate::Result<Output> {
 
 fn get(key: &str) -> crate::Result<Output> {
     let Some((value, layer)) = Config::effective_value(key)? else {
-        return Err(refused(
-            ErrorCode::NotFound,
+        // A key neither file sets is nothing to report, exit 4, rather than
+        // the exit 5 of something missing from the app.
+        return Ok(Output::data(
             format!("{key} is not set; spaceport/config.toml lists every setting"),
-        ));
+            &json!({ "key": key, "value": null, "source": null }),
+        )?
+        .nothing());
     };
     let source = match layer {
         Layer::Local => "local",

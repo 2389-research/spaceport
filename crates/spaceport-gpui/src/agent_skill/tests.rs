@@ -131,6 +131,112 @@ fn installing_keeps_to_existing_agent_directories_and_the_users_own_files() {
 }
 
 #[test]
+fn startup_never_asks_and_only_refreshes_an_accepted_skill() {
+    let state = tempfile::tempdir().unwrap();
+    let path = state.path().join("agent-skill.json");
+    for (choice, refresh) in [
+        (None, false),
+        (Some(Choice::Declined), false),
+        (Some(Choice::Installed), true),
+    ] {
+        if let Some(choice) = choice {
+            spaceport_state_file::write(&path, &Saved { choice }).unwrap();
+        }
+        let skill = AgentSkill::load_from(Some(path.clone()), Channel::Production, false);
+        assert_eq!(skill.choice, choice);
+        assert!(!skill.ask, "{choice:?}");
+        assert_eq!(skill.refresh, refresh, "{choice:?}");
+    }
+}
+
+#[test]
+fn debug_development_and_preview_builds_leave_accepted_skills_alone() {
+    let state = tempfile::tempdir().unwrap();
+    let path = state.path().join("agent-skill.json");
+    std::fs::write(&path, r#"{"choice":"installed"}"#).unwrap();
+    for (channel, debug) in [
+        (Channel::Development, false),
+        (Channel::MacosPreview, false),
+        (Channel::Production, true),
+    ] {
+        let skill = AgentSkill::load_from(Some(path.clone()), channel, debug);
+        assert_eq!(skill.choice, Some(Choice::Installed));
+        assert!(!skill.ask && !skill.refresh, "{channel:?}, debug={debug}");
+    }
+}
+
+#[test]
+fn malformed_or_oversized_choices_do_not_authorize_refresh() {
+    let state = tempfile::tempdir().unwrap();
+    let path = state.path().join("agent-skill.json");
+    let installed = r#"{"choice":"installed"}"#;
+    for invalid in [format!("{installed}x"), format!("{installed:4097}")] {
+        std::fs::write(&path, invalid).unwrap();
+        let skill = AgentSkill::load_from(Some(path.clone()), Channel::Production, false);
+        assert_eq!(skill.choice, None);
+        assert!(!skill.ask && !skill.refresh);
+    }
+}
+
+/// An accepted start rewrites the copy where agents read it, naming this
+/// app's executable, and leaves a skill the user wrote at that name alone.
+#[test]
+fn an_accepted_start_rewrites_the_managed_copy_where_agents_read_it() {
+    let home = tempfile::tempdir().unwrap();
+    for root in ROOTS {
+        std::fs::create_dir(home.path().join(root)).unwrap();
+    }
+    // What an older release wrote, naming its own executable.
+    let stale = text_naming("/Applications/Herdr.app/Contents/MacOS/Herdr");
+    let managed = file(&home.path().join(ROOTS[0]), NAME);
+    std::fs::create_dir_all(managed.parent().unwrap()).unwrap();
+    std::fs::write(&managed, &stale).unwrap();
+    // A skill of the same name the user wrote is theirs.
+    let own = file(&home.path().join(ROOTS[1]), NAME);
+    std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+    std::fs::write(&own, "my own skill").unwrap();
+
+    refresh(home.path());
+
+    let current = text(executable().as_deref());
+    assert_eq!(std::fs::read_to_string(&managed).unwrap(), current);
+    assert!(current.contains(&command(executable().as_deref())));
+    assert_eq!(std::fs::read_to_string(&own).unwrap(), "my own skill");
+}
+
+#[test]
+fn a_stale_installed_choice_does_not_recreate_a_removed_skill() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".claude");
+    std::fs::create_dir(&root).unwrap();
+    let path = home.path().join("agent-skill.json");
+    std::fs::write(&path, r#"{"choice":"installed"}"#).unwrap();
+    let skill = AgentSkill::load_from(Some(path), Channel::Production, false);
+    assert!(skill.refresh);
+
+    refresh(home.path());
+
+    assert!(!root.join("skills").exists());
+}
+
+#[test]
+fn a_non_utf8_personal_skill_does_not_block_another_roots_refresh() {
+    let home = tempfile::tempdir().unwrap();
+    let own = file(&home.path().join(".claude"), NAME);
+    let managed = file(&home.path().join(".agents"), NAME);
+    std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(managed.parent().unwrap()).unwrap();
+    std::fs::write(&own, [0xff]).unwrap();
+    let current = text(executable().as_deref());
+    std::fs::write(&managed, format!("{current}\nold content\n")).unwrap();
+
+    refresh(home.path());
+
+    assert_eq!(std::fs::read(own).unwrap(), [0xff]);
+    assert_eq!(std::fs::read_to_string(managed).unwrap(), current);
+}
+
+#[test]
 fn choices_are_saved_as_json() {
     let text = serde_json::to_string(&Saved {
         choice: Choice::Declined,

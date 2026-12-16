@@ -267,6 +267,7 @@ mod idle_evidence;
 
 mod direct_terminal;
 
+mod briefing_roster;
 mod cell_fields;
 mod key_names;
 mod last_screen;

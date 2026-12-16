@@ -42,8 +42,8 @@ pub struct Invocation {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ControlCommand {
-    /// Usage for every command, or for one family.
-    Help(Option<&'static str>),
+    /// Usage for one family.
+    Help(&'static str),
     Status,
     Skill,
     App(AppOp),
@@ -346,7 +346,7 @@ pub fn parse(
     let mut args = Args::new(rest, family.name);
     if args.wants_help() {
         return Ok(Invocation {
-            command: ControlCommand::Help(Some(family.name)),
+            command: ControlCommand::Help(family.name),
             json: false,
             window: None,
         });

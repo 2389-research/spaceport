@@ -1,7 +1,7 @@
 // ABOUTME: Defines build identity and fixed window presentation values.
-// ABOUTME: Keeps development and signed preview metadata tied to their build inputs.
-//! Values fixed at build time or by the reference design: the development app
-//! identity the OS sees, the tab strip's geometry, and the release version.
+// ABOUTME: Keeps development and signed macOS metadata tied to their build inputs.
+//! Values fixed at build time or by the reference design: the app identity
+//! the OS sees, the build channel, the tab strip's geometry, and the version.
 
 // Every window carries the product name; the focused space follows it.
 pub(crate) const WINDOW_TITLE: &str = spaceport_client::APP_NAME;
@@ -9,8 +9,8 @@ pub(crate) const WINDOW_TITLE: &str = spaceport_client::APP_NAME;
 /// The external runtime that owns daemon announcements and release notes.
 pub(crate) const HERDR_NAME: &str = "Herdr"; // i18n: data
 
-// Development windows and notifications must not share Sheprd's OS identity.
-// Release builds require verified independent production identities.
+// Development has its own identity. Signed macOS preview and stable builds
+// share `ai.2389.spaceport`, so the compiled channel selects the Sparkle feed.
 pub(crate) const APP_ID: &str = env!("SPACEPORT_APP_ID");
 // Keep the inherited release route closed until Spaceport's identity is configured.
 const _: () = assert!(
@@ -27,7 +27,7 @@ pub(crate) enum Channel {
     Development,
     /// The signed macOS preview route.
     MacosPreview,
-    /// A signed macOS production release.
+    /// The stable macOS Sparkle channel (`production`).
     Production,
 }
 

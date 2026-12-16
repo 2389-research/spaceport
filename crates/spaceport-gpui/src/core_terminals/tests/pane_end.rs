@@ -1,0 +1,330 @@
+// ABOUTME: Checks that closing one pane ends a terminal only where it runs.
+// ABOUTME: Records each dispatch before worker startup and tests the worker separately.
+
+use super::{
+    scripted_core,
+    tab_close::{HUB, open, window_on},
+};
+use crate::{
+    SpaceportWindow,
+    browser::{Location, Scope, Store, TabId},
+    chat::tests::core_panes,
+    controls::Command,
+    core_terminals::{
+        TabPanes, layout,
+        menu::{Action, Target},
+        tabs::ending::{PANE_DISPATCHES, end_pane, ends_exact_live},
+    },
+    menu::Page,
+};
+use gpui::{KeyDownEvent, Keystroke, TestAppContext, WindowHandle, point, px};
+use serde_json::{Value, json};
+use spaceport_backend::TerminalId;
+use spaceport_panes::{Axis, Panes};
+use std::os::unix::net::UnixStream;
+
+fn id(name: &str) -> TerminalId {
+    TerminalId::new(name).unwrap()
+}
+
+fn single(name: &str) -> Location {
+    Location::CoreTerminal {
+        panes: Panes::single(id(name)),
+        observe: false,
+        name: None,
+    }
+}
+
+fn two_panes() -> Panes {
+    let mut panes = Panes::single(id("t1"));
+    panes.split(&id("t1"), Axis::Row, id("t2")).unwrap();
+    panes
+}
+
+/// Shows `tab` in this window's tab map, so a pane command finds its tree.
+fn shown(window: &WindowHandle<SpaceportWindow>, tab: TabId, cx: &mut TestAppContext) {
+    window
+        .update(cx, |view, _, cx| {
+            let store = cx.try_global::<Store>().unwrap();
+            let Some(Location::CoreTerminal { panes, .. }) = &store.get(tab).unwrap().location
+            else {
+                unreachable!("a Core terminal tab");
+            };
+            view.core_terminals
+                .tabs
+                .insert(tab, TabPanes::new(panes.first().clone()));
+        })
+        .unwrap();
+}
+
+/// Joins this window to a scripted Core named `HUB`.
+fn joined(window: &WindowHandle<SpaceportWindow>, cx: &mut TestAppContext) -> UnixStream {
+    let (backend, peer) = scripted_core::connect(HUB);
+    window
+        .update(cx, |view, _, _| {
+            view.core_terminals.hub.set_backend_for_test(backend)
+        })
+        .unwrap();
+    peer
+}
+
+fn capture_dispatches(close: impl FnOnce()) -> Vec<(String, TerminalId)> {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            PANE_DISPATCHES.set(None);
+        }
+    }
+    assert!(PANE_DISPATCHES.replace(Some(Vec::new())).is_none());
+    let _reset = Reset;
+    close();
+    PANE_DISPATCHES.take().unwrap()
+}
+
+fn key(typed: &str) -> KeyDownEvent {
+    KeyDownEvent {
+        keystroke: Keystroke::parse(typed).unwrap(),
+        is_held: false,
+        prefer_character_input: false,
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Close {
+    Keyboard,
+    Menu,
+}
+
+impl Close {
+    fn dispatches(
+        self,
+        window: &WindowHandle<SpaceportWindow>,
+        tab: TabId,
+        cx: &mut TestAppContext,
+    ) -> Vec<(String, TerminalId)> {
+        let _peer = joined(window, cx);
+        window
+            .update(cx, |view, window, cx| {
+                let terminal = id("t2");
+                let (_, mirror) = layout(tab, cx).unwrap();
+                let confirm = matches!(self, Self::Keyboard) && !mirror;
+                let calls = capture_dispatches(|| match self {
+                    Self::Keyboard => {
+                        view.draw_core_view_for_test(tab, terminal.clone(), cx);
+                        view.show_browser_tab(tab, window, cx);
+                        let pane = &view.core_terminals.views[&(tab, terminal.clone())];
+                        window.focus(&pane.read(cx).focus_handle().clone(), cx);
+                        assert!(view.core_pane_command(Command::ClosePane, window, cx));
+                        if confirm {
+                            assert_eq!(view.menu.page, Some(Page::ConfirmClose));
+                            assert_eq!(
+                                view.menu.close.as_ref().unwrap().core_pane(),
+                                Some((tab, &terminal))
+                            );
+                            view.close_confirmation_key(&key("tab"), window, cx);
+                            assert!(layout(tab, cx).unwrap().0.contains(&terminal));
+                        }
+                    }
+                    Self::Menu => {
+                        let target = Target::Pane { tab, terminal };
+                        view.open_core_menu(target, point(px(10.), px(10.)), window, cx);
+                        assert_eq!(view.menu.page, Some(Page::CoreMenu));
+                        view.activate_core_menu(Action::Close, window, cx);
+                    }
+                });
+                let calls = if confirm {
+                    assert!(
+                        calls.is_empty(),
+                        "dispatched before confirmation: {calls:?}"
+                    );
+                    capture_dispatches(|| view.close_confirmation_key(&key("enter"), window, cx))
+                } else {
+                    calls
+                };
+                assert!(view.menu.page.is_none());
+                calls
+            })
+            .unwrap()
+    }
+}
+
+fn check_tree(tab: TabId, removed: bool, cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let store = cx.global::<Store>();
+        let Some(Location::CoreTerminal { panes, .. }) = &store.get(tab).unwrap().location else {
+            panic!("a Core terminal tab");
+        };
+        assert!(panes.contains(&id("t1")));
+        assert_eq!(panes.contains(&id("t2")), !removed);
+        assert!(!store.has_ending(), "a pane close leaves nothing to retry");
+    });
+}
+
+/// Runs the read on its own thread and answers the Core's one question, so the
+/// join decides the outcome: nothing here waits on a quiet socket.
+fn read_on_core(reply: Result<Value, ()>) -> bool {
+    let (backend, mut peer) = scripted_core::connect(HUB);
+    let terminal = id("t2");
+    let worker = std::thread::spawn(move || ends_exact_live(backend.core(), &terminal));
+    let get = scripted_core::request(&mut peer);
+    assert_eq!(get["method"], "terminal.get");
+    assert_eq!(get["params"]["terminal"], "t2");
+    match reply {
+        Ok(result) => scripted_core::answer(&mut peer, &get, result),
+        Err(()) => scripted_core::refuse(&mut peer, &get),
+    }
+    worker.join().unwrap()
+}
+
+#[::std::prelude::v1::test]
+fn a_pane_end_ends_only_a_live_exact_address() {
+    for (reply, ends) in [
+        (json!({"address": "t2", "state": "live"}), true),
+        (json!({"address": "t2", "state": "finished"}), false),
+        (json!({"address": "t2", "state": "other"}), false),
+        (json!({"address": "t1", "state": "live"}), false),
+    ] {
+        assert_eq!(read_on_core(Ok(reply.clone())), ends, "{reply}");
+    }
+    assert!(!read_on_core(Err(())), "a Core that cannot answer");
+}
+
+#[::std::prelude::v1::test]
+fn a_pane_end_sends_one_kill_and_never_retries_it() {
+    for refused in [false, true] {
+        let (backend, mut peer) = scripted_core::connect(HUB);
+        let terminal = id("t2");
+        let worker = std::thread::spawn(move || end_pane(backend.core(), &terminal));
+        let get = scripted_core::request(&mut peer);
+        assert_eq!(get["method"], "terminal.get");
+        assert_eq!(get["params"]["terminal"], "t2");
+        scripted_core::answer(&mut peer, &get, json!({"address": "t2", "state": "live"}));
+        let kill = scripted_core::request(&mut peer);
+        assert_eq!(kill["method"], "terminal.kill");
+        assert_eq!(kill["params"]["terminal"], "t2");
+        if refused {
+            scripted_core::refuse(&mut peer, &kill);
+        } else {
+            scripted_core::answer(
+                &mut peer,
+                &kill,
+                json!({"address": "t2", "state": "finished"}),
+            );
+        }
+        // Joining is the whole outcome: one attempt, and nothing retried.
+        worker.join().unwrap();
+    }
+}
+
+#[gpui::test]
+fn keyboard_and_menu_dispatch_only_for_a_driving_pane_on_the_joined_core(cx: &mut TestAppContext) {
+    for close in [Close::Keyboard, Close::Menu] {
+        for observe in [false, true] {
+            let (window, key) = window_on(cx);
+            let tab = open(&key, two_panes(), observe, cx);
+            shown(&window, tab, cx);
+            let calls = close.dispatches(&window, tab, cx);
+            if observe {
+                assert!(calls.is_empty(), "{close:?} mirror: {calls:?}");
+            } else {
+                assert_eq!(calls, [(HUB.to_owned(), id("t2"))], "{close:?}");
+            }
+            check_tree(tab, true, cx);
+        }
+    }
+}
+
+#[gpui::test]
+fn keyboard_and_menu_reject_unproven_and_other_core_panes(cx: &mut TestAppContext) {
+    for close in [Close::Keyboard, Close::Menu] {
+        for core in [Some(HUB), Some("hub-b"), None] {
+            let (window, _) = window_on(cx);
+            let tab = cx.update(|cx| {
+                Store::update(cx, |store| {
+                    let scope = Scope::endpoint("other");
+                    let t1 = id("t1");
+                    let tab = match core {
+                        Some(core) => store.open_spawned(scope, "w", &t1, core),
+                        None => store.open(scope, "w", Some(single("t1")), None),
+                    }
+                    .unwrap();
+                    store
+                        .split_terminal(tab, &t1, Axis::Row, &id("t2"), core)
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(store.terminal_core(tab, &id("t2")), core);
+                    tab
+                })
+            });
+            shown(&window, tab, cx);
+            let calls = close.dispatches(&window, tab, cx);
+            if core == Some(HUB) {
+                assert_eq!(calls, [(HUB.to_owned(), id("t2"))], "{close:?}");
+            } else {
+                assert!(calls.is_empty(), "{close:?} on {core:?}: {calls:?}");
+            }
+            check_tree(tab, true, cx);
+        }
+    }
+}
+
+#[gpui::test]
+fn a_focused_chat_closes_its_pane_without_ending_an_unproven_terminal(cx: &mut TestAppContext) {
+    let (view, _stream, _program, cx) = core_panes::attached(cx);
+    let (backend, _peer) = scripted_core::connect(HUB);
+    cx.update(|window, cx| {
+        let tab = core_panes::tab(core_panes::DRIVEN, cx);
+        view.update(cx, |view, cx| {
+            view.core_terminals.hub.set_backend_for_test(backend);
+            let terminal = id("t1");
+            assert_eq!(cx.global::<Store>().terminal_core(tab, &terminal), None);
+            let focus = view.core_chat_focus(tab, &terminal, window, cx).unwrap();
+            window.focus(&focus, cx);
+            assert_eq!(view.focused_core_chat(window, cx), Some((tab, terminal)));
+            let calls = capture_dispatches(|| {
+                assert!(view.core_pane_command(Command::ClosePane, window, cx));
+            });
+            assert!(calls.is_empty(), "{calls:?}");
+            assert!(view.menu.page.is_none());
+            let (panes, _) = layout(tab, cx).unwrap();
+            assert!(!panes.contains(&id("t1")));
+            assert!(panes.contains(&id("t2")));
+            assert!(!cx.global::<Store>().has_ending());
+        });
+    });
+}
+
+#[gpui::test]
+fn a_menu_whose_pane_disappeared_cannot_dispatch_or_close_the_tab(cx: &mut TestAppContext) {
+    let (window, key) = window_on(cx);
+    let tab = open(&key, two_panes(), false, cx);
+    shown(&window, tab, cx);
+    let _peer = joined(&window, cx);
+    window
+        .update(cx, |view, window, cx| {
+            let target = Target::Pane {
+                tab,
+                terminal: id("t2"),
+            };
+            view.open_core_menu(target, point(px(10.), px(10.)), window, cx);
+            assert_eq!(view.menu.page, Some(Page::CoreMenu));
+            let removed = Store::update(cx, |store| {
+                store.edit_panes(tab, |panes| panes.remove(&id("t2")))
+            });
+            assert_eq!(removed, Some(true));
+            let calls = capture_dispatches(|| view.activate_core_menu(Action::Close, window, cx));
+            assert!(calls.is_empty(), "{calls:?}");
+        })
+        .unwrap();
+    check_tree(tab, true, cx);
+}
+
+#[gpui::test]
+fn the_menu_cannot_end_a_proven_pane_when_removal_fails(cx: &mut TestAppContext) {
+    let (window, key) = window_on(cx);
+    let tab = open(&key, two_panes(), false, cx);
+    // The store still proves this pane, but the window has no tree to remove it from.
+    let calls = Close::Menu.dispatches(&window, tab, cx);
+    assert!(calls.is_empty(), "{calls:?}");
+    check_tree(tab, false, cx);
+}

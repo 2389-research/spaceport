@@ -2,7 +2,7 @@
 // ABOUTME: Publishes the latest agent roster and its observation time to the phone's Home screen.
 use crate::{
     MobileError, MobileView, SshAuth, SshHost,
-    controller::{connection_error, lock},
+    controller::{connection_error, lock, pane_tools::TrailHost},
     projection::Projection,
     ssh::open_bridge,
 };
@@ -30,7 +30,10 @@ impl MobileRoster {
     #[uniffi::constructor]
     pub fn open(host: SshHost, auth: SshAuth, session: String) -> Result<Arc<Self>, MobileError> {
         let options = ConnectOptions::default();
-        let state = Arc::new(Mutex::new(Projection::new(options)));
+        let connection = TrailHost::new(&host, &session);
+        let mut opened = Projection::new(options);
+        opened.host = connection.as_ref().and_then(TrailHost::identity);
+        let state = Arc::new(Mutex::new(opened));
         let connecting = state.clone();
         let client = spaceport_client::observe_embedded_bridge(&session, move |command, stop| {
             open_bridge(host, auth, command.to_owned(), stop, None, None, None)

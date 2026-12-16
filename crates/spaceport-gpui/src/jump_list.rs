@@ -1,12 +1,13 @@
 //! The Windows taskbar and Start menu jump list lists saved devices as tasks.
 //! Each entry starts this app with a `spaceport://device` link as its only
 //! argument. Building the list takes COM calls, so a worker owns it.
+// i18n: migrated
 
 mod shell;
 #[cfg(test)]
 mod tests;
 
-use crate::{SpaceportWindow, endpoint::LOCAL, link::Link};
+use crate::{SpaceportWindow, endpoint::LOCAL, i18n::fl, link::Link};
 use gpui::{App, Global};
 use std::{
     sync::{Arc, Mutex, mpsc},
@@ -30,10 +31,25 @@ pub(crate) struct Entries {
     pub devices: Vec<Item>,
 }
 
+/// Only the device name is untrusted. Budget for the whole translated action
+/// so its paired direction marks survive even when the name is too long.
+fn device_title(name: &str) -> String {
+    let name = crate::notifications::safe_text(name, MAX_LABEL);
+    let label = |name: &str| {
+        fl!("devices-jump-list-show", name = name).replace(['\u{2068}', '\u{2069}'], "")
+    };
+    let room = MAX_LABEL.saturating_sub(label("").chars().count());
+    let title = label(&name.chars().take(room).collect::<String>());
+    if title.chars().count() > MAX_LABEL {
+        // The translation itself is too long to fit intact.
+        return name;
+    }
+    title
+}
+
 /// Devices are listed Local first, then by name. Each window keeps its own
 /// device order, so the list must not change with whichever window looked last.
 pub(crate) fn entries(devices: &[(String, String)]) -> Entries {
-    let label = |text: &str| crate::notifications::safe_text(text, MAX_LABEL);
     let mut devices: Vec<&(String, String)> = devices.iter().collect();
     devices.sort_by_cached_key(|(id, name)| (id != LOCAL, name.to_lowercase(), id.clone()));
     Entries {
@@ -41,7 +57,7 @@ pub(crate) fn entries(devices: &[(String, String)]) -> Entries {
             .iter()
             .take(MAX_DEVICES)
             .map(|(id, name)| Item {
-                title: label(&format!("Show {name}")),
+                title: device_title(name),
                 link: Link::Device { id: id.clone() },
             })
             .collect(),

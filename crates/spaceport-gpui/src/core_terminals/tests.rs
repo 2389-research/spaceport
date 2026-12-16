@@ -1,6 +1,10 @@
 // ABOUTME: Registers Core terminal presentation and worker tests.
 // ABOUTME: Shares the isolated scripted Core fixture across lifecycle tests.
 mod chats;
+#[cfg(unix)]
+mod ending;
+#[cfg(unix)]
+mod fallback_loss;
 mod fallback_reuse;
 mod focus;
 mod folder;
@@ -9,6 +13,8 @@ mod menus;
 #[cfg(unix)]
 mod move_to_group;
 mod move_to_tab;
+#[cfg(unix)]
+mod pane_end;
 mod pane_owner;
 mod pane_processes;
 mod pane_swap;

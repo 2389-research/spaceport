@@ -3,7 +3,9 @@
 //! `spaceport-sidebar`'s [`device_tags`](spaceport_sidebar::device_tags); this
 //! holds the copy every window reads and decides when it is written.
 use spaceport_sidebar::device_tags::{FILE, read, write};
-pub(crate) use spaceport_sidebar::device_tags::{Tags, normalized, offered, same};
+pub(crate) use spaceport_sidebar::device_tags::{
+    MAX_TAG_CHARS, MAX_TAGS, Tags, normalized, offered, same, within_limits,
+};
 
 use gpui::{App, BorrowAppContext, Global};
 use std::{

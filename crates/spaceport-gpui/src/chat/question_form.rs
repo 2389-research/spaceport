@@ -166,6 +166,7 @@ impl CardError {
             Self::Required { field, .. } => field,
             Self::Invalid(error) => match error {
                 AnswerError::DuplicateField { field }
+                | AnswerError::DuplicateOption { field, .. }
                 | AnswerError::MissingField { field }
                 | AnswerError::TooManyChoices { field, .. }
                 | AnswerError::TextTooLong { field, .. }
@@ -203,6 +204,7 @@ impl CardError {
                 }
                 AnswerError::TooManyFields => fl!("chat-question-error-invalid"),
                 AnswerError::DuplicateField { .. }
+                | AnswerError::DuplicateOption { .. }
                 | AnswerError::MissingField { .. }
                 | AnswerError::UnknownField { .. }
                 | AnswerError::UnknownOption { .. }

@@ -447,24 +447,7 @@ pub(crate) fn run() -> std::process::ExitCode {
         return std::process::ExitCode::SUCCESS;
     }
     if mode == LaunchMode::Help {
-        println!(
-            // i18n: data
-            "spaceport [--socket CLIENT_SOCKET]\nConnects to Local and saved SSH hosts; never installs remote software.\nStarts the local Herdr daemon if needed; never stops it.\nExplicit --socket targets are attach-only and isolate the GUI to one existing daemon."
-        );
-        println!(
-            // i18n: data
-            "  --build-info        Print the executable's build identity without starting the GUI"
-        );
-        // i18n: data
-        println!("\nCommands for the running app (each with --help):");
-        for family in cli::control::FAMILIES {
-            println!("  {:<18}{}", family.name, family.summary);
-        }
-        #[cfg(feature = "integration-test")]
-        println!(
-            // i18n: data
-            "  --integration-test  Run native GUI checks (requires explicit --socket)\n  --sidebar-test      Run native sidebar fixtures without connecting to a daemon\n  --performance-test  Measure native dense-terminal hover/scroll without a daemon (macOS/Windows)"
-        );
+        print!("{}", cli::help_text());
         return std::process::ExitCode::SUCCESS;
     }
     #[cfg(feature = "integration-test")]

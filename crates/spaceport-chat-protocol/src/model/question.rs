@@ -15,8 +15,9 @@ use serde::{Deserialize, Serialize};
 pub const MAX_QUESTION_FIELDS: usize = 16;
 /// The most choices one field offers.
 pub const MAX_QUESTION_OPTIONS: usize = 32;
-/// The most text, in bytes, one question carries: its message, labels, and
-/// choice descriptions.
+/// The most text, in bytes, one question carries: the tool call it is about,
+/// its message, each field's id and label, its choices' ids and descriptions,
+/// and the name of a kind this program does not show.
 pub const MAX_QUESTION_SIZE: usize = 16 * 1024;
 /// The most free text, in bytes, one field's answer carries.
 pub const MAX_ANSWER_SIZE: usize = 4 * 1024;
@@ -41,7 +42,8 @@ pub struct Question {
 }
 
 impl Question {
-    /// Whether this question is within the bounds a transcript keeps.
+    /// Whether this question is within the bounds a transcript keeps: its field
+    /// count, the choices each field offers, and its text.
     pub fn fits(&self) -> bool {
         self.fields.len() <= MAX_QUESTION_FIELDS
             && self
@@ -65,6 +67,11 @@ impl Question {
     }
 
     /// Whether `answer` answers this question, or why it does not.
+    ///
+    /// A required field answered with nothing — a multi-select answered with an
+    /// empty list — counts as unanswered; an optional one may be submitted
+    /// empty. A question holding a field of a kind this program cannot show
+    /// refuses every submission, whether or not the answer carries that field.
     pub fn validate(&self, answer: &Answer) -> Result<(), AnswerError> {
         let Answer::Submit { answers } = answer else {
             // Declining and cancelling carry nothing to check.
@@ -87,12 +94,24 @@ impl Question {
         self.fields
             .iter()
             .filter(|field| field.required)
-            .find(|field| !answers.iter().any(|answer| answer.field == field.id))
+            .find(|field| {
+                !answers
+                    .iter()
+                    .any(|answer| answer.field == field.id && answer.value.is_answered())
+            })
             .map_or(Ok(()), |field| {
                 Err(AnswerError::MissingField {
                     field: field.id.clone(),
                 })
+            })?;
+        // A field of a kind this program cannot show refuses the submission
+        // even when the answer leaves it out: an optional field is still not
+        // one this program can show or carry out.
+        self.unsupported().map_or(Ok(()), |field| {
+            Err(AnswerError::Unsupported {
+                field: field.id.clone(),
             })
+        })
     }
 
     /// Checks one field's answer against the kind of field the question asks.
@@ -105,16 +124,11 @@ impl Question {
         field.accepts(&answer.value)
     }
 
+    /// The bytes of text this question carries, each piece counted once.
     fn size(&self) -> usize {
-        self.fields.iter().fold(self.message.len(), |size, field| {
-            size + field.label.len()
-                + field.id.len()
-                + field
-                    .choices()
-                    .iter()
-                    .map(QuestionOption::size)
-                    .sum::<usize>()
-        })
+        self.call_id.as_ref().map_or(0, String::len)
+            + self.message.len()
+            + self.fields.iter().map(QuestionField::size).sum::<usize>()
     }
 }
 
@@ -142,17 +156,44 @@ impl QuestionField {
         }
     }
 
+    /// The bytes of text this field carries: its id, its label, its choices,
+    /// and the name of a kind this program does not show.
+    fn size(&self) -> usize {
+        self.id.len()
+            + self.label.len()
+            + self
+                .choices()
+                .iter()
+                .map(QuestionOption::size)
+                .sum::<usize>()
+            + match &self.kind {
+                QuestionKind::Unsupported { kind } => kind.len(),
+                _ => 0,
+            }
+    }
+
     fn accepts(&self, value: &QuestionValue) -> Result<(), AnswerError> {
         let wrong = || AnswerError::WrongKind {
             field: self.id.clone(),
         };
         match (&self.kind, value) {
             (QuestionKind::Select { options }, QuestionValue::Choice { id }) => {
-                offered(self, options, id)
+                offered_at(self, options, id)?;
+                Ok(())
             }
             (QuestionKind::MultiSelect { options, max }, QuestionValue::Choices { ids }) => {
+                // One mark per choice the field offers, so a repeated id is
+                // caught as the answer gives it and the work stays linear in
+                // the answer, however long that is.
+                let mut chosen = vec![false; options.len()];
                 for id in ids {
-                    offered(self, options, id)?;
+                    let at = offered_at(self, options, id)?;
+                    if std::mem::replace(&mut chosen[at], true) {
+                        return Err(AnswerError::DuplicateOption {
+                            field: self.id.clone(),
+                            option: id.clone(),
+                        });
+                    }
                 }
                 match max {
                     Some(max) if ids.len() > *max => Err(AnswerError::TooManyChoices {
@@ -183,15 +224,19 @@ impl QuestionField {
     }
 }
 
-/// Whether `id` is one of `options`, or why not.
-fn offered(field: &QuestionField, options: &[QuestionOption], id: &str) -> Result<(), AnswerError> {
-    if options.iter().any(|option| option.id == id) {
-        return Ok(());
-    }
-    Err(AnswerError::UnknownOption {
-        field: field.id.clone(),
-        option: id.to_owned(),
-    })
+/// The place `id` takes among `options`, or why it names none of them.
+fn offered_at(
+    field: &QuestionField,
+    options: &[QuestionOption],
+    id: &str,
+) -> Result<usize, AnswerError> {
+    options
+        .iter()
+        .position(|option| option.id == id)
+        .ok_or_else(|| AnswerError::UnknownOption {
+            field: field.id.clone(),
+            option: id.to_owned(),
+        })
 }
 
 /// What a field asks for, in the shapes this program shows.
@@ -273,11 +318,21 @@ pub enum QuestionValue {
     },
 }
 
+impl QuestionValue {
+    /// Whether this value answers with something: a choice, choices, or text.
+    /// An empty list of choices chooses nothing, so it answers no field.
+    fn is_answered(&self) -> bool {
+        !matches!(self, Self::Choices { ids } if ids.is_empty())
+    }
+}
+
 /// Why an answer does not fit the question it answers.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum AnswerError {
     #[error("the answer repeats field {field:?}")]
     DuplicateField { field: String },
+    #[error("the answer names choice {option:?} of field {field:?} twice")]
+    DuplicateOption { field: String, option: String },
     #[error("field {field:?} has no answer")]
     MissingField { field: String },
     #[error("field {field:?} takes at most {max} choices")]

@@ -120,12 +120,9 @@ impl SpaceportWindow {
                 }
             }
             Command::MirrorCorePane => self.mirror_core_pane(tab, terminal, window, cx),
-            // The last pane closes as its tab does: the window's own close.
+            // A focused chat closes directly. Its last pane closes with the tab.
             Command::ClosePane if panes.len() > 1 => {
-                // A mirror's pane stops watching; the terminal runs on.
-                if self.remove_core_pane(tab, &terminal, window, cx) && !observe {
-                    self.end_core_terminal(terminal);
-                }
+                self.close_core_pane(tab, &terminal, window, cx);
             }
             _ => return false,
         }
@@ -158,7 +155,7 @@ impl SpaceportWindow {
         true
     }
 
-    /// Closes a pane: its terminal ends, unless the tab only mirrors it. The
+    /// Closes a pane, ending its terminal only on the Core that ran it. The
     /// last pane closes as its tab does. False when the tab no longer holds
     /// `terminal`, so a dialog opened over the pane closes nothing.
     pub(crate) fn close_core_pane(
@@ -168,16 +165,20 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let (last, mirror) = match layout(tab, cx) {
-            Some((panes, mirror)) if panes.contains(terminal) => (panes.len() <= 1, mirror),
-            _ => return false,
+        let Some((panes, _)) = layout(tab, cx) else {
+            return false;
         };
-        if last {
+        if !panes.contains(terminal) {
+            return false;
+        }
+        if panes.len() <= 1 {
             self.close_browser_tab(tab, window, cx);
             return true;
         }
-        if self.remove_core_pane(tab, terminal, window, cx) && !mirror {
-            self.end_core_terminal(terminal.clone());
+        // The store loses the pane's owner on removal. A mirror has no owner.
+        let proof = self.core_pane_end(tab, terminal, cx);
+        if self.remove_core_pane(tab, terminal, window, cx) {
+            self.end_core_pane(proof);
         }
         true
     }

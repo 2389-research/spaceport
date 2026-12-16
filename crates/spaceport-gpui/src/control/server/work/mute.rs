@@ -7,7 +7,7 @@ use crate::{
         Caller, ErrorCode, Response,
         work::{MuteInfo, Reply},
     },
-    notification_mutes::{Daemon, Mutes, Scope},
+    notification_mutes::{Daemon, MAX_FIELD_BYTES, Mutes, Scope},
 };
 use gpui::{App, Context};
 use std::time::SystemTime;
@@ -65,8 +65,26 @@ pub(super) fn set(
             reply: Reply::Mute { mute },
         } if mute.muted != muted => Response::error(
             ErrorCode::InvalidRequest,
-            "This workspace's ID is too long to keep a mute on",
+            refusal(
+                &daemon,
+                &found.snapshot.boot_id,
+                &view.endpoints[found.index].label,
+            ),
         ),
         _ => response,
+    }
+}
+
+/// The words for a mute the store will not keep: the field past what a saved
+/// mute holds, else the workspace's ID, the only other one whose length a
+/// snapshot supplies.
+fn refusal(daemon: &Daemon, boot: &str, host: &str) -> String {
+    let too_long = |field: &str| field.len() > MAX_FIELD_BYTES;
+    if too_long(&daemon.endpoint) || too_long(&daemon.session) {
+        format!("The daemon key for {host} is too long to keep a mute on")
+    } else if too_long(boot) {
+        format!("The boot ID of {host}'s daemon is too long to keep a mute on")
+    } else {
+        "This workspace's ID is too long to keep a mute on".to_owned()
     }
 }

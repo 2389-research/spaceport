@@ -134,15 +134,42 @@ pub(super) fn wait(what: WaitFor, timeout: u64, context: &Context) -> crate::Res
             .as_secs()
             .max(1);
         match wait_once(what, left, context) {
-            // `wait window` also waits for the app itself to start.
-            Err(crate::Error::Control(crate::control::Error::Unavailable { .. }))
-                if what == WaitFor::Window && std::time::Instant::now() < deadline =>
+            // `wait window` also waits for the app itself to start: nothing
+            // listening at the socket yet, or the listener gone with its app.
+            // Until the deadline that is a reason to look again; after it, the
+            // wait was not met, which is not the same answer as no app at all.
+            // Any other failure is a diagnostic the caller still needs, so it
+            // is returned as it came.
+            Err(crate::Error::Control(crate::control::Error::Unavailable { source, .. }))
+                if what == WaitFor::Window && app_may_start(&source) =>
             {
-                std::thread::sleep(START_POLL);
+                if std::time::Instant::now() < deadline {
+                    std::thread::sleep(START_POLL);
+                } else {
+                    return not_met(timeout);
+                }
             }
             result => return result,
         }
     }
+}
+
+/// Whether an unreachable socket can still become reachable: nothing listens
+/// there yet, or the socket outlived the app that made it.
+fn app_may_start(source: &std::io::Error) -> bool {
+    matches!(
+        source.kind(),
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+    )
+}
+
+/// The answer of a wait whose time ran out: nothing to report, exit 4.
+fn not_met(timeout: u64) -> crate::Result<Output> {
+    Ok(Output::data(
+        format!("Still waiting after {timeout} seconds"),
+        &serde_json::json!({ "met": false }),
+    )?
+    .nothing())
 }
 
 fn wait_once(what: WaitFor, timeout: u64, context: &Context) -> crate::Result<Output> {
@@ -163,11 +190,7 @@ fn wait_once(what: WaitFor, timeout: u64, context: &Context) -> crate::Result<Ou
         } => Ok(Output::data("Done", &serde_json::json!({ "met": true }))?),
         Response::Events {
             reply: Reply::Waited { met: false },
-        } => Ok(Output::data(
-            format!("Still waiting after {timeout} seconds"),
-            &serde_json::json!({ "met": false }),
-        )?
-        .nothing()),
+        } => not_met(timeout),
         response => Err(unexpected(response)),
     }
 }

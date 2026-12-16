@@ -153,9 +153,13 @@ updater feed; general production publication remains excluded.
 
 ### Updater channels
 
-Sparkle is the production update mechanism, and the same route serves both signed
-macOS channels. Installed updater-enabled builds expose **Check for Updates…** in
-the app menu and `spaceport run check-for-updates`. Sparkle asks permission for
+Spaceport defines two signed macOS channels for Sparkle: preview (`macos-preview`)
+and stable (`production` in the build and feed tables, `Channel::Production` in
+Rust). Both share the bundle ID `ai.2389.spaceport`. The compiled channel, not
+that ID, selects the feed in `sparkle.json`.
+
+Installed updater-enabled builds expose **Check for Updates…** in the app menu
+and `spaceport run check-for-updates`. Sparkle asks permission for
 automatic checks; installation requires confirmation by default. Ordinary
 development and compiled worktree builds cannot start the updater. The first
 enabled build requires one manual installation; older copies cannot bootstrap

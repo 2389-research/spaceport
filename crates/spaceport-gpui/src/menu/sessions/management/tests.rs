@@ -1,4 +1,4 @@
-use super::{Edit, Target};
+use super::{Edit, Target, session_name_taken};
 use crate::sidebar::layout_tests::{fixture_window, full_draw};
 use crate::{
     endpoint::Endpoint,
@@ -7,6 +7,8 @@ use crate::{
 };
 use gpui::{TestAppContext, point, px, size};
 use spaceport_client::{ConnectTarget, LocalSession, SessionState};
+
+mod duplicates;
 
 #[gpui::test]
 fn create_form_owns_text_validates_and_returns_focus(cx: &mut TestAppContext) {

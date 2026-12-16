@@ -39,7 +39,7 @@ use spaceport_chat_protocol::MAX_PROMPT_SIZE;
 use crate::session::{MAX_QUEUED, MAX_QUEUED_TEXT};
 
 /// What the last command was answered with: `None` when it was accepted.
-fn last_ack(host: &Harness) -> Option<Rejection> {
+pub(super) fn last_ack(host: &Harness) -> Option<Rejection> {
     host.session
         .handled
         .back()
@@ -49,7 +49,7 @@ fn last_ack(host: &Harness) -> Option<Rejection> {
 }
 
 /// The prompts the provider received, in order.
-fn provider_prompts(host: &Harness) -> Vec<Value> {
+pub(super) fn provider_prompts(host: &Harness) -> Vec<Value> {
     host.sent()
         .into_iter()
         .filter(|message| message["method"] == "session/prompt")
@@ -57,7 +57,7 @@ fn provider_prompts(host: &Harness) -> Vec<Value> {
 }
 
 /// The text of each prompt the provider received, in order.
-fn prompt_texts(host: &Harness) -> Vec<String> {
+pub(super) fn prompt_texts(host: &Harness) -> Vec<String> {
     provider_prompts(host)
         .iter()
         .filter_map(|message| {
@@ -69,7 +69,7 @@ fn prompt_texts(host: &Harness) -> Vec<String> {
 }
 
 /// What the transcript says the user asked, in order.
-fn user_text(host: &Harness) -> Vec<String> {
+pub(super) fn user_text(host: &Harness) -> Vec<String> {
     host.transcript()
         .entries
         .iter()
@@ -81,7 +81,7 @@ fn user_text(host: &Harness) -> Vec<String> {
 }
 
 /// The agent's words a transcript holds, joined as the chat shows them.
-fn said(transcript: &Transcript) -> String {
+pub(super) fn said(transcript: &Transcript) -> String {
     transcript
         .entries
         .iter()
@@ -92,7 +92,7 @@ fn said(transcript: &Transcript) -> String {
         .collect()
 }
 
-fn queued_text(host: &Harness) -> Vec<&str> {
+pub(super) fn queued_text(host: &Harness) -> Vec<&str> {
     host.transcript()
         .queued
         .iter()
@@ -100,7 +100,7 @@ fn queued_text(host: &Harness) -> Vec<&str> {
         .collect()
 }
 
-fn acks(delivered: &[ServerMessage]) -> Vec<(CommandId, Option<Rejection>)> {
+pub(super) fn acks(delivered: &[ServerMessage]) -> Vec<(CommandId, Option<Rejection>)> {
     delivered
         .iter()
         .filter_map(|message| match message {
@@ -110,7 +110,7 @@ fn acks(delivered: &[ServerMessage]) -> Vec<(CommandId, Option<Rejection>)> {
         .collect()
 }
 
-fn prompt_command(text: &str) -> Command {
+pub(super) fn prompt_command(text: &str) -> Command {
     Command::Prompt {
         text: text.to_owned(),
         attachments: Vec::new(),
@@ -119,7 +119,7 @@ fn prompt_command(text: &str) -> Command {
 
 /// Tells the session its provider started its conversation over, as a harness
 /// reports a `/clear`.
-fn reset(host: &mut Harness, session: &str, new: Option<&str>) {
+pub(super) fn reset(host: &mut Harness, session: &str, new: Option<&str>) {
     let crate::harness::Out::Session(inbound) = crate::harness::reset::reset(session, new) else {
         panic!("a reset is a session notification");
     };

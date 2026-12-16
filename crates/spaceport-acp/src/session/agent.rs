@@ -167,6 +167,7 @@ impl<R: FnMut(Update)> Session<R> {
             session: id.clone(),
             turn: None,
         };
+        self.startup_settled();
         self.emit(Change::Session {
             session: Some(project::session(&id, &self.config.cwd)),
         });

@@ -5,6 +5,10 @@ use spaceport_client::{
     Method, pane_action::Action, pane_history::Step, protocol::ClientShellSnapshot,
 };
 
+/// One saved SSH connection: the account, the host and port it answers on, the
+/// named Herdr session it runs and the host key the phone pinned. The pane
+/// trail proves a saved trail belongs to it, and a read-only Briefing reading
+/// names it by the same key.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct TrailHost {
     hostname: String,
@@ -23,6 +27,34 @@ impl TrailHost {
             fingerprint: host.fingerprint.clone()?,
             session: session.to_owned(),
         })
+    }
+
+    /// This saved connection as one opaque key: its account, the daemon it runs
+    /// and the host key the phone pinned, encoded as a JSON tuple so two
+    /// different connections cannot spell the same key. A hostname alone names
+    /// none of them: every account, port and session on a host is another
+    /// daemon. The key is compared with another reading and never displayed,
+    /// logged or persisted.
+    ///
+    /// `None` when a part that names the connection is missing: no pinned host
+    /// key, or an empty account, host or session, names no connection and is
+    /// never guessed.
+    pub(crate) fn identity(&self) -> Option<String> {
+        if self.username.is_empty()
+            || self.hostname.is_empty()
+            || self.session.is_empty()
+            || self.fingerprint.is_empty()
+        {
+            return None;
+        }
+        serde_json::to_string(&(
+            &self.username,
+            &self.hostname,
+            self.port,
+            &self.session,
+            &self.fingerprint,
+        ))
+        .ok()
     }
 }
 
