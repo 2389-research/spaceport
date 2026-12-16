@@ -41,6 +41,8 @@ use std::convert::Infallible;
 #[allow(dead_code)]
 pub(crate) mod return_path;
 
+pub(crate) mod history;
+
 /// What a Herdr 1 snapshot never names: a herdr-core terminal, a provider
 /// conversation and a structured request. Keeping the three uninhabited says
 /// so, so no row can claim one.
@@ -50,10 +52,6 @@ type Unnamed = Infallible;
 type Reader = RosterReader<ConnectTarget, Unnamed, Unnamed, Unnamed>;
 
 /// The whole roster one reading published: the rows a person selects from.
-#[allow(
-    dead_code,
-    reason = "2026-12-15: the window that draws these rows is #752's next slice"
-)]
 pub(crate) type Held =
     spaceport_client::briefing_roster::Roster<ConnectTarget, Unnamed, Unnamed, Unnamed>;
 
@@ -116,10 +114,6 @@ impl Roster {
     /// The roster the last reading published, or `None` before the first
     /// reading. A window draws it and resolves its selection against it; nothing
     /// here reads a daemon for it.
-    #[allow(
-        dead_code,
-        reason = "2026-12-15: the window that draws this roster is #752's next slice"
-    )]
     pub(crate) fn held(&self) -> Option<&Held> {
         self.reader.roster()
     }
