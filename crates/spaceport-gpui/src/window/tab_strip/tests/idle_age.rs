@@ -100,6 +100,9 @@ fn the_tab_measures_the_chosen_svg_and_keeps_plain_text_when_it_wont_fit(cx: &mu
             let label = view.strip_label_at(&listing, &listing.tabs[0], 0);
             let (wide, width) = view.fit_tab_label(label.clone(), shape, indicators, 1000., window);
             assert_eq!(wide.icon_path(), Some("icons/idle-sleeping-wizard.svg"));
+            let (initial, _) = view.fit_tab_label(label.clone(), shape, indicators, 0., window);
+            assert!(initial.icon_path().is_none());
+            assert_eq!(initial.text(), wide.text());
             let (narrow, plain_width) =
                 view.fit_tab_label(label, shape, indicators, width - 1., window);
             assert!(narrow.icon_path().is_none());
