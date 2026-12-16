@@ -339,9 +339,7 @@ impl TerminalPainter {
                 }) {
                     // A shape that asked to blink is drawn only in its shown
                     // half, held solid while the user types.
-                    let shown =
-                        self.blink
-                            .shown(cursor.shape, crate::motion::now(), cx.reduce_motion());
+                    let shown = self.cursor_shown(cursor, crate::motion::now(), cx.reduce_motion());
                     let position = origin + metrics.origin(cursor.x, cursor.y);
                     let (offset, dimensions) = match cursor.shape {
                         3 | 4 => (

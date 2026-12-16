@@ -127,23 +127,29 @@ impl SpaceportWindow {
         }
     }
 
-    /// Rings the bell the selected connection forwarded, as `[bell]` asks.
     /// Draws a frame when the shown pane's cursor blink turns, which the
-    /// daemon's own frames would otherwise wait for.
+    /// daemon's own frames would otherwise wait for. The half asked for last
+    /// is this window's own, since every pane view shares the painter.
     pub(crate) fn blink_cursor(&mut self, cx: &mut Context<Self>) {
-        let Some(surface) = self.live.surface.as_deref() else {
+        let Some(cursor) = self
+            .live
+            .surface
+            .as_deref()
+            .and_then(|surface| surface.frame.cursor.as_ref())
+            .filter(|cursor| cursor.visible)
+        else {
             return;
         };
-        let turned = self.painter.borrow_mut().cursor_turned(
-            &surface.frame,
-            crate::motion::now(),
-            cx.reduce_motion(),
-        );
-        if turned {
+        let shown =
+            self.painter
+                .borrow()
+                .cursor_shown(cursor, crate::motion::now(), cx.reduce_motion());
+        if self.blink_asked.turn(shown) {
             cx.notify();
         }
     }
 
+    /// Rings the bell the selected connection forwarded, as `[bell]` asks.
     pub(crate) fn ring_bell(&mut self, window: &mut Window) {
         let Some(ring) =
             self.bell

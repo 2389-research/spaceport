@@ -21,7 +21,8 @@ mod surface;
 mod text;
 
 pub(crate) use self::area::{Layer, Part, Span, cell_ranges, clip, covers};
-pub(crate) use self::blink::CursorBlink;
+pub(crate) use self::blink::BlinkAsked;
+use self::blink::CursorBlink;
 pub(crate) use self::decorations::decoration_spans;
 use self::diagnostics::PaintDiagnostics;
 use self::glyphs::GlyphCache;
@@ -90,25 +91,18 @@ impl TerminalPainter {
         self.blink.typed(now);
     }
 
-    /// Whether `frame`'s cursor's half of its blink turned since the last
-    /// frame asked for, so the window draws again. A steady, hidden, or
-    /// still cursor never asks, and neither does anything under reduced
-    /// motion, which keeps the cursor solid.
-    pub(crate) fn cursor_turned(
-        &mut self,
-        frame: &spaceport_client::protocol::FrameData,
+    /// Whether `cursor` draws at `now`: a steady shape, a keyboard held
+    /// solid while the user types, and reduced motion all show it, while one
+    /// that asked to blink shows in half its phases. Pure, because every
+    /// view over this painter asks each tick and records the answer with its
+    /// own [`BlinkAsked`].
+    pub(crate) fn cursor_shown(
+        &self,
+        cursor: &spaceport_client::protocol::CursorState,
         now: Instant,
         reduced: bool,
     ) -> bool {
-        let Some(shape) = frame
-            .cursor
-            .as_ref()
-            .filter(|cursor| cursor.visible)
-            .map(|cursor| cursor.shape)
-        else {
-            return false;
-        };
-        self.blink.turn(shape, now, reduced)
+        self.blink.shown(cursor.shape, now, reduced)
     }
 }
 

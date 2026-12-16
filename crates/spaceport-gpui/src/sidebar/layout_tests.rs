@@ -620,6 +620,7 @@ pub(crate) fn fixture_window(
         chats: Default::default(),
         sound: Default::default(),
         bell: Default::default(),
+        blink_asked: Default::default(),
         daemon_text: Default::default(),
         #[cfg(feature = "integration-test")]
         navigations: Default::default(),

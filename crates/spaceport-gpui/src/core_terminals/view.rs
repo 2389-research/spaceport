@@ -19,7 +19,7 @@ use crate::{
     config::{OptionAsAlt, Padding},
     i18n::fl,
     terminal::{CellMetrics, HeldKeys, key_input, viewport},
-    terminal_painter::{Ground, TerminalPainter},
+    terminal_painter::{BlinkAsked, Ground, TerminalPainter},
 };
 use gpui::{prelude::*, *};
 use spaceport_backend::{ClientMousePosition, ClientPaneInputEvent, FrameData, Size, TerminalId};
@@ -98,6 +98,9 @@ pub(crate) struct PaneLook {
 }
 
 pub(crate) struct CoreTerminalView {
+    /// The blink half this view asked the window for last, so a cursor that
+    /// turns asks once rather than every tick the painter is shared with.
+    blink_asked: BlinkAsked,
     /// Where the cells were last painted, for the IME's candidate window.
     bounds: Option<Bounds<Pixels>>,
     focus: FocusHandle,
@@ -144,6 +147,7 @@ impl CoreTerminalView {
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
+            blink_asked: BlinkAsked::default(),
             bounds: None,
             focus: cx.focus_handle(),
             held_keys: HeldKeys::default(),
@@ -236,7 +240,7 @@ impl CoreTerminalView {
 
     /// Takes what the worker produced; true when there was something.
     pub(crate) fn poll(&mut self, cx: &mut Context<Self>) -> bool {
-        self.blink_cursor(cx);
+        self.poll_blink(cx);
         let Some(screen) = self.link.mailbox.take() else {
             return false;
         };
@@ -315,17 +319,24 @@ impl CoreTerminalView {
         self.link.send(Command::Input(input));
     }
 
-    /// Draws a frame when the cursor's blink turns, which the worker's own
-    /// frames would otherwise wait for.
-    fn blink_cursor(&mut self, cx: &mut Context<Self>) {
-        let Some(frame) = self.live_frame() else {
+    /// Asks for a frame when the cursor's blink turns, on its own clock, so a
+    /// blinking cursor keeps blinking while the worker sends nothing. A
+    /// steady, hidden, or still cursor never asks. Runs every tick, whether
+    /// or not the worker had a frame, which is what keeps an idle Rex pane
+    /// blinking.
+    pub(crate) fn poll_blink(&mut self, cx: &mut Context<Self>) {
+        let Some(cursor) = self
+            .live_frame()
+            .and_then(|frame| frame.cursor.as_ref())
+            .filter(|cursor| cursor.visible)
+        else {
             return;
         };
-        if self
-            .painter
-            .borrow_mut()
-            .cursor_turned(frame, crate::motion::now(), cx.reduce_motion())
-        {
+        let shown =
+            self.painter
+                .borrow()
+                .cursor_shown(cursor, crate::motion::now(), cx.reduce_motion());
+        if self.blink_asked.turn(shown) {
             cx.notify();
         }
     }

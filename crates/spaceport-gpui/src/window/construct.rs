@@ -97,6 +97,7 @@ impl SpaceportWindow {
             arrival: None,
             backdrop: Default::default(),
             bell: crate::bell::Bell::default(),
+            blink_asked: crate::terminal_painter::BlinkAsked::default(),
             bounds: Bounds::default(),
             browser,
             catalog: launched.catalog,
