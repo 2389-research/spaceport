@@ -3,6 +3,7 @@ use crate::controls::{COMMANDS, Command};
 use gpui::{Modifiers, TestAppContext, px, size};
 
 mod config_dir;
+mod delta;
 mod en_xa;
 mod focus;
 mod locked_save;
@@ -88,9 +89,14 @@ fn save_failure_keeps_the_draft_and_old_keymap(cx: &mut TestAppContext) {
             Edit::Save,
             |name, binding| {
                 assert_eq!(name, "new_tab");
+                // Only the change is written: the catalog's key goes, these
+                // two arrive, and Herdr's own keys would still apply.
                 assert_eq!(
                     binding,
-                    Some(Binding::Many(vec!["alt-t".into(), "ctrl-shift-t".into()]))
+                    Some(Binding::Delta {
+                        add: vec!["alt-t".into(), "ctrl-shift-t".into()],
+                        remove: vec![spaceport_commands::platform_default("cmd-t").into()],
+                    })
                 );
                 Err(
                     std::io::Error::new(std::io::ErrorKind::PermissionDenied, "read-only config")

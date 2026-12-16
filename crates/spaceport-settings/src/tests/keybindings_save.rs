@@ -149,3 +149,48 @@ fn inline_tables_and_missing_files_support_shortcut_edits() -> anyhow::Result<()
     assert!(config.keybinding_overrides.contains_key("quit"));
     Ok(())
 }
+
+/// A delta entry is written as a table naming only the change, reads back as
+/// one, and keeps the comments around it.
+#[test]
+fn a_delta_entry_round_trips_and_leaves_the_rest_of_the_file_alone() -> anyhow::Result<()> {
+    let files = files(Some(
+        "# personal\ntheme = 'Nord'\n[keybindings]\nquit = 'alt-q'\n",
+    ))?;
+    let delta = Binding::Delta {
+        add: vec!["alt-w".into()],
+        remove: vec!["cmd-shift-w".into()],
+    };
+    save(&files, "close_tab", Some(delta.clone()))?;
+    let text = fs::read_to_string(&files.local)?;
+    assert!(
+        text.contains("close_tab = { add = [\"alt-w\"], remove = [\"cmd-shift-w\"] }"),
+        "{text}"
+    );
+    assert!(text.contains("# personal"));
+    let config = Config::load_fixture(&files.managed, &files.view)?;
+    assert_eq!(config.theme, "Nord");
+    assert_eq!(config.keybinding_overrides.get("close_tab"), Some(&delta));
+    assert_eq!(
+        config.keybinding_overrides.get("quit"),
+        Some(&Binding::One("alt-q".into()))
+    );
+    // The table reads from a hand-edited file too, with either side omitted.
+    let config = Config::parse("[keybindings]\nclose_tab = { remove = ['cmd-shift-w'] }")?;
+    assert_eq!(
+        config.keybinding_overrides.get("close_tab"),
+        Some(&Binding::Delta {
+            add: Vec::new(),
+            remove: vec!["cmd-shift-w".into()],
+        })
+    );
+    let config = Config::parse("[keybindings]\nclose_tab = { add = ['alt-w'] }")?;
+    assert_eq!(
+        config.keybinding_overrides.get("close_tab"),
+        Some(&Binding::Delta {
+            add: vec!["alt-w".into()],
+            remove: Vec::new(),
+        })
+    );
+    Ok(())
+}

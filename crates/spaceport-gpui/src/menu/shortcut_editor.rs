@@ -122,32 +122,39 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(editor) = self
+        // What the command inherits is read before the editor is borrowed
+        // mutably: a save is written against it, not against the whole list.
+        let inherited = self
             .menu
             .shortcut_editor
-            .as_mut()
+            .as_ref()
             .filter(|editor| !editor.saving)
-        else {
+            .map(|editor| (editor.info, self.keys_inherited(editor.info)));
+        let Some((info, inherited)) = inherited else {
+            return;
+        };
+        let Some(editor) = self.menu.shortcut_editor.as_mut() else {
             return;
         };
         if editor.input.read(cx).is_composing() {
             return;
         }
+        let keys: Vec<String> = editor
+            .input
+            .read(cx)
+            .text()
+            .split_whitespace()
+            .take(9) // The keymap rejects more than eight aliases.
+            .map(str::to_owned)
+            .collect();
+        let name = info.name;
         let binding = match edit {
+            // Reset drops the entry; Unbind writes the empty list that binds
+            // nothing; Save writes only what it changed.
             Edit::Reset => None,
             Edit::Unbind => Some(Binding::Many(Vec::new())),
-            Edit::Save => Some(Binding::Many(
-                editor
-                    .input
-                    .read(cx)
-                    .text()
-                    .split_whitespace()
-                    .take(9) // The keymap rejects more than eight aliases.
-                    .map(str::to_owned)
-                    .collect(),
-            )),
+            Edit::Save => changed_binding(&inherited, &keys),
         };
-        let name = editor.info.name;
         let mut overrides = self.config.keybinding_overrides.clone();
         if let Some(binding) = &binding {
             overrides.insert(name.into(), binding.clone());
@@ -201,9 +208,30 @@ impl SpaceportWindow {
         cx.notify();
     }
 
+    /// The keys the command has without an entry of its own: the catalog's and
+    /// Herdr's, which a saved change is written against.
+    fn keys_inherited(&self, info: &CommandInfo) -> Vec<String> {
+        crate::config::keymap_without(&self.config, info.name)
+            .unwrap_or_default()
+            .bindings()
+            .filter(|(command, _)| *command == info.command)
+            .map(|(_, key)| key.to_owned())
+            .collect()
+    }
+
+    /// The keys Herdr's own `[keys]` still sets for the command, which a later
+    /// change there keeps reaching.
+    fn keys_from_herdr(&self, info: &CommandInfo) -> Vec<String> {
+        crate::config::keymap_without(&self.config, info.name)
+            .unwrap_or_default()
+            .inherited(info.command)
+            .map(str::to_owned)
+            .collect()
+    }
+
     pub(super) fn render_shortcut_editor(&self, cx: &mut Context<Self>) -> Option<Div> {
         let editor = self.menu.shortcut_editor.as_ref()?;
-        let words = editor_words(editor);
+        let words = self.editor_words(editor);
         Some(render::panel(
             &self.theme,
             super::danger(&self.theme),
@@ -231,21 +259,64 @@ impl SpaceportWindow {
     }
 }
 
-/// The editor's words, naming the command whose shortcut it edits.
-fn editor_words(editor: &Editor) -> Words {
-    Words {
-        cancel: fl!("shortcut-editor-cancel"),
-        hint: fl!("shortcut-editor-hint"),
-        note: fl!("shortcut-editor-note"),
-        reset: fl!("shortcut-editor-reset"),
-        save: fl!("shortcut-editor-save"),
-        saving: fl!("shortcut-editor-saving"),
-        title: fl!(
-            "shortcut-editor-title",
-            command = crate::i18n::command(editor.info)
-        ),
-        unbind: fl!("shortcut-editor-unbind"),
+impl SpaceportWindow {
+    /// The editor's words, naming the command whose shortcut it edits and the
+    /// keys Herdr still sets for it.
+    fn editor_words(&self, editor: &Editor) -> Words {
+        let inherited = self.keys_from_herdr(editor.info);
+        Words {
+            cancel: fl!("shortcut-editor-cancel"),
+            hint: fl!("shortcut-editor-hint"),
+            inherited: if inherited.is_empty() {
+                String::new()
+            } else {
+                fl!("shortcut-editor-inherited", keys = inherited.join(" "))
+            },
+            note: fl!("shortcut-editor-note"),
+            reset: fl!("shortcut-editor-reset"),
+            save: fl!("shortcut-editor-save"),
+            saving: fl!("shortcut-editor-saving"),
+            title: fl!(
+                "shortcut-editor-title",
+                command = crate::i18n::command(editor.info)
+            ),
+            unbind: fl!("shortcut-editor-unbind"),
+        }
     }
+}
+
+/// What saving `keys` over `inherited` writes: only the keys the user added and
+/// removed, so a later Herdr `[keys]` change still reaches the command. `None`
+/// when nothing changed, which drops the command's entry; an empty draft is the
+/// empty list, which unbinds the command as it always has.
+fn changed_binding(inherited: &[String], keys: &[String]) -> Option<Binding> {
+    if keys.is_empty() {
+        return (!inherited.is_empty()).then(|| Binding::Many(Vec::new()));
+    }
+    let added: Vec<String> = keys
+        .iter()
+        .filter(|key| !inherited.iter().any(|held| same_key(held, key)))
+        .cloned()
+        .collect();
+    let removed: Vec<String> = inherited
+        .iter()
+        .filter(|held| !keys.iter().any(|key| same_key(held, key)))
+        .cloned()
+        .collect();
+    (!added.is_empty() || !removed.is_empty()).then_some(Binding::Delta {
+        add: added,
+        remove: removed,
+    })
+}
+
+/// Whether two keystrokes name the same key, whichever way each is written.
+fn same_key(left: &str, right: &str) -> bool {
+    let canonical = |key: &str| {
+        spaceport_keymap::parse_keystroke(key)
+            .map(|key| key.unparse(spaceport_keymap::HOST_OS))
+            .unwrap_or_else(|_| key.trim().to_owned())
+    };
+    canonical(left) == canonical(right)
 }
 
 #[cfg(test)]

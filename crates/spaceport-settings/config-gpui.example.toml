@@ -239,8 +239,10 @@ project_roots = []
 # install = "local"
 
 # Native shortcuts. Each key is a command; the value is one keystroke or a list,
-# primary first. "" or [] unbinds it. Assigning a keystroke here takes it away
-# from its default command. Modifiers: cmd (Super on Linux, Win on Windows),
+# primary first. "" or [] unbinds it. A table names only a change to the keys the
+# command inherits from the catalog and Herdr's [keys], so a later Herdr change
+# still reaches it: { add = ["alt-w"], remove = ["ctrl-shift-w"] }. Assigning a
+# keystroke here takes it away from its default command. Modifiers: cmd (Super on Linux, Win on Windows),
 # ctrl, alt, shift, fn; keystrokes need at least one of cmd, ctrl, alt, or fn,
 # or a function key F1 through F24. Spaceport > Keyboard Shortcuts also edits,
 # unbinds, and resets them.

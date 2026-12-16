@@ -131,6 +131,16 @@ pub(crate) fn keymap(config: &Config) -> spaceport_keymap::Result<Keymap> {
     Keymap::with_overrides(&config.keybinding_overrides, &config.pane_keys, &keys)
 }
 
+/// The keymap without `name`'s own `[keybindings]` entry: the keys that
+/// command inherits from the catalog and Herdr's `[keys]`, which the shortcut
+/// editor shows as inherited and saves a change against.
+pub(crate) fn keymap_without(config: &Config, name: &str) -> spaceport_keymap::Result<Keymap> {
+    let mut overrides = config.keybinding_overrides.clone();
+    overrides.remove(name);
+    let keys = DaemonKeys::from_table(config.view_keys.as_ref());
+    Keymap::with_overrides(&overrides, &config.pane_keys, &keys)
+}
+
 /// The check a shortcut save runs on the merged file under its lock: the
 /// keymap reload would build from it must resolve, so a save from a window
 /// whose snapshot is stale cannot leave a map the next load rejects.

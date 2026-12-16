@@ -87,6 +87,19 @@ impl Config {
                 let mut value = match binding {
                     Binding::One(key) => toml_edit::Value::from(key),
                     Binding::Many(keys) => toml_edit::Value::Array(keys.into_iter().collect()),
+                    Binding::Delta { add, remove } => {
+                        let mut table = toml_edit::InlineTable::new();
+                        if !add.is_empty() {
+                            table.insert("add", toml_edit::Value::Array(add.into_iter().collect()));
+                        }
+                        if !remove.is_empty() {
+                            table.insert(
+                                "remove",
+                                toml_edit::Value::Array(remove.into_iter().collect()),
+                            );
+                        }
+                        toml_edit::Value::InlineTable(table)
+                    }
                 };
                 if let Some(previous) = table.get(name).and_then(toml_edit::Item::as_value) {
                     *value.decor_mut() = previous.decor().clone();
