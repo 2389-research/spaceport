@@ -5,27 +5,6 @@ use super::*;
 use crate::briefing::selection::{Key, Refusal, Row, Selection};
 use spaceport_client::briefing_observation::{Observation, Source};
 
-/// The key of the row naming `pane` in `roster`, as selecting that row records
-/// it.
-fn key_of(roster: &Roster, pane: &str) -> Key {
-    let rows = roster.held().expect("the reading's roster").rows();
-    let listed = rows
-        .iter()
-        .find(|row| {
-            matches!(
-                row.session().location().place(),
-                Some(Place::Herdr { pane: named, .. }) if named.as_str() == pane
-            )
-        })
-        .expect("a row naming that pane");
-    listed.session().clone()
-}
-
-/// The selection of the row naming `pane` in `roster`.
-fn selecting(roster: &Roster, pane: &str) -> Selection {
-    Selection::new(key_of(roster, pane))
-}
-
 /// One row naming `key` at `sequence`: what a roster that listed one session
 /// twice would hold.
 fn row(key: &Key, sequence: u64) -> Row {
