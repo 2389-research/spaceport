@@ -230,6 +230,42 @@ chat-question-error-unsupported = { $field }: this kind of field cannot be shown
 chat-question-error-field = { $field }: this answer cannot be sent
 chat-question-error-invalid = This answer cannot be sent
 
+# What became of an answer a person reviewed, beside the draft they read it
+# from. Each ending says one thing, and none of them offers a retry: the answer
+# is written once, and a draft that did not reach the agent stays with the
+# request to review again.
+chat-question-delivery-accepted = Answer accepted
+chat-question-delivery-accepted-detail = The agent acknowledged your answer, so the request is answered.
+chat-question-delivery-uncertain = It may have arrived
+chat-question-delivery-uncertain-detail = Your answer was written once and no acknowledgement came back, so nothing proves the agent received it. It is not sent again. Check the agent's terminal, and review the request again if it still waits.
+chat-question-delivery-not-sent = Not sent
+chat-question-delivery-not-sent-detail = No writer took your answer before the connection ended, so the agent never received it and the request still waits. Nothing is replayed; your answer stays with the request until you review it again.
+chat-question-delivery-refused = Not accepted
+
+# The answer a person reviewed, as the panel that asks them to confirm it. It
+# draws the request the agent asked and the exact answer the review holds, so
+# nothing written can differ from what a person read there.
+chat-question-review-title = Check this answer
+# What confirming the reviewed action writes, one per form action.
+chat-question-review-action-submit = Send this answer
+chat-question-review-action-decline = Decline this request
+chat-question-review-action-cancel = Cancel this request
+# The control that confirms the reviewed action, one per form action.
+chat-question-review-confirm-submit = Confirm and send
+chat-question-review-confirm-decline = Confirm and decline
+chat-question-review-confirm-cancel = Confirm and cancel
+# The review writes nothing until a person confirms it.
+chat-question-review-not-sent = Nothing has been sent yet.
+# Above the request the person is answering.
+chat-question-review-request = The request, as the agent asked it
+# A field the answer carries nothing for, so an empty field is read rather than
+# passed over.
+chat-question-review-empty = No answer
+# A decline and a cancel answer the request itself and carry no field.
+chat-question-review-no-fields = This answer carries no fields.
+# Returns to the draft, keeping the reviewed answer unsent.
+chat-question-review-back = Back to edit
+
 # Pages and pictures in a message.
 chat-page-open-in-browser = Open in browser
 chat-page-html-lines = { $count ->

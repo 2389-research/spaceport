@@ -39,11 +39,19 @@ struct HostList: View {
     @State private var markClock = Date()
     @State private var notice: String?
     @State private var removal: HostProfile?
+    /// The draft question an explicit saved-session removal answers before its catalog write, and
+    /// the question waiting for the surface it replaced to close.
+    @State private var removalQuestion: RemovalQuestion?
+    @State private var requeuedRemovalQuestion: RemovalQuestion?
+    @State private var leaving: LeavingRequest?
+    @State private var requeuedLeaving: LeavingRequest?
     @State private var refreshing: HostProfile?
     @State private var refreshPass = UUID()
     @State private var refreshFailures: Set<UUID> = []
+    @State private var eviction: EvictionQuestion?
+    @State private var refusedEviction: EvictionQuestion?
 
-    var body: some View {
+    private var navigation: some View {
         NavigationStack(path: $path) {
             browser(scope: $homeScope, query: $homeQuery) { profile in
                 open(profile, browseSession: true)
@@ -76,8 +84,7 @@ struct HostList: View {
                             sessions.detach(presentation)
                             path = []
                         }) {
-                            sessions.disconnect(presentation.connection.profile)
-                            path = []
+                            requestDisconnect(presentation.connection.profile) { path = [] }
                         }
                         .id(presentation.id)
                     }
@@ -94,7 +101,10 @@ struct HostList: View {
                 }
             }
         }
-        .sheet(item: $sheet, onDismiss: {
+    }
+
+    private var catalogNavigation: some View {
+        navigation.sheet(item: $sheet, onDismiss: {
             if let profile = sessionAfterSheet { sessionAfterSheet = nil; open(profile) }
         }) { request in
             switch request {
@@ -132,10 +142,30 @@ struct HostList: View {
         .confirmationDialog("Remove \(removal?.session ?? "session") from this device?",
                             isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),
                             titleVisibility: .visible, presenting: removal) { profile in
-            Button("Remove Session", role: .destructive) {
-                do { try store.remove(profile); reload() } catch { notice = error.localizedDescription }
-            }
+            Button("Remove Session", role: .destructive) { confirmRemoval(profile) }
         } message: { _ in Text("Its Herdr session keeps running on the host.") }
+    }
+
+    var body: some View {
+        catalogNavigation.modifier(RemovalQuestionAlert(question: $removalQuestion, confirm: { answer($0) }))
+        .onChange(of: removalQuestion) { _, question in
+            // The answered question closed without writing, so the fresh one opens on the following
+            // turn instead of being dropped with the closing alert.
+            if question == nil { presentRequeuedRemoval() }
+        }
+        .onChange(of: removal) { _, profile in
+            // A draft appeared while the plain dialog was open, so the write waits for that
+            // draft's own answer, which opens once the dialog has closed.
+            if profile == nil { presentRequeuedRemoval() }
+        }
+        .modifier(DisconnectQuestionAlert(request: $leaving, answer: { answer($0) }))
+        .onChange(of: leaving == nil) { _, closed in
+            guard closed, let next = requeuedLeaving else { return }
+            requeuedLeaving = nil
+            // SwiftUI dismisses an alert during its presentation update, so the next question
+            // opens on the following turn instead of being dropped with the closing one.
+            Task { @MainActor in if leaving == nil { leaving = next } }
+        }
         .onAppear {
             reload()
             sessions.scenePhaseChanged(scenePhase)
@@ -186,7 +216,24 @@ struct HostList: View {
                 markClock = Date()
             }
         }
-        .alert("Sessions", isPresented: $notice.presented) { Button("OK") { notice = nil } } message: { Text(notice ?? "") }
+        .modifier(SessionNoticeAlert(notice: $notice))
+        .modifier(EvictionQuestionAlert(question: $eviction, answer: { answer($0, opening: $1) }))
+        .onChange(of: eviction) { _, question in
+            // The answer arrived on a draft that changed, so that question closed without opening
+            // anything. The saved catalog is read again before the pair: a session no longer saved
+            // fails closed, and a draft that is now empty leaves nothing to ask. Neither opens on
+            // the refused answer.
+            guard question == nil, let refused = refusedEviction else { return }
+            refusedEviction = nil
+            guard stillSaved(refused) else { return }
+            guard let again = refused.askedAgain(in: sessions) else {
+                notice = "Nothing opened. The draft changed before your answer arrived."
+                return
+            }
+            Task { @MainActor in
+                if eviction == nil, leaving == nil, stillSaved(again) { eviction = again }
+            }
+        }
     }
 
     private func visibleAgents(matching query: String, in catalog: HostCatalog) -> [HomeAgent] {
@@ -425,13 +472,12 @@ struct HostList: View {
             Button("Edit Session") { sheet = .session(host, profile) }
             if sessions.contains(profile) || observers.canPause(profile) {
                 Button("Disconnect", systemImage: "power", role: .destructive) {
-                    sessions.disconnect(profile)
-                    closeInvalidPresentation()
+                    requestDisconnect(profile) { closeInvalidPresentation() }
                 }.accessibilityIdentifier("session.disconnect")
             }
         }
         .swipeActions(allowsFullSwipe: false) {
-            Button("Remove", role: .destructive) { removal = profile }
+            Button("Remove", role: .destructive) { requestRemoval(profile) }
             Button("Edit") { sheet = .session(host, profile) }.tint(.blue)
         }
     }
@@ -439,10 +485,128 @@ struct HostList: View {
     private func open(_ profile: HostProfile, agent: SeenAgent? = nil, browseSession: Bool = false) {
         do {
             guard try store.load().contains(profile) else { reload(); return }
-            ancestorQuery = ""
-            let presentation = sessions.open(profile, agent: agent)
-            if path.last?.presentation != presentation { path = [.session(presentation, browseSession: browseSession)] }
+            let request = SessionOpenRequest(agent: agent, browseSession: browseSession)
+            guard let question = EvictionQuestion(opening: profile, request: request, in: sessions) else {
+                openNow(profile, request: request)
+                return
+            }
+            eviction = question
         } catch { notice = error.localizedDescription }
+    }
+
+    /// Runs the open the person asked for. Any retirement here is the one `SceneSessions.open`
+    /// performs, so a confirmed question ends exactly the session and draft it named. It never
+    /// reloads the catalog: applying one retires every connection it no longer holds, which would
+    /// discard drafts no question named.
+    private func openNow(_ profile: HostProfile, request: SessionOpenRequest) {
+        ancestorQuery = ""
+        let presentation = sessions.open(profile, agent: request.agent)
+        if path.last?.presentation != presentation {
+            path = [.session(presentation, browseSession: request.browseSession)]
+        }
+    }
+
+    /// Answers the open question. A refused answer opens nothing: the catalog is read again and
+    /// the pair asks about the current draft, or nothing opens when the draft is now empty.
+    private func answer(_ question: EvictionQuestion, opening: Bool) {
+        eviction = nil
+        guard opening else { return }
+        guard question.stillApplies(in: sessions) else {
+            refusedEviction = question
+            return
+        }
+        guard stillSaved(question) else { return }
+        openNow(question.opening, request: question.request)
+    }
+
+    /// Whether the saved catalog still holds the session `question` opens, read without applying it.
+    /// A session removed or edited while the question was open fails closed: nothing opens and the
+    /// catalog stays as it is.
+    private func stillSaved(_ question: EvictionQuestion) -> Bool {
+        do {
+            guard question.stillSaved(in: try store.load()) else {
+                notice = "\(question.opening.session) changed or was removed. Nothing opened."
+                return false
+            }
+            return true
+        } catch {
+            notice = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Opens the removal the person asked for. A session whose retained connection holds a draft
+    /// owes that draft a question first; a session that holds none shows today's dialog, unchanged.
+    private func requestRemoval(_ profile: HostProfile) {
+        guard let question = sessions.removalQuestion(profile) else {
+            removal = profile
+            return
+        }
+        removalQuestion = question
+    }
+
+    /// Writes the removal the plain dialog asked about, unless a draft appeared while it was open:
+    /// that draft owes its own question, so the write waits for the answer instead of discarding it
+    /// silently. Nothing is written and nothing reloads until then.
+    private func confirmRemoval(_ profile: HostProfile) {
+        guard let question = sessions.removalQuestion(profile) else {
+            remove(profile)
+            return
+        }
+        requeuedRemovalQuestion = question
+        presentRequeuedRemoval()
+    }
+
+    /// Answers the removal question. Only the exact saved session, owning connection and draft the
+    /// question named may be written: a changed draft, a recreated connection or a saved session
+    /// edited since fails closed, and the fresh question opens once the answered alert has closed.
+    private func answer(_ question: RemovalQuestion) {
+        removalQuestion = nil
+        guard question.stillApplies(in: sessions) else {
+            requeuedRemovalQuestion = question.askedAgain(in: sessions)
+            if requeuedRemovalQuestion == nil {
+                notice = "Nothing was removed. The draft changed before your answer arrived."
+            }
+            presentRequeuedRemoval()
+            return
+        }
+        guard stillSaved(question) else { return }
+        remove(question.profile)
+    }
+
+    /// Writes the removal. The write comes first: `reload()` applies the new catalog, and applying
+    /// it is what retires the retained connection and the draft it holds.
+    private func remove(_ profile: HostProfile) {
+        do { try store.remove(profile); reload() } catch { notice = error.localizedDescription }
+    }
+
+    /// Opens the buffered removal question once the surface it replaced has closed, retiring on the
+    /// next turn when that surface is still presented: SwiftUI dismisses during its presentation
+    /// update, so a question opened with that dismissal is dropped.
+    private func presentRequeuedRemoval() {
+        guard requeuedRemovalQuestion != nil else { return }
+        Task { @MainActor in
+            guard removalQuestion == nil, removal == nil, let next = requeuedRemovalQuestion else { return }
+            requeuedRemovalQuestion = nil
+            guard leaving == nil, eviction == nil, stillSaved(next) else { return }
+            removalQuestion = next
+        }
+    }
+
+    /// Whether the saved catalog still holds the session `question` removes, read without applying
+    /// it. A session removed or edited while the question was open fails closed: nothing is written
+    /// and its retained draft stays.
+    private func stillSaved(_ question: RemovalQuestion) -> Bool {
+        do {
+            guard question.stillSaved(in: try store.load()) else {
+                notice = "\(question.profile.session) changed or was removed. Nothing was removed."
+                return false
+            }
+            return true
+        } catch {
+            notice = error.localizedDescription
+            return false
+        }
     }
 
     private func activateShortcuts() {
@@ -454,9 +618,36 @@ struct HostList: View {
     }
 
     private func openShortcut(_ request: SpaceportShortcut) throws {
-        guard sheet == nil, removal == nil else { throw ShortcutFailure.editing }
+        guard sheet == nil, removal == nil, removalQuestion == nil, requeuedRemovalQuestion == nil,
+              leaving == nil, requeuedLeaving == nil,
+              eviction == nil, refusedEviction == nil else { throw ShortcutFailure.editing }
         let presentation = try sessions.openShortcut(request, in: store.catalog())
         if path.last?.presentation != presentation { path = [.session(presentation, browseSession: false)] }
+    }
+
+    /// Asks before an explicit Disconnect discards a draft; a session that holds none ends at
+    /// once, as it always has. `finish` runs only after the session really ended, so a row read
+    /// before its saved session moved cannot take the person away from a connection it does not end.
+    private func requestDisconnect(_ profile: HostProfile, then finish: @escaping () -> Void) {
+        guard sessions.permitsDisconnect(profile) else { return }
+        guard let confirmation = sessions.disconnectConfirmation(profile) else {
+            sessions.disconnect(profile)
+            finish()
+            return
+        }
+        leaving = LeavingRequest(confirmation: confirmation, finish: finish)
+    }
+
+    /// Answers the open question. A changed connection or draft ends nothing; the fresh question
+    /// opens on what would go now once the answered alert has closed.
+    private func answer(_ request: LeavingRequest) {
+        leaving = nil
+        switch sessions.answer(request.confirmation) {
+        case .disconnected:
+            request.finish()
+        case let .refused(fresh):
+            requeuedLeaving = fresh.map { LeavingRequest(confirmation: $0, finish: request.finish) }
+        }
     }
 
     private func closeInvalidPresentation() {
@@ -468,8 +659,14 @@ struct HostList: View {
     }
 
     private func reload(whileInSession: Bool = false) {
-        do {
-            let latest = try store.catalog()
+        switch CatalogReload(read: { try store.catalog() }) {
+        case let .failed(error):
+            // The catalog on screen, every retained connection with its draft, and the presented
+            // session all stay: applying the empty catalog this read does not have would retire all
+            // three. Only the read's own error is shown.
+            notice = error.localizedDescription
+
+        case let .applied(latest):
             if whileInSession && catalog.hosts == latest.hosts && catalog.profiles == latest.profiles { return }
             catalog = latest
             if case let .host(id) = homeScope, !latest.hosts.contains(where: { $0.id == id }) { homeScope = .allHosts }
@@ -477,10 +674,6 @@ struct HostList: View {
             loadedCatalog = true
             sessions.reconcile(catalog.profiles)
             closeInvalidPresentation()
-        } catch {
-            sessions.reconcile([])
-            closeInvalidPresentation()
-            notice = error.localizedDescription
         }
     }
 

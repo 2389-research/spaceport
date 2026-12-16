@@ -646,6 +646,18 @@ extension SessionWorkflowTests {
             let disconnect = app.buttons["session.disconnect"]
             reveal(disconnect, in: app)
             disconnect.tap()
+            let question = app.alerts["Disconnect and discard draft?"]
+            XCTAssertTrue(question.waitForExistence(timeout: 5),
+                          "Disconnecting with an unsent draft must ask first.")
+            XCTAssertTrue(question.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists,
+                          "The question must name the draft it would discard.")
+            question.buttons["Cancel"].tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(terminal.exists, "Cancel keeps the session connected.")
+            reveal(disconnect, in: app)
+            disconnect.tap()
+            XCTAssertTrue(question.waitForExistence(timeout: 5))
+            question.buttons["Disconnect and Discard"].tap()
             var closed = try await Self.sshWitness("sample")
             for _ in 0..<10 where closed.workers == bothLogins.workers {
                 try await Task.sleep(for: .milliseconds(200))

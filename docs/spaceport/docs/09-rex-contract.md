@@ -62,19 +62,43 @@ Select by backend and native ID. Keep Herdr commands and input away from a visib
 If Rex goes stale, require an explicit choice before showing Herdr. Never switch because a session disappeared.
 Check the view revision and grid size across the export. Discard late or incomplete samples.
 Each sample starts with a blank emulator. Discard its replies and never combine it with streaming output.
-This preview has no input, resize or ownership rights. The metadata-only `--app` launch never requests a screen.
+This preview has no input, resize or ownership rights. The `--app` probe first captures metadata alone.
+Its second launch checks passive screens and external changes to tabs, splits and workspaces.
 
-On macOS or Linux, enable **Use Rex** and restart. Add a verified SSH host through **Add Device**.
+On macOS or Linux, enable **Use Rex** and restart. Use **Add Device** for all Rex connections.
+Keep existing SSH aliases. Treat `local` in the form as the current account's default Rex socket.
+For local sockets, check the file, running listener and kernel peer before trusting the endpoint.
+For direct connections, require the built-in Rex Tailscale HTTPS URL, a tailnet address and a valid certificate.
+Verify the published server URL and Tailscale user ID. Never try another transport after a failure.
+Subscribe to all session events on each device. Reconcile layout changes without adopting another client's focus.
+Refresh after idle timeouts and periodically on busy connections for changes that do not emit events.
+Keep each connected target's observer and terminal streams separate. Include the target when resolving session and block IDs.
+Adding a host preserves the current selection. Disconnecting the selected host never transfers keyboard input to another host.
+On a selected Rex device, **New Workspace** requests one session with a default shell.
+Check the instance and principal on a separate connection before sending the request. Never retry a missing receipt.
+Follow the receipt only while the original device and selection remain active. Wait for a matching placed terminal.
 Connecting reads the roster. Selecting a workspace, tab or pane attaches its selected terminal for shared input.
 Verify the account and server instance again. Wait for a live frame before accepting keystrokes.
 Group only adjacent plain text already in the queue. Keep special keys, control characters and pastes separate.
-Check membership and the receipt for each write. Poll output between writes.
+Keep the roster subscription off the shared terminal connection. Join only the selected session.
+Verify the placed block before requesting its stream. Never use `session.attach_all` on a shared input connection.
+It would let the connection issue actions after leaving the session.
+Send each shared write through `client.action` with explicit session and block IDs.
+Rex checks membership as it runs the action. Check the byte receipt and poll output between writes.
 Process up to eight ready data frames in order before painting. Never wait to fill a batch.
 Reuse live streams for the active pane and its visible siblings. Resume sampling if a stream stops.
 Use a separate export for a passive CLI selection, even when the pane has a parked stream.
-Keep the remote grid and server focus intact. Other Rex clients can stay attached and send input.
+Show a matching read-only sample while connecting. Keep it separate from the first live frame.
+Use the configured text size. Follow the cursor locally when the shared grid exceeds the pane.
+Align splits to whole cells. Draw the shared Herdr pane colors and show only the selected live cursor.
+Use the same pixel scrollbar and drag geometry for local Rex history. Never forward a drag to the shell.
+Fit the selected stream and visible siblings that already have streams. A sibling never accepts keys.
+Keep passive exports and hidden tabs out of resize requests.
+On a live text pane, check size through `client.action`. Request a fit only when Rex reports an explicit null owner.
+Never claim the block or change server focus. Wait for the ordered data stream to apply the size.
+Keep images proportional. Other Rex clients can stay attached and send input.
 Stop input on selection change or loss. Keep up to four recent streams while the device remains live.
-Release a stream with pending input on departure. Detach before closing a healthy connection.
+Release a stream with pending input or resize on departure. Detach before closing a healthy connection.
 Consume events in order on each channel. Only complete roster projections can replace an earlier pending display update.
 If a passive export fails, clear its cells and keep healthy terminal streams available.
 If the device drops, require **Reconnect**. Recheck the host and native IDs. Never switch to another terminal on failure.
@@ -82,6 +106,15 @@ If the device drops, require **Reconnect**. Recheck the host and native IDs. Nev
 Allow 4 MiB for text and 32 MiB for graphics records per snapshot.
 Restore the visible alternate grid and direct RGBA pixels. Never follow a path or open shared memory.
 Discard the canvas on grid change or exit. Never display a partial transfer.
+Apply synchronized cursor moves before placing direct tiles. Present completed images at frame boundaries.
+For mode 1016, map the pointer into the remote image. Ignore new presses outside it.
+Keep cell positions for text mouse protocols, including ordinary SGR.
+Keep one deadline across each connection setup, including lookup and the first terminal frame.
+Treat a lost creation receipt as unknown. Distinguish it from a refusal or a failed connection.
+Coalesce only adjacent unsent pointer moves. Keep button presses, releases and keys in order.
+For busy streams, yield once for paint before a second bounded read. Never replay an input.
+Retry a mismatched visible grid at most once every three seconds while local bounds stay unchanged.
+Wait for outstanding writes before retrying. Stop retrying when the observed grid fits.
 Keep the saved device's CLI focus action passive. See [shared input evidence](../evidence/rex-r0.md#saved-device-keyboard-input).
 
 The [native Mac test](../evidence/rex-r0.md#native-mac-terminal) uses Spaceport's existing backend worker and terminal painter.

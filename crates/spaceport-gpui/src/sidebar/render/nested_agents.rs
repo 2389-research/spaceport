@@ -71,6 +71,7 @@ impl SpaceportWindow {
         let selected = index == self.selected_endpoint;
         let mut focused = None;
         let mut rows = Vec::new();
+        let now = spaceport_client::agent_idle::now_ms();
         for agent in sorted_agents(snapshot, self.agent_sort)
             .into_iter()
             .filter(|agent| agent.workspace_id == workspace_id)
@@ -79,7 +80,9 @@ impl SpaceportWindow {
                 continue;
             };
             let gap = self.agent_row_gap(rows.len());
-            let row = self.agent_cell(index, agent, snapshot, &row_cx, lines, gap, true, None, cx);
+            let row = self.agent_cell(
+                index, agent, snapshot, &row_cx, lines, gap, true, None, now, cx,
+            );
             if !(selected && agent.focused) {
                 rows.push(row.into_any_element());
                 continue;

@@ -1,0 +1,125 @@
+// ABOUTME: Choose a Rex connection from the saved address without probing other transports.
+// ABOUTME: Bind the observer and screen connections to the same authenticated server.
+use crate::{Error, Result, control::Control, local, ssh};
+#[cfg(test)]
+use std::time::Duration;
+use std::{path::Path, sync::Weak, time::Instant};
+#[cfg(feature = "terminal")]
+mod attach;
+mod channel;
+mod opening;
+pub use channel::Channel;
+pub(crate) use opening::Opening;
+#[cfg(test)]
+mod tests;
+
+/// Normalize new form input once. A previously saved SSH alias named
+/// "local" retains its original meaning when loaded from the catalog.
+pub fn address(input: &str) -> String {
+    if input == "local" {
+        "local://".to_owned()
+    } else if input.starts_with("https://") {
+        input
+            .strip_suffix('/')
+            .unwrap_or(input)
+            .to_ascii_lowercase()
+    } else {
+        input.to_owned()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target<'a> {
+    Local(Option<&'a Path>),
+    Ssh(&'a str),
+    Tailscale(&'a str),
+}
+
+impl<'a> Target<'a> {
+    pub fn parse(target: &'a str) -> Option<Self> {
+        if target == "local://" {
+            Some(Self::Local(None))
+        } else if let Some(path) = target.strip_prefix("unix://") {
+            let path = Path::new(path);
+            (path.is_absolute()
+                && path.file_name().is_some()
+                && !path
+                    .components()
+                    .any(|part| part == std::path::Component::ParentDir)
+                && !target.chars().any(char::is_control)
+                && target.len() <= 1024)
+                .then_some(Self::Local(Some(path)))
+        } else if let Some(host) = crate::tailnet_host(target) {
+            Some(Self::Tailscale(host))
+        } else {
+            ssh::valid_target(target).then_some(Self::Ssh(target))
+        }
+    }
+}
+
+pub struct Connection {
+    pub guard: ssh::Guard,
+    pub observer: Channel,
+    pub pin: Vec<u8>,
+    pub screens: Channel,
+}
+
+fn discover(
+    stream: Channel,
+    address: &str,
+    pending: Weak<()>,
+    deadline: Instant,
+) -> Result<crate::control::Pin> {
+    // Pings can keep a read alive indefinitely, even before the identity reply.
+    let _guard = ssh::Guard::own(stream.stop_handle()?, pending, deadline)?;
+    Control::open_at(stream, address)?.identify(address)
+}
+
+pub fn connect_pending(address: &str, pending: Weak<()>) -> Result<Connection> {
+    let opening = Opening::new(pending.clone());
+    let deadline = opening.deadline;
+    let target = Target::parse(address).ok_or(Error::Untrusted)?;
+    let default;
+    let path = match target {
+        Target::Ssh(host) => {
+            let pair = ssh::connect_pending(host, pending)?;
+            return Ok(Connection {
+                guard: pair.guard,
+                observer: pair.observer.into(),
+                pin: pair.pin,
+                screens: pair.screens.into(),
+            });
+        }
+        Target::Local(None) => {
+            default = opening.lookup(local::default_path)?;
+            Some(default.as_path())
+        }
+        Target::Local(Some(path)) => Some(path),
+        Target::Tailscale(_) => None,
+    };
+    let open = || -> Result<Channel> {
+        match (path, target) {
+            (Some(path), _) => Ok(local::connect_pending(path, &opening)?.into()),
+            (_, Target::Tailscale(host)) => Channel::tls(host, &opening),
+            _ => Err(Error::Untrusted),
+        }
+    };
+    // Only server identity is available until the caller checks its saved record.
+    let pin = discover(open()?, address, pending.clone(), deadline)?;
+    if let Some(path) = path {
+        local::verify(&pin, path)?;
+    }
+    let observer = open()?;
+    let screens = open()?;
+    let guard = ssh::Guard::own(
+        [observer.stop_handle()?, screens.stop_handle()?],
+        pending,
+        deadline,
+    )?;
+    Ok(Connection {
+        guard,
+        observer,
+        screens,
+        pin: serde_json::to_vec(&pin)?,
+    })
+}

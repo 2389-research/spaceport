@@ -111,6 +111,7 @@ pub struct Emulator {
     processor: Processor<SyncPending>,
     scanner: Scanner,
     scrollback_lines: usize,
+    sgr_pixels: bool,
     size: Size,
     term: Term<Listener>,
     title: Option<String>,
@@ -140,6 +141,7 @@ impl Emulator {
             processor: Processor::new(),
             scanner: Scanner::default(),
             scrollback_lines,
+            sgr_pixels: false,
             size,
             term,
             title: None,
@@ -159,7 +161,7 @@ impl Emulator {
             term,
             ..
         } = self;
-        let mut handler = Handler(term);
+        let mut handler = Handler(term, &mut self.sgr_pixels);
         scanner.feed(bytes, |run| processor.advance(&mut handler, run));
         self.damage.fed = true;
         self.drain_events();
@@ -176,7 +178,8 @@ impl Emulator {
         if !self.sync_pending() {
             return;
         }
-        self.processor.stop_sync(&mut Handler(&mut self.term));
+        self.processor
+            .stop_sync(&mut Handler(&mut self.term, &mut self.sgr_pixels));
         self.damage.fed = true;
         self.drain_events();
     }
@@ -227,7 +230,11 @@ impl Emulator {
     }
 
     pub fn modes(&self) -> Modes {
-        Modes::new(*self.term.mode(), self.scanner.win32_input())
+        Modes::new(
+            *self.term.mode(),
+            self.scanner.win32_input(),
+            self.sgr_pixels,
+        )
     }
 
     /// The PTY bytes for `input` under the current modes.

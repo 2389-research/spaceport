@@ -7,6 +7,7 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     let right = std::env::var("SPACEPORT_REX_TEST_SECOND")?;
     ensure!(left != right, "expected distinct blocks");
     let operand = u64::from(std::process::id()) + 1_000_000;
+    check_opening(handle, cx).await?;
     type_and_verify(handle, cx, &left, operand).await?;
     let initial = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
     let (target, point) = with_root(handle, cx, |_, window, cx| {
@@ -29,6 +30,7 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     target.click(point.x.to_f64(), point.y.to_f64())?;
     drop(target);
     type_and_verify(handle, cx, &right, operand + 100_000).await?;
+    capture_pane(handle, cx, "live").await?;
     let session = std::env::var("SPACEPORT_REX_TEST_SESSION")?;
     handle.update(cx, |view, window, cx| -> Result<()> {
         let key = (session.as_str().into(), left.as_str().into());
@@ -100,6 +102,157 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     Ok(())
 }
 
+async fn check_opening(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
+    let start = Instant::now();
+    capture_pane(handle, cx, "opening").await?;
+    until(handle, cx, |cx| {
+        let monitor = cx.global::<Monitor>();
+        monitor.space().is_some_and(|space| {
+            space
+                .key()
+                .and_then(|key| monitor.screen(key, space.revision))
+                .is_some()
+        }) || monitor
+            .input_view()
+            .is_some_and(|v| v.read(cx).live_frame().is_some())
+    })
+    .await?;
+    eprintln!("rex_first_screen_ms={}", start.elapsed().as_millis());
+    capture_pane(handle, cx, "first").await?;
+    until(handle, cx, |cx| {
+        cx.global::<Monitor>()
+            .input_view()
+            .is_some_and(|v| v.read(cx).live_frame().is_some())
+    })
+    .await?;
+    eprintln!("rex_first_live_ms={}", start.elapsed().as_millis());
+    Ok(())
+}
+
+pub(super) async fn capture_pane(handle: Handle, cx: &mut AsyncApp, state: &str) -> Result<()> {
+    let Some(root) = std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_CAPTURE") else {
+        return Ok(());
+    };
+    let root = std::path::PathBuf::from(root);
+    ensure!(root.is_absolute(), "capture directory must be absolute");
+    let step = std::env::var("SPACEPORT_REX_TEST_STEP")?;
+    let widths: &[f32] = if state == "first" {
+        &[1280.]
+    } else {
+        &[390., 1280.]
+    };
+    for &width in widths {
+        handle.update(cx, |_, window, _| window.resize(size(px(width), px(800.))))?;
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while handle.update(cx, |_, window, _| window.viewport_size())? != size(px(width), px(800.))
+        {
+            ensure!(Instant::now() < deadline, "window failed to resize");
+            cx.background_executor()
+                .timer(Duration::from_millis(16))
+                .await;
+        }
+        if state == "devices" {
+            with_root(handle, cx, |_, window, cx| {
+                draw(window, cx);
+                Ok(())
+            })?;
+            handle.update(cx, |view, _, _| {
+                view.menu.anchor = view.sessions_anchor.get();
+            })?;
+            with_root(handle, cx, |_, window, cx| {
+                draw(window, cx);
+                Ok(())
+            })?;
+            while handle.update(cx, |view, _, _| {
+                view.menu.appear.state.moving(crate::motion::now())
+            })? {
+                ensure!(Instant::now() < deadline, "Devices did not settle");
+                cx.background_executor()
+                    .timer(Duration::from_millis(16))
+                    .await;
+            }
+        }
+        if state == "live" {
+            with_root(handle, cx, |_, window, cx| {
+                draw(window, cx);
+                Ok(())
+            })?;
+            until(handle, cx, split_fits)
+                .await
+                .context("Rex did not apply both visible grids")?;
+            if width == 1280. {
+                drag_history(handle, cx).await?;
+            }
+        }
+        let image = with_root(handle, cx, |_, window, cx| {
+            draw(window, cx);
+            window.render_to_image()
+        })?;
+        let path = root.join(format!("rex-{step}-{state}-{width:.0}.png"));
+        cx.background_spawn(async move { image.save(path) }).await?;
+    }
+    Ok(())
+}
+
+async fn drag_history(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
+    let (target, top, bottom) = with_root(handle, cx, |_, window, cx| {
+        let bounds = cx
+            .global::<Monitor>()
+            .input_view()
+            .and_then(|v| v.read(cx).bounds())
+            .context("missing history bounds")?;
+        let x = bounds.right().to_f64() - 3.;
+        Ok((
+            crate::sidebar::native_tests::Target::acquire(window)?,
+            (x, bounds.top().to_f64() + 2.),
+            (x, bounds.bottom().to_f64() - 2.),
+        ))
+    })?;
+    for (from, to, live) in [(bottom, top, false), (top, bottom, true)] {
+        target.drag(from, to)?;
+        until(handle, cx, |cx| {
+            cx.global::<Monitor>()
+                .input_view()
+                .and_then(|v| v.read(cx).live_screen())
+                .and_then(|s| s.scroll)
+                .is_some_and(|s| {
+                    s.max_offset_from_bottom > 0
+                        && s.offset_from_bottom == if live { 0 } else { s.max_offset_from_bottom }
+                })
+        })
+        .await
+        .context("scrollbar did not reach the requested end of the history")?;
+    }
+    Ok(())
+}
+
+fn split_fits(cx: &App) -> bool {
+    let monitor = cx.global::<Monitor>();
+    let Some(tab) = monitor.space().and_then(|space| space.tab()) else {
+        return false;
+    };
+    tab.panes.len() == 2
+        && tab.panes.iter().all(|pane| {
+            let view = if &pane.key == tab.key() {
+                monitor.input_view()
+            } else {
+                monitor.sibling_view(&pane.key)
+            };
+            view.is_some_and(|v| {
+                let view = v.read(cx);
+                view.live_frame()
+                    .zip(view.size())
+                    .is_some_and(|(frame, size)| {
+                        (frame.width, frame.height) == (size.cols(), size.rows())
+                            && view
+                                .live_screen()
+                                .and_then(|s| s.scroll)
+                                .is_some_and(|s| s.max_offset_from_bottom > 0)
+                    })
+            })
+        })
+}
+
 async fn type_and_verify(
     handle: Handle,
     cx: &mut AsyncApp,
@@ -146,7 +299,15 @@ async fn type_and_verify(
             !crate::smoke::has_output(view.live_frame().context("missing frame")?, &expected),
             "stale test output"
         );
-        for c in format!("echo $(({operand}*7))").chars() {
+        // Backspace must edit the queued text before Enter reaches this pane.
+        let print = if std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_CAPTURE").is_some() {
+            // At eight columns Bash wraps its prompt. On widening it erases
+            // the preceding row too. Keep the marker outside that redraw.
+            "seq 1 85; printf '%s\\n\\n'"
+        } else {
+            "echo"
+        };
+        for c in format!("{print} $(({operand}*7))x").chars() {
             ensure!(
                 window.dispatch_keystroke(
                     Keystroke {
@@ -159,6 +320,7 @@ async fn type_and_verify(
                 "missed text"
             );
         }
+        key("backspace", window, cx)?;
         key("enter", window, cx)?;
         let after = host.read(cx).input_probe;
         ensure!(

@@ -26,9 +26,16 @@ pub(crate) mod fence;
 #[cfg(test)]
 mod fixtures;
 mod follow;
+mod list;
 mod order;
 pub(crate) mod origin;
 mod polling;
+mod visit;
+#[allow(
+    dead_code,
+    reason = "2026-12-16: no window holds a Briefing visit yet (#752, #758)"
+)]
+pub(crate) mod visit_controller;
 mod wake;
 
 pub use error::Error;
@@ -148,6 +155,8 @@ pub(super) struct Endpoint {
     /// The Briefing roster read from this connection's newest snapshot; see
     /// [`crate::briefing`].
     briefing: crate::briefing::Roster,
+    /// Unlike the catalog ID, this identity cannot be reused after removal and re-addition.
+    briefing_owner: Arc<()>,
     /// One bounded record per session that roster names, for the detail a
     /// person opens and the mark they make of what they read; see
     /// [`crate::briefing::history`].
@@ -166,6 +175,7 @@ pub(super) struct Endpoint {
     pub(crate) last_seen: crate::palette::LastSeen,
     /// Back and Forward through the panes `live()` has focused.
     pub(crate) history: History,
+    /// Connection starts; readings, records and visits name the one they belong to.
     pub generation: u64,
     pub(crate) toasts: crate::notifications::Toasts,
     /// Derived from `live().snapshot`; refreshed by `sync_live` whenever
@@ -357,10 +367,8 @@ impl Endpoint {
         *self.host.live_mut() = self.connection.take_update().unwrap_or_default();
     }
 
-    /// Trades this endpoint's connection, and its projection, for another
-    /// client of the same daemon that said hello with an active surface, as
-    /// an editor group's own connection does. The caller keeps the one this
-    /// endpoint had.
+    /// Trades this endpoint's connection for another client's, starting a new
+    /// connection so earlier readings, records and visits no longer stand.
     pub(crate) fn trade_connection(
         &mut self,
         connection: &mut ConnectionBridge,
@@ -369,6 +377,9 @@ impl Endpoint {
         std::mem::swap(&mut self.connection, connection);
         std::mem::swap(self.host.live_mut(), live);
         self.initial_surface = true;
+        // The connection read from here on is another one, so what was read
+        // from the traded one is not joined to it.
+        self.generation += 1;
         self.enter(Transition::Trade(self.transport()));
         self.sync_live();
     }
@@ -427,11 +438,13 @@ impl Endpoint {
         // start, which gives the roster its first real attachment.
         let generation = 0;
         let briefing = crate::briefing::Roster::new(target.clone(), generation);
+        let briefing_owner = Arc::new(());
         Self {
             id,
             label,
             connection: ConnectionBridge::new(target),
             briefing,
+            briefing_owner,
             briefing_records: Default::default(),
             host,
             saved: None,

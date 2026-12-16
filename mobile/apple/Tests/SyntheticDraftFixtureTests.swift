@@ -10,11 +10,12 @@ import XCTest
 /// reaches no host, Keychain item, saved default, roster observer or socket, and `open(_:)` — the
 /// call that starts an attach, resumes observers and performs the eviction — is never called.
 ///
-/// No screen asks the draft-loss question yet (`MobileConnection.draftLoss(on:)` says so), so the
-/// fixture captures the `HomeSessionRow` such a question would cover rather than a prompt. The one
-/// existing component that shows a draft, `DraftComposer`, cannot be captured faithfully here: it
-/// reads `MobileConnection.view`, which only a completed attach sets, and draws its text through a
-/// UIKit text view that `ImageRenderer` does not rasterize.
+/// Home now asks the capacity question before it opens a third session (`EvictionQuestion`), but a
+/// system alert is drawn by UIKit outside the render tree, so this fixture still captures the
+/// `HomeSessionRow` that question covers rather than a prompt. The one existing component that
+/// shows a draft, `DraftComposer`, cannot be captured faithfully here: it reads
+/// `MobileConnection.view`, which only a completed attach sets, and draws its text through a UIKit
+/// text view that `ImageRenderer` does not rasterize.
 @MainActor
 struct SyntheticDraftFixture {
     static let draftText = "review the eviction prompt"
@@ -70,9 +71,10 @@ struct SyntheticDraftFixture {
 
     /// The connection opening `opening` would end for capacity, or `nil` when it ends nothing.
     var evicted: MobileConnection? { sessions.evicted(for: openingProfile) }
-    /// The question opening the third session asks; asking discards nothing.
+    /// The answer opening the third session gets at the decision layer; asking discards nothing.
+    /// `EvictionQuestion` wraps it with the copy Home shows.
     var eviction: DraftLossOnOpen? { sessions.eviction(opening: openingProfile) }
-    /// The question the session screen's Disconnect asks, which `leave()` still ignores.
+    /// The question the session screen's Disconnect would ask; `leave()` still discards without one.
     var leave: DraftLoss? { connection.draftLoss(on: .leave) }
     /// The drafts a reload that no longer holds `saved` would discard.
     var reload: DraftLossOnReconcile? { sessions.retirements(applying: [companionProfile]) }
@@ -128,15 +130,20 @@ final class SyntheticDraftFixtureTests: XCTestCase {
         XCTAssertTrue(fixture.stillEvicts(eviction), "A reload preview leaves the retained pair alone")
     }
 
+    /// Each capture is named `synthetic-draft-home-row-<device>`, ASCII and free
+    /// of spaces: that name is the whole handover, since
+    /// `.github/workflows/ios-pr-tests.yml` exports exactly these two names from
+    /// the result bundle through `scripts/ios-fixture-images.py`, which carries no
+    /// other attachment, no log and no bundle out of the run.
     func testHomeRowRendersForPhoneAndIPadWithoutAHost() throws {
         let fixture = SyntheticDraftFixture()
-        let widths: [(String, CGFloat)] = [("Phone", 393), ("iPad", 820)]
-        for (name, width) in widths {
+        let widths: [(slug: String, width: CGFloat)] = [("phone", 393), ("ipad", 820)]
+        for (slug, width) in widths {
             let image = try XCTUnwrap(fixture.rowImage(width: width))
             XCTAssertEqual(image.size.width, width)
             XCTAssertGreaterThan(image.size.height, 0)
-            let capture = XCTAttachment(image: image)
-            capture.name = "Home row · retained session with an unsent draft · \(name)"
+            let capture = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
+            capture.name = "synthetic-draft-home-row-\(slug)"
             capture.lifetime = .keepAlways
             add(capture)
         }

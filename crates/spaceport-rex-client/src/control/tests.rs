@@ -2,5 +2,7 @@
 // ABOUTME: Keep attachment and ticket handling outside the observer.
 use super::*;
 mod attachment;
+mod deadline;
+mod session;
 #[cfg(target_os = "macos")]
 mod terminal;

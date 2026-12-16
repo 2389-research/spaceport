@@ -15,7 +15,7 @@ pub enum MouseReporting {
     Motion,
 }
 
-/// How mouse reports are encoded (DECSET 1005, 1006).
+/// How mouse reports are encoded (DECSET 1005, 1006, 1016).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum MouseEncoding {
     /// `CSI M` with one byte per value, so positions stop at 222.
@@ -25,6 +25,8 @@ pub enum MouseEncoding {
     Utf8,
     /// `CSI < b ; x ; y M/m`, with no position limit.
     Sgr,
+    /// SGR with positions in remote pixels.
+    SgrPixels,
 }
 
 /// The input modes in effect, read after every feed.
@@ -63,7 +65,7 @@ impl Modes {
         self.kitty_keyboard & 8 != 0
     }
 
-    pub(crate) fn new(mode: TermMode, win32_input: bool) -> Self {
+    pub(crate) fn new(mode: TermMode, win32_input: bool, sgr_pixels: bool) -> Self {
         let mouse = if mode.contains(TermMode::MOUSE_MOTION) {
             MouseReporting::Motion
         } else if mode.contains(TermMode::MOUSE_DRAG) {
@@ -73,7 +75,9 @@ impl Modes {
         } else {
             MouseReporting::Off
         };
-        let mouse_encoding = if mode.contains(TermMode::SGR_MOUSE) {
+        let mouse_encoding = if sgr_pixels {
+            MouseEncoding::SgrPixels
+        } else if mode.contains(TermMode::SGR_MOUSE) {
             MouseEncoding::Sgr
         } else if mode.contains(TermMode::UTF8_MOUSE) {
             MouseEncoding::Utf8

@@ -356,11 +356,17 @@ Closing the composer during an upload cancels delivery and preserves the draft.
 
 Set the terminal text size and choose your toolbar keys in Settings. Swipe the keys for more controls. Drag vertically on the terminal to scroll.
 Each window keeps its two most recently opened sessions in memory. Browsing Home keeps the current terminal attached.
+On iOS, opening a third session from Home asks before the least recently used one ends with its unsent draft.
+Shortcuts and widgets refuse to open a session if doing so would discard a draft.
+Cancel keeps both sessions and the draft.
+If that draft or the session you are opening changes before you answer, Spaceport asks again about what is there now.
+It never opens on the older answer, and a session no longer saved opens nothing.
 On return to a parked session, Spaceport checks the existing SSH connection and waits for Herdr before enabling input.
 If the active session loses its SSH transport or the host stops answering the resume check, Spaceport tries one fresh connection.
 It checks the host key again. If the password is no longer available, sign in again.
 A refused resume or an interrupted agent switch requires a fresh selection. Spaceport never replays terminal input.
 Choose **Disconnect** in the session browser to close the connection and discard its local draft.
+When the draft is not empty, Spaceport names it and asks first; Cancel keeps the session and the draft.
 
 In Spaceport, **Settings → Agents → Live Activities** controls whether the selected session shows agent counts on the Lock Screen.
 The switch defaults to on. Turning it off removes the current activity and saves your choice on this device.

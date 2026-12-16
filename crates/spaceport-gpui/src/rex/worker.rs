@@ -1,4 +1,4 @@
-// ABOUTME: Observe verified SSH devices and the Mac fixture on background threads.
+// ABOUTME: Observe verified Rex devices and the Mac fixture on background threads.
 // ABOUTME: End the epoch on loss or backlog and shut down the socket on quit.
 use super::{Monitor, Observation};
 use gpui::App;
@@ -8,13 +8,13 @@ use spaceport_rex_client::{Error, Result, control};
 #[cfg(target_os = "macos")]
 use std::{
     fs::{self, File},
-    io::Read,
     net::Shutdown,
+    os::unix::net::UnixStream,
     os::{fd::AsFd, unix::fs::MetadataExt},
     path::{Path, PathBuf},
 };
 use std::{
-    os::unix::net::UnixStream,
+    io::Read,
     sync::mpsc::{self, SyncSender, TryRecvError},
     time::Duration,
 };
@@ -85,10 +85,11 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
         })
     })
     .detach();
-    receive_observations(receive, cx);
+    receive_observations(receive, None, cx);
 }
 
-fn receive_observations(receive: Feed, cx: &mut App) {
+pub(super) fn receive_observations(receive: Feed, target: Option<String>, cx: &mut App) {
+    let device = target.clone();
     let timer = cx.background_executor().clone();
     let task = cx.spawn(async move |cx| {
         loop {
@@ -96,7 +97,9 @@ fn receive_observations(receive: Feed, cx: &mut App) {
             if let Some(result) = receive.latest() {
                 let ended = result.is_err();
                 cx.update(|cx| {
-                    let monitor = cx.global_mut::<Monitor>();
+                    let Some(monitor) = Monitor::find_mut(device.as_deref(), cx) else {
+                        return;
+                    };
                     match result {
                         Ok(frame) => monitor.publish(frame),
                         Err(error) => {
@@ -119,7 +122,9 @@ fn receive_observations(receive: Feed, cx: &mut App) {
             }
         }
     });
-    cx.global_mut::<Monitor>().tasks.push(task);
+    if let Some(monitor) = Monitor::find_mut(target.as_deref(), cx) {
+        monitor.tasks.push(task);
+    }
 }
 
 // The launcher verifies the remote login, running process and listener before
@@ -138,7 +143,7 @@ fn read_verified(path: &Path, socket: &UnixStream, send: &Publisher) -> Result<(
     watch(socket, &pin, send)
 }
 
-fn watch(socket: &UnixStream, pin: &[u8], send: &Publisher) -> Result<()> {
+fn watch(socket: impl Read + std::io::Write, pin: &[u8], send: &Publisher) -> Result<()> {
     control::observe(socket, pin, |roster| {
         let next = Observation::prepare(roster)?;
         send.publish(Ok(next))?;

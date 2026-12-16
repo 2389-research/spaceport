@@ -4,6 +4,18 @@ This diagnostic reads Rex 1.0.1 session and program metadata at API revision 31.
 Rust can read the control WebSocket directly. A separate mode checks samples from the official CLI.
 The opt-in desktop preview uses the control reader. Mobile clients do not use this crate.
 
+## Connect directly or locally
+
+Enable **Use Rex**, restart and choose **Devices → Add Device → Rex**.
+Paste the server's built-in Tailscale HTTPS URL, such as `https://studio.example.ts.net`.
+Spaceport verifies the certificate, published endpoint and signed-in Tailscale user.
+Plain HTTP, arbitrary web hosts and tagged machine identities are unsupported.
+
+Enter `local` to use the current account's running Rex server.
+Use `unix:///absolute/path/to/server.sock` for a custom socket. Enter spaces literally.
+Spaceport verifies the private socket, running listener and peer credentials. It never launches Rex.
+Each device streams changes independently, including tabs and splits opened by another client.
+
 ## Connect to an existing Linux Rex from macOS or Linux
 
 Use a trusted SSH host or `user@host` with a known host key and a noninteractive login.
@@ -14,7 +26,7 @@ It opens no local listener and starts no Rex service.
 
 Enable **Use Rex** and restart Spaceport. Open **Devices → Add Device** and choose Rex.
 Select a workspace, tab or pane to type in its terminal. Other clients can also type.
-Spaceport verifies the saved device again before attaching. It keeps the server's grid size.
+Spaceport verifies the saved device again before attaching. It fits unowned text grids to the pane.
 Switching panes or returning to Herdr stops keyboard input to the hidden pane.
 Spaceport keeps up to four recent, idle terminal connections, including the selected one.
 If a write is pending, Spaceport drops the connection on departure. It never replays keys.

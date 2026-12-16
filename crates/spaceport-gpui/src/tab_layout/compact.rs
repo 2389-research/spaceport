@@ -122,7 +122,7 @@ impl TabLayout for Compact {
             chip
         };
         let (foreground, surface) = (theme.foreground, theme.active);
-        let tooltip = hint(label, muted);
+        let tooltip = hint(label.text(), muted);
         base.px(px(MARGIN_X))
             .py(px(MARGIN_Y))
             .flex_none()

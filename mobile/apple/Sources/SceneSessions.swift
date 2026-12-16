@@ -14,7 +14,8 @@ struct SessionPresentation: Identifiable, Hashable {
 @MainActor
 final class SceneSessions: ObservableObject {
     static let forgotPin = Notification.Name("SpaceportForgotHostPin")
-    static let retainedLimit = 2
+    /// `nonisolated` so a draft question's copy can name the cap off the scene's actor.
+    nonisolated static let retainedLimit = 2
     private let sceneID = UUID()
     private var profiles: [HostProfile] = []
     private var active = false
@@ -202,11 +203,72 @@ final class SceneSessions: ObservableObject {
         saved.contains(connection.profile)
     }
 
+    /// The question an explicit Disconnect asks before `profile`'s unsent draft goes, or `nil`
+    /// when the retained session holds none. Reading it asks nothing and changes nothing, so a
+    /// cancelled question leaves the session and its draft in place. `askedAgain` marks the fresh
+    /// question after a refused answer, so it says why it came back.
+    func disconnectConfirmation(_ profile: HostProfile, askedAgain: Bool = false) -> DisconnectConfirmation? {
+        recent.first { $0.profile == profile }
+            .flatMap { DisconnectConfirmation(connection: $0, askedAgain: askedAgain) }
+    }
+
+    /// Answers `confirmation`. Only the exact saved session, owning connection and draft the
+    /// question named may end: an edit, a new recipient, a replaced attachment, a draft that left
+    /// for its terminal or a connection recreated for the same saved session refuses the answer and
+    /// names the fresh question. The owning connection is the gate, so a replacement that inherited
+    /// the saved session's ID is asked about, never ended.
+    func answer(_ confirmation: DisconnectConfirmation) -> DisconnectAnswer {
+        guard let connection = recent.first(where: { $0.profile.id == confirmation.loss.session }) else {
+            return .refused(nil)
+        }
+        guard confirmation.loss.stillApplies(to: connection) else {
+            return .refused(DisconnectConfirmation(connection: connection, askedAgain: true))
+        }
+        disconnect(connection.profile)
+        return .disconnected
+    }
+
+    /// Whether an explicit Disconnect for `profile` may act. `connection(for:)` retires the retained
+    /// session an edited profile replaces, so a row read before that edit names the same saved
+    /// session as a connection it no longer describes: ending nothing would still take the person
+    /// away from a session that keeps running, and ending the replacement would throw its draft
+    /// away without the question `replacement(opening:)` asks. A session the scene does not retain
+    /// still disconnects, which is how an observer-only row pauses its passive reads.
+    func permitsDisconnect(_ profile: HostProfile) -> Bool {
+        replaced(for: profile) == nil
+    }
+
+    /// Ends `profile`'s retained session, or pauses its passive reads when the scene holds none.
+    /// The profile matches exactly: a replacement that inherited the saved session's ID after an
+    /// edit is not this row's to end. `permitsDisconnect(_:)` reads the same rule before asking.
     func disconnect(_ profile: HostProfile) {
         RosterObservers.shared.pause(profile)
         disconnected.insert(profile.id)
         discard { $0.profile == profile }
         updateObservers()
+    }
+
+    /// The question an explicit saved-session removal asks before its catalog write, or `nil` when
+    /// the retained connection holds no draft and today's dialog may write at once. Reading it
+    /// writes nothing and changes nothing, so a cancelled question leaves the saved session and its
+    /// draft in place.
+    func removalQuestion(_ profile: HostProfile, askedAgain: Bool = false) -> RemovalQuestion? {
+        removalConnection(for: profile)
+            .flatMap { RemovalQuestion(connection: $0, removing: profile, askedAgain: askedAgain) }
+    }
+
+    /// The draft removing `profile` would discard. `removalQuestion(_:)` asks the same rule, so a
+    /// refused answer and the question it replaces read one loss.
+    func draftLoss(removing profile: HostProfile) -> DraftLoss? {
+        removalConnection(for: profile)?.draftLoss(on: .removal)
+    }
+
+    /// The retained connection removing `profile` retires: the one holding the saved session's ID.
+    /// A connection whose saved session moved under the same ID ends with the write too, because
+    /// `reconcile(_:)` retires every connection the reloaded catalog no longer holds, so it is
+    /// asked about rather than discarded unnamed.
+    private func removalConnection(for profile: HostProfile) -> MobileConnection? {
+        recent.first { $0.profile.id == profile.id }
     }
 
     func reconcile(_ profiles: [HostProfile]) {

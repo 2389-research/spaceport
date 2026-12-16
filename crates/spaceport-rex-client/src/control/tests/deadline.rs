@@ -1,0 +1,44 @@
+// ABOUTME: Keep a single request deadline across WebSocket pings and control events.
+// ABOUTME: Leave an unanswered request fenced so shutdown cannot transmit another command.
+use super::*;
+use std::os::unix::net::UnixStream;
+use tungstenite::protocol::Role;
+
+#[test]
+fn keepalive_cannot_extend_a_pending_request() -> Result<()> {
+    for expired in [false, true] {
+        let (client, peer) = UnixStream::pair()?;
+        client.set_read_timeout(Some(Duration::from_secs(1)))?;
+        let mut server = WebSocket::from_raw_socket(peer, Role::Server, None);
+        let mut control = Control {
+            inbox: Default::default(),
+            limit: MAX_ROSTER_BYTES,
+            request: 1,
+            socket: WebSocket::from_raw_socket(client, Role::Client, None),
+        };
+        control.inbox.pending = true;
+        server
+            .send(Message::Ping(Default::default()))
+            .map_err(Error::from)?;
+        let reply = json!({"type":"response","id":"1","seq":0,"payload":{}});
+        server
+            .send(Message::text(reply.to_string()))
+            .map_err(Error::from)?;
+        let now = Instant::now();
+        let deadline = if expired {
+            now
+        } else {
+            now + Duration::from_secs(1)
+        };
+        let outcome = control.receive_reply("1", deadline);
+        assert_eq!(outcome.is_err(), expired);
+        assert_eq!(control.inbox.pending, expired);
+        if expired {
+            assert!(matches!(
+                control.call("session.detach", json!({})),
+                Err(crate::Error::Control(Error::Correlation))
+            ));
+        }
+    }
+    Ok(())
+}

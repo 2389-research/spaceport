@@ -6,11 +6,11 @@
 //! drag keeps.
 
 use spaceport_i18n::Language;
-use spaceport_settings::LayoutMode;
 use spaceport_settings::fields::{
     CLIPBOARD_POSITIONS, DropdownField, NumberField, TOAST_POSITIONS,
 };
 use spaceport_settings::preferences::Preference;
+use spaceport_settings::{AgentIdleIcon, LayoutMode};
 
 /// What an entry of an override dropdown stands for.
 #[derive(Clone, Debug, PartialEq)]
@@ -29,6 +29,9 @@ pub fn picked(field: DropdownField, index: usize, languages: &[Language]) -> Opt
     let local = index.checked_sub(1);
     let flag = local.map(|choice| choice == 0);
     Some(match field {
+        DropdownField::AgentIdleIcon => {
+            Choice::Preference(Preference::AgentIdleIcon(*AgentIdleIcon::ALL.get(index)?))
+        }
         DropdownField::Layout => Choice::Layout(*LayoutMode::ALL.get(index)?),
         DropdownField::Language => {
             Choice::Preference(Preference::Language(languages.get(index)?.clone()))

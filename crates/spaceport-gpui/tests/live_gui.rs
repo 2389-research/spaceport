@@ -59,6 +59,14 @@ mod rex_device;
 mod rex_workspaces;
 
 #[cfg(target_os = "macos")]
+#[path = "live_gui/roster.rs"]
+mod roster;
+
+#[cfg(target_os = "macos")]
+#[path = "live_gui/roster_detail.rs"]
+mod roster_detail;
+
+#[cfg(target_os = "macos")]
 #[path = "live_gui/sidebar_routing.rs"]
 mod sidebar_routing;
 
@@ -116,6 +124,173 @@ fn gui_command(sandbox: &Sandbox, mut env: impl FnMut(&str) -> Option<OsString>)
         }
     }
     command
+}
+
+/// The opt-in directory a run saves native baseline frames into.
+const BASELINE_CAPTURE: &str = "HERDR_TEST_BASELINE_CAPTURE";
+
+/// The absolute directory a run asked for its baselines in, created when it is
+/// missing. A relative value fails here, before a GUI could write a frame
+/// anywhere the caller did not name.
+fn baseline_capture_directory(value: Option<OsString>) -> Option<std::path::PathBuf> {
+    let value = value.filter(|value| !value.is_empty())?;
+    let directory = std::path::PathBuf::from(value);
+    assert!(
+        directory.is_absolute(),
+        "{BASELINE_CAPTURE} must name an absolute directory, not {}",
+        directory.display()
+    );
+    fs::create_dir_all(&directory).unwrap();
+    Some(directory)
+}
+
+/// The absolute directory this fixture run named for its baselines, if any.
+///
+/// Only an ignored capture route runs this. A capture test hands its route the
+/// directory it names instead, so a developer's own [`BASELINE_CAPTURE`] never
+/// reaches a unit test.
+#[cfg(target_os = "macos")]
+fn named_baselines() -> Option<std::path::PathBuf> {
+    baseline_capture_directory(std::env::var_os(BASELINE_CAPTURE))
+}
+
+#[path = "live_gui/baseline.rs"]
+mod baseline;
+
+/// The frames a run's log says its `fixture` saved, in order.
+fn saved_frames<'a>(log: &'a str, fixture: &str) -> Vec<&'a Path> {
+    let prefix = format!("{fixture} baseline saved: ");
+    log.lines()
+        .filter_map(|line| line.strip_prefix(prefix.as_str()))
+        .map(|line| Path::new(line.rsplit_once(" (").map_or(line, |(path, _)| path)))
+        .collect()
+}
+
+/// The routing fixture's core socket: inside the sandbox and bound by nothing.
+///
+/// An explicit socket is attach-only (D58), so the fixture route fails locally
+/// against this path instead of reaching a user's daemon, and it can never
+/// start a core behind the window it captures.
+#[cfg(target_os = "macos")]
+fn absent_core_socket(command: &mut Command, sandbox: &Sandbox) -> std::path::PathBuf {
+    let socket = sandbox.dir.join("no-core.sock");
+    command.env("HC_SOCKET", &socket);
+    socket
+}
+
+/// The environment a capture fixture asks for: the variable that selects it,
+/// the capture directory this run asked for, if any, and the core socket the
+/// run must leave unbound.
+#[cfg(target_os = "macos")]
+fn capture_environment(
+    command: &mut Command,
+    sandbox: &Sandbox,
+    fixture: &str,
+    baselines: Option<std::path::PathBuf>,
+) -> std::path::PathBuf {
+    command.env(fixture, "1");
+    if let Some(root) = baselines {
+        command.env(BASELINE_CAPTURE, root);
+    }
+    absent_core_socket(command, sandbox)
+}
+
+/// The sidebar routing fixture's environment.
+#[cfg(target_os = "macos")]
+fn sidebar_routing_environment(
+    command: &mut Command,
+    sandbox: &Sandbox,
+    baselines: Option<std::path::PathBuf>,
+) -> std::path::PathBuf {
+    capture_environment(command, sandbox, "HERDR_TEST_SIDEBAR_ROUTING", baselines)
+}
+
+/// The roster frame fixture's environment.
+#[cfg(target_os = "macos")]
+fn roster_shot_environment(
+    command: &mut Command,
+    sandbox: &Sandbox,
+    baselines: Option<std::path::PathBuf>,
+) -> std::path::PathBuf {
+    capture_environment(command, sandbox, "HERDR_TEST_ROSTER_SHOT", baselines)
+}
+
+/// The roster detail frame fixture's environment.
+#[cfg(target_os = "macos")]
+fn roster_detail_environment(
+    command: &mut Command,
+    sandbox: &Sandbox,
+    baselines: Option<std::path::PathBuf>,
+) -> std::path::PathBuf {
+    capture_environment(command, sandbox, "HERDR_TEST_ROSTER_DETAIL_SHOT", baselines)
+}
+
+/// The capture a daemon-free fixture route must produce: the Core socket it
+/// leaves unbound, the directory the run named, and the one frame saved there.
+/// A builder is handed that directory instead of reading the environment, so a
+/// test can hold a route to a directory it names itself.
+#[cfg(target_os = "macos")]
+struct Capture {
+    fixture: &'static str,
+    frame: &'static str,
+    root: Option<std::path::PathBuf>,
+    socket: std::path::PathBuf,
+}
+
+#[cfg(target_os = "macos")]
+fn sidebar_capture(
+    command: &mut Command,
+    sandbox: &Sandbox,
+    baselines: Option<std::path::PathBuf>,
+) -> Capture {
+    let socket = sidebar_routing_environment(command, sandbox, baselines.clone());
+    Capture {
+        fixture: "SIDEBAR",
+        frame: "sidebar-multi-host.png",
+        root: baselines,
+        socket,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn roster_capture(
+    command: &mut Command,
+    sandbox: &Sandbox,
+    baselines: Option<std::path::PathBuf>,
+) -> Capture {
+    let socket = roster_shot_environment(command, sandbox, baselines.clone());
+    Capture {
+        fixture: "ROSTER",
+        frame: "briefing-roster.png",
+        root: baselines,
+        socket,
+    }
+}
+
+fn forward_capture_paths(command: &mut Command) {
+    for key in [
+        "HERDR_TEST_SETTINGS_CAPTURE",
+        "HERDR_TEST_CHAT_START_CAPTURE",
+    ] {
+        if let Some(path) = std::env::var_os(key) {
+            command.env(key, path);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn roster_detail_capture(
+    command: &mut Command,
+    sandbox: &Sandbox,
+    baselines: Option<std::path::PathBuf>,
+) -> Capture {
+    let socket = roster_detail_environment(command, sandbox, baselines.clone());
+    Capture {
+        fixture: "ROSTER DETAIL",
+        frame: "briefing-roster-detail.png",
+        root: baselines,
+        socket,
+    }
 }
 
 #[test]
@@ -229,6 +404,10 @@ enum Fixture {
     },
     ChatStart,
     #[cfg(target_os = "macos")]
+    RosterShot,
+    #[cfg(target_os = "macos")]
+    RosterDetailShot,
+    #[cfg(target_os = "macos")]
     SidebarRouting,
     Sidebar,
     #[cfg(target_os = "linux")]
@@ -298,6 +477,10 @@ fn native_fixture(fixture: Fixture) {
         #[cfg(target_os = "macos")]
         Fixture::SidebarRouting => "SIDEBAR routing PASS:",
         #[cfg(target_os = "macos")]
+        Fixture::RosterShot => "ROSTER native PASS:",
+        #[cfg(target_os = "macos")]
+        Fixture::RosterDetailShot => "ROSTER DETAIL native PASS:",
+        #[cfg(target_os = "macos")]
         Fixture::WindowClose => "WINDOW CLOSE native PASS:",
         Fixture::LocalControls { .. } => "LOCAL CONTROLS native PASS:",
         #[cfg(target_os = "linux")]
@@ -310,7 +493,54 @@ fn native_fixture(fixture: Fixture) {
     }));
 }
 
-#[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 114 lines")]
+fn preview_environment(command: &mut Command, light: bool, narrow: bool) {
+    let theme = if light { "light" } else { "dark" };
+    let size = if narrow { "narrow" } else { "wide" };
+    command
+        .env("HERDR_TEST_RICH_CHAT", "conversation")
+        .env("HERDR_TEST_RICH_CHAT_THEME", theme)
+        .env("HERDR_TEST_RICH_CHAT_SIZE", size)
+        .env("HERDR_TEST_RICH_CHAT_HOLD_MS", "0");
+    if let Some(root) = std::env::var_os("HERDR_TEST_PREVIEW_CAPTURE") {
+        let root = std::path::PathBuf::from(root);
+        assert!(root.is_absolute(), "preview capture path must be absolute");
+        fs::create_dir_all(&root).unwrap();
+        command.env(
+            "HERDR_TEST_RICH_CHAT_CAPTURE",
+            root.join(format!("{theme}-{size}.png")),
+        );
+    }
+}
+
+fn local_controls_environment(command: &mut Command, light: bool) {
+    command.env("HERDR_TEST_LOCAL_CONTROLS_ONLY", "1");
+    if light {
+        command.env("HERDR_TEST_LOCAL_CONTROLS_LIGHT", "1");
+    }
+    if let Some(root) = std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_CAPTURE") {
+        assert!(
+            Path::new(&root).is_absolute(),
+            "local-controls capture root must be absolute"
+        );
+        command.env("HERDR_TEST_LOCAL_CONTROLS_CAPTURE", root);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn fixture_capture_environment(
+    command: &mut Command,
+    sandbox: &Sandbox,
+    fixture: &Fixture,
+) -> Option<Capture> {
+    let baselines = named_baselines();
+    match fixture {
+        Fixture::SidebarRouting => Some(sidebar_capture(command, sandbox, baselines)),
+        Fixture::RosterShot => Some(roster_capture(command, sandbox, baselines)),
+        Fixture::RosterDetailShot => Some(roster_detail_capture(command, sandbox, baselines)),
+        _ => None,
+    }
+}
+
 fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
     let mut isolated = Isolated {
         sandbox: Sandbox::new(),
@@ -318,6 +548,8 @@ fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
         gui: None,
     };
     let mut command = gui_command(&isolated.sandbox, |name| std::env::var_os(name));
+    #[cfg(target_os = "macos")]
+    let capture = fixture_capture_environment(&mut command, &isolated.sandbox, fixture);
     #[cfg(unix)]
     let core_probe = matches!(fixture, Fixture::LocalControls { .. }).then(|| {
         let socket = isolated.sandbox.dir.join("core.sock");
@@ -326,35 +558,11 @@ fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
         command.env("HC_SOCKET", socket);
         listener
     });
-    if let Some(path) = std::env::var_os("HERDR_TEST_SETTINGS_CAPTURE") {
-        command.env("HERDR_TEST_SETTINGS_CAPTURE", path);
-    }
-    if let Some(path) = std::env::var_os("HERDR_TEST_CHAT_START_CAPTURE") {
-        command.env("HERDR_TEST_CHAT_START_CAPTURE", path);
-    }
+    forward_capture_paths(&mut command);
     match fixture {
-        Fixture::Preview { light, narrow } => {
-            let theme = if *light { "light" } else { "dark" };
-            let size = if *narrow { "narrow" } else { "wide" };
-            command
-                .env("HERDR_TEST_RICH_CHAT", "conversation")
-                .env("HERDR_TEST_RICH_CHAT_THEME", theme)
-                .env("HERDR_TEST_RICH_CHAT_SIZE", size)
-                .env("HERDR_TEST_RICH_CHAT_HOLD_MS", "0");
-            if let Some(root) = std::env::var_os("HERDR_TEST_PREVIEW_CAPTURE") {
-                let root = std::path::PathBuf::from(root);
-                assert!(root.is_absolute(), "preview capture path must be absolute");
-                fs::create_dir_all(&root).unwrap();
-                command.env(
-                    "HERDR_TEST_RICH_CHAT_CAPTURE",
-                    root.join(format!("{theme}-{size}.png")),
-                );
-            }
-        }
+        Fixture::Preview { light, narrow } => preview_environment(&mut command, *light, *narrow),
         #[cfg(target_os = "macos")]
-        Fixture::SidebarRouting => {
-            command.env("HERDR_TEST_SIDEBAR_ROUTING", "1");
-        }
+        Fixture::SidebarRouting | Fixture::RosterShot | Fixture::RosterDetailShot => {}
         #[cfg(target_os = "macos")]
         Fixture::WindowClose => {
             command.env("HERDR_TEST_WINDOW_CLOSE", "1");
@@ -362,19 +570,7 @@ fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
         Fixture::ChatStart => {
             command.env("HERDR_TEST_CHAT_START_ERRORS", "1");
         }
-        Fixture::LocalControls { light } => {
-            command.env("HERDR_TEST_LOCAL_CONTROLS_ONLY", "1");
-            if *light {
-                command.env("HERDR_TEST_LOCAL_CONTROLS_LIGHT", "1");
-            }
-            if let Some(root) = std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_CAPTURE") {
-                assert!(
-                    Path::new(&root).is_absolute(),
-                    "local-controls capture root must be absolute"
-                );
-                command.env("HERDR_TEST_LOCAL_CONTROLS_CAPTURE", root);
-            }
-        }
+        Fixture::LocalControls { light } => local_controls_environment(&mut command, *light),
         Fixture::Sidebar => {}
         #[cfg(target_os = "linux")]
         Fixture::ApplicationMenus => {
@@ -431,8 +627,42 @@ fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
             "disabled native fixture connected to the private Core socket"
         );
     }
+    // A daemon-free route proves it by leaving the sandbox's own sockets unbound
+    // and, when the run asked for a frame, writing the one frame its fixture
+    // paints under the directory the caller named.
+    #[cfg(target_os = "macos")]
+    if let Some(capture) = capture.filter(|_| status.success()) {
+        assert_capture(&isolated.sandbox, &capture, &log);
+    }
     eprintln!("{log}");
     Some((status, log))
+}
+
+#[cfg(target_os = "macos")]
+fn assert_capture(sandbox: &Sandbox, capture: &Capture, log: &str) {
+    assert!(
+        !capture.socket.exists(),
+        "the {} fixture bound a Core socket",
+        capture.fixture
+    );
+    assert!(
+        !sandbox.socket().exists(),
+        "the {} fixture started a daemon",
+        capture.fixture
+    );
+    if let Some(root) = capture.root.as_deref() {
+        let expected = root.join(capture.frame);
+        assert_eq!(
+            saved_frames(log, capture.fixture),
+            [expected.as_path()],
+            "{log}"
+        );
+        assert!(
+            expected.is_file(),
+            "missing native frame {}",
+            expected.display()
+        );
+    }
 }
 
 impl Drop for Isolated {

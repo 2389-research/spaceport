@@ -53,6 +53,7 @@ impl NumberField {
 /// Every dropdown the pages show; the selector is the button's id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropdownField {
+    AgentIdleIcon,
     Layout,
     ClipboardEnabled,
     ClipboardPosition,
@@ -64,6 +65,7 @@ pub enum DropdownField {
 impl DropdownField {
     pub const fn selector(self) -> &'static str {
         match self {
+            Self::AgentIdleIcon => "sidebar-agent-idle-icon-control",
             Self::Layout => "sidebar-layout-control",
             Self::ClipboardEnabled => "general-copied-toast-control",
             Self::ClipboardPosition => "general-clipboard-position-control",
