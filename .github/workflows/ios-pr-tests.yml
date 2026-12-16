@@ -59,6 +59,7 @@ jobs:
             -only-testing:SpaceportMobileTests/BriefingRosterSelectionTests \
             -only-testing:SpaceportMobileTests/BriefingRosterViewTests \
             -only-testing:SpaceportMobileTests/BriefingRouteTests \
+            -only-testing:SpaceportMobileTests/BriefingVisitTests \
             -only-testing:SpaceportMobileTests/DraftLossTests \
             -only-testing:SpaceportMobileTests/SessionLayoutTests \
             -only-testing:SpaceportMobileTests/SyntheticDraftFixtureTests \
