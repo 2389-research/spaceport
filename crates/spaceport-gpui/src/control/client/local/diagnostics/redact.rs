@@ -79,42 +79,53 @@ fn opaque(word: &str) -> bool {
     })
 }
 
-/// The text that opens and closes a value, when it is quoted: a log field
-/// carries a JSON body's quotes escaped, and an empty answer is a bare value.
-fn value_quotes(value: &str) -> &'static str {
-    if value.starts_with("\\\"") {
-        "\\\""
-    } else if value.starts_with('"') {
-        "\""
-    } else {
-        ""
-    }
+/// The quote that opens a value, escaped or not: a log field carries a JSON
+/// body's quotes escaped, and an answer that opens with none is a bare value.
+fn opening_quote(value: &str) -> &'static str {
+    ["\\\"", "\\'", "\"", "'"]
+        .into_iter()
+        .find(|quote| value.starts_with(quote))
+        .unwrap_or_default()
 }
 
-/// What replaces a credential's value, and how much of `value` it covers. A
-/// quoted value keeps its quotes, so the text around it still reads.
-fn redacted_value(value: &str) -> (String, usize) {
-    let quote = value_quotes(value);
+/// What replaces a credential's value, how much of `value` it covers, and
+/// whether the value closed inside this word. A quoted value keeps its opening
+/// quote and only its own last closing quote ends it, so a quote escaped inside
+/// the value is never taken for its end; a value that does not close here
+/// leaves the words after it to the caller's continuation.
+fn redacted_value(value: &str) -> (String, usize, bool) {
+    let quote = opening_quote(value);
     if quote.is_empty() {
         let end = value.find(VALUE_END).unwrap_or(value.len());
-        return (REDACTED.to_owned(), end);
+        // A value that opens with a delimiter ends only with the word.
+        let end = if end == 0 { value.len() } else { end };
+        return (REDACTED.to_owned(), end, true);
     }
-    let replacement = format!("{quote}{REDACTED}{quote}");
+    let mark = quote.chars().next_back().unwrap_or('"');
     let rest = &value[quote.len()..];
-    match rest.find(quote) {
-        Some(end) => (replacement, quote.len() + end + quote.len()),
-        None => (replacement, value.len()),
+    match rest.rfind(quote) {
+        Some(end) => (
+            format!("{quote}{REDACTED}{quote}"),
+            quote.len() + end + quote.len(),
+            true,
+        ),
+        // No closer of its own: the value runs past this word unless the bare
+        // mark ending the word is the last thing on the line.
+        None if value.ends_with(mark) => (format!("{quote}{REDACTED}{mark}"), value.len(), true),
+        None => (format!("{quote}{REDACTED}"), value.len(), false),
     }
 }
 
 /// `word` with the value of every `name=value` or `name:"value"` whose name
 /// looks like a credential replaced, wherever the pair sits: a query parameter
-/// after a harmless one, or a JSON field past the first pair. `None` when no
-/// pair names a secret.
-fn redacted_pairs(word: &str) -> Option<String> {
+/// after a harmless one, or a JSON field past the first pair — and whether the
+/// last of them left a quoted value open for the words that follow. `None`
+/// when no pair names a secret.
+fn redacted_pairs(word: &str) -> Option<(String, bool)> {
     let mut out = String::with_capacity(word.len());
     let mut rest = word;
     let mut found = false;
+    let mut open = false;
     while let Some(at) = rest.find(['=', ':']) {
         let (head, tail) = rest.split_at(at);
         out.push_str(head);
@@ -131,13 +142,14 @@ fn redacted_pairs(word: &str) -> Option<String> {
             rest = value;
             continue;
         }
-        let (replacement, used) = redacted_value(value);
+        let (replacement, used, closed) = redacted_value(value);
         out.push_str(&replacement);
         rest = &value[used..];
         found = true;
+        open = !closed;
     }
     out.push_str(rest);
-    found.then_some(out)
+    found.then_some((out, open))
 }
 
 /// `scheme://user:password@host` without its user information.
@@ -221,7 +233,9 @@ impl Redactor {
             let word = without_userinfo(word).unwrap_or_else(|| word.to_owned());
             if opaque(&word) {
                 words.push(REDACTED.to_owned());
-            } else if let Some(pairs) = redacted_pairs(&word) {
+            } else if let Some((pairs, open)) = redacted_pairs(&word) {
+                // A value left open here holds the words that follow it.
+                redacting = open;
                 words.push(pairs);
             } else {
                 words.push(word);

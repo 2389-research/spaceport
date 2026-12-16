@@ -91,6 +91,21 @@ fn log_fields_and_words_that_look_like_credentials_are_replaced() {
             "url=\"https://example.test/a?page=2\" theme=Nord",
         ),
         ("flags {\"ok\":true,\"n\":1}", "flags {\"ok\":true,\"n\":1}"),
+        // A quoted value holds the words after it: only its own last quote
+        // ends it, so a space or an escaped quote inside it leaks nothing.
+        (
+            "detail=\"{\\\"password\\\":\\\"seed pass\\\"}\"",
+            "detail=\"{\\\"password\\\":\\\"[redacted] [redacted]",
+        ),
+        (
+            "{\"a\":\"b\",\"password\":\"ab\\\"cd\"}",
+            "{\"a\":\"b\",\"password\":\"[redacted]\"}",
+        ),
+        (
+            "{\"a\":\"b\",\"password\":\"ab\\\\\\\"cd\"}",
+            "{\"a\":\"b\",\"password\":\"[redacted]\"}",
+        ),
+        ("B=--password='x'", "B=--password='[redacted]'"),
         (
             "path /Users/someone/code/a-very-long-directory-name-with-digits-0123456789",
             "path ~/code/a-very-long-directory-name-with-digits-0123456789",
@@ -136,8 +151,27 @@ fn seeded_secrets_in_quoted_log_records_do_not_reach_the_bundle() {
             "{{\"detail\":\"refused\",\"password\":\"{password}\"}}"
         )),
     );
+    // A value with a space and a value with a quote inside it: the record
+    // keeps both, so each splits or escapes inside the word the bundle quotes.
+    let spaced = "seedalpha seedomega";
+    let mut with_space = Record::fixture(Level::WARN, "spaced value");
+    with_space.target = "spaceport_acp::session".into();
+    with_space.fields.insert(
+        "spaced".into(),
+        serde_json::Value::String(format!("{{\"password\":\"{spaced}\"}}")),
+    );
+    let quoted = "zin\"zap";
+    let mut with_quote = Record::fixture(Level::WARN, "quoted value");
+    with_quote.target = "spaceport_acp::session".into();
+    with_quote.fields.insert(
+        "quoted".into(),
+        serde_json::Value::String(format!(
+            "{{\"password\":\"{}\"}}",
+            quoted.replace('"', "\\\"")
+        )),
+    );
     std::fs::write(&previous, "").unwrap();
-    for record in [&field, &message, &body] {
+    for record in [&field, &message, &body, &with_space, &with_quote] {
         let line = serde_json::to_string(record).unwrap();
         let mut text = std::fs::read_to_string(&current).unwrap_or_default();
         text.push_str(&line);
@@ -153,6 +187,10 @@ fn seeded_secrets_in_quoted_log_records_do_not_reach_the_bundle() {
     }
     for secret in [token, password] {
         assert!(!bundle.contains(secret), "{secret} reached:\n{bundle}");
+    }
+    // Neither half of a value that the record split or escaped survives.
+    for fragment in ["seedalpha", "seedomega", "zin", "zap"] {
+        assert!(!bundle.contains(fragment), "{fragment} reached:\n{bundle}");
     }
 }
 

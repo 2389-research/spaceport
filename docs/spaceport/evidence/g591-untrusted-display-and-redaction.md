@@ -15,8 +15,8 @@ redactor tests are given a synthetic home) or waits on the wall clock.
 
 | File | Change |
 | --- | --- |
-| `crates/spaceport-gpui/src/control/client/local/diagnostics/redact.rs` | A bundle's redactor now looks past the first `name=value` (or `name:value`) of a word, and keeps a quoted value's quotes. Found by the test below: a query parameter after a harmless one, and a JSON field past the first pair, both reached the bundle. |
-| `crates/spaceport-gpui/src/control/client/local/diagnostics/tests.rs` | `seeded_secrets_in_quoted_log_records_do_not_reach_the_bundle` composes the shipped path — `logs::tail` over a rotated pair, then `Redactor` — with three synthetic secrets. Five table cases in `log_fields_and_words_that_look_like_credentials_are_replaced`: three that must lose a value, two that must not change. |
+| `crates/spaceport-gpui/src/control/client/local/diagnostics/redact.rs` | A bundle's redactor looks past the first `name=value` (or `name:value`) of a word; a quoted value keeps its opening quote and ends only at its own last closing quote; and a value that does not close inside its word marks the words after it for redaction. Found by the tests below: a query parameter after a harmless one, a JSON field past the first pair, a value holding a space, and a value holding an escaped quote all reached the bundle. |
+| `crates/spaceport-gpui/src/control/client/local/diagnostics/tests.rs` | `seeded_secrets_in_quoted_log_records_do_not_reach_the_bundle` composes the shipped path — `logs::tail` over a rotated pair, then `Redactor` — with five synthetic secrets, two of them halves of a value that a record splits on a space or escapes a quote inside. Nine table cases in `log_fields_and_words_that_look_like_credentials_are_replaced`: seven that must lose a value, two that must not change. |
 | `crates/spaceport-client/src/text/tests.rs` | `text::tab_label` had no test; it names every tab the strip draws. Two cases: the label → pane → agent → workspace → "Terminal" order, and a paste envelope not naming a tab. Its module gets `#[allow(clippy::unwrap_used)]`, as the crate's other fixture-parsing test modules do. |
 
 No production source changed outside `redact.rs`.
@@ -33,6 +33,7 @@ No production source changed outside `redact.rs`.
 | `cargo test --locked -p spaceport-diagnostics -p spaceport-control-protocol --lib` | 57 + 35 passed (34 + 1 ignored), 0 failed | [`a41-diagnostics-and-protocol.log`](g591-logs/a41-diagnostics-and-protocol.log) |
 | `cargo test --locked -p spaceport-client --lib -- text:: tests::errors:: tests::version_mismatch::` | 14 passed, 0 failed | [`a41-client-error-classes.log`](g591-logs/a41-client-error-classes.log) |
 | `cargo test --locked -p spaceport-core-client --lib -- tests::stale:: tests::file_read:: tests::put:: tests::machine:: tests::machine_manage:: error::` | 17 passed, 0 failed | [`a41-core-client-classes.log`](g591-logs/a41-core-client-classes.log) |
+| `cargo test --locked -p spaceport-gpui --bin spaceport -- control::client::local::` and `cargo test --locked -p spaceport-client --lib -- text::` (after the review round) | 18 and 3 passed, 0 failed | [`a41-redaction-fix-round-two.log`](g591-logs/a41-redaction-fix-round-two.log) |
 
 The suites `a5ks-adversarial.md` named still pass unchanged at this revision, including every
 fixture it attributed: OSC 52 bounds, terminal escape and clipboard queries, config-diagnostic
@@ -69,7 +70,7 @@ fallback when `[tab_labels] agent_title` is off) returns a daemon label as it st
 only of escapes and direction overrides is drawn as those characters rather than dropped, unlike an
 agent terminal title, which `spaceport_truncate::agent_terminal_title` sanitizes. Nothing here
 exercised a drawn frame, so this is a code read of
-`crates/spaceport-client/src/text.rs:65` and its caller
+`crates/spaceport-client/src/text.rs:59` and its caller
 `crates/spaceport-gpui/src/window/tab_strip/agent_title.rs:34`; it is inert text either way and
 changes no authority, but it is a visible difference between two names in one strip. Fixing it is
 a display decision this row does not take.
@@ -78,8 +79,9 @@ a display decision this row does not take.
 
 | Claim | Fixture | What it shows |
 | --- | --- | --- |
-| A seeded secret in a quoted log record stays out of the bundle | `control::client::local::diagnostics::tests::seeded_secrets_in_quoted_log_records_do_not_reach_the_bundle` | The bundle's own path — the newest records of a rotated log pair, printed as the file quotes them, then redacted — keeps a typed `token` field, a `url` field whose query names a token, and a `detail` field holding JSON with a password out of the file; the records themselves are still quoted |
+| A seeded secret in a quoted log record stays out of the bundle | `control::client::local::diagnostics::tests::seeded_secrets_in_quoted_log_records_do_not_reach_the_bundle` | The bundle's own path — the newest records of a rotated log pair, printed as the file quotes them, then redacted — keeps a typed `token` field, a `url` field whose query names a token, a `detail` field holding JSON with a password, a field whose password holds a space, and a field whose password holds a quote out of the file; the records themselves are still quoted |
 | A pair past a harmless one loses its value | `diagnostics::tests::log_fields_and_words_that_look_like_credentials_are_replaced` | `?page=2&access_token=abc123`, `{"detail":"refused","api_key":"short"}` and a field carrying `{\"password\":\"hunter2\"}` all lose the value and keep the name |
+| A quoted value holds the words after it | the same case list | A password holding a space redacts the following word too, and a password holding an escaped quote, escaped twice, and a single-quoted shell value all lose the whole value |
 | Harmless pairs and addresses are left alone | the same case list | `url="https://example.test/a?page=2"` and `{"ok":true,"n":1}` come through unchanged, so the wider scan does not redact ordinary text |
 | Version | `log_window::tests::an_export_header_names_the_app_version_and_the_platform`, `crash::tests::a_report_names_the_build_place_and_backtrace` (re-run) | An export's header names `app_version`, `os`, `arch`, `schema_version` and `dropped`; a crash report names `version:` |
 | Distinct error classes | `spaceport_client::tests::errors::*`, `tests::version_mismatch::*`, `spaceport_core_client::tests::stale::*` (re-run) | Each class keeps its own kind and source; an older or newer daemon is named as a mismatch; a stale core is one refusal, not a class of them |
@@ -99,6 +101,17 @@ walks every pair in the word, and a quoted value keeps its quotes so the text ar
 reads. A field whose JSON text escapes its quotes (`\"password\":\"…\"`) is covered too, because
 that is how `Record::body` prints a field holding JSON.
 
+**A second pass closed three more leaks in the same function**, each with a case in the tables
+above. A quoted value holding a space splits into two words, and only the first was redacted, so
+`…"password":"[redacted]" pass"}` printed the rest of the password: a value that does not close
+inside its word now tells `Redactor::line` to redact the words after it, reusing the continuation
+that a `password: hunter2` line already used. A value holding a quote ended at the escaped quote,
+so `…"password":"[redacted]"cd"}` printed its tail: a value now ends only at its own last closing
+quote. And a value opening with a delimiter of its own, `B=--password='x'`, was "redacted" while
+`'x'` printed in full: a single-quoted value is a quoted value, and a bare value that opens with a
+delimiter is redacted to the end of its word. The old outputs of the three repros were
+`…\"[redacted]\" pass\"}`, `…\"[redacted]\"cd\"}` and `B=--password=[redacted]'x'`.
+
 ## Limits
 
 - **No native, live or daemon step ran.** Neither runtime leg can leave `not_run`: A38 needs hostile
@@ -110,9 +123,10 @@ that is how `Record::body` prints a field holding JSON.
 - **Correlation is still absent from the product.** SP-021 asks diagnostics to correlate an action
   with its target, connection epoch and backend observations. A record carries `target`, span
   names, and typed fields such as `category`, `operation`, `error_kind` and `raw_os_error`; no
-  record carries a connection epoch, boot id or operation id (`grep -n epoch` finds none in
-  `crates/spaceport-diagnostics` or the GPUI log and connection paths). This is a product gap,
-  reported rather than patched, and it is the one A41 sub-claim these tests cannot reach.
+  record carries an epoch, boot id or operation id field, and the client's only epoch is the core
+  catalog's, named in a status line rather than in a log record
+  (`crates/spaceport-gpui/src/control/client/app.rs:56`). This is a product gap, reported rather
+  than patched, and it is the one A41 sub-claim these tests cannot reach.
 - **The bundle's own header is unasserted.** `gather()` reads the running app's settings paths and
   state directory, so a test over its header would point at a user's home; the version is instead
   proven through the export header and the crash report above.
