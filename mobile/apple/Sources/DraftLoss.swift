@@ -1,5 +1,5 @@
 // ABOUTME: Names the unsent draft that ending a session would discard before it is lost.
-// ABOUTME: Binds a person's answer to the exact connection, session, recipient and content it described.
+// ABOUTME: Binds a person's answer to the exact connection, session, recipient, content and intent.
 import Foundation
 
 /// The two endings that discard a session's in-memory draft: an explicit leave and capacity
@@ -46,6 +46,15 @@ struct DraftLoss: Equatable {
     /// `DraftFile.id` or `DraftImage.id`. The bytes stay in the draft.
     let attachment: UUID?
     let text: String
+}
+
+/// One capacity eviction a person must agree to: the session they meant to open and the draft
+/// that opening it would end. Keeping the two together stops an answer about one newcomer from
+/// opening another, and stops an edited profile from reusing an answer about its earlier self.
+struct DraftEviction: Equatable {
+    /// The profile the person meant to open, whole: editing it after the question asks again.
+    let opening: HostProfile
+    let loss: DraftLoss
 }
 
 extension DraftLoss {

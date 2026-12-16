@@ -70,6 +70,103 @@ final class DraftLossTests: XCTestCase {
         XCTAssertTrue(first.draft.isEmpty)
     }
 
+    func testOpeningAThirdSessionPreflightsTheLossWithoutEndingAnything() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B"), c = try profile("C")
+        let first = owner.connection(for: a)
+        let second = owner.connection(for: b)
+        first.draft.text = "unfinished"
+        let approval = try XCTUnwrap(owner.eviction(opening: c))
+        XCTAssertEqual(approval.opening, c, "The answer names the session the person meant to open")
+        XCTAssertEqual(approval.loss.session, a.id)
+        XCTAssertEqual(approval.loss.ending, .eviction)
+        XCTAssertEqual(approval.loss.text, "unfinished")
+        XCTAssertNil(owner.eviction(opening: a), "A retained session ends nothing")
+        XCTAssertNil(owner.eviction(opening: b))
+        XCTAssertTrue(owner.contains(a), "Asking opens nothing")
+        XCTAssertTrue(owner.contains(b))
+        XCTAssertFalse(owner.contains(c))
+        XCTAssertEqual(first.draft.text, "unfinished")
+        XCTAssertTrue(second.draft.isEmpty)
+        XCTAssertEqual(owner.eviction(opening: c), approval, "Asking twice names the same answer")
+        XCTAssertTrue(owner.stillEvicts(approval, opening: c))
+    }
+
+    func testACleanOldestSessionAsksNothingBeforeItGoes() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B"), c = try profile("C")
+        _ = owner.connection(for: a)
+        _ = owner.connection(for: b)
+        XCTAssertNil(owner.eviction(opening: c), "An empty draft asks nothing")
+    }
+
+    func testAnotherIntendedSessionCannotReuseTheApproval() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B"), c = try profile("C"), d = try profile("D")
+        let first = owner.connection(for: a)
+        _ = owner.connection(for: b)
+        first.draft.text = "unfinished"
+        let approval = try XCTUnwrap(owner.eviction(opening: c))
+        let other = try XCTUnwrap(owner.eviction(opening: d))
+        XCTAssertEqual(other.loss, approval.loss, "Both would discard the same victim draft")
+        XCTAssertNotEqual(other, approval)
+        XCTAssertFalse(owner.stillEvicts(approval, opening: d),
+                       "An approval for one session never opens another")
+        XCTAssertTrue(owner.stillEvicts(approval, opening: c))
+    }
+
+    func testAnEditToTheIntendedProfileMakesTheApprovalStale() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B")
+        let c = try profile("C")
+        let first = owner.connection(for: a)
+        _ = owner.connection(for: b)
+        first.draft.text = "unfinished"
+        let approval = try XCTUnwrap(owner.eviction(opening: c))
+        let edited = try HostProfile.make(id: c.id, hostname: "draft-loss.invalid", port: "22",
+                                          username: "test", session: "C-renamed", login: .password)
+        XCTAssertEqual(edited.id, c.id, "The edit keeps the saved session's identity")
+        XCTAssertFalse(owner.stillEvicts(approval, opening: edited),
+                       "An edited profile is not the session the person agreed to open")
+        XCTAssertTrue(owner.stillEvicts(approval, opening: c))
+    }
+
+    func testAnEditedVictimDraftMakesTheApprovalStale() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B"), c = try profile("C")
+        let first = owner.connection(for: a)
+        _ = owner.connection(for: b)
+        first.draft.text = "unfinished"
+        let approval = try XCTUnwrap(owner.eviction(opening: c))
+        first.draft.text = "unfinished, then ship"
+        XCTAssertFalse(owner.stillEvicts(approval, opening: c))
+        first.draft.text = "unfinished"
+        XCTAssertTrue(owner.stillEvicts(approval, opening: c), "Restoring the text revives the same answer")
+        first.draft.text = ""
+        XCTAssertNil(owner.eviction(opening: c), "An emptied draft asks nothing")
+        XCTAssertFalse(owner.stillEvicts(approval, opening: c))
+    }
+
+    func testAReorderedVictimMakesTheApprovalStale() throws {
+        let owner = SceneSessions()
+        let a = try profile("A"), b = try profile("B"), c = try profile("C")
+        let first = owner.connection(for: a)
+        let second = owner.connection(for: b)
+        first.draft.text = "unfinished"
+        second.draft.text = "later"
+        let approval = try XCTUnwrap(owner.eviction(opening: c))
+        XCTAssertEqual(approval.loss.session, a.id)
+        _ = owner.connection(for: a)
+        let moved = try XCTUnwrap(owner.eviction(opening: c))
+        XCTAssertEqual(moved.loss.session, b.id, "Reopening the oldest session makes the other one oldest")
+        XCTAssertEqual(moved.loss.text, "later")
+        XCTAssertFalse(owner.stillEvicts(approval, opening: c),
+                       "The approved session is no longer the victim")
+        XCTAssertTrue(owner.stillEvicts(moved, opening: c))
+        XCTAssertTrue(owner.contains(a))
+        XCTAssertTrue(owner.contains(b))
+    }
+
     func testExplicitLeaveAsksOnlyWhileTheDraftIsNotEmpty() throws {
         let connection = MobileConnection(profile: try profile("A"))
         XCTAssertNil(connection.draftLoss(on: .leave))
