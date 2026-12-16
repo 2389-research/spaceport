@@ -107,5 +107,6 @@ sidebar-agents-other = Other
 sidebar-agents-offline = Offline
 sidebar-idle-age-minutes = { $count }m
 sidebar-idle-age-hours = { $count }h
+sidebar-idle-age-days = { $count }d
 sidebar-idle-at-least = ≥{ $age }
 sidebar-agents-quiet = Quiet

@@ -48,7 +48,7 @@ impl SpaceportWindow {
                     .id(SharedString::from(format!("browser-tab-{id}")))
                     .debug_selector(move || slot.selector(&format!("browser-tab-{id}")));
                 let face = TabFace {
-                    label: tab_label(&super::super::drawn_label(&tab)),
+                    label: tab_label(&super::super::drawn_label(&tab)).into(),
                     mark,
                     zoomed: false,
                     muted: false,
