@@ -476,6 +476,7 @@ struct ProfileStore {
 
     func remove(_ profile: HostProfile) throws {
         var catalog = try catalog()
+        guard catalog.profiles.contains(profile) else { throw ProfileError.missingHost }
         catalog.sessions.removeAll { $0.id == profile.id }
         try write(catalog)
     }
