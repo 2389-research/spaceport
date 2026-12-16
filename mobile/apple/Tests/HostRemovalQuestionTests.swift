@@ -211,11 +211,12 @@ final class HostRemovalQuestionTests: XCTestCase {
         XCTAssertTrue(asked.stillApplies(in: sessions),
                       "The drafts themselves are unchanged, so only the catalog check refuses")
         let latest = try store.catalog()
-        let retry = try XCTUnwrap(asked.askedAgain(in: sessions, from: latest))
-        XCTAssertFalse(retry.stillSaved(in: latest), "An old question cannot adopt a new host row")
         let current = try XCTUnwrap(latest.hosts.first { $0.id == saved.host.id })
+        let retry = try XCTUnwrap(asked.askedAgain(in: sessions, from: latest))
+        XCTAssertEqual(retry.preflight.host, current, "A fresh question names the changed row as it is now")
+        XCTAssertTrue(retry.stillSaved(in: latest), "The fresh question is approvable")
+        XCTAssertNotEqual(retry.preflight.host, asked.preflight.host)
         let fresh = try XCTUnwrap(HostRemovalQuestion(removing: current, from: latest, in: sessions))
-        XCTAssertNotEqual(fresh.preflight.host, asked.preflight.host)
         XCTAssertTrue(fresh.stillSaved(in: latest))
         XCTAssertEqual(api.draft.text, "unsent", "Refusing wrote nothing")
     }
