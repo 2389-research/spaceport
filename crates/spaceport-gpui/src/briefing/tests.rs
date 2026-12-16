@@ -13,6 +13,7 @@ use spaceport_client::{
 };
 
 mod history;
+mod list;
 mod selection;
 mod status;
 mod visit;
