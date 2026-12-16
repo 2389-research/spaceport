@@ -48,11 +48,6 @@
 //! The controller is window state, and a mark it makes records what its person
 //! read rather than approving anything that leaves this process.
 
-#![allow(
-    dead_code,
-    reason = "2026-12-16: no window holds a Briefing visit yet (#752, #758)"
-)]
-
 use super::Endpoint;
 use crate::briefing::{
     history::Detail,
@@ -165,7 +160,11 @@ impl VisitController {
             // could have read.
             return Err(Refusal::Undisplayed);
         };
-        endpoint.review_visit(visit)
+        let result = endpoint.review_visit(visit);
+        if matches!(result, Err(Refusal::Detached | Refusal::Unresolved(_))) {
+            self.prepared = None;
+        }
+        result
     }
 
     /// The exact row the person picked, whatever the endpoint's current reading

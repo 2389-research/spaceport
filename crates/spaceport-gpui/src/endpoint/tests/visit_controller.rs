@@ -273,4 +273,8 @@ fn a_retargeted_endpoint_refuses_to_mark_the_visit_it_opened() {
         Err(Refusal::Detached),
         "the connection the visit was opened in is gone"
     );
+    assert!(
+        controller.detail().is_none(),
+        "the old detail is no longer valid"
+    );
 }

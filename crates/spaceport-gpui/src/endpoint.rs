@@ -31,6 +31,10 @@ mod order;
 pub(crate) mod origin;
 mod polling;
 mod visit;
+#[allow(
+    dead_code,
+    reason = "2026-12-16: no window holds a Briefing visit yet (#752, #758)"
+)]
 pub(crate) mod visit_controller;
 mod wake;
 
