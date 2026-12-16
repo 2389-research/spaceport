@@ -432,11 +432,11 @@ pub(crate) fn run() -> std::process::ExitCode {
             }
         }
     }
-    // On Windows a plain second launch, from the Start menu or the launcher,
+    // A plain second launch, from a shell, the Start menu or the launcher,
     // brings the running app forward rather than starting another beside it
-    // that could not take the control pipe. A link it could not hand over
-    // starts the app with that link instead.
-    #[cfg(windows)]
+    // that could not take the control socket. Only one app instance runs, on
+    // every desktop platform. A link it could not hand over starts the app
+    // with that link instead.
     if pending_link.is_none()
         && let Some(exit) = focus_running(&mode, &target, crate::control::send_focus)
     {
@@ -742,7 +742,6 @@ fn no_main_window_left(cx: &App) -> bool {
 /// status once it has. `None` starts the app: none answers, or the one that
 /// does could not come forward (another version, or a hung window), and a
 /// second app beats leaving the click with nothing to show.
-#[cfg(any(windows, test))]
 fn focus_running(
     mode: &cli::LaunchMode,
     target: &ConnectTarget,

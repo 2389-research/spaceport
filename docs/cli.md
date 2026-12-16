@@ -29,6 +29,10 @@ spaceport COMMAND --help      # one command
 spaceport --build-info        # the executable's build identity
 ```
 
+Only one app instance runs on a desktop: launching it again with nothing else
+asked, while one answers on its socket, brings the running app's window forward
+and exits. It starts no second app.
+
 `spaceport --help` prints the control overview first: every command, the
 shared `--json` and `--window` options, and the exit statuses below. The
 options that start the app itself follow it.
