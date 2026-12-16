@@ -414,6 +414,15 @@ fn muted_word(status: Option<String>, muted: bool) -> Option<String> {
     }
 }
 
+/// Where a rail mark's agent runs, in the tooltip's words: its workspace,
+/// then its tab when it has one.
+pub(super) fn place_text(place: Option<(&str, Option<&str>)>) -> Option<String> {
+    place.map(|(workspace, tab)| match tab {
+        Some(tab) => format!("{workspace} / {tab}"),
+        None => workspace.to_owned(),
+    })
+}
+
 /// A rail mark's tooltip: what the expanded row would have spelled out.
 /// `status` is the word for the mark's status: an agent's own state label
 /// when its integration set one.
