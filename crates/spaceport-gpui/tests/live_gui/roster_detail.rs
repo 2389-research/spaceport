@@ -55,11 +55,17 @@ fn the_roster_detail_route_names_the_directory_the_run_asked_for() {
 
 #[test]
 fn the_detail_frame_is_a_sibling_of_the_roster_frame() {
+    use std::{collections::BTreeMap, ffi::OsStr};
+
     let sandbox = Sandbox::new();
+    // Each route is handed the one directory it keeps, so this test never reads
+    // the capture directory of the run that launched it.
+    let roster_root = sandbox.dir.join("frames/roster");
+    let detail_root = sandbox.dir.join("frames/detail");
     let mut roster_command = gui_command(&sandbox, |_| None);
-    let roster = roster_capture(&mut roster_command, &sandbox);
+    let roster = roster_capture(&mut roster_command, &sandbox, Some(roster_root.clone()));
     let mut detail_command = gui_command(&sandbox, |_| None);
-    let detail = roster_detail_capture(&mut detail_command, &sandbox);
+    let detail = roster_detail_capture(&mut detail_command, &sandbox, Some(detail_root.clone()));
 
     assert_eq!(roster.frame, "briefing-roster.png");
     assert_eq!(
@@ -67,8 +73,23 @@ fn the_detail_frame_is_a_sibling_of_the_roster_frame() {
         "the detail frame is its own file"
     );
     assert_ne!(detail.fixture, roster.fixture);
-    // Each route is promised its own one frame, so the roster shot stays a frame
-    // of its own and neither run's frame counts as the other fixture's.
+    // Each route names the one directory it was handed, so neither run saves
+    // into the other's and neither takes a directory from this process.
+    for (command, root) in [
+        (&roster_command, &roster_root),
+        (&detail_command, &detail_root),
+    ] {
+        let env = command.get_envs().collect::<BTreeMap<_, _>>();
+        assert_eq!(
+            env[OsStr::new(BASELINE_CAPTURE)],
+            Some(root.as_os_str()),
+            "a capture route names the directory it was handed"
+        );
+    }
+    assert_eq!(roster.root.as_deref(), Some(roster_root.as_path()));
+    assert_eq!(detail.root.as_deref(), Some(detail_root.as_path()));
+    // Each route saves one frame of its own, so the roster fixture keeps its own
+    // frame and the detail route's saved line is never counted as the roster's.
     let saved = format!(
         "{} baseline saved: /run/native/{}\n",
         detail.fixture, detail.frame
@@ -76,7 +97,7 @@ fn the_detail_frame_is_a_sibling_of_the_roster_frame() {
     assert_eq!(
         saved_frames(&saved, roster.fixture),
         Vec::<&Path>::new(),
-        "the roster frame's run saves no detail frame"
+        "the roster fixture's run saves no detail frame"
     );
     assert_eq!(
         saved_frames(&saved, detail.fixture),

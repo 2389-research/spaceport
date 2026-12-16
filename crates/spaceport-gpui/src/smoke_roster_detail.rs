@@ -180,25 +180,38 @@ impl RosterDetailShot {
     /// a frame that says something else: one chosen row of a retained reading,
     /// that row being the exact session the detail was prepared for, and the
     /// detail stating that session's own label at that reading's own time.
+    ///
+    /// Each check states what the frame drew, so a failure names the state that
+    /// arrived instead of restating the state the frame wanted.
     fn verify(&mut self) -> Result<()> {
         let list = self.prepared();
         let List::Read {
-            chosen: Chosen::Row,
+            chosen,
             entries,
-            link: Link::Retained,
+            link,
             ..
         } = list
         else {
-            bail!("the roster detail frame must draw a retained reading with one chosen row");
+            bail!("the roster detail frame draws an unread list, not a retained reading");
         };
-        if entries.iter().filter(|entry| entry.chosen()).count() != 1 {
-            bail!("the roster detail frame marks exactly one row as the person's");
+        if link != Link::Retained {
+            bail!("the roster detail frame draws a current link, not a retained reading");
         }
-        let Some(selected) = entries.iter().find(|entry| entry.chosen()) else {
-            bail!("the roster detail frame draws the person's chosen row");
+        if chosen != Chosen::Row {
+            bail!("the roster detail frame draws no chosen row of its reading: {chosen:?}");
+        }
+        let drawn = entries
+            .iter()
+            .filter(|entry| entry.chosen())
+            .collect::<Vec<_>>();
+        let [selected] = drawn.as_slice() else {
+            bail!(
+                "the roster detail frame marks {} rows as the person's, not one",
+                drawn.len()
+            );
         };
         if selected.key() != self.selection.key() {
-            bail!("the roster detail frame draws the session it selected as the chosen one");
+            bail!("the roster detail frame marks a row that is not the session it selected");
         }
         let row = self.selection.resolve(&self.roster).map_err(|why| {
             anyhow!("the frame's selection resolves no row of its reading: {why:?}")
@@ -215,7 +228,7 @@ impl RosterDetailShot {
         match self.visit.review(&self.roster, &mut self.records) {
             Err(Refusal::Undisplayed) => Ok(()),
             other => {
-                bail!("the roster detail frame acknowledged nothing before painting: {other:?}")
+                bail!("the roster detail frame's review is not refused as undisplayed: {other:?}")
             }
         }
     }
