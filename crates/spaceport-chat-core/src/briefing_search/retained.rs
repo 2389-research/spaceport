@@ -156,6 +156,19 @@ impl<H, T, C> RetainedConversation<H, T, C> {
     pub fn is_empty(&self) -> bool {
         self.passages.is_empty()
     }
+
+    /// The wording this copy still keeps for `entry`, or `None` when it keeps
+    /// none: the entry carried no wording, or the copy dropped it.
+    ///
+    /// The passages are kept in the order the program assigned its entries, so
+    /// one is found by its own place rather than by reading the copy whole.
+    pub(super) fn wording(&self, entry: EntryId) -> Option<&str> {
+        let at = self
+            .passages
+            .binary_search_by_key(&entry, |passage| passage.entry)
+            .ok()?;
+        self.passages.get(at).map(|passage| passage.text.as_str())
+    }
 }
 
 impl<H, T, C> RetainedConversation<H, T, C>
