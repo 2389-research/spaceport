@@ -888,6 +888,14 @@ impl Forms {
     }
 }
 
+// #755's handoff hands a reviewed answer to the chat session. Until the
+// window's write calls it, only this module's own tests do. Dated 2026-12-16.
+#[allow(
+    dead_code,
+    reason = "2026-12-16: the window's write is #755's next slice"
+)]
+pub(super) mod handoff;
+
 // #755's write is the first caller of a reviewed answer. Until it lands only
 // this module's own tests record one. Dated 2026-12-16.
 #[allow(
