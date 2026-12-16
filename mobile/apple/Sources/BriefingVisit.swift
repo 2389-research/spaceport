@@ -11,7 +11,7 @@ import Foundation
 /// that position — a row index, a query, whatever the list needs — carried
 /// unchanged and never read here, so nothing in this type invents a place to
 /// come back to.
-struct BriefingVisitChoice<Anchor>: Equatable where Anchor: Equatable {
+struct BriefingVisitChoice<Anchor> {
     /// The exact place the person chose, and the connection generation that
     /// offered it.
     let selection: BriefingRosterSelection
