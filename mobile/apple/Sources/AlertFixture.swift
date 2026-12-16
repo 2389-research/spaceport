@@ -1,4 +1,4 @@
-// ABOUTME: Draws Home's four alerts over a synthetic Home row for simulator capture.
+// ABOUTME: Draws Home's four alerts and its saved-host removal card over a synthetic screen.
 // ABOUTME: Runs only in the fixture build configuration, on a simulator, with its environment flag.
 #if SPACEPORT_ALERT_FIXTURE
 import SwiftUI
@@ -60,15 +60,61 @@ struct AlertFixtureData {
     }
 }
 
-/// Home's row for the staged session, with one button per alert the capture drives. The alert
-/// modifiers are the ones `HostList` uses, so a captured alert has the same title, message and
-/// buttons Home shows. The fixture holds no connection or catalog, so confirming an alert only
-/// closes it; the answers themselves are covered by the question unit tests.
+/// The question Home's saved-host removal card draws, staged over frozen saved data: one saved host,
+/// three saved sessions and the two unsent drafts one window retains of them. The saved catalog is a
+/// value this fixture builds, and the drafts are staged in a scene that reaches no host: every name
+/// ends in `.invalid`, `connection(for:)` opens no connection, Keychain item, saved default, roster
+/// observer or socket, and `open(_:)` is never called.
+@MainActor
+struct HostRemovalCardFixture {
+    static let draftText = "review the removal card before it is captured"
+    static let companionDraftText = "send the release notes with it"
+
+    /// The card's question, or `nil` when the staging named no draft: the write would then discard
+    /// nothing and Home would leave its plain dialog to go ahead.
+    let question: HostRemovalQuestion?
+    /// The scene holding the drafts the question quotes, kept for the fixture screen's lifetime so
+    /// its connections retire only when the run ends.
+    private let sessions: SceneSessions
+
+    init(name: String = "Draft fixture", hostname: String = "draft-fixture.invalid") {
+        let host = SavedHost(id: Self.fixedUUID(9),
+                             address: SSHAddress(hostname: hostname, port: 22, username: "test"),
+                             login: .password, name: name)
+        let api = SavedSession(id: Self.fixedUUID(3), hostID: host.id, name: "api")
+        let web = SavedSession(id: Self.fixedUUID(2), hostID: host.id, name: "web")
+        // The third saved session stays unretained, so the card names a session it does not list.
+        let docs = SavedSession(id: Self.fixedUUID(1), hostID: host.id, name: "docs")
+        let catalog = HostCatalog(hosts: [host], sessions: [api, web, docs])
+        let sessions = SceneSessions()
+        sessions.connection(for: host.profile(session: api)).draft.text = Self.draftText
+        sessions.connection(for: host.profile(session: web)).draft.text = Self.companionDraftText
+        self.sessions = sessions
+        question = sessions.removalPreflight(removing: host, from: catalog)
+            .map { HostRemovalQuestion(preflight: $0) }
+    }
+
+    /// A saved session's ID that sorts the same way every launch, so the card lists its drafts in
+    /// one order and its message names the sessions in one order too.
+    private static func fixedUUID(_ last: UInt8) -> UUID {
+        UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, last))
+    }
+}
+
+/// Home's row for the staged session, with one button per alert the capture drives and one that
+/// opens the saved-host removal card. The alert modifiers and the card are the ones `HostList`
+/// uses, so a captured alert or card has the same title, message and buttons Home shows. The fixture
+/// holds no store, so answering closes the alert or card and writes nothing; the answers themselves
+/// are covered by the question unit tests.
+@MainActor
 struct AlertFixtureScene: View {
     private let data = AlertFixtureData()
+    /// Held as state so one staging of the drafts outlives every render of the card.
+    @State private var hostCard = HostRemovalCardFixture()
     @State private var removal: RemovalQuestion?
     @State private var eviction: EvictionQuestion?
     @State private var leaving: LeavingRequest?
+    @State private var hostCardShown = false
 
     var body: some View {
         List {
@@ -87,12 +133,21 @@ struct AlertFixtureScene: View {
                 Button("Replacement question") { eviction = data.replacement }
                     .accessibilityIdentifier("alertFixture.replacement")
             }
+            Section("Fixture host removal") {
+                Button("Host removal card") { hostCardShown = true }
+                    .accessibilityIdentifier("hostCardFixture.show")
+            }
         }
         .listStyle(.insetGrouped)
         .background(Color(uiColor: .systemGroupedBackground))
         .modifier(RemovalQuestionAlert(question: $removal, confirm: { _ in }))
         .modifier(EvictionQuestionAlert(question: $eviction, answer: { _, _ in }))
         .modifier(DisconnectQuestionAlert(request: $leaving, answer: { _ in }))
+        .overlay {
+            if hostCardShown, let question = hostCard.question {
+                HostRemovalQuestionCard(question: question) { _ in hostCardShown = false }
+            }
+        }
     }
 }
 #endif
