@@ -19,7 +19,7 @@ use spaceport_client::ConnectTarget;
 use spaceport_keymap::Keymap;
 use spaceport_settings::{Appearance, ThemeSides};
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum WindowLaunch {
     Legacy(ConnectTarget),
     Core(CoreGroupKey),
@@ -210,7 +210,11 @@ fn open_window_placed(
                     #[cfg(feature = "integration-test")]
                     fixture,
                 );
-                crate::window_state::WindowState::observe(window, cx);
+                crate::window_state::WindowState::observe(
+                    window,
+                    SpaceportWindow::window_target,
+                    cx,
+                );
                 view
             })
         },
@@ -688,8 +692,22 @@ pub(crate) fn run() -> std::process::ExitCode {
                             let _ = window.update(cx, |view, _, _| {
                                 view.use_sound(sound);
                             });
+                            let launch = WindowLaunch::Legacy(target.clone());
                             for _ in 1..window_count {
-                                open_additional_window(target.clone(), cx);
+                                let restored = restored_launch(
+                                    crate::window_state::WindowState::next_target(cx),
+                                    &launch,
+                                    |key| {
+                                        crate::core_terminals::core_group_workspace(key, cx)
+                                            .is_some()
+                                    },
+                                );
+                                match restored {
+                                    WindowLaunch::Legacy(target) => {
+                                        open_additional_window(target, cx);
+                                    }
+                                    WindowLaunch::Core(key) => open_additional_core_window(key, cx),
+                                }
                             }
                         }
                         #[cfg(feature = "integration-test")]
@@ -735,6 +753,25 @@ fn no_main_window_left(cx: &App) -> bool {
     !cx.windows()
         .iter()
         .any(|handle| handle.downcast::<SpaceportWindow>().is_some())
+}
+
+/// The launch a restored window opens on: the target it showed when the last
+/// launch ended, unless that target is a Core group the Core document no
+/// longer shows, which falls back to `launch`. A legacy host opens as saved
+/// even when its daemon is not running, because only the window's own
+/// connection can tell that, after it opens.
+fn restored_launch(
+    saved: Option<crate::window_state::WindowTarget>,
+    launch: &WindowLaunch,
+    shows_group: impl Fn(&CoreGroupKey) -> bool,
+) -> WindowLaunch {
+    let Some(window) = saved.and_then(|target| target.launch()) else {
+        return launch.clone();
+    };
+    match &window {
+        WindowLaunch::Core(key) if !shows_group(key) => launch.clone(),
+        _ => window,
+    }
 }
 
 /// For a plain launch, the Local target with nothing else asked, asks the
