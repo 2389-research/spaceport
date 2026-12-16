@@ -221,7 +221,8 @@ check-conventions:
 
 # Fail when the Vibes control catalog has drifted from the tree it points at:
 # a toolkit source with no row and no reason, a stale path, a duplicate entry
-# or a renamed symbol (crates/spaceport-widgets/README.md).
+# or a renamed symbol (crates/spaceport-widgets/README.md). Also check the
+# agent status evidence for missing cases, unsupported claims and missing notes.
 check-widget-catalog:
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_widget_catalog.py
     python3 scripts/widget-catalog.py --check

@@ -11,20 +11,58 @@ row" in the README with the reason the catalog skips it. That section is the
 only way to leave a file out, so a new module fails the check until somebody
 describes it, and a renamed or deleted file fails until the row follows.
 
+Below the inventory is the agent-status pilot: one cell per fixture case per
+platform, each saying only what was read or run. The cells come from
+`docs/vibes-fixtures/evidence.json`, which `scripts/vibes_evidence.py` checks
+before a single one is drawn, so a missing case, a result from another revision,
+or a claimed run with no capture fails the same check as a drifted row.
+
     python3 scripts/widget-catalog.py > spaceport-widgets.html
     python3 scripts/widget-catalog.py --check
 """
 
 import argparse
+import importlib.util
+import json
 import re
 import subprocess
 import sys
+from dataclasses import dataclass
 from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "crates/spaceport-widgets/README.md"
 CHARTER = ROOT / "docs/vibes.md"
+# The agent-status pilot: the fixtures name the cases, the evidence document
+# records what each platform did with them, and the checker owns the words.
+FIXTURES = ROOT / "docs/vibes-fixtures/agent-status.json"
+EVIDENCE = ROOT / "docs/vibes-fixtures/evidence.json"
+CHECKER = Path(__file__).with_name("vibes_evidence.py")
+# The catalog includes these reports about an earlier source revision.
+EVIDENCE_SOURCES = (
+    "docs/vibes-fixtures/android.md",
+    "docs/vibes-fixtures/apple.md",
+    "docs/vibes-fixtures/desktop.md",
+)
+# Reader-facing words for the checker's vocabulary, in the order the page draws
+# them. `not-run` is the one word that does not read as it is written.
+OUTCOME_LABEL = {
+    "verified": "verified",
+    "failed": "failed",
+    "source-only": "source-only",
+    "blocked": "blocked",
+    "not-run": "not run",
+}
+# iPhone before iPad: the two share a source, never an observation.
+PLATFORM_LABEL = {
+    "iphone": "iPhone",
+    "ipad": "iPad",
+    "android": "Android",
+    "desktop-macos": "macOS",
+    "desktop-linux": "Linux",
+    "desktop-windows": "Windows",
+}
 # Rows carry a source path relative to `crates/spaceport-<owner>/src/`, so an
 # exclusion names its file the same way.
 TOOLKIT = Path("crates/spaceport-widgets/src")
@@ -176,6 +214,129 @@ def entries(text, *, mobile=False):
         raise ValueError(f"{INDEX.name}: missing control inventory")
 
 
+# The evidence rules are loaded once, by path, so this file runs from anywhere.
+_RULES = None
+
+
+def checker():
+    """The evidence rules, from the file beside this one."""
+    global _RULES
+    if _RULES is None:
+        # Loading by path would otherwise leave a __pycache__ beside the script.
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("vibes_evidence", CHECKER)
+        module = importlib.util.module_from_spec(spec)
+        # The checker's dataclasses look their module up by name.
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        _RULES = module
+    return _RULES
+
+
+def case_ids(path=FIXTURES):
+    """The fixture set's case ids, in the order it names them."""
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+        return tuple(case["id"] for case in document["cases"])
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"{path.name}: no case ids to draw the pilot from") from error
+
+
+@dataclass(frozen=True)
+class Pilot:
+    """One checked evidence document: its cases, their cells and their counts."""
+
+    cases: tuple[str, ...]
+    cells: dict[tuple[str, str], dict]
+    counts: dict[str, int]
+    revision: str
+
+    @classmethod
+    def read(cls, cases=FIXTURES, document=EVIDENCE):
+        """The pilot a document records, once the evidence rules accept it.
+
+        A refused record becomes a ValueError carrying the checker's own code,
+        so `--check` prints one line instead of a traceback.
+        """
+        rules = checker()
+        for noun, drawn, known in (
+            ("outcome", OUTCOME_LABEL, rules.OUTCOMES),
+            ("platform", PLATFORM_LABEL, rules.PLATFORMS),
+        ):
+            if set(drawn) != set(known):
+                raise ValueError(
+                    f"The evidence checker names {noun}s this page cannot draw: "
+                    + ", ".join(sorted(set(known) ^ set(drawn)))
+                )
+        order = case_ids(cases)
+        try:
+            written = rules.load(document)
+            rows = rules.validate(written, order)
+        except (OSError, rules.EvidenceError) as error:
+            raise ValueError(f"evidence: {error}") from error
+        cells = {
+            (record["case"], record["platform"]): record
+            for record in written["records"]
+        }
+        return cls(
+            cases=order,
+            cells=cells,
+            counts=rules.summary(rows),
+            revision=written["revision"],
+        )
+
+
+def counted(pilot):
+    """How many cells say each word, in the order the page draws them."""
+    return ", ".join(
+        f"{pilot.counts[outcome]} {label}"
+        for outcome, label in OUTCOME_LABEL.items()
+    )
+
+
+def evidence_picker():
+    """A checkbox per platform, in the order the columns are drawn."""
+    return "".join(
+        f'<label class="platform"><input type="checkbox" data-platform="{platform}" checked> {escape(label)}</label>'
+        for platform, label in PLATFORM_LABEL.items()
+    )
+
+
+def evidence_table(pilot):
+    """One row per case, one cell per platform, each saying what was recorded."""
+    columns = "".join(
+        f'<th scope="col" data-platform="{platform}">{escape(label)}</th>'
+        for platform, label in PLATFORM_LABEL.items()
+    )
+    rows = []
+    for case in pilot.cases:
+        cells = []
+        for platform in PLATFORM_LABEL:
+            record = pilot.cells[(case, platform)]
+            outcome = record["outcome"]
+            note = record.get("note")
+            said = f'<span class="note">{escape(note)}</span>' if note else ""
+            cells.append(
+                f'<td data-platform="{platform}" data-outcome="{outcome}">'
+                f'<span class="outcome">{escape(OUTCOME_LABEL[outcome])}</span>'
+                f"{said}</td>"
+            )
+        rows.append(f'<tr><th scope="row">{escape(case)}</th>{"".join(cells)}</tr>')
+    return columns, "".join(rows)
+
+
+def evidence_record(pilot, revision):
+    """What the cells add up to, and where that reading came from."""
+    links = " · ".join(
+        f'<a href="https://github.com/2389-research/spaceport/blob/{revision}/{path}" target="_blank" rel="noopener">{escape(Path(path).name)} ↗</a>'
+        for path in EVIDENCE_SOURCES
+    )
+    return (
+        f"<p><b>{len(pilot.cases) * len(PLATFORM_LABEL)} cells</b>: {escape(counted(pilot))}.</p>"
+        f"<p>Source examined: <span>{escape(pilot.revision[:10])}</span>. Reports in this catalog: {links}.</p>"
+    )
+
+
 def native_content(charter):
     roles = charter.split("## Design roles\n", 1)[1].split("## First pilot:", 1)[0]
     rows = []
@@ -195,9 +356,11 @@ def native_content(charter):
     return "".join(rows), charter.split("## Native inventory\n", 1)[1]
 
 
-def render(text, revision, charter=None):
+def render(text, revision, charter=None, pilot=None):
     if not re.fullmatch(r"[0-9a-f]{40}|main", revision):
         raise ValueError("Expected main or a full Git SHA")
+    if pilot is None:
+        pilot = Pilot.read()
     excluded = exclusions(text)
     cards = []
     inventory_rows = list(entries(inventory(text)))
@@ -220,11 +383,16 @@ def render(text, revision, charter=None):
 <details><summary>Source declaration</summary><code>{escape(signature)}</code></details>
 <a href="{escape(url)}" target="_blank" rel="noopener">{escape(path.name)}:{line} ↗</a>
 </article>''')
+    columns, evidence_rows = evidence_table(pilot)
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
     return (
         template.replace("<!-- roles -->", roles)
         .replace("<!-- revision -->", revision[:10])
         .replace("<!-- cards -->", "\n".join(cards))
+        .replace("<!-- evidence platforms -->", evidence_picker())
+        .replace("<!-- evidence columns -->", columns)
+        .replace("<!-- evidence rows -->", evidence_rows)
+        .replace("<!-- evidence record -->", evidence_record(pilot, revision))
     )
 
 
@@ -241,13 +409,18 @@ def main(argv=None):
     args = parser.parse_args(argv)
     text = INDEX.read_text(encoding="utf-8")
     try:
-        page = render(text, args.revision, CHARTER.read_text(encoding="utf-8"))
+        pilot = Pilot.read()
+        page = render(text, args.revision, CHARTER.read_text(encoding="utf-8"), pilot)
     except ValueError as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
     if args.check:
         print(
             f"All {len(sources())} toolkit sources Git tracks have a row or a reason."
+        )
+        print(
+            f"The pilot records {len(pilot.cases)} cases on "
+            f"{len(PLATFORM_LABEL)} platforms: {counted(pilot)}."
         )
         return 0
     print(page)

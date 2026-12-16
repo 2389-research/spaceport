@@ -16,12 +16,12 @@ p {color:#c2ced9;max-width:72ch;margin:.5em 0 1.3em}
 nav {display:flex;gap:8px;flex-wrap:wrap;margin:30px 0 12px}
 .roles {overflow:auto} table {border-collapse:collapse;text-align:left;min-width:780px} td,th {border-bottom:1px solid #344250;padding:10px;vertical-align:top} th {color:#86e2c7}
 input,select,button {font:inherit;border:1px solid #536475;background:#19212b;border-radius:8px;padding:10px 14px}
-input {flex:1;min-width:min(100%,280px)}
+input[type=search] {flex:1;min-width:min(100%,280px)}
 button,summary {cursor:pointer}
 button[aria-pressed=true] {background:#86e2c7;color:#091815;border-color:transparent}
 :focus-visible {outline:3px solid #ffd588;outline-offset:3px}
 output,small {color:#afbfcd}
-section {display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));margin:16px 0}
+.inventory {display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));margin:16px 0}
 article {display:flex;flex-direction:column;background:#1a232d;border:1px solid #344250;border-radius:12px;padding:22px;min-width:0}
 article[hidden] {display:none}
 [data-scope=Specialized] span {color:#b4caff}
@@ -29,6 +29,26 @@ article[hidden] {display:none}
 details {margin:auto 0 14px}
 code {display:block;background:#10151b;border-radius:6px;padding:12px;margin:10px 0}
 a {text-underline-offset:4px}
+#evidence-title {margin-top:42px}
+.controls {display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0 10px}
+fieldset {min-width:0;display:flex;flex-wrap:wrap;gap:12px;border:1px solid #344250;border-radius:8px;padding:6px 10px 8px;margin:0}
+legend {color:#86e2c7;font:12px ui-monospace,monospace;padding:0 4px}
+label.platform {display:inline-flex;align-items:center;gap:6px;color:#dbe6ee;cursor:pointer}
+input[type=checkbox] {flex:none;width:16px;height:16px;margin:0;padding:0;accent-color:#86e2c7}
+.matrix {overflow:auto;margin-top:12px}
+table.evidence {min-width:840px}
+table.evidence th,table.evidence td {font:13px/1.5 ui-monospace,monospace;padding:8px 10px;border-bottom:1px solid #26313c}
+table.evidence thead th {color:#86e2c7;font-size:12px}
+table.evidence tbody th {color:#eef3f7;font-weight:400;white-space:nowrap}
+.outcome {border:1px solid;border-radius:999px;padding:1px 8px;white-space:nowrap;font:12px/1.7 ui-monospace,monospace}
+td[data-outcome=verified] .outcome {color:#86e2c7;border-color:#2c6154}
+td[data-outcome=failed] .outcome {color:#ff9d9d;border-color:#6b2f2f}
+td[data-outcome=source-only] .outcome {color:#ffd588;border-color:#6b5322}
+td[data-outcome=blocked] .outcome {color:#ffb3c1;border-color:#6b2f3c}
+td[data-outcome=not-run] .outcome {color:#9fb0bf;border-color:#39485a}
+.note {display:block;color:#afbfcd;font-size:12px;margin-top:3px}
+.record {max-width:80ch;margin-top:16px}
+[hidden] {display:none!important}
 </style>
 <main>
 <header><b>SPACEPORT / DESIGN SYSTEM &nbsp; · &nbsp; <!-- revision --></b>
@@ -48,12 +68,37 @@ a {text-underline-offset:4px}
 <select aria-label="Platform"><option value="">All platforms</option><option>Desktop</option><option>iPhone + iPad</option><option>Android</option></select>
 <button aria-pressed="true">All</button><button aria-pressed="false">Shared</button><button aria-pressed="false">Specialized</button><button aria-pressed="false">Local</button>
 </nav>
-<output aria-live="polite"></output>
-<section aria-label="Control inventory"><!-- cards --></section>
+<output id="control-count" aria-live="polite"></output>
+<section class="inventory" aria-label="Control inventory"><!-- cards --></section>
+<section aria-labelledby="evidence-title">
+<h2 id="evidence-title">Agent status evidence</h2>
+<p>The pilot behind the roles above: ten synthetic cases from <a href="https://github.com/2389-research/spaceport/blob/main/docs/vibes-fixtures/agent-status.json">agent-status.json ↗</a>, each recorded on six platforms. Every cell says what was read or run, never what should happen. <b>source-only</b> is a reading in the client's own source and <b>not run</b> is a gap; neither is a pass, and iPhone is never inferred from iPad.</p>
+<div class="controls" role="search" aria-label="Filter cases">
+<input id="evidence-search" type="search" aria-label="Search cases and notes" aria-keyshortcuts="Control+/ Meta+/" placeholder="Search cases and notes (Ctrl+/ or ⌘+/)">
+<fieldset><legend>Platforms</legend>
+<!-- evidence platforms -->
+</fieldset>
+<button type="button" id="evidence-all">All platforms</button>
+<button type="button" id="evidence-reset">Reset</button>
+</div>
+<output id="evidence-count" aria-live="polite"></output>
+<div class="matrix" id="evidence-matrix" tabindex="0" role="region" aria-label="Case by platform evidence">
+<table class="evidence">
+<caption>Case by platform: what was read or run, at the revision below.</caption>
+<thead><tr><th scope="col">Case</th><!-- evidence columns --></tr></thead>
+<tbody><!-- evidence rows --></tbody>
+</table>
+</div>
+<div class="record"><!-- evidence record -->
+<details><summary>How the cells were checked, and what was not run</summary>
+<p><span>python3 scripts/widget-catalog.py --check</span>, which <span>just check-widget-catalog</span> runs, reads the document through <span>scripts/vibes_evidence.py</span>. That checker refuses a case with no cell on a platform (<span>missing-coverage</span>), a result recorded at another revision (<span>stale-revision</span>), a claimed native run with no revision, device, OS, input or https capture (<span>missing-proof</span>), and a capture that names a local path. The document declares room for no capture at all, so no cell here can look like proof.</p>
+<p>Not run, and not claimed: no desktop, iPhone, iPad, Android, Linux or Windows build; no simulator, emulator or device; no VoiceOver, TalkBack or Accessibility Inspector pass; no screenshot; no real daemon traffic. A source-only cell records what a client's source says, which is not the same as hearing or seeing it.</p>
+</details></div>
+</section>
 <footer>Source audit only. Verify focus, labels, contrast and keyboard behavior in the native client.</footer>
 </main>
 <script>
-const search = document.querySelector('input');
+const search = document.querySelector('nav input');
 const platform = document.querySelector('nav select');
 const buttons = document.querySelectorAll('nav button');
 const cards = document.querySelectorAll('article[data-scope]');
@@ -66,7 +111,7 @@ function update() {
     card.hidden = (platform.value && platform.value !== card.dataset.platform) || (scope !== 'All' && scope !== card.dataset.scope) || !terms.every(term => text.includes(term));
     if (!card.hidden) count++;
   }
-  document.querySelector('output').textContent = count ? `${count} of ${cards.length} controls` : 'No matches. Clear the search and reset both filters.';
+  document.querySelector('#control-count').textContent = count ? `${count} of ${cards.length} controls` : 'No matches. Clear the search and reset both filters.';
 }
 for (const button of buttons) button.addEventListener('click', () => {
   for (const other of buttons) other.setAttribute('aria-pressed', String(button === other));
@@ -75,5 +120,62 @@ for (const button of buttons) button.addEventListener('click', () => {
 platform.addEventListener('change', update);
 search.addEventListener('input', update);
 update();
+</script>
+<script>
+const caseSearch = document.querySelector('#evidence-search');
+const platforms = [...document.querySelectorAll('input[data-platform]')];
+const caseRows = [...document.querySelectorAll('#evidence-matrix tbody tr')];
+const caseCells = [...document.querySelectorAll('#evidence-matrix [data-platform]')];
+const caseCount = document.querySelector('#evidence-count');
+const matrix = document.querySelector('#evidence-matrix');
+function updateEvidence() {
+  const on = platforms.filter(box => box.checked).map(box => box.dataset.platform);
+  for (const cell of caseCells) cell.hidden = !on.includes(cell.dataset.platform);
+  const terms = caseSearch.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  let shown = 0;
+  let verified = 0;
+  for (const row of caseRows) {
+    const cells = [...row.querySelectorAll('th, td[data-platform]')].filter(cell => !cell.hidden);
+    const text = cells.map(cell => cell.textContent).join(' ').toLowerCase();
+    row.hidden = !terms.every(term => text.includes(term));
+    if (row.hidden) continue;
+    shown++;
+    for (const cell of cells) if (cell.dataset.outcome === 'verified') verified++;
+  }
+  if (!on.length) caseCount.textContent = 'Pick a platform to show a column.';
+  else if (!shown) caseCount.textContent = 'No cases match. Clear the search or reset the platforms.';
+  else caseCount.textContent = `${shown} of ${caseRows.length} cases · ${on.length} of ${platforms.length} platforms · ${verified} verified cells`;
+}
+for (const box of platforms) box.addEventListener('change', updateEvidence);
+caseSearch.addEventListener('input', updateEvidence);
+document.querySelector('#evidence-all').addEventListener('click', () => {
+  for (const box of platforms) box.checked = true;
+  updateEvidence();
+});
+document.querySelector('#evidence-reset').addEventListener('click', () => {
+  caseSearch.value = '';
+  for (const box of platforms) box.checked = true;
+  updateEvidence();
+  caseSearch.focus();
+});
+caseSearch.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    caseSearch.value = '';
+    updateEvidence();
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    matrix.focus();
+  }
+});
+document.addEventListener('keydown', event => {
+  // WCAG 2.1 SC 2.1.4: the search shortcut always carries a modifier, so a
+  // typed slash never moves focus. The field names the modified shortcut.
+  if (event.key === '/' && (event.metaKey || event.ctrlKey) && !event.altKey) {
+    event.preventDefault();
+    caseSearch.focus();
+  }
+});
+updateEvidence();
 </script>
 </html>
