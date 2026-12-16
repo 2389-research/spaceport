@@ -137,12 +137,35 @@ final class DraftLossTests: XCTestCase {
         XCTAssertEqual(loss.text, elsewhere.text)
         XCTAssertNotEqual(loss.session, elsewhere.session)
         XCTAssertEqual(elsewhere,
-                       DraftLoss(session: other.profile.id, ending: loss.ending,
+                       DraftLoss(session: other.profile.id, owner: other.draftOwner, ending: loss.ending,
                                  pane: loss.pane, attachment: loss.attachment, text: loss.text),
-                       "Only the bound session separates the two identical drafts")
+                       "Only the bound session and its owning connection separate the two identical drafts")
         XCTAssertFalse(loss.stillApplies(to: other),
                        "Another session's identical draft is not the answered draft")
         XCTAssertTrue(loss.stillApplies(to: answered))
+    }
+
+    func testARecreatedConnectionForTheSameSavedSessionRefusesAnIdenticalDraftAnswer() throws {
+        let saved = try profile("A")
+        let pane = InputTarget(connection: 1, bootId: "boot", paneId: "one", popupId: nil)
+        let destination = DraftDestination(target: pane, workspaces: [], tabs: [], panes: [])
+        let answered = MobileConnection(profile: saved)
+        answered.draft.open(at: destination)
+        answered.draft.text = "deploy the staging build"
+        let loss = try XCTUnwrap(answered.draftLoss(on: .leave))
+        let recreated = MobileConnection(profile: saved)
+        recreated.draft.open(at: destination)
+        recreated.draft.text = "deploy the staging build"
+        let twin = try XCTUnwrap(recreated.draftLoss(on: .leave))
+        XCTAssertEqual(twin.session, loss.session, "The saved session's UUID alone is not a connection")
+        XCTAssertEqual(twin.pane, loss.pane)
+        XCTAssertEqual(twin.attachment, loss.attachment)
+        XCTAssertEqual(twin.text, loss.text)
+        XCTAssertNotEqual(twin.owner, loss.owner)
+        XCTAssertNotEqual(twin, loss)
+        XCTAssertFalse(loss.stillApplies(to: recreated),
+                       "A recreated connection's identical draft is not the answered draft")
+        XCTAssertTrue(loss.stillApplies(to: answered), "The answered draft still matches its own connection")
     }
 
     func testAnAttachmentOnlyDraftIsNamedByItsIdentityNotItsBytes() throws {

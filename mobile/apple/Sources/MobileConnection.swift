@@ -70,6 +70,9 @@ final class MobileConnection: ObservableObject {
     @Published var enrollmentNotice: String?
     @Published var method: LoginMethod
     @Published var draft = TerminalDraft()
+    /// Names this connection as its draft's owner. A recreated connection for the same saved
+    /// session gets a different owner, so an old answer cannot reach its identical draft.
+    let draftOwner = DraftOwner()
     @Published var password = ""
     @Published private(set) var phase: Phase = .credentials
     @Published private(set) var view: MobileView?
@@ -828,7 +831,7 @@ final class MobileConnection: ObservableObject {
     /// The question an explicit Disconnect or an eviction would ask before the draft goes.
     /// No app screen asks it yet: `leave()` still discards without a confirmation.
     func draftLoss(on ending: DraftEnding) -> DraftLoss? {
-        DraftLoss.asking(before: ending, session: profile.id, draft: draft)
+        DraftLoss.asking(before: ending, session: profile.id, owner: draftOwner, draft: draft)
     }
 
     func leave() {
