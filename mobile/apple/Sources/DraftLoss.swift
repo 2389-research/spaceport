@@ -1,17 +1,19 @@
-// ABOUTME: Names the unsent draft that ending a session would discard before it is lost.
+// ABOUTME: Names the unsent draft that ending a session or reloading the catalog would discard.
 // ABOUTME: Binds a person's answer to the exact connection, session, recipient, content and intent.
 import Foundation
 
-/// The endings that discard a session's in-memory draft: an explicit leave, capacity eviction and
-/// replacing an older connection whose saved profile changed under the same session ID. Parking a
-/// session or backgrounding the app keeps its draft, so neither asks.
+/// The endings that discard a session's in-memory draft: an explicit leave, capacity eviction, and
+/// the saved catalog retiring a connection whose session was deleted or edited. Parking a session
+/// or backgrounding the app keeps its draft, so neither asks.
 enum DraftEnding: CaseIterable, Equatable {
     /// One more session than the window retains, so the oldest connection goes.
     case eviction
     /// The person ended the session themselves, as the app's Disconnect does.
     case leave
-    /// The saved session now names a different profile, so opening that edit retires its older
-    /// connection. No capacity limit is involved.
+    /// The reloaded catalog no longer holds the saved session, so its connection retires.
+    case removal
+    /// The saved session now names a different profile, so opening that edit — or reloading the
+    /// catalog that holds the edit — retires its older connection. No capacity limit is involved.
     case replacement
 }
 
@@ -58,6 +60,19 @@ struct DraftLoss: Equatable {
 struct DraftLossOnOpen: Equatable {
     let opening: HostProfile
     let loss: DraftLoss
+}
+
+/// The saved catalog a reload applies and every draft that applying it would discard. A reload
+/// retires a connection whose saved session was deleted (`.removal`) or edited under the same ID
+/// (`.replacement`), so it can end a draft before anything is opened. An answer for one catalog
+/// must not apply to another.
+struct DraftLossOnReconcile: Equatable {
+    /// The saved sessions the preview was read against, without their order: the same saved
+    /// sessions retire the same connections however the catalog lists them.
+    let saved: Set<HostProfile>
+    /// One entry per retiring connection that holds a draft, ordered by saved session so the same
+    /// retirements read the same however the connections were opened.
+    let losses: [DraftLoss]
 }
 
 extension DraftLoss {
