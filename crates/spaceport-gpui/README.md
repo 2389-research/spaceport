@@ -2351,24 +2351,34 @@ edited by hand:
 new_tab = "ctrl-shift-t"
 split_right = ["ctrl-shift-d", "alt-d"]
 close_tab = [] # unbind; remove this line to restore inherited defaults
+# Only this command's change, so a later Herdr [keys] edit still reaches it:
+find = { add = ["alt-f"], remove = ["cmd-f"] }
 ```
 
-Saving a command replaces its whole shortcut list, including inherited daemon
-prefix chords. Assigning a default shortcut to another command moves it there;
-two explicitly configured commands cannot share a shortcut. Daemon/plugin
-shortcuts remain visible in the reference and are configured in Herdr's own
-`[keys]` / `[[keys.command]]` tables. Clipboard shortcuts are fixed Edit actions.
+A string or list replaces the command's whole shortcut list, inherited daemon
+preview chords included. A `{ add = [...], remove = [...] }` table writes only
+that change: the command keeps the catalog defaults and Herdr `[keys]` keys it
+still inherits, loses the ones under `remove`, and gains the ones under `add`.
+The editor writes that table itself, and shows under the field which keys it
+inherits from Herdr. Assigning a default shortcut to another command moves it
+there; two explicitly configured commands cannot share a shortcut.
+Daemon/plugin shortcuts remain visible in the reference and are configured in
+Herdr's own `[keys]` / `[[keys.command]]` tables. Clipboard shortcuts are fixed
+Edit actions.
 
 Defaults are selected independently for Linux, macOS, and Windows. macOS uses
 Cmd. Linux uses **Ctrl+Shift** for terminal-facing application actions, keeping
 Super available to the desktop and plain Ctrl keys available to terminal
-programs. This follows terminal conventions alongside the
+programs. Find's two step keys are the exception, as they are on Windows:
+Ctrl-G and Ctrl-Shift-G step the find field, so those two Ctrl keys no longer
+reach the program in the pane. This follows terminal conventions alongside the
 [GNOME keyboard guidelines](https://developer.gnome.org/hig/reference/keyboard.html),
 whose plain Ctrl editing shortcuts also work in the app's text fields.
 
 Windows starts from the Linux profile, which matches Windows Terminal's
 Ctrl+Shift conventions: no default uses the Win key, which Windows keeps for
-itself, and plain Ctrl keys still reach terminal programs. Reset font size is
+itself, and except for find's Ctrl-G and Ctrl-Shift-G steps, plain Ctrl keys
+still reach terminal programs. Reset font size is
 Ctrl+0 there, as in Windows Terminal, because Windows can take Ctrl+Shift+0 for
 switching input languages. Alt+F4 closes a window through Windows itself.
 
@@ -2378,6 +2388,7 @@ switching input languages. Alt+F4 closes a window through Windows itself.
 | New workspace | Ctrl+Alt+Shift+N |
 | Copy / Paste | Ctrl+Shift+C / Ctrl+Shift+V |
 | Find / Command palette | Ctrl+Shift+F / Ctrl+Shift+P |
+| Find next / previous match | Ctrl+G / Ctrl+Shift+G |
 | Resume palette | Ctrl+Alt+Shift+R |
 | Split right / Split down | Ctrl+Shift+D / Ctrl+Alt+Shift+D |
 | Close pane / Close tab | Ctrl+Shift+W / Ctrl+Alt+Shift+W |
@@ -2882,8 +2893,10 @@ it), so the app's own F6, F11, and tab keys carry its Ctrl prefix.
   `herdr-utils`; use the same root paths in both configs if desired.
 - Every native shortcut can be rebound in `spaceport/config.local.toml` under
   `[keybindings]`, keyed by command name (`new_tab`, `new_workspace`,
-  `split_right`, `focus_tab_1`, `quit`, ...). A value is one keystroke or a list;
-  an empty string or list unbinds the command. A keystroke assigned there moves
+  `split_right`, `focus_tab_1`, `quit`, ...). A value is one keystroke, a list,
+  or a `{ add = [...], remove = [...] }` table naming only a change to what the
+  command inherits; an empty string or list unbinds the command. A keystroke
+  assigned there moves
   away from its default command, keystrokes need a cmd, ctrl, alt, or fn
   modifier (or a function key F1–F24), and unknown names, unparseable keys, or one key on two configured
   commands reject the config. Saved changes rebind the keymap and menu bar live.
@@ -2960,9 +2973,10 @@ it), so the app's own F6, F11, and tab keys carry its Ctrl prefix.
   `ctrl+shift+t` runs instead of New Tab's Linux default, without unbinding
   `new_tab`. Daemon keys add to the catalog
   defaults and take a keystroke from its default command. A command named in
-  `[keybindings]` keeps exactly the keystrokes listed there, daemon chords
-  included, and a keystroke listed there outranks the daemon's, even the
-  prefix. Herdr validates its own file, so a daemon entry the GUI cannot
+  `[keybindings]` with a keystroke or list keeps exactly the keystrokes listed
+  there, daemon chords included; one named with an `add`/`remove` table keeps
+  what it inherits apart from that change. A keystroke listed there outranks
+  the daemon's, even the prefix. Herdr validates its own file, so a daemon entry the GUI cannot
   express (a `hyper` modifier, a direct key without cmd, ctrl, alt, or fn) is
   skipped rather than rejected. Saving either file rebinds live.
 - Saved SSH devices use these local keybindings too, as `herdr --remote` does

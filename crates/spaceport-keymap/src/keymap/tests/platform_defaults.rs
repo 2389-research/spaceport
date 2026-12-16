@@ -32,6 +32,10 @@ fn linux_shortcuts_preserve_terminal_keys_and_shifted_actions() {
         (Command::DecreaseFontSize, "ctrl-shift--"),
         (Command::ResetFontSize, "ctrl-shift-0"),
         (Command::ToggleFullScreen, "ctrl-shift-f11"),
+        // The find bar's step keys match its own field: the newer match on
+        // the shift, as Ctrl-G steps to the older one.
+        (Command::FindNext, "ctrl-g"),
+        (Command::FindPrevious, "ctrl-shift-g"),
     ] {
         assert_eq!(keymap.primary(command), key);
     }

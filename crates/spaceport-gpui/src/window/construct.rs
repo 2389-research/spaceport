@@ -403,6 +403,7 @@ impl Startup {
         let crate::app::InitialAppearance {
             error,
             keymap,
+            loaded: _,
             shown,
         } = appearance;
         Self {

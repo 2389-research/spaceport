@@ -147,8 +147,8 @@ use spaceport_client::{local_path, login_env};
 
 pub(crate) use {
     actions::{
-        Hide, HideOthers, Minimize, PlaySound, Quit, RunCommand, ShowAll, ShowLogs, ZoomWindow,
-        bind_keys,
+        Hide, HideOthers, MenuCommand, Minimize, PlaySound, Quit, RunCommand, ShowAll, ShowLogs,
+        ZoomWindow, bind_keys,
     },
     app::open_additional_window,
     constants::{APP_VERSION, TAB_HEIGHT, TAB_WIDTH, WINDOW_TITLE},

@@ -6,6 +6,7 @@ use spaceport_commands::platform_default as default;
 mod custom_defaults;
 mod custom_reference;
 mod daemon_layering;
+mod delta;
 mod literal_plus;
 mod pane_keys;
 mod platform_defaults;

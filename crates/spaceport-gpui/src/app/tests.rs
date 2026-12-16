@@ -1,19 +1,26 @@
 #![allow(clippy::unwrap_used)]
 
-use super::{Config, InitialAppearance};
+use super::{Config, InitialAppearance, Keymap};
 #[cfg(feature = "integration-test")]
 use super::{ConnectTarget, SpaceportWindow};
 use crate::config::{LayoutMode, Theme};
 #[cfg(feature = "integration-test")]
 use gpui::px;
-#[cfg(feature = "integration-test")]
-use spaceport_keymap::Keymap;
 
 #[cfg(feature = "integration-test")]
 mod core_window;
 #[cfg(feature = "integration-test")]
 mod quit;
 mod window_options;
+
+/// Settings as a launch reads them, with a keymap that resolved cleanly.
+fn loaded(config: Config) -> super::LoadedSettings {
+    super::LoadedSettings {
+        config,
+        keymap_error: None,
+        keymap: Default::default(),
+    }
+}
 
 #[test]
 fn startup_appearance_loads_a_coherent_pair_and_reports_errors() {
@@ -24,7 +31,7 @@ fn startup_appearance_loads_a_coherent_pair_and_reports_errors() {
                 ..Default::default()
             };
             config.layout.mode = LayoutMode::from(crate::config::Density::Compact);
-            Ok((config, Default::default()))
+            Ok(loaded(config))
         },
         false,
     );
@@ -38,13 +45,10 @@ fn startup_appearance_loads_a_coherent_pair_and_reports_errors() {
         InitialAppearance::load(|| Err(crate::Error::MissingHome), false),
         InitialAppearance::load(
             || {
-                Ok((
-                    Config {
-                        theme: "../invalid".into(),
-                        ..Default::default()
-                    },
-                    Default::default(),
-                ))
+                Ok(loaded(Config {
+                    theme: "../invalid".into(),
+                    ..Default::default()
+                }))
             },
             false,
         ),
@@ -117,13 +121,14 @@ fn first_window_frame_uses_startup_layout(cx: &mut gpui::TestAppContext) {
         let (view, cx) = cx.add_window_view(|window, cx| {
             let mut appearance = InitialAppearance::load(
                 || {
-                    Ok((
-                        Config {
+                    Ok(super::LoadedSettings {
+                        config: Config {
                             theme: "Nord".into(),
                             ..Default::default()
                         },
-                        Keymap::default(),
-                    ))
+                        keymap_error: None,
+                        keymap: Keymap::default(),
+                    })
                 },
                 false,
             );
@@ -161,4 +166,43 @@ fn first_window_frame_uses_startup_layout(cx: &mut gpui::TestAppContext) {
             })
         );
     }
+}
+
+/// A `[keybindings]` table the keymap refuses costs only the overrides: the
+/// theme and every other setting still show, the catalog's keys apply, and the
+/// app says what it could not load.
+#[test]
+fn an_invalid_keybindings_table_keeps_the_settings_and_binds_the_default_keys() {
+    use spaceport_settings::keys::Binding;
+    let mut config = Config {
+        theme: "Nord".into(),
+        ..Default::default()
+    };
+    config
+        .keybinding_overrides
+        .insert("new_tab".into(), Binding::Many(vec!["a".into()]));
+    let (keymap, notice) = super::resolve_startup_keymap(&mut config);
+    assert!(
+        config.keybinding_overrides.is_empty(),
+        "the overrides were dropped"
+    );
+    assert_eq!(keymap, Keymap::default(), "the default keys apply");
+    let Some(notice) = notice else {
+        panic!("the app says what it could not load");
+    };
+    assert!(notice.contains("Load settings"), "{notice}");
+
+    let appearance = InitialAppearance::load(
+        || {
+            Ok(super::LoadedSettings {
+                config,
+                keymap,
+                keymap_error: Some(notice),
+            })
+        },
+        false,
+    );
+    assert_eq!(appearance.shown.theme, Theme::builtin("Nord").unwrap());
+    assert!(appearance.error.is_some(), "the notice reaches the window");
+    assert!(appearance.loaded);
 }

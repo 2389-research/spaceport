@@ -352,8 +352,8 @@ impl SpaceportWindow {
             "enter" => Some(Step::Older),
             "up" if !modifiers.modified() => Some(Step::Older),
             "down" if !modifiers.modified() => Some(Step::Newer),
-            "g" if spaceport_keymap::secondary(&modifiers) && modifiers.shift => Some(Step::Newer),
-            "g" if spaceport_keymap::secondary(&modifiers) => Some(Step::Older),
+            // The find commands' own shortcuts never reach here: GPUI runs a
+            // bound action before the focused element sees the key.
             _ => return,
         };
         if let Some(step) = step {

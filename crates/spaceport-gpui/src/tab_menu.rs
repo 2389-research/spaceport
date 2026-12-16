@@ -359,7 +359,13 @@ impl SpaceportWindow {
         let result = (|| {
             let target = self.validate_tab_target()?;
             let params = target.rename_params(input.read(cx).text())?;
-            if !self.input_ready() {
+            if !self.input_ready()
+                || self
+                    .live
+                    .surface
+                    .as_ref()
+                    .is_some_and(|s| s.popup.is_some())
+            {
                 return Err(crate::Error::ConnectionNotReady);
             }
             let endpoint = &self.endpoints[self.selected_endpoint];

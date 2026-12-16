@@ -487,6 +487,7 @@ impl SettingsWindow {
         let mut appearance = crate::app::InitialAppearance {
             error: None,
             keymap: self.keymap.clone(),
+            loaded: true,
             shown: Appearance {
                 config: self.config.clone(),
                 theme: self.theme.clone(),
@@ -648,6 +649,31 @@ impl SettingsWindow {
         }
         cx.notify();
     }
+
+    /// Runs a catalog command from this window's own root: its close path
+    /// saves pending edits first, so it does not take the generic one.
+    fn run_command(
+        &mut self,
+        command: crate::controls::Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match command {
+            // Its own close path, which saves pending edits first.
+            crate::controls::Command::CloseWindow => self.close(window, cx),
+            command if crate::window::run_window_command(command, window, cx) => {}
+            crate::controls::Command::Settings => window.activate_window(),
+            crate::controls::Command::NewWindow => {
+                if let Some(target) = self.additional_window_target(cx) {
+                    crate::app::open_additional_window(target, cx);
+                }
+            }
+            _ => {}
+        }
+        // Session commands never cross from this independent root to the
+        // integration source, even when it is still alive.
+        cx.stop_propagation();
+    }
 }
 
 impl Render for SettingsWindow {
@@ -682,22 +708,14 @@ impl Render for SettingsWindow {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::settings_key))
             .on_action(cx.listener(|this, action: &crate::RunCommand, window, cx| {
-                match action.command {
-                    // Its own close path, which saves pending edits first.
-                    crate::controls::Command::CloseWindow => this.close(window, cx),
-                    command if crate::window::run_window_command(command, window, cx) => {}
-                    crate::controls::Command::Settings => window.activate_window(),
-                    crate::controls::Command::NewWindow => {
-                        if let Some(target) = this.additional_window_target(cx) {
-                            crate::app::open_additional_window(target, cx);
-                        }
-                    }
-                    _ => {}
-                }
-                // Session commands never cross from this independent root to
-                // the integration source, even when it is still alive.
-                cx.stop_propagation();
+                this.run_command(action.command, window, cx);
             }))
+            // A menu bar names the same commands, so its items stay live here.
+            .on_action(
+                cx.listener(|this, action: &crate::MenuCommand, window, cx| {
+                    this.run_command(action.command, window, cx);
+                }),
+            )
             .on_action(cx.listener(|this, _: &Close, window, cx| {
                 cx.stop_propagation();
                 this.close(window, cx);

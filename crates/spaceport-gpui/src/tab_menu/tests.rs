@@ -368,3 +368,87 @@ fn rename_response_is_correlated_and_survives_surface_invalidation(cx: &mut Test
         })
     });
 }
+
+/// Herdr takes one rename at a time and refuses another while it shows a
+/// popup, so the tab's rename waits for the popup to close, as the pane's does.
+#[gpui::test]
+fn a_tab_rename_waits_while_the_daemon_shows_a_popup(cx: &mut TestAppContext) {
+    use spaceport_client::protocol::{FrameData, PaneSurfaceFrame, SurfaceRect};
+    let (view, cx) = group_window(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            // Initialize surface interest without a personal daemon: a cancelled
+            // handle lets the request path fail rather than pass silently.
+            view.reconnect(cx);
+            let client = spaceport_client::connect(
+                spaceport_client::ConnectTarget::Socket("/unused-tab-menu-test.sock".into()),
+                view.options,
+            )
+            .unwrap();
+            client.handle.disconnect();
+            view.endpoints[0].connection.handle = Some(client.handle);
+            // A reconnect clears the live state, so the snapshot is set again.
+            let mut snapshot = crate::sidebar::layout_tests::snapshot(1);
+            snapshot.focused_workspace_id = Some("w0".into());
+            snapshot.focused_tab_id = Some("t0".into());
+            view.live.snapshot = Some(Arc::new(snapshot.clone()));
+            let rect = SurfaceRect {
+                x: 0,
+                y: 0,
+                width: view.options.surface_size.cols,
+                height: view.options.surface_size.rows,
+            };
+            view.live.surface = Some(Arc::new(PaneSurfaceFrame {
+                boot_id: snapshot.boot_id.clone(),
+                projection_revision: snapshot.revision,
+                surface_revision: 1,
+                frame: FrameData {
+                    width: rect.width,
+                    height: rect.height,
+                    cells: vec![],
+                    cursor: None,
+                    hyperlinks: vec![],
+                    graphics: vec![],
+                },
+                panes: vec![],
+                splits: vec![],
+                popup: Some(Box::new(
+                    spaceport_client::protocol::ClientShellPopupSurface {
+                        terminal_id: "popup".into(),
+                        title: "ls".into(),
+                        width: None,
+                        height: None,
+                        frame: FrameData {
+                            width: 10,
+                            height: 2,
+                            cells: vec![],
+                            cursor: None,
+                            hyperlinks: vec![],
+                            graphics: vec![],
+                        },
+                        mouse_reporting: false,
+                        sgr_pixel_mouse: false,
+                        pixel_width: 0,
+                        pixel_height: 0,
+                    },
+                )),
+                graphics: Default::default(),
+            }));
+            view.live.status = crate::state::ConnectionStatus::Connected;
+            assert!(view.input_ready());
+            view.open_tab_menu("t0", None, Point::default(), window, cx);
+            view.activate_tab_menu(Action::Rename, window, cx);
+            let input = view.menu.tab.as_ref().unwrap().input.clone().unwrap();
+            input.update(cx, |input, cx| input.set_text_selected("renamed", cx));
+            view.submit_tab_rename(window, cx);
+            let tab = view.menu.tab.as_ref().unwrap();
+            assert!(tab.pending.is_none(), "nothing was sent");
+            // The cancelled handle would fail with a send error; this is the
+            // popup's own refusal.
+            assert_eq!(
+                tab.error.as_deref(),
+                Some("The connection is not ready. Try again.")
+            );
+        })
+    });
+}

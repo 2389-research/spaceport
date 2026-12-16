@@ -37,6 +37,8 @@ fn tab_target_retains_membership_and_rejects_stale_snapshots() {
         target.rename_params("  \u{4e2d}  ").unwrap(),
         json!({"tab_id": "t1", "label": "\u{4e2d}"})
     );
+    // Herdr's tab.rename needs a label and has no clear form, so a blank
+    // name is refused here rather than sent as an empty string.
     assert!(matches!(
         target.rename_params(" \u{2003}\t"),
         Err(Error::EmptyTabName)

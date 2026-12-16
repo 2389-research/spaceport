@@ -3,6 +3,7 @@ use crate::controls::{COMMANDS, Command};
 use gpui::{Modifiers, TestAppContext, px, size};
 
 mod config_dir;
+mod delta;
 mod en_xa;
 mod focus;
 mod locked_save;
@@ -81,16 +82,19 @@ fn save_failure_keeps_the_draft_and_old_keymap(cx: &mut TestAppContext) {
             .as_ref()
             .unwrap()
             .input
-            .update(cx, |input, cx| {
-                input.set_text_selected("alt-t ctrl-shift-t", cx)
-            });
+            .update(cx, |input, cx| input.set_text_selected("alt-t alt-y", cx));
         view.save_shortcut_with(
             Edit::Save,
             |name, binding| {
                 assert_eq!(name, "new_tab");
+                // Only the change is written: the catalog's key goes, these
+                // two arrive, and Herdr's own keys would still apply.
                 assert_eq!(
                     binding,
-                    Some(Binding::Many(vec!["alt-t".into(), "ctrl-shift-t".into()]))
+                    Some(Binding::Delta {
+                        add: vec!["alt-t".into(), "alt-y".into()],
+                        remove: vec![spaceport_commands::platform_default("cmd-t").into()],
+                    })
                 );
                 Err(
                     std::io::Error::new(std::io::ErrorKind::PermissionDenied, "read-only config")
@@ -106,7 +110,7 @@ fn save_failure_keeps_the_draft_and_old_keymap(cx: &mut TestAppContext) {
         let editor = view.menu.shortcut_editor.as_ref().unwrap();
         assert!(!editor.saving);
         assert!(editor.error.as_ref().unwrap().contains("read-only config"));
-        assert_eq!(editor.input.read(cx).text(), "alt-t ctrl-shift-t");
+        assert_eq!(editor.input.read(cx).text(), "alt-t alt-y");
         assert_eq!(view.keymap, Keymap::default());
     });
 }

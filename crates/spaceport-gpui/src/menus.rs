@@ -11,7 +11,7 @@ use crate::i18n::fl;
 #[cfg(target_os = "macos")]
 use crate::{Hide, HideOthers, Minimize, ShowAll};
 use crate::{
-    PlaySound, Quit, RunCommand, ShowLogs,
+    MenuCommand, PlaySound, Quit, ShowLogs,
     actions::{
         Copy, Cut, Paste, RingBellPreview, SelectAll, SetChatLayout, SetLayout, SetTabLayout,
         ShowToastPreview, TogglePseudoLocale, ToggleSlowAnimations,
@@ -45,7 +45,7 @@ pub(crate) fn install(cx: &mut App) {
             } = item
                 && action
                     .as_any()
-                    .downcast_ref::<RunCommand>()
+                    .downcast_ref::<MenuCommand>()
                     .is_some_and(|action| action.command == Command::CheckForUpdates)
             {
                 *disabled = !crate::updates::menu_available(cx);
@@ -114,13 +114,13 @@ pub(crate) fn menus(config: &Config) -> Vec<Menu> {
             items: vec![
                 MenuItem::action(
                     fl!("menus-about-herdr"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::About,
                     },
                 ),
                 MenuItem::action(
                     fl!("commands-check-for-updates"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::CheckForUpdates,
                     },
                 )
@@ -129,25 +129,25 @@ pub(crate) fn menus(config: &Config) -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action(
                     fl!("menus-command-palette"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::Palette,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-settings"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::Settings,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-keyboard-shortcuts"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::Keybinds,
                     },
                 ),
                 MenuItem::action(
                     fl!("commands-themes"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::Themes,
                     },
                 ),
@@ -171,38 +171,38 @@ pub(crate) fn menus(config: &Config) -> Vec<Menu> {
             items: vec![
                 MenuItem::action(
                     fl!("menus-new-workspace"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::Workspace,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-new-tab"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::Tab,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-go-to"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::WorkspacePicker,
                     },
                 ),
                 MenuItem::separator(),
                 MenuItem::action(
                     fl!("menus-close-pane"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::ClosePane,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-close-tab"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::CloseTab,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-reopen-closed-tab"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::ReopenClosedTab,
                     },
                 ),
@@ -227,20 +227,20 @@ pub(crate) fn menus(config: &Config) -> Vec<Menu> {
             items: vec![
                 MenuItem::action(
                     fl!("menus-increase-font-size"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::IncreaseFontSize,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-decrease-font-size"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::DecreaseFontSize,
                     },
                 ),
                 MenuItem::separator(),
                 MenuItem::action(
                     fl!("menus-reset-font-size"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::ResetFontSize,
                     },
                 ),
@@ -250,20 +250,20 @@ pub(crate) fn menus(config: &Config) -> Vec<Menu> {
                 chat_layout_menu(config.chat.layout),
                 MenuItem::action(
                     fl!("menus-devices-overview"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::DevicesOverview,
                     },
                 ),
                 MenuItem::separator(),
                 MenuItem::action(
                     fl!("menus-toggle-full-screen"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::ToggleFullScreen,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-toggle-zen-mode"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::ToggleZenMode,
                     },
                 ),
@@ -275,105 +275,105 @@ pub(crate) fn menus(config: &Config) -> Vec<Menu> {
             items: vec![
                 MenuItem::action(
                     fl!("menus-split-vertically-right"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::SplitRight,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-split-horizontally-down"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::SplitDown,
                     },
                 ),
                 MenuItem::separator(),
                 MenuItem::action(
                     fl!("menus-next-tab"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::NextTab,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-previous-tab"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::PreviousTab,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-back"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::Back,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-forward"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::Forward,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-toggle-pane-zoom"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::Zoom,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-clear-pane"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::ClearPane,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-find"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::Find,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-find-next"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::FindNext,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-find-previous"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::FindPrevious,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-copy-mode"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::CopyMode,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-open-scrollback-in-editor"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::EditScrollback,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-open-notification-target"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::OpenNotificationTarget,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-toggle-sidebar"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::ToggleSidebar,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-toggle-status-bar"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::ToggleStatusBar,
                     },
                 ),
                 MenuItem::separator(),
                 MenuItem::action(
                     fl!("menus-reconnect"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::Reconnect,
                     },
                 ),
@@ -391,19 +391,19 @@ pub(crate) fn menus(config: &Config) -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action(
                     fl!("menus-new-window"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::NewWindow,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-cycle-through-windows"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::CycleWindows,
                     },
                 ),
                 MenuItem::action(
                     fl!("menus-close-window"),
-                    RunCommand {
+                    MenuCommand {
                         command: Command::CloseWindow,
                     },
                 ),

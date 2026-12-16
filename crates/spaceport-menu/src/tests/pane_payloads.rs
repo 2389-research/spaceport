@@ -18,9 +18,11 @@ fn captured_pane_payloads_ignore_focus_and_reject_stale_membership() {
         target.rename_params("  \u{4e2d}  "),
         json!({"pane_id": "p1", "label": "\u{4e2d}"})
     );
+    // A blank name clears the label: Herdr takes a null label (as
+    // `herdr pane rename --clear` sends), never an empty one.
     assert_eq!(
         target.rename_params(" \u{2003}\t"),
-        json!({"pane_id": "p1", "label": ""})
+        json!({"pane_id": "p1", "label": null})
     );
     for (action, direction) in [(Action::SplitRight, "right"), (Action::SplitDown, "down")] {
         assert_eq!(

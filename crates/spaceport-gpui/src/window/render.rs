@@ -698,6 +698,17 @@ impl SpaceportWindow {
                 this.set_tab_layout(action.mode, cx);
             }),
         )
+        .on_action(
+            cx.listener(|this, action: &crate::MenuCommand, window, cx| {
+                // A menu bar is outside the popup it lands over: choosing an item
+                // closes that popup and then runs the command. A keystroke behind a
+                // popup stays the popup's, which `RunCommand` below leaves to it.
+                if this.menu.page.is_some() {
+                    this.dismiss_menu(window, cx);
+                }
+                this.command(action.command, window, cx);
+            }),
+        )
         .on_action(cx.listener(|this, action: &RunCommand, window, cx| {
             this.command(action.command, window, cx);
         }))

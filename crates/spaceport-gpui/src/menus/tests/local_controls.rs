@@ -22,7 +22,7 @@ fn application_menu_without_profile_keeps_local_controls() {
         assert!(
             actions
                 .iter()
-                .any(|action| action.partial_eq(&RunCommand { command })),
+                .any(|action| action.partial_eq(&MenuCommand { command })),
             "{command:?}"
         );
     }
