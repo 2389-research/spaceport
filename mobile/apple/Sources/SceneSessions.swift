@@ -78,7 +78,7 @@ final class SceneSessions: ObservableObject {
 
     func connection(for profile: HostProfile) -> MobileConnection {
         if let evicted = evicted(for: profile) { discard(evicted) }
-        discard { $0.profile.id == profile.id && $0.profile != profile }
+        discard { isReplaced($0, by: profile) }
         if let index = recent.firstIndex(where: { $0.profile == profile }) {
             let connection = recent.remove(at: index)
             recent.append(connection)
@@ -126,19 +126,48 @@ final class SceneSessions: ObservableObject {
         return remaining.first
     }
 
-    /// The eviction and draft loss opening `profile` would cause, or `nil` when it ends no draft.
+    /// A draft lost to the capacity limit. An edited profile uses `replacement(opening:)` instead.
     /// Asking discards nothing: `connection(for:)` still performs the eviction afterwards.
-    func eviction(opening profile: HostProfile) -> DraftEviction? {
+    func eviction(opening profile: HostProfile) -> DraftLossOnOpen? {
         guard let victim = evicted(for: profile),
               let loss = victim.draftLoss(on: .eviction) else { return nil }
-        return DraftEviction(opening: profile, loss: loss)
+        return DraftLossOnOpen(opening: profile, loss: loss)
     }
 
     /// Whether opening `profile` would still discard exactly `approval`. An edited, emptied or
     /// sent draft, a different oldest session, or a different intended session all make the
     /// answer stale, so an old approval never opens something else.
-    func stillEvicts(_ approval: DraftEviction, opening profile: HostProfile) -> Bool {
+    func stillEvicts(_ approval: DraftLossOnOpen, opening profile: HostProfile) -> Bool {
         eviction(opening: profile) == approval
+    }
+
+    /// The retained connection `connection(for:)` would retire because the saved session now names
+    /// a different profile, or `nil` when the pair holds none. `replacement(opening:)` names the
+    /// draft that goes with it.
+    func replaced(for profile: HostProfile) -> MobileConnection? {
+        recent.first { isReplaced($0, by: profile) }
+    }
+
+    /// The draft that opening an edited `profile` would discard by retiring its older connection,
+    /// or `nil` when the edit ends no draft. Asking discards nothing: `connection(for:)` still
+    /// performs the retirement afterwards, independently of capacity eviction.
+    func replacement(opening profile: HostProfile) -> DraftLossOnOpen? {
+        guard let victim = replaced(for: profile),
+              let loss = victim.draftLoss(on: .replacement) else { return nil }
+        return DraftLossOnOpen(opening: profile, loss: loss)
+    }
+
+    /// Whether opening `profile` would still discard exactly `approval`. A changed or emptied
+    /// draft, a different older connection, or another edit of the same saved session all make
+    /// the answer stale, so an old approval never opens something else.
+    func stillReplaces(_ approval: DraftLossOnOpen, opening profile: HostProfile) -> Bool {
+        replacement(opening: profile) == approval
+    }
+
+    /// Whether `connection` is retired by `profile` because the saved session still names its ID
+    /// while the target moved. An unchanged profile reuses its connection instead.
+    private func isReplaced(_ connection: MobileConnection, by profile: HostProfile) -> Bool {
+        connection.profile.id == profile.id && connection.profile != profile
     }
 
     func disconnect(_ profile: HostProfile) {
