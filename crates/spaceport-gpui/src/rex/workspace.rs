@@ -1,0 +1,151 @@
+// ABOUTME: Start a default shell on the device selected by New Workspace.
+// ABOUTME: Follow the receipt only while its original device and selection remain active.
+use super::{Health, Key, Monitor};
+use crate::{SpaceportWindow, i18n::fl, menu::devices::RexDevices, window::Flash};
+use gpui::{AppContext, Context, Window};
+use spaceport_rex_client::control::{self, Pin};
+use std::{
+    sync::{Arc, Weak},
+    time::Duration,
+};
+
+#[cfg(test)]
+mod tests;
+
+struct Request {
+    pin: Arc<Pin>,
+    target: String,
+    ticket: Weak<()>,
+}
+
+enum Failure {
+    Refused,
+    Unavailable,
+    Unknown,
+}
+
+impl Monitor {
+    fn reserve_workspace(&mut self) -> Option<Request> {
+        if !self.visible() || self.health != Health::Live || self.pending_workspace.is_some() {
+            return None;
+        }
+        let pin = self.pin.clone()?;
+        let target = self.device.clone()?;
+        let ticket = Arc::downgrade(self.pending_workspace.insert(Arc::new(())));
+        Some(Request {
+            pin,
+            target,
+            ticket,
+        })
+    }
+}
+
+impl Request {
+    fn create(self) -> Result<Key, Failure> {
+        let connection =
+            spaceport_rex_client::device::connect_pending(&self.target, self.ticket.clone())
+                .map_err(|_| Failure::Unavailable)?;
+        if Pin::decode(&connection.pin).map_err(|_| Failure::Unavailable)? != *self.pin {
+            return Err(Failure::Unavailable);
+        }
+        // Leave the connection under its setup deadline. Dropping the selection cancels both streams.
+        let created = control::create_session(connection.observer, &connection.pin, None, || {
+            self.ticket.strong_count() == 0
+        })
+        .map_err(|error| match error {
+            spaceport_rex_client::Error::Control(control::Error::CreationUnknown(_)) => {
+                Failure::Unknown
+            }
+            spaceport_rex_client::Error::Control(
+                control::Error::Denied | control::Error::Refused(_) | control::Error::Moving,
+            ) => Failure::Refused,
+            _ => Failure::Unavailable,
+        })?;
+        Ok((created.session_id.into(), created.block_id.into()))
+    }
+}
+
+impl SpaceportWindow {
+    pub(crate) fn new_rex_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let monitor = cx.global_mut::<Monitor>();
+        if monitor.pending_workspace.is_some() {
+            self.show_flash(Flash::hint(fl!("sidebar-rex-workspace-pending")), cx);
+            return;
+        }
+        let Some(request) = monitor.reserve_workspace() else {
+            self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-reconnect")), cx);
+            return;
+        };
+        let Some(finished) = cx.global_mut::<RexDevices>().track_input() else {
+            cx.global_mut::<Monitor>().pending_workspace = None;
+            self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-busy")), cx);
+            return;
+        };
+        let ticket = request.ticket.clone();
+        let job = cx.background_spawn(async move {
+            let _finished = finished;
+            request.create()
+        });
+        let timer = cx.background_executor().clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let result = job.await;
+            // The independent roster may arrive before or after the creation receipt.
+            for attempt in 0..=50 {
+                let done = this.update_in(cx, |this, window, cx| {
+                    this.finish_rex_workspace(&ticket, &result, attempt == 50, window, cx)
+                });
+                if !matches!(done, Ok(false)) {
+                    break;
+                }
+                timer.timer(Duration::from_millis(100)).await;
+            }
+        })
+        .detach();
+    }
+
+    fn finish_rex_workspace(
+        &mut self,
+        ticket: &Weak<()>,
+        result: &Result<Key, Failure>,
+        expired: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(monitor) = cx.try_global::<Monitor>() else {
+            return true;
+        };
+        if !monitor
+            .pending_workspace
+            .as_ref()
+            .is_some_and(|token| Weak::ptr_eq(ticket, &Arc::downgrade(token)))
+        {
+            return true;
+        }
+        if !monitor.visible() || monitor.health != Health::Live || self.menu.page.is_some() {
+            cx.global_mut::<Monitor>().pending_workspace = None;
+            return true;
+        }
+        if let Ok(key) = result {
+            let ready = monitor.observation.as_ref().is_some_and(|o| {
+                o.rows
+                    .iter()
+                    .any(|row| &row.key == key && !row.detached && row.state.is_some())
+            });
+            if ready && self.select_rex_pane(key, window, cx) {
+                return true;
+            }
+            if !expired {
+                return false;
+            }
+        }
+        cx.global_mut::<Monitor>().pending_workspace = None;
+        let message = match result {
+            Ok(_) => fl!("sidebar-rex-workspace-missing"),
+            Err(Failure::Unavailable) => fl!("sidebar-rex-workspace-reconnect"),
+            Err(Failure::Refused) => fl!("sidebar-rex-workspace-refused"),
+            Err(Failure::Unknown) => fl!("sidebar-rex-workspace-unknown"),
+        };
+        self.show_flash(Flash::warning(message), cx);
+        true
+    }
+}

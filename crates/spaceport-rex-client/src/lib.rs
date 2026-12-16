@@ -1,4 +1,4 @@
-// ABOUTME: Decode passive Rex observations and connect through SSH on macOS and Linux.
+// ABOUTME: Read Rex observations over local sockets, Tailscale HTTPS or SSH.
 // ABOUTME: Keep terminal status independent from process and connection state.
 //! Passive Rex control observations and independent Lua samples.
 //! The observer never joins a session. The desktop terminal worker attaches to
@@ -6,8 +6,12 @@
 
 mod api;
 pub mod control;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub mod device;
 mod error;
 mod events;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub mod local;
 mod object;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod ssh;
@@ -46,10 +50,16 @@ pub struct Roster {
 
 #[derive(Deserialize, PartialEq, Serialize)]
 pub struct Principal {
-    pub gid: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gid: Option<u32>,
     pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tags: Option<Vec<String>>,
     pub transport: String,
-    pub uid: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uid: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
 }
 
 #[derive(Deserialize, PartialEq, Serialize)]
@@ -166,10 +176,22 @@ impl Principal {
         if version != "1.0.1" {
             return Err(Error::Version);
         }
-        if self.kind != "peer"
-            || self.transport != "unix"
-            || !endpoint.strip_prefix("unix:///").is_some_and(valid_id)
-        {
+        let trusted = match (self.kind.as_str(), self.transport.as_str()) {
+            ("peer", "unix") => {
+                self.uid.is_some()
+                    && self.gid.is_some()
+                    && self.user_id.is_none()
+                    && endpoint.strip_prefix("unix:///").is_some_and(valid_id)
+            }
+            ("tailscale", "tailscale") => {
+                self.uid.is_none()
+                    && self.gid.is_none()
+                    && self.user_id.as_deref().is_some_and(valid_id)
+                    && tailnet_host(endpoint).is_some()
+            }
+            _ => false,
+        };
+        if !trusted || self.tags.as_ref().is_some_and(|tags| !tags.is_empty()) {
             return Err(Error::Untrusted);
         }
         if !valid_id(account) || !valid_id(host) || !valid_id(instance) {
@@ -245,6 +267,23 @@ fn valid_record_id(id: &str) -> bool {
                         .bytes()
                         .all(|b| b.is_ascii_alphanumeric() || b"_.+-".contains(&b))
             }))
+}
+
+/// Built-in Rex HTTPS uses the node's complete MagicDNS name on port 443.
+fn tailnet_host(endpoint: &str) -> Option<&str> {
+    let host = endpoint.strip_prefix("https://")?;
+    let name = host.strip_suffix(".ts.net")?;
+    (host.len() <= 253
+        && name.contains('.')
+        && name.split('.').all(|label| {
+            (1..=63).contains(&label.len())
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        }))
+    .then_some(host)
 }
 
 fn valid_id(id: &str) -> bool {

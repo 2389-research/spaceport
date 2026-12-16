@@ -1,8 +1,8 @@
 // ABOUTME: Store desktop Rex targets separately from the Herdr device catalog.
-// ABOUTME: Check a fresh SSH probe against the saved host and account on every connection.
+// ABOUTME: Check the current Rex server and account against the saved identity on every connection.
 use serde::{Deserialize, Serialize};
 use spaceport_remote::setup::device_label;
-use spaceport_rex_client::{Object, control::Pin, ssh};
+use spaceport_rex_client::{Object, control::Pin, device::Target, ssh};
 use std::{
     fs, io,
     os::unix::fs::{DirBuilderExt, MetadataExt},
@@ -38,23 +38,35 @@ pub(crate) enum Error {
     UnsafePath,
 }
 
-/// A server restart changes the instance ID. Each new SSH connection supplies
+/// A server restart changes the instance ID. Each connection supplies
 /// its own instance pin to the control client, never one from the last run.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Host {
     account: String,
-    gid: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gid: Option<u32>,
     host_id: String,
     pub(crate) label: String,
     pub(crate) target: String,
-    uid: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    uid: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_id: Option<String>,
 }
 
 impl Host {
     pub(crate) fn new(target: &str, label: &str, pin: &[u8]) -> Result<Self, Error> {
         let pin = Pin::decode(pin)?;
-        if pin.endpoint != ssh::endpoint(pin.principal.uid) {
+        let matches = match Target::parse(target).ok_or(Error::Invalid)? {
+            Target::Ssh(_) => pin
+                .principal
+                .uid
+                .is_some_and(|uid| pin.endpoint == ssh::endpoint(uid)),
+            Target::Local(_) => pin.principal.uid.is_some(),
+            Target::Tailscale(_) => pin.endpoint == target,
+        };
+        if !matches {
             return Err(Error::Identity);
         }
         let host = Self {
@@ -64,6 +76,7 @@ impl Host {
             label: device_label(label, target)?,
             target: target.to_owned(),
             uid: pin.principal.uid,
+            user_id: pin.principal.user_id,
         };
         host.validate()?;
         Ok(host)
@@ -77,7 +90,21 @@ impl Host {
     }
 
     fn validate(&self) -> Result<(), Error> {
-        if !ssh::valid_target(&self.target)
+        let valid_peer = match Target::parse(&self.target).ok_or(Error::Invalid)? {
+            Target::Ssh(_) | Target::Local(_) => {
+                self.uid.is_some() && self.gid.is_some() && self.user_id.is_none()
+            }
+            Target::Tailscale(_) => {
+                self.uid.is_none()
+                    && self.gid.is_none()
+                    && self.user_id.as_ref().is_some_and(|id| {
+                        !id.trim().is_empty()
+                            && id.len() <= MAX_ID_BYTES
+                            && !id.chars().any(spaceport_client::text::unsafe_char)
+                    })
+            }
+        };
+        if !valid_peer
             || self.label != device_label(&self.label, &self.target)?
             || self.label.chars().any(spaceport_client::text::unsafe_char)
             || [&self.account, &self.host_id].into_iter().any(|field| {

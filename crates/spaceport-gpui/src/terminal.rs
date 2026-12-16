@@ -532,10 +532,16 @@ pub(crate) struct Scrollbar {
 impl Scrollbar {
     pub(crate) fn new(pane: &PaneSurfacePane, metrics: CellMetrics) -> Option<Self> {
         let (rect, scroll) = (pane.scrollbar_rect?, pane.scroll?);
-        if scroll.max_offset_from_bottom == 0 || rect.height == 0 {
+        Self::for_track(metrics.bounds(rect), scroll)
+    }
+
+    pub(crate) fn for_track(
+        track: Bounds<Pixels>,
+        scroll: spaceport_backend::PaneSurfaceScrollMetrics,
+    ) -> Option<Self> {
+        if scroll.max_offset_from_bottom == 0 || track.size.height <= px(0.) {
             return None;
         }
-        let track = metrics.bounds(rect);
         let height = f32::from(track.size.height);
         let max = scroll.max_offset_from_bottom as f32;
         let visible = scroll.viewport_rows as f32;
@@ -552,6 +558,14 @@ impl Scrollbar {
             ),
             max: scroll.max_offset_from_bottom,
         })
+    }
+
+    pub(crate) fn grab(&self, local: Point<Pixels>) -> f32 {
+        if self.thumb.contains(&local) {
+            f32::from(local.y - self.thumb.top())
+        } else {
+            f32::from(self.thumb.size.height) / 2.
+        }
     }
 
     /// The offset from the bottom that puts the thumb's top at `top`.

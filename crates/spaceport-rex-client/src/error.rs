@@ -36,7 +36,7 @@ pub enum Error {
     TooLarge,
     #[error("incomplete Rex observation")]
     Truncated,
-    #[error("expected an authenticated local Rex peer")]
+    #[error("expected an authenticated Rex peer")]
     Untrusted,
     #[error("expected Rex server version 1.0.1")]
     Version,

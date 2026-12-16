@@ -663,6 +663,11 @@ impl Settings {
     pub fn status_color(&self, status: AgentStatus, light: bool) -> u32 {
         self.colors(light).status(status)
     }
+
+    /// The pane outline for clients that receive cells without Herdr's borders.
+    pub fn pane_border(shared: Option<&Self>, light: bool, focused: bool) -> u32 {
+        palette::Palette::pane_border(shared.map(|s| s.colors(light)), focused)
+    }
 }
 
 fn set(document: &mut DocumentMut, keys: &[&'static str], value: Value) -> Result<(), Error> {

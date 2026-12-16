@@ -8,10 +8,20 @@ use spaceport_rex_client::Roster;
 use std::fmt::Write as _;
 
 #[derive(Deserialize)]
+struct Device {
+    sessions: Option<usize>,
+    state: String,
+    target: String,
+}
+
+#[derive(Deserialize)]
 struct Report {
+    #[serde(default)]
+    devices: Vec<Device>,
     observed_at: Option<u64>,
     roster: Option<Roster>,
     state: String,
+    target: Option<String>,
 }
 
 pub(super) fn run(context: &Context, op: RexOp) -> crate::Result<Output> {
@@ -29,6 +39,9 @@ fn field(value: &str) -> String {
 pub(super) fn output(json: Value) -> crate::Result<Output> {
     let report = Report::deserialize(&json).map_err(crate::control::Error::Json)?;
     let mut text = format!("Rex {}", field(&report.state));
+    if let Some(target) = report.target {
+        let _ = write!(text, "  {}", field(&target));
+    }
     if let Some(observed) = report.observed_at {
         let _ = write!(text, "  observed {observed}");
     }
@@ -55,6 +68,18 @@ pub(super) fn output(json: Value) -> crate::Result<Output> {
                     field(&block.label)
                 );
             }
+        }
+    }
+    for device in report.devices {
+        let _ = write!(
+            text,
+            "\n{}  {}",
+            field(&device.target),
+            field(&device.state)
+        );
+        if let Some(count) = device.sessions {
+            let noun = if count == 1 { "session" } else { "sessions" };
+            let _ = write!(text, "  {count} {noun}");
         }
     }
     Ok(Output {

@@ -156,3 +156,19 @@ fn prepared_indicator_palettes_and_parse_limit() -> anyhow::Result<()> {
     ));
     Ok(())
 }
+
+#[test]
+fn pane_borders_follow_shared_accents_and_inactive_overlays() -> anyhow::Result<()> {
+    let settings = parsed("[theme.custom]\naccent='#112233'\noverlay0='#abcdef'")?;
+    assert_eq!(Settings::pane_border(None, false, true), 0x89b4fa);
+    assert_eq!(Settings::pane_border(None, false, false), 0x6c7086);
+    assert_eq!(
+        Settings::pane_border(Some(&settings), false, true),
+        0x112233
+    );
+    assert_eq!(
+        Settings::pane_border(Some(&settings), false, false),
+        0xabcdef
+    );
+    Ok(())
+}

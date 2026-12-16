@@ -3,8 +3,8 @@
 # ABOUTME: Save private diagnostics and a reduced fixture for manual review.
 set -euo pipefail
 umask 077
-if [[ ($# != 1 && ($# != 2 || ($2 != --startup && $2 != --terminal && $2 != --app && $2 != --mixed && $2 != --desktop && $2 != --interactive))) || $1 != /* || ! -x $1 || $(uname) != Darwin ]]; then
-  echo "Usage: $0 /absolute/path/to/installed/rex [--startup | --terminal | --app | --mixed | --desktop | --interactive] (macOS, jq and ripgrep required)" >&2
+if [[ ($# != 1 && ($# != 2 || ($2 != --devices && $2 != --startup && $2 != --terminal && $2 != --app && $2 != --mixed && $2 != --desktop && $2 != --interactive))) || $1 != /* || ! -x $1 || $(uname) != Darwin ]]; then
+  echo "Usage: $0 /absolute/path/to/installed/rex [--devices | --startup | --terminal | --app | --mixed | --desktop | --interactive] (macOS, jq and ripgrep required)" >&2
   echo '--mixed also requires HERDR_TEST_BINARY to name an absolute Herdr 1 executable.' >&2
   exit 2
 fi
@@ -19,8 +19,8 @@ client="$repo/crates/spaceport-rex-client"
 reader=$(cd "$repo" && cargo build --locked -p spaceport-rex-client --example roster --message-format=json |
   jq -er 'select(.reason=="compiler-artifact" and .target.name=="roster") | .executable')
 # Exercise both channels using the same private directory and socket shape as the SSH launcher.
-if [[ ${2:-} == --mixed ]]; then
-  root=$(mktemp -d /private/tmp/rxssh.mixed.XXXXXX)
+if [[ ${2:-} == --mixed || ${2:-} == --app ]]; then
+  root=$(mktemp -d "/private/tmp/rxssh.${2#--}.XXXXXX")
   sock="$root/forward.sock"
 else
   root=$(mktemp -d /private/tmp/rx.XXXXXX)
@@ -131,7 +131,59 @@ read_roster() {
 }
 read_roster >empty.json
 jq -e '.sessions == []' empty.json
+if [[ ${2:-} == --devices ]]; then
+  probe new --shell=none --cwd "$root/home" --json local-check -- /bin/bash --noprofile --norc -i >created.json
+  sid=$(jq -er '.session_id' created.json)
+  first=$(jq -er '.initial_windows[0].block_ids[0]' created.json)
+  probe split -s "$sid" -b "$first" --shell=none --cwd "$root/home" --json -- /bin/bash --noprofile --norc -i >split.json
+  second=$(jq -er '.block_ids[0]' split.json)
+  # A split focuses the new block. The input check starts at the left pane.
+  probe api call -s "$sid" session.focus_block "$(jq -cn --arg b "$first" '{block_id:$b}')" >focused.json
+  (
+    cd "$repo"
+    export HERDR_TEST_TMPDIR=/tmp
+    SPACEPORT_REX_TEST_HOST="unix://$sock" SPACEPORT_REX_TEST_SESSION="$sid" \
+      SPACEPORT_REX_TEST_BLOCK="$first" SPACEPORT_REX_TEST_SECOND="$second" \
+      cargo test --locked -p spaceport-gpui --features integration-test --test live_gui \
+      rex_device::native_rex_input -- --ignored --exact --nocapture
+  )
+  # macOS denies /usr/bin/login in this sandbox. Once Spaceport creates
+  # its workspace, open a second tab there with an explicit shell.
+  if [[ -n ${SPACEPORT_REX_TEST_HOST:-} && -n ${SPACEPORT_REX_TEST_SESSION:-} ]]; then
+    mkfifo workspace-events
+    "$reader" --follow "$sock" <identity.json >workspace-events 2>workspace-events.err &
+    native=$!
+    (
+      while IFS= read -r -t 70 update; do
+        if created=$(jq -er --arg sid "$sid" '.sessions[] | select(.session_id!=$sid) | .session_id' <<<"$update"); then
+          # End the observer before closing its pipe.
+          kill -TERM "$native"
+          probe window new -s "$created" --shell=none --cwd "$root/home" --json external -- /bin/bash --noprofile --norc -i >external.json
+          exit 0
+        fi
+      done <workspace-events
+      exit 1
+    ) &
+    watcher=$!
+    (
+      cd "$repo"
+      export HERDR_TEST_TMPDIR=/tmp
+      # Only the private, second server receives the creation request.
+      SPACEPORT_REX_TEST_HOST_TWO="unix://$sock" SPACEPORT_REX_TEST_SECOND_SESSION="$sid" SPACEPORT_REX_TEST_EXTERNAL_TAB=1 \
+        cargo test --locked -p spaceport-gpui --features integration-test --test live_gui \
+        rex_device::native_rex_hosts -- --ignored --exact --nocapture
+    )
+    wait "$watcher"
+    watcher=''
+    wait "$native" || test "$?" = 143
+    native=''
+    test ! -s workspace-events.err
+    read_roster | jq -e --slurpfile tab external.json 'any(.sessions[].blocks[]; .block_id==$tab[0].block_ids[0])'
+  fi
+  exit 0
+fi
 if [[ ${2:-} == --desktop || ${2:-} == --interactive ]]; then
+
   app=$repo/target/debug/spaceport
   test -x "$app"
   mkdir "$gui/gui-state" "$gui/gui-config" "$gui/gui-data" "$gui/gui-cache"
@@ -241,7 +293,7 @@ SCRIPT
     exit 0
   fi
   if [[ ${2:-} == --app ]]; then
-    app=$repo/target/debug/spaceport
+    app=$(dirname "$(dirname "$reader")")/spaceport
     test -x "$app"
     mkdir gui-state gui-config gui-data gui-cache shots
     window_env=(env -i PATH=/usr/bin:/bin SHELL=/bin/sh HOME="$root/home" CFFIXED_USER_HOME="$root/home" TMPDIR="$root/tmp"
@@ -252,27 +304,43 @@ SCRIPT
     "${launch[@]}" HERDR_TEST_LOCAL_CONTROLS_ONLY=1 HERDR_TEST_LOCAL_CONTROLS_CAPTURE="$root/shots" \
       /bin/zsh -efc "$handoff" capture "$sock" "$app" --sidebar-test 3>&- >capture.log 2>&1
     test -s shots/dark-390.png && test -s shots/dark-1280.png || exit 1
-    "${launch[@]}" /bin/zsh -efc "$handoff" preview "$sock" "$app" --socket "$root/unbound.sock" 3>&- >app.log 2>&1 &
+    "${launch[@]}" SPACEPORT_REX_SCREENS=1 /bin/zsh -efc "$handoff" preview "$sock" "$app" --socket "$root/unbound.sock" 3>&- >app.log 2>&1 &
     native=$!
+    # A separate Rex client changes the server's focused window and block.
+    # Spaceport should follow its layout while keeping the original pane selected.
+    sid=$(jq -er .session_id created.json)
+    first=$(jq -er '.initial_windows[0].block_ids[0]' created.json)
+    first_window=$(jq -er '.initial_windows[0].window_id' created.json)
     app_state() {
-      local until_time=$((SECONDS + 12))
-      until "${window_env[@]}" "$app" rex list --json >app-state.json 2>app-state.err &&
-        jq -e --arg state "$1" --slurpfile created created.json '
-          .state=="live" and (.roster.sessions[0] |
-            .session_id==$created[0].session_id and .member_count==0 and
-            .blocks[0].block_id==$created[0].initial_windows[0].block_ids[0] and
-            .blocks[0].status.records[0].state==$state)' app-state.json >/dev/null; do
+      local until_time=$((SECONDS + 12)) phase=$1 panes=$2
+      shift 2
+      until "${window_env[@]}" "$app" rex list --json >"$phase.json" 2>app-state.err &&
+        jq -e --arg s "$sid" --arg b "$first" --arg w "$first_window" --argjson panes "$panes" '
+          .state=="live" and .selected.state=="live" and .selected.read_only and
+          .selected.session_id==$s and .selected.block_id==$b and .selected.window_id==$w and
+          .selected.panes==$panes and all(.roster.sessions[]; .member_count==0)' "$phase.json" >/dev/null &&
+        jq -e "$@" "$phase.json" >/dev/null; do
         kill -0 "$native" && ((SECONDS < until_time)) || return 1
       done
     }
-    app_state working
+    app_state working 1 '.roster.sessions[0].blocks[0].status.records[0].state=="working"'
     printf 'go\n' >advance
-    app_state "done"
+    app_state done 1 '.roster.sessions[0].blocks[0].status.records[0].state=="done"'
+    probe window new -s "$sid" --shell=none --cwd "$root" --json other -- /bin/sh >tab.json
+    app_state observed-tab 1 --slurpfile tab tab.json '
+      any(.roster.sessions[0].blocks[]; .window_id==$tab[0].window_id and .block_id==$tab[0].block_ids[0])'
+    probe split -s "$sid" -b "$first" --shell=none --cwd "$root" --json -- /bin/sh >split.json
+    app_state observed-split 2 --slurpfile split split.json --arg w "$first_window" '
+      any(.roster.sessions[0].blocks[]; .window_id==$w and .block_id==$split[0].block_ids[0])'
+    probe new --shell=none --cwd "$root" --json separate -- /bin/sh >separate.json
+    app_state observed-workspace 2 --slurpfile other separate.json '
+      any(.roster.sessions[]; .session_id==$other[0].session_id)'
     "${window_env[@]}" "$app" app quit --json >quit.json
     wait "$native"
     native=''
-    read_roster | jq -e '.sessions[0].member_count==0 and .sessions[0].blocks[0].attention=="done"'
-    echo 'Verified native captures, live app status change and passive quit.'
+    read_roster | jq -e --arg first "$first" '
+      all(.sessions[]; .member_count==0) and any(.sessions[].blocks[]; .block_id==$first and .attention=="done")'
+    echo 'Verified captures, status, external workspace, tab, split, retained focus and passive quit.'
     exit 0
   fi
   (
@@ -280,10 +348,23 @@ SCRIPT
     SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --features terminal --lib \
       control::screens::tests::live::passive_export -- --ignored --exact
     SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --features terminal --lib \
+      control::attachment::tests::shared::detaching_revokes_the_write_action -- --ignored --exact
+    SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --features terminal --lib \
       control::tests::terminal::snapshot_then_output -- --ignored --exact
   )
   read_roster | jq -e '.sessions[0].member_count==0 and .sessions[0].blocks[0].attention=="working"'
   echo 'Verified history, cells, modes, cursor replies and live output. Resumed once. Session still running without members.'
+  # Session creation needs an empty server with its own instance identity.
+  stop_fixture
+  start_fixture
+  probe whoami --json >identity.json
+  (
+    cd "$repo"
+    SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --features terminal --lib \
+      control::tests::session::creates_only_the_requested_shells -- --ignored --exact
+    SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --lib \
+      local::tests::live_local_dialer_accepts_two_channels -- --ignored --exact
+  )
   exit 0
 fi
 for field in '.host_id="wrong"' '.instance_id="wrong"' '.account="wrong"' \

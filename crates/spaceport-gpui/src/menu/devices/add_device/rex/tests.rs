@@ -4,6 +4,31 @@ use super::*;
 use crate::sidebar::layout_tests::fixture_window;
 use std::prelude::v1::test;
 
+#[test]
+fn preset_labels_show_the_connection_without_repeating_the_address() {
+    let local = "local://";
+    let url = "https://studio.example.ts.net";
+    assert_eq!(
+        device_lines(local, local),
+        (fl!("devices-this-device"), "Local".into())
+    );
+    assert_eq!(
+        device_lines(url, url),
+        (
+            "studio".into(),
+            fl!("devices-tailscale", target = "studio.example.ts.net")
+        )
+    );
+    assert_eq!(
+        device_lines("lab", "Lab"),
+        ("Lab".into(), fl!("devices-ssh", target = "lab"))
+    );
+    assert_eq!(
+        device_lines("unix:///private/tmp/lab.sock", "Lab").1,
+        fl!("devices-local", target = "/private/tmp/lab.sock")
+    );
+}
+
 #[gpui::test]
 fn dismissing_before_verification_invalidates_the_request(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -55,6 +80,10 @@ fn device_picker_disconnects_the_selected_workspace_and_keeps_the_record(cx: &mu
         let mut devices = Devices::default();
         devices.remember(host);
         cx.set_global(devices);
+        let (title, origin, detail) = Devices::header("lab", cx);
+        assert_eq!(title, "Lab");
+        assert_eq!(origin, spaceport_sidebar::origin::Origin::Ssh);
+        assert_eq!(detail, fl!("devices-ssh", target = "lab"));
         let mut monitor = Monitor::alongside_herdr();
         monitor.publish(crate::rex::tests::sample());
         monitor.device = Some("lab".into());
@@ -127,5 +156,143 @@ fn add_request_survives_local_retry_and_expires_on_detach(cx: &mut TestAppContex
         assert!(request.upgrade().is_some());
         view.detach_endpoint(cx);
         assert!(request.upgrade().is_none());
+    });
+}
+
+#[gpui::test]
+fn adding_another_target_checks_window_ownership_instead_of_refusing_the_host(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| {
+        crate::rex_feature::install(true, cx);
+        cx.set_global(Devices::default());
+    });
+    // Two windows prevent SSH setup so this test never reads the real catalog.
+    let _other = cx.add_window(fixture_window);
+    let (view, cx) = cx.add_window_view(fixture_window);
+    view.update_in(cx, |view, window, cx| {
+        view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
+        let mut monitor = Monitor::alongside_herdr();
+        monitor.device = Some("lab".into());
+        monitor.publish(crate::rex::tests::sample());
+        cx.set_global(monitor);
+        view.open_device_setup(window, cx);
+        for (target, expected) in [
+            ("office", fl!("add-device-rex-window")),
+            ("lab", fl!("add-device-rex-duplicate")),
+        ] {
+            view.join_rex(target.into(), String::new(), None, window, cx);
+            assert_eq!(
+                view.menu
+                    .device_setup
+                    .as_ref()
+                    .and_then(|form| form.error.as_ref()),
+                Some(&expected)
+            );
+        }
+    });
+}
+
+#[gpui::test]
+fn disconnect_and_recovery_apply_only_to_the_requested_target(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(fixture_window);
+    view.update_in(cx, |view, window, cx| {
+        cx.set_global(Devices::default());
+        for target in ["lab", "office", "studio"] {
+            let mut monitor = Monitor::alongside_herdr();
+            monitor.device = Some(target.into());
+            monitor.publish(crate::rex::tests::sample());
+            monitor.register(cx);
+        }
+        assert!(view.select_rex_device_space(Some("office"), "s", window, cx));
+        view.disconnect_rex("lab", cx);
+        assert!(Monitor::find(Some("lab"), cx).is_none());
+        assert_eq!(view.rex_space_id(cx), Some("s"));
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("office"));
+        view.disconnect_rex("office", cx);
+        assert!(!SpaceportWindow::rex_visible(cx));
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("studio"));
+        assert!(view.select_rex_device_space(Some("studio"), "s", window, cx));
+        Devices::shutdown(cx);
+        assert!(Monitor::all(cx).is_empty());
+    });
+}
+
+#[test]
+fn device_review_distinguishes_custom_sockets() {
+    for name in ["office.sock", "bench.sock"] {
+        let target = format!("unix:///private/tmp/shared/very-long-prefix/{name}");
+        let (title, detail) = device_lines(&target, &target);
+        assert_eq!(title, name);
+        assert!(detail.contains(name));
+        assert_eq!(device_lines(&target, "My Shell").0, "My Shell");
+    }
+}
+
+#[gpui::test]
+fn device_review_sidebar_identifies_direct_hosts(cx: &mut TestAppContext) {
+    use spaceport_sidebar::origin::Origin;
+    cx.update(|cx| {
+        assert_eq!(Devices::header("local://", cx).1, Origin::Local);
+        let (title, origin, detail) = Devices::header("unix:///tmp/lab.sock", cx);
+        assert_eq!(title, "lab.sock");
+        assert_eq!(origin, Origin::Local);
+        assert!(detail.contains("/tmp/lab.sock"));
+        let (title, origin, detail) = Devices::header("https://studio.example.ts.net", cx);
+        assert_eq!(title, "studio");
+        assert_eq!(origin, Origin::Tailscale);
+        assert!(detail.contains("HTTPS") && !detail.contains("SSH"));
+    });
+}
+
+#[gpui::test]
+fn device_review_stale_actions_follow_the_host(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        crate::rex_feature::install(true, cx);
+        let pin = serde_json::json!({
+            "account":"alex","api_revision":31,"endpoint":"unix:///run/user/1000/rex/server.sock",
+            "host_id":"machine","instance_id":"fixture","rex_version":"1.0.1",
+            "principal":{"uid":1000,"gid":10,"kind":"peer","transport":"unix"}
+        });
+        cx.set_global(Devices::default());
+        for target in ["lab", "office"] {
+            let Ok(host) = Host::new(target, target, pin.to_string().as_bytes()) else {
+                panic!("invalid saved device fixture")
+            };
+            cx.global_mut::<Devices>().remember(host);
+            let mut monitor = Monitor::alongside_herdr();
+            monitor.publish(crate::rex::tests::sample());
+            monitor.device = Some(target.into());
+            if target == "office" {
+                monitor.health = crate::rex::Health::Stale;
+            }
+            monitor.register(cx);
+        }
+    });
+    // Keep connection setup inside the window-count refusal path.
+    let _other = cx.add_window(fixture_window);
+    let (view, cx) = cx.add_window_view(fixture_window);
+    cx.simulate_resize(size(px(390.), px(720.)));
+    view.update_in(cx, |view, window, cx| {
+        view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
+        assert!(view.open_menu(window, cx));
+        view.menu.page = Some(super::super::Page::Devices);
+        view.menu.anchor = point(px(8.), px(660.));
+        view.menu.selected = Some(0);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("rex-disconnect-1").is_some());
+    cx.simulate_keystrokes("up up up enter");
+    cx.update(|_, cx| {
+        assert_eq!(
+            cx.global::<Devices>().error,
+            Some(fl!("add-device-rex-window"))
+        );
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
+    });
+    cx.simulate_keystrokes("down enter");
+    cx.update(|_, cx| {
+        assert!(Monitor::find(Some("office"), cx).is_none());
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
     });
 }
