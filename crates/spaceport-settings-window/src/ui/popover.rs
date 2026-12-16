@@ -27,6 +27,8 @@ pub struct Dropdown {
     pub field: DropdownField,
     pub options: Vec<SharedString>,
     pub selected: usize,
+    /// Where the list is scrolled; a capped list keeps the selected row in it.
+    scroll: ScrollHandle,
     focus: FocusHandle,
 }
 
@@ -44,6 +46,7 @@ impl Dropdown {
             field,
             options,
             selected,
+            scroll: ScrollHandle::new(),
             focus,
         }
     }
@@ -57,13 +60,20 @@ impl Dropdown {
     pub fn key(&mut self, event: &KeyDownEvent) -> Option<usize> {
         let count = self.options.len();
         match event.keystroke.key.as_str() {
-            "down" if count > 0 => self.selected = (self.selected + 1) % count,
-            "up" if count > 0 => self.selected = (self.selected + count - 1) % count,
+            "down" if count > 0 => self.select((self.selected + 1) % count),
+            "up" if count > 0 => self.select((self.selected + count - 1) % count),
             "enter" => return (self.selected < count).then_some(self.selected),
             "escape" => return Some(usize::MAX),
             _ => {}
         }
         None
+    }
+
+    /// Moves the selection to `index`, scrolling the capped list so the row the
+    /// next frame paints is the one Enter would save.
+    fn select(&mut self, index: usize) {
+        self.selected = index;
+        self.scroll.scroll_to_item(index);
     }
 }
 
@@ -297,6 +307,7 @@ pub fn popover_list(
         .min_w(px(180.))
         .max_h(px(260.))
         .overflow_y_scroll()
+        .track_scroll(&open.scroll)
         .p(px(4.))
         .rounded(px(corners::CONTROL))
         .border_1()

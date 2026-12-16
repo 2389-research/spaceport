@@ -27,6 +27,18 @@ impl SpaceportWindow {
         browser.strip_scroll(group)
     }
 
+    /// How wide `group`'s empty room after its tabs had, as the strip last
+    /// laid it out.
+    pub(crate) fn strip_room_width(&self, group: GroupId) -> f32 {
+        self.browser.strip_room_width(group)
+    }
+
+    /// Records how wide `group`'s empty room after its tabs had; whether it
+    /// changed.
+    pub(crate) fn observe_strip_room_width(&mut self, group: GroupId, room: f32) -> bool {
+        self.browser.observe_strip_room_width(group, room)
+    }
+
     pub(crate) fn reveal_tab(
         &mut self,
         group: GroupId,

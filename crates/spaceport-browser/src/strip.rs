@@ -48,6 +48,19 @@ impl Browser {
         self.tab_scroll.handle(group)
     }
 
+    /// How wide `group`'s empty room after its tabs had, as the strip last
+    /// laid it out: what the strip adds to the tab list's own width to know
+    /// the row its tabs can use. Zero before the strip has drawn once.
+    pub fn strip_room_width(&self, group: GroupId) -> f32 {
+        self.tab_scroll.room(group)
+    }
+
+    /// Records how wide `group`'s empty room after its tabs had; whether it
+    /// changed.
+    pub fn observe_strip_room_width(&mut self, group: GroupId, room: f32) -> bool {
+        self.tab_scroll.observe_room(group, room)
+    }
+
     /// Brings `group`'s chosen tab, at `index` in its strip, into view when
     /// the choice changes or while the tab grows in. Whether the strip needs
     /// another frame to do it.

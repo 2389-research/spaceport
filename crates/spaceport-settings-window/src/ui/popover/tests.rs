@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 use core::prelude::v1::test;
-use spaceport_settings::Theme;
+use spaceport_settings::{AgentIdleIcon, Theme};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -13,6 +13,7 @@ struct Harness {
     opens: Rc<Cell<u32>>,
     enabled: bool,
     keys: Rc<RefCell<Vec<Option<usize>>>>,
+    options: Vec<SharedString>,
 }
 
 fn options() -> Vec<SharedString> {
@@ -25,6 +26,7 @@ impl Render for Harness {
         let picked = self.picked.clone();
         let opens = self.opens.clone();
         let keys = self.keys.clone();
+        let options = self.options.clone();
         let routed = cx.entity().downgrade();
         let (opener, picker, dismisser) = (
             cx.entity().downgrade(),
@@ -56,7 +58,7 @@ impl Render for Harness {
                     let _ = opener.update(cx, |this, cx| {
                         this.open = Some(Dropdown::open(
                             DropdownField::ToastPosition,
-                            options(),
+                            options.clone(),
                             1,
                             window,
                             cx,
@@ -91,6 +93,22 @@ fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
+/// Debug selectors are `&'static str`; a handful of test names may leak.
+fn leak(name: String) -> &'static str {
+    Box::leak(name.into_boxed_str())
+}
+
+/// Where the open list painted, and where it painted `option`.
+fn list_and_option(cx: &mut VisualTestContext, option: usize) -> (Bounds<Pixels>, Bounds<Pixels>) {
+    let id = DropdownField::ToastPosition.selector();
+    let list = leak(format!("{id}-list"));
+    let row = leak(format!("{id}-option-{option}"));
+    (
+        cx.debug_bounds(list).unwrap_or_else(|| panic!("no {list}")),
+        cx.debug_bounds(row).unwrap_or_else(|| panic!("no {row}")),
+    )
+}
+
 #[gpui::test]
 fn dropdown_opens_picks_and_dismisses(cx: &mut TestAppContext) {
     let picked = Rc::new(Cell::new(None));
@@ -102,6 +120,7 @@ fn dropdown_opens_picks_and_dismisses(cx: &mut TestAppContext) {
         opens: opens.clone(),
         enabled: true,
         keys: keys.clone(),
+        options: options(),
     });
     draw(cx);
     click_button(cx);
@@ -202,6 +221,60 @@ fn dropdown_opens_picks_and_dismisses(cx: &mut TestAppContext) {
     view.update(cx, |view, _| view.enabled = false);
     draw(cx);
     assert!(cx.debug_bounds("notif-position-control-option-0").is_none());
+}
+
+/// The idle icon list is longer than the picker's capped height, so a keyboard
+/// selection that wraps past the visible rows scrolls its row into view: Enter
+/// saves the option the user can see.
+#[gpui::test]
+fn a_wrapped_keyboard_selection_scrolls_into_view(cx: &mut TestAppContext) {
+    let icons: Vec<SharedString> = AgentIdleIcon::ALL
+        .iter()
+        .map(|icon| message(icon.message(), &[]).into())
+        .collect();
+    let (view, cx) = cx.add_window_view(|_, _| Harness {
+        open: None,
+        picked: Rc::new(Cell::new(None)),
+        opens: Rc::new(Cell::new(0)),
+        enabled: true,
+        keys: Rc::new(RefCell::new(Vec::new())),
+        options: icons.clone(),
+    });
+    draw(cx);
+    click_button(cx);
+    draw(cx);
+    let last = icons.len() - 1;
+    let (list, row) = list_and_option(cx, last);
+    assert!(
+        row.bottom() > list.bottom(),
+        "the fixture must overflow: {row:?} in {list:?}"
+    );
+
+    // Up from the first option wraps to the last, which the list then shows.
+    cx.simulate_keystrokes("up");
+    cx.simulate_keystrokes("up");
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.open.as_ref().unwrap().selected, last)
+    });
+    let (list, row) = list_and_option(cx, last);
+    assert!(
+        row.top() >= list.top() - px(1.) && row.bottom() <= list.bottom() + px(1.),
+        "the wrapped selection stays in the list: {row:?} in {list:?}"
+    );
+
+    // Down wraps back to the first option, and the list follows it up.
+    cx.simulate_keystrokes("down");
+    cx.simulate_keystrokes("down");
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.open.as_ref().unwrap().selected, 1)
+    });
+    let (list, row) = list_and_option(cx, 1);
+    assert!(
+        row.top() >= list.top() - px(1.) && row.bottom() <= list.bottom() + px(1.),
+        "the selection after the wrap stays in the list: {row:?} in {list:?}"
+    );
 }
 
 /// The words around Herdr's value are found from the message the kit uses, so

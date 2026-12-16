@@ -176,3 +176,90 @@ fn the_idle_tab_draws_the_measured_mark_in_each_layout(cx: &mut TestAppContext) 
         );
     }
 }
+
+/// One tab alone used to measure itself by its own plain width: the tab list
+/// draws no wider than the tabs it holds, and the room that would have held
+/// the icon went to the empty room after it instead, so no frame ever had
+/// space for the icon, however wide the window. Classic draws one tab at a
+/// time here; the narrow row keeps the duration alone.
+#[gpui::test]
+fn a_lone_idle_tab_draws_its_icon_and_gives_it_up_when_the_row_narrows(cx: &mut TestAppContext) {
+    use crate::{config::TabLayoutMode, sidebar::layout_tests::full_draw};
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let mut view = fixture_window(window, cx);
+        let mut listing = snapshot(1);
+        listing.focused_workspace_id = Some("w0".into());
+        listing.focused_tab_id = Some("t0".into());
+        listing.tabs.truncate(1);
+        listing.tabs[0].label = "Review integration checks".into();
+        // The icon gaps stay fixed while the plain separator shrinks.
+        view.config.tabs.size = 8.;
+        listing.tabs[0].agent_status = AgentStatus::Idle;
+        listing.agents.truncate(1);
+        listing.agents[0].agent_status = AgentStatus::Idle;
+        view.live.status = ConnectionStatus::Connected;
+        view.live
+            .idle_tracker
+            .observe(&listing, spaceport_client::agent_idle::now_ms() - 9_000_000);
+        view.live.snapshot = Some(Arc::new(listing));
+        view.config.tab_layout = TabLayoutMode::Classic;
+        view
+    });
+    let (icon_width, plain_width) = cx.update(|window, cx| {
+        let view = view.read(cx);
+        let snapshot = view.live.snapshot.as_ref().unwrap();
+        let indicators = Indicators::new(None, Default::default(), false, false, &view.theme);
+        let shape = TabShape {
+            lead: Lead::Status,
+            zoomed: false,
+            muted: false,
+            selected: true,
+        };
+        let label = view.strip_label_at(
+            snapshot,
+            &snapshot.tabs[0],
+            spaceport_client::agent_idle::now_ms(),
+        );
+        let icon = view
+            .fit_tab_label(label.clone(), shape, indicators, 1000., window)
+            .1;
+        let plain = view.tab_width(&label.text(), shape, indicators, window);
+        assert!(label.icon_path().is_some());
+        (icon, plain)
+    });
+    // Font metrics vary by platform. The layout must budget unused row space
+    // even where the separator happens to be as wide as the icon.
+    let draw = |view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext, width: f32| {
+        cx.simulate_resize(size(px(width), px(700.)));
+        for _ in 0..3 {
+            cx.update(|window, cx| full_draw(window, cx).clear(cx));
+            view.update(cx, |view, _| view.settle_tabs());
+        }
+    };
+    draw(&view, cx, 1600.);
+    view.update(cx, |view, _| {
+        let group = view.active_group().unwrap();
+        assert!(
+            view.strip_room_width(group) > icon_width,
+            "the budget includes the empty space after a lone tab"
+        );
+    });
+    let tab = cx.debug_bounds("tab-t0").expect("the lone tab");
+    let icon = cx
+        .debug_bounds("tab-idle-icon")
+        .expect("the icon the row has room for");
+    assert!(tab.contains(&icon.center()));
+    assert!(
+        (tab.size.width - px(icon_width)).abs() <= px(0.5),
+        "{tab:?}, measured {icon_width}"
+    );
+    draw(&view, cx, 420.);
+    let narrowed = cx.debug_bounds("tab-t0").expect("the lone tab");
+    assert!(cx.debug_bounds("tab-idle-icon").is_none());
+    assert!(
+        (narrowed.size.width - px(plain_width)).abs() <= px(0.5),
+        "{narrowed:?}, measured {plain_width}"
+    );
+    draw(&view, cx, 1600.);
+    assert!(cx.debug_bounds("tab-idle-icon").is_some());
+}

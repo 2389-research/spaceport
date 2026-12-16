@@ -1,6 +1,10 @@
 //! A group's tab strip scrolls sideways once its tabs outgrow it, as an
 //! editor's does: the wheel scrolls it, the chosen tab is brought into view,
 //! and a thin thumb along its foot shows where the view sits and drags it.
+//! It also remembers how wide the empty room after its tabs drew, which the
+//! strip adds to the tab list's own width before it sizes a tab: the list
+//! draws only as wide as the tabs it holds, so that width alone would never
+//! make room for a wider tab.
 use super::{GroupId, Pick};
 use gpui::{Pixels, ScrollHandle, point, px};
 use std::collections::HashMap;
@@ -17,6 +21,9 @@ use spaceport_widgets::thumb::Thumb;
 #[derive(Default)]
 struct Strip {
     handle: ScrollHandle,
+    /// How wide the empty room after the tabs had, as the strip last laid it
+    /// out.
+    room: f32,
     /// The tab last brought into view, and how wide it was then, so a strip
     /// the user scrolled away stays put until the choice changes, or the tab
     /// grows past what was brought into view.
@@ -97,6 +104,22 @@ impl TabScroll {
         // the tab reaches its full width in the following layout.
         strip.tries = if growing { 0 } else { strip.tries + 1 };
         strip.tries < MAX_TRIES || growing
+    }
+
+    /// How wide the empty room after `group`'s tabs had, as the strip last
+    /// laid it out. The strip adds it to the tab list's own width to know the
+    /// row its tabs can use. Zero before the strip has drawn once.
+    pub fn room(&self, group: GroupId) -> f32 {
+        self.strips.get(&group).map_or(0., |strip| strip.room)
+    }
+
+    /// Records how wide the empty room after `group`'s tabs had; whether that
+    /// differs from what the strip measured before, so it draws another frame.
+    pub fn observe_room(&mut self, group: GroupId, room: f32) -> bool {
+        let strip = self.strips.entry(group).or_default();
+        let changed = (strip.room - room).abs() >= 0.5;
+        strip.room = room;
+        changed
     }
 
     /// The thumb `group`'s strip draws, as the strip last laid out.

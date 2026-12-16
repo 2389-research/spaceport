@@ -6,7 +6,7 @@ mod navigation;
 mod status;
 mod tabs;
 
-pub(crate) use tabs::{Ends, strip_height};
+pub(crate) use tabs::{Ends, drag_room, strip_height};
 
 pub(crate) use decorations::controls;
 pub(crate) use decorations::frame;

@@ -99,7 +99,7 @@ impl SpaceportWindow {
             &self.config.tabs,
             indicators,
         );
-        // Until the first layout supplies bounds, reserve only the text.
+        // Until the strip has measured its row, keep only the text.
         if label.icon_path().is_some() && width > room {
             let plain = label.text();
             let width = self.tab_width(&plain, shape, indicators, window);

@@ -258,14 +258,17 @@ impl SpaceportWindow {
     /// rightmost one also shows the usage the header's center would, which
     /// truncates before the room gets too small to grab.
     pub(crate) fn strip_room(&self, ends: Option<Ends>, window: &Window) -> Div {
-        let room = div().flex_1().min_w_0();
+        // Relative, so the strip's measuring canvas lies over the room alone
+        // rather than the bar that holds it.
+        let room = div().relative().flex_1().min_w_0();
+        let kept = drag_room(ends);
         let Some(ends) = ends else {
             return room;
         };
         let room = room
             .debug_selector(|| "strip-titlebar-room".into())
             .flex()
-            .pl(px(DRAG_ROOM))
+            .pl(px(kept))
             .when(ends.trailing && self.config.usage.topbar, |room| {
                 room.child(super::status::render(
                     &self.live,
@@ -275,6 +278,13 @@ impl SpaceportWindow {
             });
         movable(room, window)
     }
+}
+
+/// The room a strip keeps before its trailing room, so the window can always
+/// be moved from it. Only a strip standing in for the header keeps it, both
+/// as the padding that reserves it and in what the room gives the tabs.
+pub(crate) fn drag_room(ends: Option<Ends>) -> f32 {
+    if ends.is_some() { DRAG_ROOM } else { 0. }
 }
 
 /// The strip height that lines up with the traffic lights when the strip

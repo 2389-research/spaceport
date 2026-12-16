@@ -69,7 +69,12 @@ impl SpaceportWindow {
         // What the strip lists, measured, so the ones that just opened grow
         // in and the ones that just closed shrink out where they stood.
         let now = crate::motion::now();
-        let room = f32::from(self.strip_scroll(slot.id).bounds().size.width);
+        // The row the tabs have to fit in: the tab list's own width plus the
+        // empty room that followed it, both as the last layout left them. The
+        // list alone draws only as wide as the tabs it holds, so a one-tab
+        // strip measuring it could never make room for a wider tab.
+        let room = f32::from(self.strip_scroll(slot.id).bounds().size.width)
+            + self.strip_room_width(slot.id);
         let (listed, labels) = self.strip_listed(
             &self.tab_context(slot, indicators),
             pick.as_ref(),
@@ -514,7 +519,7 @@ impl SpaceportWindow {
                     ),
                 )
             })
-            .child(self.strip_room(ends, window))
+            .child(self.measured_strip_room(slot, ends, window, cx))
             .when(!rex, |bar| {
                 bar.children(self.strip_launcher(slot, super::launcher::Spot::Trailing, cx))
                     .child(self.strip_button(
@@ -537,6 +542,34 @@ impl SpaceportWindow {
             .when(ends.is_some_and(|ends| ends.trailing), |strip| {
                 strip.child(self.strip_trailing(window))
             })
+    }
+
+    /// The room after a strip's tabs, recording how wide it has to show, so
+    /// the next frame fits the tabs in the row this one gave them.
+    fn measured_strip_room(
+        &self,
+        slot: Slot,
+        ends: Option<Ends>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let view = cx.entity().downgrade();
+        let kept = crate::titlebar::drag_room(ends);
+        self.strip_room(ends, window).child(
+            canvas(
+                move |bounds, _, cx| {
+                    let room = (f32::from(bounds.size.width) - kept).max(0.);
+                    let _ = view.update(cx, |this, cx| {
+                        if this.observe_strip_room_width(slot.id, room) {
+                            cx.notify();
+                        }
+                    });
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        )
     }
 }
 
