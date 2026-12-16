@@ -221,6 +221,9 @@ impl Pane {
         if !allows(cx.global::<Monitor>(), &self.key) {
             self.mailbox.stop();
         }
+        // The cursor blinks on its own clock, which an idle pane's daemon
+        // sends no frames to tick.
+        self.view.update(cx, |v, cx| v.poll_blink(cx));
         if self.view.read(cx).changed() && self.view.update(cx, |v, cx| v.poll(cx)) {
             cx.notify();
         }
