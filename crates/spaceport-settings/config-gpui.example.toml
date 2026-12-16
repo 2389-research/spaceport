@@ -78,6 +78,12 @@ agent_idle_icon = "moon"
 # section below Spaces, or "nested", under the workspace each one runs in.
 # Also under Settings > Sidebar.
 agents_placement = "panel"
+# Where selecting an agent takes you: "existing" navigation to the agent's own
+# pane, or "briefing" for the agent's Briefing. A Terminal shortcut and a
+# window restored at launch always use the existing navigation, and a change
+# applies to the next selection, never the view already open. Until Briefing
+# ships, "briefing" is stored and visits stay on the existing navigation.
+agent_entry = "existing"
 
 # Fold idle agents into Quiet in the Priority panel after 24h, 48h, or 7d.
 quiet_after = "24h"

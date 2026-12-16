@@ -49,6 +49,15 @@ error-chat-confirmation-replaced = another request took the place of the one you
 error-chat-confirmation-session = you are no longer looking at the session you reviewed
 error-chat-confirmation-withdrawn = the request you reviewed was withdrawn
 
+# The answer a person confirmed, on its way to the session it was read for and
+# refused before it is written. None of these words names a request, a command
+# or a stream.
+error-chat-handoff-epoch = the program started its session again since you reviewed it
+error-chat-handoff-identity = you are no longer looking at the conversation you reviewed
+error-chat-handoff-uncorrelated = the session did not name the command that carries the answer
+error-chat-handoff-waiting = an earlier answer to this question is still on its way
+error-chat-handoff-withdrawn = the request you reviewed was withdrawn
+
 # A search of the bounded copy this client retains of one conversation.
 error-chat-search-empty-term = the search term names no wording
 # $chars is the actual number of characters in the term.
