@@ -38,6 +38,13 @@ const TOKEN_PREFIXES: [&str; 11] = [
 /// for keys or tokens; names such as branches break theirs with `-`.
 const OPAQUE_LENGTH: usize = 24;
 
+/// Characters that end a name inside one word: a query parameter, a JSON field,
+/// a shell-like assignment, or the escaped quote of a field's own JSON text.
+const PAIR_DELIMITERS: [char; 11] = ['&', ',', '"', '\'', '\\', '{', '}', '[', ']', '(', ')'];
+
+/// Characters that end an unquoted value, so the rest of the word still reads.
+const VALUE_END: [char; 9] = ['&', ',', '"', '\'', '\\', '}', ']', ')', ' '];
+
 pub(super) struct Redactor {
     home: Option<String>,
 }
@@ -70,6 +77,67 @@ fn opaque(word: &str) -> bool {
             .any(|prefix| part.starts_with(prefix) && part.len() > prefix.len() + 8)
             || (!part.starts_with(['/', '~', '.']) && part.split(['-', '_', '.']).any(opaque_run))
     })
+}
+
+/// The text that opens and closes a value, when it is quoted: a log field
+/// carries a JSON body's quotes escaped, and an empty answer is a bare value.
+fn value_quotes(value: &str) -> &'static str {
+    if value.starts_with("\\\"") {
+        "\\\""
+    } else if value.starts_with('"') {
+        "\""
+    } else {
+        ""
+    }
+}
+
+/// What replaces a credential's value, and how much of `value` it covers. A
+/// quoted value keeps its quotes, so the text around it still reads.
+fn redacted_value(value: &str) -> (String, usize) {
+    let quote = value_quotes(value);
+    if quote.is_empty() {
+        let end = value.find(VALUE_END).unwrap_or(value.len());
+        return (REDACTED.to_owned(), end);
+    }
+    let replacement = format!("{quote}{REDACTED}{quote}");
+    let rest = &value[quote.len()..];
+    match rest.find(quote) {
+        Some(end) => (replacement, quote.len() + end + quote.len()),
+        None => (replacement, value.len()),
+    }
+}
+
+/// `word` with the value of every `name=value` or `name:"value"` whose name
+/// looks like a credential replaced, wherever the pair sits: a query parameter
+/// after a harmless one, or a JSON field past the first pair. `None` when no
+/// pair names a secret.
+fn redacted_pairs(word: &str) -> Option<String> {
+    let mut out = String::with_capacity(word.len());
+    let mut rest = word;
+    let mut found = false;
+    while let Some(at) = rest.find(['=', ':']) {
+        let (head, tail) = rest.split_at(at);
+        out.push_str(head);
+        // A name is the last segment of `head`: a quoted JSON key ends with its
+        // own quote, so the segment before that empty one is the name.
+        let key = head
+            .rsplit(PAIR_DELIMITERS)
+            .find(|name| !name.is_empty())
+            .unwrap_or_default();
+        let (assignment, value) = tail.split_at(1);
+        out.push_str(assignment);
+        // An address's own colon, and a value that is a URL, keep their text.
+        if !secret_name(key) || value.starts_with("//") {
+            rest = value;
+            continue;
+        }
+        let (replacement, used) = redacted_value(value);
+        out.push_str(&replacement);
+        rest = &value[used..];
+        found = true;
+    }
+    out.push_str(rest);
+    found.then_some(out)
 }
 
 /// `scheme://user:password@host` without its user information.
@@ -150,12 +218,13 @@ impl Redactor {
                 words.push(word.to_owned());
                 continue;
             }
-            if opaque(word) {
+            let word = without_userinfo(word).unwrap_or_else(|| word.to_owned());
+            if opaque(&word) {
                 words.push(REDACTED.to_owned());
-            } else if let Some(cleaned) = without_userinfo(word) {
-                words.push(cleaned);
+            } else if let Some(pairs) = redacted_pairs(&word) {
+                words.push(pairs);
             } else {
-                words.push(word.to_owned());
+                words.push(word);
             }
         }
         words.join(" ")

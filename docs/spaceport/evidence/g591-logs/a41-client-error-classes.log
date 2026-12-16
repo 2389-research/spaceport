@@ -1,0 +1,3 @@
+$ cargo test --locked -p spaceport-client --lib -- text:: tests::errors:: tests::version_mismatch::
+running 14 tests
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 676 filtered out; finished in 0.00s

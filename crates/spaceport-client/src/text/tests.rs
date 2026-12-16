@@ -17,3 +17,41 @@ fn transport_envelopes_do_not_become_titles() {
     );
     assert_eq!(caption("  "), None);
 }
+
+fn fixture() -> ClientShellSnapshot {
+    serde_json::from_str(include_str!(
+        "../../../spaceport-protocol/tests/fixtures/endpoint-snapshot-v1.json"
+    ))
+    .unwrap()
+}
+
+/// A tab is named by its own label, then by the label of a pane in it, then by
+/// an agent's title, then by its workspace's label, and the app's own word is
+/// the last fallback. Each of those is the daemon's text.
+#[test]
+fn a_tab_is_named_by_its_label_then_its_pane_then_its_agent_then_its_workspace() {
+    let mut snapshot = fixture();
+    let name = |snapshot: &ClientShellSnapshot| tab_label(snapshot, &snapshot.tabs[0]).to_owned();
+    assert_eq!(name(&snapshot), "main", "the daemon's own tab label");
+    snapshot.tabs[0].label = "  ".into();
+    assert_eq!(name(&snapshot), "shell", "a blank tab label is no label");
+    snapshot.panes[0].label = None;
+    assert_eq!(name(&snapshot), "Review", "the title the pane reported");
+    snapshot.agents[0].title = None;
+    assert_eq!(name(&snapshot), "repo", "the workspace's label");
+    snapshot.workspaces[0].label = String::new();
+    assert_eq!(name(&snapshot), "Terminal", "the app's own word");
+}
+
+/// A transport marker is not a name: a tab whose label is only a paste envelope
+/// is named by the next text that reads as one.
+#[test]
+fn a_transport_envelope_does_not_name_a_tab() {
+    let mut snapshot = fixture();
+    snapshot.tabs[0].label = "<pasted_content id=\"9d74\">".into();
+    assert_eq!(
+        tab_label(&snapshot, &snapshot.tabs[0]),
+        "shell",
+        "the pane's label names the tab instead"
+    );
+}
