@@ -15,6 +15,7 @@ use spaceport_client::{
 mod history;
 mod selection;
 mod status;
+mod visit;
 
 /// The time every test reads at, so the clock in a row is the test's own.
 const OBSERVED_MS: u64 = 1_766_016_000_000;
