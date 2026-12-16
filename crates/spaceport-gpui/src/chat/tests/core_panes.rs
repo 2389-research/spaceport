@@ -73,7 +73,9 @@ pub(crate) fn attached(
 
 /// `attached` with Core on and the driving tab opened in the workspace the
 /// window shows, so the window draws the chat's pane and its composer joins
-/// the keys it dispatches.
+/// the keys it dispatches. Unix-only with its one caller, which drives a
+/// scripted Core.
+#[cfg(unix)]
 pub(crate) fn attached_drawn(
     cx: &mut TestAppContext,
 ) -> (
@@ -91,6 +93,7 @@ pub(crate) fn attached_drawn(
 #[derive(Clone, Copy)]
 enum Opened {
     StandIn,
+    #[cfg(unix)]
     Drawn,
 }
 
@@ -117,6 +120,7 @@ fn attached_with(
         let infos = vec![info("t1", Some(endpoint)), info("t2", None)];
         let driven = match opened {
             Opened::StandIn => view.core_terminals.show_for_test(panes, false, infos, cx),
+            #[cfg(unix)]
             Opened::Drawn => {
                 let (scope, workspace) = view.active_browser_key(cx).unwrap();
                 let location = Location::CoreTerminal {
