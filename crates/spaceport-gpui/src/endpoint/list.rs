@@ -21,12 +21,37 @@ use crate::briefing::{
     list::{Link, List},
     selection::Selection,
 };
+use spaceport_client::{ConnectTarget, briefing_roster::Attachment};
+use std::sync::Arc;
 
 #[allow(
     dead_code,
     reason = "2026-12-16: no window draws the roster list yet (#752)"
 )]
 impl Endpoint {
+    /// The host and counted connection start this endpoint's Briefing roster is
+    /// pinned to, whether or not a reading has arrived.
+    ///
+    /// This is what a frame draws its rows on: the row action it hands back
+    /// names the same attachment, so a window can tell an action drawn from the
+    /// reading this endpoint holds from one drawn before it retargeted or
+    /// counted another connection start.
+    pub(crate) fn briefing_attachment(&self) -> &Attachment<ConnectTarget> {
+        self.briefing.attachment()
+    }
+
+    /// The identity of the endpoint instance this Briefing state belongs to,
+    /// which its catalog id cannot say: an entry removed and added again keeps
+    /// the id, and the new instance may hold the same host and counted connection
+    /// start.
+    ///
+    /// This is what a frame names beside the attachment: a row action it hands
+    /// back carries both, so a window tells its own endpoint's rows from a
+    /// re-created endpoint's indistinguishable ones.
+    pub(crate) fn briefing_identity(&self) -> &Arc<()> {
+        &self.briefing_owner
+    }
+
     /// The rows this endpoint's Briefing list draws for the person's
     /// `selection`, with each entry's age taken at `now_ms` on the caller's own
     /// clock.
