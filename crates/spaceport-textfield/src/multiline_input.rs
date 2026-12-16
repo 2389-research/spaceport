@@ -65,8 +65,8 @@ const MAX_VISIBLE: usize = 8;
 /// The wrapping width assumed before the first paint reports the real one.
 const FALLBACK_WRAP_WIDTH: f32 = 640.;
 
-/// Observer of `Changed`, for owners that want to react to edits. The chat
-/// reads the field live; nothing subscribes to this yet.
+/// Emitted when the text changes. Chat question forms use this event to
+/// invalidate reviews even when a later edit restores the original text.
 pub struct Changed;
 
 /// One logical line's shaping: the wrapped rows, and the carets of the

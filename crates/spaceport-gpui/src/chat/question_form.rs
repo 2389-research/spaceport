@@ -1,22 +1,47 @@
 // ABOUTME: Drafts the chat's structured question answers, keyed to one request.
-// ABOUTME: Validates against the shared model and survives a disconnect.
+// ABOUTME: Tracks edits so the window can tell when a reviewed answer changes.
 //! The answer a person is filling in to a structured question.
 //!
-//! A draft belongs to one request: the conversation epoch, the question's id,
-//! and its fields. It stays put while the connection is lost or the pane is
-//! reconciled, and is never restored over a newer request that reused the id
-//! in another epoch. The chat owns drafts, not the shared controls: only the
-//! chat sends [`Command::AnswerQuestion`].
+//! A draft belongs to one request: the conversation epoch and the request
+//! whole, its id, its words and its fields. It stays put while the connection
+//! is lost or the pane is reconciled, and is never restored over a request the
+//! source replaced under the same id. The chat owns drafts, not the shared
+//! controls: only the chat sends [`Command::AnswerQuestion`].
+//!
+//! # The edits a review remembers
+//!
+//! A review of a draft is written down with the count of edits that draft had
+//! accepted, so the write that follows cannot carry words or choices the person
+//! did not read. The count is kept here, advanced on every edit the draft
+//! accepts, and never computed from its answer: a change and the undo of it are
+//! two edits and not none, a request the source replaced is a new draft with a
+//! count of its own, and a count past its last value is [`Edits::Spent`] rather
+//! than a number a later edit could hand back unchanged.
+//!
+//! # Checking a review
+//!
+//! Every draft starts at revision zero. Two drafts can therefore have the
+//! same revision, even for the same question. [`Card::review`] records which
+//! draft the person saw. [`Review::names`] checks that the card, request,
+//! conversation epoch and revision still match. Undo counts as another edit.
+//!
+//! This record stays in the window. It does not authorize a send.
 //!
 //! [`Command::AnswerQuestion`]: spaceport_chat_protocol::Command::AnswerQuestion
 
-use gpui::{App, AppContext as _, Entity, EntityInputHandler as _, FocusHandle, Window};
+use gpui::{
+    App, AppContext as _, Entity, EntityInputHandler as _, FocusHandle, Subscription, Window,
+};
 use spaceport_chat_protocol::{
     Answer, AnswerError, FieldAnswer, Question, QuestionField, QuestionId, QuestionKind,
     QuestionValue,
 };
 use spaceport_settings::{FontConfig, Theme};
-use spaceport_textfield::{multiline_input::MultilineInput, search_input::SearchInput};
+use spaceport_textfield::{
+    multiline_input::{Changed as AreaChanged, MultilineInput},
+    search_input::{Changed as LineChanged, SearchInput},
+};
+use std::{cell::Cell, rc::Rc};
 
 use crate::i18n::fl;
 use crate::notifications::safe_text;
@@ -67,6 +92,9 @@ impl TextControl {
 
 /// One field's draft, in the order the question asks it.
 pub(crate) struct FieldDraft {
+    /// Kept so a typed answer reaches the draft's count; a dropped
+    /// subscription would leave the field's edits uncounted.
+    _changed: Option<Subscription>,
     /// Choices ticked, parallel to the field's options.
     checked: Vec<bool>,
     /// The choice arrowed to in a select or multi-select.
@@ -78,7 +106,7 @@ pub(crate) struct FieldDraft {
 }
 
 impl FieldDraft {
-    fn new(field: &QuestionField, cx: &mut App) -> Self {
+    fn new(field: &QuestionField, edits: Rc<Cell<Edits>>, cx: &mut App) -> Self {
         let text = match &field.kind {
             QuestionKind::Text { .. } => {
                 let input = cx.new(SearchInput::new);
@@ -97,7 +125,21 @@ impl FieldDraft {
             | QuestionKind::MultiSelect { .. }
             | QuestionKind::Unsupported { .. } => None,
         };
+        // Count each change the field reports. Deleting what was just typed
+        // advances the revision again, even when the original text returns.
+        let _changed = match &text {
+            Some(TextControl::Line(input)) => {
+                let counted = Rc::clone(&edits);
+                Some(cx.subscribe(input, move |_, _: &LineChanged, _| count_edit(&counted)))
+            }
+            Some(TextControl::Area(input)) => {
+                let counted = Rc::clone(&edits);
+                Some(cx.subscribe(input, move |_, _: &AreaChanged, _| count_edit(&counted)))
+            }
+            None => None,
+        };
         Self {
+            _changed,
             checked: vec![false; field.choices().len()],
             cursor: 0,
             selected: None,
@@ -129,6 +171,83 @@ impl FieldDraft {
             }
             QuestionKind::Unsupported { .. } => None,
         }
+    }
+}
+
+/// One draft's count of the edits it accepted, which a review of it records so
+/// that the write after the review carries what the person read.
+///
+/// The count is typed rather than a bare number because its last value is not a
+/// revision any later edit could change: an edit accepted past it leaves
+/// [`Spent`](Self::Spent), which names no revision at all, so a review taken
+/// before that edit cannot be mistaken for a draft a person is still editing.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Edits {
+    /// The draft accepted this many edits.
+    Counted(u64),
+    /// The count ran out, so no review can name this draft.
+    Spent,
+}
+
+impl Edits {
+    /// The revision a review of the draft records, or `None` when the count
+    /// ran out and the draft cannot be reviewed.
+    fn revision(self) -> Option<u64> {
+        match self {
+            Self::Counted(count) => Some(count),
+            Self::Spent => None,
+        }
+    }
+
+    /// This count with one more edit accepted. A spent count stays spent, so a
+    /// later edit never hands back a revision a review has already named.
+    fn edited(self) -> Self {
+        match self {
+            Self::Counted(count) => count.checked_add(1).map_or(Self::Spent, Self::Counted),
+            Self::Spent => Self::Spent,
+        }
+    }
+}
+
+/// Counts one edit the draft `edits` belongs to accepted.
+fn count_edit(edits: &Cell<Edits>) {
+    edits.set(edits.get().edited());
+}
+
+/// A local record of the draft at review time. Only [`Card::review`] creates it.
+#[allow(
+    dead_code,
+    reason = "2026-12-16: the write that checks a review is #755's next slice"
+)]
+pub(crate) struct Review {
+    /// Each card owns a distinct edit counter. Keeping the allocation alive
+    /// prevents a later card from reusing its address.
+    card: Rc<Cell<Edits>>,
+    /// The conversation epoch that draft appeared in, which is always known: a
+    /// draft in an unknown epoch issues no review.
+    epoch: uuid::Uuid,
+    /// The request whole, so a replacement asked under the same id is another
+    /// review.
+    question: Question,
+    /// The count of edits the draft had accepted when it was read.
+    revision: u64,
+}
+
+impl Review {
+    /// Whether this review still names `card`: the draft that issued it, still
+    /// in its known epoch, asking the same request whole, at the same count of
+    /// edits. A draft edited and put back, replaced by a reworded request, or
+    /// started again under the same id answers `false`, even when its words and
+    /// its count are the ones the review recorded.
+    #[allow(
+        dead_code,
+        reason = "2026-12-16: the write that checks a review is #755's next slice"
+    )]
+    pub(crate) fn names(&self, card: &Card) -> bool {
+        Rc::ptr_eq(&card.edits, &self.card)
+            && card.question == self.question
+            && card.epoch == Some(self.epoch)
+            && card.edit_revision() == Some(self.revision)
     }
 }
 
@@ -221,6 +340,9 @@ impl CardError {
 pub(crate) struct Card {
     /// The control the keyboard is on, while the form holds it.
     active: Control,
+    /// The edits this draft accepted, shared with the fields that report their
+    /// own so one count names every change a review has to notice.
+    edits: Rc<Cell<Edits>>,
     /// The conversation epoch it first appeared in, when one was known.
     epoch: Option<uuid::Uuid>,
     /// The last reason the form refused the answer.
@@ -237,15 +359,18 @@ pub(crate) struct Card {
 
 impl Card {
     fn new(question: &Question, epoch: Option<uuid::Uuid>, cx: &mut App) -> Self {
+        let edits = Rc::new(Cell::new(Edits::Counted(0)));
+        let fields = question
+            .fields
+            .iter()
+            .map(|field| FieldDraft::new(field, Rc::clone(&edits), cx))
+            .collect();
         Self {
             active: Control::Field(0),
+            edits,
             epoch,
             error: None,
-            fields: question
-                .fields
-                .iter()
-                .map(|field| FieldDraft::new(field, cx))
-                .collect(),
+            fields,
             focus: cx.focus_handle(),
             question: question.clone(),
             sending: false,
@@ -253,11 +378,13 @@ impl Card {
     }
 
     /// Whether the pending `question` in `epoch` is this draft's request.
-    /// A number alone may repeat, so the epoch and every field must match;
-    /// an unknown epoch cannot rule a draft out while a connection is lost.
+    /// A number alone may repeat, so the request whole must match in its own
+    /// epoch: a request re-asked under the same id with other words or other
+    /// fields is a replacement, and neither this draft nor the edits it
+    /// accepted survive one. An unknown epoch cannot rule a draft out while a
+    /// connection is lost.
     fn answers(&self, question: &Question, epoch: Option<uuid::Uuid>) -> bool {
-        self.question.id == question.id
-            && self.question.fields == question.fields
+        self.question == *question
             && match (self.epoch, epoch) {
                 (Some(mine), Some(theirs)) => mine == theirs,
                 _ => true,
@@ -358,7 +485,8 @@ impl Card {
     }
 
     /// Writes a line break into an editor field, as Enter does in its own
-    /// field. Returns whether the field was an editor.
+    /// field. Returns whether the field was an editor. The field reports the
+    /// write as the edit it is, as it reports every other.
     pub(crate) fn insert_newline(&self, field: usize, window: &mut Window, cx: &mut App) -> bool {
         let Some(TextControl::Area(input)) = self.text(field) else {
             return false;
@@ -380,6 +508,40 @@ impl Card {
 
     pub(crate) fn question(&self) -> &Question {
         &self.question
+    }
+
+    /// The count of edits this draft accepted, which a review of it records so
+    /// the write that follows carries what the person read. `None` when the
+    /// count ran out: a draft past its last revision cannot be reviewed, since
+    /// no later edit could change the number a review would name.
+    #[allow(
+        dead_code,
+        reason = "2026-12-16: the write that checks a review is #755's next slice"
+    )]
+    pub(crate) fn edit_revision(&self) -> Option<u64> {
+        self.edits.get().revision()
+    }
+
+    /// Records the current draft unless its epoch is unknown or its edit
+    /// counter has run out.
+    #[allow(
+        dead_code,
+        reason = "2026-12-16: the write that records a review is #755's next slice"
+    )]
+    pub(crate) fn review(&self) -> Option<Review> {
+        Some(Review {
+            card: Rc::clone(&self.edits),
+            epoch: self.epoch?,
+            question: self.question.clone(),
+            revision: self.edit_revision()?,
+        })
+    }
+
+    /// Moves the count to `edits`, so a test can reach its last value without
+    /// typing two to the sixty-fourth edits into the form.
+    #[cfg(test)]
+    pub(crate) fn count_edits(&mut self, edits: Edits) {
+        self.edits.set(edits);
     }
 
     pub(crate) fn active(&self) -> Control {
@@ -464,7 +626,8 @@ impl Card {
     }
 
     /// Moves between a select's choices: for a single select the choice
-    /// follows the arrow, and for a multi-select the cursor does.
+    /// follows the arrow, and for a multi-select the cursor does. Only the
+    /// single select's arrow changes the answer, so only it is an edit.
     pub(crate) fn step(&mut self, field: usize, delta: isize) {
         let Some(QuestionField {
             kind,
@@ -479,11 +642,13 @@ impl Card {
         if len == 0 {
             return;
         }
+        let chooses = matches!(kind, QuestionKind::Select { .. });
         let draft = &mut self.fields[field];
         let at = draft.cursor.min(len - 1);
         draft.cursor = (at as isize + delta).rem_euclid(len as isize) as usize;
-        if matches!(kind, QuestionKind::Select { .. }) {
+        if chooses {
             draft.selected = Some(draft.cursor);
+            count_edit(&self.edits);
         }
         let id = self.question.fields[field].id.clone();
         if self.error.as_ref().is_some_and(|error| error.field() == id) {
@@ -512,6 +677,9 @@ impl Card {
             }));
         } else {
             *checked = !*checked;
+            // A tick the field took is an edit; the one it refused at its
+            // limit changed nothing and so is not.
+            count_edit(&self.edits);
             let id = &self.question.fields[field].id;
             if self.error.as_ref().is_some_and(|error| error.field() == id) {
                 self.error = None;
@@ -535,6 +703,9 @@ impl Card {
         let draft = &mut self.fields[field];
         draft.cursor = option;
         draft.selected = Some(option);
+        // A choice the field took is an edit, even one it already held: the
+        // count is of what the person did to the draft, not of what differs.
+        count_edit(&self.edits);
         if self
             .error
             .as_ref()
@@ -691,8 +862,9 @@ impl Forms {
     }
 
     /// Keeps a draft for every pending question and drops the rest. A draft
-    /// is kept across a lost connection and a reconcile, and a question that
-    /// reused an id in another epoch starts blank.
+    /// is kept across a lost connection and a reconcile; a request the source
+    /// replaced under the same id, in another epoch or with other words,
+    /// starts blank with a count of its own.
     pub(crate) fn sync(
         &mut self,
         questions: &[Question],
