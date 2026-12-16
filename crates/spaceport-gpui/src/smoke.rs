@@ -72,6 +72,8 @@ fixtures! {
     #[cfg(target_os = "macos")]
     hosts: "smoke_hosts.rs", Some("HERDR_TEST_SIDEBAR_ROUTING");
     #[cfg(target_os = "linux")]
+    idle_age: "smoke_idle_age.rs", Some("HERDR_TEST_IDLE_AGE");
+    #[cfg(target_os = "linux")]
     input: "smoke_input.rs", Some("HERDR_TEST_INPUT_SHUTDOWN");
     local_controls: "smoke_local_controls.rs", Some("HERDR_TEST_LOCAL_CONTROLS_ONLY");
     notifications: "smoke_notifications.rs", Some("HERDR_TEST_NOTIFICATIONS_ONLY");

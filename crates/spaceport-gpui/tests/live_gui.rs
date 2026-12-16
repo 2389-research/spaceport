@@ -40,6 +40,10 @@ mod chat_start;
 mod diagnostics;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[path = "live_gui/idle_age.rs"]
+mod idle_age;
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[path = "live_gui/shutdown.rs"]
 mod shutdown;
 

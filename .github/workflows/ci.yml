@@ -280,6 +280,41 @@ jobs:
           path: ${{ runner.temp }}/herdr-shutdown-evidence
           if-no-files-found: error
           retention-days: 7
+      - name: Check out the idle-age baseline
+        if: matrix.platform.name == 'ubuntu-24.04' && matrix.features == 'all'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 449eb095cedd37bb94a6bbfb8573f2503621639f
+          persist-credentials: false
+          path: idle-baseline
+      - name: Capture synthetic agent rows on private desktops
+        id: idle_age
+        if: matrix.platform.name == 'ubuntu-24.04' && matrix.features == 'all'
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          for path in crates/spaceport-gpui/{src/smoke{,_idle_age}.rs,tests/live_gui.rs,tests/live_gui/idle_age.rs}; do
+            cp "$path" "idle-baseline/$path"
+          done
+          for side in after before; do
+            (
+              if [[ "$side" == before ]]; then cd idle-baseline; fi
+              export SPACEPORT_IDLE_AGE_EVIDENCE="$RUNNER_TEMP/idle-age-evidence/$side"
+              mkdir -p "$SPACEPORT_IDLE_AGE_EVIDENCE"
+              git rev-parse HEAD > "$SPACEPORT_IDLE_AGE_EVIDENCE/revision.txt"
+              cargo test --locked -p spaceport-gpui --all-features --test live_gui \
+                idle_age::native_idle_age_capture -- --ignored --exact --nocapture --test-threads=1
+              test -s "$SPACEPORT_IDLE_AGE_EVIDENCE/complete.txt"
+            )
+          done
+      - name: Save private desktop sidebar comparison
+        if: ${{ !cancelled() && (steps.idle_age.outcome == 'success' || steps.idle_age.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-idle-age-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/idle-age-evidence
+          if-no-files-found: error
+          retention-days: 7
       - name: Test integration-feature build and executable CLI
         if: matrix.features == 'all'
         run: cargo test --locked --workspace --all-features --no-fail-fast
