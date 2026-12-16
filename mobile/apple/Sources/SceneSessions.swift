@@ -202,6 +202,29 @@ final class SceneSessions: ObservableObject {
         saved.contains(connection.profile)
     }
 
+    /// The question an explicit Disconnect asks before `profile`'s unsent draft goes, or `nil`
+    /// when the retained session holds none. Reading it asks nothing and changes nothing, so a
+    /// cancelled question leaves the session and its draft in place. `askedAgain` marks the fresh
+    /// question after a refused answer, so it says why it came back.
+    func disconnectConfirmation(_ profile: HostProfile, askedAgain: Bool = false) -> DisconnectConfirmation? {
+        recent.first { $0.profile == profile }
+            .flatMap { DisconnectConfirmation(connection: $0, askedAgain: askedAgain) }
+    }
+
+    /// Answers `confirmation`. Only the exact saved session, owning connection and draft the
+    /// question named may end: an edit, a new recipient, a replaced attachment, a draft that left
+    /// for its terminal or a recreated connection refuses the answer and names the fresh question.
+    func answer(_ confirmation: DisconnectConfirmation) -> DisconnectAnswer {
+        guard let connection = recent.first(where: { $0.profile.id == confirmation.loss.session }) else {
+            return .refused(nil)
+        }
+        guard confirmation.loss.stillApplies(to: connection) else {
+            return .refused(DisconnectConfirmation(connection: connection, askedAgain: true))
+        }
+        disconnect(connection.profile)
+        return .disconnected
+    }
+
     func disconnect(_ profile: HostProfile) {
         RosterObservers.shared.pause(profile)
         disconnected.insert(profile.id)
