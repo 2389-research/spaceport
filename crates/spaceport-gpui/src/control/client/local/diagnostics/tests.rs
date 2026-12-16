@@ -1,5 +1,7 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::diagnostics::Record;
+use tracing::Level;
 
 mod crashes;
 
@@ -70,6 +72,40 @@ fn log_fields_and_words_that_look_like_credentials_are_replaced() {
             "clone https://user:pa55@github.com/a/b.git",
             "clone https://[redacted]@github.com/a/b.git",
         ),
+        // A pair past a harmless one keeps its name and loses its value: a
+        // query parameter, a JSON field, and a field carrying JSON text.
+        (
+            "GET https://api.example.test/items?page=2&access_token=abc123",
+            "GET https://api.example.test/items?page=2&access_token=[redacted]",
+        ),
+        (
+            "body {\"detail\":\"refused\",\"api_key\":\"short\"}",
+            "body {\"detail\":\"refused\",\"api_key\":\"[redacted]\"}",
+        ),
+        (
+            "detail=\"{\\\"password\\\":\\\"hunter2\\\"}\"",
+            "detail=\"{\\\"password\\\":\\\"[redacted]\\\"}\"",
+        ),
+        (
+            "url=\"https://example.test/a?page=2\" theme=Nord",
+            "url=\"https://example.test/a?page=2\" theme=Nord",
+        ),
+        ("flags {\"ok\":true,\"n\":1}", "flags {\"ok\":true,\"n\":1}"),
+        // A quoted value holds the words after it: only its own last quote
+        // ends it, so a space or an escaped quote inside it leaks nothing.
+        (
+            "detail=\"{\\\"password\\\":\\\"seed pass\\\"}\"",
+            "detail=\"{\\\"password\\\":\\\"[redacted] [redacted]",
+        ),
+        (
+            "{\"a\":\"b\",\"password\":\"ab\\\"cd\"}",
+            "{\"a\":\"b\",\"password\":\"[redacted]\"}",
+        ),
+        (
+            "{\"a\":\"b\",\"password\":\"ab\\\\\\\"cd\"}",
+            "{\"a\":\"b\",\"password\":\"[redacted]\"}",
+        ),
+        ("B=--password='x'", "B=--password='[redacted]'"),
         (
             "path /Users/someone/code/a-very-long-directory-name-with-digits-0123456789",
             "path ~/code/a-very-long-directory-name-with-digits-0123456789",
@@ -80,6 +116,81 @@ fn log_fields_and_words_that_look_like_credentials_are_replaced() {
         ),
     ] {
         assert_eq!(redactor.redact(text), expected, "{text}");
+    }
+}
+
+/// A bundle quotes the newest log records through the same redactor, so a
+/// synthetic secret planted in one never reaches the file, wherever its pair
+/// sits in the line: a typed field, a query parameter after a harmless one, or
+/// a JSON body inside a message.
+#[test]
+fn seeded_secrets_in_quoted_log_records_do_not_reach_the_bundle() {
+    let dir = tempfile::tempdir().unwrap();
+    let current = dir.path().join("spaceport.jsonl");
+    let previous = dir.path().join("spaceport.1.jsonl");
+    let token = "ghp_16C7e42F292c6912E7710c838347Ae178B4a";
+    let password = "seedpass-Xq72Lm";
+    let mut field = Record::fixture(Level::DEBUG, "connected");
+    field.target = "spaceport_client::worker".into();
+    field
+        .fields
+        .insert("token".into(), serde_json::Value::String(token.into()));
+    let mut message = Record::fixture(Level::INFO, "request finished");
+    message.target = "spaceport_client::request".into();
+    message.fields.insert(
+        "url".into(),
+        serde_json::Value::String(format!(
+            "https://api.example.test/v1/items?page=2&access_token={token}"
+        )),
+    );
+    let mut body = Record::fixture(Level::WARN, "refused");
+    body.target = "spaceport_acp::session".into();
+    body.fields.insert(
+        "detail".into(),
+        serde_json::Value::String(format!(
+            "{{\"detail\":\"refused\",\"password\":\"{password}\"}}"
+        )),
+    );
+    // A value with a space and a value with a quote inside it: the record
+    // keeps both, so each splits or escapes inside the word the bundle quotes.
+    let spaced = "seedalpha seedomega";
+    let mut with_space = Record::fixture(Level::WARN, "spaced value");
+    with_space.target = "spaceport_acp::session".into();
+    with_space.fields.insert(
+        "spaced".into(),
+        serde_json::Value::String(format!("{{\"password\":\"{spaced}\"}}")),
+    );
+    let quoted = "zin\"zap";
+    let mut with_quote = Record::fixture(Level::WARN, "quoted value");
+    with_quote.target = "spaceport_acp::session".into();
+    with_quote.fields.insert(
+        "quoted".into(),
+        serde_json::Value::String(format!(
+            "{{\"password\":\"{}\"}}",
+            quoted.replace('"', "\\\"")
+        )),
+    );
+    std::fs::write(&previous, "").unwrap();
+    for record in [&field, &message, &body, &with_space, &with_quote] {
+        let line = serde_json::to_string(record).unwrap();
+        let mut text = std::fs::read_to_string(&current).unwrap_or_default();
+        text.push_str(&line);
+        text.push('\n');
+        std::fs::write(&current, text).unwrap();
+    }
+    let records = logs::tail(&previous, &current, 10).unwrap();
+    let quoted: Vec<_> = records.iter().map(Arc::as_ref).collect();
+    let bundle = redactor().redact(&logs::lines_of(&quoted));
+    // The records are quoted, so a redacted value is missing and not the line.
+    for kept in ["request finished", "refused", "spaceport_client::worker"] {
+        assert!(bundle.contains(kept), "{kept} was lost:\n{bundle}");
+    }
+    for secret in [token, password] {
+        assert!(!bundle.contains(secret), "{secret} reached:\n{bundle}");
+    }
+    // Neither half of a value that the record split or escaped survives.
+    for fragment in ["seedalpha", "seedomega", "zin", "zap"] {
+        assert!(!bundle.contains(fragment), "{fragment} reached:\n{bundle}");
     }
 }
 

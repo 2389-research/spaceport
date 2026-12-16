@@ -1,0 +1,3 @@
+$ cargo test --locked -p spaceport-gpui --bin spaceport -- config_diagnostic:: log_window:: log_targets:: window::clipboard:: links:: terminal::links:: sidebar::tests::pane_names:: window::tab_strip:: close_modal:: notifications:: control::client::local:: window::file_drop::
+running 425 tests
+test result: ok. 425 passed; 0 failed; 0 ignored; 0 measured; 3788 filtered out; finished in 1.16s

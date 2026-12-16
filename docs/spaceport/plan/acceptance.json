@@ -920,13 +920,15 @@
           "status": "not_run",
           "evidence": [
             "evidence/tng8/A38-herdr1.md",
-            "evidence/a5ks-adversarial.md"
+            "evidence/a5ks-adversarial.md",
+            "evidence/g591-untrusted-display-and-redaction.md"
           ]
         },
         "core": {
           "status": "not_run",
           "evidence": [
-            "evidence/a5ks-adversarial.md"
+            "evidence/a5ks-adversarial.md",
+            "evidence/g591-untrusted-display-and-redaction.md"
           ]
         }
       }
@@ -983,14 +985,16 @@
         "herdr1": {
           "status": "not_run",
           "evidence": [
-            "evidence/a5ks-adversarial.md"
+            "evidence/a5ks-adversarial.md",
+            "evidence/g591-untrusted-display-and-redaction.md"
           ]
         },
         "core": {
           "status": "not_run",
           "evidence": [
             "evidence/t09-core-catalog-status.md",
-            "evidence/a5ks-adversarial.md"
+            "evidence/a5ks-adversarial.md",
+            "evidence/g591-untrusted-display-and-redaction.md"
           ]
         }
       }

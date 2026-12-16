@@ -1,0 +1,3 @@
+$ cargo test --locked -p spaceport-terminal --lib
+running 80 tests
+test result: ok. 80 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.53s
