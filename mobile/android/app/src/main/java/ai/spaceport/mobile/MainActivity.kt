@@ -241,17 +241,18 @@ class MainActivity : ComponentActivity(), Pages {
         phone.toWorkspaces = workspaces
         phone.nextWaiting = nextWaiting
         lastNotice = null
+        val victim = RetainedSessions.evicted(phone.sessions.keys, host)
         val reused = phone.sessions.remove(host)
         val c = reused ?: SessionController(applicationContext)
         phone.sessions[host] = c
         phone.previews.getOrPut(host) { PanePreviews() }
-        if (phone.sessions.size > 2) {
-            val (old, retired) = phone.sessions.entries.first()
-            observe(old, retired)
+        if (victim != null) {
+            val retired = phone.sessions.getValue(victim)
+            observe(victim, retired)
             retired.changed = null
             retired.close()
-            phone.sessions.remove(old)
-            phone.previews.remove(old)
+            phone.sessions.remove(victim)
+            phone.previews.remove(victim)
         }
         listen(host, c)
         if (
