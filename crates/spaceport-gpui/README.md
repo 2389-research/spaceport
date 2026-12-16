@@ -3152,8 +3152,7 @@ GPUI native action/menu/keybinding patterns.
   `Mono` family). No bundled Nerd Font.
   Private-use icons may be missing. Fonts and palettes are configured locally,
   not synchronized from the host terminal's theme.
-- No draggable scrollback UI, split dragging,
-  image rendering, or animated blinking.
+- No draggable scrollback UI, split dragging, or image rendering.
 - No server-owned keybindings, session picker, saved-host editing, or daemon
   stop/upgrade management.
 - IME uses a minimal transient buffer, not a local editable terminal document;

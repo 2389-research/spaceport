@@ -318,12 +318,16 @@ pub(crate) fn poll(host: &SpaceportWindow, cx: &mut Context<SpaceportWindow>) {
         .into_iter()
         .flat_map(|tab| &tab.panes)
         .filter_map(|p| monitor.sibling_view(&p.key))
-        .filter(|v| v.read(cx).changed() || v.read(cx).recheck_grid())
         .cloned()
         .collect::<Vec<_>>();
     for view in siblings {
-        view.update(cx, |view, cx| view.poll(cx));
-        cx.notify();
+        // A shown pane's cursor blinks on its own clock, which the daemon's
+        // frames do not tick while the pane is idle.
+        view.update(cx, |view, cx| view.poll_blink(cx));
+        if view.read(cx).changed() || view.read(cx).recheck_grid() {
+            view.update(cx, |view, cx| view.poll(cx));
+            cx.notify();
+        }
     }
     let monitor = cx.global::<Monitor>();
     let Input::Attached(active) = &monitor.input else {
@@ -337,6 +341,7 @@ pub(crate) fn poll(host: &SpaceportWindow, cx: &mut Context<SpaceportWindow>) {
         return;
     }
     let view = active.view.clone();
+    view.update(cx, |view, cx| view.poll_blink(cx));
     if view.read(cx).recheck_grid() {
         cx.notify();
     }

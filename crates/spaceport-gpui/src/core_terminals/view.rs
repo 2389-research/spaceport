@@ -19,7 +19,7 @@ use crate::{
     config::{OptionAsAlt, Padding},
     i18n::fl,
     terminal::{CellMetrics, HeldKeys, key_input, viewport},
-    terminal_painter::{Ground, TerminalPainter},
+    terminal_painter::{BlinkAsked, Ground, TerminalPainter},
 };
 use gpui::{prelude::*, *};
 use spaceport_backend::{ClientMousePosition, ClientPaneInputEvent, FrameData, Size, TerminalId};
@@ -98,6 +98,9 @@ pub(crate) struct PaneLook {
 }
 
 pub(crate) struct CoreTerminalView {
+    /// The blink half this view asked the window for last, so a cursor that
+    /// turns asks once rather than every tick the painter is shared with.
+    blink_asked: BlinkAsked,
     /// Where the cells were last painted, for the IME's candidate window.
     bounds: Option<Bounds<Pixels>>,
     focus: FocusHandle,
@@ -144,6 +147,7 @@ impl CoreTerminalView {
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
+            blink_asked: BlinkAsked::default(),
             bounds: None,
             focus: cx.focus_handle(),
             held_keys: HeldKeys::default(),
@@ -236,6 +240,7 @@ impl CoreTerminalView {
 
     /// Takes what the worker produced; true when there was something.
     pub(crate) fn poll(&mut self, cx: &mut Context<Self>) -> bool {
+        self.poll_blink(cx);
         let Some(screen) = self.link.mailbox.take() else {
             return false;
         };
@@ -278,12 +283,10 @@ impl CoreTerminalView {
         cx.notify();
     }
 
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn live_screen(&self) -> Option<&Screen> {
         (self.screen.failure.is_none() && !self.ended()).then_some(&self.screen)
     }
 
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn live_frame(&self) -> Option<&FrameData> {
         self.live_screen()?.frame.as_deref()
     }
@@ -294,6 +297,11 @@ impl CoreTerminalView {
     }
 
     fn send(&self, input: ClientPaneInputEvent) {
+        // A blinking cursor holds solid while the user types, so it is not
+        // hidden between the keys of a word.
+        if !matches!(input, ClientPaneInputEvent::Mouse { .. }) {
+            self.painter.borrow_mut().typed(crate::motion::now());
+        }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if self.wait_for_frame {
             // A later Enter must not submit a line missing an earlier key.
@@ -307,6 +315,28 @@ impl CoreTerminalView {
             return;
         }
         self.link.send(Command::Input(input));
+    }
+
+    /// Asks for a frame when the cursor's blink turns, on its own clock, so a
+    /// blinking cursor keeps blinking while the worker sends nothing. A
+    /// steady, hidden, or still cursor never asks. Runs every tick, whether
+    /// or not the worker had a frame, which is what keeps an idle Rex pane
+    /// blinking.
+    pub(crate) fn poll_blink(&mut self, cx: &mut Context<Self>) {
+        let Some(cursor) = self
+            .live_frame()
+            .and_then(|frame| frame.cursor.as_ref())
+            .filter(|cursor| cursor.visible)
+        else {
+            return;
+        };
+        let shown =
+            self.painter
+                .borrow()
+                .cursor_shown(cursor, crate::motion::now(), cx.reduce_motion());
+        if self.blink_asked.turn(shown) {
+            cx.notify();
+        }
     }
 
     fn cell_layout(&self, bounds: Bounds<Pixels>) -> (Point<Pixels>, f32) {

@@ -11,6 +11,8 @@ use spaceport_keymap::Keymap;
 
 #[cfg(feature = "integration-test")]
 mod core_window;
+#[cfg(feature = "integration-test")]
+mod quit;
 mod window_options;
 
 #[test]
@@ -56,6 +58,8 @@ fn startup_appearance_loads_a_coherent_pair_and_reports_errors() {
     }
 }
 
+/// Every desktop platform runs one instance: a plain launch, on macOS and
+/// Linux as on Windows, asks the running app to come forward and exits.
 #[test]
 fn only_a_plain_launch_hands_off_to_the_running_app() {
     use super::{ConnectTarget, focus_running};

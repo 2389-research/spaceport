@@ -185,6 +185,12 @@ impl SpaceportWindow {
             .unwrap_or_default()
     }
 
+    /// Whether the launcher lists every catalog agent because the selected
+    /// host has not answered which ones it has yet.
+    pub(crate) fn chat_agents_checking(&self) -> bool {
+        self.can_start_chat() && !self.chat_agents_known()
+    }
+
     /// Whether the selected host answered which agents it has.
     pub(crate) fn chat_agents_known(&self) -> bool {
         self.endpoints

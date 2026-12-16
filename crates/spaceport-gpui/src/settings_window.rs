@@ -80,6 +80,25 @@ struct SettingsWindowHandle {
 }
 impl Global for SettingsWindowHandle {}
 
+/// Commits what the Settings window is holding before the app quits, as
+/// closing it would: a number or hex field still being typed, and the theme
+/// hover a pointer may have left. The window's own quit observer then saves
+/// the drafts these leave queued, within the shutdown it is given.
+pub(crate) fn commit_edits_before_quit(cx: &mut App) {
+    let Some(model) = cx.default_global::<SettingsWindowHandle>().model.clone() else {
+        return;
+    };
+    let committed = model.update(cx, |view, cx| {
+        view.hover_theme(None, cx);
+        view.finish_number_edit(true, cx);
+        view.finish_hex_edit(true, cx);
+        view.dropdown = None;
+    });
+    if committed.is_err() {
+        tracing::debug!("Settings closed before its edits were committed");
+    }
+}
+
 pub(crate) fn open(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
     cx.defer(move |cx| {
         open_with(source, cx, |view, window, cx| {

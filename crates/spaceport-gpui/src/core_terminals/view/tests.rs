@@ -328,3 +328,68 @@ fn history_track_drags_locally_even_when_the_program_reads_mouse(cx: &mut TestAp
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod shared;
+
+/// A cursor that asked to blink keeps asking for frames on its own clock,
+/// whether or not the worker sent one, and only when its half turns. This is
+/// what Rex panes rely on while they are idle: their poll is gated on the
+/// worker having something, so the view is asked for its blink separately.
+#[gpui::test]
+fn an_idle_blinking_cursor_asks_for_a_frame_once_per_turn(cx: &mut TestAppContext) {
+    use crate::terminal_painter::BlinkAsked;
+    use std::{cell::Cell, rc::Rc};
+    let root = cx.add_window(crate::sidebar::layout_tests::fixture_window);
+    let cursor = spaceport_backend::CursorState {
+        x: 1,
+        y: 1,
+        visible: true,
+        shape: 3,
+    };
+    let mut built = None;
+    let _ = root.update(cx, |view, _, cx| {
+        let (link, _queue) = Link::test_queue(4);
+        let pane = cx.new(|cx| {
+            CoreTerminalView::new(
+                TerminalId::new("term").unwrap(),
+                link,
+                view.core_look(),
+                view.painter.clone(),
+                false,
+                cx,
+            )
+        });
+        pane.update(cx, |pane, _| {
+            pane.screen.frame = Some(std::sync::Arc::new(spaceport_backend::FrameData {
+                width: 4,
+                height: 4,
+                cells: Vec::new(),
+                graphics: Vec::new(),
+                hyperlinks: Vec::new(),
+                cursor: Some(cursor.clone()),
+            }));
+        });
+        built = Some((pane, view.painter.clone()));
+    });
+    let Some((pane, painter)) = built else {
+        panic!("the fixture window is missing");
+    };
+    let frames = Rc::new(Cell::new(0));
+    let counted = frames.clone();
+    cx.update(|cx| cx.observe(&pane, move |_, _| counted.set(counted.get() + 1)))
+        .detach();
+    // The worker has nothing, so only the blink can ask.
+    assert!(!pane.update(cx, |pane, cx| pane.poll(cx)));
+    let reduced = cx.read(|cx| cx.reduce_motion());
+    let shown = painter
+        .borrow()
+        .cursor_shown(&cursor, crate::motion::now(), reduced);
+    // The half this view asked for last is the other one.
+    pane.update(cx, |pane, _| {
+        let mut asked = BlinkAsked::default();
+        asked.turn(!shown);
+        pane.blink_asked = asked;
+    });
+    assert!(!pane.update(cx, |pane, cx| pane.poll(cx)));
+    assert_eq!(frames.get(), 1, "the turn did not ask for a frame");
+    assert!(!pane.update(cx, |pane, cx| pane.poll(cx)));
+    assert_eq!(frames.get(), 1, "a half asked twice");
+}

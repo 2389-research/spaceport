@@ -146,6 +146,11 @@ impl SpaceportWindow {
         if Self::rex_visible(cx) || self.menu.page.is_some() || self.mouse_focus_pending() {
             return true;
         }
+        // A blinking cursor holds solid while the user types, so it is not
+        // hidden between the keys of a word.
+        if !matches!(event, ClientPaneInputEvent::Mouse { .. }) {
+            self.painter.borrow_mut().typed(crate::motion::now());
+        }
         // Keys typed while a WSL drop's paths are mapped follow those paths.
         if !self.input_ready() || self.wsl_paste.is_some() {
             if self.disconnected() {
