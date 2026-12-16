@@ -106,7 +106,9 @@ fn a_change_is_saved_as_the_difference_from_herdrs_keys(cx: &mut TestAppContext)
 fn a_draft_with_more_than_nine_words_keeps_every_key(cx: &mut TestAppContext) {
     let (view, cx) = herdr_close_tab(cx);
     let (tx, rx) = std::sync::mpsc::channel();
-    let added = ["alt-a", "alt-e", "alt-i", "alt-o", "alt-u", "alt-y", "alt-q", "alt-r"];
+    let added = [
+        "alt-a", "alt-e", "alt-i", "alt-o", "alt-u", "alt-y", "alt-q", "alt-r",
+    ];
     view.update_in(cx, |view, window, cx| {
         view.open_keybinds(window, cx);
         view.edit_shortcut(info(Command::CloseTab), window, cx);
