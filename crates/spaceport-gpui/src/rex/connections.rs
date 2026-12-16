@@ -1,6 +1,6 @@
 // ABOUTME: Keep the current Rex monitor in GPUI and the others in the device catalog.
 // ABOUTME: Route observer events and focus by SSH target, even when native IDs overlap.
-use super::Monitor;
+use super::{Monitor, View};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::menu::devices::RexDevices;
 use gpui::App;
@@ -60,37 +60,41 @@ impl Monitor {
     }
 
     pub(super) fn foreground(target: Option<&str>, cx: &mut App) -> bool {
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-        {
-            return cx
-                .try_global::<Self>()
-                .is_some_and(|m| m.device.as_deref() == target);
-        }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
-            if cx
-                .try_global::<Self>()
+            foreground_with_background(target, cx)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        {
+            cx.try_global::<Self>()
                 .is_some_and(|m| m.device.as_deref() == target)
-            {
-                return true;
-            }
-            if cx.try_global::<Self>().is_none() {
-                return false;
-            }
-            if let Some(index) = cx.try_global::<RexDevices>().and_then(|devices| {
-                devices
-                    .background
-                    .iter()
-                    .position(|m| m.device.as_deref() == target)
-            }) {
-                let next = cx.global_mut::<RexDevices>().background.remove(index);
-                let mut previous = std::mem::replace(cx.global_mut::<Self>(), next);
-                previous.park_input();
-                previous.view = super::View::Herdr;
-                cx.global_mut::<RexDevices>().background.push(previous);
-                return true;
-            }
-            false
         }
     }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn foreground_with_background(target: Option<&str>, cx: &mut App) -> bool {
+    if cx
+        .try_global::<Monitor>()
+        .is_some_and(|m| m.device.as_deref() == target)
+    {
+        return true;
+    }
+    if cx.try_global::<Monitor>().is_none() {
+        return false;
+    }
+    if let Some(index) = cx.try_global::<RexDevices>().and_then(|devices| {
+        devices
+            .background
+            .iter()
+            .position(|m| m.device.as_deref() == target)
+    }) {
+        let next = cx.global_mut::<RexDevices>().background.remove(index);
+        let mut previous = std::mem::replace(cx.global_mut::<Monitor>(), next);
+        previous.park_input();
+        previous.view = View::Herdr;
+        cx.global_mut::<RexDevices>().background.push(previous);
+        return true;
+    }
+    false
 }
