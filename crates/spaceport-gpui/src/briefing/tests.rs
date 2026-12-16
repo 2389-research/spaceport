@@ -8,6 +8,8 @@ use spaceport_client::{
     session_key::Place,
 };
 
+mod selection;
+
 /// The time every test reads at, so the clock in a row is the test's own.
 const OBSERVED_MS: u64 = 1_766_016_000_000;
 
@@ -68,7 +70,7 @@ fn read(
 }
 
 /// The panes a roster lists, in the daemon's order.
-fn panes(held: &Shown) -> Vec<&str> {
+fn panes(held: &Held) -> Vec<&str> {
     held.rows()
         .iter()
         .map(|row| match row.session().location().place() {
