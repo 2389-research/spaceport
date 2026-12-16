@@ -372,6 +372,11 @@ impl SpaceportWindow {
         {
             self.input_probe.actions += 1;
         }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if command == Command::Workspace && Self::rex_visible(cx) {
+            self.new_rex_workspace(window, cx);
+            return;
+        }
         if self.core_pane_command(command, window, cx) {
             return;
         }
@@ -396,7 +401,7 @@ impl SpaceportWindow {
         };
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if let Some(monitor) = cx.try_global::<crate::rex::Monitor>() {
-            let step = monitor.step(self, rows, agents, command);
+            let step = monitor.step(self, rows, agents, command, cx);
             if let Some(step) = step {
                 step.open(self, _window, cx);
             }

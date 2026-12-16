@@ -109,7 +109,8 @@ For longer histories, it keeps the newest complete pages that fit alongside the 
 Graphics records have a separate 32 MiB budget. Stream controls have an 8 KiB limit.
 The decoder restores [pending wrap](https://github.com/ghostty-org/ghostty/blob/main/src/terminal/snapshot/screen.zig) in the last column.
 It restores [soft wraps](https://github.com/ghostty-org/ghostty/blob/main/src/terminal/snapshot/grid.zig) when a full row has a matching continuation.
-The primary text decoder rejects saved cursors, hyperlinks and grapheme suffixes.
+The primary text decoder supports a saved cursor with default charset and no flags.
+It rejects cursor hyperlinks and grapheme suffixes.
 It restores selected modes and the current pen. It does not reproduce themes, custom tabs or arbitrary parser state.
 The test inspects emulator cells. No native window, mobile renderer or concurrent input ran.
 Other query types, slow consumers and recovery during continuous output remain open. Keep this route diagnostic only.
@@ -370,7 +371,9 @@ Independent screen exports confirmed each result in its intended pane. The Herdr
 After disconnect, Rex listed both original clients and no Spaceport client in that session.
 
 This covers a split Bash session on Rex 1.0.1 at API revision 31. Full R3 qualification remains open.
-Shared input keeps the server's grid size. Other clients can type concurrently.
+The selected live pane requests a fit only when no client owns the text grid.
+On the Mac, both test shells reported 59 columns and 36 rows after the split returned to 1280 px.
+Neither block had an owner after disconnect. Other clients can type concurrently.
 
 #### Typing latency over SSH
 
@@ -383,6 +386,21 @@ Each burst queued 27 or 28 events, including a final return. Both versions used 
 The first screen update reached the mailbox in 1,469–1,554 ms before grouping and 63–69 ms after grouping.
 The complete reply took 116–128 ms after grouping. A single write took 63–68 ms across both runs.
 These timings exclude initial attachment and native painting. They measure queued bursts, not human typing speed.
+
+#### Editing in Pi over SSH
+
+On Rex 1.0.1, the shared worker joined only the selected session.
+The roster kept its own connection. With `session.attach_all` on the input connection, Rex still accepted actions after detach.
+With only `session.attach`, Rex refused the same detached action.
+An attached `client.action` checked the target and returned the queued byte count in one trip.
+
+We typed 22 ASCII characters into an isolated Pi editor and sent 18 Backspaces about 32 ms apart.
+On v20261214.2 the last edit reached the worker 464 ms after the last key.
+The single-request worker took 32 ms and 29 ms in two runs. All three ended at column four, counting from zero.
+These samples exclude native painting. No prompt went to a model.
+
+After Pi exited, Rex kept the inactive alternate screen alongside the shell and its saved cursor.
+The Mac app reopened that shell and edited commands in both panes across two launches.
 
 ### Switching and reconnecting
 
@@ -436,6 +454,23 @@ The launcher checks again before reopening. It skips exited shells and starts no
 
 Keep the launcher alive. SSH loss or launcher exit ends this disposable server. This does not prove durable remote resume.
 
+### Direct and local devices on macOS
+
+On December 15, 2026, the Mac client checked both channels against two running Rex servers.
+One used built-in Tailscale HTTPS. The other used the current account's default Mac socket.
+Both checks stopped after identity and listener verification. Neither opened a session or requested a roster.
+
+The `--devices` probe used a private Mac socket. Spaceport typed in both panes and reconnected across launches.
+It kept a Linux SSH session connected while switching to the Mac and creating a workspace there.
+The Mac sandbox denies the default shell's `/usr/bin/login` call.
+An independent Rex client opened Bash explicitly in another tab of that workspace.
+Spaceport displayed the tab, retained selection and opened the new shell when selected.
+This proves live updates and input on local sockets. Direct HTTPS terminal input still needs a disposable server.
+
+The `--app` probe created a tab, a split and a workspace through another client.
+The running Mac app reported their native IDs and retained the original pane without joining the sessions.
+The GPUI test also applied a background device update without changing the visible device.
+
 ### Saved SSH devices on macOS
 
 The desktop preview adds **Use Rex** beside **Use Herdr 2**. The switch defaults to off and takes effect after restart.
@@ -456,8 +491,42 @@ Run the following from the repository root with a verified test host.
 SPACEPORT_REX_TEST_HOST="${test_host:?}" HERDR_TEST_TMPDIR=/tmp cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored
 ```
 
-One main window can observe one connected Rex device. Closing that window ends observation even when Settings remains open.
+One main window can observe several Rex devices. Closing that window ends observation even when Settings remains open.
 The existing Core submission test stubs the join. This run did not add a live Core machine.
+
+### Device switching and links
+
+The native Mac test added two SSH targets for one approved Linux server.
+Both connections reported identical session and block IDs. Switching targets retained both rosters.
+New Workspace opened a default shell under the second target. Disconnecting the first preserved the second terminal.
+The server reported one block in the created session. This test did not exercise two distinct physical hosts.
+
+Pixel sent a cursor move inside synchronized output before its first tile.
+Using the previous cursor placed a valid tile beyond the canvas and closed the stream.
+The native test followed a local link and returned through another link in the same terminal.
+It checked both rendered page colors and switched to the neighboring shell across two app launches.
+
+### Desktop review fixes
+
+Paired WebSocket tests reproduced two failures under load.
+A new synchronized frame could hide completed text indefinitely.
+A click could also end the attachment after 32 ready reads.
+The tests now verify complete frames, ordered clicks during continuous output and hover reports across mouse modes.
+The worker test puts 998 pointer moves around a press, release and key in a five-slot queue.
+
+The Mac integration build followed both links in the disposable Pixel pane over SSH on two runs.
+It retained the terminal view and checked each page color.
+These tests establish recovery for the fixture. They cannot identify the cause of every earlier disconnect.
+The shell input test covers Backspace. It does not measure typing latency in Pi.
+
+The device probe connected local and SSH targets at once.
+It created a workspace on the selected local target and observed an external tab there.
+The sandbox requires an explicit shell for that tab.
+The default local socket and direct Tailscale HTTPS endpoint passed separate identity checks only.
+
+The Mac opening tests cover stalled helpers, delayed lookups and address fallback.
+An outstanding system lookup can finish after cancellation. The client caps concurrent lookups at eight.
+The full Unix listener backlog test requires Linux.
 
 ## What blocks the next stage
 

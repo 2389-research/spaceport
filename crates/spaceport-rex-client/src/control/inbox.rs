@@ -19,6 +19,7 @@ pub(crate) struct Inbox {
     discarded: Option<usize>,
     events: Vec<(u64, Box<RawValue>)>,
     pub(super) last: u64,
+    pub(super) pending: bool,
     watermark: u64,
 }
 
@@ -94,6 +95,9 @@ impl Inbox {
                     return Err(Error::Sequence);
                 }
                 self.watermark = seq;
+                // A correlated refusal also completes the request. A roster scan
+                // may need a fresh view after a concurrent layout change.
+                self.pending = false;
                 if self.discarded.is_some() {
                     self.discard_observations();
                 }

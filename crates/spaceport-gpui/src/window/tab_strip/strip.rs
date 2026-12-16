@@ -200,9 +200,8 @@ impl SpaceportWindow {
             entries.insert(index, self.leaving_tab(slot, &leaving, measured.now));
         }
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        if let Some(space) = cx
-            .try_global::<crate::rex::Monitor>()
-            .and_then(|m| m.space())
+        if let Some(monitor) = cx.try_global::<crate::rex::Monitor>()
+            && let Some(space) = monitor.space()
         {
             if let Some(index) = space
                 .tabs
@@ -222,7 +221,12 @@ impl SpaceportWindow {
                     window,
                 );
                 // The strip uses the pick only as a local reveal key. Never route it to Herdr.
-                let reveal = Pick::Herdr(format!("rex:{:?}:{}", selected.key(), index));
+                let reveal = Pick::Herdr(format!(
+                    "rex:{:?}:{:?}:{}",
+                    monitor.device,
+                    selected.key(),
+                    index
+                ));
                 if self.reveal_tab(slot.id, &reveal, entries.len() + index, width) {
                     window.request_animation_frame();
                 }
@@ -231,7 +235,8 @@ impl SpaceportWindow {
             entries.extend(space.tabs.iter().enumerate().map(|(index, tab)| {
                 let key = tab.key().clone();
                 let selected = space.key() == Some(&key);
-                let id = format!("rex-{}", tab.id.as_deref().unwrap_or(&key.1));
+                let target = monitor.device.clone();
+                let id = format!("rex-{target:?}-{}", tab.id.as_deref().unwrap_or(&key.1));
                 let label = if tab.id.is_none() {
                     format!("{} · {}", tab.label, fl!("sidebar-rex-detached"))
                 } else {
@@ -259,7 +264,7 @@ impl SpaceportWindow {
                 layout
                     .tab(base, face, self.tab_state(selected, slot.id), &faces)
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.select_rex_pane(&key, window, cx);
+                        this.select_rex_device_pane(target.as_deref(), &key, window, cx);
                     }))
                     .into_any_element()
             }));

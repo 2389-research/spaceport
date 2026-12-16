@@ -3,6 +3,8 @@
 use super::*;
 use spaceport_terminal::Damage;
 
+mod primary;
+
 fn record(tag: u16, data: &[u8]) -> Vec<u8> {
     let mut v = tag.to_le_bytes().to_vec();
     v.extend((data.len() as u32).to_le_bytes());
@@ -241,11 +243,15 @@ fn child_exit_keeps_the_last_frame_and_rejects_duplicate_exits() -> Result<()> {
     Ok(())
 }
 
-mod graphics;
+pub(crate) mod graphics;
 mod history;
 mod wrapping;
 
 fn alternate_text(x: u8, flags: u8) -> Vec<u8> {
+    two_screens(x, flags, |_, _| {})
+}
+
+fn two_screens(x: u8, flags: u8, configure: impl FnOnce(&mut [u8], &mut [u8])) -> Vec<u8> {
     let mut header = vec![0; 912];
     header[0] = 5;
     header[2] = 2;
@@ -257,6 +263,7 @@ fn alternate_text(x: u8, flags: u8) -> Vec<u8> {
     let mut primary = vec![0; 77];
     primary[2] = 1;
     primary[52] = 1;
+    configure(&mut header, &mut primary);
     let mut active = vec![0; 54];
     active[0] = 1;
     active[2] = 1;

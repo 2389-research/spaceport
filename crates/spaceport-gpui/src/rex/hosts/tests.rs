@@ -178,3 +178,31 @@ fn simultaneous_saves_keep_both_targets() -> anyhow::Result<()> {
     assert_eq!(saved, [one, two]);
     Ok(())
 }
+
+#[test]
+fn save_direct_and_local_devices_alongside_existing_ssh_records() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let address = "https://studio.example.ts.net";
+    let mut direct = probe();
+    direct["endpoint"] = json!(address);
+    direct["principal"] = json!({"kind":"tailscale","transport":"tailscale","user_id":"u123"});
+    let pin = serde_json::to_vec(&direct)?;
+    let remote = Host::new(address, "Studio", &pin)?;
+    let mut local = probe();
+    local["endpoint"] = json!("unix:///private/tmp/rex.sock");
+    let local_pin = serde_json::to_vec(&local)?;
+    let here = Host::new("local://", "Here", &local_pin)?;
+    let ssh = host("lab", "Lab");
+    for host in [&ssh, &remote, &here] {
+        save_in(dir.path(), host)?;
+    }
+    assert_eq!(load_from(dir.path())?, [ssh, remote.clone(), here.clone()]);
+    remote.verify(&pin)?;
+    here.verify(&local_pin)?;
+    direct["principal"]["user_id"] = json!("u456");
+    assert!(remote.verify(&serde_json::to_vec(&direct)?).is_err());
+    assert!(Host::new("https://another.example.ts.net", "Wrong", &pin).is_err());
+    assert!(here.verify(&pin).is_err());
+    assert!(remote.verify(&local_pin).is_err());
+    Ok(())
+}

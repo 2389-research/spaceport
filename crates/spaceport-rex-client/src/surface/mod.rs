@@ -38,6 +38,10 @@ pub struct Stream {
     pub(crate) exit_code: Option<i32>,
     prefix: Vec<u8>,
     stage: Stage,
+    #[cfg(any(test, target_os = "macos", target_os = "linux"))]
+    completed: Option<spaceport_backend::SurfaceUpdate>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) sync_started: bool,
 }
 
 #[derive(Deserialize)]
@@ -67,6 +71,10 @@ impl Stream {
             exit_code: None,
             prefix: format!("rex1;{nonce};").into_bytes(),
             stage: Stage::Initial(snapshot::Decoder::default()),
+            #[cfg(any(test, target_os = "macos", target_os = "linux"))]
+            completed: None,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            sync_started: false,
         })
     }
 
@@ -81,6 +89,16 @@ impl Stream {
 
     /// A decoding failure permanently invalidates this attachment.
     pub fn feed(&mut self, bytes: &[u8]) -> Result<()> {
+        let mut remaining = bytes;
+        while let Some(tail) = self.feed_frame(remaining)? {
+            remaining = tail;
+        }
+        Ok(())
+    }
+
+    /// Return the unconsumed suffix at a synchronized paint boundary, even if empty.
+    /// The live reader paints before feeding that suffix into the same decoder.
+    pub(crate) fn feed_frame<'a>(&mut self, bytes: &'a [u8]) -> Result<Option<&'a [u8]>> {
         let result = self.advance(bytes);
         if result.is_err() {
             self.stage = Stage::Closed
@@ -88,19 +106,20 @@ impl Stream {
         result
     }
 
-    fn advance(&mut self, mut bytes: &[u8]) -> Result<()> {
+    fn advance<'a>(&mut self, mut bytes: &'a [u8]) -> Result<Option<&'a [u8]>> {
         if matches!(self.stage, Stage::Closed) {
             return Err(Error::Closed);
         }
         if let Stage::Initial(decoder) = &mut self.stage {
             let Some((term, canvas, tail)) = decoder.push(bytes)? else {
-                return Ok(());
+                return Ok(None);
             };
             self.canvas = canvas;
             self.stage = Stage::AwaitResize(term);
             bytes = tail;
         }
         while let Some((&byte, rest)) = bytes.split_first() {
+            let mut complete = false;
             bytes = rest;
             if let Some(body) = &mut self.control {
                 if byte == b'\\' && body.last() == Some(&ESC) {
@@ -130,8 +149,22 @@ impl Stream {
             } else {
                 let len = bytes.iter().position(|b| *b == ESC).unwrap_or(bytes.len());
                 let term = self.emulator().ok_or(Error::Invalid)?;
+                let pending = term.sync_pending();
                 term.feed(&[byte]);
                 term.feed(&bytes[..len]);
+                complete = pending && !term.sync_pending();
+                // A run ends before the next escape. Only a real DECSET can
+                // start a frame here. Cursor flushes in command() stay internal.
+                #[cfg(any(test, target_os = "macos", target_os = "linux"))]
+                if !pending && term.sync_pending() {
+                    #[cfg(any(target_os = "macos", target_os = "linux"))]
+                    {
+                        self.sync_started = true;
+                    }
+                    if self.completed.is_none() {
+                        self.completed = self.canvas.as_mut().and_then(snapshot::Canvas::take);
+                    }
+                }
                 bytes = &bytes[len..];
             }
             if self.canvas.is_some()
@@ -141,17 +174,27 @@ impl Stream {
                 self.canvas = None;
                 self.clear_graphics = true;
             }
+            if complete {
+                return Ok(Some(bytes));
+            }
         }
-        Ok(())
+        Ok(None)
     }
 
     fn command(&mut self, body: &[u8]) -> Result<()> {
         if let Some(command) = body.strip_prefix(b"G")
             && let Some(canvas) = &mut self.canvas
         {
-            let Stage::Live(term) = &self.stage else {
+            let Stage::Live(term) = &mut self.stage else {
                 return Err(Error::Invalid);
             };
+            // VTE buffers cursor moves during DECSET 2026, but the stream
+            // decodes graphics outside VTE. Apply the moves before placing
+            // a tile, then keep the frame pending until the original end.
+            if !canvas.incomplete() && term.sync_pending() {
+                term.end_sync();
+                term.feed(b"\x1b[?2026h");
+            }
             return canvas.direct(term, command);
         }
         let Some(payload) = body.strip_prefix(self.prefix.as_slice()) else {
@@ -182,17 +225,22 @@ impl Stream {
 
     #[cfg(any(test, target_os = "macos", target_os = "linux"))]
     pub(crate) fn take_graphics(&mut self) -> Option<spaceport_backend::SurfaceUpdate> {
-        if !matches!(self.stage, Stage::Live(_)) {
+        let Stage::Live(term) = &self.stage else {
             return None;
-        }
+        };
         if std::mem::take(&mut self.clear_graphics) {
+            self.completed = None;
             return Some(spaceport_backend::SurfaceUpdate::Graphics {
                 width: 0,
                 height: 0,
                 rgba: Vec::new(),
             });
         }
-        self.canvas.as_mut()?.take()
+        let previous = self.completed.take();
+        if term.sync_pending() {
+            return previous;
+        }
+        self.canvas.as_mut()?.take().or(previous)
     }
 
     pub fn finish(self) -> Result<()> {

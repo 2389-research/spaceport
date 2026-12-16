@@ -14,7 +14,7 @@ mod layout;
 #[cfg(test)]
 mod tests;
 
-#[derive(Deserialize, PartialEq)]
+#[derive(Deserialize, PartialEq, serde::Serialize)]
 pub struct Pin {
     pub account: String,
     pub api_revision: u32,
@@ -33,15 +33,19 @@ impl Pin {
             return Err(crate::Error::TooLarge);
         }
         let Object(pin): Object<Self> = serde_json::from_slice(bytes)?;
-        pin.principal.validate(
-            &pin.account,
-            pin.api_revision,
-            &pin.endpoint,
-            &pin.host_id,
-            &pin.instance_id,
-            &pin.rex_version,
-        )?;
+        pin.validate()?;
         Ok(pin)
+    }
+
+    fn validate(&self) -> Result<()> {
+        self.principal.validate(
+            &self.account,
+            self.api_revision,
+            &self.endpoint,
+            &self.host_id,
+            &self.instance_id,
+            &self.rex_version,
+        )
     }
 }
 
@@ -51,7 +55,18 @@ struct Server {
     host_id: String,
     instance_id: String,
     listeners: Vec<Object<Listener>>,
+    tailscale: Option<Object<Tailscale>>,
 }
+#[derive(Deserialize)]
+struct Tailscale {
+    https: Option<Object<Https>>,
+}
+#[derive(Deserialize)]
+struct Https {
+    state: String,
+    url: Option<String>,
+}
+
 #[derive(Deserialize)]
 struct Listener {
     admission: String,
@@ -153,48 +168,70 @@ impl Scan {
 }
 
 impl<S: Read + Write> Control<S> {
-    pub(super) fn authenticate(&mut self, pin: &[u8]) -> Result<Roster> {
+    pub(crate) fn authenticate(&mut self, pin: &[u8]) -> Result<Roster> {
         let pin = Pin::decode(pin)?;
+        let actual = self.identify(&pin.endpoint)?;
+        if actual != pin {
+            return Err(crate::Error::Identity);
+        }
+        Ok(Roster {
+            account: pin.account,
+            api_revision: pin.api_revision,
+            endpoint: pin.endpoint,
+            host_id: pin.host_id,
+            instance_id: pin.instance_id,
+            principal: pin.principal,
+            rex_version: pin.rex_version,
+            sessions: Vec::new(),
+        })
+    }
+
+    // Discover only identity, never sessions. The local caller also compares
+    // the returned socket with the path and kernel credentials it verified.
+    pub(crate) fn identify(&mut self, endpoint: &str) -> Result<Pin> {
         let server: Server = self.call("server.status", json!({}))?.decode()?;
         let version: Version = self.call("server.version", json!({}))?.decode()?;
         let peer: Peer = self.call("server.whoami", json!({}))?.decode()?;
-        let mut primary = 0;
+        let mut primary = None;
         for Object(listener) in server.listeners {
             if listener.transport != "unix" {
                 return Err(crate::Error::Untrusted);
             }
             if listener.primary {
-                primary += 1;
-                if listener.admission != "peer_credentials"
-                    || listener.endpoint.as_ref() != Some(&pin.endpoint)
-                {
+                if listener.admission != "peer_credentials" || primary.is_some() {
                     return Err(crate::Error::Untrusted);
                 }
+                primary = Some(listener.endpoint.ok_or(crate::Error::Untrusted)?);
             } else if listener.admission != "login_server" {
                 return Err(crate::Error::Untrusted);
             }
         }
-        if primary != 1
-            || pin.host_id != server.host_id
-            || pin.instance_id != server.instance_id
-            || pin.account != peer.account
-            || pin.principal != peer.principal.0
-            || pin.api_revision != server.api_revision
-            || pin.api_revision != version.api_revision
-            || pin.rex_version != version.rex_version
-        {
+        let mut address = primary.ok_or(crate::Error::Untrusted)?;
+        if crate::tailnet_host(endpoint).is_some() {
+            let https = server
+                .tailscale
+                .and_then(|t| t.0.https)
+                .ok_or(crate::Error::Untrusted)?
+                .0;
+            if https.state != "available" || https.url.as_deref() != Some(endpoint) {
+                return Err(crate::Error::Identity);
+            }
+            address = endpoint.to_owned();
+        }
+        if version.api_revision != server.api_revision {
             return Err(crate::Error::Identity);
         }
-        Ok(Roster {
+        let pin = Pin {
             account: peer.account,
             api_revision: server.api_revision,
-            endpoint: pin.endpoint,
+            endpoint: address,
             host_id: server.host_id,
             instance_id: server.instance_id,
             principal: peer.principal.0,
             rex_version: version.rex_version,
-            sessions: Vec::new(),
-        })
+        };
+        pin.validate()?;
+        Ok(pin)
     }
 
     pub(super) fn refresh(
@@ -245,11 +282,7 @@ impl<S: Read + Write> Control<S> {
 
     #[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
     pub(super) fn verify_target(&mut self, session: &str, block: &str) -> Result<Session> {
-        if !crate::valid_id(session) || !crate::valid_id(block) {
-            return Err(crate::Error::Identity);
-        }
-        // Rex requires a subscription for session.view. Inspect before joining or claiming size.
-        self.call("session.attach_all", json!({"event_scope":"session"}))?;
+        // The caller subscribes before reading the view. Never broaden the subscription here.
         let view = self.session(session.to_owned(), &mut Scan::default())?;
         view.validate()?;
         if !view.blocks.iter().any(|b| {

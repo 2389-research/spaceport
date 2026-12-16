@@ -35,6 +35,7 @@ pub(crate) fn allows(command: Command) -> bool {
             | DevicesOverview
             | Themes
             | Palette
+            | Workspace
             | WorkspacePicker
             | ResumePalette
             | CheckForUpdates
@@ -49,8 +50,8 @@ pub(crate) enum Destination {
         id: String,
         agent: bool,
     },
-    Workspace(Arc<str>),
-    Agent(Key),
+    Workspace(Option<String>, Arc<str>),
+    Agent(Option<String>, Key),
 }
 
 impl Destination {
@@ -61,11 +62,11 @@ impl Destination {
         cx: &mut Context<SpaceportWindow>,
     ) {
         match self {
-            Self::Workspace(id) => {
-                host.select_rex_space(&id, window, cx);
+            Self::Workspace(target, id) => {
+                host.select_rex_device_space(target.as_deref(), &id, window, cx);
             }
-            Self::Agent(key) => {
-                host.select_rex_pane(&key, window, cx);
+            Self::Agent(target, key) => {
+                host.select_rex_device_pane(target.as_deref(), &key, window, cx);
             }
             Self::Herdr {
                 endpoint,
@@ -90,35 +91,47 @@ impl Monitor {
         mut rows: Vec<(usize, &'a str)>,
         agents: bool,
         command: Command,
+        cx: &'a gpui::App,
     ) -> Option<Destination> {
         if self.standalone() {
             rows.clear();
         }
         let first_rex = rows.len();
         // The sidebar numbers a workspace within its host. This index is local to that calculation.
-        let rex = host.endpoints.len();
+        let monitors = Self::all(cx);
+        let mut selected = host.selected_endpoint;
         let mut reports = Vec::new();
-        if let Some(snapshot) = &self.observation {
+        for (index, monitor) in monitors.iter().enumerate() {
+            let rex = host.endpoints.len() + index;
+            if monitor.visible() {
+                selected = rex;
+            }
+            let Some(snapshot) = &monitor.observation else {
+                continue;
+            };
             if agents {
-                reports.extend(snapshot.rows.iter().filter(|r| r.agent.is_some()));
+                let start = reports.len();
+                reports.extend(snapshot.spaces.iter().flat_map(|s| {
+                    snapshot
+                        .rows
+                        .iter()
+                        .filter(move |r| r.key.0 == s.id && r.agent.is_some())
+                }));
+                let added = &mut reports[start..];
                 if host.agent_sort == AgentSort::Priority {
-                    reports.sort_by_key(|row| row.state);
+                    added.sort_by_key(|row| row.state);
                 }
-                rows.extend(reports.iter().map(|row| (rex, row.key.1.as_ref())));
+                rows.extend(added.iter().map(|row| (rex, row.key.1.as_ref())));
             } else {
                 rows.extend(snapshot.spaces.iter().map(|s| (rex, s.id.as_ref())));
             }
         }
-        let selected = if self.visible() {
-            rex
-        } else {
-            host.selected_endpoint
-        };
         let current = if self.visible() && agents {
             let key = self.space().and_then(|s| s.key());
             reports
                 .iter()
-                .position(|row| Some(&row.key) == key)
+                .zip(&rows[first_rex..])
+                .position(|(row, (index, _))| *index == selected && Some(&row.key) == key)
                 .map(|i| first_rex + i)
         } else {
             let focused = if self.visible() {
@@ -143,12 +156,19 @@ impl Monitor {
                 id: id.to_owned(),
                 agent: agents,
             })
-        } else if agents {
-            Some(Destination::Agent(
-                reports.get(index - first_rex)?.key.clone(),
-            ))
         } else {
-            Some(Destination::Workspace(id.into()))
+            let target = monitors
+                .get(endpoint - host.endpoints.len())?
+                .device
+                .clone();
+            if agents {
+                Some(Destination::Agent(
+                    target,
+                    reports.get(index - first_rex)?.key.clone(),
+                ))
+            } else {
+                Some(Destination::Workspace(target, id.into()))
+            }
         }
     }
 }

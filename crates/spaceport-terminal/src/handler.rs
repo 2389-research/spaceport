@@ -8,7 +8,7 @@ use alacritty_terminal::{
     vte::ansi,
 };
 
-pub(super) struct Handler<'a>(pub(super) &'a mut Term<Listener>);
+pub(super) struct Handler<'a>(pub(super) &'a mut Term<Listener>, pub(super) &'a mut bool);
 
 macro_rules! forward {
     ($($name:ident($($argument:ident: $kind:ty),*);)*) => {
@@ -63,7 +63,6 @@ impl ansi::Handler for Handler<'_> {
         report_modify_other_keys();
         report_private_mode(mode: ansi::PrivateMode);
         reset_color(index: usize);
-        reset_state();
         restore_cursor_position();
         reverse_index();
         save_cursor_position();
@@ -80,7 +79,6 @@ impl ansi::Handler for Handler<'_> {
         set_mode(mode: ansi::Mode);
         set_modify_other_keys(mode: ansi::ModifyOtherKeys);
         set_mouse_cursor_icon(icon: ansi::cursor_icon::CursorIcon);
-        set_private_mode(mode: ansi::PrivateMode);
         set_scp(character_path: ansi::ScpCharPath, update_mode: ansi::ScpUpdateMode);
         set_scrolling_region(top: usize, bottom: Option<usize>);
         set_tabs(interval: u16);
@@ -91,8 +89,29 @@ impl ansi::Handler for Handler<'_> {
         text_area_size_pixels();
         unset_keypad_application_mode();
         unset_mode(mode: ansi::Mode);
-        unset_private_mode(mode: ansi::PrivateMode);
         // keep-sorted end
+    }
+
+    // Alacritty tracks SGR cells but leaves DECSET 1016 to the host.
+    fn set_private_mode(&mut self, mode: ansi::PrivateMode) {
+        if mode.raw() == 1016 {
+            *self.1 = true;
+        } else {
+            ansi::Handler::set_private_mode(self.0, mode);
+        }
+    }
+
+    fn unset_private_mode(&mut self, mode: ansi::PrivateMode) {
+        if mode.raw() == 1016 {
+            *self.1 = false;
+        } else {
+            ansi::Handler::unset_private_mode(self.0, mode);
+        }
+    }
+
+    fn reset_state(&mut self) {
+        *self.1 = false;
+        ansi::Handler::reset_state(self.0);
     }
 
     fn clear_screen(&mut self, mode: ansi::ClearMode) {

@@ -17,8 +17,13 @@ devices-hosts = { $count ->
         [one] { $count } host
        *[other] { $count } hosts
     }
-# The picker's heading.
-devices-heading = DEVICES & SESSIONS
+# The device scope and session picker apply to Herdr 1.
+devices-heading = Herdr 1
+devices-ssh = SSH · { $target }
+devices-local = Local · { $target }
+devices-local-default = Local
+devices-tailscale = Tailscale HTTPS · { $target }
+devices-add-methods = SSH, Tailscale or local
 devices-multi-select-macos = ⌘-click or Space for several
 devices-multi-select = Ctrl-click or Space for several
 devices-all-detail = { $count ->

@@ -65,7 +65,7 @@ pub(crate) use tests::scripted_core::connect as connect_backend_for_test;
 
 pub(crate) use error::Error;
 pub(crate) use hub::{Hub, Mismatch, Start, State};
-pub(crate) use view::{CoreTerminalView, Look};
+pub(crate) use view::{CoreTerminalView, Look, PanePaint};
 
 /// A terminal Core acknowledged and the app placed in its native tab.
 #[derive(Debug)]

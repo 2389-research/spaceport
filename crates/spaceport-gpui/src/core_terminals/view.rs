@@ -5,12 +5,14 @@
 //! any number may show the same terminal, as observers.
 
 pub(super) mod keys;
+mod paint;
 pub(super) mod paste;
+pub(crate) use paint::PanePaint;
 mod pointer;
 
 use super::{
     screen::Screen,
-    selection::{Cell, Selection},
+    selection::Selection,
     worker::{Command, Link},
 };
 use crate::{
@@ -20,7 +22,7 @@ use crate::{
     terminal_painter::{Ground, TerminalPainter},
 };
 use gpui::{prelude::*, *};
-use spaceport_backend::{ClientPaneInputEvent, FrameData, Size, TerminalId};
+use spaceport_backend::{ClientMousePosition, ClientPaneInputEvent, FrameData, Size, TerminalId};
 use std::{cell::RefCell, ops::Range, rc::Rc, sync::Arc};
 
 /// How the window draws terminals, copied into each view and refreshed when
@@ -48,13 +50,36 @@ impl Look {
         self
     }
 
-    pub(crate) fn grid_scale(&self, frame: &FrameData, bounds: Bounds<Pixels>) -> f32 {
-        shared_scale(
-            f32::from(bounds.size.width),
-            f32::from(bounds.size.height),
-            self.cell_width * f32::from(frame.width),
-            self.cell_height * f32::from(frame.height),
-        )
+    /// Fit images as a unit. Keep shared text at the configured size, including
+    /// while waiting for Rex to resize or when a different client owns the grid.
+    pub(crate) fn shared_layout(
+        &self,
+        frame: &FrameData,
+        bounds: Bounds<Pixels>,
+        graphics: bool,
+    ) -> (Point<Pixels>, f32) {
+        let width = f32::from(bounds.size.width);
+        let height = f32::from(bounds.size.height);
+        if graphics {
+            return (
+                bounds.origin,
+                shared_scale(
+                    width,
+                    height,
+                    self.cell_width * f32::from(frame.width),
+                    self.cell_height * f32::from(frame.height),
+                ),
+            );
+        }
+        let Some(cursor) = &frame.cursor else {
+            return (bounds.origin, 1.);
+        };
+        let fits = viewport(width, height, self.cell_width, self.cell_height);
+        let offset = CellMetrics::new(self.cell_width, self.cell_height).origin(
+            cursor.x.saturating_sub(fits.cols.saturating_sub(1)),
+            cursor.y.saturating_sub(fits.rows.saturating_sub(1)),
+        );
+        (bounds.origin - offset, 1.)
     }
 }
 
@@ -78,9 +103,8 @@ pub(crate) struct CoreTerminalView {
     focus: FocusHandle,
     /// Releases for keys pressed while the program asked for them.
     held_keys: HeldKeys,
-    /// The cell a button-less pointer last reported, so movement inside
-    /// one cell is not reported again.
-    hovered: Option<Cell>,
+    /// Match the position sent to the terminal, including subcell motion on images.
+    hovered: Option<ClientMousePosition>,
     id: TerminalId,
     link: Link,
     look: Look,
@@ -94,7 +118,7 @@ pub(crate) struct CoreTerminalView {
     /// Where the button held down is going.
     press: Option<pointer::Press>,
     selection: Option<Selection>,
-    /// A server-sized grid follows the remote owner. Fit it locally instead of resizing.
+    /// The configured font and theme for the selected shared Rex grid.
     pub(crate) shared_grid: Option<(f32, crate::config::Theme)>,
     /// The last frame painted with its cursor hidden, and the frame it came
     /// from, so a veiled pane copies a frame once rather than every paint.
@@ -102,6 +126,8 @@ pub(crate) struct CoreTerminalView {
     screen: Screen,
     sent_focus: Option<bool>,
     sent_size: Option<Size>,
+    // Only an observed matching grid confirms a shared resize.
+    fit_retry: Option<std::time::Instant>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) wait_for_frame: bool,
     /// Wheel motion short of a whole row, kept for the next event.
@@ -136,6 +162,7 @@ impl CoreTerminalView {
             screen: Screen::default(),
             sent_focus: None,
             sent_size: None,
+            fit_retry: None,
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             wait_for_frame: false,
             wheel_rest: 0.,
@@ -153,7 +180,13 @@ impl CoreTerminalView {
     /// Whether the program reads the mouse itself, so its presses, including
     /// a right-click, are its own rather than a menu's.
     pub(crate) fn reads_mouse(&self) -> bool {
-        self.screen.mouse_reporting
+        self.screen.mouse_reporting && !self.in_history()
+    }
+
+    fn in_history(&self) -> bool {
+        self.screen
+            .scroll
+            .is_some_and(|scroll| scroll.offset_from_bottom > 0)
     }
 
     /// Whether the terminal's program ended.
@@ -161,12 +194,12 @@ impl CoreTerminalView {
         self.screen.ended.is_some()
     }
 
-    /// The size the terminal was last given, in cells.
     /// Where the terminal's cells were last laid out, in the window.
     pub(crate) fn bounds(&self) -> Option<Bounds<Pixels>> {
         self.bounds
     }
 
+    /// The size the terminal was last given, in cells.
     pub(crate) fn size(&self) -> Option<Size> {
         self.sent_size
     }
@@ -220,6 +253,8 @@ impl CoreTerminalView {
         self.hovered = None;
         self.wheel_rest = 0.;
         self.sent_focus = None;
+        self.sent_size = None;
+        self.fit_retry = None;
         self.poll(cx);
         self.link.mailbox.resume();
     }
@@ -274,23 +309,49 @@ impl CoreTerminalView {
         self.link.send(Command::Input(input));
     }
 
-    fn cell_scale(&self) -> f32 {
+    fn cell_layout(&self, bounds: Bounds<Pixels>) -> (Point<Pixels>, f32) {
         if self.shared_grid.is_some()
-            && let (Some(frame), Some(bounds)) = (&self.screen.frame, self.bounds)
+            && let Some(frame) = &self.screen.frame
         {
             self.look
                 .clone()
                 .with_graphics(self.screen.graphics.as_deref())
-                .grid_scale(frame, bounds)
+                .shared_layout(
+                    frame,
+                    self.look.grid(bounds, self.screen.scroll).0,
+                    self.screen.graphics.is_some(),
+                )
         } else {
-            1.
+            (bounds.origin, 1.)
         }
+    }
+
+    pub(crate) fn fit_sibling(&mut self, bounds: Bounds<Pixels>, look: Look) {
+        self.look = look;
+        self.fit(bounds);
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn recheck_grid(&self) -> bool {
+        self.fit_retry
+            .is_some_and(|deadline| std::time::Instant::now() >= deadline)
+            && !self.link.mailbox.writes_pending()
+            && self.screen.graphics.is_none()
+            && self.screen.failure.is_none()
+            && !self.ended()
     }
 
     /// Sizes the terminal to the cells that fit where it is laid out.
     fn fit(&mut self, bounds: Bounds<Pixels>) {
         self.bounds = Some(bounds);
-        if self.shared_grid.is_some() {
+        let (bounds, _) = self.look.grid(bounds, self.screen.scroll);
+        if self.shared_grid.is_some()
+            && (self.screen.frame.is_none()
+                || self.screen.graphics.is_some()
+                || self.screen.failure.is_some()
+                || self.ended()
+                || self.observe)
+        {
             return;
         }
         let fits = viewport(
@@ -302,8 +363,32 @@ impl CoreTerminalView {
         let Ok(size) = Size::new(fits.cols, fits.rows) else {
             return;
         };
+        if self.shared_grid.is_some() {
+            if fits.cols < 2 || bounds.size.height < px(self.look.cell_height) {
+                return;
+            }
+            let matches = self
+                .screen
+                .frame
+                .as_ref()
+                .is_some_and(|f| (f.width, f.height) == (fits.cols, fits.rows));
+            if matches && self.sent_size.is_none_or(|last| last == size) {
+                self.sent_size = Some(size);
+                self.fit_retry = None;
+                return;
+            }
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            if self.sent_size == Some(size) && (self.fit_retry.is_none() || self.recheck_grid()) {
+                self.sent_size = None;
+            }
+        }
         if self.sent_size != Some(size) && self.link.send(Command::Resize(size)) {
             self.sent_size = Some(size);
+            if self.shared_grid.is_some() {
+                // Ownership can change without any terminal output.
+                self.fit_retry =
+                    Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
+            }
         }
     }
 
@@ -401,10 +486,8 @@ impl Focusable for CoreTerminalView {
     }
 }
 
-impl Render for CoreTerminalView {
-    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 107 lines")]
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.report_focus(window);
+impl CoreTerminalView {
+    fn terminal_canvas(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let entity = cx.entity();
         let fitting = entity.clone();
         let painter = self.painter.clone();
@@ -412,13 +495,46 @@ impl Render for CoreTerminalView {
             .look
             .clone()
             .with_graphics(self.screen.graphics.as_deref());
-        let frame = self.frame_to_paint();
-        let graphics = self.screen.graphics.clone();
+        let frame = self.frame_to_paint().map(|frame| PanePaint {
+            frame,
+            graphics: self.screen.graphics.clone(),
+            scroll: self.screen.scroll,
+            show_cursor: true,
+        });
         let shared_grid = self.shared_grid.clone();
         let highlights = self.highlights();
+        let focus = self.focus.clone();
+        canvas(
+            move |bounds, _, cx| fitting.update(cx, |view, _| view.fit(bounds)),
+            move |bounds, _, window, cx| {
+                window.handle_input(
+                    &focus,
+                    crate::input::TerminalInputHandler::new(bounds, entity, false),
+                    cx,
+                );
+                let Some(frame) = &frame else {
+                    return;
+                };
+                look.paint_terminal(
+                    &mut painter.borrow_mut(),
+                    frame,
+                    bounds,
+                    shared_grid,
+                    &highlights,
+                    window,
+                    cx,
+                );
+            },
+        )
+        .size_full()
+    }
+}
+
+impl Render for CoreTerminalView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.report_focus(window);
         let pane = self.pane;
         let background = self.look.background;
-        let focus = self.focus.clone();
         let status = self.status();
         let body = div()
             .relative()
@@ -426,53 +542,7 @@ impl Render for CoreTerminalView {
             .min_h_0()
             .min_w_0()
             .overflow_hidden()
-            .child(
-                canvas(
-                    move |bounds, _, cx| fitting.update(cx, |view, _| view.fit(bounds)),
-                    move |bounds, _, window, cx| {
-                        window.handle_input(
-                            &focus,
-                            crate::input::TerminalInputHandler::new(bounds, entity, false),
-                            cx,
-                        );
-                        let Some(frame) = &frame else {
-                            return;
-                        };
-                        window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                            let mut painter = painter.borrow_mut();
-                            let scale = if let Some((font_size, theme)) = shared_grid {
-                                let scale = look.grid_scale(frame, bounds);
-                                if scale <= 0. {
-                                    return;
-                                }
-                                painter.set_appearance(
-                                    font_size * scale,
-                                    look.cell_height * scale,
-                                    theme,
-                                );
-                                scale
-                            } else {
-                                1.
-                            };
-                            painter.paint_frame(
-                                frame,
-                                bounds.origin,
-                                Some(bounds.size),
-                                look.ground,
-                                look.cell_width * scale,
-                                &look.font,
-                                &highlights,
-                                &[],
-                                None,
-                                graphics.as_deref().map(|g| g.placed()),
-                                window,
-                                cx,
-                            );
-                        });
-                    },
-                )
-                .size_full(),
-            )
+            .child(self.terminal_canvas(cx))
             .when_some(pane.and_then(|pane| pane.veil), |body, veil| {
                 body.child(
                     div()
@@ -496,7 +566,11 @@ impl Render for CoreTerminalView {
                         .child(status),
                 )
             });
-        crate::config::pad(div(), self.look.padding)
+        // The shared grid applies the configured padding once around the whole split.
+        div()
+            .when(self.shared_grid.is_none(), |root| {
+                crate::config::pad(root, self.look.padding)
+            })
             .id(SharedString::from(format!("core-terminal-{}", self.id)))
             .key_context("CoreTerminal")
             .track_focus(&self.focus)
@@ -612,10 +686,10 @@ impl EntityInputHandler for CoreTerminalView {
             .look
             .clone()
             .with_graphics(self.screen.graphics.as_deref());
-        let scale = self.cell_scale();
+        let (origin, scale) = self.cell_layout(bounds);
         let metrics = CellMetrics::new(look.cell_width * scale, look.cell_height * scale);
         Some(Bounds::new(
-            bounds.origin + metrics.origin(cursor.x, cursor.y),
+            origin + metrics.origin(cursor.x, cursor.y),
             metrics.cell(),
         ))
     }
