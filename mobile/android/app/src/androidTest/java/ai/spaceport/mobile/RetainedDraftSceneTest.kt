@@ -3,6 +3,8 @@
 package ai.spaceport.mobile
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -40,6 +42,13 @@ private const val PANE_LABEL = "Fixture Shell"
 private const val OBSERVED = 1_750_000_000_000u
 private const val DRAFT_TEXT = "Fixture draft for the retained pane"
 private const val OTHER_TEXT = "Fixture draft for the other session"
+
+/** The opt-in run argument that saves the retained Home row's own pixels, and the file it writes. */
+private const val CAPTURE_RETAINED_HOME = "captureRetainedHome"
+private const val CAPTURE_RETAINED_HOME_FILE = "fixture-retained-home-row.png"
+
+/** A clickable Home row: its detail line, where the retained label is drawn, and the row itself. */
+private class HomeRow(val detail: String, val view: View)
 
 private val RETAINED = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, RETAINED_SESSION)
 private val OTHER = HostProfile(FIXTURE_HOST, 22, FIXTURE_USER, OTHER_SESSION)
@@ -93,7 +102,10 @@ private fun fixtureView() = MobileView(
  * the retained map, and the drafts live in those controllers exactly as they do after Compose. One
  * gap is left that only a production seam could close: `SessionController.phase` is private, so a
  * staged controller stays [ConnectionPhase.Disconnected] and cannot draw the terminal toolbar. Home
- * draws its retained label from the map itself, which is what this scene captures.
+ * draws its retained label from the map itself, which is what this scene captures. A run that
+ * passes `captureRetainedHome` also saves that row's own pixels to app-private test files
+ * (`cacheDir/fixture-retained-home-row.png`), so the artifact holds the retained component and no
+ * other part of the screen.
  */
 class RetainedDraftSceneTest : LiveMobileUi() {
     private val staged = mutableListOf<HostProfile>()
@@ -136,11 +148,30 @@ class RetainedDraftSceneTest : LiveMobileUi() {
             // Home draws its retained label while it renders, so the scene needs one fresh render.
             app.recreate()
             instrumentation.waitForIdleSync()
+            var captured: Bitmap? = null
             app.onActivity { activity ->
                 val rows = homeRows(activity)
-                assertEquals("Home names a retained session from its map entry", "Connected", rows[RETAINED_SESSION])
-                assertEquals("A session that was never opened keeps its saved label", "Saved session", rows[OTHER_SESSION])
+                assertEquals(
+                    "Home names a retained session from its map entry",
+                    "Connected",
+                    rows[RETAINED_SESSION]?.detail,
+                )
+                assertEquals(
+                    "A session that was never opened keeps its saved label",
+                    "Saved session",
+                    rows[OTHER_SESSION]?.detail,
+                )
+                // The capture draws this row alone, so nothing else on screen reaches its pixels.
+                if (InstrumentationRegistry.getArguments().getString(CAPTURE_RETAINED_HOME) == "true") {
+                    captured = rowPixels(
+                        requireNotNull(rows[RETAINED_SESSION]) {
+                            "Home must draw the retained session $RETAINED_SESSION"
+                        }.view,
+                    )
+                }
             }
+            // Encoding leaves the main thread, and only a run that asked for the capture gets a file.
+            captured?.let(::saveRowPixels)
             // Retention is the ViewModel's, so recreation keeps the same controller and its draft.
             app.onActivity { activity ->
                 val phone = ViewModelProvider(activity)[RetainedPhone::class.java]
@@ -209,11 +240,32 @@ class RetainedDraftSceneTest : LiveMobileUi() {
     }
 
     /**
-     * Every clickable Home row as its title to its detail line, which is where Home writes the
-     * retained label. Rows are found by traversal because Home gives them no view id.
+     * The pixels of one Home row, drawn into a bitmap its own size. Home gives its rows an opaque
+     * panel background, so the component is readable without drawing anything behind it.
      */
-    private fun homeRows(activity: Activity): Map<String, String> {
-        val rows = linkedMapOf<String, String>()
+    private fun rowPixels(row: View): Bitmap {
+        check(row.width > 0 && row.height > 0) { "The Home row must lay out before its capture" }
+        return Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
+            .also { row.draw(Canvas(it)) }
+    }
+
+    /** Writes the opt-in capture to app-private test files, then releases its pixels. */
+    private fun saveRowPixels(pixels: Bitmap) {
+        try {
+            val file = instrumentation.targetContext.cacheDir.resolve(CAPTURE_RETAINED_HOME_FILE)
+            file.outputStream().use { check(pixels.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            pixels.recycle()
+        }
+    }
+
+    /**
+     * Every clickable Home row as its title to its detail line, which is where Home writes the
+     * retained label, keeping the row view so a capture can draw it alone. Rows are found by
+     * traversal because Home gives them no view id.
+     */
+    private fun homeRows(activity: Activity): Map<String, HomeRow> {
+        val rows = linkedMapOf<String, HomeRow>()
         fun visit(view: View) {
             if (view !is ViewGroup) return
             if (view.isClickable) {
@@ -224,7 +276,7 @@ class RetainedDraftSceneTest : LiveMobileUi() {
                     ?.text
                     ?.toString()
                 val detail = view.findViewById<TextView>(android.R.id.text2)?.text?.toString()
-                if (title != null && detail != null) rows[title] = detail
+                if (title != null && detail != null) rows[title] = HomeRow(detail, view)
                 return
             }
             for (index in 0 until view.childCount) view.getChildAt(index)?.let(::visit)
