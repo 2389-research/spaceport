@@ -493,7 +493,7 @@ struct HostList: View {
         } catch { notice = error.localizedDescription }
     }
 
-    /// Runs the open the person asked for. Any eviction here is the one `SceneSessions.open`
+    /// Runs the open the person asked for. Any retirement here is the one `SceneSessions.open`
     /// performs, so a confirmed question ends exactly the session and draft it named. It never
     /// reloads the catalog: applying one retires every connection it no longer holds, which would
     /// discard drafts no question named.
@@ -505,7 +505,7 @@ struct HostList: View {
         }
     }
 
-    /// Answers the capacity question. A refused answer opens nothing: the catalog is read again and
+    /// Answers the open question. A refused answer opens nothing: the catalog is read again and
     /// the pair asks about the current draft, or nothing opens when the draft is now empty.
     private func answer(_ question: EvictionQuestion, opening: Bool) {
         eviction = nil

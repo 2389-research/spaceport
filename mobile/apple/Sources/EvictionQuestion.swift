@@ -9,9 +9,14 @@ struct SessionOpenRequest: Equatable {
     let browseSession: Bool
 }
 
-/// One explicit open held at the two-session capacity question. Nothing has opened yet: confirming
-/// runs the same `SceneSessions.open` the tap would have run, so the eviction is the one
-/// `connection(for:)` performs, and cancelling leaves both sessions and their drafts alone.
+/// One explicit open held at a draft it would discard. Nothing has opened yet: confirming runs the
+/// same `SceneSessions.open` the tap would have run, so the ending is the one `connection(for:)`
+/// performs, and cancelling leaves both sessions and their drafts alone.
+///
+/// An explicit open reaches two endings and both ask here: the capacity eviction a session past
+/// `SceneSessions.retainedLimit` needs, and the older connection a saved session retires under the
+/// same ID after an edit. `approval.loss.ending` records which one an answer was given for, so a
+/// capacity answer never opens an edit.
 struct EvictionQuestion: Equatable {
     /// The pair's own answer. A changed or emptied draft, a moved pane, a replaced attachment, a
     /// recreated connection or another intended session all refuse it.
@@ -27,12 +32,28 @@ struct EvictionQuestion: Equatable {
     /// Asking only reads the retained pair: no connection is created and nothing is discarded.
     @MainActor
     init?(opening profile: HostProfile, request: SessionOpenRequest, in sessions: SceneSessions) {
-        guard let approval = sessions.eviction(opening: profile),
-              let victim = sessions.evicted(for: profile) else { return nil }
-        self.approval = approval
-        destination = Self.destination(of: victim)
+        guard let ending = Self.ending(opening: profile, in: sessions) else { return nil }
+        approval = ending.approval
+        destination = Self.destination(of: ending.victim)
         self.request = request
-        self.victim = victim.profile
+        victim = ending.victim.profile
+    }
+
+    /// The connection the open retires and the draft it holds, or `nil` when it retires no draft.
+    /// The capacity victim is read first because that is the retirement `connection(for:)` performs
+    /// first; an edited profile's older connection is the other. A scene holds at most
+    /// `SceneSessions.retainedLimit` sessions, and the connection an edit replaces is already one of
+    /// them, so the two endings never apply to the same open.
+    @MainActor
+    private static func ending(opening profile: HostProfile, in sessions: SceneSessions)
+        -> (approval: DraftLossOnOpen, victim: MobileConnection)? {
+        if let approval = sessions.eviction(opening: profile),
+           let victim = sessions.evicted(for: profile) {
+            return (approval, victim)
+        }
+        guard let approval = sessions.replacement(opening: profile),
+              let victim = sessions.replaced(for: profile) else { return nil }
+        return (approval, victim)
     }
 
     /// The session the person asked to open.
@@ -46,24 +67,41 @@ struct EvictionQuestion: Equatable {
     /// preview of the draft and its attachment travel inside this message.
     var message: String {
         let victimLine = Self.label(victim)
-        var lines = [
-            "Spaceport keeps \(SceneSessions.retainedLimit) sessions connected. Opening "
-                + "\(Self.label(opening)) ends the least recently used session, \(victimLine), "
-                + "and discards its unsent draft.",
-            "",
-            victimLine
-        ]
+        var lines = [endingLine(victimLine), "", victimLine]
         if let destination { lines.append(destination) }
         if let preview = Self.preview(of: approval.loss.text) { lines.append("“\(preview)”") }
         if approval.loss.attachment != nil { lines.append("An attachment goes with it.") }
         return lines.joined(separator: "\n")
     }
 
-    /// Whether the pair still answers with exactly this approval: the same least recent session
-    /// holding the same draft, for the same intended session.
+    /// What this open does to the session it names. The capacity sentence claims the two sessions
+    /// Home keeps, which an edit's older connection never needs.
+    private func endingLine(_ victimLine: String) -> String {
+        switch approval.loss.ending {
+        case .replacement:
+            return "Opening \(Self.label(opening)) ends the older connection to \(victimLine) "
+                + "and discards its unsent draft."
+        case .eviction:
+            return "Spaceport keeps \(SceneSessions.retainedLimit) sessions connected. Opening "
+                + "\(Self.label(opening)) ends the least recently used session, \(victimLine), "
+                + "and discards its unsent draft."
+        case .leave, .removal:
+            // A Disconnect and a catalog reload ask their own questions, and `stillApplies` refuses
+            // an answer that carries either, so this line only keeps the ending switch exhaustive.
+            return "Opening \(Self.label(opening)) ends \(victimLine) and discards its unsent draft."
+        }
+    }
+
+    /// Whether the pair still answers with exactly this approval: the same session holding the same
+    /// draft, ended the same way, for the same intended session.
     @MainActor
     func stillApplies(in sessions: SceneSessions) -> Bool {
-        sessions.stillEvicts(approval, opening: opening)
+        switch approval.loss.ending {
+        case .eviction: return sessions.stillEvicts(approval, opening: opening)
+        case .replacement: return sessions.stillReplaces(approval, opening: opening)
+        // A Disconnect and a catalog reload have their own answers, so an open never carries them.
+        case .leave, .removal: return false
+        }
     }
 
     /// Whether the saved catalog still holds exactly the session this question opens. The question

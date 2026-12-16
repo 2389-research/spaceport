@@ -1,4 +1,4 @@
-// ABOUTME: Checks the capacity question an explicit session open asks before a draft would go.
+// ABOUTME: Checks the questions an explicit session open asks before a draft would go.
 // ABOUTME: Refuses a stale answer, re-asks on the current draft, and opens nothing on a changed catalog.
 import XCTest
 @testable import SpaceportMobile
@@ -178,6 +178,88 @@ final class EvictionQuestionTests: XCTestCase {
         let presentation = sessions.open(question.opening, agent: question.request.agent)
         XCTAssertEqual(presentation.connection.profile, opening)
         XCTAssertFalse(sessions.contains(oldest), "The confirmed open ended the session the question named")
+        XCTAssertTrue(oldestConnection.draft.isEmpty, "Its draft went with it")
+        XCTAssertTrue(sessions.contains(other), "The other retained session keeps its place")
+    }
+
+    /// The saved session under a name it no longer has. The edit keeps the saved identity, so
+    /// opening it reuses the session and retires the connection under the old name.
+    private func renamed(_ saved: HostProfile, to session: String) -> HostProfile {
+        var edited = saved
+        edited.session = session
+        return edited
+    }
+
+    func testOpeningAnEditedProfileAsksAboutItsOlderConnectionsDraft() throws {
+        let (sessions, saved, other, _, oldestConnection) = try staged()
+        let edited = renamed(saved, to: "api-2")
+        XCTAssertEqual(edited.id, saved.id, "The edit keeps the saved session's identity")
+        let question = try XCTUnwrap(EvictionQuestion(opening: edited, request: request(), in: sessions))
+        XCTAssertEqual(question.opening, edited, "The question names the edit the person tapped")
+        XCTAssertEqual(question.victim, saved, "It names the older connection the edit retires")
+        XCTAssertEqual(question.approval.loss.ending, .replacement)
+        XCTAssertEqual(question.approval.loss.text, "unfinished")
+        XCTAssertNil(sessions.eviction(opening: edited), "An edit retires without reaching the capacity limit")
+        XCTAssertTrue(sessions.contains(saved), "Asking retires nothing")
+        XCTAssertTrue(sessions.contains(other))
+        XCTAssertFalse(sessions.contains(edited), "Asking opens nothing")
+        XCTAssertNil(sessions.current, "Asking presents nothing")
+        XCTAssertEqual(oldestConnection.draft.text, "unfinished", "Asking discards no draft")
+        XCTAssertTrue(question.stillApplies(in: sessions))
+        XCTAssertEqual(EvictionQuestion(opening: edited, request: request(), in: sessions), question,
+                       "Asking twice names the same answer")
+    }
+
+    func testTheEditQuestionNamesTheOlderConnectionAndItsDraft() throws {
+        let (sessions, saved, _, _, oldestConnection) = try staged("")
+        let pane = destination("api-1")
+        oldestConnection.draft.open(at: pane)
+        oldestConnection.draft.text = "unfinished"
+        let question = try XCTUnwrap(EvictionQuestion(opening: renamed(saved, to: "api-2"),
+                                                      request: request(), in: sessions))
+        XCTAssertEqual(question.title, "Open api-2 and discard a draft?")
+        XCTAssertEqual(question.confirmLabel, "Open and Discard")
+        XCTAssertTrue(question.message.contains(
+            "Opening eviction.invalid · api-2 ends the older connection to eviction.invalid · api "
+                + "and discards its unsent draft."), question.message)
+        XCTAssertFalse(question.message.contains("Spaceport keeps"),
+                       "An edit ends no capacity, so its question claims no limit")
+        XCTAssertEqual(question.destination, pane.label, "The pane the draft was addressed to")
+        XCTAssertTrue(question.message.contains(pane.label), question.message)
+        XCTAssertTrue(question.message.contains("“unfinished”"))
+    }
+
+    func testAnEditWhoseOlderConnectionHoldsNoDraftAsksNothing() throws {
+        let (sessions, saved, _, _, _) = try staged("")
+        let edited = renamed(saved, to: "api-2")
+        XCTAssertNotNil(sessions.replaced(for: edited), "The edit still retires the older connection")
+        XCTAssertNil(EvictionQuestion(opening: edited, request: request(), in: sessions),
+                     "Nothing would be lost, so the open proceeds without a question")
+    }
+
+    func testAChangedDraftRefusesTheEditQuestionAndAsksAgainOnTheCurrentText() throws {
+        let (sessions, saved, _, _, oldestConnection) = try staged()
+        let edited = renamed(saved, to: "api-2")
+        let question = try XCTUnwrap(EvictionQuestion(opening: edited, request: request(), in: sessions))
+        oldestConnection.draft.text = "a newer sentence"
+        XCTAssertFalse(question.stillApplies(in: sessions), "The answer was given for text that has changed")
+        let again = try XCTUnwrap(question.askedAgain(in: sessions))
+        XCTAssertNotEqual(again, question, "The refused answer is not the question asked next")
+        XCTAssertEqual(again.approval.loss.ending, .replacement, "The fresh question names the same ending")
+        XCTAssertEqual(again.approval.loss.text, "a newer sentence")
+        XCTAssertTrue(again.stillApplies(in: sessions))
+        XCTAssertTrue(sessions.contains(saved), "A refused answer retires nothing")
+        XCTAssertFalse(sessions.contains(edited), "A refused answer opens nothing")
+    }
+
+    func testConfirmingTheEditQuestionOpensTheSavedSessionAndEndsTheOlderDraft() throws {
+        let (sessions, saved, other, _, oldestConnection) = try staged()
+        let edited = renamed(saved, to: "api-2")
+        let question = try XCTUnwrap(EvictionQuestion(opening: edited, request: request(), in: sessions))
+        XCTAssertTrue(question.stillApplies(in: sessions))
+        let presentation = sessions.open(question.opening, agent: question.request.agent)
+        XCTAssertEqual(presentation.connection.profile, edited)
+        XCTAssertFalse(sessions.contains(saved), "The confirmed open retired the older connection")
         XCTAssertTrue(oldestConnection.draft.isEmpty, "Its draft went with it")
         XCTAssertTrue(sessions.contains(other), "The other retained session keeps its place")
     }
