@@ -1,6 +1,13 @@
 #![allow(clippy::expect_used)]
 use super::*;
 
+/// Each boolean preference the round trip saved reads back as saved.
+fn assert_bool_flags(table: &toml::Table, expected: &[(&str, bool)]) {
+    for (key, value) in expected {
+        assert_eq!(table[*key].as_bool(), Some(*value), "{key}");
+    }
+}
+
 #[test]
 fn targeted_preferences_round_trip_and_reset_without_erasing_unknown_toml() -> anyhow::Result<()> {
     let directory = tempfile::tempdir()?;
@@ -37,15 +44,20 @@ fn targeted_preferences_round_trip_and_reset_without_erasing_unknown_toml() -> a
     let table: toml::Table = toml::from_str(&text)?;
     assert_eq!(table["future"].as_str(), Some("keep"));
     assert_eq!(table["notifications"]["future"].as_integer(), Some(42));
-    assert_eq!(table["confirm_close_tab"].as_bool(), Some(false));
-    assert_eq!(table["confirm_close_pane"].as_bool(), Some(false));
-    assert_eq!(table["show_network_quality"].as_bool(), Some(true));
-    assert_eq!(table["show_listening_ports"].as_bool(), Some(false));
-    assert_eq!(table["show_sidebar_search"].as_bool(), Some(false));
-    assert_eq!(table["show_repository_icons"].as_bool(), Some(false));
-    assert_eq!(table["show_core_groups"].as_bool(), Some(false));
-    assert_eq!(table["show_device_icons"].as_bool(), Some(false));
-    assert_eq!(table["smooth_scroll"].as_bool(), Some(false));
+    assert_bool_flags(
+        &table,
+        &[
+            ("confirm_close_tab", false),
+            ("confirm_close_pane", false),
+            ("show_network_quality", true),
+            ("show_listening_ports", false),
+            ("show_sidebar_search", false),
+            ("show_repository_icons", false),
+            ("show_core_groups", false),
+            ("show_device_icons", false),
+            ("smooth_scroll", false),
+        ],
+    );
     assert_eq!(table["layout"].as_str(), Some("orca"));
     assert_eq!(
         table["features"]["sidebar_hover_menu"].as_bool(),

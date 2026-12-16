@@ -20,7 +20,10 @@ impl SpaceportWindow {
         }
     }
 
-    #[allow(clippy::too_many_lines, reason = "2026-12-16: 169 lines; 2026-11-27 baseline was 165")]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "2026-12-16: 169 lines; 2026-11-27 baseline was 165"
+    )]
     pub(crate) fn core_workspace_rows(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = &self.theme;
         let mut section = div()
@@ -191,7 +194,10 @@ impl SpaceportWindow {
         section.into_any_element()
     }
 
-    #[allow(clippy::too_many_lines, reason = "2026-12-16: 175 lines; 2026-11-27 baseline was 166")]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "2026-12-16: 175 lines; 2026-11-27 baseline was 166"
+    )]
     fn render_core_workspace_members(
         &self,
         workspace: &crate::core_terminals::workspace_document::Workspace,

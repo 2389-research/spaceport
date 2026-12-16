@@ -116,6 +116,9 @@ fn a_stale_click_cannot_add_a_finished_terminal(cx: &mut gpui::TestAppContext) {
     // window says the terminal is gone.
     cx.update(|_, cx| {
         let view = view.read(cx);
-        assert!(view.core_terminals.workspace_ui.pending.is_none(), "no edit submitted");
+        assert!(
+            view.core_terminals.workspace_ui.pending.is_none(),
+            "no edit submitted"
+        );
     });
 }
