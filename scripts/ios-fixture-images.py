@@ -3,7 +3,7 @@
 
 `SyntheticDraftFixtureTests` and `SyntheticBriefingRosterFixtureTests` render a
 stranded draft's Home row and the Briefing roster as XCT attachments,
-`AlertCaptureTests` screenshots Home's four alerts over that row, and
+`AlertCaptureTests` screenshots Home's five alerts over that row, and
 `HostRemovalCardCaptureTests` screenshots Home's own saved-host removal card over
 the fixture screen, before it opens, while it is shown and after Cancel closes
 it. A simulator's app container never reaches the runner, so the test result
@@ -37,7 +37,7 @@ ROW_IPAD = "synthetic-draft-home-row-ipad"
 # One Home alert each: the row before it opens, the alert itself, and the row
 # after Cancel returns.
 ALERT_STATES = ("before", "shown", "cancelled")
-ALERT_SLUGS = ("removal", "eviction", "disconnect", "replacement")
+ALERT_SLUGS = ("removal", "eviction", "disconnect", "replacement", "rename")
 # Home's saved-host removal card: the fixture screen before the card opens, the
 # card itself, and the screen after its own Cancel closes it.
 CARD_STATES = ("before", "shown", "cancelled")

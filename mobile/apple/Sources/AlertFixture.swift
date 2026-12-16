@@ -1,4 +1,4 @@
-// ABOUTME: Draws Home's four alerts and its saved-host removal card over a synthetic screen.
+// ABOUTME: Draws Home's five alerts and its saved-host removal card over a synthetic screen.
 // ABOUTME: Runs only in the fixture build configuration, on a simulator, with its environment flag.
 #if SPACEPORT_ALERT_FIXTURE
 import SwiftUI
@@ -7,7 +7,7 @@ import SwiftUI
 #error("Alert capture requires a Debug simulator build")
 #endif
 
-/// The real Home row and the three draft questions Home asks, staged without the saved catalog or
+/// The real Home row and the five draft questions Home asks, staged without the saved catalog or
 /// any connection that could reach a host. Every name ends in `.invalid`, and the questions are
 /// built from `DraftLoss` values the fixture freezes itself, so the alerts Home presents and the
 /// alerts captured here come from one implementation of each question.
@@ -19,6 +19,8 @@ struct AlertFixtureData {
     let removal: RemovalQuestion
     let eviction: EvictionQuestion
     let replacement: EvictionQuestion
+    /// The edit sheet's question when it saves the same rename over the same draft.
+    let sessionEdit: SavedSessionEditQuestion
     let leaving: DisconnectConfirmation
 
     init() {
@@ -55,8 +57,11 @@ struct AlertFixtureData {
         edited.session = "renamed"
         let loss = DraftLoss(session: victim.id, owner: DraftOwner(), ending: .replacement,
                              pane: nil, attachment: nil, text: Self.draftText)
-        self.replacement = EvictionQuestion(approval: DraftLossOnOpen(opening: edited, loss: loss),
-                                            destination: nil, request: eviction.request, victim: victim)
+        let approval = DraftLossOnOpen(opening: edited, loss: loss)
+        self.replacement = EvictionQuestion(approval: approval, destination: nil,
+                                            request: eviction.request, victim: victim)
+        self.sessionEdit = SavedSessionEditQuestion(saved: victim, approval: approval,
+                                                    destination: nil, attachment: nil, askedAgain: false)
     }
 }
 
@@ -102,10 +107,10 @@ struct HostRemovalCardFixture {
 }
 
 /// Home's row for the staged session, with one button per alert the capture drives and one that
-/// opens the saved-host removal card. The alert modifiers and the card are the ones `HostList`
-/// uses, so a captured alert or card has the same title, message and buttons Home shows. The fixture
-/// holds no store, so answering closes the alert or card and writes nothing; the answers themselves
-/// are covered by the question unit tests.
+/// opens the saved-host removal card. The alert modifiers and the card are the ones `HostList` and
+/// `HostEditor` use, so a captured alert or card has the same title, message and buttons the app
+/// shows. The fixture holds no store, so answering closes the alert or card and writes nothing; the
+/// answers themselves are covered by the question unit tests.
 @MainActor
 struct AlertFixtureScene: View {
     private let data = AlertFixtureData()
@@ -113,6 +118,7 @@ struct AlertFixtureScene: View {
     @State private var hostCard = HostRemovalCardFixture()
     @State private var removal: RemovalQuestion?
     @State private var eviction: EvictionQuestion?
+    @State private var sessionEdit: SavedSessionEditQuestion?
     @State private var leaving: LeavingRequest?
     @State private var hostCardShown = false
 
@@ -132,6 +138,8 @@ struct AlertFixtureScene: View {
                 .accessibilityIdentifier("alertFixture.disconnect")
                 Button("Replacement question") { eviction = data.replacement }
                     .accessibilityIdentifier("alertFixture.replacement")
+                Button("Session edit question") { sessionEdit = data.sessionEdit }
+                    .accessibilityIdentifier("alertFixture.rename")
             }
             Section("Fixture host removal") {
                 Button("Host removal card") { hostCardShown = true }
@@ -143,6 +151,7 @@ struct AlertFixtureScene: View {
         .modifier(RemovalQuestionAlert(question: $removal, confirm: { _ in }))
         .modifier(EvictionQuestionAlert(question: $eviction, answer: { _, _ in }))
         .modifier(DisconnectQuestionAlert(request: $leaving, answer: { _ in }))
+        .modifier(SavedSessionEditQuestionAlert(question: $sessionEdit, confirm: { _ in }))
         .overlay {
             if hostCardShown, let question = hostCard.question {
                 HostRemovalQuestionCard(question: question) { _ in hostCardShown = false }

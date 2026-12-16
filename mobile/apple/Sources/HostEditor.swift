@@ -104,14 +104,23 @@ struct HostEditor: View {
     }
 }
 
+/// What the edit sheet's Save did: wrote the name, or held the write at a draft question.
+enum SessionEditOutcome {
+    case written
+    /// The write waits for a draft question. The sheet stays open with the name it holds, so the
+    /// answer it waits for can still save it.
+    case asked
+}
+
 struct SessionEditor: View {
     let profile: HostProfile?
-    let save: (String) throws -> Void
+    /// Saves the name, or holds the write at the question a draft it would discard asks.
+    let save: (String) throws -> SessionEditOutcome
     @State private var name: String
     @State private var notice: String?
     @Environment(\.dismiss) private var dismiss
 
-    init(profile: HostProfile? = nil, save: @escaping (String) throws -> Void) {
+    init(profile: HostProfile? = nil, save: @escaping (String) throws -> SessionEditOutcome) {
         self.profile = profile
         self.save = save
         _name = State(initialValue: profile?.session ?? "")
@@ -130,13 +139,36 @@ struct SessionEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(profile == nil ? "Add" : "Save") {
-                        do { try save(name.isEmpty ? "default" : name); dismiss() }
-                        catch { notice = error.localizedDescription }
+                        do {
+                            switch try save(name.isEmpty ? "default" : name) {
+                            case .written: dismiss()
+                            // The question holds the write, so the sheet keeps the name.
+                            case .asked: break
+                            }
+                        } catch { notice = error.localizedDescription }
                     }
                 }
             }
             .alert("Session Settings", isPresented: $notice.presented) { Button("OK") { notice = nil } }
                 message: { Text(notice ?? "") }
+        }
+    }
+}
+
+/// The edit sheet's question before a save retires the saved session's retained connection.
+/// Cancelling writes nothing and leaves the sheet open with the name the person typed.
+struct SavedSessionEditQuestionAlert: ViewModifier {
+    @Binding var question: SavedSessionEditQuestion?
+    let confirm: (SavedSessionEditQuestion) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(question?.title ?? "",
+                      isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }),
+                      presenting: question) { asked in
+            Button(asked.confirmLabel, role: .destructive) { confirm(asked) }
+            Button("Cancel", role: .cancel) { question = nil }
+        } message: { asked in
+            Text(asked.message)
         }
     }
 }
