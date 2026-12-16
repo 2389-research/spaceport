@@ -2,8 +2,9 @@
 //! device silences everything on it, a muted workspace every tab in it,
 //! including tabs opened later, and a tab can also be muted on its own. While
 //! muted, nothing about it asks for the user: no
-//! toast, system notification, or sound, and its agents leave the Dock badge
-//! and the Overview's count. Status dots still show what its agents do.
+//! toast, system notification, sound, or terminal bell, and its agents leave
+//! the Dock badge and the Overview's count. Status dots still show what its
+//! agents do.
 //!
 //! The mutes belong to this client alone, like worktree notes: never sent to
 //! the daemon, and shared by every window. Each is keyed by the device, the

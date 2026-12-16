@@ -21,6 +21,7 @@ mod activation_backpressure;
 mod atomic_projection;
 mod background_clipboard;
 mod background_commands;
+mod bell_mutes;
 mod catalog_link;
 mod close_pane;
 mod close_sequence;
