@@ -740,6 +740,7 @@ pub(crate) fn fixture_window(
         marked: String::new(),
         marked_selection: None,
         hover: None,
+        hover_scrolled: false,
         hover_menu: None,
         notices: Default::default(),
         menu: crate::menu::MenuState::new(cx),

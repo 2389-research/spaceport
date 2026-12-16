@@ -134,6 +134,7 @@ impl SpaceportWindow {
             held_keys: Default::default(),
             host_load: Default::default(),
             hover: None,
+        hover_scrolled: false,
             hover_menu: None,
             hovered_terminal_link: false,
             icon_font_notice: Default::default(),

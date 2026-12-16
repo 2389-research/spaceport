@@ -215,8 +215,8 @@ fn the_sidebar_menu_stays_clear_of_the_window_chrome(cx: &mut gpui::TestAppConte
 }
 
 /// Resting the pointer on a workspace opens the menu its right click opens,
-/// once, and only after the pointer has both moved and settled. The behavior
-/// is opt-in, so the test turns its feature flag on.
+/// once, and only after the pointer has settled. The behavior is opt-in, so
+/// the test turns its feature flag on.
 #[gpui::test]
 #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 127 lines")]
 fn resting_on_a_workspace_opens_its_menu_once(cx: &mut gpui::TestAppContext) {
@@ -245,14 +245,12 @@ fn resting_on_a_workspace_opens_its_menu_once(cx: &mut gpui::TestAppContext) {
         settle_at(view, cx, std::time::Instant::now() + elapsed);
     };
 
-    // Entering the row alone is not a rest: the pointer has not moved yet.
+    // The pointer arrives, which is what starts the dwell.
     cx.simulate_mouse_move(row, None, Modifiers::default());
     assert!(
         view.read_with(cx, |view, _| view.hover.is_some()),
         "row armed"
     );
-    settle(&view, cx, super::super::HOVER_MENU_DELAY);
-    assert!(view.read_with(cx, |view, _| view.menu.page.is_none()));
 
     // Drifting inside the row restarts the dwell rather than opening early.
     // The early checks are timed from before the move, so a slow machine
@@ -351,10 +349,10 @@ fn resting_on_a_workspace_opens_its_menu_once(cx: &mut gpui::TestAppContext) {
     settle(&view, cx, super::super::HOVER_MENU_DELAY);
     view.read_with(cx, |view, _| {
         assert!(view.menu.page.is_none());
+        // The row the scroll put under the pointer waits for it to move.
         assert!(
-            view.hover
-                .as_ref()
-                .is_none_or(|hover| Some(&hover.workspace) != armed.as_ref() && !hover.moved)
+            view.hover.as_ref().is_none_or(|hover| !hover.moved),
+            "the scrolled row's dwell is void"
         );
     });
 
@@ -410,5 +408,46 @@ fn resting_on_a_workspace_opens_nothing_by_default(cx: &mut gpui::TestAppContext
             assert!(view.hover_menu.is_none());
         });
         full_draw(window, cx).clear(cx);
+    });
+}
+
+/// The dwell runs from the pointer's entry, so a pointer that arrives and
+/// stops opens the menu without drifting inside the row first.
+#[gpui::test]
+fn a_pointer_that_enters_a_workspace_and_stops_opens_its_menu(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::bind_keys(cx);
+        let mut view = fixture_window(window, cx);
+        view.live.status = crate::state::ConnectionStatus::Connected;
+        view.active = true;
+        view.config.features.sidebar_hover_menu = true;
+        view
+    });
+    cx.simulate_resize(size(px(900.), px(700.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let row = cx.debug_bounds("row-herdr").unwrap().center();
+    let settle_at = |view: &Entity<SpaceportWindow>,
+                     cx: &mut gpui::VisualTestContext,
+                     now: std::time::Instant| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.poll_hover_menu(now, window, cx));
+            full_draw(window, cx).clear(cx);
+        });
+    };
+
+    // The one move is the entry; nothing follows it.
+    cx.simulate_mouse_move(row, None, Modifiers::default());
+    let entered = view.read_with(cx, |view, _| {
+        view.hover.as_ref().expect("row armed").since
+    });
+    settle_at(&view, cx, entered + super::super::HOVER_MENU_DELAY / 2);
+    assert!(
+        view.read_with(cx, |view, _| view.menu.page.is_none()),
+        "opened before the dwell ran out"
+    );
+    settle_at(&view, cx, entered + super::super::HOVER_MENU_DELAY);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.menu.page, Some(crate::menu::Page::Workspace));
+        assert_eq!(crate::menu::workspace_tests::target_id(view), Some("w0"));
     });
 }
