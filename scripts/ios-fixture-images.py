@@ -3,7 +3,7 @@
 
 `SyntheticDraftFixtureTests` and `SyntheticBriefingRosterFixtureTests` render a
 stranded draft's Home row and the Briefing roster as XCT attachments,
-`AlertCaptureTests` screenshots Home's four alerts over that row, and a
+`AlertCaptureTests` screenshots Home's five alerts over that row, and a
 simulator's app container never reaches the runner, so the test result bundle is
 the only way such an image leaves the run. `xcrun xcresulttool export
 attachments` writes every attachment plus a `manifest.json`; this script reads
@@ -35,7 +35,7 @@ ROW_IPAD = "synthetic-draft-home-row-ipad"
 # One Home alert each: the row before it opens, the alert itself, and the row
 # after Cancel returns.
 ALERT_STATES = ("before", "shown", "cancelled")
-ALERT_SLUGS = ("removal", "eviction", "disconnect", "replacement")
+ALERT_SLUGS = ("removal", "eviction", "disconnect", "replacement", "rename")
 IMAGES = {
     "synthetic-briefing-roster-duplicate-names-ipad":
         "synthetic-briefing-roster-duplicate-names-ipad.png",

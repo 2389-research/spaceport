@@ -13,9 +13,10 @@ final class AlertCaptureTests: XCTestCase {
         let dismiss: String
     }
 
-    /// Home's four alerts, in the order its modifiers present them. Each title is the question's
+    /// Home's five alerts, in the order its modifiers present them. Each title is the question's
     /// own wording, so a changed alert fails the test instead of publishing a stale image. The
-    /// replacement and eviction questions share the same modifier.
+    /// replacement and eviction questions share the same modifier; the rename question belongs to
+    /// the edit sheet.
     private static let alerts = [
         Alert(slug: "removal", trigger: "alertFixture.removal",
               title: "Remove api and discard its draft?", dismiss: "Cancel"),
@@ -25,6 +26,8 @@ final class AlertCaptureTests: XCTestCase {
               title: "Disconnect and discard draft?", dismiss: "Cancel"),
         Alert(slug: "replacement", trigger: "alertFixture.replacement",
               title: "Open renamed and discard a draft?", dismiss: "Cancel"),
+        Alert(slug: "rename", trigger: "alertFixture.rename",
+              title: "Save this edit and discard a draft?", dismiss: "Cancel"),
     ]
 
     /// Each capture is named `synthetic-alert-<alert>-<state>`, ASCII and free of spaces: that

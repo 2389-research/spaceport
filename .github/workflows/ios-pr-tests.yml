@@ -3,7 +3,7 @@
 # rather than inside the next TestFlight build. The release route owns
 # signing; this workflow reads no secrets. Its one artifact holds the six
 # synthetic component images the draft and Briefing roster fixtures render and
-# the twelve captures of Home's own alerts, so a reviewer can see them without
+# the fifteen captures of Home's own alerts, so a reviewer can see them without
 # a Mac; the test log and the result bundle stay on the runner.
 name: iOS PR tests
 
@@ -128,5 +128,8 @@ jobs:
             target/ios-fixture-images/synthetic-alert-replacement-before.png
             target/ios-fixture-images/synthetic-alert-replacement-shown.png
             target/ios-fixture-images/synthetic-alert-replacement-cancelled.png
+            target/ios-fixture-images/synthetic-alert-rename-before.png
+            target/ios-fixture-images/synthetic-alert-rename-shown.png
+            target/ios-fixture-images/synthetic-alert-rename-cancelled.png
           if-no-files-found: error
           retention-days: 7
