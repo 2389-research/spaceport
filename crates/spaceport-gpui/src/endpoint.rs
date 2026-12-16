@@ -31,6 +31,7 @@ mod order;
 pub(crate) mod origin;
 mod polling;
 mod visit;
+pub(crate) mod visit_controller;
 mod wake;
 
 pub use error::Error;
