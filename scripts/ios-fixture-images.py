@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -66,12 +67,21 @@ def attachments_in(export: Path) -> list[dict[str, object]]:
     return records
 
 
+# xcresulttool may append an index and UUID to the attachment's display name.
+EXPORTED_SUFFIX = re.compile(
+    r"_[0-9]+_[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\.png\Z"
+)
+
+
 def named(records: list[dict[str, object]]) -> dict[str, dict[str, object]]:
     """The records to copy, by name, rejecting a name that repeats."""
     found: dict[str, dict[str, object]] = {}
     for record in records:
         name = record.get("suggestedHumanReadableName")
-        if not isinstance(name, str) or name not in IMAGES:
+        if not isinstance(name, str):
+            continue
+        name = EXPORTED_SUFFIX.sub('', name)
+        if name not in IMAGES:
             continue
         if name in found:
             raise ExportError(f"two attachments are named {name}")

@@ -9,6 +9,8 @@ name: iOS PR tests
 on:
   pull_request:
     paths:
+      - '.github/workflows/ios-pr-tests.yml'
+      - 'scripts/ios-fixture-images.py'
       - 'mobile/apple/**'
       - 'mobile/rust/**'
 

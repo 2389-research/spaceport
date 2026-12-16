@@ -80,6 +80,25 @@ class FixtureImageExportTests(unittest.TestCase):
         self.assertEqual((self.output / (PHONE + ".png")).read_bytes(), PNG)
         self.assertEqual((self.output / (IPAD + ".png")).read_bytes(), PNG + b"ipad")
 
+    def test_accepts_generated_names_only_with_an_index_uuid_and_png_extension(self):
+        suffix = '_0_12345678-1234-ABCD-9876-abcdeffedcba.png'
+        files = {PHONE_FILE: PNG, IPAD_FILE: PNG}
+        for invalid in ('_0_not-a-uuid.png', suffix + '.txt', '_other' + suffix, '.png'):
+            self.write_export([record(PHONE + invalid, PHONE_FILE), record(IPAD, IPAD_FILE)], files)
+            self.assertEqual(self.run_script().returncode, 1, invalid)
+            self.assertEqual(self.written(), set())
+        self.write_export([record(PHONE + suffix, PHONE_FILE), record(IPAD + suffix, IPAD_FILE)], files)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.written(), {PHONE + '.png', IPAD + '.png'})
+
+    def test_rejects_duplicate_after_normalizing_generated_name(self):
+        name = PHONE + '_12_12345678-1234-ABCD-9876-abcdeffedcba.png'
+        self.write_export([record(PHONE, PHONE_FILE), record(name, PHONE_FILE), record(IPAD, IPAD_FILE)],
+                          {PHONE_FILE: PNG, IPAD_FILE: PNG})
+        self.assertIn('two attachments', self.run_script().stderr)
+        self.assertEqual(self.written(), set())
+
     def test_reads_an_exported_name_in_a_subdirectory(self):
         nested = "SyntheticDraftFixtureTests/home-row/0_phone.png"
         self.write_export([record(PHONE, nested), record(IPAD, IPAD_FILE)],
