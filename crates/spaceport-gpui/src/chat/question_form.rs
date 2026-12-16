@@ -912,3 +912,12 @@ pub(super) mod reviewed;
     reason = "2026-12-16: the reviewed send and result view (#755) will record and read receipts"
 )]
 pub(super) mod receipts;
+
+// #755's form stands in this stage between the draft it edits and the one write
+// its answer reaches. Until the reviewed send is drawn, only this module's own
+// tests hold one. Dated 2026-12-16.
+#[allow(
+    dead_code,
+    reason = "2026-12-16: the reviewed send (#755) will hold one stage per draft"
+)]
+pub(super) mod stage;
