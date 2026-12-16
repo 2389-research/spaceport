@@ -35,6 +35,23 @@ final class EvictionQuestionTests: XCTestCase {
         return DraftDestination(target: target, workspaces: [workspace], tabs: [tab], panes: [pane])
     }
 
+    func testShortcutsCannotDiscardOrReplaceADraft() throws {
+        let (sessions, oldest, other, opening, connection) = try staged()
+        var edited = oldest
+        edited.session = "changed"
+        var catalog = HostCatalog()
+        for profile in [edited, other, opening] { catalog.append(profile) }
+        for profile in [edited, opening] {
+            XCTAssertThrowsError(try sessions.shortcutDestination(.resume(session: profile.id), in: catalog)) { error in
+                guard case ShortcutFailure.draftAtRisk = error else { return XCTFail("Expected a draft refusal") }
+            }
+        }
+        XCTAssertEqual(connection.draft.text, "unfinished")
+        XCTAssertNil(sessions.current)
+        XCTAssertTrue(sessions.contains(oldest))
+        XCTAssertEqual(try sessions.shortcutDestination(.resume(session: other.id), in: catalog).profile, other)
+    }
+
     func testAnOpenThatEndsNoDraftAsksNothing() throws {
         let (sessions, oldest, other, opening, _) = try staged("")
         XCTAssertNil(EvictionQuestion(opening: opening, request: request(), in: sessions),

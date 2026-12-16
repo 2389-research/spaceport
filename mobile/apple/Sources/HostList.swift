@@ -4,6 +4,12 @@ import SwiftUI
 
 private enum HomeRoute: Hashable { case settings, host(UUID), session(SessionPresentation, browseSession: Bool) }
 
+/// One explicit Disconnect waiting for its answer, and the screen work that follows a real end.
+private struct LeavingRequest {
+    let confirmation: DisconnectConfirmation
+    let finish: () -> Void
+}
+
 private enum CatalogSheet: Identifiable {
     case addHost, editHost(SavedHost), session(SavedHost, HostProfile?)
 
@@ -39,6 +45,8 @@ struct HostList: View {
     @State private var markClock = Date()
     @State private var notice: String?
     @State private var removal: HostProfile?
+    @State private var leaving: LeavingRequest?
+    @State private var requeuedLeaving: LeavingRequest?
     @State private var refreshing: HostProfile?
     @State private var refreshPass = UUID()
     @State private var refreshFailures: Set<UUID> = []
@@ -78,8 +86,7 @@ struct HostList: View {
                             sessions.detach(presentation)
                             path = []
                         }) {
-                            sessions.disconnect(presentation.connection.profile)
-                            path = []
+                            requestDisconnect(presentation.connection.profile) { path = [] }
                         }
                         .id(presentation.id)
                     }
@@ -138,6 +145,21 @@ struct HostList: View {
                 do { try store.remove(profile); reload() } catch { notice = error.localizedDescription }
             }
         } message: { _ in Text("Its Herdr session keeps running on the host.") }
+        .alert(DisconnectConfirmation.title,
+               isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
+               presenting: leaving) { request in
+            Button("Cancel", role: .cancel) { leaving = nil }
+            Button(DisconnectConfirmation.confirmTitle, role: .destructive) { answer(request) }
+        } message: { request in
+            Text(request.confirmation.message)
+        }
+        .onChange(of: leaving == nil) { _, closed in
+            guard closed, let next = requeuedLeaving else { return }
+            requeuedLeaving = nil
+            // SwiftUI dismisses an alert during its presentation update, so the next question
+            // opens on the following turn instead of being dropped with the closing one.
+            Task { @MainActor in if leaving == nil { leaving = next } }
+        }
         .onAppear {
             reload()
             sessions.scenePhaseChanged(scenePhase)
@@ -207,7 +229,9 @@ struct HostList: View {
                 notice = "Nothing opened. The draft changed before your answer arrived."
                 return
             }
-            eviction = again
+            Task { @MainActor in
+                if eviction == nil, leaving == nil, stillSaved(again) { eviction = again }
+            }
         }
     }
 
@@ -447,8 +471,7 @@ struct HostList: View {
             Button("Edit Session") { sheet = .session(host, profile) }
             if sessions.contains(profile) || observers.canPause(profile) {
                 Button("Disconnect", systemImage: "power", role: .destructive) {
-                    sessions.disconnect(profile)
-                    closeInvalidPresentation()
+                    requestDisconnect(profile) { closeInvalidPresentation() }
                 }.accessibilityIdentifier("session.disconnect")
             }
         }
@@ -501,7 +524,7 @@ struct HostList: View {
     private func stillSaved(_ question: EvictionQuestion) -> Bool {
         do {
             guard question.stillSaved(in: try store.load()) else {
-                notice = "\(question.opening.session) is no longer saved on this device. Nothing opened."
+                notice = "\(question.opening.session) changed or was removed. Nothing opened."
                 return false
             }
             return true
@@ -520,9 +543,35 @@ struct HostList: View {
     }
 
     private func openShortcut(_ request: SpaceportShortcut) throws {
-        guard sheet == nil, removal == nil else { throw ShortcutFailure.editing }
+        guard sheet == nil, removal == nil, leaving == nil, requeuedLeaving == nil,
+              eviction == nil, refusedEviction == nil else { throw ShortcutFailure.editing }
         let presentation = try sessions.openShortcut(request, in: store.catalog())
         if path.last?.presentation != presentation { path = [.session(presentation, browseSession: false)] }
+    }
+
+    /// Asks before an explicit Disconnect discards a draft; a session that holds none ends at
+    /// once, as it always has. `finish` runs only after the session really ended, so a row read
+    /// before its saved session moved cannot take the person away from a connection it does not end.
+    private func requestDisconnect(_ profile: HostProfile, then finish: @escaping () -> Void) {
+        guard sessions.permitsDisconnect(profile) else { return }
+        guard let confirmation = sessions.disconnectConfirmation(profile) else {
+            sessions.disconnect(profile)
+            finish()
+            return
+        }
+        leaving = LeavingRequest(confirmation: confirmation, finish: finish)
+    }
+
+    /// Answers the open question. A changed connection or draft ends nothing; the fresh question
+    /// opens on what would go now once the answered alert has closed.
+    private func answer(_ request: LeavingRequest) {
+        leaving = nil
+        switch sessions.answer(request.confirmation) {
+        case .disconnected:
+            request.finish()
+        case let .refused(fresh):
+            requeuedLeaving = fresh.map { LeavingRequest(confirmation: $0, finish: request.finish) }
+        }
     }
 
     private func closeInvalidPresentation() {
