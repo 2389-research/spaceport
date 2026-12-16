@@ -16,9 +16,9 @@ use std::{collections::HashMap, time::SystemTime};
 /// Untrusted titles are cut here: a row has one line for them.
 const TITLE_LIMIT: usize = 200;
 
-/// What a row stands for, as the user's marks remember it. Pane and
-/// workspace ids do not survive a daemon restart, so an agent is the host,
-/// the checkout it works in, and its name.
+/// What a row stands for, as the user's marks remember it: the host, the
+/// checkout it works in, its name, and the pane it runs in, so two agents of
+/// one name in one checkout pin separately.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum Key {
@@ -26,6 +26,10 @@ pub(crate) enum Key {
         endpoint: String,
         checkout: String,
         agent: String,
+        /// Read as empty from marks an earlier build saved, which keyed an
+        /// agent by name alone; those marks are dropped once.
+        #[serde(default)]
+        pane: String,
     },
     /// Legacy saved mark shape. No live row uses this key.
     Run { id: String },
@@ -39,19 +43,21 @@ impl Key {
                 endpoint,
                 checkout,
                 agent,
-            } => format!("{endpoint}/{checkout}/{agent}"),
+                pane,
+            } => format!("{endpoint}/{checkout}/{agent}/{pane}"),
             Self::Run { id } => format!("run/{id}"),
         }
     }
 
     pub(crate) fn fields(&self) -> impl Iterator<Item = &str> {
-        let fields: [&str; 3] = match self {
+        let fields: [&str; 4] = match self {
             Self::Agent {
                 endpoint,
                 checkout,
                 agent,
-            } => [endpoint, checkout, agent],
-            Self::Run { id } => [id, "", ""],
+                pane,
+            } => [endpoint, checkout, agent, pane],
+            Self::Run { id } => [id, "", "", ""],
         };
         fields.into_iter()
     }
@@ -62,9 +68,11 @@ impl Key {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum State {
     Blocked,
-    Failed,
     Working,
     Done,
+    /// Marks saved by a build that had a Failed state read as this one, which
+    /// is the state the daemon already reported for them.
+    #[serde(alias = "failed")]
     Idle,
 }
 
@@ -80,13 +88,13 @@ impl State {
 
     /// Whether the row asks for the user.
     pub(crate) fn needs_you(self) -> bool {
-        matches!(self, Self::Blocked | Self::Failed)
+        self == Self::Blocked
     }
 
     /// The daemon's status a row of this state shows a dot for.
     pub(crate) fn status(self) -> AgentStatus {
         match self {
-            Self::Blocked | Self::Failed => AgentStatus::Blocked,
+            Self::Blocked => AgentStatus::Blocked,
             Self::Working => AgentStatus::Working,
             Self::Done => AgentStatus::Done,
             Self::Idle => AgentStatus::Idle,
@@ -190,27 +198,24 @@ fn checkout(
 }
 
 /// The key the user's marks remember a host's agent by: the host's endpoint
-/// id, the checkout it works in, and its name. The Dock badge finds an
-/// agent's row by it.
+/// id, the checkout it works in, its name, and its pane. The Dock badge finds
+/// an agent's row by it.
 #[cfg(any(target_os = "macos", windows, test))]
 pub(crate) fn agent_key(
     endpoint: &str,
     snapshot: &ClientShellSnapshot,
     agent: &ClientShellAgent,
 ) -> Key {
-    keyed(
-        endpoint,
-        checkout(snapshot, agent).0,
-        crate::sidebar::agent_name(agent),
-    )
+    keyed(endpoint, snapshot, agent)
 }
 
-/// The key of the agent `name` in `checkout`, both already found.
-fn keyed(endpoint: &str, checkout: String, name: &str) -> Key {
+/// The key of `agent`, whose checkout and name are found here.
+fn keyed(endpoint: &str, snapshot: &ClientShellSnapshot, agent: &ClientShellAgent) -> Key {
     Key::Agent {
         endpoint: endpoint.to_owned(),
-        checkout,
-        agent: name.to_owned(),
+        checkout: checkout(snapshot, agent).0,
+        agent: crate::sidebar::agent_name(agent).to_owned(),
+        pane: agent.pane_id.clone(),
     }
 }
 
@@ -248,7 +253,7 @@ pub(crate) fn agent_rows(
         .iter()
         .map(|agent| {
             let name = crate::sidebar::agent_name(agent);
-            let (checkout, workspace, branch) = checkout(snapshot, agent);
+            let (_, workspace, branch) = checkout(snapshot, agent);
             let status = crate::sidebar::status_text(agent.agent_status);
             let label = crate::sidebar::state_label(agent, &status);
             let detail = if label == status {
@@ -257,7 +262,7 @@ pub(crate) fn agent_rows(
                 format!("{name} · {label}")
             };
             Row {
-                key: keyed(&endpoint.id, checkout, name),
+                key: keyed(&endpoint.id, snapshot, agent),
                 state: State::of(agent.agent_status),
                 title: title(agent, name),
                 detail,
@@ -308,7 +313,7 @@ impl Sections {
                 Some(Hold::Settled) => sections.settled.push(row),
                 None if mark.is_some_and(|mark| mark.pinned) => sections.pinned.push(row),
                 None => match row.state {
-                    State::Blocked | State::Failed => sections.needs.push(row),
+                    State::Blocked => sections.needs.push(row),
                     State::Working => sections.working.push(row),
                     State::Done => sections.ready.push(row),
                     State::Idle => sections.idle.push(row),

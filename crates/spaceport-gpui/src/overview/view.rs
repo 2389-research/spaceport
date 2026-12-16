@@ -4,7 +4,7 @@
 //! Pin, and Open, or on a closed agent Reopen and Forget. With nothing to
 //! list, the page says what it is for.
 
-use super::{Marks, Row, Sections, State, presets};
+use super::{Marks, Row, Sections, presets};
 use crate::{
     SpaceportWindow, config::corners, devices_overview::Look, fonts::StyledFont, i18n::fl,
     icons::AgentIcon,
@@ -371,15 +371,7 @@ impl SpaceportWindow {
             .and_then(|marks| marks.get(&row.key))
             .is_some_and(|mark| mark.pinned);
         let menu_open = self.overview.menu.as_ref() == Some(&row.key);
-        let glyph = match row.state {
-            State::Failed => svg()
-                .path("icons/error.svg")
-                .size(px(12.))
-                .flex_none()
-                .text_color(rgb(look.status(AgentStatus::Blocked)))
-                .into_any_element(),
-            state => look.dot(state.status()).into_any_element(),
-        };
+        let glyph = look.dot(row.state.status()).into_any_element();
         let icon = AgentIcon::from_identity(row.identity.as_deref()).path();
         let second = match shelf {
             Shelf::Snoozed(until) => {

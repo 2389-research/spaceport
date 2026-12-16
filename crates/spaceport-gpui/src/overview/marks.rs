@@ -25,7 +25,7 @@ const MAX_MARKS: usize = 512;
 const MAX_FIELD_BYTES: usize = 1024;
 /// Room for the most marks the store keeps, each as large as it accepts:
 /// JSON escapes at most double a string's bytes, plus names and punctuation.
-const MAX_FILE_BYTES: u64 = (MAX_MARKS * (2 * 3 * MAX_FIELD_BYTES + 256) + 64) as u64;
+const MAX_FILE_BYTES: u64 = (MAX_MARKS * (2 * 4 * MAX_FIELD_BYTES + 256) + 64) as u64;
 const FILE: &str = "overview-marks.json";
 
 /// How a row is held out of the way.
@@ -74,14 +74,15 @@ impl Mark {
     }
 
     fn valid(&self) -> bool {
-        self.key
-            .fields()
-            .all(|field| field.len() <= MAX_FIELD_BYTES)
-            && self
-                .key
-                .fields()
-                .next()
-                .is_some_and(|field| !field.is_empty())
+        let fields: Vec<&str> = self.key.fields().collect();
+        fields.iter().all(|field| field.len() <= MAX_FIELD_BYTES)
+            && fields.first().is_some_and(|field| !field.is_empty())
+            // An agent's pane is what tells its row from a twin's, so a mark
+            // without one would not be read back.
+            && match &self.key {
+                Key::Agent { pane, .. } => !pane.is_empty(),
+                Key::Run { .. } => true,
+            }
     }
 
     /// Whether the mark still says anything.
@@ -100,11 +101,16 @@ fn parse(bytes: &[u8]) -> Result<Vec<Mark>, Error> {
     if saved.marks.len() > MAX_MARKS {
         return Err(Error::InvalidMarks);
     }
-    // Old run keys can still be decoded so they do not invalidate agent marks.
+    // Old run keys, and agent keys from before a key named its pane, can
+    // still be decoded so they do not invalidate the marks this build keeps.
+    // Those marks are dropped, once.
     let marks: Vec<_> = saved
         .marks
         .into_iter()
-        .filter(|mark| !matches!(mark.key, Key::Run { .. }))
+        .filter(|mark| match &mark.key {
+            Key::Run { .. } => false,
+            Key::Agent { pane, .. } => !pane.is_empty(),
+        })
         .collect();
     if !marks.iter().all(Mark::valid) {
         return Err(Error::InvalidMarks);
