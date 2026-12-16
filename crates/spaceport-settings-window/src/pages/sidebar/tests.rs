@@ -388,7 +388,8 @@ fn idle_icon_dropdown_selects_the_saved_icon_and_reports_a_pick(cx: &mut TestApp
     let (reports, cx) = harness(
         cx,
         Values {
-            agent_idle_icon: AgentIdleIcon::SleepingWizard,
+            // Keep the first option visible for the pointer pick below.
+            agent_idle_icon: AgentIdleIcon::Clock,
             ..values()
         },
     );
@@ -398,7 +399,7 @@ fn idle_icon_dropdown_selects_the_saved_icon_and_reports_a_pick(cx: &mut TestApp
         panic!("the idle icon dropdown did not open");
     };
     assert_eq!(field, DropdownField::AgentIdleIcon);
-    assert_eq!(AgentIdleIcon::ALL[selected], AgentIdleIcon::SleepingWizard);
+    assert_eq!(AgentIdleIcon::ALL[selected], AgentIdleIcon::Clock);
     assert_eq!(options.len(), AgentIdleIcon::ALL.len());
     for (option, icon) in options.iter().zip(AgentIdleIcon::ALL) {
         assert_eq!(*option, message(icon.message(), &[]));

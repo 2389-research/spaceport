@@ -263,7 +263,13 @@ impl SpaceportWindow {
     ///
     /// It also tells the strip how much room its tabs have, which is this
     /// room's width plus the list's: what they may take before scrolling.
-    pub(crate) fn strip_room(&mut self, slot: Slot, ends: Option<Ends>, window: &Window) -> Div {
+    pub(crate) fn strip_room(
+        &mut self,
+        slot: Slot,
+        ends: Option<Ends>,
+        needs_room: bool,
+        window: &Window,
+    ) -> Div {
         // Its width plus the list's is the room the tabs have, recorded as
         // the strip lays out. A wider tab takes this room's width and leaves
         // the two as wide as they were together, so the room a label is
@@ -278,7 +284,9 @@ impl SpaceportWindow {
                     let tabs = f32::from(bounds.size.width) + f32::from(list.bounds().size.width);
                     if (tabs - recorded.get()).abs() >= 0.5 {
                         recorded.set(tabs);
-                        window.request_animation_frame();
+                        if needs_room {
+                            window.request_animation_frame();
+                        }
                     }
                 },
                 |_, _, _, _| {},

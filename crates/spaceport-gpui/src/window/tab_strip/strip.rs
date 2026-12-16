@@ -36,7 +36,7 @@ impl SpaceportWindow {
     ) -> Div {
         let measured = self.strip_measure(slot, window, cx);
         let scroller = self.strip_scroller(slot, &measured, window, cx);
-        self.strip_bar(slot, ends, scroller, window, cx)
+        self.strip_bar(slot, ends, scroller, measured.needs_room, window, cx)
     }
 
     /// What the strip lists before it draws: the tabs in their places, the
@@ -75,7 +75,7 @@ impl SpaceportWindow {
         // the row gives the tabs, whatever their labels measure. Before the
         // first layout it is zero, which reserves the plain title only.
         let room = self.browser.tab_scroll.room(slot.id);
-        let (listed, labels) = self.strip_listed(
+        let (listed, labels, needs_room) = self.strip_listed(
             &self.tab_context(slot, indicators),
             pick.as_ref(),
             &muted,
@@ -96,6 +96,7 @@ impl SpaceportWindow {
             indicators,
             labels,
             muted,
+            needs_room,
             now,
             pick,
             places,
@@ -111,7 +112,8 @@ impl SpaceportWindow {
         room: f32,
         window: &Window,
         cx: &App,
-    ) -> (Vec<Listed>, HashMap<String, TabLabel>) {
+    ) -> (Vec<Listed>, HashMap<String, TabLabel>, bool) {
+        let mut needs_room = false;
         let label_time = spaceport_client::agent_idle::now_ms();
         let mut labels = HashMap::new();
         let herdr: Vec<((Pick, TabLabel), Lead, bool, bool)> = self
@@ -152,6 +154,8 @@ impl SpaceportWindow {
                     muted,
                     selected: pick == Some(&tab),
                 };
+                // Check before fitting: the first frame may omit the icon.
+                needs_room |= label.icon_path().is_some();
                 let (label, width) =
                     self.fit_tab_label(label, shape, faces.indicators, room, window);
                 let text = label.text();
@@ -165,7 +169,7 @@ impl SpaceportWindow {
                 }
             })
             .collect();
-        (listed, labels)
+        (listed, labels, needs_room)
     }
 
     /// The tabs the strip drew, each a drop target, with the closed tabs
@@ -455,6 +459,7 @@ impl SpaceportWindow {
         slot: Slot,
         ends: Option<Ends>,
         scroller: Stateful<Div>,
+        needs_room: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -519,7 +524,7 @@ impl SpaceportWindow {
                     ),
                 )
             })
-            .child(self.strip_room(slot, ends, window))
+            .child(self.strip_room(slot, ends, needs_room, window))
             .when(!rex, |bar| {
                 bar.children(self.strip_launcher(slot, super::launcher::Spot::Trailing, cx))
                     .child(self.strip_button(
@@ -553,6 +558,7 @@ struct StripMeasure {
     // Paint the measured label even across a minute boundary.
     labels: HashMap<String, TabLabel>,
     muted: StripMutes,
+    needs_room: bool,
     now: Instant,
     pick: Option<Pick>,
     places: Vec<Option<Pick>>,
