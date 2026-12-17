@@ -167,10 +167,26 @@ fn dropdown_keys_move_pick_and_escape(cx: &mut TestAppContext) {
         cx.simulate_click(button, Default::default());
         cx.run_until_parked();
         draw(cx);
-        assert!(view.read_with(cx, |view, _| view.dropdown.is_some()));
+        cx.update(|window, cx| {
+            let open = view.read(cx);
+            assert!(open.dropdown.is_some());
+            assert!(
+                open.dropdown
+                    .as_ref()
+                    .is_some_and(|list| list.focus().is_focused(window)),
+                "{keys}: the open list holds the keyboard"
+            );
+        });
         cx.simulate_keystrokes(keys);
         cx.run_until_parked();
-        view.read_with(cx, |view, _| assert!(view.dropdown.is_none(), "{keys}"));
+        cx.update(|window, cx| {
+            let closed = view.read(cx);
+            assert!(closed.dropdown.is_none(), "{keys}");
+            assert!(
+                closed.focus.is_focused(window),
+                "{keys}: the keyboard returns to the window"
+            );
+        });
         assert_eq!(edits.lock().unwrap().last(), expected.as_ref(), "{keys}");
         draw(cx);
     }
