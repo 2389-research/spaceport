@@ -3,6 +3,8 @@
 use gpui::{App, Global};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use spaceport_control_protocol::protocol::rex::Receipt as Record;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 use spaceport_control_protocol::protocol::rex::RecoveryOutcome;
 use spaceport_control_protocol::protocol::rex::{Failure, MAX_RECOVERY, Recovery};
@@ -95,6 +97,12 @@ pub(crate) struct Monitor {
     pending_workspace: Option<Arc<()>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pin: Option<Arc<spaceport_rex_client::control::Pin>>,
+    /// What the last New Workspace asked of this device became: the outcome
+    /// the window showed and the step that follows it, which the control
+    /// socket reports. It stands until another request settles or this app
+    /// run ends, so a reader never sees a lost reply as the one before it.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) receipt: Option<Record>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) reconnect_error: Option<String>,
     /// Bounded, newest last: the attempts and outcomes the doctor reports.

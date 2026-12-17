@@ -98,3 +98,55 @@ fn rex_doctor_answers_from_runtime_state_and_refuses_an_unknown_name(
         }
     }
 }
+
+// The receipt reads the New Workspace a window asked for, which exists on
+// macOS and Linux.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn rex_receipt_answers_with_the_outcome_the_window_kept(cx: &mut gpui::TestAppContext) {
+    use crate::control::protocol::rex::{Outcome, RECEIPT_SCHEMA};
+
+    let address = socket::test_address();
+    let server = socket::Server::bind(&address.path).unwrap();
+    // With no Rex state at all, the app refuses instead of reporting nothing.
+    let request = Request::Rex(call(RexOp::Receipt {}));
+    let path = address.path.clone();
+    let caller = std::thread::spawn(move || socket::call(&path, &request));
+    let incoming = server.next().unwrap();
+    cx.update(|cx| serve(incoming, &mut State::default(), cx));
+    assert!(matches!(
+        caller.join().unwrap().unwrap(),
+        Response::Error {
+            code: ErrorCode::Unsupported,
+            ..
+        }
+    ));
+    // A device that has settled a request answers with the record the window
+    // kept: the outcome, the workspace it names, and the step that follows.
+    let request = Request::Rex(call(RexOp::Receipt {}));
+    let path = address.path.clone();
+    let caller = std::thread::spawn(move || socket::call(&path, &request));
+    let incoming = server.next().unwrap();
+    cx.update(|cx| {
+        let mut monitor = crate::rex::tests::spaces::rex_device();
+        monitor.receipt = Some(crate::control::protocol::rex::Receipt {
+            schema: RECEIPT_SCHEMA,
+            outcome: Outcome::Partial,
+            session_id: Some("u".into()),
+            block_id: None,
+            next: "Open that workspace in `spaceport rex list` before asking again.".into(),
+        });
+        cx.set_global(monitor);
+        serve(incoming, &mut State::default(), cx);
+    });
+    match caller.join().unwrap().unwrap() {
+        Response::Rex { reply } => {
+            assert_eq!(reply["schema"], RECEIPT_SCHEMA);
+            assert_eq!(reply["outcome"], serde_json::json!(Outcome::Partial));
+            assert_eq!(reply["session_id"], serde_json::json!("u"));
+            assert!(reply.get("block_id").is_none(), "{reply}");
+            assert!(reply["next"].as_str().is_some_and(|next| !next.is_empty()));
+        }
+        response => panic!("unexpected answer {response:?}"),
+    }
+}

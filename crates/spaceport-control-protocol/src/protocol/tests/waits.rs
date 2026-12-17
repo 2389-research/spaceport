@@ -96,6 +96,7 @@ fn reading_a_rex_roster_or_focusing_a_pane_does_not_wait() {
             id: "a".into(),
             seconds: 60,
         },
+        RexOp::Receipt {},
     ] {
         assert_eq!(Request::Rex(call(op)).wait_seconds(), 0);
     }
