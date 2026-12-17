@@ -118,8 +118,8 @@ fn readouts(g: &mut G<'_>, spare: f32, gain: f32) {
         }
         let v = s * (half - spare * 0.61);
         let length = (spare * 0.22).min(21.);
-        let score = (g.i + if s > 0. { 3 } else { 0 }) % 7;
-        channel(g, v, length, score, depth, signal);
+        let kind = (g.i + if s > 0. { 3 } else { 0 }) % 7;
+        channel(g, v, length, kind, depth, signal);
         rails(g, s, v, length, signal);
         if spare > MARKS_SPARE {
             marks(g, s, spare, signal);
@@ -163,10 +163,10 @@ fn ends(g: &mut G<'_>, side: f32, y: f32, s: f32, bright: f32, signal: f32) {
 }
 
 /// The channel above or below the figure. The study's place in the order
-/// decides which of seven kinds it draws, so the pair either side never repeats
-/// and each instrument carries its own two instruments' worth of detail.
-fn channel(g: &mut G<'_>, v: f32, length: f32, score: usize, depth: f32, signal: f32) {
-    match score {
+/// decides which of seven kinds it draws, so the pair either side of a figure
+/// never repeats within one instrument.
+fn channel(g: &mut G<'_>, v: f32, length: f32, kind: usize, depth: f32, signal: f32) {
+    match kind {
         0 => waves(g, v, length, depth, signal),
         1 => rings(g, v, depth, signal),
         2 => bars(g, v, length, depth, signal),
