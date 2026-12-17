@@ -119,9 +119,12 @@ fn epochs_are_one_per_attempt() {
 
 /// A connection whose transport is one end of a socket pair: the worker fails at
 /// its first read, which is all this test needs the transport for.
+///
+/// Both connections name the same target, as they do when one daemon drops and
+/// the window dials it again: SP-021's reconnect case, kept apart by the epoch.
 #[cfg(unix)]
 #[test]
-fn a_connection_handle_names_the_attempt_the_worker_started() {
+fn two_connections_to_one_target_take_different_epochs() {
     let connect = || {
         crate::connect_with_connector(
             crate::ConnectTarget::Socket("/unused-correlation-test.sock".into()),
@@ -140,9 +143,8 @@ fn a_connection_handle_names_the_attempt_the_worker_started() {
     let second = connect();
     assert!(first.handle.epoch() > 0);
     assert!(
-        second.handle.epoch() > first.handle.epoch(),
-        "{} follows {}",
-        second.handle.epoch(),
+        second.handle.epoch() != first.handle.epoch(),
+        "one epoch per connection, never one per daemon: {} twice",
         first.handle.epoch()
     );
 }

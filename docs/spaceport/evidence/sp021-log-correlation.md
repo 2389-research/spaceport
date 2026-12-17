@@ -11,6 +11,28 @@ attempts at the same daemon were separated only by reading consecutive lines.
 SP-021 asks for correlation of client actions with exact targets, the connection
 epoch and available backend observations.
 
+## Settled semantics
+
+The design question this issue raised — what an operation is, and whether an
+epoch is per connection or per daemon boot — was answered for #1020: an
+operation is **one command dispatch**, an epoch is **one connection**, and the
+protocol's `boot_id` stays on the record as the daemon-side join. The code
+follows that and says so where it is set:
+
+- **Epoch = one connection.** Taken in `spawn_connection`, once per attempt a
+  worker starts. Two connections to the same daemon — before and after a
+  reconnect — never share one. It is not per daemon boot and not per selected
+  endpoint. The same daemon reached again keeps its boot id and takes a new
+  epoch; a restarted daemon brings a new boot.
+- **Operation = one command dispatch.** The id is the wire's own request id
+  (`gpui-<n>`), minted at the single in-flight request point
+  (`ClientHandle::request`) and entered for that dispatch only: `request sent`,
+  `command rejected`, and the request timeout. A user action that issues several
+  commands names several operations, one each, and nothing groups them; no
+  record captured outside a dispatch names one.
+- **Boot = the daemon's own id**, unchanged from the handshake snapshot: the
+  join to the daemon's side of the story, not part of the client's epoch.
+
 ## Fields
 
 A record now carries an optional `correlation` object. It is omitted from the
@@ -58,8 +80,12 @@ what a record already named.
 ## What this does not prove
 
 - No wire, bincode or protocol change: every field is client-local.
-- A user action that issues several requests has several operations, one per
-  request; nothing groups them.
+- Input frames — keystrokes, paste, images — are not API commands: they carry no
+  id on the wire and emit no record of their own, so no operation is attached to
+  them. A client-local id would name nothing the daemon, or a later record,
+  could join to; attaching one is not reachable without a wire change.
+- An attempt refused before any worker starts (a bad SSH target, invalid
+  geometry) names no epoch, because no connection was made.
 - With more than one app window open, the published selection is whichever
   window polled last. Each connection's own threads still name their own
   attempt.
@@ -74,8 +100,8 @@ what a record already named.
 At `origin/main` `56381a33`:
 
 - `cargo test --locked -p spaceport-client --lib` — 700 passed, including
-  `correlation::tests` (scope restore, precedence, epoch, serde shape, and a
-  started connection's handle naming its own attempt).
+  `correlation::tests` (scope restore, precedence, serde shape, and two
+  connections to one target taking different epochs).
 - `cargo test --locked -p spaceport-diagnostics --lib` — 38 passed, including
   `tests::correlation` (stamped terms, omitted when empty, bounded terms,
   pre-correlation lines still parse).

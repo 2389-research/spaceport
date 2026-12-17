@@ -11,6 +11,19 @@
 //! else. A thread's own terms win over the app's; either is only as current as
 //! the code that set it, so a record states what was true when it was
 //! captured, not what became true later.
+//!
+//! Two terms, settled (SP-021):
+//!
+//! - An **epoch is one connection**. It is taken for each attempt a worker
+//!   starts, so two connections to the same daemon — before and after a
+//!   reconnect — never share one. The daemon's own boot id rides along as the
+//!   backend-side join: a new boot is a restarted daemon, the same boot with a
+//!   new epoch is the same daemon reached again.
+//! - An **operation is one command dispatch**. It is the id the wire gives one
+//!   API command (the single in-flight request the connection waits on), taken
+//!   for that dispatch and dropped when it ends. A user action that issues
+//!   several commands therefore names several operations, one each; nothing
+//!   groups them.
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -29,7 +42,8 @@ pub struct Connection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<String>,
     /// The connection epoch: one number for each attempt this process starts,
-    /// so attempts at one daemon boot stay distinct.
+    /// so two connections to the same daemon — before and after a reconnect —
+    /// never share one, and a record names exactly one attempt.
     pub epoch: u64,
     /// The daemon boot the attempt reached, once its handshake carried one.
     /// This is the daemon's own identifier, so a restart is visible even where
@@ -57,7 +71,9 @@ pub struct Correlation {
     /// The connection the record came from, when one was known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection: Option<Connection>,
-    /// The API request being handled, when the record was captured during one.
+    /// The API request being handled, when the record was captured during one:
+    /// one operation is one command dispatch, not a user action that issues
+    /// several, and never a command the wire gives no id to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<String>,
 }

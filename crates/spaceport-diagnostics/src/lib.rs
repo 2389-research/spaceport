@@ -11,10 +11,11 @@
 //! Only events from the crates `init`'s [`Targets`] name are kept, so a
 //! dependency's own logging never fills the file.
 //!
-//! Every record also names the connection and client action in progress when it
-//! was captured, from [`spaceport_client::correlation`]: the connection epoch is
-//! one number per attempt this process starts, and the boot id is the daemon's
-//! own. A record captured with neither omits them.
+//! Every record also names the connection and command dispatch in progress when
+//! it was captured, from [`spaceport_client::correlation`]: one epoch per
+//! connection attempt, the daemon's own boot id as the backend-side join, and
+//! the id of the one API command being dispatched. A record captured with none
+//! of them omits the correlation.
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 pub mod crash;
