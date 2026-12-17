@@ -18,7 +18,6 @@ use crate::{
     controls::{COMMANDS, Command},
     core_terminals,
     endpoint::Phase,
-    i18n::Localize,
     settings_window,
     window::Refusal,
 };
@@ -452,7 +451,12 @@ fn refused(name: &str, refusal: Refusal) -> Response {
             "The selected host is disabled, so it will not reconnect".to_owned()
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        Refusal::RexWorkspace(error) => format!("{name} not sent: {}", error.localize()),
+        Refusal::RexWorkspace(error) => {
+            format!(
+                "{name} not sent: {}",
+                crate::i18n::Localize::localize(&error)
+            )
+        }
     };
     Response::error(ErrorCode::Failed, message)
 }
