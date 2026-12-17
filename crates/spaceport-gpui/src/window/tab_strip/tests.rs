@@ -669,6 +669,9 @@ mod curved;
 /// A Core group's strip lists its own tabs, not the session's before it.
 mod core_group;
 
+/// A Core group with no terminals says what it holds and starts its first.
+mod core_group_empty;
+
 /// What an unnamed tab shows with `[tab_labels] agent_title` on.
 mod agent_title;
 mod idle_age;
