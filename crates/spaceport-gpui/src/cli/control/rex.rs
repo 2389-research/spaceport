@@ -1,9 +1,7 @@
 //! `rex`: the app's Rex observation and its fleet, as they change, plus
 //! recorded replay fixtures, which this process reads from a file without an
 //! app.
-use super::{
-    Args, CliError, ControlCommand, MAX_WAIT, REX_WATCH_WAIT, RexOp, preset, unknown,
-};
+use super::{Args, CliError, ControlCommand, MAX_WAIT, REX_WATCH_WAIT, RexOp, preset, unknown};
 use spaceport_rex_client::replay::Fault;
 use std::path::PathBuf;
 
