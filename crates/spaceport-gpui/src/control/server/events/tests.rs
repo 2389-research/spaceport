@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
 use crate::control::protocol::ErrorCode;
+use crate::control::server::instance;
 
 mod closed_tab;
 mod online_target;

@@ -418,6 +418,9 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
         ControlCommand::Workspace(command) => workspace::workspace(command, &context),
         ControlCommand::Rex(op) => rex::run(&context, op),
         ControlCommand::RexAgents(query) => rex::agents(&context, query),
+        ControlCommand::RexWatch { after, wait, jsonl } => {
+            rex::watch::run(after, wait, jsonl || context.json, &context)
+        }
         ControlCommand::Ports(command) => hosts::ports(command, &context),
         ControlCommand::Processes { pane } => local::processes(pane.as_deref()),
         ControlCommand::Config(command) => settings::config(command, &context),

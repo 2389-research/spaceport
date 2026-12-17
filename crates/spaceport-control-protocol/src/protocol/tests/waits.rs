@@ -2,6 +2,7 @@
 //! the app's parking both derive from.
 use super::*;
 use crate::protocol::{
+    RexOp,
     app::Switch,
     events::{Condition, EventsOp},
     hosts::HostOp,
@@ -36,6 +37,11 @@ fn parking() -> Vec<Request> {
             condition: Condition::Online,
             wait_seconds: 1,
         })),
+        Request::Rex(call(RexOp::Watch {
+            after: Some(7),
+            instance: Some(3),
+            wait_seconds: 1,
+        })),
     ];
     for switch in [Switch::On, Switch::Off, Switch::Toggle] {
         for seconds in [None, Some(60)] {
@@ -65,6 +71,21 @@ fn no_work_operation_waits() {
         WorkOp::Mute { muted: true },
     ] {
         assert_eq!(Request::Work(call(op)).wait_seconds(), 0);
+    }
+}
+
+#[test]
+fn reading_a_rex_roster_or_focusing_a_pane_does_not_wait() {
+    for op in [
+        RexOp::List {},
+        RexOp::Agents {},
+        RexOp::Focus {
+            session_id: "s".into(),
+            block_id: "b".into(),
+            target: None,
+        },
+    ] {
+        assert_eq!(Request::Rex(call(op)).wait_seconds(), 0);
     }
 }
 

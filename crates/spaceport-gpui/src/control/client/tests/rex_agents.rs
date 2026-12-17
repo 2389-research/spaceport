@@ -29,8 +29,12 @@ fn agents_show_each_device_and_its_most_urgent_first() {
          build/approve  blocked  permission  waiting for approval\n\
          office  stale  observed -  0 sessions"
     );
-    // The answer is the fleet alone: no roster, no terminal text.
-    assert_eq!(output.json, fleet());
+    // The answer is the fleet alone, named by the schema it is: no roster,
+    // no terminal text.
+    assert_eq!(
+        output.json,
+        json!({"schema": "rex.fleet.v1", "devices": fleet()["devices"]})
+    );
     assert!(output.json.get("roster").is_none());
 }
 
@@ -44,7 +48,7 @@ fn a_search_keeps_the_rows_it_names_in_text_and_json_alike() {
     assert_eq!(output.json["devices"].as_array().unwrap().len(), 1);
     let none = rex::agents_output(fleet(), Some("nowhere")).unwrap();
     assert_eq!(none.text, "matching nowhere");
-    assert_eq!(none.json, json!({"devices":[]}));
+    assert_eq!(none.json["devices"], json!([]));
 }
 
 #[test]
@@ -80,5 +84,8 @@ fn a_child_without_a_reason_leaves_no_column_behind() {
 fn an_answer_with_no_devices_prints_nothing() {
     let output = rex::agents_output(json!({"devices":[]}), None).unwrap();
     assert_eq!(output.text, "");
-    assert_eq!(output.json, json!({"devices":[]}));
+    assert_eq!(
+        output.json,
+        json!({"schema": "rex.fleet.v1", "devices": []})
+    );
 }

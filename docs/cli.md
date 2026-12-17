@@ -50,10 +50,11 @@ Every command accepts, after its command word:
   protocol defines it (`crates/spaceport-control-protocol/src/protocol` holds each
   family's types; an answer the app sends is bounded to the same 256 KiB as
   every response). Errors become
-  `{"error": {"code", "message"}}` on standard output. `events --follow`
-  is the one stream: it writes one JSON object per line, each with its
-  `cursor`, so a follower can resume after any event. `--help` and `skill`
-  print text whatever the options say.
+  `{"error": {"code", "message"}}` on standard output. Two commands are
+  streams, and write one JSON object per line instead: `events --follow` gives
+  each event its `cursor`, and `rex watch` each changed row the same way, so a
+  follower can resume after any of them. `--help` and `skill` print text
+  whatever the options say.
 - `--window ID`: act in that window (IDs come from `window list`). By default
   a command acts in the window showing the caller's workspace
   (`HERDR_WORKSPACE_ID`, which Herdr sets in every pane). When no window shows
@@ -62,7 +63,7 @@ Every command accepts, after its command word:
   window. A command this process answers from files alone, marked "no app
   needed" below, accepts the ID and ignores it, so it never refuses one. A
   command about the whole app rather than one window — `status`, `window
-  list`, `tab list`, `rex list`, `rex agents`, `events`, `notes list`, `caffeine`, `font`, `language`,
+  list`, `tab list`, `rex list`, `rex agents`, `rex watch`, `events`, `notes list`, `caffeine`, `font`, `language`,
   `app hide`, and `app quit` — likewise changes nothing window by window, but
   the app still refuses an ID no window has.
 
@@ -306,7 +307,8 @@ The response excludes terminal contents.
 
 `spaceport rex agents [QUERY]` is the supervision read: every connected
 device's agents, the window's own surface included, so one request covers a
-Rex fleet rather than one per host. `--json` reports `devices`, each with its
+Rex fleet rather than one per host. `--json` reports `{"schema": "rex.fleet.v1",
+"devices": ...}`, each device with its
 `target` (null for the window's own surface), its connection `state`, its last
 `observed_at`, its `sessions` and its `agents`. An agent is a terminal whose
 creator reports status: `session_id`, `block_id`, the `name` it reports (null
@@ -374,6 +376,42 @@ one device failed, so a mixed or partial answer is a failure a script must
 handle, 4 means there is nothing to explain, 5 means `--device` matched no
 saved device, 7 means a probe could not be answered in time, and 8 means Rex
 is off. A probe that runs out of its bound answers with what it read.
+
+`spaceport rex watch [--after INSTANCE:REVISION] [--wait SECONDS]` follows
+those rows as they change, which is what a supervisor outside the app reads.
+The first wake prints every row the app holds, so a reader starts from a fleet
+and not from a blank page, and one that resumes prints them again: the cursor
+says which fleet its lines continue, and the rows are what a reader diffs
+against its own copy. After that, one line names each row that appeared,
+changed or went. A row is named by its device before its session and block
+IDs, so two hosts that share both stay apart;
+`agent`, `agent_gone`, `device`, `device_gone` and `resnapshot` are the five
+changes a line reports.
+
+Every line starts with the cursor to resume after it, written
+`INSTANCE:REVISION`: the app run, and the fleet revision it printed. The
+`--json` line is `{"schema": "rex.change.v1", "cursor", "change", ...}`; an
+agent line carries the row an `agents` answer would, and a device line its
+`target` (null for the window's own surface), `state`, `sessions` and
+`observed_at`. `--jsonl` is another spelling of `--json` here.
+
+`--after CURSOR` resumes from a cursor an earlier line carried. A cursor this
+app run cannot continue, because the app it came from has since restarted or
+because this run never handed that revision out, does not print a difference
+against rows the reader cannot have: the stream starts with a `resnapshot`
+line and then every row again. Nothing else is dropped. Each wake carries the
+whole fleet, so a reader that printed slowly, or was between wakes while the
+app restarted, still sees every row that differs.
+
+`--wait` is how long one request waits for a change: up to 600 seconds, 300 by
+default. The app answers sooner when the fleet changes, and parks at most
+sixteen waiting requests at once, answering the rest `busy` (exit 6). A wake
+the socket could not deliver leaves that reader to resume from the last cursor
+it printed. Watching reads the observation, so it never attaches, types or
+reconnects; a device that is not `live` keeps its last rows, and each line's
+device `state` says which. The stream exits 8 when Rex is disabled, 3 when the
+app stops, and 7 when a wake does not arrive in time.
+
 `spaceport rex focus SESSION_ID BLOCK_ID` selects a workspace, tab and pane in the target window.
 Pass both exact IDs from the same entry in the roster. The command never attaches, sends text or retries.
 If two devices share both IDs, name one with `--target TARGET`, using the `target`
@@ -510,7 +548,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 49.
+instead, with no `op`. It reports the protocol version, currently 50.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.
