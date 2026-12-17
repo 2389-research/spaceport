@@ -23,7 +23,7 @@ fn attached_split(
         pane.supported = true;
     }
     monitor.publish(sample);
-    assert!(monitor.select(&picked));
+    assert!(monitor.select(&picked, surface()));
     let link = worker::Link::for_test();
     let mailbox = link.mailbox.clone();
     let Ok(id) = TerminalId::new(picked.1.as_ref()) else {
