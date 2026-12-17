@@ -22,7 +22,11 @@ pub use super::{
     },
 };
 
+mod colony;
+mod facsimile;
+mod peristalsis;
 mod readouts;
+mod splice;
 
 /// The height each instrument is composed for, in local pixels, in the
 /// handoff's order — Wayfinder, Vigil, Occultation, Parallax, Facsimile,
@@ -40,10 +44,10 @@ const INSTRUMENTS: [Option<fn(&mut G)>; 16] = [
     None, // Vigil
     None, // Occultation
     None, // Parallax
-    None, // Facsimile
-    None, // Splice
-    None, // Colony
-    None, // Peristalsis
+    Some(facsimile::plot),
+    Some(splice::plot),
+    Some(colony::plot),
+    Some(peristalsis::plot),
     None, // Switchyard
     None, // Lexicon
     None, // Cymatics
