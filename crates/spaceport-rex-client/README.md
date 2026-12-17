@@ -250,6 +250,19 @@ See [`tests/fixtures/replay/README.md`](tests/fixtures/replay/README.md) to add 
 minimized regression. A replay is offline evidence about the client. Live, native and
 long-running evidence stays with the probes above and the [qualification limits](../../docs/spaceport/evidence/rex-r0.md).
 
+## Measure the decoder's cost
+
+Five tests measure what one restore, one reconnect, one live output batch, one roster read and
+one pane projection cost. They are in-process fixtures, so they need no server, socket or window.
+
+```bash
+just test-perf-rex
+```
+
+Each prints a `PERF rex ...` line and asserts no duration unless `SPACEPORT_REX_PERF_*` names a
+budget. The pinned numbers, the runs excluded as noisy and the cells that still need a live server
+are in the [baseline note](../../docs/spaceport/evidence/rex-p1-perf-baselines.md).
+
 ## Watch changes
 
 Keep the same shell and identity file. Start one official CLI connection and stream complete reads to Rust.
