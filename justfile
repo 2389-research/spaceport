@@ -116,6 +116,10 @@ test-perf budget="30":
 test-perf-rex:
     cargo test --locked --release -p spaceport-rex-client --all-features --lib performance -- --nocapture --test-threads=1
 
+# The #1053 Rex failure scenarios that need no server: control, data, watch and replay faults.
+test-rex-failures:
+    cargo test --locked -p spaceport-rex-client --all-features --lib -- control::tests:: control::attachment::tests:: control::projection::tests:: replay::tests:: tests::watch:: tests::control:: tests::scenarios:: performance
+
 build-release:
     cargo build --locked --release -p spaceport-gpui -p spaceport-acp
 

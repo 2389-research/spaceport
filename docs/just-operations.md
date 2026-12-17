@@ -34,6 +34,7 @@ recipe rather than a note.
 | --- | --- |
 | `just test-gpui filter reps` | the `spaceport` bin's tests, filtered; build once, then drive the test binary directly for cheap repetitions. Example: `just test-gpui "endpoint::" 10` |
 | `just test-protocol` | the five small protocol/client crates' suites in one command |
+| `just test-rex-failures` | the #1053 Rex failure scenarios that need no server: control, data, watch, replay and decoder load |
 | `just test-release-scripts` | `scripts/release/tests` the way CI invokes it (env, cwd included) |
 | `just check-spec-tools` | the spec package's own `test_spec.py` + `spec.py check` |
 | `just stress-gpui filter reps cores` | a focused gpui filter under synthetic full CPU load, for flake-hunting |

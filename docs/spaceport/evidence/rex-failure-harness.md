@@ -1,0 +1,259 @@
+# Rex failure harness — #1053
+
+**Every failure and load scenario #1053 names is listed once, with one command
+to run it. Nineteen of them are deterministic and run offline in this crate; the
+other nine need a live fixture server, a native window or a physical event, and
+are `not_run` below with the reason and the command that would run them.**
+This slice starts no Rex server, socket, tunnel or window, and reads no personal
+daemon or configuration.
+
+The machine-readable index is
+[`rex-failure-scenarios.json`](rex-failure-scenarios.json); a test in
+`spaceport-rex-client` fails when the two disagree. Contract:
+[Rex contract](../docs/09-rex-contract.md) · Stream D of
+[#1037](https://github.com/2389-research/spaceport/issues/1037) · decoder costs
+in the [performance baselines](rex-p1-perf-baselines.md).
+
+## The everyday run
+
+```sh
+just test-rex-failures
+```
+
+That is one `cargo test` over the crate's control, attachment, replay, watch and
+performance topics: 91 tests pass, the 3 live ones stay `#[ignore]`d, and the
+test run itself takes about a second. It starts no server, no socket, no window
+and reads no clock. It is the check to run after touching the control channel,
+the terminal attachment, a replay fault or the watch loop.
+
+Each scenario below also runs alone, with the command it names. The
+checker test `tests::scenarios::every_scenario_names_one_documented_command`
+runs with the crate's own suite, so CI catches an index entry whose command no
+longer matches a test.
+
+## Deterministic scenarios
+
+These run in one process on paired Unix streams or on a committed replay
+capture. `control` is the revision 31 WebSocket, `data` is the ticketed terminal
+stream, `watch` is the Lua roster stream, and `in-process` measures a decoder
+with no transport at all.
+
+- `control-stream-loss` · RX16 · control — a closed control stream ends the
+  epoch instead of reconnecting, and the last observation is stale.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::settle::transport_loss_ends_the_epoch -- --exact`
+- `control-half-open` · RX16 · control — a stream that stays open and silent
+  ends the pending request on its own deadline and publishes nothing.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_half_open_stream_leaves_the_client_waiting_on_nothing -- --exact`
+- `control-truncated-frame` · RX06 · control — a frame cut short ends the
+  stream mid-message, so no partial reply reaches a reader.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_truncated_frame_ends_the_stream_mid_message -- --exact`
+- `control-reordered-reply` · RX05 · control — two server frames in the other
+  order are refused by request correlation after one handshake.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_reordered_reply_is_refused_by_request_correlation -- --exact`
+- `control-event-gap` · RX05 · RX16 · control — a gap in the connection
+  sequence ends the epoch; no event after the gap is applied.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::settle::a_sequence_gap_ends_the_epoch -- --exact`
+- `control-keepalive-deadline` · RX16 · control — a ping does not extend a
+  pending request, and an unanswered request stays fenced.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::deadline::keepalive_cannot_extend_a_pending_request -- --exact`
+- `access-refused` · RX03 · control — a refused request ends observation and the
+  client makes no further automatic attempt.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::settle::a_refusal_ends_the_epoch -- --exact`
+- `identity-changed` · RX03 · RX17 · watch — a changed account, host, instance,
+  endpoint or principal ends the watch before the next roster is published.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib tests::watch::refuse_a_changed_source_or_older_view_before_publication -- --exact`
+- `fixture-restart` · RX16 · RX17 · control — a connection that ends at a
+  restart ends the epoch; no reconnect, replay or duplicate request follows.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_server_restart_ends_the_epoch_without_a_reconnect -- --exact`
+- `write-lost-after-send` · RX12 · control — a write the server accepted and
+  lost fences the request, so no second command is transmitted.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_write_lost_after_it_is_sent_fences_the_request -- --exact`
+- `write-lost-before-send` · RX12 · control — a write the transport refused is
+  never retried.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_write_lost_before_it_is_sent_is_never_retried -- --exact`
+- `creation-receipt-lost` · RX12 · RX19 · control — creation reports an unknown
+  outcome when its receipt is lost, rather than refusing or repeating it.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::session::creation_distinguishes_refusal_and_lost_receipt -- --exact`
+- `data-cut-before-input` · RX16 · data — a lost data channel stops input before
+  any control write leaves the client.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::attachment::tests::data_loss_before_an_input_prevents_any_control_write -- --exact`
+- `paste-receipt-short` · RX11 · RX12 · data — a paste whose receipt is short or
+  missing fails without retrying the same text.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::attachment::tests::shared::short_or_missing_receipts_fail_without_retry -- --exact`
+- `replacement-pane` · RX14 · RX18 · data — a block another fixture client took
+  refuses input, and no write reaches the block that replaced it.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::attachment::tests::ownership::removed_pane_refuses_input_instead_of_writing_to_its_replacement -- --exact`
+- `control-event-flood` · RX20 · control — an unanswered event flood is refused
+  at the local bound instead of growing without limit.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib tests::control::bounded_handoff_rejects_an_unanswered_event_flood -- --exact`
+- `data-flood-bound` · RX20 · data — a full output batch yields to paint, still
+  delivers the next frame, and cannot starve an unsent click.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::attachment::tests::`
+- `seeded-fault-corpus` · RX05 · RX16 · control — seeded faults over every
+  committed capture either converge or end without a stray write, and repeat for
+  the same seed.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::corpus_checks::`
+- `decoder-load-budgets` · RX20 · in-process — five decode paths print p50 and
+  p95 and fail only against a budget that names microseconds.
+  `cargo test --locked --release -p spaceport-rex-client --all-features --lib performance -- --nocapture --test-threads=1`
+
+`data-flood-bound` runs its whole topic because both cases are the same claim
+from two directions: a batch that keeps arriving, and a click queued behind it.
+
+## Scenarios that are `not_run`
+
+Each needs something one offline process cannot supply. The command is the one
+that would produce the evidence; the reason says why it did not run here.
+
+- `ssh-tunnel-loss` · RX16 · ssh — closing the forward during a watch leaves
+  stale state, and the same server still answers afterwards. Needs an
+  authorized Linux fixture and a real OpenSSH forward.
+  `bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/rex [user@]verified-test-host /run/user/UID/rex/server.sock`
+- `ssh-channel-cut` · RX16 · data — ending the data channel while another client
+  shares the terminal revokes writes and leaves the shell running. Needs a live
+  fixture server with a ticket.
+  `bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --terminal`
+- `host-key-changed` · RX03 · ssh — an unknown or changed host key, an altered
+  identity or a missing listener refuses the route without offering credentials.
+  Needs an ED25519 host key and `systemd-socket-activate` on the fixture.
+  `bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/rex [user@]verified-test-host /run/user/UID/rex/server.sock --trust`
+- `fixture-restart-reconcile` · RX17 · RX19 · control — after the fixture
+  restarts, the client reports a new observation and creates only the shells it
+  was asked for. Needs a Rex binary on a disposable macOS fixture.
+  `bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --terminal`
+- `pane-taken-by-second-client` · RX14 · RX18 · data — a block removed or taken
+  by the second client stops input, and a replacement block receives nothing.
+  Needs a second live client on one fixture session.
+  `bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --terminal`
+- `observation-under-flood` · RX20 · native — a flood while typing and switching
+  keeps queues bounded, and the recorded captures still show the same panes.
+  Needs the native window and a live fixture server.
+  `bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --app`
+- `native-paint-latency` · RX09 · RX20 · native — key-to-paint and first-paint
+  latency measured in the running client, with calls, memory and worker counts
+  recorded. No native Rex latency fixture exists; the desktop probe captures
+  screens and the decoder half is measured offline.
+  `bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --interactive`
+- `network-switch` · RX16 · ssh — switching networks mid-watch leaves stale state
+  and stops instead of retrying silently. Needs a second network path and a real
+  SSH fixture.
+  `bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/rex [user@]verified-test-host /run/user/UID/rex/server.sock`
+- `overnight-sleep` · RX16 · RX20 · watch — after a sleep, the next observation
+  is fresh or explicitly stale, and no queued command replays. Requires an
+  actual overnight sleep of the machine.
+  `bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --app`
+
+An offline result never stands in for one of these. D81 records each Rex
+platform leg separately, so a replay that passes here says nothing about a
+`rex.macos` or `rex.linux` leg.
+
+## Isolation contract
+
+Every live scenario above runs the probes in `docs/spaceport/tools/`, which hold
+one shape:
+
+- A private root from `mktemp -d` under `/private/tmp`, created with `umask 077`,
+  holding the socket, the state directory, the logs and the identity file. It is
+  printed so the operator can inspect it, and never committed.
+- A private `HOME`, `CFFIXED_USER_HOME`, `TMPDIR` and `XDG_*` tree inside that
+  root, so no user configuration, credential or shell profile is read.
+- An explicit socket path and `--autostart=false`. Nothing connects to a default
+  or discovered socket, and socket activation is refused.
+- `env -i` with a fixed `PATH`, and on macOS `sandbox-exec` denying network
+  except the fixture socket and denying writes outside the root.
+- SSH with `BatchMode=yes`, `StrictHostKeyChecking=yes` against a private
+  `UserKnownHostsFile`, no agent or X11 forwarding, `ControlMaster=no`, no
+  configured forwards and no remote command.
+- Only the exact children a run started are killed and waited for. A fixture
+  server is stopped with `SIGTERM` and must leave no socket behind.
+- Herdr 1 and Herdr Core are never started by these scenarios. The one command
+  that touches both runtimes is `probe-rex-macos.sh --mixed`, and Herdr
+  regressions stay in the Herdr suites.
+
+## Evidence template
+
+Record one block per scenario run, against
+[#546](https://github.com/2389-research/spaceport/issues/546). Every field is
+either observed or `not_run` with a reason; nothing is inferred from a similar
+run.
+
+| Field | What it holds |
+| --- | --- |
+| Scenario | The index id, for example `ssh-tunnel-loss` |
+| Date | Local date and the session length if it spanned time |
+| Build | Commit, `profile` (debug or release) and the cargo features |
+| Platform | `uname -sm`, architecture, kernel build; for a phone, the OS version |
+| Transport | `unix`, `ssh` or `tailscale`, with the socket shape, never the socket path of a personal daemon |
+| Server | Rex version and API revision from `whoami`; instance id redacted |
+| Fixture | The private root's `mktemp` pattern, the number of processes started, and the workload: what was typed, printed, pasted or created |
+| Observation | The bounded result: which channel was cut, how long until input gated closed, what the client showed, and which counters moved |
+| Result | `pass`, `fail` or `not_run`, with the first divergence for a failure |
+| Redaction | What was rewritten and by which tool |
+
+A failure names its own reproduction: the scenario id, the command, and for a
+replay the fault, checkpoint and seed the report printed. A live failure keeps
+its receipt in the private root and is reduced to a committed replay capture
+before it becomes a regression.
+
+## Redaction
+
+- A recorded control exchange is redacted with `spaceport rex sanitize` before it
+  is committed, and `spaceport rex inspect` shows what a reader would get. A
+  capture carrying a credential field, a token prefix or key material is refused
+  outright.
+- Account, host id, instance id, user, uid, gid and home directory are rewritten;
+  a probe's private directory is quoted as its `mktemp` pattern, not its path.
+- Terminal output, session labels and block labels come from disposable
+  fixtures. Never paste output from a real session into an issue.
+
+## What needs a physical event or another device
+
+| Check | Why it cannot run here |
+| --- | --- |
+| Overnight sleep | Needs a real machine sleep, not a simulated clock |
+| Network switch | Needs a second network path leaving one SSH forward |
+| Second device | No Rex mobile client exists yet; RX21 and RX22 stay `not_run` until one does |
+| Second host | Needs two authorized fixtures on one disposable session (`SPACEPORT_REX_TEST_HOST_TWO`) |
+| Long soak and fleet sizes | Optional in [#1054](https://github.com/2389-research/spaceport/issues/1054); no fleet size or duration gates delivery |
+
+## Herdr separation
+
+Herdr 1, Herdr Core and Rex share the desktop client but not these checks. No
+deterministic scenario above starts a daemon of any kind, and `probe-rex-macos.sh`
+runs isolated Rex fixtures only. A Herdr regression belongs in the Herdr live
+suites and the `--mixed` probe, where both servers are private fixtures, and it
+must not be recorded as Rex evidence.
+
+## Adding or changing a scenario
+
+1. Add the scenario to [`rex-failure-scenarios.json`](rex-failure-scenarios.json)
+   with one `command`, the `rx` ids it serves and the `expect` text.
+2. Add its bullet here with the same id and the same command verbatim.
+3. Give a deterministic scenario at least one `proofs` entry naming a test the
+   crate declares and that is not `#[ignore]`d; a scenario without one is
+   `live`, `native` or `physical` and carries a `reason` instead.
+4. Run `just test-rex-failures`. The checker test fails if a proof is missing, if
+   a command names no proof, if an id or command is absent from this note, or if
+   a `not_run` scenario lost its reason.
+
+## Verification
+
+- `just test-rex-failures` passed 91 tests with 3 ignored live ones in 1.0 s of
+test time, with no server or socket.
+- `cargo test --locked -p spaceport-rex-client` passed 98 tests with 2 ignored,
+  and `cargo test --locked -p spaceport-rex-client --all-features --lib` passed
+  173 tests with 6 ignored — the 6 are the live fixture tests these scenarios
+  record as `not_run`.
+- `cargo clippy --locked -p spaceport-rex-client --all-targets --all-features -- -D warnings`
+  and the same command without `--all-features` passed, and so did
+  `cargo fmt --all -- --check`.
+- `just check-file-size`, `just check-sorted`, `just check-conventions`,
+  `just check-i18n`, `just check-just-operations` and `just check-spec` passed.
+- The checker was proven in the failing direction once by hand: renaming a proof
+  to a test the crate does not declare fails with `cites …, which this crate
+  does not declare`, and `the_checker_rejects_a_command_that_selects_nothing_it_names`
+  covers the filter and ignored-test rules without touching the index.
+
+The live and native rows above are the honest gap: this slice built the index,
+the commands, the isolation contract and the offline proofs, and it recorded the
+half that needs a server or a window as `not_run` rather than inferring it.

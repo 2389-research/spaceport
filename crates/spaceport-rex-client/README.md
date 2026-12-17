@@ -273,6 +273,25 @@ Each prints a `PERF rex ...` line and asserts no duration unless `SPACEPORT_REX_
 budget. The pinned numbers, the runs excluded as noisy and the cells that still need a live server
 are in the [baseline note](../../docs/spaceport/evidence/rex-p1-perf-baselines.md).
 
+## Run the failure scenarios
+
+The failures a live session can produce are named once each, with one command apiece. The
+whole offline set runs in a second:
+
+```bash
+just test-rex-failures
+```
+
+It covers a closed control stream, a half-open stream, a truncated frame, a reordered reply, a
+sequence gap, a refused request, a changed identity, a fixture restart, a lost receipt on either
+side of a write, a cut data channel, a paste without a receipt, a pane another client took, an
+event flood and the decoder baselines. The nine scenarios that need a live fixture server, a
+native window, a network switch or an overnight sleep are recorded as `not_run`, each with the
+command that would run it and the reason it did not. Read the [failure harness
+note](../../docs/spaceport/evidence/rex-failure-harness.md) for the isolation contract and the
+evidence template, and [`rex-failure-scenarios.json`](../../docs/spaceport/evidence/rex-failure-scenarios.json)
+for the machine-readable index.
+
 ## Watch changes
 
 Keep the same shell and identity file. Start one official CLI connection and stream complete reads to Rust.

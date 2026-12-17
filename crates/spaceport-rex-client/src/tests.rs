@@ -10,4 +10,5 @@ pub(crate) mod perf;
 mod performance;
 mod pin;
 mod roster;
+mod scenarios;
 mod watch;

@@ -1,0 +1,280 @@
+{
+  "issue": "https://github.com/2389-research/spaceport/issues/1053",
+  "note": "evidence/rex-failure-harness.md",
+  "format": 1,
+  "scenarios": [
+    {
+      "id": "control-stream-loss",
+      "rx": ["RX16"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::settle::transport_loss_ends_the_epoch -- --exact",
+      "proofs": ["control::tests::settle::transport_loss_ends_the_epoch"],
+      "expect": "A closed control stream ends the epoch instead of reconnecting, and the last observation is stale."
+    },
+    {
+      "id": "control-half-open",
+      "rx": ["RX16"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_half_open_stream_leaves_the_client_waiting_on_nothing -- --exact",
+      "proofs": ["replay::tests::faults::a_half_open_stream_leaves_the_client_waiting_on_nothing"],
+      "expect": "A stream that stays open and silent ends the pending request on its own deadline and publishes nothing."
+    },
+    {
+      "id": "control-truncated-frame",
+      "rx": ["RX06"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_truncated_frame_ends_the_stream_mid_message -- --exact",
+      "proofs": ["replay::tests::faults::a_truncated_frame_ends_the_stream_mid_message"],
+      "expect": "A frame cut short ends the stream mid-message: no partial reply reaches a reader."
+    },
+    {
+      "id": "control-reordered-reply",
+      "rx": ["RX05"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_reordered_reply_is_refused_by_request_correlation -- --exact",
+      "proofs": ["replay::tests::faults::a_reordered_reply_is_refused_by_request_correlation"],
+      "expect": "Two server frames in the other order are refused by request correlation after one handshake."
+    },
+    {
+      "id": "control-event-gap",
+      "rx": ["RX05", "RX16"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::settle::a_sequence_gap_ends_the_epoch -- --exact",
+      "proofs": ["control::tests::settle::a_sequence_gap_ends_the_epoch"],
+      "expect": "A gap in the connection sequence ends the epoch; no event after the gap is applied."
+    },
+    {
+      "id": "control-keepalive-deadline",
+      "rx": ["RX16"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::deadline::keepalive_cannot_extend_a_pending_request -- --exact",
+      "proofs": ["control::tests::deadline::keepalive_cannot_extend_a_pending_request"],
+      "expect": "A ping does not extend a pending request, and an unanswered request stays fenced."
+    },
+    {
+      "id": "access-refused",
+      "rx": ["RX03"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::settle::a_refusal_ends_the_epoch -- --exact",
+      "proofs": ["control::tests::settle::a_refusal_ends_the_epoch"],
+      "expect": "A refused request ends observation and the client makes no further automatic attempt."
+    },
+    {
+      "id": "identity-changed",
+      "rx": ["RX03", "RX17"],
+      "channel": "watch",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib tests::watch::refuse_a_changed_source_or_older_view_before_publication -- --exact",
+      "proofs": ["tests::watch::refuse_a_changed_source_or_older_view_before_publication"],
+      "expect": "A changed account, host, instance, endpoint or principal ends the watch before the next roster is published."
+    },
+    {
+      "id": "fixture-restart",
+      "rx": ["RX16", "RX17"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_server_restart_ends_the_epoch_without_a_reconnect -- --exact",
+      "proofs": ["replay::tests::faults::a_server_restart_ends_the_epoch_without_a_reconnect"],
+      "expect": "A connection that ends at a restart ends the epoch; no reconnect, replay or duplicate request follows."
+    },
+    {
+      "id": "write-lost-after-send",
+      "rx": ["RX12"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_write_lost_after_it_is_sent_fences_the_request -- --exact",
+      "proofs": ["replay::tests::faults::a_write_lost_after_it_is_sent_fences_the_request"],
+      "expect": "A write the server accepted and lost fences the request, so no second command is transmitted."
+    },
+    {
+      "id": "write-lost-before-send",
+      "rx": ["RX12"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_write_lost_before_it_is_sent_is_never_retried -- --exact",
+      "proofs": ["replay::tests::faults::a_write_lost_before_it_is_sent_is_never_retried"],
+      "expect": "A write the transport refused is never retried."
+    },
+    {
+      "id": "creation-receipt-lost",
+      "rx": ["RX12", "RX19"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::session::creation_distinguishes_refusal_and_lost_receipt -- --exact",
+      "proofs": ["control::tests::session::creation_distinguishes_refusal_and_lost_receipt"],
+      "expect": "Creation reports an unknown outcome when its receipt is lost, rather than refusing or repeating it."
+    },
+    {
+      "id": "data-cut-before-input",
+      "rx": ["RX16"],
+      "channel": "data",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::attachment::tests::data_loss_before_an_input_prevents_any_control_write -- --exact",
+      "proofs": ["control::attachment::tests::data_loss_before_an_input_prevents_any_control_write"],
+      "expect": "A lost data channel stops input before any control write leaves the client."
+    },
+    {
+      "id": "paste-receipt-short",
+      "rx": ["RX11", "RX12"],
+      "channel": "data",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::attachment::tests::shared::short_or_missing_receipts_fail_without_retry -- --exact",
+      "proofs": ["control::attachment::tests::shared::short_or_missing_receipts_fail_without_retry"],
+      "expect": "A paste whose receipt is short or missing fails without retrying the same text."
+    },
+    {
+      "id": "replacement-pane",
+      "rx": ["RX14", "RX18"],
+      "channel": "data",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::attachment::tests::ownership::removed_pane_refuses_input_instead_of_writing_to_its_replacement -- --exact",
+      "proofs": ["control::attachment::tests::ownership::removed_pane_refuses_input_instead_of_writing_to_its_replacement"],
+      "expect": "A block another fixture client took refuses input, and no write reaches the block that replaced it."
+    },
+    {
+      "id": "control-event-flood",
+      "rx": ["RX20"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib tests::control::bounded_handoff_rejects_an_unanswered_event_flood -- --exact",
+      "proofs": ["tests::control::bounded_handoff_rejects_an_unanswered_event_flood"],
+      "expect": "An unanswered event flood is refused at the local bound instead of growing without limit."
+    },
+    {
+      "id": "data-flood-bound",
+      "rx": ["RX20"],
+      "channel": "data",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::attachment::tests::",
+      "proofs": [
+        "control::attachment::tests::boundaries::continuous_output_cannot_starve_an_unsent_click",
+        "control::attachment::tests::idle_terminal_handles_bounded_batches_without_losing_the_next_frame"
+      ],
+      "expect": "A full output batch yields to paint, still delivers the next frame, and cannot starve an unsent click."
+    },
+    {
+      "id": "seeded-fault-corpus",
+      "rx": ["RX05", "RX16"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::corpus_checks::",
+      "proofs": [
+        "replay::tests::corpus_checks::a_seeded_corpus_converges_or_ends_without_a_stray_write",
+        "replay::tests::corpus_checks::the_same_seed_replays_to_the_same_outcome"
+      ],
+      "expect": "Seeded faults over every committed capture either converge or end without a stray write, and repeat for the same seed."
+    },
+    {
+      "id": "decoder-load-budgets",
+      "rx": ["RX20"],
+      "channel": "in-process",
+      "kind": "deterministic",
+      "command": "cargo test --locked --release -p spaceport-rex-client --all-features --lib performance -- --nocapture --test-threads=1",
+      "proofs": [
+        "control::projection::tests::performance::pane_projection_is_measured",
+        "surface::tests::performance::first_paint_is_measured",
+        "surface::tests::performance::live_paint_per_batch_is_measured",
+        "surface::tests::performance::reconnect_recovery_is_measured",
+        "tests::performance::roster_decode_is_measured"
+      ],
+      "expect": "Five decode paths print p50 and p95 and fail only against a budget that names microseconds."
+    },
+    {
+      "id": "ssh-tunnel-loss",
+      "rx": ["RX16"],
+      "channel": "ssh",
+      "kind": "live",
+      "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/rex [user@]verified-test-host /run/user/UID/rex/server.sock",
+      "proofs": [],
+      "reason": "Needs an authorized Linux fixture and a real OpenSSH forward; no server or tunnel was started for this slice.",
+      "expect": "Closing the forward during a watch leaves stale state, and the same server still answers afterwards."
+    },
+    {
+      "id": "ssh-channel-cut",
+      "rx": ["RX16"],
+      "channel": "data",
+      "kind": "live",
+      "command": "bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --terminal",
+      "proofs": [],
+      "reason": "Cutting the data channel needs a live fixture server with a ticket; the offline half is data-cut-before-input.",
+      "expect": "Ending the data channel while another client shares the terminal revokes writes and leaves the shell running."
+    },
+    {
+      "id": "host-key-changed",
+      "rx": ["RX03"],
+      "channel": "ssh",
+      "kind": "live",
+      "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/rex [user@]verified-test-host /run/user/UID/rex/server.sock --trust",
+      "proofs": [],
+      "reason": "Needs an ED25519 host key and systemd-socket-activate on the fixture; no Linux login was used here.",
+      "expect": "An unknown or changed host key, an altered identity or a missing listener refuses the route without offering credentials."
+    },
+    {
+      "id": "fixture-restart-reconcile",
+      "rx": ["RX17", "RX19"],
+      "channel": "control",
+      "kind": "live",
+      "command": "bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --terminal",
+      "proofs": [],
+      "reason": "Restarting a real server needs a Rex binary on a disposable macOS fixture; no server ran here.",
+      "expect": "After the fixture restarts, the client reports a new observation and creates only the shells it was asked for."
+    },
+    {
+      "id": "pane-taken-by-second-client",
+      "rx": ["RX14", "RX18"],
+      "channel": "data",
+      "kind": "live",
+      "command": "bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --terminal",
+      "proofs": [],
+      "reason": "Needs a second live client on one fixture session; the offline half is replacement-pane.",
+      "expect": "A block removed or taken by the second client stops input, and a replacement block receives nothing."
+    },
+    {
+      "id": "observation-under-flood",
+      "rx": ["RX20"],
+      "channel": "native",
+      "kind": "live",
+      "command": "bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --app",
+      "proofs": [],
+      "reason": "Needs the native window and a live fixture server; the decoder half is decoder-load-budgets.",
+      "expect": "A flood while typing and switching keeps queues bounded, and the recorded captures still show the same panes."
+    },
+    {
+      "id": "native-paint-latency",
+      "rx": ["RX09", "RX20"],
+      "channel": "native",
+      "kind": "native",
+      "command": "bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --interactive",
+      "proofs": [],
+      "reason": "No native Rex latency fixture exists; the desktop probe captures screens and the decoder half is measured offline.",
+      "expect": "Key-to-paint and first-paint latency measured in the running client, with calls, memory and worker counts recorded."
+    },
+    {
+      "id": "network-switch",
+      "rx": ["RX16"],
+      "channel": "ssh",
+      "kind": "physical",
+      "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/rex [user@]verified-test-host /run/user/UID/rex/server.sock",
+      "proofs": [],
+      "reason": "Needs a second network path and a real SSH fixture; one offline process cannot change networks.",
+      "expect": "Switching networks mid-watch leaves stale state and stops instead of retrying silently."
+    },
+    {
+      "id": "overnight-sleep",
+      "rx": ["RX16", "RX20"],
+      "channel": "watch",
+      "kind": "physical",
+      "command": "bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --app",
+      "proofs": [],
+      "reason": "Requires an actual overnight sleep of the machine; no clock is simulated in the client.",
+      "expect": "After a sleep, the next observation is fresh or explicitly stale, and no queued command replays."
+    }
+  ]
+}
