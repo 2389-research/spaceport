@@ -272,7 +272,10 @@ impl SpaceportWindow {
                             }))
                             .when(available, |row| {
                                 row.role(Role::Button)
-                                    .aria_label(format!("{core_id}/{terminal_id}"))
+                                    .aria_label(fl!(
+                                        "core-workspace-member-open",
+                                        terminal = label.as_str()
+                                    ))
                                     .cursor_pointer()
                                     .hover(|row| row.underline())
                                     .on_click(cx.listener(move |this, _, window, cx| {

@@ -972,11 +972,12 @@ fn bounded(message: &str) -> String {
 
 /// The name a Core terminal row shows: its name, then its title, then its id.
 fn terminal_label(info: &TerminalInfo, terminal_id: &str) -> String {
-    bounded(
+    safe_text(
         info.name
             .as_deref()
             .or(info.title.as_deref())
             .unwrap_or(terminal_id),
+        300,
     )
 }
 

@@ -187,3 +187,30 @@ fn a_confirmed_write_shows_its_notice_and_a_refused_one_keeps_the_error(cx: &mut
         });
     });
 }
+
+/// The open control is announced with what it opens, not the Core/terminal
+/// ids: a screen reader hears "Open {terminal}".
+#[gpui::test]
+fn the_open_control_is_announced_with_the_terminal_it_opens(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(sidebar::layout_tests::fixture_core_window);
+    let _peer = cx.update(|_, cx| {
+        let peer = hold_group(&view, cx, &[MEMBER]);
+        view.update(cx, |view, cx| view.select_core_workspace(GROUP, cx));
+        peer
+    });
+    cx.simulate_accessibility_activation();
+    cx.update(|window, cx| sidebar::layout_tests::full_draw(window, cx).clear(cx));
+    let tree: serde_json::Value = serde_json::from_str(
+        &cx.update(|window, _| window.debug_a11y_tree_json())
+            .expect("accessibility was activated"),
+    )
+    .unwrap();
+    let label = fl!("core-workspace-member-open", terminal = MEMBER);
+    let found = tree["nodes"]
+        .as_object()
+        .expect("the dumped tree holds nodes")
+        .values()
+        .filter(|node| node["aria"]["label"] == label.as_str())
+        .count();
+    assert_eq!(found, 1, "the open control is announced once as {label}");
+}
