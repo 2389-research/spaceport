@@ -129,7 +129,7 @@ Changing this preference never stops Core or its terminals.
 | `ui agent-idle [--pane ID]` | Read this app’s idle estimate for a pane in the targeted workspace. Defaults to the caller’s pane, then the focused pane. JSON includes seconds and a lower-bound flag. Exits 4 when the app has no usable age. |
 | `workspace move up\|down` | Move the selected workspace one row up or down its sidebar list, as dragging its row does, carrying a worktree group with it. Herdr's CLI has no reorder: the daemon owns the order and the sidebar follows it, so a row already at that end stays where it is. `run move_workspace_up` asks the same |
 | `run check-for-updates` | Open Sparkle’s native update check in an installed signed macOS build, preview or production; development, worktree and other-platform builds refuse it |
-| `run COMMAND` | Any app command by its `[keybindings]` name, as the palette runs it; an unknown name exits 5. A command that needs the daemon and reaches none exits 1 with the reason, such as no connected host, no focused target for that command in the snapshot, a window still activating a terminal, or an outgoing queue that would not take the request. With Rex showing, `new_workspace` exits 1 with the reason when the device is stale, when a creation is already in flight, or when the window's setup pool is full, and answers a dispatched request with what was asked for rather than a workspace that exists |
+| `run COMMAND` | Any app command by its `[keybindings]` name, as the palette runs it; an unknown name exits 5. A command that needs the daemon and reaches none exits 1 with the reason, such as no connected host, no focused target for that command in the snapshot, a window still activating a terminal, or an outgoing queue that would not take the request. With Rex showing, `new_workspace` exits 1 with the reason when the device is stale, when a request is already in flight, or when the window's setup pool is full, and answers a dispatched request with what was asked for rather than a workspace that exists |
 | `commands` | The names `run` accepts (no app needed) |
 
 When a Core presentation group is selected, `window list` reports its exact
@@ -273,8 +273,10 @@ Spaceport stores Rex targets separately from Herdr 1. Disabling Rex preserves th
 `spaceport run new_workspace` asks the window's Rex device for a workspace. It exits 1
 with the reason instead of claiming success when the device is stale or unverified,
 when another creation is still in flight, or when the window's setup pool is full.
-An accepted request names no workspace, because Rex creates it: `rex list` confirms it,
-and a lost receipt stays unknown, so check the list before asking again.
+An accepted request names no workspace, because Rex creates it: `rex list` confirms it.
+A reply that never arrives is read back from the device, and a read that shows exactly
+one workspace the app did not list before is that creation. When the read cannot settle
+it, the window warns rather than asking again, so check the list first.
 
 `rex list` reads the running app's last Rex observation. It never starts Rex,
 joins a session or requests a refresh. Rex is off by default. A disabled

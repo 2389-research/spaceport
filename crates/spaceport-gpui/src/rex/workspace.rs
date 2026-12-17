@@ -1,5 +1,5 @@
 // ABOUTME: Start a default shell on the device selected by New Workspace.
-// ABOUTME: Follow the receipt only while its original device and selection remain active.
+// ABOUTME: Follow the receipt, and a lost reply, only while its original device and selection remain active.
 use super::{Health, Key, Monitor};
 use crate::{SpaceportWindow, i18n::fl, menu::devices::RexDevices, window::Flash};
 use gpui::{AppContext, Context, FocusHandle, Window};
@@ -11,14 +11,15 @@ use std::{
 
 mod error;
 pub(crate) use error::Error;
+mod mutation;
+use mutation::{Intent, Settled};
 
 #[cfg(test)]
 mod tests;
 
 struct Request {
+    intent: Intent,
     origin: Origin,
-    pin: Arc<Pin>,
-    target: String,
     ticket: Weak<()>,
 }
 
@@ -30,13 +31,21 @@ struct Origin {
     focus: Option<FocusHandle>,
 }
 
-/// What Rex answered a creation this window asked for. Refusing to ask at all
-/// is [`Error`]; these are the outcomes of a request Rex received, and the
-/// last one stays unknown rather than becoming a success or a failure.
+/// What became of a creation this window asked for. Refusing to ask at all is
+/// [`Error`], and these three are what follows: a request that never left, a
+/// request Rex answered and refused, and one whose answer was lost and could
+/// not be settled from Rex's own list. Only a reply that names the workspace
+/// is a creation, and a reservation is held through all of them, so nothing is
+/// asked twice while any of this is open.
 enum Receipt {
-    Refused,
-    Unavailable,
-    Unknown,
+    /// The request never left this window, so nothing was created and asking
+    /// again is safe.
+    Undispatched,
+    /// Rex answered and refused it.
+    Rejected,
+    /// Rex may have created it. The reply was lost and one roster read could
+    /// not settle it, so the user reviews the list before asking again.
+    NeedsReview,
 }
 
 impl Monitor {
@@ -46,15 +55,26 @@ impl Monitor {
         }
         let pin = self.pin.clone()?;
         let target = self.device.clone()?;
+        // The fleet as it stands now is what a lost reply is settled against,
+        // so a verified observation is recorded with the intent, before the
+        // request can leave.
+        let intent = Intent::record(
+            target,
+            pin,
+            self.observation
+                .as_ref()?
+                .spaces
+                .iter()
+                .map(|space| space.id.clone()),
+        );
         let origin = Origin {
             selected: self.selected.clone(),
             focus,
         };
         let ticket = Arc::downgrade(self.pending_workspace.insert(Arc::new(())));
         Some(Request {
+            intent,
             origin,
-            pin,
-            target,
             ticket,
         })
     }
@@ -77,35 +97,75 @@ impl Origin {
 }
 
 impl Request {
+    /// Ask Rex exactly once. A reply names what it created or refuses the
+    /// request; a reply lost after the request left is read back instead.
     fn create(&self) -> Result<Key, Receipt> {
-        let connection =
-            spaceport_rex_client::device::connect_pending(&self.target, self.ticket.clone())
-                .map_err(|_| Receipt::Unavailable)?;
-        if Pin::decode(&connection.pin).map_err(|_| Receipt::Unavailable)? != *self.pin {
-            return Err(Receipt::Unavailable);
-        }
-        // Leave the connection under its setup deadline. Dropping the selection cancels both streams.
-        let created = control::create_session(connection.observer, &connection.pin, None, || {
-            self.ticket.strong_count() == 0
-        })
-        .map_err(|error| match error {
-            spaceport_rex_client::Error::Control(control::Error::CreationUnknown(_)) => {
-                Receipt::Unknown
+        // Leave the connection under its setup deadline, and give its streams
+        // back before any read that follows: dropping the selection cancels them.
+        let created = {
+            let connection = spaceport_rex_client::device::connect_pending(
+                &self.intent.target,
+                self.ticket.clone(),
+            )
+            .map_err(|_| Receipt::Undispatched)?;
+            if Pin::decode(&connection.pin).map_err(|_| Receipt::Undispatched)? != *self.intent.pin
+            {
+                return Err(Receipt::Undispatched);
             }
-            spaceport_rex_client::Error::Control(
+            control::create_session(connection.observer, &connection.pin, None, || {
+                self.ticket.strong_count() == 0
+            })
+        };
+        match created {
+            Ok(created) => Ok((created.session_id.into(), created.block_id.into())),
+            Err(spaceport_rex_client::Error::Control(
                 control::Error::Denied | control::Error::Refused(_) | control::Error::Moving,
-            ) => Receipt::Refused,
-            _ => Receipt::Unavailable,
-        })?;
-        Ok((created.session_id.into(), created.block_id.into()))
+            )) => Err(Receipt::Rejected),
+            Err(spaceport_rex_client::Error::Control(control::Error::CreationUnknown(_))) => {
+                self.reconcile()
+            }
+            Err(_) => Err(Receipt::Undispatched),
+        }
+    }
+
+    /// Read the same verified device once more, on a fresh connection, because
+    /// the reply to a request that may have run never arrived. The read is
+    /// Rex's own roster, so a workspace it confirms is the one it made.
+    fn reconcile(&self) -> Result<Key, Receipt> {
+        let connection =
+            spaceport_rex_client::device::connect_pending(&self.intent.target, self.ticket.clone())
+                .map_err(|_| Receipt::NeedsReview)?;
+        if Pin::decode(&connection.pin).map_err(|_| Receipt::NeedsReview)? != *self.intent.pin {
+            return Err(Receipt::NeedsReview);
+        }
+        let spaceport_rex_client::device::Connection {
+            guard,
+            observer,
+            pin,
+            screens,
+        } = connection;
+        let mut settled = Settled::Unsettled;
+        let read = control::observe(observer, &pin, |observed| {
+            let control::Observed::Settled(roster) = observed else {
+                return Ok(true);
+            };
+            settled = self.intent.settle(roster);
+            // One complete roster is all a reconcile asks for.
+            Ok(false)
+        });
+        drop((guard, screens));
+        match (read, settled) {
+            (Ok(()), Settled::Created(key)) => Ok(key),
+            _ => Err(Receipt::NeedsReview),
+        }
     }
 }
 
 impl SpaceportWindow {
     /// Asks Rex for a workspace, and says why when it does not even ask. A
     /// dispatched request is not a created workspace: Rex's own list confirms
-    /// it, and [`Self::finish_rex_workspace`] reports a lost receipt as
-    /// unknown.
+    /// it, and [`Self::finish_rex_workspace`] reports a lost reply that its
+    /// list could not settle as needing review.
     pub(crate) fn new_rex_workspace(
         &mut self,
         window: &mut Window,
@@ -197,9 +257,9 @@ impl SpaceportWindow {
         cx.global_mut::<Monitor>().pending_workspace = None;
         let message = match result {
             Ok(_) => fl!("sidebar-rex-workspace-missing"),
-            Err(Receipt::Unavailable) => fl!("sidebar-rex-workspace-reconnect"),
-            Err(Receipt::Refused) => fl!("sidebar-rex-workspace-refused"),
-            Err(Receipt::Unknown) => fl!("sidebar-rex-workspace-unknown"),
+            Err(Receipt::Undispatched) => fl!("sidebar-rex-workspace-reconnect"),
+            Err(Receipt::Rejected) => fl!("sidebar-rex-workspace-refused"),
+            Err(Receipt::NeedsReview) => fl!("sidebar-rex-workspace-unknown"),
         };
         self.show_flash(Flash::warning(message), cx);
         true

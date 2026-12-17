@@ -1,5 +1,5 @@
 // ABOUTME: Check New Workspace answers a stale device, a request in flight and a full pool.
-// ABOUTME: Keep the one accepted request distinct from its receipt, and a lost receipt unknown.
+// ABOUTME: Keep the one accepted request distinct from its receipt, and a lost reply for review.
 use super::*;
 use crate::{controls::Command, window::Refusal};
 
@@ -102,7 +102,7 @@ fn a_full_worker_pool_refuses_without_reserving(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
-fn a_lost_receipt_does_not_become_a_creation(cx: &mut gpui::TestAppContext) {
+fn a_lost_reply_that_could_not_be_settled_asks_for_review(cx: &mut gpui::TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         cx.set_global(rex_device());
         crate::sidebar::layout_tests::fixture_window(window, cx)
@@ -112,7 +112,7 @@ fn a_lost_receipt_does_not_become_a_creation(cx: &mut gpui::TestAppContext) {
             let Some(request) = cx.global_mut::<Monitor>().reserve_workspace(None) else {
                 panic!("no request")
             };
-            let lost: Result<Key, Receipt> = Err(Receipt::Unknown);
+            let lost: Result<Key, Receipt> = Err(Receipt::NeedsReview);
             assert!(view.finish_rex_workspace(
                 &request.ticket,
                 &request.origin,

@@ -2,4 +2,4 @@
 # connected and the full worker pool read as the sidebar's own warnings do;
 # this file adds the reason for a creation already in flight.
 
-error-rex-workspace-pending = A Rex workspace is already being created. Wait for it to appear before asking again.
+error-rex-workspace-pending = A Rex workspace request is already in flight. Wait for Rex’s answer before asking again.
