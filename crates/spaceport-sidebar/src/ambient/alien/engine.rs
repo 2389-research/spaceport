@@ -98,9 +98,9 @@ pub enum StageKind {
     Off,
     /// [`QUIET_ROOM`] or less: only the floor.
     Quiet,
-    /// Under [`SOLID_ROOM`]: the central figure, with the extra channels faded.
+    /// Under `SOLID_ROOM`: the central figure, with the extra channels faded.
     Dimmed,
-    /// The room is at least [`WIDE_RATIO`] times the panel's width tall: the
+    /// The room is at least `WIDE_RATIO` times the panel's width tall: the
     /// figure has space round it.
     Wide,
     /// The room is shorter than that, so the figure sits close to its width.
@@ -118,7 +118,7 @@ pub struct Stage {
     /// The gap's height: `bottom - top`.
     pub room: f32,
     /// How strongly a study shows there, from 0 to 1: the room's height
-    /// ramped from [`QUIET_ROOM`] to [`SOLID_ROOM`]. Every alpha is scaled by
+    /// ramped from [`QUIET_ROOM`] to `SOLID_ROOM`. Every alpha is scaled by
     /// it, so a cramped panel fades rather than crowds.
     pub strength: f32,
     /// Which layout the room admits.
@@ -140,7 +140,7 @@ pub struct Stage {
 /// in panel order from the top down; `off` asks for the layout an off ambient
 /// layer would have, whose kind is [`StageKind::Off`] and which never animates.
 ///
-/// The gap is the largest run between bands, each side held [`PROTECTION`]
+/// The gap is the largest run between bands, each side held `PROTECTION`
 /// pixels clear of them and clipped to the panel, and a near tie goes to the
 /// later run.
 pub fn layout(i: usize, w: f32, h: f32, rows: &[(f32, f32)], off: bool) -> Stage {
@@ -352,8 +352,8 @@ impl G {
         self.rect((at.0 - r / 2., at.1 - r / 2.), (r, r), a, c);
     }
 
-    /// An arc `r` about `at`, cut into as many segments as its length and
-    /// radius need, at most 16 to the radian.
+    /// An arc `r` about `at`, cut into segments `sweep` and `r` make worth
+    /// drawing: at most sixteen to the radian, and never fewer than five.
     pub fn arc(&mut self, at: (f32, f32), r: f32, sweep: Sweep, a: f32, d: f32, c: Ink) {
         let steps = (sweep.span.abs() * (4. + r.sqrt()).min(16.)).ceil().max(5.);
         let points = arc_points(

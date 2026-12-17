@@ -105,16 +105,17 @@ fn readouts(g: &mut G, spare: f32, gain: f32) {
 }
 
 /// The glyph run, the bar run and the rule at each end of the panel: the
-/// readout that is always there once the gap outgrows the figure.
+/// readout that is always there once the gap outgrows the figure. `bright`
+/// draws the marks that carry data and `faint` the rules between them.
 fn edge_rows(g: &mut G, top: f32, base: f32, gain: f32) {
-    let rule_a = 0.57 * gain;
-    let rule_b = 0.25 * gain;
+    let bright = 0.57 * gain;
+    let faint = 0.25 * gain;
     let (q, i) = (g.q, g.i as i32);
     for side in [-1., 1.] {
         let y = if side > 0. { base } else { top };
         for j in 0..8 {
             let id = i * 7 + j * 11 + if side > 0. { 2 } else { 0 };
-            let a = rule_a * (0.77 + 0.23 * (q + j as f32).cos());
+            let a = bright * (0.77 + 0.23 * (q + j as f32).cos());
             let c = if j == 0 { Ink::Muted } else { Ink::Primary };
             g.rune((-95. + j as f32 * 10., y), 3.75, id, a, c, 0.);
         }
@@ -127,13 +128,13 @@ fn edge_rows(g: &mut G, top: f32, base: f32, gain: f32) {
             };
             let h = tall * (0.8 + 0.2 * (q * 2. + j as f32 * 0.35).sin());
             let (a, c) = if j % 7 == 0 {
-                (rule_a, Ink::Muted)
+                (bright, Ink::Muted)
             } else {
-                (rule_a * 0.65, Ink::Primary)
+                (bright * 0.65, Ink::Primary)
             };
             g.rect((x, y - h / 2.), (1.24, h), a, c);
         }
-        g.line((-7., y), (20., y), rule_b, 0.8, Ink::Primary);
+        g.line((-7., y), (20., y), faint, 0.8, Ink::Primary);
         let u = y - side * 13.;
         let rule = [
             (-96., u),
@@ -143,8 +144,8 @@ fn edge_rows(g: &mut G, top: f32, base: f32, gain: f32) {
             (-27., u),
             (96., u),
         ];
-        g.path(&rule, rule_b, 1., Ink::Primary);
-        g.line((-93., u), (-72., u), rule_a, 2., Ink::Muted);
+        g.path(&rule, faint, 1., Ink::Primary);
+        g.line((-93., u), (-72., u), bright, 2., Ink::Muted);
     }
 }
 
