@@ -10,9 +10,11 @@ import Foundation
 /// resizes no terminal, closes no session and sends no input, so a view that is
 /// already open keeps the route it was opened with.
 ///
-/// No view opens a destination from this choice yet: #729 connects the native
-/// roster and detail, and until then every visit in this build keeps its
-/// terminal. What is settled here is the choice and the route it names.
+/// Home's agent row reads the choice for the one visit it begins. No screen
+/// presents an agent's Briefing yet — #759 wires the roster's selection to the
+/// detail — so a Briefing choice keeps the terminal that row has always opened,
+/// which is the rollout's fallback for a build without the surface. What is
+/// settled here is the choice, the route it names and the fallback.
 enum BriefingEntry: String {
     /// The app's navigation so far: the agent's own terminal in its live pane.
     case existing
@@ -63,5 +65,27 @@ enum BriefingEntry: String {
     /// Briefing detail is not an agent selection and must not use this helper.
     func route(for origin: Origin) -> Route {
         origin == .agentRow && self == .briefing ? .briefingDetail : .terminal
+    }
+
+    /// Whether this build presents an agent's Briefing at all.
+    ///
+    /// No screen presents one yet: #759 wires the roster's selection to
+    /// ``BriefingDetailView``. Until a screen does, a Briefing choice opens the
+    /// terminal the app has always opened, which is the fallback the rollout
+    /// asks of a build without the surface — a visit lands where it always did,
+    /// and the switch says so rather than promising a place that is not drawn.
+    /// The change that presents the detail answers this with its own fact.
+    static let presented = false
+
+    /// Whether a visit asked for by `origin` opens the agent's terminal in this
+    /// build.
+    ///
+    /// A Briefing choice opens the detail only where this build presents one;
+    /// every other answer, a Briefing choice included, opens the terminal the
+    /// app has always opened. Reading this decides the next visit and nothing
+    /// else: it ends no session, reconnects nothing, focuses no pane, replays
+    /// no input and leaves every draft with the recipient it was typed for.
+    func opensTerminal(for origin: Origin) -> Bool {
+        !(Self.presented && route(for: origin) == .briefingDetail)
     }
 }
