@@ -1227,7 +1227,8 @@
         "herdr1": {
           "status": "not_run",
           "evidence": [
-            "evidence/native-platform-results.md"
+            "evidence/native-platform-results.md",
+            "evidence/tng8/logs/L5-niri-desktop-suite-20261217.log"
           ]
         },
         "core": {

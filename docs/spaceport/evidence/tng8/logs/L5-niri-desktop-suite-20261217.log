@@ -1,0 +1,69 @@
+# Native Linux desktop suite — niri 26.04 Wayland, 2026-12-17 (r844 / A51)
+
+Spaceport `87b81edab` (`origin/main` at run time) with the menu fixture commit
+`362e64142` from PR #1183 (the fixture paints the frames it measures instead
+of waiting on a compositor frame callback). Machine: developer desktop
+`tinyboi`, Fedora 44, x86_64, Wayland session, compositor niri 26.04 (tiling,
+DankMaterialShell, 1.5x output scale); the dms matrix screensaver had owned
+the focused tile earlier in the sitting. Runtime: Herdr `0.9.5`
+`/home/clint/qualification/herdr` (the digest-verified `herdr-linux-x86_64`
+copy the L1/L2 records name).
+
+Every fixture below ran with the display exported:
+
+    export DISPLAY=:0 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000
+    export HERDR_TEST_TMPDIR=/tmp HERDR_TEST_BINARY=/home/clint/qualification/herdr
+    cargo test --locked -p spaceport-gpui --features integration-test \
+      --test live_gui <name> -- --ignored --exact --nocapture --test-threads=1
+
+## Result — 13 passed, 1 failed (font class)
+
+| Fixture | Result | Covers |
+| --- | --- | --- |
+| `native_gui_live` | **PASS** 10.42 s | startup, attach, 12 UI steps (tabs, splits, workspace navigation), shell I/O, native resize, reconnect with persisted state, fresh input pipeline, external workspace push, second window |
+| `native_application_menus` | **PASS** 15.75 s | menu bar geometry at 1200 and 360 px, native menu clicks, keyboard reachability, About dispatch, shortcut editor |
+| `native_input_shutdown_terminal` | **PASS** 7.56 s | input handler teardown on the terminal focus |
+| `native_input_shutdown_dialog` | **PASS** 8.27 s | same for a dialog field |
+| `native_input_shutdown_search` | **PASS** 7.21 s | same for a search field |
+| `chat_start::native_chat_start_errors` | **PASS** 17.05 s | conversation-start presentation and error paths |
+| `native_sidebar_probe_failure_exits_without_aborting` | **PASS** 8.91 s | deliberate paint probe failure exits 1 with the diagnostic, no abort |
+| `native_local_controls` | **PASS** (suite run) | attribution glyphs, local actions, popup isolation, focus at two sizes |
+| `native_notifications` | **PASS** (suite run) | four offline previews at narrow/wide, disabled/delayed policy bypass, inert offline command |
+| `native_shared_settings_fallback` | **PASS** (suite run) | one unreadable shared value keeps its default beside one that applies |
+| `preview_branding::native_preview_branding` | **PASS** (suite run) | rich-chat geometry and both themes |
+| `saved_state::recovery::native_saved_state_recovery` | **PASS** (own Xvfb, suite run) | view-only restore across restarts (A09 half) |
+| `shutdown::native_local_shutdown_and_reconnect` | **PASS** (own Xvfb, suite run) | intentional Herdr shutdown, stopped card, explicit start (A22/A24 half) |
+| `native_sidebar` | **FAIL** | child glyphs clipped (see below) |
+
+## The one failure: `native_sidebar`, font class
+
+`SIDEBAR native paint FAIL: native paint probe "sidebar-child": child glyphs
+clipped: sidebar-child`. The probe (`crates/spaceport-gpui/src/sidebar/layout_tests.rs`)
+flags a glyph whose ink box leaves the label's clip mask. Instrumented values
+for the failing row: glyph `h` ink `(84, 121.85)..(91.10, 136.37)`, label mask
+`(84, 124)..(266.67, 140)` — the ascenders reach ~2.15 px above the label box
+in the fontconfig-resolved face on this host (the `typographic_bounds` query is
+the same fontconfig path #428 records as naming a different face between
+queries). Not a regression from this sitting's changes: the probe fails the
+same way at `87b81edab` with no local edits, and #428's one-device-pixel
+tolerance covers the mask width and left/width compares, not the vertical ink
+box. Classified as the #428 font probe class; not fixed here.
+
+## Notes for the next sitting
+
+- Export `DISPLAY` and `WAYLAND_DISPLAY` in the shell that runs the suite. A
+  headless invocation (both unset) produces misleading results: the three
+  `native_input_shutdown_*` fixtures fail at their "Wayland required" guard,
+  and window-geometry fixtures fail on desktop sizes because GPUI opened no
+  desktop window. In the earlier suite run without the env, `chat_start`
+  (480 vs 1200), `native_gui_live` (resize step timeout) and the compact-width
+  menu iteration failed that way; all three pass with the env exported.
+- `native_application_menus` still needs PR #1183's fixture commit on this
+  desktop; without it the fixture reads geometry before Wayland's first
+  configure and fails with "menu did not paint".
+- `native_sidebar` on this host: see the font class above.
+- No native screenshots: the Linux GPUI platform does not implement
+  `render_to_image`.
+- Clipboard native matrix is macOS-gated in `live_gui.rs` (local/remote
+  clipboard, CJK selection), so A51's clipboard half has no Linux native run.
+- The `core` leg of A51 has not run (x9by's lane).
