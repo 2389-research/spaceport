@@ -35,6 +35,16 @@ impl Attention {
         crate::preferences::state_dir().map(|dir| dir.join(FILE))
     }
 
+    /// An inbox holding `items`, kept in no file: the events a window shows
+    /// for a test, without the state directory a launch reads.
+    #[cfg(test)]
+    pub(crate) fn seeded(items: Vec<super::Item>) -> Self {
+        Self {
+            inbox: Inbox::of(items),
+            ..Self::default()
+        }
+    }
+
     fn at(path: Option<PathBuf>) -> Self {
         let saved = path
             .as_deref()
@@ -93,13 +103,19 @@ impl Attention {
             return;
         }
         let at = now();
+        let mut added = 0;
         cx.update_global::<Self, _>(|attention, _| {
-            let added = attention.inbox.observe(&device, at);
+            added = attention.inbox.observe(&device, at);
             if attention.due(added, at) {
                 attention.saved_at = at;
                 attention.changed();
             }
         });
+        // An event kept is one no window has drawn yet, and a roster arrives
+        // without one; ask for the frame that shows its count.
+        if added > 0 {
+            cx.refresh_windows();
+        }
     }
 
     /// Whether this reading is worth a write: a new event at once, and what

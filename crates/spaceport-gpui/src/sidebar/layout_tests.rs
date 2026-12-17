@@ -111,6 +111,8 @@ mod resize_grip;
 #[cfg(test)]
 mod rex;
 #[cfg(test)]
+mod rex_inbox;
+#[cfg(test)]
 mod row_drag;
 #[cfg(test)]
 mod rtl_layouts;

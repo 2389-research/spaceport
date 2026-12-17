@@ -35,6 +35,7 @@ impl SpaceportWindow {
             agents,
             search: results,
             filtered,
+            unread,
             drop_rows,
             drop_requests,
             drop_dragged,
@@ -218,7 +219,14 @@ impl SpaceportWindow {
                                         m.look,
                                     )
                                     .justify_between()
-                                    .child(agents_sort(self, cx)),
+                                    .child(
+                                        div()
+                                            .row()
+                                            .items_center()
+                                            .gap(px(m.look.density.gap()))
+                                            .children(self.inbox_badge(unread))
+                                            .child(agents_sort(self, cx)),
+                                    ),
                                 )
                             })
                             .child(agents)
