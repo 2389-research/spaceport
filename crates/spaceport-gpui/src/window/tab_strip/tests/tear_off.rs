@@ -84,6 +84,31 @@ fn a_tab_dropped_inside_the_window_tears_nothing_off(cx: &mut TestAppContext) {
     assert_eq!(primary(&view, cx), Some(Pick::Herdr("a".into())));
 }
 
+/// A pointer that leaves the window does not end the drag: a held button
+/// keeps the pointer with the window it was pressed in on every backend, so
+/// the release out there is the drop, and the tab opens in a new window.
+#[gpui::test]
+fn a_tab_carried_out_of_the_window_waits_for_its_release(cx: &mut TestAppContext) {
+    let (view, cx) = four_tabs(cx, true);
+    carry_to(cx, "tab-c", OUTSIDE);
+    cx.simulate_event(MouseExitEvent {
+        position: OUTSIDE,
+        pressed_button: Some(MouseButton::Left),
+        modifiers: Modifiers::default(),
+    });
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        // Past the window's edges, and still carried.
+        assert!(view.tab_drag.as_ref().is_some_and(|drag| drag.outside()));
+    });
+    assert!(torn(cx).is_empty());
+
+    drop_at(cx, OUTSIDE);
+    assert_eq!(torn(cx).len(), 1);
+    assert_eq!(torn(cx)[0].pick, Pick::Herdr("c".into()));
+    view.read_with(cx, |view, _| assert!(view.tab_drag.is_none()));
+}
+
 /// A lone tab, which nothing in its strip could be reordered with, and a
 /// daemon that cannot move tabs, can still be carried off.
 #[gpui::test]
