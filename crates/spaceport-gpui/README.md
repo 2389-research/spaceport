@@ -522,7 +522,7 @@ requested. Size steppers coalesce repeated changes; click a size to type an
 integer from 8 through 48. Enter or blur saves, Escape cancels.
 Accepted saves survive closing Settings. Family and size edits preserve configured
 fallbacks and unrelated settings in `spaceport/config.local.toml`. General retains
-browser-skill installation/removal and configuration paths.
+agent-skill installation/removal and configuration paths.
 
 Settings groups its pages: Appearance (Theme, Sidebar, Fonts, Status bar),
 Behaviour (General, Tabs & panes, Code, Notifications), Connect (Integrations,
@@ -530,7 +530,7 @@ Plugins, Cloud devices) and Advanced (Configuration), with a search box above
 them that finds any row. Every row shows whether it is shared with Herdr or
 local to this app. General has **Show listening ports**, **Smooth scrolling**,
 the clipboard notification overrides, **Remove worktrees of merged PRs**,
-the browser skill and **Install beta releases**.
+the agent skill and **Install beta releases**.
 Tabs & panes has the tab bar, **Confirm before closing** a tab, pane or
 workspace, **Focus follows mouse** and session restore. Notifications has
 delivery, **Finished notifications**, the in-app toast overrides (a 0-3600
@@ -2092,7 +2092,7 @@ removed; a skill of the same name you wrote yourself is left alone.
   closing it, is remembered in `$XDG_STATE_HOME/herdr/gpui/agent-skill.json`
   and it is not asked again.
 - Preferences > Agents installs or removes it at any time; so does the
-  palette's **Install Browser Skill for Agents**.
+  palette's **Install Agent Skill for Local Agents**.
 - Only release builds offer or refresh the skill. A development build never
   points your agents at itself unless you install from it explicitly.
 - `[agent_skill] install` in `spaceport/config.local.toml` wins over the saved

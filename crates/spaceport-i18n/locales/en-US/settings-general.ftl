@@ -5,7 +5,7 @@
 settings-general-section-interface = Interface
 settings-general-section-features = Features
 settings-general-section-clipboard = Clipboard
-settings-general-section-browser-skill = Browser skill
+settings-general-section-browser-skill = Agent skill
 settings-general-section-startup = Startup
 ## Rows.
 
