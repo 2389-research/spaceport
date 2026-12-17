@@ -127,6 +127,8 @@ impl Localize for Error {
                 method = method.to_string(),
                 error = source.localize()
             ),
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            Self::RexAttention(error) => error.localize(),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             Self::RexPreset(error) => error.localize(),
             #[cfg(any(target_os = "macos", target_os = "linux"))]

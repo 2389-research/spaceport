@@ -276,7 +276,7 @@ impl Document {
 }
 
 impl Monitor {
-    fn fleet_device(&self) -> Device {
+    pub(crate) fn fleet_device(&self) -> Device {
         let observation = self.observation.as_ref();
         Device {
             target: self.device.clone(),

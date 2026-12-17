@@ -107,7 +107,14 @@ pub(super) fn receive_observations(receive: Feed, target: Option<String>, cx: &m
                     };
                     monitor.coalesced = superseded;
                     match result {
-                        Ok(frame) => monitor.publish(frame),
+                        Ok(frame) => {
+                            monitor.publish(frame);
+                            // Every verified roster is what the inbox keeps,
+                            // so a change made while the window shows another
+                            // device is still found later.
+                            let device = monitor.fleet_device();
+                            crate::rex::attention::Attention::note(cx, device);
+                        }
                         Err(error) => {
                             #[cfg(feature = "integration-test")]
                             eprintln!("Rex observer stopped: {error}");

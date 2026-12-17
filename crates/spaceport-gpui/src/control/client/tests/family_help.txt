@@ -205,6 +205,20 @@ spaceport rex watch [--after INSTANCE:REVISION] [--wait SECONDS]
     continue starts the stream with a resnapshot line instead of pretending
     the rows continue. --wait is how long one request waits for a change
     (up to 600 seconds, 300 by default). Exits 8 when Rex is disabled.
+spaceport rex attention [QUERY] [--target TARGET] [--unread] [--history] [--snoozed]
+    The agents that finished, failed or need a decision, including events from
+    before this app run. QUERY matches a device, session, block, report, kind,
+    title, reason or state. --target names one saved device. --unread lists
+    only what nobody acknowledged, --snoozed adds what a snooze still holds
+    back, and --history lists every event kept, snoozed ones included. Nothing
+    here is authority over the agent: acknowledging or snoozing only changes
+    what this inbox shows. Exits 8 when Rex is off.
+spaceport rex acknowledge ID
+    Settle one event as read. ID is one `rex attention` printed. Exits 5 when
+    nothing keeps that ID.
+spaceport rex snooze ID SECONDS
+    Hold one event out of the inbox for SECONDS, which the app caps at 30 days.
+    Zero asks for it back at once. Exits 5 when nothing keeps that ID.
 spaceport rex focus SESSION_ID BLOCK_ID [--target TARGET]
     Select an existing pane locally in the Rex workspace preview. TARGET names
     the device that owns both IDs, for hosts that share them.
