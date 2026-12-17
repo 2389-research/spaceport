@@ -181,8 +181,8 @@ passes at the pinned commit.
 The state reports the program published beside the screen were `working` then
 `idle` at launch, `working` then `idle` during the refused turn, and `clear` on
 quit, which is why `logs/linux/primary/summary.json` lists `["working", "idle"]`
-for the launch step and `["clear"]` for the quit step. The continuation attempt,
-where the agent exited, reported `working` then `done`. Those are the reports
+for the launch step and `["clear"]` for the quit step. The continuation attempts,
+where the agent exited, reported `working` then `error`. Those are the reports
 Spaceport's status line reads, so the desktop window would have shown the same
 activity for this conversation.
 
