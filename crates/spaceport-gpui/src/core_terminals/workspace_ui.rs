@@ -480,6 +480,8 @@ impl SpaceportWindow {
         }
     }
 
+    /// Opens a member's own terminal, and says why when it cannot: a click
+    /// that changes nothing on screen leaves the reader guessing.
     fn open_core_workspace_member(
         &mut self,
         group: Uuid,
@@ -491,9 +493,16 @@ impl SpaceportWindow {
         match self.core_terminals.hub.backend_for(core_id) {
             Ok(_) => {}
             // A member opens only on its own live Core, already joined.
-            Err(Mismatch::Absent | Mismatch::Lost | Mismatch::Other) => return,
+            Err(Mismatch::Absent | Mismatch::Lost | Mismatch::Other) => {
+                self.show_flash(
+                    Flash::warning(fl!("core-workspace-member-no-core", terminal = terminal_id)),
+                    cx,
+                );
+                return;
+            }
         }
         let Access::Ready(document) = self.core_workspace_access(cx) else {
+            self.show_member_stale(terminal_id, cx);
             return;
         };
         if !document.value.workspaces().iter().any(|workspace| {
@@ -503,21 +512,28 @@ impl SpaceportWindow {
                     .iter()
                     .any(|member| member.core_id == core_id && member.terminal_id == terminal_id)
         }) {
+            self.show_member_stale(terminal_id, cx);
             return;
         }
         let observed = cx
             .try_global::<observation::Observation>()
             .is_some_and(|observation| observation.projection().observes(core_id, terminal_id));
         if !observed {
+            self.show_flash(
+                Flash::warning(fl!("core-workspace-member-unseen", terminal = terminal_id)),
+                cx,
+            );
             return;
         }
         let Ok(terminal) = TerminalId::new(terminal_id.to_owned()) else {
+            self.show_member_stale(terminal_id, cx);
             return;
         };
         let Some(key) = cx
             .try_global::<observation::Observation>()
             .and_then(|observation| observation.projection().group_key(group))
         else {
+            self.show_member_stale(terminal_id, cx);
             return;
         };
         if !self.show_core_group(&key, cx) {
@@ -556,6 +572,15 @@ impl SpaceportWindow {
                 cx,
             );
         }
+    }
+
+    /// The click's group document does not list the member yet, so the row it
+    /// came from is older than the Core's answer.
+    fn show_member_stale(&mut self, terminal_id: &str, cx: &mut Context<Self>) {
+        self.show_flash(
+            Flash::warning(fl!("core-workspace-member-stale", terminal = terminal_id)),
+            cx,
+        );
     }
 
     pub(crate) fn open_core_workspace_dialog(

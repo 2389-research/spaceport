@@ -99,6 +99,7 @@ mod live;
 mod machine_member;
 #[cfg(unix)]
 mod member_affordance;
+mod open_refusal;
 mod remote_selection;
 
 #[gpui::test]
