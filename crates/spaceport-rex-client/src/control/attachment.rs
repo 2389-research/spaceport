@@ -56,6 +56,7 @@ struct Target {
     client: String,
     control: Control<Channel>,
     session: String,
+    window: Option<String>,
 }
 
 enum Access {
@@ -202,7 +203,12 @@ impl Target {
             .ok_or(Error::Invalid)?
             .to_owned();
         if matches!(self.access, Access::Shared(_)) {
-            self.control.verify_target(&self.session, &self.block)?;
+            let view = self.control.verify_target(&self.session, &self.block)?;
+            self.window = view
+                .blocks
+                .into_iter()
+                .find(|block| block.block_id == self.block)
+                .and_then(|block| block.window_id);
         }
         self.check_membership()?;
         let body = self.call("data.connect", json!({
@@ -243,7 +249,8 @@ impl Control<Channel> {
                     self.inbox.receive(&text, "")?;
                     self.inbox.discard_observations();
                 }
-                _ => return Err(crate::Error::Disconnected),
+                Ok(Message::Close(frame)) => return Err(super::closed(frame)),
+                _ => return Err(Error::Invalid.into()),
             }
         }
         Ok(())
@@ -294,8 +301,8 @@ impl Data {
         for _ in 0..budget {
             if display.exit_code.is_some() {
                 return match purpose {
-                    Drain::Command | Drain::WorkerInput => Err(crate::Error::Disconnected),
-                    Drain::Paint => Ok(false),
+                    Drain::Command => Err(crate::Error::Disconnected),
+                    Drain::WorkerInput | Drain::Paint => Ok(false),
                 };
             }
             match self.read() {
@@ -331,7 +338,7 @@ impl Data {
                 Ok(None)
             }
             Message::Pong(_) => Ok(None),
-            Message::Close(_) => Err(crate::Error::Disconnected),
+            Message::Close(frame) => Err(super::closed(frame)),
             _ => Err(Error::Invalid.into()),
         }
     }
@@ -358,6 +365,14 @@ impl Data {
 }
 
 impl Terminal {
+    /// Check the fresh session view before giving the worker its input queue.
+    pub fn check_window(&self, expected: &str) -> Result<()> {
+        if self.target.window.as_deref() != Some(expected) {
+            return Err(crate::Error::Identity);
+        }
+        Ok(())
+    }
+
     /// Join the selected terminal without claiming its size or changing remote focus.
     /// Both streams must come from the same freshly verified server instance.
     pub fn attach_shared(
@@ -426,6 +441,7 @@ impl Terminal {
             client: String::new(),
             control,
             session: session.to_owned(),
+            window: None,
         };
         let ticket = target.join()?;
         let mut data = Data::new(upgrade(
@@ -620,8 +636,9 @@ impl spaceport_backend::Terminal for Terminal {
         let caught_up = self
             .data
             .drain_ready(&mut self.display, Drain::WorkerInput)?;
+        // Yield without writing. The worker consumes Ended and discards the deferred key.
         if self.display.exit_code.is_some() {
-            return Err(crate::Error::Disconnected);
+            return Ok(false);
         }
         if !caught_up && !self.input_yielded {
             self.input_yielded = true;
@@ -642,7 +659,8 @@ impl spaceport_backend::Terminal for Terminal {
             // Unlike a key, a size request does not depend on the latest VT modes.
             self.data.drain_ready(&mut self.display, Drain::Paint)?;
             if self.display.exit_code.is_some() {
-                return Err(crate::Error::Disconnected);
+                // The final grid belongs to the exited program. Leave it intact for next().
+                return Ok(());
             }
             let dimensions = self.target.shared_action(SIZE, json!({}))?;
             // Never claim the block. Rex defers a racing request if another client takes it.
@@ -685,6 +703,10 @@ impl spaceport_backend::Terminal for Terminal {
     }
 
     fn next(&mut self, timeout: Duration) -> Result<Vec<SurfaceUpdate>> {
+        // An exit observed during a command survives the control stream closing.
+        if self.display.exit_code.is_some() {
+            return self.updates();
+        }
         // Yield to data after each control batch. A full batch is not a sequence gap.
         self.target.control.drain()?;
         let pending = self.updates()?;

@@ -150,21 +150,6 @@ if [[ ${2:-} == --devices ]]; then
   # macOS denies /usr/bin/login in this sandbox. Once Spaceport creates
   # its workspace, open a second tab there with an explicit shell.
   if [[ -n ${SPACEPORT_REX_TEST_HOST:-} && -n ${SPACEPORT_REX_TEST_SESSION:-} ]]; then
-    mkfifo workspace-events
-    "$reader" --follow "$sock" <identity.json >workspace-events 2>workspace-events.err &
-    native=$!
-    (
-      while IFS= read -r -t 70 update; do
-        if created=$(jq -er --arg sid "$sid" '.sessions[] | select(.session_id!=$sid) | .session_id' <<<"$update"); then
-          # End the observer before closing its pipe.
-          kill -TERM "$native"
-          probe window new -s "$created" --shell=none --cwd "$root/home" --json external -- /bin/bash --noprofile --norc -i >external.json
-          exit 0
-        fi
-      done <workspace-events
-      exit 1
-    ) &
-    watcher=$!
     (
       cd "$repo"
       export HERDR_TEST_TMPDIR=/tmp
@@ -172,12 +157,20 @@ if [[ ${2:-} == --devices ]]; then
       SPACEPORT_REX_TEST_HOST_TWO="unix://$sock" SPACEPORT_REX_TEST_SECOND_SESSION="$sid" SPACEPORT_REX_TEST_EXTERNAL_TAB=1 \
         cargo test --locked -p spaceport-gpui --features integration-test --test live_gui \
         rex_device::native_rex_hosts -- --ignored --exact --nocapture
-    )
-    wait "$watcher"
-    watcher=''
-    wait "$native" || test "$?" = 143
-    native=''
-    test ! -s workspace-events.err
+    ) | while IFS= read -r line; do
+      printf '%s\n' "$line"
+      # Serial libtest writes the test name before the first stdout line.
+      [[ $line == rex_fixture_workspace_ready || $line == 'test rex_device::native_rex_hosts ... rex_fixture_workspace_ready' ]] || continue
+      # Read the private server once after selection. No idle observer must survive SSH setup.
+      test ! -e external.json
+      "$reader" --native "$sock" <identity.json >workspace.json
+      created=$(jq -er --arg sid "$sid" '[.sessions[] | select(.session_id!=$sid)] | select(length==1) | .[0].session_id' workspace.json)
+      initial=$(jq -er --arg sid "$created" '.sessions[] | select(.session_id==$sid) | .blocks[0].block_id' workspace.json)
+      probe wait --for 5s -s "$created" --json "$initial" </dev/null >login-exit.json 2>login-exit.err || test "$?" = 127
+      jq -e '.exit_code == 127' login-exit.json >/dev/null
+      probe window new -s "$created" --shell=none --cwd "$root/home" --json external -- /bin/bash --noprofile --norc -i </dev/null >external.json
+    done
+    test -s external.json
     read_roster | jq -e --slurpfile tab external.json 'any(.sessions[].blocks[]; .block_id==$tab[0].block_ids[0])'
   fi
   exit 0

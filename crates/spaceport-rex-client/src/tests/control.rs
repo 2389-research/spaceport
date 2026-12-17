@@ -213,3 +213,30 @@ fn bounded_handoff_rejects_an_unanswered_event_flood() {
         Err(Fault::Backlog)
     ));
 }
+
+#[test]
+fn retry_only_broken_transports() {
+    use std::io::ErrorKind;
+    for kind in [
+        ErrorKind::ConnectionReset,
+        ErrorKind::TimedOut,
+        ErrorKind::BrokenPipe,
+    ] {
+        let error = Fault::from(tungstenite::Error::Io(kind.into()));
+        assert!(Error::Control(error).retryable_transport());
+    }
+    for error in [
+        Error::Identity,
+        Error::Untrusted,
+        Error::Control(Fault::Denied),
+        Error::Control(Fault::Refused(403)),
+        Error::Control(Fault::Sequence),
+        Error::Control(Fault::Handshake),
+        Error::Stream(ErrorKind::PermissionDenied.into()),
+        // SSH may close before the identity prefix on a rejected login.
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        Error::Ssh(ssh::Error::Stream(ErrorKind::UnexpectedEof.into())),
+    ] {
+        assert!(!error.retryable_transport());
+    }
+}

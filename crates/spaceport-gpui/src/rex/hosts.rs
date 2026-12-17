@@ -117,10 +117,19 @@ impl Host {
     }
 
     pub(crate) fn verify(&self, pin: &[u8]) -> Result<(), Error> {
-        if Self::new(&self.target, &self.label, pin)? != *self {
+        let observed = Self::new(&self.target, &self.label, pin)?;
+        if !self.same_device(&observed) {
             return Err(Error::Identity);
         }
         Ok(())
+    }
+
+    /// The label and launch setting belong to the client. All other fields bind the server.
+    pub(super) fn same_device(&self, other: &Self) -> bool {
+        let mut observed = other.clone();
+        observed.automatic = self.automatic;
+        observed.label.clone_from(&self.label);
+        self == &observed
     }
 
     /// The same device under another name. The label is a label: the target and

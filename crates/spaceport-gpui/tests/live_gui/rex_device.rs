@@ -67,6 +67,8 @@ fn run_device(
             }
             if std::env::var_os("SPACEPORT_REX_TEST_EXTERNAL_TAB").is_some() {
                 command.env("SPACEPORT_REX_TEST_EXTERNAL_TAB", "1");
+                // Pass the workspace signal to the fixture. Keep diagnostics in gui.log.
+                command.stdout(std::process::Stdio::inherit());
             }
             if step != "add" {
                 break;
@@ -127,6 +129,7 @@ fn run_device(
         for line in log.lines().filter(|line| {
             line.starts_with("rex_workspace_reselect_us=")
                 || line.starts_with("rex_first_")
+                || line.starts_with("rex_recovery_")
                 || line.starts_with("rex_created=")
         }) {
             eprintln!("{step} {line}");

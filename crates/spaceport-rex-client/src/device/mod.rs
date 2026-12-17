@@ -123,3 +123,45 @@ pub fn connect_pending(address: &str, pending: Weak<()>) -> Result<Connection> {
         pin: serde_json::to_vec(&pin)?,
     })
 }
+
+/// Restore passive exports only on the observer's exact endpoint and instance.
+/// Keep the guard until the replacement sampler stops.
+#[cfg(feature = "terminal")]
+pub fn reopen_screens(
+    address: &str,
+    expected: &crate::control::Pin,
+    pending: Weak<()>,
+) -> Result<(crate::control::Screens, ssh::Guard)> {
+    let opening = Opening::new(pending.clone());
+    opening.check()?;
+    let (channel, guard) = match Target::parse(address).ok_or(Error::Untrusted)? {
+        Target::Ssh(host) => {
+            let (stream, guard) = ssh::screen(host, expected, pending)?;
+            (Channel::Unix(stream), guard)
+        }
+        target => {
+            let channel = match target {
+                Target::Local(path) => {
+                    let default;
+                    let path = if let Some(path) = path {
+                        path
+                    } else {
+                        default = opening.lookup(local::default_path)?;
+                        &default
+                    };
+                    local::verify(expected, path)?;
+                    Channel::Unix(local::connect_pending(path, &opening)?)
+                }
+                Target::Tailscale(host) if expected.endpoint == address => {
+                    Channel::tls(host, &opening)?
+                }
+                _ => return Err(Error::Identity),
+            };
+            let guard = ssh::Guard::own(channel.stop_handle()?, pending, opening.deadline)?;
+            (channel, guard)
+        }
+    };
+    let screens = crate::control::Screens::open(channel, &serde_json::to_vec(expected)?)?;
+    guard.activate()?;
+    Ok((screens, guard))
+}

@@ -1,4 +1,4 @@
-// ABOUTME: Open a saved Rex device again, by hand or by the retry curve, and land it read-only.
+// ABOUTME: Open a saved Rex device again and preserve the user's focus.
 // ABOUTME: Keep the keys where the user put them and never replay an operation after a loss.
 use super::{Devices, Monitor, Refusal};
 use crate::{SpaceportWindow, i18n::fl, rex::restore::Resume, window::Flash};
@@ -22,9 +22,8 @@ pub(super) enum Keys {
     /// A person asked, from a pane or from the picker: the pane the request
     /// started from takes the keys back once it is verified again.
     Person,
-    /// The app opened a lost device by itself. Its pane comes back read-only
-    /// and the control the user is in keeps the keyboard, however long the
-    /// attempt took.
+    /// Automatic recovery leaves the keyboard alone unless the same verified
+    /// pane still holds it.
     Nobody,
     /// The launch opened a device the user opted into. The pane the last quit
     /// saved becomes the device's selection, and neither the surface nor the
@@ -57,7 +56,11 @@ impl SpaceportWindow {
         let busy = cx
             .try_global::<Devices>()
             .is_none_or(|devices| devices.pending.is_some());
-        if !self.rex_enabled || self.device_setup_unavailable().is_some() || busy {
+        if !self.rex_enabled
+            || self.device_setup_unavailable().is_some()
+            || busy
+            || !super::single_window(cx)
+        {
             return false;
         }
         self.rex_saved(target, Keys::Nobody, window, cx)
@@ -171,6 +174,9 @@ impl SpaceportWindow {
         if let Some(monitor) = Monitor::find_mut(Some(destination), cx) {
             monitor.reconnect_error = Some(refusal.message.clone());
             monitor.fail(refusal.failure);
+            if refusal.review {
+                monitor.require_review();
+            }
         }
         cx.global_mut::<Devices>().error = Some(refusal.message);
         if keys == Keys::Startup {

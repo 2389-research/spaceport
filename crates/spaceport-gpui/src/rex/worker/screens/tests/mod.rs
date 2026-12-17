@@ -33,6 +33,32 @@ fn oversize_does_not_mask_a_later_transport_error() {
 }
 
 #[gpui::test]
+fn a_failed_export_never_leaves_ready_samples_behind(cx: &mut gpui::TestAppContext) {
+    cx.update(|cx| {
+        let mut monitor = Monitor::alongside_herdr();
+        monitor.device = Some("fixture".into());
+        monitor.health = Health::Connecting;
+        monitor.screens.health = Some(Health::Connecting);
+        cx.set_global(monitor);
+        assert!(interrupted(Some("fixture"), &Error::Disconnected, cx).is_none());
+        assert_eq!(cx.global::<Monitor>().screens.health, Some(Health::Error));
+
+        let monitor = cx.global_mut::<Monitor>();
+        let sample = crate::rex::tests::spaces::workspace_sample();
+        let Ok(pin) = control::Pin::decode(sample.roster.to_string().as_bytes()) else {
+            panic!("bad fixture")
+        };
+        monitor.accept_input(pin);
+        monitor.publish(sample);
+        monitor.screens.blank.insert(("s".into(), "a".into()));
+        assert!(interrupted(Some("fixture"), &Error::Disconnected, cx).is_some());
+        let screens = &cx.global::<Monitor>().screens;
+        assert_eq!(screens.health, Some(Health::Connecting));
+        assert!(screens.blank.is_empty());
+    });
+}
+
+#[gpui::test]
 fn losing_sample_stream_does_not_disable_live_workspace_selection(cx: &mut gpui::TestAppContext) {
     cx.update(|cx| {
         let mut monitor = Monitor::alongside_herdr();

@@ -501,6 +501,17 @@ impl SpaceportWindow {
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn resume_rex_input(
+        &mut self,
+        key: Option<&Key>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.restore_rex_pane(key, true, window, cx);
+        cx.global_mut::<Monitor>().mark_replacement(key);
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn restore_rex_pane(
         &mut self,
         key: Option<&Key>,

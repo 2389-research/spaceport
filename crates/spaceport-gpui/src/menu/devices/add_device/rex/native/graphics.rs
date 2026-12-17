@@ -79,7 +79,9 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
         .context("switching to the second workspace")?;
         if let Some(root) = std::env::var_os("HERDR_TEST_LOCAL_CONTROLS_CAPTURE") {
             let path = std::path::PathBuf::from(root).join("rex-other.png");
-            handle.update(cx, |view, _, cx| crate::rex::input::poll(view, cx))?;
+            handle.update(cx, |view, window, cx| {
+                crate::rex::input::poll(view, window, cx)
+            })?;
             let image = with_root(handle, cx, |_, window, cx| {
                 draw(window, cx);
                 window.render_to_image()
@@ -139,7 +141,9 @@ async fn follow_links(handle: Handle, cx: &mut AsyncApp, color: [u8; 3]) -> Resu
 async fn painted(handle: Handle, cx: &mut AsyncApp, color: [u8; 3], stage: &str) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(8);
     loop {
-        handle.update(cx, |view, _, cx| crate::rex::input::poll(view, cx))?;
+        handle.update(cx, |view, window, cx| {
+            crate::rex::input::poll(view, window, cx)
+        })?;
         let image = with_root(handle, cx, |_, window, cx| {
             draw(window, cx);
             window.render_to_image()

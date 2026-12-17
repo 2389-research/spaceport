@@ -739,7 +739,9 @@ impl SpaceportWindow {
     ) -> crate::Result<()> {
         self.switch_endpoint(id, cx)?;
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        crate::rex::Monitor::show_herdr(cx);
+        if self.rex_visible(cx) {
+            crate::rex::Monitor::show_herdr(cx);
+        }
         self.leave_core_group(cx);
         self.catalog.choose(id);
         if let Some(error) = self.catalog.poll_write() {

@@ -418,7 +418,17 @@ pub(crate) fn transport_of(target: &str) -> Option<Transport> {
 /// as a stale roster instead.
 pub(crate) fn failure(error: &Error) -> Failure {
     match error {
-        Error::Untrusted | Error::Identity => Failure::ChangedIdentity,
+        Error::Ssh(spaceport_rex_client::ssh::Error::InvalidPin(cause))
+            if matches!(cause.as_ref(), Error::Version | Error::Incompatible(_)) =>
+        {
+            Failure::IncompatibleApi
+        }
+        Error::Untrusted
+        | Error::Identity
+        | Error::Ssh(
+            spaceport_rex_client::ssh::Error::Identity
+            | spaceport_rex_client::ssh::Error::InvalidPin(_),
+        ) => Failure::ChangedIdentity,
         Error::Incompatible(_) | Error::Version | Error::MissingMethod(_) => {
             Failure::IncompatibleApi
         }

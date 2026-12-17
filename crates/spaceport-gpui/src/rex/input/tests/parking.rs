@@ -17,6 +17,8 @@ fn a_device_parks_only_its_newest_streams(cx: &mut gpui::TestAppContext) {
             let mailbox = link.mailbox.clone();
             let view = terminal_view(&host, id, link, cx);
             monitor.activate(Active {
+                #[cfg(all(target_os = "macos", feature = "integration-test"))]
+                socket: Arc::default(),
                 key: ("s".into(), block.into()),
                 window: "w1".into(),
                 mailbox: mailbox.clone(),

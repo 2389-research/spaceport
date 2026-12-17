@@ -459,7 +459,23 @@ fn every_failure_has_one_class() {
     for (error, expected) in [
         (Error::Untrusted, Failure::ChangedIdentity),
         (Error::Identity, Failure::ChangedIdentity),
+        (
+            Error::Ssh(spaceport_rex_client::ssh::Error::Identity),
+            Failure::ChangedIdentity,
+        ),
         (Error::Incompatible(30), Failure::IncompatibleApi),
+        (
+            Error::Ssh(spaceport_rex_client::ssh::Error::InvalidPin(Box::new(
+                Error::Version,
+            ))),
+            Failure::IncompatibleApi,
+        ),
+        (
+            Error::Ssh(spaceport_rex_client::ssh::Error::InvalidPin(Box::new(
+                Error::Incompatible(30),
+            ))),
+            Failure::IncompatibleApi,
+        ),
         (Error::Version, Failure::IncompatibleApi),
         (
             Error::MissingMethod("session.list"),

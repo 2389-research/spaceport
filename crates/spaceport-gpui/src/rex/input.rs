@@ -21,9 +21,12 @@ mod tests;
 struct Device {
     key: Key,
     target: String,
+    window: Arc<str>,
     pin: Arc<Pin>,
     pending: Weak<()>,
     guard: OnceLock<ssh::Guard>,
+    #[cfg(all(target_os = "macos", feature = "integration-test"))]
+    socket: Arc<OnceLock<std::os::unix::net::UnixStream>>,
     _finished: futures_channel::oneshot::Sender<()>,
 }
 
@@ -36,8 +39,14 @@ impl Backend for Device {
         }
         let pair =
             spaceport_rex_client::device::connect_pending(&self.target, self.pending.clone())?;
+        #[cfg(all(target_os = "macos", feature = "integration-test"))]
+        if let spaceport_rex_client::device::Channel::Unix(stream) = &pair.screens {
+            let _ = self.socket.set(stream.try_clone()?);
+        }
         let (terminal, guard) =
             pair.attach(&self.pin, &self.key.0, id.as_str(), self.pending.clone())?;
+        // The block can move after the last roster tick. Verify its current placement.
+        terminal.check_window(&self.window)?;
         // The worker keeps both channels alive through session.detach.
         self.guard.set(guard).map_err(|_| Error::Disconnected)?;
         Ok(terminal)
@@ -68,6 +77,8 @@ pub(super) struct Active {
     /// pane takes no keys, but the last screen stays on view.
     ended: bool,
     _pending: Arc<()>,
+    #[cfg(all(target_os = "macos", feature = "integration-test"))]
+    socket: Arc<OnceLock<std::os::unix::net::UnixStream>>,
 }
 
 impl Active {
@@ -93,6 +104,13 @@ pub(super) enum Input {
 }
 
 impl Input {
+    pub(super) fn focus(&self, cx: &App) -> Option<gpui::FocusHandle> {
+        let Self::Attached(active) = self else {
+            return None;
+        };
+        Some(active.view.read(cx).focus_handle().clone())
+    }
+
     pub(super) fn release(&mut self) {
         *self = Self::Off;
     }
@@ -110,7 +128,12 @@ impl Input {
             Self::Off => return None,
             Self::Failed => return Some((Health::Error, true)),
             Self::Attached(active) if active.mailbox.stopped() => {
-                return Some((Health::Stale, true));
+                let health = if active.mailbox.read_loss().is_some() {
+                    Health::Connecting
+                } else {
+                    Health::Stale
+                };
+                return Some((health, true));
             }
             Self::Attached(active) => {
                 let view = active.view.read(cx);
@@ -168,7 +191,64 @@ impl Monitor {
         self.input = Input::Attached(active);
     }
 
+    #[cfg(all(target_os = "macos", feature = "integration-test"))]
+    pub(crate) fn terminal_socket(&self) -> Option<Arc<OnceLock<std::os::unix::net::UnixStream>>> {
+        let Input::Attached(active) = &self.input else {
+            return None;
+        };
+        active.socket.get()?;
+        Some(active.socket.clone())
+    }
+
+    pub(crate) fn recovery_scroll(&self, cx: &App) -> Option<(Key, u32)> {
+        let Input::Attached(active) = &self.input else {
+            return None;
+        };
+        if let Some((key, offset)) = &self.restore_scroll
+            && key == &active.key
+        {
+            return Some((key.clone(), *offset));
+        }
+        let offset = u32::try_from(active.view.read(cx).history_offset()?).ok()?;
+        (offset > 0).then(|| (active.key.clone(), offset))
+    }
+
+    pub(super) fn mark_replacement(&mut self, key: Option<&Key>) {
+        // The worker may already have stopped before the UI gets its next turn.
+        if matches!(&self.input, Input::Attached(active) if Some(&active.key) == key) {
+            self.terminal_attempt = 1;
+        }
+    }
+
+    pub(crate) fn can_resume_input(&self, cx: &App) -> bool {
+        let Input::Attached(active) = &self.input else {
+            return false;
+        };
+        let view = active.view.read(cx);
+        (!active.mailbox.stopped() || active.mailbox.read_loss().is_some())
+            && !active.mailbox.writes_pending()
+            && !view.line_interrupted()
+            && !view.ended()
+            && (view.received_frame() || self.terminal_attempt > 0)
+            && self
+                .space()
+                .and_then(|space| space.tab())
+                .is_some_and(|tab| {
+                    tab.key() == &active.key && tab.id.as_ref() == Some(&active.window)
+                })
+    }
+
+    /// A missed keystroke must never let Return submit the shell's existing prefix.
+    pub(crate) fn interrupt_resume(&mut self) {
+        self.resume_input = false;
+        if matches!(&self.input, Input::Attached(a) if a.mailbox.read_loss().is_some()) {
+            self.input = Input::Failed;
+        }
+    }
+
     pub(super) fn park_input(&mut self) {
+        self.interrupt_resume();
+        self.terminal_attempt = 0;
         self.pending_workspace = None;
         self.park_siblings();
         if let Input::Attached(active) = std::mem::take(&mut self.input) {
@@ -276,6 +356,10 @@ fn input_message(held: bool, live: bool) -> String {
 }
 
 impl SpaceportWindow {
+    pub(crate) fn rex_can_focus(&self, window: &Window, cx: &App) -> bool {
+        self.menu.page.is_none() && window.focused(cx).is_none_or(|owner| owner == self.focus)
+    }
+
     pub(super) fn request_rex_input(&self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
         let monitor = cx.global::<Monitor>();
         let Some((pin, target)) = monitor.pin.clone().zip(monitor.device.clone()) else {
@@ -334,9 +418,14 @@ impl SpaceportWindow {
             cx.global_mut::<Monitor>().input = Input::Failed;
             return;
         };
+        #[cfg(all(target_os = "macos", feature = "integration-test"))]
+        let socket = Arc::new(OnceLock::new());
         let backend = Device {
+            #[cfg(all(target_os = "macos", feature = "integration-test"))]
+            socket: socket.clone(),
             key: key.clone(),
             target,
+            window: window_id.clone(),
             pin,
             pending: Arc::downgrade(&pending),
             guard: OnceLock::new(),
@@ -357,7 +446,7 @@ impl SpaceportWindow {
         // recorded. The attachment clamps it to the history the server still
         // holds, so an offset past the end lands at the oldest row.
         if let Some(offset) = restore_scroll {
-            cx.global_mut::<Monitor>().restore_scroll = None;
+            // A failed attachment drops the queued command. Keep the offset until first paint.
             link.send(worker::Command::ScrollTo(u64::from(offset)));
         }
         let view = terminal_view(self, id, link, cx);
@@ -372,13 +461,18 @@ impl SpaceportWindow {
             view,
             ended: false,
             _pending: pending,
+            #[cfg(all(target_os = "macos", feature = "integration-test"))]
+            socket,
         });
         cx.notify();
     }
 }
 
-pub(crate) fn poll(host: &SpaceportWindow, cx: &mut Context<SpaceportWindow>) {
-    let Some(monitor) = cx.try_global::<Monitor>() else {
+pub(crate) fn poll(host: &SpaceportWindow, window: &mut Window, cx: &mut Context<SpaceportWindow>) {
+    let Some(monitor) = cx
+        .try_global::<Monitor>()
+        .filter(|m| m.shows(host.window_id))
+    else {
         return;
     };
     let siblings = monitor
@@ -405,6 +499,35 @@ pub(crate) fn poll(host: &SpaceportWindow, cx: &mut Context<SpaceportWindow>) {
     if active.mailbox.stopped() {
         if active.ended {
             return;
+        }
+        if let Some((lost, jitter)) = active.mailbox.read_loss()
+            && monitor.can_resume_input(cx)
+        {
+            // Give a simultaneous roster loss first chance to replace the whole connection.
+            let attempt = monitor.terminal_attempt.saturating_add(1);
+            if lost.elapsed() < super::recovery::delay(attempt, jitter)
+                || monitor.health == Health::Connecting
+            {
+                return;
+            }
+            if monitor.health == Health::Live {
+                // Wait for the owning window. An explicit interruption or
+                // navigation revokes the attachment while we wait.
+                if host.menu.page.is_some()
+                    || !(host.rex_can_focus(window, cx)
+                        || active.view.read(cx).focus_handle().is_focused(window))
+                {
+                    return;
+                }
+                let key = active.key.clone();
+                let scroll = monitor.recovery_scroll(cx);
+                let monitor = cx.global_mut::<Monitor>();
+                monitor.restore_scroll = scroll;
+                monitor.terminal_attempt = attempt;
+                monitor.input.release();
+                host.request_rex_input(&key, window, cx);
+                return;
+            }
         }
         // A worker prepares its last screen before it stops. Take that screen
         // once, so a program that exited keeps its output on view instead of
@@ -457,8 +580,20 @@ pub(crate) fn poll_frame(cx: &mut Context<SpaceportWindow>) {
     };
     let starting = view.read(cx).live_frame().is_none();
     if view.update(cx, |view, cx| view.poll(cx)) && starting {
+        let live = view.read(cx).live_frame().is_some();
         let monitor = cx.global_mut::<Monitor>();
+        if live {
+            monitor.terminal_attempt = 0;
+        }
         if let Input::Attached(active) = &monitor.input {
+            if live
+                && monitor
+                    .restore_scroll
+                    .as_ref()
+                    .is_some_and(|(key, _)| key == &active.key)
+            {
+                monitor.restore_scroll = None;
+            }
             monitor.screens.frames.remove(&active.key);
         }
         cx.notify();

@@ -41,6 +41,7 @@ fn connection() -> Result<(Terminal, Socket, Socket)> {
             socket,
         },
         session: "session:fixture".into(),
+        window: None,
     };
     let term = Terminal {
         data: Data::new(local),
@@ -236,6 +237,45 @@ fn queued_output_reaches_the_same_paint_without_waiting_for_more() -> Result<()>
     );
     let emulator = term.display.emulator().ok_or(Error::Invalid)?;
     assert_eq!(emulator.cursor_position(), Some((4, 0)));
+    Ok(())
+}
+
+#[test]
+fn shared_input_yields_to_a_program_exit() -> Result<()> {
+    exit_before_command(true)
+}
+
+#[test]
+fn shared_resize_yields_to_a_program_exit() -> Result<()> {
+    exit_before_command(false)
+}
+
+fn exit_before_command(typing: bool) -> Result<()> {
+    let (mut term, mut control, mut data) = connection()?;
+    let selection = std::sync::Arc::new(());
+    term.target.access = Access::Shared(std::sync::Arc::downgrade(&selection));
+    term.next(Duration::ZERO)?;
+    let exit = b"done\x1b_rex1;42;{\"type\":\"child_exited\",\"exit_code\":7}\x1b\\";
+    data.send(Message::binary(exit.as_slice()))
+        .map_err(Error::from)?;
+    if typing {
+        assert!(!term.try_input(&ClientPaneInputEvent::TextCommit("x".into()))?);
+    } else {
+        term.resize(Size::new(100, 30).map_err(|_| Error::Invalid)?)?;
+    }
+    let last = term.next(Duration::ZERO)?;
+    assert!(
+        last.iter()
+            .any(|u| matches!(u, SurfaceUpdate::Rows { .. } | SurfaceUpdate::Frame(_)))
+    );
+    assert!(matches!(
+        last.last(),
+        Some(SurfaceUpdate::Ended(Exit { code: Some(7) }))
+    ));
+    let leaving = std::thread::spawn(move || drop(term));
+    expect_detach(&mut control)?;
+    assert!(leaving.join().is_ok());
+    expect_close(&mut control);
     Ok(())
 }
 

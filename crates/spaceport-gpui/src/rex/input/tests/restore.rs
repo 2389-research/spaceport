@@ -28,6 +28,8 @@ fn an_attached_pane_saves_the_history_offset_it_was_scrolled_to(cx: &mut gpui::T
         let view = terminal_view(&fixture, id, link, cx);
         view.update(cx, |view, _| view.scroll_for_test(40));
         monitor.activate(Active {
+            #[cfg(all(target_os = "macos", feature = "integration-test"))]
+            socket: Arc::default(),
             key: key.clone(),
             window: "w".into(),
             mailbox,
@@ -39,6 +41,7 @@ fn an_attached_pane_saves_the_history_offset_it_was_scrolled_to(cx: &mut gpui::T
         let mut expected = saved("lab");
         expected.scroll = 40;
         assert_eq!(capture(cx).devices, [expected]);
+        assert_eq!(cx.global::<Monitor>().recovery_scroll(cx), Some((key, 40)));
         fixture
     });
 }

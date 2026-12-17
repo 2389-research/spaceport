@@ -365,6 +365,8 @@ Saved connections and the `--spaces` preview add `read_only`, `window_id`, `pane
 For a saved device, `read_only` turns false when the selected terminal receives its first live frame.
 It turns true again while that pane holds a line back until Ctrl-C, and after its stream ends,
 which keeps the last screen on view.
+After transport loss the desktop retries verified devices independently. Check `rex doctor` for failures and recovery attempts.
+If you typed during a connection gap, check the prompt and select the verified pane again before continuing.
 With device setup enabled, `devices` lists each saved label, target, connection state and session count when known.
 The top-level `target` identifies the device that owns the reported roster. The app never reconnects on a list request.
 The response excludes terminal contents.
