@@ -1,10 +1,8 @@
 // ABOUTME: Keep an observation epoch alive while a moving layout exhausts roster scans.
 // ABOUTME: End it only for transport loss, sequence gaps and refusals.
+use super::support::{Peer, paired};
 use super::*;
 use std::os::unix::net::UnixStream;
-use tungstenite::protocol::Role;
-
-type Peer = WebSocket<UnixStream>;
 
 // The first three scans of one epoch read a view that changes under them. Every
 // later scan reads the same revision, which is the layout that stopped moving.
@@ -19,23 +17,6 @@ fn roster() -> Result<Roster> {
         "principal":{"gid":1000,"kind":"peer","transport":"unix","uid":1000},
         "rex_version":"1.0.1","sessions":[]}"#,
     )
-}
-
-fn paired() -> Result<(Control<UnixStream>, Peer)> {
-    let (local, remote) = UnixStream::pair()?;
-    for socket in [&local, &remote] {
-        socket.set_read_timeout(Some(Duration::from_secs(4)))?;
-        socket.set_write_timeout(Some(Duration::from_secs(4)))?;
-    }
-    Ok((
-        Control {
-            inbox: Default::default(),
-            limit: MAX_ROSTER_BYTES,
-            request: 0,
-            socket: WebSocket::from_raw_socket(local, Role::Client, None),
-        },
-        WebSocket::from_raw_socket(remote, Role::Server, None),
-    ))
 }
 
 fn view(revision: u64) -> Value {

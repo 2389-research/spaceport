@@ -1,0 +1,218 @@
+//! The ambient picker over the Sidebar page: the row's control opens it, the
+//! field filters the gallery it draws, the arrows and Home/End step it where
+//! the field would otherwise keep them, and a pick or an Escape closes it.
+use super::*;
+use spaceport_settings::Ambient;
+use spaceport_settings_window::pages::sidebar::ambient;
+
+fn draw(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
+}
+
+/// The Sidebar page with the gallery closed and every control live.
+fn sidebar(cx: &mut TestAppContext) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
+    let (view, cx) = cx.add_window_view(skill_fixture);
+    cx.simulate_resize(size(px(960.), px(2200.)));
+    cx.update(|window, _| window.activate_window());
+    view.update(cx, |view, cx| {
+        view.section = Section::Sidebar;
+        cx.notify();
+    });
+    draw(cx);
+    (view, cx)
+}
+
+/// Clicks the row's control, which opens the gallery on the scene in force.
+fn open(cx: &mut VisualTestContext) {
+    let control = cx.debug_bounds("sidebar-ambient-control").unwrap().center();
+    cx.simulate_click(control, Default::default());
+    cx.run_until_parked();
+    draw(cx);
+}
+
+/// Where `style` sits in the list of tiles, which is the row its keys reach.
+fn place(style: Ambient) -> usize {
+    Ambient::ALL
+        .iter()
+        .position(|candidate| *candidate == style)
+        .unwrap()
+}
+
+/// The tile the gallery's keys are on, as the window holds it.
+fn selected(view: &Entity<SettingsWindow>, cx: &mut VisualTestContext) -> usize {
+    view.read_with(cx, |view, _| {
+        assert!(view.controls.ambient.is_open(), "the gallery is open");
+        let open = view.controls.ambient.picker.as_ref().unwrap();
+        open.selected()
+    })
+}
+
+/// The text the field holds, which filters the gallery.
+fn query(view: &Entity<SettingsWindow>, cx: &mut VisualTestContext) -> String {
+    view.read_with(cx, |view, cx| {
+        view.controls.ambient.search.read(cx).text().to_owned()
+    })
+}
+
+/// The tile sits inside the box the gallery scrolls.
+fn in_view(cx: &mut VisualTestContext, tile: &'static str) -> bool {
+    let gallery = cx.debug_bounds("settings-ambient-gallery").unwrap();
+    let tile = cx.debug_bounds(tile).unwrap();
+    tile.top() >= gallery.top() && tile.bottom() <= gallery.bottom() + px(1.)
+}
+
+#[gpui::test]
+fn the_control_opens_the_gallery_and_a_tile_picks_its_style(cx: &mut TestAppContext) {
+    let (view, cx) = sidebar(cx);
+    assert!(
+        cx.debug_bounds("settings-ambient-picker").is_none(),
+        "the gallery opens closed"
+    );
+    assert_eq!(
+        view.read_with(cx, |view, _| view.config.sidebar_style.ambient),
+        Ambient::Off
+    );
+    open(cx);
+    assert!(cx.debug_bounds("settings-ambient-picker").is_some());
+    assert!(
+        cx.debug_bounds("settings-ambient-tile-vigil").is_some(),
+        "every style is a tile"
+    );
+    view.read_with(cx, |view, _| assert!(view.controls.ambient.is_open()));
+    cx.update(|window, cx| {
+        assert!(
+            view.read(cx)
+                .controls
+                .ambient
+                .search
+                .read(cx)
+                .focus
+                .is_focused(window),
+            "the gallery's field holds the keyboard"
+        );
+    });
+    // The field narrows the gallery to the styles its query matches.
+    view.update(cx, |view, cx| {
+        view.controls
+            .ambient
+            .search
+            .update(cx, |input, cx| input.set_text_at("vigil", 5, cx));
+    });
+    draw(cx);
+    assert!(cx.debug_bounds("settings-ambient-tile-vigil").is_some());
+    assert!(cx.debug_bounds("settings-ambient-tile-strata").is_none());
+    // A tile sets the scene it names and closes the gallery.
+    let tile = cx
+        .debug_bounds("settings-ambient-tile-vigil")
+        .unwrap()
+        .center();
+    cx.simulate_click(tile, Default::default());
+    cx.run_until_parked();
+    draw(cx);
+    assert!(cx.debug_bounds("settings-ambient-picker").is_none());
+    assert_eq!(
+        view.read_with(cx, |view, _| view.config.sidebar_style.ambient),
+        Ambient::Vigil
+    );
+}
+
+/// A gallery opened again after a query drops that query and comes back on the
+/// scene in force, scrolled to it, rather than on the first tile.
+#[gpui::test]
+fn a_reopened_gallery_opens_on_the_scene_in_force_and_in_view(cx: &mut TestAppContext) {
+    let (view, cx) = sidebar(cx);
+    open(cx);
+    view.update(cx, |view, cx| {
+        view.controls
+            .ambient
+            .search
+            .update(cx, |input, cx| input.set_text_at("vigil", 5, cx));
+    });
+    draw(cx);
+    let tile = cx
+        .debug_bounds("settings-ambient-tile-vigil")
+        .unwrap()
+        .center();
+    cx.simulate_click(tile, Default::default());
+    cx.run_until_parked();
+    draw(cx);
+    assert_eq!(query(&view, cx), "vigil", "the pick leaves the query typed");
+    // The query goes when the gallery opens, and the keys land on the scene a
+    // pick just set: the clear's refilter must not put them back on the first.
+    open(cx);
+    assert_eq!(query(&view, cx), "", "the gallery opens on every style");
+    assert_eq!(
+        selected(&view, cx),
+        place(Ambient::Vigil),
+        "the keys open on the scene in force"
+    );
+    assert!(
+        in_view(cx, "settings-ambient-tile-vigil"),
+        "the tile the keys are on is scrolled into view"
+    );
+}
+
+/// The arrows and Home/End move the gallery's tiles even though the field they
+/// are pressed in takes them as caret moves, and typing still filters it.
+#[gpui::test]
+fn the_gallery_takes_the_arrows_and_home_end_from_the_field(cx: &mut TestAppContext) {
+    let (view, cx) = sidebar(cx);
+    open(cx);
+    // Typing reaches the field, which filters the gallery.
+    cx.simulate_input("strata");
+    draw(cx);
+    assert_eq!(query(&view, cx), "strata");
+    assert!(cx.debug_bounds("settings-ambient-tile-strata").is_some());
+    assert!(cx.debug_bounds("settings-ambient-tile-vigil").is_none());
+    // The arrows step the tiles rather than moving the field's caret.
+    cx.simulate_keystrokes("right");
+    draw(cx);
+    assert_eq!(selected(&view, cx), 0, "one match wraps onto itself");
+    view.update(cx, |view, cx| {
+        view.controls
+            .ambient
+            .search
+            .update(cx, |input, cx| input.set_text_at("", 0, cx));
+    });
+    draw(cx);
+    cx.simulate_keystrokes("right");
+    draw(cx);
+    assert_eq!(selected(&view, cx), 1, "Right steps one tile");
+    cx.simulate_keystrokes("left");
+    draw(cx);
+    assert_eq!(selected(&view, cx), 0);
+    cx.simulate_keystrokes("down");
+    draw(cx);
+    let row = ambient::columns(960.);
+    assert_eq!(selected(&view, cx), row, "Down steps by the columns drawn");
+    cx.simulate_keystrokes("home");
+    draw(cx);
+    assert_eq!(selected(&view, cx), 0);
+    cx.simulate_keystrokes("end");
+    draw(cx);
+    assert_eq!(selected(&view, cx), Ambient::ALL.len() - 1);
+    // Enter takes the tile the keys reached.
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    draw(cx);
+    assert!(cx.debug_bounds("settings-ambient-picker").is_none());
+    assert_eq!(
+        view.read_with(cx, |view, _| view.config.sidebar_style.ambient),
+        Ambient::ALL[Ambient::ALL.len() - 1]
+    );
+}
+
+/// Escape closes the gallery without setting a scene.
+#[gpui::test]
+fn escape_closes_without_picking(cx: &mut TestAppContext) {
+    let (view, cx) = sidebar(cx);
+    open(cx);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    draw(cx);
+    assert!(cx.debug_bounds("settings-ambient-picker").is_none());
+    assert_eq!(
+        view.read_with(cx, |view, _| view.config.sidebar_style.ambient),
+        Ambient::Off
+    );
+}
