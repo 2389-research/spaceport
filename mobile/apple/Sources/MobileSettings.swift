@@ -1,4 +1,4 @@
-// ABOUTME: Presents device identity, terminal preferences and the installed app version.
+// ABOUTME: Presents device identity, terminal and agent preferences, and the app version.
 // ABOUTME: Edits the same keyboard pages and Compose preference the session reads.
 import SwiftUI
 
@@ -10,6 +10,17 @@ struct MobileSettings: View {
     @AppStorage(TerminalPreferences.textSize) private var savedTextSize: Int?
     @AppStorage(TerminalPreferences.toolbarKeys) private var keys = TerminalKeyPages.standard
     @AppStorage(TerminalPreferences.composeReturn) private var pressReturn = TerminalPreferences.defaultComposeReturn
+
+    // The one Briefing entry choice, stored the way every other setting is, so the
+    // next agent visit reads the switch this screen wrote. Switching it writes
+    // this key alone: no session ends, reconnects or replays input, and each draft
+    // keeps the text and recipient it had.
+    @AppStorage(BriefingEntry.preference) private var entry = BriefingEntry.existing
+
+    private var opensBriefing: Binding<Bool> {
+        Binding(get: { entry == .briefing },
+                set: { entry = $0 ? .briefing : .existing })
+    }
 
     private var textSize: Binding<Int> {
         Binding(get: { savedTextSize ?? TerminalPreferences.defaultTextSize },
@@ -25,10 +36,12 @@ struct MobileSettings: View {
                     set: { agentActivity.setEnabled($0) }
                 ))
                 .accessibilityIdentifier("settings.liveActivity")
+                Toggle("Open Agents in Briefing", isOn: opensBriefing)
+                    .accessibilityIdentifier("settings.briefingEntry")
             } header: {
                 Text("Agents")
             } footer: {
-                Text("Show agent counts on the Lock Screen and Dynamic Island.")
+                Text("Show agent counts on the Lock Screen and Dynamic Island. Opening agents in Briefing changes what the next agent you tap opens; until Briefing ships, that tap opens the agent's terminal, and open terminals keep their connection and draft.")
             }
             Section {
                 Picker("Appearance", selection: $appearance) {

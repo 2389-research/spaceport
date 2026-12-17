@@ -380,6 +380,11 @@ It also shows **Last seen** after two minutes without another observation.
 Reopening the session refreshes the counts after Herdr responds. Disconnecting ends the activity.
 The widget receives the counts, observation time, and whether updates paused. It makes no network requests.
 
+**Settings → Agents → Open Agents in Briefing** chooses what tapping an agent on Home opens next.
+It ships off, so a tap opens that agent's terminal as it always has. No build shows an agent's Briefing yet, so the tap opens that terminal either way.
+Turning the switch either way changes the next tap only: no session ends or reconnects, no input is replayed, and each unsent draft keeps its text and recipient.
+Resume Terminal, Siri shortcuts, the widget and Compose name their own destination, so they never read the choice.
+
 ## Verify
 
 ```sh

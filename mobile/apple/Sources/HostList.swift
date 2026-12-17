@@ -362,7 +362,7 @@ struct HostList: View {
                                 catch { notice = error.localizedDescription }
                             }) { row in
                                 terminal?()
-                                open(row.profile, agent: row.agent)
+                                visit(row)
                             }
                         }
                         if allHosts && !catalog.hosts.isEmpty {
@@ -507,6 +507,21 @@ struct HostList: View {
             Button("Remove", role: .destructive) { requestRemoval(profile) }
             Button("Edit") { sheet = .session(host, profile) }.tint(.blue)
         }
+    }
+
+    /// Opens the agent a person tapped on Home.
+    ///
+    /// A row tap is the one visit the saved Briefing entry choice answers for.
+    /// No screen presents an agent's Briefing yet (#759), so a Briefing choice
+    /// opens the terminal this row has always opened — the rollout's fallback
+    /// for a build without the surface. Reading the choice decides this visit
+    /// only: no session ends, reconnects, replays input or drops a draft, and a
+    /// session already on screen keeps what it shows. Resume Terminal, a
+    /// shortcut, the widget, Compose and a session restored at relaunch name
+    /// their own destination, so none of them comes through here.
+    private func visit(_ row: HomeAgent) {
+        guard BriefingEntry(storedIn: .standard).opensTerminal(for: .agentRow) else { return }
+        open(row.profile, agent: row.agent)
     }
 
     private func open(_ profile: HostProfile, agent: SeenAgent? = nil, browseSession: Bool = false) {

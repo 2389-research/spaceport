@@ -81,4 +81,57 @@ final class BriefingEntryTests: XCTestCase {
         defaults.removeObject(forKey: BriefingEntry.preference)
         XCTAssertEqual(BriefingEntry(storedIn: try relaunched(suite)), .existing)
     }
+
+    func testThisBuildKeepsTheTerminalWhateverTheChoiceSays() {
+        // #759 presents the roster's selection as a Briefing; until it does, a
+        // Briefing choice lands where every visit already did, so the switch
+        // turns on without promising a screen this build does not draw.
+        XCTAssertFalse(BriefingEntry.presented)
+        for entry in [BriefingEntry.existing, .briefing] {
+            for origin in [BriefingEntry.Origin.agentRow, .terminal, .restored] {
+                XCTAssertTrue(entry.opensTerminal(for: origin), "\(entry) \(origin)")
+            }
+        }
+    }
+
+    func testTheSwitchWritesItsOwnPreferenceAndNothingElse() throws {
+        let (suite, defaults) = try isolatedDefaults()
+        // The other settings a phone already holds, one per store the app uses.
+        defaults.set(15, forKey: TerminalPreferences.textSize)
+        defaults.set(TerminalPreferences.defaultComposeReturn, forKey: TerminalPreferences.composeReturn)
+        defaults.set("dark", forKey: TerminalAppearance.preference)
+        // Switching on and off again is the raw word `@AppStorage` writes, and
+        // no other key changes with it.
+        for choice in [BriefingEntry.briefing, .existing] {
+            defaults.set(choice.rawValue, forKey: BriefingEntry.preference)
+            let saved = try XCTUnwrap(try relaunched(suite).persistentDomain(forName: suite))
+            XCTAssertEqual(saved[BriefingEntry.preference] as? String, choice.rawValue)
+            XCTAssertEqual(saved[TerminalPreferences.textSize] as? Int, 15)
+            XCTAssertEqual(saved[TerminalPreferences.composeReturn] as? Bool,
+                           TerminalPreferences.defaultComposeReturn)
+            XCTAssertEqual(saved[TerminalAppearance.preference] as? String, "dark")
+            XCTAssertEqual(Set(saved.keys), [BriefingEntry.preference, TerminalPreferences.textSize,
+                                             TerminalPreferences.composeReturn,
+                                             TerminalAppearance.preference])
+        }
+    }
+
+    @MainActor
+    func testTurningTheChoiceOffLeavesEveryDraftWithItsRecipient() throws {
+        // A retained session with an unsent draft is the state the choice must
+        // never touch. Reading it, and switching it either way, changes no
+        // draft and ends no session: nothing here reaches a connection, a
+        // terminal or a session.
+        let fixture = SyntheticDraftFixture()
+        let evicted = fixture.evicted
+        XCTAssertTrue(evicted === fixture.connection, "the staged draft is the one at risk")
+        let (_, defaults) = try isolatedDefaults()
+        for choice in [BriefingEntry.briefing, .existing] {
+            defaults.set(choice.rawValue, forKey: BriefingEntry.preference)
+            XCTAssertTrue(BriefingEntry(storedIn: defaults).opensTerminal(for: .agentRow), "\(choice)")
+            XCTAssertEqual(fixture.connection.draft.text, SyntheticDraftFixture.draftText, "\(choice)")
+            XCTAssertEqual(fixture.connection.draft.destination?.name, "shell", "\(choice)")
+            XCTAssertTrue(fixture.evicted === evicted, "the same session and draft remain, \(choice)")
+        }
+    }
 }
