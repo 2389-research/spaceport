@@ -9,6 +9,7 @@ spaceport COMMAND ... [--json] [--window ID]
   devices       Open the Devices overview
   workspace     Move the selected workspace up or down its sidebar list
   chat          Native views of sheprd-acp chats: start, list, show, or act on one
+  briefing      What this window's Briefing reading says about one session
   notes         Notes kept on worktrees
   worktree      Mute or unmute the caller's worktree
   host          List the window's hosts, show one, or mute one
@@ -129,6 +130,15 @@ spaceport chat new AGENT [--pane ID]
     Exits 8 when ACP chats are off in Settings, sheprd-acp is missing here,
     or the agent is not installed there. Exits 1 when the host cannot be
     reached.
+
+=== briefing ===
+spaceport briefing status PANE
+    What this window's Briefing reading says about the session listed for
+    PANE: its label, how long ago the reading was taken, how much arrived
+    after its review marker, and which stretches of the interval are unknown.
+    It reports no prompt, terminal cell, path or draft, and marks nothing
+    reviewed. Exits 8 while Briefing is off (`agent_entry = existing`), 5 when
+    the window's reading lists no such session, and 1 when it lists one twice.
 
 === notes ===
 spaceport notes [list]

@@ -3,6 +3,7 @@
 //! answered at once; a request that waits for a condition is parked as a
 //! [`Watch`] and checked on every tick.
 mod app;
+mod briefing;
 mod chat;
 mod events;
 mod hosts;
@@ -288,6 +289,7 @@ fn serve(incoming: socket::Incoming, state: &mut State, cx: &mut App) {
         Request::Events(call) => events::serve(call, incoming, &mut state.watches, cx),
         Request::Link(call) => incoming.respond(links::serve(call, cx)),
         Request::Chat(call) => chat::serve(call, incoming, &mut state.watches, cx),
+        Request::Briefing(call) => briefing::serve(call, incoming, &mut state.watches, cx),
     }
 }
 

@@ -5,7 +5,7 @@ use super::*;
 use spaceport_client::{ClientEvent, SavedHost};
 use spaceport_sidebar::device_scope::DeviceScope;
 
-mod briefing;
+pub(crate) mod briefing;
 mod catalog_link;
 mod clipboard_writes;
 mod correlation;

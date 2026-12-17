@@ -3,6 +3,7 @@
 //! CLI already drives workspaces, tabs, panes, agents, and notifications;
 //! these cover what only this client knows or draws.
 mod app;
+mod briefing;
 mod chat;
 mod hosts;
 mod plain;
@@ -21,6 +22,7 @@ pub use settings::{
 pub use spaceport_control_protocol::protocol::{
     RexOp,
     app::{AppOp, UiOp, WindowOp},
+    briefing::BriefingOp,
     chat::ChatOp,
     hosts::HostOp,
     tabs::TabOp,
@@ -54,6 +56,8 @@ pub enum ControlCommand {
     Tab(TabOp),
     Devices,
     Chat(ChatOp),
+    /// `briefing`: what the window's reading says about one session.
+    Briefing(BriefingOp),
     /// `notes` and `worktree` send the same family's operations, as `host`
     /// and `ports` do; each prints its answer its own way.
     Notes(WorkOp),
@@ -166,6 +170,12 @@ pub(crate) const FAMILIES: &[Family] = &[
         summary: "Native views of sheprd-acp chats: start, list, show, or act on one",
         usage: chat::CHAT_USAGE,
         parse: |args| chat::chat(args).map(ControlCommand::Chat),
+    },
+    Family {
+        name: "briefing",
+        summary: "What this window's Briefing reading says about one session",
+        usage: briefing::BRIEFING_USAGE,
+        parse: briefing::briefing,
     },
     Family {
         name: "notes",

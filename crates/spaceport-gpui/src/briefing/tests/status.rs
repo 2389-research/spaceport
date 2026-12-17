@@ -4,7 +4,7 @@
 use super::*;
 use crate::briefing::{
     history::Records,
-    status::{Refusal, status_of},
+    status::{Refusal, status_of, status_of_pane},
 };
 use spaceport_client::{
     briefing_attention::{Attention, Failure},
@@ -385,4 +385,138 @@ fn no_private_fact_reaches_the_status() {
             "a status printed {private:?}: {printed}"
         );
     }
+}
+
+#[test]
+fn a_pane_a_caller_names_reports_the_status_of_its_row() {
+    let target = local();
+    let mut records = Records::default();
+    let roster = keep(
+        &mut records,
+        &target,
+        &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Blocked, 4)]),
+    );
+
+    let by_pane = status_of_pane(true, &roster, "w1:p1", &records, OBSERVED_MS + 60_000)
+        .expect("a pane its reading lists once");
+    let by_selection = status_of(
+        true,
+        &roster,
+        &selecting(&roster, "w1:p1"),
+        &records,
+        OBSERVED_MS + 60_000,
+    )
+    .expect("a session its own reading names");
+
+    assert_eq!(
+        by_pane, by_selection,
+        "the command's answer is the one the roster draws"
+    );
+    assert_eq!(by_pane.label(), Attention::Waiting);
+    assert_eq!(by_pane.age(), Age::Elapsed { ms: 60_000 });
+}
+
+#[test]
+fn a_pane_no_row_names_is_stale() {
+    let target = local();
+    let mut records = Records::default();
+    let roster = keep(
+        &mut records,
+        &target,
+        &listing(
+            "boot-v1",
+            7,
+            &[
+                ("w1:p1", AgentStatus::Working, 4),
+                ("w1:p2", AgentStatus::Blocked, 11),
+            ],
+        ),
+    );
+
+    assert_eq!(
+        status_of_pane(true, &roster, "w1:p9", &records, OBSERVED_MS).err(),
+        Some(Refusal::Stale),
+        "a pane the reading does not list is no substitute for one it does"
+    );
+}
+
+#[test]
+fn a_pane_a_caller_names_twice_is_ambiguous() {
+    let target = local();
+    let mut records = Records::default();
+    let roster = keep(
+        &mut records,
+        &target,
+        &listing(
+            "boot-v1",
+            7,
+            &[
+                ("w1:p1", AgentStatus::Working, 4),
+                ("w1:p1", AgentStatus::Blocked, 9),
+            ],
+        ),
+    );
+
+    assert_eq!(
+        status_of_pane(true, &roster, "w1:p1", &records, OBSERVED_MS).err(),
+        Some(Refusal::Ambiguous),
+        "two readings of one pane identify no single session"
+    );
+}
+
+#[test]
+fn a_reading_with_no_rows_at_all_is_absent_for_a_named_pane() {
+    let target = local();
+    let mut records = Records::default();
+    let roster = keep(&mut records, &target, &listing("boot-v1", 7, &[]));
+
+    assert_eq!(
+        status_of_pane(true, &roster, "w1:p1", &records, OBSERVED_MS).err(),
+        Some(Refusal::Absent),
+        "a reading that lists nothing has not removed the pane"
+    );
+}
+
+#[test]
+fn a_pane_in_a_connection_that_has_read_nothing_is_absent() {
+    let target = local();
+    let mut roster = attached(&target, 3);
+    read(
+        &mut roster,
+        &target,
+        3,
+        &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Working, 4)]),
+    );
+    // Another connection start has published no reading yet.
+    roster.read(&target, 4, None, OBSERVED_MS);
+
+    assert_eq!(
+        status_of_pane(true, &roster, "w1:p1", &Records::default(), OBSERVED_MS).err(),
+        Some(Refusal::Absent)
+    );
+}
+
+#[test]
+fn briefing_turned_off_answers_before_the_pane_is_resolved() {
+    let target = local();
+    let mut records = Records::default();
+    // A reading whose pane this window could not single out, so a refusal that
+    // read the roster first would answer `Ambiguous` instead.
+    let roster = keep(
+        &mut records,
+        &target,
+        &listing(
+            "boot-v1",
+            7,
+            &[
+                ("w1:p1", AgentStatus::Working, 4),
+                ("w1:p1", AgentStatus::Blocked, 9),
+            ],
+        ),
+    );
+
+    assert_eq!(
+        status_of_pane(false, &roster, "w1:p1", &records, OBSERVED_MS).err(),
+        Some(Refusal::Disabled)
+    );
 }

@@ -89,10 +89,10 @@ holding the keyboard, or Herdr's focused pane.
 | 8 | Not available on this platform or in this version of the app |
 
 With `--json`, an error the app returns keeps the app's exact code, such as
-`workspace_not_found`, `no_window`, `not_found`, `invalid_url`, `invalid_request`, or
-`failed`; the exit status stays the coarser category above. Errors the
-command line finds itself use the category's name: `usage`, `not_running`,
-`not_found`, `busy`, `timeout`, `unsupported`, or `refused`.
+`workspace_not_found`, `no_window`, `not_found`, `ambiguous`, `invalid_url`,
+`invalid_request`, or `failed`; the exit status stays the coarser category
+above. Errors the command line finds itself use the category's name: `usage`,
+`not_running`, `not_found`, `busy`, `timeout`, `unsupported`, or `refused`.
 
 An answer this command line cannot read, or a `status` from another control
 protocol version, exits 8. A read or write timeout on the control connection
@@ -183,6 +183,27 @@ not take it either.
 | `ports forward\|unforward PORT` | Forward a port of the SSH host to this machine |
 | `ports open PORT` | Open `localhost:PORT` with the system handler; forwards a remote port before opening. Waits up to 20 seconds for a tunnel or forward before reporting the open result. A connection still pending at the deadline exits 7. A connection that ended or no longer belongs to this port exits 1 |
 | `processes [--pane ID]` | The processes under a pane, with CPU and memory (no app needed) |
+
+### Briefing
+
+Briefing reads the sessions a host's daemon lists and what each one asks of you.
+Its own commands never start, focus or write a terminal, and they mark nothing
+reviewed.
+
+| Command | What it does |
+| --- | --- |
+| `briefing status PANE` | What this window's Briefing reading says about the session listed for that Herdr pane of the host the window shows: its label, how long ago the reading was taken, how many kept changes arrived after your review marker, and which stretches of the interval are unknown. It carries no prompt, terminal cell, path or draft. Reading it keeps no record and marks nothing reviewed |
+
+`briefing status` answers for the reading the window already holds, so it never
+asks a daemon: exits 8 (`unsupported`) while Briefing is off
+(`spaceport config set agent_entry briefing` turns it on), 5 (`not_found`) when
+the window has not read the host it shows yet or its reading lists no such
+session, and 1 (`ambiguous`) when the reading lists the pane twice, because two
+readings of one session identify no single one of them. A pane id names a
+session only inside one daemon boot on one host, so the window's own reading
+supplies both. `--json` answers with the pane it asked about and those four
+facts: `label`, `unread`, `age_ms` (null when the clock reads earlier than the
+reading itself) and `gaps`.
 
 ### Rex
 
@@ -387,7 +408,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 45.
+instead, with no `op`. It reports the protocol version, currently 46.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.

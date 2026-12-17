@@ -23,11 +23,11 @@ pub(crate) mod watch;
 // than `pub(crate)` so a name only the app's tests read is not reported
 // unused in a plain build.
 pub use spaceport_settings::{
-    AgentLayout, AgentsPlacement, Axis, Backdrop, BellConfig, ChatLauncher, ChatLayoutMode,
-    ClipboardToast, ClipboardToastPosition, Config, Error, FONT_SIZE_RANGE, FONT_SIZE_STEP,
-    FontConfig, FontFace, KeybindingSource, LayoutMode, Material, NotificationConfig,
-    NotificationDelivery, OptionAsAlt, OptionKeys, Padding, Side, SkillInstall, SoundConfig,
-    SpaceLayout, StatusIcons, TabLayoutMode, ThemeName, Weight, ZenWidth,
+    AgentEntry, AgentLayout, AgentsPlacement, Axis, Backdrop, BellConfig, ChatLauncher,
+    ChatLayoutMode, ClipboardToast, ClipboardToastPosition, Config, Error, FONT_SIZE_RANGE,
+    FONT_SIZE_STEP, FontConfig, FontFace, KeybindingSource, LayoutMode, Material,
+    NotificationConfig, NotificationDelivery, OptionAsAlt, OptionKeys, Padding, Side, SkillInstall,
+    SoundConfig, SpaceLayout, StatusIcons, TabLayoutMode, ThemeName, Weight, ZenWidth,
 };
 // A density or style only the layout tests name.
 #[cfg(any(test, feature = "integration-test"))]
