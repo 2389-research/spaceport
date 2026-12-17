@@ -6,17 +6,8 @@ mod activity;
 mod activity_state;
 mod claims;
 mod naming;
+mod sequence;
 mod titles;
-
-#[test]
-fn sequence_numbers_keep_increasing() {
-    let mut sequence = Sequence::default();
-    let first = sequence.next();
-    let second = sequence.next();
-    assert!(second > first);
-    let mut restarted = Sequence::default();
-    assert!(restarted.next() >= first);
-}
 
 #[cfg(unix)]
 #[test]
@@ -47,6 +38,7 @@ fn reports_announce_the_agent_and_token_then_withdraw_them() {
         },
         "Claude".to_owned(),
         Some("0123456789abcdef0123456789abcdef".to_owned()),
+        Some(dir.path().to_owned()),
     )
     .unwrap();
     reporter.handle().report(Activity::Working);
@@ -146,6 +138,7 @@ fn a_failed_announcement_is_sent_again() {
         },
         "Claude".to_owned(),
         Some("0123456789abcdef0123456789abcdef".to_owned()),
+        Some(dir.path().to_owned()),
     )
     .unwrap();
     reporter.handle().report(Activity::Working);
