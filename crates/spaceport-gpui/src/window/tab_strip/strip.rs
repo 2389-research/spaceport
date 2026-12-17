@@ -117,9 +117,7 @@ impl SpaceportWindow {
         let label_time = spaceport_client::agent_idle::now_ms();
         let mut labels = HashMap::new();
         let herdr: Vec<((Pick, TabLabel), Lead, bool, bool)> = self
-            .live
-            .snapshot
-            .as_ref()
+            .strip_snapshot()
             .map(|snapshot| {
                 snapshot
                     .tabs
@@ -377,6 +375,15 @@ impl SpaceportWindow {
             }))
     }
 
+    /// The Herdr session a strip may list tabs of: none while a Core group is
+    /// shown, whose strip lists only the tabs of the group's own workspace.
+    fn strip_snapshot(&self) -> Option<&ClientShellSnapshot> {
+        self.live
+            .snapshot
+            .as_deref()
+            .filter(|_| self.selected_core_group().is_none())
+    }
+
     /// The Herdr tabs this strip lists, each with the menu and click that
     /// choose it.
     fn strip_tabs(
@@ -388,7 +395,7 @@ impl SpaceportWindow {
     ) -> Vec<(Pick, Stateful<Div>)> {
         let layout = self.tab_layout();
         let mut built: Vec<(Pick, Stateful<Div>)> = Vec::new();
-        let Some(snapshot) = self.live.snapshot.as_deref() else {
+        let Some(snapshot) = self.strip_snapshot() else {
             return built;
         };
         for tab in snapshot

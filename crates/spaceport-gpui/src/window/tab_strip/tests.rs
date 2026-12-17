@@ -666,6 +666,9 @@ mod mutes;
 /// The curved layout's sliding body and the card it flows into.
 mod curved;
 
+/// A Core group's strip lists its own tabs, not the session's before it.
+mod core_group;
+
 /// What an unnamed tab shows with `[tab_labels] agent_title` on.
 mod agent_title;
 mod idle_age;
