@@ -22,6 +22,7 @@ fn a_device_parks_only_its_newest_streams(cx: &mut gpui::TestAppContext) {
                 mailbox: mailbox.clone(),
                 view,
                 _pending: Arc::new(()),
+                ended: false,
             });
             mailboxes.push(mailbox);
             monitor.park_input();
