@@ -3,6 +3,7 @@
 use super::*;
 mod held;
 mod refresh;
+mod restore;
 
 #[gpui::test]
 fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {

@@ -222,6 +222,12 @@ impl CoreTerminalView {
             .is_some_and(|scroll| scroll.offset_from_bottom > 0)
     }
 
+    /// Rows of history the pane was scrolled back from its live bottom, when
+    /// its backend keeps history at all.
+    pub(crate) fn history_offset(&self) -> Option<u64> {
+        Some(self.screen.scroll?.offset_from_bottom)
+    }
+
     /// Whether the terminal's program ended.
     pub(crate) fn ended(&self) -> bool {
         self.screen.ended.is_some()
@@ -243,6 +249,17 @@ impl CoreTerminalView {
     pub(crate) fn fail_for_test(&mut self, reason: &str, cx: &mut Context<Self>) {
         self.screen.failure = Some(reason.to_owned());
         cx.notify();
+    }
+
+    /// Records the history offset a worker would report, so a test can check
+    /// what a saved layout keeps without a live history.
+    #[cfg(all(test, unix))]
+    pub(crate) fn scroll_for_test(&mut self, offset_from_bottom: u64) {
+        self.screen.scroll = Some(spaceport_backend::PaneSurfaceScrollMetrics {
+            max_offset_from_bottom: offset_from_bottom,
+            offset_from_bottom,
+            viewport_rows: 24,
+        });
     }
 
     /// Where the terminal's cells were last laid out, in the window.

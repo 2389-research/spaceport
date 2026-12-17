@@ -84,7 +84,17 @@ fn the_palette_keeps_the_keys_when_a_reconnect_finishes(cx: &mut TestAppContext)
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             // The request lands while the user is typing in the palette.
-            view.finish_rex_reconnect(Some(pane()), Some(pane()), false, true, window, cx);
+            view.finish_rex_reconnect(
+                Landing {
+                    resumed: Resume::None,
+                    restore: Some(pane()),
+                    shown: Some(pane()),
+                },
+                false,
+                true,
+                window,
+                cx,
+            );
             assert_eq!(view.menu.page, Some(Page::Palette));
             assert_eq!(window.focused(cx), Some(focus.clone()));
         });
@@ -118,7 +128,17 @@ fn the_devices_picker_closes_before_the_restored_pane_takes_the_keys(cx: &mut Te
             assert!(view.preview_rex_pane(&pane(), window, cx));
             view.command(Command::Sessions, window, cx);
             assert_eq!(view.menu.page, Some(Page::Devices));
-            view.finish_rex_reconnect(Some(pane()), Some(pane()), false, true, window, cx);
+            view.finish_rex_reconnect(
+                Landing {
+                    resumed: Resume::None,
+                    restore: Some(pane()),
+                    shown: Some(pane()),
+                },
+                false,
+                true,
+                window,
+                cx,
+            );
             assert_eq!(view.menu.page, None, "the picker stayed open");
             // The dismissal hands the keys to the pane, not to the window.
             assert_ne!(window.focused(cx), Some(view.focus.clone()));
@@ -142,8 +162,11 @@ fn a_late_reconnect_keeps_the_pane_and_device_the_user_chose_meanwhile(cx: &mut 
         view.update(cx, |view, cx| {
             // The request started on pane a; the user moved to pane b.
             view.finish_rex_reconnect(
-                Some(pane()),
-                Some(("s".into(), "a".into())),
+                Landing {
+                    resumed: Resume::None,
+                    restore: Some(("s".into(), "a".into())),
+                    shown: Some(pane()),
+                },
                 false,
                 true,
                 window,
@@ -153,7 +176,17 @@ fn a_late_reconnect_keeps_the_pane_and_device_the_user_chose_meanwhile(cx: &mut 
             assert_eq!(view.menu.page, Some(Page::Palette));
             assert_eq!(window.focused(cx), Some(focus.clone()));
             // The user then left the device altogether.
-            view.finish_rex_reconnect(Some(pane()), Some(pane()), false, false, window, cx);
+            view.finish_rex_reconnect(
+                Landing {
+                    resumed: Resume::None,
+                    restore: Some(pane()),
+                    shown: Some(pane()),
+                },
+                false,
+                false,
+                window,
+                cx,
+            );
             assert_eq!(view.menu.page, Some(Page::Palette));
             assert_eq!(window.focused(cx), Some(focus.clone()));
             assert!(cx.global::<Devices>().input_workers.is_empty());
