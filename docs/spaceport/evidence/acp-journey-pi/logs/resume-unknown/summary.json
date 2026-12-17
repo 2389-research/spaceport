@@ -1,0 +1,40 @@
+{
+  "started_utc": "2026-12-17T16:41:54Z",
+  "argv": [
+    "/Users/clint/code/spaceport/target/debug/sheprd-acp",
+    "--resume",
+    "00000000-0000-0000-0000-000000000000",
+    "pi"
+  ],
+  "sandbox": "/tmp/pi-journey/resume2",
+  "fixture": "/tmp/pi-journey/resume2/work/journey-note.txt",
+  "fixture_bytes": 41,
+  "environment": {
+    "HOME": "/tmp/pi-journey/resume2/home",
+    "PI_CODING_AGENT_DIR": "/tmp/pi-journey/resume2/pi-agent",
+    "PI_CODING_AGENT_SESSION_DIR": "/tmp/pi-journey/resume2/pi-sessions"
+  },
+  "steps": [
+    {
+      "name": "01-launch",
+      "expect": "Pi ready",
+      "states": [
+        "working",
+        "done"
+      ],
+      "result": "fail",
+      "observed": "the in-pane chat drew Pi's ready state"
+    },
+    {
+      "name": "02-quit",
+      "expect": "Ctrl+D",
+      "states": [
+        "clear"
+      ],
+      "result": "pass",
+      "observed": "Ctrl+D ended the program with status 0"
+    }
+  ],
+  "exit_status": 0,
+  "finished_utc": "2026-12-17T16:42:54Z"
+}
