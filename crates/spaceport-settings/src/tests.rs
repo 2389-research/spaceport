@@ -24,6 +24,7 @@ mod agent_skill;
 mod agents_header;
 mod agents_placement;
 mod ambient;
+mod announce_output;
 mod app_icon;
 mod appearance;
 mod backdrop;

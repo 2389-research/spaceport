@@ -1,11 +1,12 @@
-//! The focused terminal's accessibility insertion action. Its transcript stays
-//! a terminal, not a locally editable document: setting AXValue inserts text at
-//! the daemon's cursor, never replaces the displayed output or selection.
+//! The focused terminal's accessibility insertion action, and the output it
+//! announces to a screen reader. Its transcript stays a terminal, not a locally
+//! editable document: setting AXValue inserts text at the daemon's cursor,
+//! never replaces the displayed output or selection.
 // i18n: migrated
 
 use super::SpaceportWindow;
 use crate::i18n::{Localize, fl};
-use crate::terminal::{InputTarget, Transcript};
+use crate::terminal::{InputTarget, QUIET, Transcript, spoken};
 use gpui::{accesskit::ActionData, prelude::*, *};
 use spaceport_client::protocol::{ClientPaneInputEvent, MAX_FRAME_SIZE};
 
@@ -56,15 +57,85 @@ impl SpaceportWindow {
                         f32::from(self.bounds.origin.y),
                     );
                     let scale = window.scale_factor();
+                    let announcement = self
+                        .config
+                        .features
+                        .announce_output
+                        .then(|| self.speech.current().cloned())
+                        .flatten();
                     terminal.a11y_synthetic_children(move |builder| {
                         if let Some(transcript) = surface.as_deref().and_then(|surface| {
                             Transcript::read(surface, selection.as_ref(), cell_width, cell_height)
                         }) {
                             transcript.expose(builder, origin, scale);
                         }
+                        if let Some(announcement) = &announcement {
+                            announcement.expose(builder);
+                        }
                     })
                 },
             )
+    }
+
+    /// Announces Herdr 1 terminal output to a screen reader when
+    /// `[features] announce_output` asks for it: a bell at once, and output
+    /// once it has been quiet for [`QUIET`]. The words are exposed by
+    /// [`Self::accessible_terminal`], which only a listening client asks for.
+    pub(super) fn poll_speech(&mut self, cx: &mut Context<Self>) {
+        if !self.config.features.announce_output {
+            return;
+        }
+        // Read before the window rings it: `ring_bell` takes the bell, and an
+        // announcement is owed whether or not `[bell]` asks for a ring.
+        let now = cx.background_executor().now();
+        if self.bell.arrived() && self.speech.bell(fl!("window-input-announce-bell"), now) {
+            cx.notify();
+        }
+        let revision = self
+            .live
+            .surface
+            .as_ref()
+            .map(|surface| surface.surface_revision);
+        let Some(revision) = revision else {
+            return;
+        };
+        if self.speech.output(revision, now) {
+            self.arm_speech(cx);
+        }
+    }
+
+    /// Waits out [`QUIET`] from the output just noted. One wait runs at a time:
+    /// output that changes meanwhile makes the next check wait again.
+    fn arm_speech(&mut self, cx: &mut Context<Self>) {
+        if self.speech_wait.is_some() {
+            return;
+        }
+        self.speech_wait = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(QUIET).await;
+            // The window may have closed while waiting; nothing is owed then.
+            let _ = this.update(cx, |this, cx| this.settle_speech(cx));
+        }));
+    }
+
+    fn settle_speech(&mut self, cx: &mut Context<Self>) {
+        self.speech_wait = None;
+        if !self.speech.due(cx.background_executor().now()) {
+            self.arm_speech(cx);
+            return;
+        }
+        let text = self.spoken_output();
+        self.speech.settled(text);
+        cx.notify();
+    }
+
+    /// The words the settled output leaves: the focused pane's last row with
+    /// text on it, cut to what one announcement speaks.
+    fn spoken_output(&self) -> Option<String> {
+        let surface = self.live.surface.as_deref()?;
+        let height = self.config.terminal.line_height();
+        let transcript =
+            Transcript::read(surface, self.selection.as_ref(), self.cell_width, height)?;
+        spoken(transcript.last_line()?)
     }
 
     fn accessible_insertion_target(&self, window: &Window) -> Option<InsertionTarget> {

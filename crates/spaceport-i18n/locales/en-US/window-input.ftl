@@ -100,6 +100,10 @@ window-input-cleanup-failed-body = No path was pasted. Temporary files may remai
 
 ## Other gestures
 
+# What a screen reader hears: a bell the terminal rang, announced instead of
+# rung when `[features] announce_output` is on.
+window-input-announce-bell = Terminal bell
+
 # Dragging a tab to another place in the strip.
 window-input-tab-move-failed = Tab move not sent: { $error }
 # The window resized, and the pane size could not be sent.

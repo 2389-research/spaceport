@@ -623,6 +623,8 @@ pub(crate) fn fixture_window(
         chrome_region: None,
         chats: Default::default(),
         sound: Default::default(),
+        speech: Default::default(),
+        speech_wait: None,
         bell: Default::default(),
         blink_asked: Default::default(),
         daemon_text: Default::default(),

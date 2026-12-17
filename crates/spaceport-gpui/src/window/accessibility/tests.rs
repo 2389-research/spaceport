@@ -8,6 +8,7 @@ use spaceport_client::protocol::{ClientMessage, ClientShellPopupSurface};
 use std::sync::Arc;
 
 mod insertion;
+mod speech;
 
 fn prepare(
     peer: &MockPeer,

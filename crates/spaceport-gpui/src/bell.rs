@@ -29,6 +29,13 @@ impl Bell {
         self.pending |= count > 0;
     }
 
+    /// Whether a bell is waiting to be taken, for a reaction that is not a
+    /// ring: reading it before [`Self::take`] leaves that reaction independent
+    /// of what `[bell]` asks the window itself to do.
+    pub(crate) fn arrived(&self) -> bool {
+        self.pending
+    }
+
     /// Takes the queued bell. Attention is only asked for while the window
     /// is inactive; a ring that would do nothing does not start the interval.
     pub(crate) fn take(&mut self, config: BellConfig, active: bool, now: Instant) -> Option<Ring> {

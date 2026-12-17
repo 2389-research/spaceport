@@ -79,6 +79,8 @@ features! {
     // keep-sorted start
     acp_chats: AcpChats = true, "features-acp-chats",
         "features-acp-chats-description";
+    announce_output: AnnounceOutput = false, "features-announce-output",
+        "features-announce-output-description";
     qa_menu: QaMenu = false, "features-qa-menu",
         "features-qa-menu-description";
     sidebar_hover_menu: SidebarHoverMenu = false, "features-sidebar-hover-menu",

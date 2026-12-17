@@ -561,6 +561,10 @@ size = 12
 # agents installed on the host. Off, chat panes keep their terminal.
 # acp_chats = true
 #
+# Read Herdr 1 terminal output aloud through the screen reader: a terminal
+# bell, and output that has gone quiet, are announced as they arrive.
+# announce_output = false
+#
 # Open a space's menu when the pointer rests on its sidebar row, without a
 # right click. Moving the pointer anywhere but into that menu closes it again.
 # sidebar_hover_menu = false
