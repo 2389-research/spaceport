@@ -4,15 +4,37 @@
 use super::*;
 
 #[test]
-fn bundled_default_hands_the_dock_back_to_the_builds_own_icon() {
-    assert!(clears(AppIcon::Default, true));
-    assert!(!clears(AppIcon::Default, false));
+fn a_bundled_default_hands_the_dock_back_to_the_builds_own_icon() {
+    for declared in [
+        Some("Sheprd"),
+        Some("Spaceport"),
+        Some("Spaceport-worktree"),
+        Some(" Sheprd "),
+    ] {
+        assert!(clears(AppIcon::Default, declared), "{declared:?}");
+    }
+}
+
+/// Nothing but the default choice, in a bundle that names an icon, gives the
+/// Dock back: an alternate is always a drawn image.
+#[test]
+fn only_the_default_choice_in_a_bundled_build_gives_the_dock_back() {
     for &icon in AppIcon::ALL
         .iter()
         .filter(|icon| **icon != AppIcon::Default)
     {
-        assert!(!clears(icon, true), "{}", icon.name());
-        assert!(!clears(icon, false), "{}", icon.name());
+        assert!(!clears(icon, Some("Sheprd")), "{}", icon.name());
+        assert!(!clears(icon, None), "{}", icon.name());
+    }
+}
+
+/// A `cargo run` build declares no icon, and a bundle whose key names nothing
+/// declares none either; both keep the embedded artwork for the default
+/// choice, which is the fallback an unbundled build draws.
+#[test]
+fn a_build_that_names_no_icon_draws_its_own_artwork() {
+    for unnamed in [None, Some(""), Some("  "), Some("\t")] {
+        assert!(!clears(AppIcon::Default, unnamed), "{unnamed:?}");
     }
 }
 
@@ -96,6 +118,32 @@ fn dock_icons_decode_with_all_standard_and_retina_representations() {
                 );
             }
         }
+    }
+}
+
+/// The bundle's own icon, as AppKit reads it: what the build declares, and the
+/// nullable setter that hands the Dock back to it.
+#[cfg(target_os = "macos")]
+mod bundle {
+    use super::super::{AppIcon, clears, native};
+
+    /// The test binary runs from `target`, not a `.app`, so it declares no
+    /// icon: the read that decides the fallback finds a bundle with no key.
+    #[test]
+    fn the_unbundled_build_declares_no_icon() {
+        let named = native::declared();
+        assert_eq!(named, None);
+        assert!(!clears(AppIcon::Default, named));
+    }
+
+    /// AppKit spells the image as a nullable one, so nil is a value the setter
+    /// takes rather than an argument the binding cannot express. This stops
+    /// compiling if the binding loses that, before the Dock is ever asked.
+    #[test]
+    fn the_appkit_setter_takes_a_nullable_image() {
+        use objc2_app_kit::{NSApplication, NSImage};
+        let _hand_back: unsafe fn(&NSApplication, Option<&NSImage>) =
+            NSApplication::setApplicationIconImage;
     }
 }
 

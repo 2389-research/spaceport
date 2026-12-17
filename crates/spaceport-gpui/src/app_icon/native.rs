@@ -57,18 +57,25 @@ fn recorded(main_thread: MainThreadMarker) -> Recorded {
     }
 }
 
-/// Whether the bundle declares an icon of its own. It cannot change under a
-/// running process, so it is read once.
-pub(super) fn bundled() -> bool {
-    static BUNDLED: OnceLock<bool> = OnceLock::new();
-    *BUNDLED.get_or_init(|| {
-        let bundle = NSBundle::mainBundle();
-        BUNDLE_ICON_KEYS.iter().any(|key| {
-            bundle
-                .objectForInfoDictionaryKey(&NSString::from_str(key))
-                .is_some()
-        })
+/// The icon `bundle`'s Info.plist names under either of `BUNDLE_ICON_KEYS`,
+/// which is what makes the system draw the app's own icon. A value that is not
+/// a string names no icon.
+fn declared_in(bundle: &NSBundle) -> Option<String> {
+    BUNDLE_ICON_KEYS.iter().find_map(|key| {
+        bundle
+            .objectForInfoDictionaryKey(&NSString::from_str(key))
+            .and_then(|value| value.downcast::<NSString>().ok())
+            .map(|name| name.to_string())
     })
+}
+
+/// The icon the bundle declares. It cannot change under a running process, so
+/// it is read once.
+pub(super) fn declared() -> Option<&'static str> {
+    static DECLARED: OnceLock<Option<String>> = OnceLock::new();
+    DECLARED
+        .get_or_init(|| declared_in(&NSBundle::mainBundle()))
+        .as_deref()
 }
 
 /// The icon the Dock's image is of, in the style it was drawn in.
@@ -101,7 +108,7 @@ pub(super) fn draw(icon: AppIcon) {
         return;
     };
     let application = NSApplication::sharedApplication(main_thread);
-    if clears(icon, bundled()) {
+    if clears(icon, declared()) {
         // SAFETY: GPUI has initialized AppKit and the main-thread marker gates
         // access. `applicationIconImage` is nullable, so None is the documented
         // way to restore the icon Info.plist names.
