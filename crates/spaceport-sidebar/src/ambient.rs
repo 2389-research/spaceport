@@ -17,6 +17,7 @@
 //! the first frame under reduced motion. Off by default; while a style is on,
 //! the sidebar's cached view rebuilds a frame per tick.
 
+pub mod alien;
 mod orbit;
 mod starfield;
 mod warp;
