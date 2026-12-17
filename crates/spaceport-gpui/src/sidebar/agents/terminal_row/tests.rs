@@ -3,6 +3,8 @@
 use super::*;
 use anyhow::{Context as _, Result};
 
+mod folder_dedupe;
+
 #[test]
 fn agent_rows_follow_their_tabs_reported_number() -> Result<()> {
     let mut snapshot = crate::sidebar::layout_tests::snapshot(1);

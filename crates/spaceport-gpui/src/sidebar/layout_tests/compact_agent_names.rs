@@ -107,7 +107,7 @@ fn check_terminal_row(cx: &mut gpui::TestAppContext, right_to_left: bool) {
                 cx.default_global::<TextProbes>().0.clear();
                 full_draw(window, cx).clear(cx);
                 let text = &cx.global::<TextProbes>().0;
-                for label in ["#2", "Review queue", "sidebar", "Relay"] {
+                for label in ["Review queue", "sidebar", "Relay"] {
                     assert!(
                         text.contains_key(label),
                         "{mode:?} {width}: missing {label}"
@@ -115,13 +115,25 @@ fn check_terminal_row(cx: &mut gpui::TestAppContext, right_to_left: bool) {
                 }
                 assert!(!text.contains_key("wAB:pX"));
                 assert!(!text.contains_key("#X"));
-                let number = text["#2"].0;
+                // The row's status word takes the last slot of row 2, and
+                // `tokens::budgets` gives up text tokens from the left, so the
+                // narrowest sidebar trades the tab number for the word.
+                if width > 160. {
+                    assert!(
+                        text.contains_key("#2"),
+                        "{mode:?} {width}: missing #2 in {:?}",
+                        text.keys()
+                    );
+                }
                 let directory = text["sidebar"].0;
                 let host = text["Relay"].0;
                 let title = text["Review queue"].0;
-                assert_eq!(number.top(), directory.top(), "{mode:?} {width}");
                 assert_eq!(directory.top(), host.top(), "{mode:?} {width}");
-                assert!(gap(number, directory) >= px(0.) && gap(directory, host) >= px(0.));
+                assert!(gap(directory, host) >= px(0.), "{mode:?} {width}");
+                if let Some(number) = text.get("#2").map(|(bounds, _, _)| *bounds) {
+                    assert_eq!(number.top(), directory.top(), "{mode:?} {width}");
+                    assert!(gap(number, directory) >= px(0.), "{mode:?} {width}");
+                }
                 assert!(
                     title.bottom() <= host.top(),
                     "{mode:?} {width}: title above metadata"
@@ -141,12 +153,19 @@ fn check_terminal_row(cx: &mut gpui::TestAppContext, right_to_left: bool) {
             };
             let icon = cx.debug_bounds(selector).unwrap();
             cx.update(|_, cx| {
-                let number = cx.global::<TextProbes>().0["#2"].0;
+                let probes = &cx.global::<TextProbes>().0;
+                // The first text after the icon: the tab where the budget keeps
+                // it, the folder where it does not.
+                let first = probes
+                    .get("#2")
+                    .or_else(|| probes.get("sidebar"))
+                    .map(|(bounds, _, _)| *bounds)
+                    .unwrap_or_else(|| panic!("{mode:?} {width}: no metadata beside the icon"));
                 assert!(
-                    icon.center().y >= number.top() && icon.center().y < number.bottom(),
+                    icon.center().y >= first.top() && icon.center().y < first.bottom(),
                     "{mode:?} {width}: app icon beside metadata"
                 );
-                let gap = gap(icon, number);
+                let gap = gap(icon, first);
                 assert!(gap >= px(8.), "{mode:?} at {width}px: icon gap {gap:?}");
             });
         }
