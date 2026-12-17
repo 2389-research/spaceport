@@ -126,6 +126,45 @@ log are the designed negative fixture
 message and exit code 1, as the [macOS record](../t13-macos-acceptance.md)
 explains.
 
+## Session P2 (private Core), 2026-12-17
+
+At `d81d019884` on macOS 15.7.1, arm64, with
+`HERDR_CORE_TEST_BINARY=/Users/clint/.local/bin/herdr-core` (`hc 0.1.19`, sha256
+`98b0653b40f22028eea6020b6bf3e39ff77e6012286437ca9f8efd24b7ecd758`) and the
+host adapter `target/release/sheprd-acp` selected through
+`SHEPRD_ACP_TEST_BINARY`. Every fixture made its own `tempfile` sandbox under
+`/tmp` with a private `HOME`, `XDG_*`, `TMPDIR`, `HC_SOCKET` and
+`HC_LAUNCHD_DIRECT`; no fixture touched the user's daemon, config or home, and
+each stopped only the core it started. `P2-a`–`P2-e` all passed:
+
+| Step | Command | Result | Log |
+| --- | --- | --- | --- |
+| P2-a | `cargo test --locked -p spaceport-core-client live -- --ignored` (the `just test-core` command) | 18 passed, 0 failed | `logs/P2a-core-client-live.log` |
+| P2-b | `... -p spaceport-core-client --features adapter-live-test --lib acp -- --ignored` | 2 passed, 0 failed | `logs/P2b-adapter-live.log` |
+| P2-c | `... -p spaceport-gpui --bin spaceport core_terminals::workspace_document::edit::tests::live -- --ignored` | 4 passed, 0 failed | `logs/P2c-workspace-document-live.log` |
+| P2-d | `... core_terminals::workspace_ui::tests::live -- --ignored` | 3 passed, 0 failed | `logs/P2d-workspace-ui-live.log` |
+| P2-e | `... core_terminals::observation::tests::live -- --ignored` | 2 passed, 0 failed | `logs/P2e-observation-live.log` |
+
+Supporting runs: `logs/P2-build-release.log` (`just build-release`, which builds
+the adapter the P2-b fixtures name), `logs/A25-core-client-put.log`,
+`logs/A39-bounded-inspection.log` and `logs/A39-core-pane-processes.log`.
+`logs/P2b-adapter-live-first-attempt.log` is kept because its failure was the
+operator's path, not the product: `$PWD/target/release/sheprd-acp` named the
+worktree target instead of `CARGO_TARGET_DIR`, so no test body ran.
+
+Records: `A06-core.md`, `A07-core.md`, `A08-core.md`, `A09-core.md`,
+`A13-core.md`, `A16-core.md`, `A18-core.md`, `A23-core.md`, `A25-core.md`,
+`A39-core.md`, `A53-core.md`, `A54-core.md`, and a new section in the existing
+`A12-core.md`. Six Core legs move to `passed` — A07, A08, A13, A16, A23, A53 —
+because every fixture their row names on this leg ran and every clause their
+pass rule attributes to Core is asserted by a test that ran. Seven stay
+`not_run` with the exact gap named: A06 (no fixture terminal, so no PID to
+compare across archive/delete), A09 (no Core saved-state fixture), A12 (the
+`PastCredit` refusal has no test), A18 (two of the three programs, no
+reachability case), A25 (no remote-target put), A39 (no `spaceport processes
+--json` capture over a large session), A54 (show/hide and the missing-adapter
+message are native steps).
+
 ## Running these sessions locally
 
 Three host steps were needed, and a future session on a fresh machine will need

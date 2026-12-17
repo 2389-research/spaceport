@@ -1,0 +1,15 @@
+CARGO_TARGET_DIR=/Users/clint/code/spaceport/target HERDR_CORE_TEST_BINARY=/Users/clint/.local/bin/herdr-core HERDR_TEST_TMPDIR=/tmp cargo test --locked -p spaceport-gpui --bin spaceport core_terminals::observation::tests::live -- --ignored --nocapture
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `spaceport-gpui` (bin "spaceport" test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running unittests src/main.rs (/Users/clint/code/spaceport/target/debug/build/spaceport-gpui/ee30689f23e3115e/out/spaceport-ee30689f23e3115e)
+
+running 2 tests
+test core_terminals::observation::tests::live::worker_refetches_local_document_after_notice ... ok
+test core_terminals::observation::tests::live::remote::selected_remote_document_refetches_after_notice_and_reconnect ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 4763 filtered out; finished in 5.15s
+

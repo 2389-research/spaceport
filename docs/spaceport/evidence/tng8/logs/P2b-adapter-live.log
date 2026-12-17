@@ -1,0 +1,13 @@
+CARGO_TARGET_DIR=/Users/clint/code/spaceport/target HERDR_CORE_TEST_BINARY=/Users/clint/.local/bin/herdr-core SHEPRD_ACP_TEST_BINARY=/Users/clint/code/spaceport/target/release/sheprd-acp HERDR_TEST_TMPDIR=/tmp cargo test --locked -p spaceport-core-client --features adapter-live-test --lib acp -- --ignored --nocapture
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running unittests src/lib.rs (/Users/clint/code/spaceport/target/debug/build/spaceport-core-client/2df29f88aad8ac90/out/spaceport_core_client-2df29f88aad8ac90)
+
+running 2 tests
+private Core pid 81814, adapter pid 81845, terminal t1, endpoint e3a9bdc21cb74bf995abc98428c3012b, sandbox /tmp/hcPzc0Cr
+same adapter epoch after reconnect: 4a4e1181-0a76-4d3b-a954-a9e08babf447
+test tests::live::acp::a_core_owned_adapter_shares_one_permission_result ... ok
+private terminal killed, Core child reaped, and sandbox removed
+test tests::live::acp::detach::a_core_owned_adapter_survives_all_clients_detaching ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 124 filtered out; finished in 0.36s
+

@@ -133,7 +133,9 @@
         },
         "core": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/tng8/A06-core.md"
+          ]
         }
       }
     },
@@ -152,8 +154,10 @@
           "evidence": []
         },
         "core": {
-          "status": "not_run",
-          "evidence": []
+          "status": "passed",
+          "evidence": [
+            "evidence/tng8/A07-core.md"
+          ]
         }
       }
     },
@@ -172,8 +176,10 @@
           "evidence": []
         },
         "core": {
-          "status": "not_run",
-          "evidence": []
+          "status": "passed",
+          "evidence": [
+            "evidence/tng8/A08-core.md"
+          ]
         }
       }
     },
@@ -203,7 +209,9 @@
         },
         "core": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/tng8/A09-core.md"
+          ]
         }
       }
     },
@@ -285,10 +293,11 @@
           "evidence": []
         },
         "core": {
-          "status": "not_run",
+          "status": "passed",
           "evidence": [
             "evidence/t05-core-observer.md",
-            "evidence/t05-core-lifecycle.md"
+            "evidence/t05-core-lifecycle.md",
+            "evidence/tng8/A13-core.md"
           ]
         }
       }
@@ -355,8 +364,10 @@
           ]
         },
         "core": {
-          "status": "not_run",
-          "evidence": []
+          "status": "passed",
+          "evidence": [
+            "evidence/tng8/A16-core.md"
+          ]
         }
       }
     },
@@ -398,7 +409,9 @@
         },
         "core": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/tng8/A18-core.md"
+          ]
         }
       }
     },
@@ -512,8 +525,10 @@
           ]
         },
         "core": {
-          "status": "not_run",
-          "evidence": []
+          "status": "passed",
+          "evidence": [
+            "evidence/tng8/A23-core.md"
+          ]
         }
       }
     },
@@ -564,7 +579,9 @@
         },
         "core": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/tng8/A25-core.md"
+          ]
         }
       }
     },
@@ -963,7 +980,8 @@
         "core": {
           "status": "not_run",
           "evidence": [
-            "evidence/t09-core-catalog-status.md"
+            "evidence/t09-core-catalog-status.md",
+            "evidence/tng8/A39-core.md"
           ]
         }
       }
@@ -1306,8 +1324,10 @@
           ]
         },
         "core": {
-          "status": "not_run",
-          "evidence": []
+          "status": "passed",
+          "evidence": [
+            "evidence/tng8/A53-core.md"
+          ]
         }
       }
     },
@@ -1332,7 +1352,9 @@
         },
         "core": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/tng8/A54-core.md"
+          ]
         }
       }
     },

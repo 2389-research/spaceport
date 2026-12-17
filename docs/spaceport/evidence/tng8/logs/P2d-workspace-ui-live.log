@@ -1,0 +1,17 @@
+CARGO_TARGET_DIR=/Users/clint/code/spaceport/target HERDR_CORE_TEST_BINARY=/Users/clint/.local/bin/herdr-core HERDR_TEST_TMPDIR=/tmp cargo test --locked -p spaceport-gpui --bin spaceport core_terminals::workspace_ui::tests::live -- --ignored --nocapture
+    Blocking waiting for file lock on build directory
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `spaceport-gpui` (bin "spaceport" test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.55s
+     Running unittests src/main.rs (/Users/clint/code/spaceport/target/debug/build/spaceport-gpui/ee30689f23e3115e/out/spaceport-ee30689f23e3115e)
+
+running 3 tests
+test core_terminals::workspace_ui::tests::live::remote_selection::local_member_opens_with_a_remote_legacy_endpoint_selected ... ok
+test core_terminals::workspace_ui::tests::live::ui_membership_rebases_disjoint_client_edit_without_touching_terminal ... ok
+test core_terminals::workspace_ui::tests::live::ui_refuses_same_group_conflict_and_fences_an_uncertain_version ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4762 filtered out; finished in 0.38s
+

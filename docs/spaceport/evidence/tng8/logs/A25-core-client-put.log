@@ -1,0 +1,13 @@
+CARGO_TARGET_DIR=/Users/clint/code/spaceport/target cargo test --locked -p spaceport-core-client put
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (/Users/clint/code/spaceport/target/debug/build/spaceport-core-client/f312b4db1dda2a08/out/spaceport_core_client-f312b4db1dda2a08)
+
+running 5 tests
+test tests::live::observer::observer_input_and_resize_leave_the_program_for_its_active_view ... ignored, needs HERDR_CORE_TEST_BINARY
+test tests::put::absent_put_route_is_unsupported_before_dispatch ... ok
+test tests::put::put_name_must_be_a_bounded_basename_before_dispatch ... ok
+test tests::put::oversized_put_is_refused_before_dispatch ... ok
+test tests::put::put_preserves_the_qualified_terminal_and_binary_bytes ... ok
+
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 119 filtered out; finished in 0.00s
+
