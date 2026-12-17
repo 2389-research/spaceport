@@ -708,7 +708,7 @@ A releasable build requires all mandatory acceptance gates or explicit owner-app
 
 # Verification and agent-ergonomic acceptance
 
-Record Herdr 1 and Core separately in `plan/acceptance.json`. Record each applicable Rex client separately for RX scenarios. Begin each leg at `not_run`. A pass covers only that leg. The package validator checks references and data shapes. It cannot certify Spaceport behavior.
+Record Herdr 1 and Core separately in `plan/acceptance.json`. Record each applicable Rex client separately for RX scenarios. Begin each leg at `not_run`. A pass covers only that leg. The `adapter_journeys` cells record the ACP chat adapters (Claude, Codex, Pi) per version and platform; a cell is qualified only when every journey step is passed or unsupported, and unqualified combinations are listed. The package validator checks references and data shapes. It cannot certify Spaceport behavior.
 
 ## Evidence levels
 
@@ -965,6 +965,12 @@ Return typed failures for missing methods, incompatible builds, denied access, l
 Keep event handling off UI threads. Bound frames, handoff buffers and write batches.
 On loss or overflow, invalidate the epoch and input immediately. Then follow the [recovery rule](docs/11-rex-runtime-interfaces.md#8-recovery-and-reconnect):
 the app opens an unchanged device again by itself, and only a person reconnects one whose identity, authorization or version changed.
+Leave the standalone probes and explicit watches under caller control.
+Stop on changed trust, denied access, incompatible replies or ambiguous SSH login failure.
+For a restarted instance, verify the saved host and account again. Require a fresh selection before typing.
+Only restore typing on the same instance, session, window and block after a fresh frame.
+Keep newer focus. If typing or paste crosses a gap, prevent Return from submitting an incomplete line.
+Recover a passive export independently. Never let it authorize terminal input.
 Reverify identity and capabilities before replacing the entire projection. Never replay input or retry uncertain mutations.
 
 ## Observation
@@ -1299,6 +1305,12 @@ The queued prompts of a chat are part of the transcript (`Transcript::queued`),
 so they are runtime-owned: they live in the program, appear in every snapshot,
 and are dropped with a warning naming each one if the session cannot send them
 (`Session::drop_queue`).
+
+Performance is budgeted separately, because a bound says what a queue may hold
+and not what a path may cost: the measured baseline and the chat budgets live in
+[`evidence/acp-c0c-baseline.md`](docs/../evidence/acp-c0c-baseline.md), and
+`just test-chat-perf` asserts them. Nothing in ordinary CI enters a wall-clock
+gate.
 
 ## 7. Questions and approvals
 

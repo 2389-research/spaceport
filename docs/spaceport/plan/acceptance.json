@@ -2,6 +2,313 @@
   "schema_version": 2,
   "scope": "Application acceptance plan; recorded T00 results are a reference baseline, not Spaceport parity.",
   "leg_schema": "Herdr scenarios require herdr1 and core under D58 and D71. RX scenarios require one rex.<platform> leg per applicable client under D81. The platforms group selects desktop, mobile or all. Each leg records status and evidence. Passed and failed legs require evidence files. Never copy an outcome across runtimes or platforms.",
+  "adapter_journeys": {
+    "schema": "Native chat journey cells for the ACP chat adapters, recorded per adapter, version, runtime and platform. Each cell is one run of the evidence file's driver on one host: outcomes holds one status per journey step, from passed, failed, blocked, not_run or unsupported. unsupported means the contract (docs/10-acp-chat-contract.md section 11) gives this adapter no such capability, so no run is claimed for it; not_run means nothing was produced for that step; blocked names a prerequisite named in the evidence file. A passed or failed step needs an evidence file. qualified is true only when every step is passed or unsupported; every cell that is not qualified is listed in unqualified with its blocked and not_run steps, and a combination that was never run is listed there too. These cells are the adapter dimension and do not replace the herdr1 and core legs: those remain the runtime dimension (D58/D71), recorded on scenarios, while an adapter journey is a chat-program run in a plain terminal with no daemon unless its evidence says otherwise. No cell here moved a scenario leg.",
+    "steps": [
+      "launch",
+      "resume",
+      "send_attachment",
+      "stream",
+      "question",
+      "approval",
+      "tool_output",
+      "queue_follow_up",
+      "stop_resume",
+      "disconnect_reconnect",
+      "recover_refusal",
+      "recover_unknown",
+      "complete",
+      "close_ui"
+    ],
+    "cells": [
+      {
+        "id": "claude-linux",
+        "adapter": "claude",
+        "version": "2.1.337",
+        "runtime": "sheprd-acp claude: native claude stream-json (no ACP adapter)",
+        "platform": "linux-x86_64",
+        "commit": "12f9e1133",
+        "fixture": "/tmp/claude-journey/run1",
+        "command": "python3 docs/spaceport/evidence/acp-journey-claude/run-claude-journey.py --sheprd-acp target/debug/sheprd-acp --claude-dir <dir holding claude> --sandbox /tmp/claude-journey/run1 --logs docs/spaceport/evidence/acp-journey-claude/logs/linux/primary",
+        "evidence": [
+          "evidence/acp-journey-claude.md"
+        ],
+        "captures": "evidence/acp-journey-claude/logs/linux",
+        "qualified": false,
+        "outcomes": {
+          "launch": "passed",
+          "resume": "blocked",
+          "send_attachment": "passed",
+          "stream": "blocked",
+          "question": "blocked",
+          "approval": "blocked",
+          "tool_output": "blocked",
+          "queue_follow_up": "passed",
+          "stop_resume": "blocked",
+          "disconnect_reconnect": "blocked",
+          "recover_refusal": "passed",
+          "recover_unknown": "not_run",
+          "complete": "blocked",
+          "close_ui": "not_run"
+        }
+      },
+      {
+        "id": "claude-macos",
+        "adapter": "claude",
+        "version": "2.1.333",
+        "runtime": "sheprd-acp claude: native claude stream-json (no ACP adapter)",
+        "platform": "macos-15.7.1-arm64",
+        "commit": "b994346041",
+        "fixture": "/tmp/claude-journey/macos-run1",
+        "command": "python3 docs/spaceport/evidence/acp-journey-claude/run-claude-journey.py --sheprd-acp target/debug/sheprd-acp --claude-dir <dir holding claude> --sandbox /tmp/claude-journey/macos-run1 --logs docs/spaceport/evidence/acp-journey-claude/logs/macos/primary",
+        "evidence": [
+          "evidence/acp-journey-claude.md"
+        ],
+        "captures": "evidence/acp-journey-claude/logs/macos",
+        "qualified": false,
+        "outcomes": {
+          "launch": "passed",
+          "resume": "passed",
+          "send_attachment": "passed",
+          "stream": "blocked",
+          "question": "blocked",
+          "approval": "blocked",
+          "tool_output": "blocked",
+          "queue_follow_up": "passed",
+          "stop_resume": "blocked",
+          "disconnect_reconnect": "blocked",
+          "recover_refusal": "passed",
+          "recover_unknown": "not_run",
+          "complete": "blocked",
+          "close_ui": "not_run"
+        }
+      },
+      {
+        "id": "codex-linux",
+        "adapter": "codex",
+        "version": "0.174.0",
+        "runtime": "sheprd-acp codex: native codex app-server (no ACP adapter)",
+        "platform": "linux-x86_64",
+        "commit": "fa8c52a6a",
+        "fixture": "/tmp/codex-journey/run1",
+        "command": "python3 docs/spaceport/evidence/acp-journey-codex/run-codex-journey.py --sheprd-acp target/debug/sheprd-acp --codex-dir <dir holding codex> --sandbox /tmp/codex-journey/run1 --logs docs/spaceport/evidence/acp-journey-codex/logs/linux/primary",
+        "evidence": [
+          "evidence/acp-journey-codex.md"
+        ],
+        "captures": "evidence/acp-journey-codex/logs/linux",
+        "qualified": false,
+        "outcomes": {
+          "launch": "passed",
+          "resume": "blocked",
+          "send_attachment": "passed",
+          "stream": "blocked",
+          "question": "blocked",
+          "approval": "blocked",
+          "tool_output": "blocked",
+          "queue_follow_up": "passed",
+          "stop_resume": "blocked",
+          "disconnect_reconnect": "blocked",
+          "recover_refusal": "passed",
+          "recover_unknown": "not_run",
+          "complete": "blocked",
+          "close_ui": "not_run"
+        }
+      },
+      {
+        "id": "codex-macos",
+        "adapter": "codex",
+        "version": "0.76.0",
+        "runtime": "sheprd-acp codex: native codex app-server (no ACP adapter)",
+        "platform": "macos-15.7.1-arm64",
+        "commit": "3185133a9e",
+        "fixture": "/tmp/codex-journey-macos/macos-run1",
+        "command": "python3 docs/spaceport/evidence/acp-journey-codex/run-codex-journey.py --sheprd-acp target/debug/sheprd-acp --codex-dir <dir holding codex> --sandbox /tmp/codex-journey-macos/macos-run1 --logs docs/spaceport/evidence/acp-journey-codex/logs/macos/primary",
+        "evidence": [
+          "evidence/acp-journey-codex.md"
+        ],
+        "captures": "evidence/acp-journey-codex/logs/macos",
+        "qualified": false,
+        "outcomes": {
+          "launch": "blocked",
+          "resume": "blocked",
+          "send_attachment": "passed",
+          "stream": "blocked",
+          "question": "blocked",
+          "approval": "blocked",
+          "tool_output": "blocked",
+          "queue_follow_up": "passed",
+          "stop_resume": "blocked",
+          "disconnect_reconnect": "blocked",
+          "recover_refusal": "blocked",
+          "recover_unknown": "not_run",
+          "complete": "blocked",
+          "close_ui": "not_run"
+        }
+      },
+      {
+        "id": "pi-macos",
+        "adapter": "pi",
+        "version": "1.10.0",
+        "runtime": "sheprd-acp pi: native pi --mode rpc with the restricted trim-pictures extension (no ACP adapter)",
+        "platform": "macos-15.7.1-arm64",
+        "commit": "16ba241c18",
+        "fixture": "/tmp/pi-journey/run8",
+        "command": "python3 docs/spaceport/evidence/acp-journey-pi/run-pi-journey.py --sheprd-acp target/debug/sheprd-acp --pi-dir <dir holding pi> --node <dir holding node> --sandbox /tmp/pi-journey/run8 --logs docs/spaceport/evidence/acp-journey-pi/logs/primary",
+        "evidence": [
+          "evidence/acp-journey-pi.md"
+        ],
+        "captures": "evidence/acp-journey-pi/logs",
+        "qualified": false,
+        "outcomes": {
+          "launch": "passed",
+          "resume": "blocked",
+          "send_attachment": "passed",
+          "stream": "blocked",
+          "question": "blocked",
+          "approval": "unsupported",
+          "tool_output": "blocked",
+          "queue_follow_up": "passed",
+          "stop_resume": "blocked",
+          "disconnect_reconnect": "blocked",
+          "recover_refusal": "passed",
+          "recover_unknown": "not_run",
+          "complete": "blocked",
+          "close_ui": "not_run"
+        }
+      }
+    ],
+    "unqualified": [
+      {
+        "cell": "claude-linux",
+        "adapter": "claude",
+        "platform": "linux-x86_64",
+        "version": "2.1.337",
+        "blocked_steps": [
+          "resume",
+          "stream",
+          "question",
+          "approval",
+          "tool_output",
+          "stop_resume",
+          "disconnect_reconnect",
+          "complete"
+        ],
+        "not_run_steps": [
+          "recover_unknown",
+          "close_ui"
+        ],
+        "reason": "no disposable Claude credential (signed-out refusal; 4 steps passed); no Spaceport window was opened, so close_ui is not_run"
+      },
+      {
+        "cell": "claude-macos",
+        "adapter": "claude",
+        "platform": "macos-15.7.1-arm64",
+        "version": "2.1.333",
+        "blocked_steps": [
+          "stream",
+          "question",
+          "approval",
+          "tool_output",
+          "stop_resume",
+          "disconnect_reconnect",
+          "complete"
+        ],
+        "not_run_steps": [
+          "recover_unknown",
+          "close_ui"
+        ],
+        "reason": "no disposable Claude credential (signed-out refusal; 5 steps passed including resume of its own session); no Spaceport window was opened"
+      },
+      {
+        "cell": "codex-linux",
+        "adapter": "codex",
+        "platform": "linux-x86_64",
+        "version": "0.174.0",
+        "blocked_steps": [
+          "resume",
+          "stream",
+          "question",
+          "approval",
+          "tool_output",
+          "stop_resume",
+          "disconnect_reconnect",
+          "complete"
+        ],
+        "not_run_steps": [
+          "recover_unknown",
+          "close_ui"
+        ],
+        "reason": "no disposable Codex credential (the signed-out turn reached api.openai.com and got 401; 4 steps passed); no Spaceport window was opened"
+      },
+      {
+        "cell": "codex-macos",
+        "adapter": "codex",
+        "platform": "macos-15.7.1-arm64",
+        "version": "0.76.0",
+        "blocked_steps": [
+          "launch",
+          "resume",
+          "stream",
+          "question",
+          "approval",
+          "tool_output",
+          "stop_resume",
+          "disconnect_reconnect",
+          "recover_refusal",
+          "complete"
+        ],
+        "not_run_steps": [
+          "recover_unknown",
+          "close_ui"
+        ],
+        "reason": "codex 0.76.0 cannot start on this host (launcher ENOENT), so no turn and no refusal; no disposable credential; no Spaceport window was opened"
+      },
+      {
+        "cell": "pi-macos",
+        "adapter": "pi",
+        "platform": "macos-15.7.1-arm64",
+        "version": "1.10.0",
+        "blocked_steps": [
+          "resume",
+          "stream",
+          "question",
+          "tool_output",
+          "stop_resume",
+          "disconnect_reconnect",
+          "complete"
+        ],
+        "not_run_steps": [
+          "recover_unknown",
+          "close_ui"
+        ],
+        "reason": "no disposable Pi credential (signed-out refusal; 4 steps passed); no Spaceport window was opened; approval is unsupported by contract (Pi has no approval of its own)"
+      },
+      {
+        "cell": "",
+        "adapter": "pi",
+        "platform": "linux-x86_64",
+        "version": "",
+        "blocked_steps": [],
+        "not_run_steps": [
+          "launch",
+          "resume",
+          "send_attachment",
+          "stream",
+          "question",
+          "approval",
+          "tool_output",
+          "queue_follow_up",
+          "stop_resume",
+          "disconnect_reconnect",
+          "recover_refusal",
+          "recover_unknown",
+          "complete",
+          "close_ui"
+        ],
+        "reason": "journey not run on this platform: the record is macOS only"
+      }
+    ]
+  },
   "scenarios": [
     {
       "id": "A01",
