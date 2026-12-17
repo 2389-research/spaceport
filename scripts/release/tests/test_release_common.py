@@ -1,6 +1,7 @@
 # ABOUTME: Check the shared release helpers' pinned formats and gh invocation contract.
 # ABOUTME: These pure fixtures never call GitHub or read credentials.
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import unittest
@@ -74,3 +75,24 @@ class SharedDefinitionTests(unittest.TestCase):
         publish = load('publish-sparkle-feed')
         with self.assertRaisesRegex(ValueError, 'Full expected source SHA required'):
             publish.publish(SCRIPTS / 'missing-appcast.xml', 'v20261110.1')
+
+    def test_publish_refuses_a_release_published_for_the_other_channel(self):
+        publish = load('publish-sparkle-feed')
+        version = '20261110.1'
+        history = [[{'tag_name': f'v{version}', 'draft': False, 'prerelease': True, 'assets': []}]]
+        feed = publish.feed
+        source = Path('appcast.xml')
+        for channel, expect in (('macos-preview', None), ('production', 'must be a published release')):
+            with self.subTest(channel=channel), \
+                 mock.patch.object(feed, 'read_feed', return_value=b'feed'), \
+                 mock.patch.object(feed, 'parse', return_value={'version': version}), \
+                 mock.patch.object(publish.common, 'gh', return_value=json.dumps(history).encode()):
+                if expect is None:
+                    # The prerelease release is the preview channel's own, so the
+                    # next refusal is the unverified tag rather than the flag.
+                    with self.assertRaises(ValueError) as caught:
+                        publish.publish(source, SHA, channel)
+                    self.assertNotIn('must be a published release', str(caught.exception))
+                else:
+                    with self.assertRaisesRegex(ValueError, expect):
+                        publish.publish(source, SHA, channel)

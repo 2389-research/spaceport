@@ -33,6 +33,10 @@ pub(crate) enum Settled {
     /// Exactly one session appeared that the fleet did not hold before, and it
     /// holds one terminal to open.
     Created(Key),
+    /// Exactly one session appeared, and what it holds does not prove it is
+    /// this creation. The work is real and named, so a person reviews that
+    /// workspace instead of asking Rex for a second one.
+    Unconfirmed(Arc<str>),
     /// The roster cannot settle the question, so the window asks the user to
     /// look before asking Rex again.
     Unsettled,
@@ -64,22 +68,21 @@ impl Intent {
         let Some(session) = added.next() else {
             return Settled::Unsettled;
         };
+        // Two new workspaces cannot be told apart, so neither is named.
         if added.next().is_some() {
             return Settled::Unsettled;
         }
+        let session_id: Arc<str> = session.session_id.as_str().into();
         let mut live = session
             .blocks
             .iter()
             .filter(|block| block.status.is_some() && block.window_id.is_some());
         let Some(block) = live.next() else {
-            return Settled::Unsettled;
+            return Settled::Unconfirmed(session_id);
         };
         if live.next().is_some() {
-            return Settled::Unsettled;
+            return Settled::Unconfirmed(session_id);
         }
-        Settled::Created((
-            session.session_id.as_str().into(),
-            block.block_id.as_str().into(),
-        ))
+        Settled::Created((session_id, block.block_id.as_str().into()))
     }
 }

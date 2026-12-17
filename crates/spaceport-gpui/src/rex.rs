@@ -3,6 +3,8 @@
 use gpui::{App, Global};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use spaceport_control_protocol::protocol::rex::Receipt as Record;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 use spaceport_control_protocol::protocol::rex::RecoveryOutcome;
 use spaceport_control_protocol::protocol::rex::{Failure, MAX_RECOVERY, Recovery};
@@ -97,6 +99,12 @@ pub(crate) struct Monitor {
     pending_workspace: Option<Arc<()>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pin: Option<Arc<spaceport_rex_client::control::Pin>>,
+    /// What the last New Workspace asked of this device became: the outcome
+    /// the window showed and the step that follows it, which the control
+    /// socket reports. It stands until another request settles or this app
+    /// run ends, so a reader never sees a lost reply as the one before it.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) receipt: Option<Record>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) reconnect_error: Option<String>,
     /// Bounded, newest last: the attempts and outcomes the doctor reports.
@@ -111,6 +119,8 @@ pub(crate) struct Monitor {
     /// Where a restored pane was scrolled to, held until it is attached again.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     restore_scroll: Option<(Key, u32)>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    resume_input: bool,
     /// Where this device is in the retry curve after a loss, and the one attempt
     /// it may still be waiting on; see `recovery::Schedule`.
     #[cfg_attr(
@@ -121,6 +131,8 @@ pub(crate) struct Monitor {
         )
     )]
     retry: recovery::Schedule,
+    #[cfg(all(target_os = "macos", feature = "integration-test"))]
+    pub(crate) screen_socket: Option<std::os::unix::net::UnixStream>,
     screens: panes::Samples,
     selected: Option<Arc<str>>,
     /// The one window that draws this device's surface. Closing it, or
@@ -129,6 +141,8 @@ pub(crate) struct Monitor {
     surface: Option<gpui::WindowId>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     tasks: Vec<gpui::Task<()>>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    terminal_attempt: u64,
     view: View,
 }
 impl Global for Monitor {}
@@ -275,6 +289,7 @@ impl Monitor {
         self.surface = Some(surface);
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
+            self.resume_input = false;
             self.input.release();
             self.parked.clear();
         }
@@ -294,12 +309,31 @@ impl Monitor {
         self.surface = None;
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
+            self.resume_input = false;
             self.input.release();
             self.parked.clear();
         }
     }
 
     pub(crate) fn show_herdr(cx: &mut gpui::Context<crate::SpaceportWindow>) {
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if cx
+            .try_global::<Self>()
+            .is_some_and(Self::choosing_a_destination)
+        {
+            // The placeholder owns no connection. Release it when the user picks Herdr.
+            if let Some(next) = cx
+                .global_mut::<crate::menu::devices::RexDevices>()
+                .background
+                .pop()
+            {
+                cx.set_global(next);
+            } else {
+                cx.remove_global::<Self>();
+            }
+            cx.notify();
+            return;
+        }
         if cx
             .try_global::<Self>()
             .is_some_and(|m| matches!(m.view, View::Rex | View::Choosing))
@@ -308,7 +342,8 @@ impl Monitor {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             monitor.park_input();
             monitor.view = View::Herdr;
-            monitor.surface = None;
+            // Retain the owner of the parked views. A different window must
+            // release them, while this window can reuse them on return.
             cx.notify();
         }
     }
@@ -385,6 +420,10 @@ impl Monitor {
                 std::time::Instant::now(),
             );
         }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if !self.retry.waiting() {
+            self.resume_input = false;
+        }
         self.failure = Some(failure);
         remember_recovery(&mut self.recovery, RecoveryOutcome::Failed, Some(failure));
         self.stop(failure)
@@ -406,6 +445,10 @@ impl Monitor {
         self.guard.take();
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
+            // Stop both observation tasks, including a sleeping screen retry.
+            self.tasks.clear();
+            // A cancelled supervisor cannot run its own cleanup.
+            self.retry.disarm();
             self.pending_workspace = None;
             self.input.release();
             self.parked.clear();

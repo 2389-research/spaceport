@@ -160,6 +160,12 @@ fn detaching_revokes_the_write_action() -> Result<()> {
         )
     };
     let mut term = attach()?;
+    let window = term.target.window.clone().ok_or(crate::Error::Identity)?;
+    assert!(term.check_window(&window).is_ok());
+    assert!(matches!(
+        term.check_window("different"),
+        Err(crate::Error::Identity)
+    ));
     // On this isolated fixture, a second client owns the grid. A shared
     // resize must neither apply nor register a deferred size with Rex.
     let mut owner = attach()?;

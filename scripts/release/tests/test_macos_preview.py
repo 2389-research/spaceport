@@ -26,7 +26,8 @@ class PreviewSigning(unittest.TestCase):
         checkout = self.root / 'checkout'
         scripts = checkout / 'scripts/release'
         scripts.mkdir(parents=True)
-        for name in ('sign-macos.sh', 'common.sh', 'preview-identity.py', 'notary-upload.py'):
+        for name in ('sign-macos.sh', 'common.sh', 'preview-identity.py', 'notary-upload.py',
+                     'channels.py', 'channels.json', '_release_common.py'):
             shutil.copyfile(SCRIPTS / name, scripts / name)
         for name in ('assets', 'crates'):
             (checkout / name).symlink_to(ROOT / name)
@@ -87,7 +88,7 @@ class PreviewSigning(unittest.TestCase):
         for channel in (b'', b'channel=production\n'):
             with self.subTest(channel=channel):
                 binary.write_bytes(preview.replace(b'channel=macos-preview\n', channel))
-                self.assertIn('Preview binary', self.sign().stderr)
+                self.assertIn('Signed binary', self.sign().stderr)
                 self.assertFalse(any(c[0] == 'security' for c in self.calls()))
 
     def test_missing_sparkle_framework_fails_before_credentials(self):

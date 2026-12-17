@@ -43,3 +43,46 @@ pub enum Error {
     #[error("expected Rex server version 1.0.1")]
     Version,
 }
+
+impl Error {
+    /// Retry only observation setup or reads. This never authorizes retrying a write.
+    pub fn retryable_transport(&self) -> bool {
+        use tungstenite::{Error as Socket, error::ProtocolError};
+        match self {
+            Self::Disconnected => true,
+            Self::Stream(io) => transient(io),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            // An SSH child can exit before sending its pin on login or host-key refusal.
+            // Only retry an explicit setup timeout. Established channels use Socket above.
+            Self::Ssh(crate::ssh::Error::Stream(io)) => matches!(
+                io.kind(),
+                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+            ),
+            Self::Control(crate::control::Error::Socket(error)) => match error.as_ref() {
+                Socket::Io(io) => transient(io),
+                Socket::ConnectionClosed
+                | Socket::Protocol(ProtocolError::ResetWithoutClosingHandshake) => true,
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+}
+
+fn transient(io: &std::io::Error) -> bool {
+    use std::io::ErrorKind::*;
+    matches!(
+        io.kind(),
+        ConnectionRefused
+            | ConnectionReset
+            | ConnectionAborted
+            | NotConnected
+            | BrokenPipe
+            | TimedOut
+            | WouldBlock
+            | UnexpectedEof
+            | NetworkDown
+            | NetworkUnreachable
+            | HostUnreachable
+    )
+}

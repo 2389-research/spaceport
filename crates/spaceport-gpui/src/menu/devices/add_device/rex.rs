@@ -126,11 +126,25 @@ impl Opening {
 struct Refusal {
     failure: Failure,
     message: String,
+    review: bool,
 }
 
 impl Refusal {
     fn new(failure: Failure, message: String) -> Self {
-        Self { failure, message }
+        Self {
+            failure,
+            message,
+            review: false,
+        }
+    }
+
+    fn connection(error: spaceport_rex_client::Error) -> Self {
+        Self {
+            failure: crate::rex::doctor::failure(&error),
+            message: fl!("add-device-rex-failed"),
+            review: matches!(error, spaceport_rex_client::Error::Ssh(_))
+                && !error.retryable_transport(),
+        }
     }
 }
 
@@ -174,12 +188,7 @@ async fn open_rex(
         eprintln!("Rex connection failed: {error}");
     }
     // The class of this failure is what the doctor reports later.
-    let ready = ready.map_err(|error| {
-        Refusal::new(
-            crate::rex::doctor::failure(&error),
-            fl!("add-device-rex-failed"),
-        )
-    })?;
+    let ready = ready.map_err(Refusal::connection)?;
     if add {
         let _approved = request
             .upgrade()
@@ -553,7 +562,9 @@ impl SpaceportWindow {
             Some(fl!("add-device-rex-busy"))
         } else if connected.is_some_and(|m| add || m.stale_device().is_none()) {
             Some(fl!("add-device-rex-duplicate"))
-        } else if !single_window(cx) || Monitor::find(None, cx).is_some() {
+        } else if !single_window(cx)
+            || Monitor::find(None, cx).is_some_and(|m| !m.choosing_a_destination())
+        {
             Some(fl!("add-device-rex-window"))
         } else {
             None
@@ -655,15 +666,24 @@ impl SpaceportWindow {
                 match result {
                     Ok(ready) if single_window(cx) && can_install(&ready, reconnecting, cx) => {
                         let shown = this.rex_pane_key(cx);
-                        let visible =
-                            Monitor::find(Some(&destination), cx).is_some_and(Monitor::visible);
+                        let old = Monitor::find(Some(&destination), cx);
+                        let visible = old.is_some_and(Monitor::visible);
+                        let resume = keys == Keys::Nobody
+                            && restore.is_some()
+                            && shown == restore
+                            && this.rex_can_focus(window, cx)
+                            && old.is_some_and(|old| {
+                                old.shows(this.window_id) && ready.may_resume(old)
+                            });
                         ready.install(cx);
                         // Asked of the roster this connection just verified, so
                         // a device that answered before is not opened blind.
                         let resumed = cx
                             .try_global::<Devices>()
                             .map_or(Resume::None, |devices| devices.resume(&destination, cx));
-                        if keys == Keys::Startup {
+                        if resume {
+                            this.resume_rex_input(shown.as_ref(), window, cx);
+                        } else if keys == Keys::Startup {
                             // The launch connects and selects; it never claims
                             // a surface or a page someone else holds.
                             this.resume_rex_startup(&destination, resumed, cx);

@@ -3,6 +3,7 @@
 use super::{Health, Key, Monitor};
 use crate::{SpaceportWindow, i18n::fl, menu::devices::RexDevices, window::Flash};
 use gpui::{AppContext, Context, FocusHandle, Window};
+use spaceport_control_protocol::protocol::rex::Receipt as Record;
 use spaceport_rex_client::control::{self, Pin};
 use std::{
     sync::{Arc, Weak},
@@ -13,6 +14,7 @@ mod error;
 pub(crate) use error::Error;
 mod mutation;
 use mutation::{Intent, Settled};
+mod receipt;
 
 #[cfg(test)]
 mod tests;
@@ -32,11 +34,13 @@ struct Origin {
 }
 
 /// What became of a creation this window asked for. Refusing to ask at all is
-/// [`Error`], and these three are what follows: a request that never left, a
-/// request Rex answered and refused, and one whose answer was lost and could
-/// not be settled from Rex's own list. Only a reply that names the workspace
-/// is a creation, and a reservation is held through all of them, so nothing is
-/// asked twice while any of this is open.
+/// [`Error`], and these are what follows: a request that never left, a request
+/// Rex answered and refused, one whose answer was lost and could not be settled
+/// from Rex's own list, and one where a workspace appeared that the list cannot
+/// prove is this request's. Only a reply that names the workspace is a
+/// creation, and a reservation is held through all of them, so nothing is
+/// asked twice while any of this is open. Every one of them is kept as a
+/// receipt, which is what the control socket reports.
 enum Receipt {
     /// The request never left this window, so nothing was created and asking
     /// again is safe.
@@ -46,9 +50,23 @@ enum Receipt {
     /// Rex may have created it. The reply was lost and one roster read could
     /// not settle it, so the user reviews the list before asking again.
     NeedsReview,
+    /// One workspace the fleet did not hold appeared, and nothing proves it is
+    /// this request's. The user opens that workspace before asking again.
+    Unconfirmed(Arc<str>),
 }
 
 impl Monitor {
+    /// The receipt the control socket reports: the request still out, else the
+    /// last one that answered, else that this run asked for nothing. Only a
+    /// confirmation or one named workspace carries an ID, so a reader never
+    /// takes an older answer for a creation.
+    pub(crate) fn workspace_receipt(&self) -> Record {
+        if self.pending_workspace.is_some() {
+            return receipt::in_flight();
+        }
+        self.receipt.clone().unwrap_or_else(receipt::none)
+    }
+
     fn reserve_workspace(&mut self, focus: Option<FocusHandle>) -> Option<Request> {
         if !self.visible() || self.health != Health::Live || self.pending_workspace.is_some() {
             return None;
@@ -156,6 +174,7 @@ impl Request {
         drop((guard, screens));
         match (read, settled) {
             (Ok(()), Settled::Created(key)) => Ok(key),
+            (Ok(()), Settled::Unconfirmed(session)) => Err(Receipt::Unconfirmed(session)),
             _ => Err(Receipt::NeedsReview),
         }
     }
@@ -173,15 +192,19 @@ impl SpaceportWindow {
     ) -> Result<(), Error> {
         let focus = window.focused(cx);
         if cx.global_mut::<Monitor>().pending_workspace.is_some() {
+            // The request that is out keeps the receipt: this refusal replaces
+            // nothing it will not settle itself.
             self.show_flash(Flash::hint(fl!("sidebar-rex-workspace-pending")), cx);
             return Err(Error::Pending);
         }
         let Some(request) = cx.global_mut::<Monitor>().reserve_workspace(focus) else {
+            cx.global_mut::<Monitor>().receipt = Some(receipt::refused(Error::Unverified));
             self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-reconnect")), cx);
             return Err(Error::Unverified);
         };
         let Some(finished) = cx.global_mut::<RexDevices>().track_input() else {
             cx.global_mut::<Monitor>().pending_workspace = None;
+            cx.global_mut::<Monitor>().receipt = Some(receipt::refused(Error::Busy));
             self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-busy")), cx);
             return Err(Error::Busy);
         };
@@ -223,6 +246,8 @@ impl SpaceportWindow {
         let Some(monitor) = cx.try_global::<Monitor>() else {
             return true;
         };
+        // Only the current request's answer is this request's: an older reply
+        // changes nothing, including what the record says.
         if !monitor
             .pending_workspace
             .as_ref()
@@ -230,7 +255,11 @@ impl SpaceportWindow {
         {
             return true;
         }
-        if !self.rex_visible(cx) || monitor.health != Health::Live || self.menu.page.is_some() {
+        let live = monitor.health == Health::Live;
+        // Whatever this window does next, the answer is a fact now, so it is
+        // recorded before any path below releases the reservation.
+        cx.global_mut::<Monitor>().receipt = Some(receipt::of(result));
+        if !self.rex_visible(cx) || !live || self.menu.page.is_some() {
             cx.global_mut::<Monitor>().pending_workspace = None;
             return true;
         }
@@ -242,10 +271,12 @@ impl SpaceportWindow {
                 cx.global_mut::<Monitor>().pending_workspace = None;
                 return true;
             }
-            let ready = monitor.observation.as_ref().is_some_and(|o| {
-                o.rows
-                    .iter()
-                    .any(|row| &row.key == key && !row.detached && row.state.is_some())
+            let ready = cx.try_global::<Monitor>().is_some_and(|monitor| {
+                monitor.observation.as_ref().is_some_and(|o| {
+                    o.rows
+                        .iter()
+                        .any(|row| &row.key == key && !row.detached && row.state.is_some())
+                })
             });
             if ready && self.select_rex_pane(key, window, cx) {
                 return true;
@@ -259,7 +290,9 @@ impl SpaceportWindow {
             Ok(_) => fl!("sidebar-rex-workspace-missing"),
             Err(Receipt::Undispatched) => fl!("sidebar-rex-workspace-reconnect"),
             Err(Receipt::Rejected) => fl!("sidebar-rex-workspace-refused"),
-            Err(Receipt::NeedsReview) => fl!("sidebar-rex-workspace-unknown"),
+            Err(Receipt::NeedsReview | Receipt::Unconfirmed(_)) => {
+                fl!("sidebar-rex-workspace-unknown")
+            }
         };
         self.show_flash(Flash::warning(message), cx);
         true

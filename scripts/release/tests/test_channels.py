@@ -5,6 +5,8 @@ ABOUTME: One calendar version, one tag shape and one https host serve both signe
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -15,6 +17,13 @@ SPEC = importlib.util.spec_from_file_location("channels", SCRIPTS / "channels.py
 channels = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(channels)
 SPARKLE = json.loads((SCRIPTS / "sparkle.json").read_text())
+
+
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class ChannelTableTests(unittest.TestCase):
@@ -70,17 +79,38 @@ class ChannelTableTests(unittest.TestCase):
     def test_artifact_name_matches_the_signing_script_and_kind_follows_the_channel(self):
         signer = (SCRIPTS / "sign-macos.sh").read_text()
         self.assertIn("/Spaceport-$1-$architecture-apple-darwin.dmg", signer)
-        self.assertIn('kind: "signed-macos-preview"', signer)
-        table = channels.load()
-        self.assertEqual(table["macos-preview"].appcast_download.kind, "signed-macos-preview")
-        # No route writes the stable artifact yet, so its kind is the contract one must.
-        self.assertEqual(table["production"].appcast_download.kind, "signed-macos-production")
+        # The signer writes the channel's own kind from the table, never a copy.
+        self.assertIn('kind=$(channel_kind "$channel")', signer)
+        self.assertNotIn('"signed-macos-preview"', signer)
+        self.assertEqual(channels.artifact_kind("macos-preview"), "signed-macos-preview")
+        self.assertEqual(channels.artifact_kind("production"), "signed-macos-production")
+        verifier = (SCRIPTS / "verify-macos-preview.sh").read_text()
+        self.assertIn("kind=$(channel_kind \"$channel\")", verifier)
+        self.assertNotIn('"signed-macos-preview"', verifier)
 
-    def test_only_the_preview_route_publishes_a_feed_marker_as_a_prerelease(self):
+    def test_the_channel_kind_is_printed_for_the_shell_scripts(self):
+        for name in ("macos-preview", "production"):
+            with self.subTest(channel=name):
+                result = subprocess.run([sys.executable, str(SCRIPTS / "channels.py"), "--kind", name],
+                                        capture_output=True, text=True, timeout=60)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, channels.channel(name).appcast_download.kind + "\n")
+        refused = subprocess.run([sys.executable, str(SCRIPTS / "channels.py"), "--kind", "stable"],
+                                 capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("Unknown release channel stable", refused.stderr)
+
+    def test_each_channel_publishes_its_own_feed_marker(self):
         publication = (SCRIPTS / "publish-sparkle-feed.py").read_text()
-        self.assertIn('CHANNEL = "macos-preview"', publication)
-        self.assertIn("--prerelease", publication)
+        self.assertIn('DEFAULT_CHANNEL = "macos-preview"', publication)
+        self.assertIn('"--channel"', publication)
+        self.assertIn("marker_tag = channel.feed_release", publication)
+        self.assertIn('"--prerelease"', publication)
         self.assertIn("feed.CONFIG.read_text()", publication)
+        publish = load_module("publish_sparkle_feed", SCRIPTS / "publish-sparkle-feed.py")
+        self.assertEqual(publish.DEFAULT_CHANNEL, "macos-preview")
+        # Every channel the table publishes has the marker words it is created with.
+        self.assertEqual(sorted(publish.FEED_MARKERS), sorted(channels.load()))
 
     def test_a_version_needs_its_calendar_shape_before_it_can_be_tagged(self):
         self.assertEqual(channels.release_tag(VERSION), f"v{VERSION}")

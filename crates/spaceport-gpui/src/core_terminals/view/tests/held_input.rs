@@ -151,6 +151,23 @@ fn a_paste_before_the_first_frame_is_dropped_whole(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_worker_failure_hides_the_frame_but_preserves_prior_paint(cx: &mut TestAppContext) {
+    let root = cx.add_window(crate::sidebar::layout_tests::fixture_window);
+    root.update(cx, |view, _, cx| {
+        let (pane, _) = rex_pane(view, 4, cx);
+        pane.update(cx, |pane, cx| {
+            assert!(!pane.received_frame());
+            pane.screen.frame = Some(frame(80, 25));
+            assert!(pane.live_frame().is_some());
+            pane.fail_for_test("disconnected", cx);
+            assert!(pane.live_frame().is_none());
+            assert!(pane.received_frame());
+        });
+    })
+    .unwrap();
+}
+
+#[gpui::test]
 fn typing_once_the_frame_arrives_reaches_the_shell(cx: &mut TestAppContext) {
     let root = cx.add_window(crate::sidebar::layout_tests::fixture_window);
     root.update(cx, |view, _, cx| {

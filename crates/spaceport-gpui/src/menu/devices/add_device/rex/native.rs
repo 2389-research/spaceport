@@ -11,26 +11,37 @@ mod input;
 type Handle = WindowHandle<SpaceportWindow>;
 
 async fn until(handle: Handle, cx: &mut AsyncApp, ready: impl Fn(&App) -> bool) -> Result<()> {
+    until_checked(handle, cx, |cx| {
+        if let Some(monitor) = cx.try_global::<Monitor>()
+            && monitor.stale_device().is_none()
+            && std::env::var_os("SPACEPORT_REX_TEST_SESSION").is_some()
+        {
+            ensure!(
+                !crate::rex::report(cx).is_some_and(|r| matches!(
+                    r["selected"]["state"].as_str(),
+                    Some("error" | "stale")
+                )),
+                "{}",
+                monitor.pane_status(cx)
+            );
+        }
+        Ok(ready(cx))
+    })
+    .await
+}
+
+async fn until_checked(
+    handle: Handle,
+    cx: &mut AsyncApp,
+    check: impl Fn(&App) -> Result<bool>,
+) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(55);
     loop {
-        let done = handle.update(cx, |view, _, cx| -> Result<bool> {
+        let done = handle.update(cx, |view, window, cx| -> Result<bool> {
             // The sidebar fixture pauses the live Herdr timer. Consume Rex frames only.
-            crate::rex::input::poll(view, cx);
+            crate::rex::input::poll(view, window, cx);
             if let Some(message) = &cx.global::<Devices>().error {
                 anyhow::bail!("Device catalog or reconnect failed: {message}");
-            }
-            if let Some(monitor) = cx.try_global::<Monitor>()
-                && monitor.stale_device().is_none()
-                && std::env::var_os("SPACEPORT_REX_TEST_SESSION").is_some()
-            {
-                ensure!(
-                    !crate::rex::report(cx).is_some_and(|r| matches!(
-                        r["selected"]["state"].as_str(),
-                        Some("error" | "stale")
-                    )),
-                    "{}",
-                    monitor.pane_status(cx)
-                );
             }
             if let Some(message) = view
                 .menu
@@ -40,7 +51,7 @@ async fn until(handle: Handle, cx: &mut AsyncApp, ready: impl Fn(&App) -> bool) 
             {
                 anyhow::bail!("Add Device failed: {message}");
             }
-            Ok(ready(cx))
+            check(cx)
         })??;
         if done {
             return Ok(());
@@ -214,12 +225,18 @@ impl Devices {
 
     fn check_saved(cx: &mut AsyncApp, target: &str) -> Result<()> {
         ensure!(
-            cx.update(|cx| !cx.has_global::<Monitor>()
-                && cx
-                    .global::<Devices>()
-                    .hosts
-                    .iter()
-                    .any(|h| h.target == target)),
+            cx.update(
+                |cx| cx
+                    .try_global::<Monitor>()
+                    .is_some_and(|monitor| monitor.choosing_a_destination()
+                        && monitor.input_view().is_none())
+                    && Monitor::find(Some(target), cx).is_none()
+                    && cx
+                        .global::<Devices>()
+                        .hosts
+                        .iter()
+                        .any(|h| h.target == target)
+            ),
             "disconnect lost saved device"
         );
         let report = cx

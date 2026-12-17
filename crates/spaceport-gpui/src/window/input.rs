@@ -303,6 +303,7 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         if self.rex_visible(cx) {
+            self.interrupt_rex_resume(cx);
             return;
         }
         // A remapped function key has its name from here on, so the pane key

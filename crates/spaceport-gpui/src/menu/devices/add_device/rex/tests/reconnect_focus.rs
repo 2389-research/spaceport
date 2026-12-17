@@ -6,6 +6,16 @@ use crate::{
 };
 use spaceport_rex_client::control::Pin;
 
+#[test]
+fn a_closed_ssh_login_requires_review_but_a_timeout_can_recover() {
+    use spaceport_rex_client::{Error, ssh};
+    use std::io::ErrorKind;
+    let refused =
+        |kind: ErrorKind| Refusal::connection(Error::Ssh(ssh::Error::Stream(kind.into())));
+    assert!(refused(ErrorKind::UnexpectedEof).review);
+    assert!(!refused(ErrorKind::TimedOut).review);
+}
+
 /// One session, one window and two supported panes, so a restore can ask for
 /// a stream on the pane the user had.
 fn roster() -> Vec<u8> {

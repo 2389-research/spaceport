@@ -91,9 +91,11 @@ fn foreground_with_background(target: Option<&str>, cx: &mut App) -> bool {
     }) {
         let next = cx.global_mut::<RexDevices>().background.remove(index);
         let mut previous = std::mem::replace(cx.global_mut::<Monitor>(), next);
-        previous.park_input();
-        previous.view = super::View::Herdr;
-        cx.global_mut::<RexDevices>().background.push(previous);
+        if !previous.choosing_a_destination() {
+            previous.park_input();
+            previous.view = super::View::Herdr;
+            cx.global_mut::<RexDevices>().background.push(previous);
+        }
         return true;
     }
     false

@@ -4,7 +4,7 @@
 
 Start here before adding a control. `spaceport-widgets` owns reusable drawing and interaction helpers. Use the specialized crates for editing, menus and settings. Do not import the app into a library to share a control. Pass prepared values down and report actions back to the caller. Labels, target identity, persistence and permission decisions stay with the caller.
 
-Use the [ownership guide](OWNERSHIP.md) to decide what belongs in a shared control and what stays with its caller. It walks through a switch, a dropdown and a chat card. Ask [@harperreed](../../.github/CODEOWNERS) to review changes to the shared API.
+Use the [ownership guide](OWNERSHIP.md) to decide what belongs in a shared control and what stays with its caller. It walks through a switch, a dropdown and a chat card. Ask for review of changes to the shared API on the pull request.
 
 [Search the catalog](https://artifacts.folk-fujita.ts.net/p/spaceport-widget-catalog/) or build a local copy from the repository root:
 

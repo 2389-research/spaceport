@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
-# ABOUTME: Assemble Spaceport previews with the app, chat adapter and pinned updater.
-# ABOUTME: Validate architecture and compiled identity before writing a bundle.
+# ABOUTME: Assemble signed Spaceport builds with the app, chat adapter and pinned updater.
+# ABOUTME: Validate architecture, compiled identity and channel before writing a bundle.
 set -euo pipefail
 source "$(dirname -- "$0")/common.sh"
-[[ $# == 5 || $# == 6 ]] || fail 'Usage: bash package-macos.sh VERSION ARM64_BINARY X86_64_BINARY OUTPUT_DIR THIRD_PARTY_NOTICES [debug|release]'
+[[ $# -ge 5 && $# -le 7 ]] || fail 'Usage: bash package-macos.sh VERSION ARM64_BINARY X86_64_BINARY OUTPUT_DIR THIRD_PARTY_NOTICES [debug|release] [macos-preview|production]'
 version_check "$1"
 [[ $(uname -s) == Darwin ]] || fail 'macOS required'
 [[ -f $2 && ( -f $3 || $3 == - ) && -d $4 ]] || fail 'ARM64 binary, optional Intel binary (- for none), and an existing output directory required'
 [[ -f $5 && -s $5 ]] || fail 'Nonempty third-party notices file required'
 profile=${6:-release}
 [[ $profile == debug || $profile == release ]] || fail 'Profile must be debug or release'
+channel=${7:-macos-preview}
 binaries=("$2")
 archs=(arm64)
 bundle_architecture=arm64
 if [[ $3 != - ]]; then binaries+=("$3"); archs+=(x86_64); bundle_architecture=universal; fi
 for binary in "${binaries[@]}"; do
-    python3 "$release_root/scripts/release/preview-identity.py" "$1" "$profile" "$binary"
+    python3 "$release_root/scripts/release/preview-identity.py" "$1" "$profile" "$binary" "$channel"
 done
 # The app starts chats with sheprd-acp beside its executable.
 companions=(sheprd-acp)
@@ -78,8 +79,8 @@ plutil -lint "$app/Contents/Info.plist"
 mkdir "$app/Contents/Frameworks"
 # Copy the complete SDK framework, including version links and nested services.
 ditto "$SPARKLE_FRAMEWORK_PATH/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
-python3 "$release_root/scripts/release/sparkle_framework.py" configure "$app" --channel macos-preview
-python3 "$release_root/scripts/release/sparkle_framework.py" validate-bundle "$app" --channel macos-preview --architecture "$bundle_architecture"
+python3 "$release_root/scripts/release/sparkle_framework.py" configure "$app" --channel "$channel"
+python3 "$release_root/scripts/release/sparkle_framework.py" validate-bundle "$app" --channel "$channel" --architecture "$bundle_architecture"
 cp "$icns" "$app/Contents/Resources/Sheprd.icns"
 cp "$catalog" "$app/Contents/Resources/Assets.car"
 cp "$release_root/crates/spaceport-protocol/LICENSE-APACHE" "$app/Contents/Resources/"
