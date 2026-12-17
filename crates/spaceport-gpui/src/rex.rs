@@ -14,9 +14,9 @@ pub(crate) mod fleet;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod hosts;
 mod navigation;
-pub(crate) mod recovery;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod presets;
+pub(crate) mod recovery;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod restore;
 pub(crate) use navigation::allows;
