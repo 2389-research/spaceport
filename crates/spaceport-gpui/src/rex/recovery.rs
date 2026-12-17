@@ -1,8 +1,10 @@
 // ABOUTME: Decide when a lost Rex device is tried again, and when only a person can settle it.
 // ABOUTME: Cap and scatter the wait, force one recheck on waking, and never repeat an operation.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::Monitor;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::menu::devices::RexDevices;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use gpui::App;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use spaceport_client::SleepClock;

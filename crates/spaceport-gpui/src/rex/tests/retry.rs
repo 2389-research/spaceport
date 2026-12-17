@@ -31,7 +31,7 @@ fn a_device_whose_trust_changed_is_left_for_a_person() {
         // The last verified roster stands, so its pane keeps showing it and the
         // connect it offers is the user's decision.
         assert_eq!(monitor.health, Health::Stale);
-        assert!(monitor.stale_device().is_some());
+        assert!(monitor.device.is_some());
         assert_eq!(monitor.retry.review(), Some(failure));
         assert!(
             !monitor.retry.waiting(),
