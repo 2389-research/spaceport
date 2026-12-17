@@ -8,6 +8,7 @@ mod events;
 pub(crate) mod help;
 mod hosts;
 mod local;
+mod observe;
 mod rex;
 mod settings;
 mod tabs;
@@ -437,6 +438,7 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
         ControlCommand::Devices => tabs::devices(&context),
         ControlCommand::Chat(command) => chat::chat(command, &context),
         ControlCommand::Briefing(op) => briefing::briefing(op, &context),
+        ControlCommand::Observe(op) => observe::observe(op, &context),
         ControlCommand::Notes(command) => work::notes(command, &context),
         ControlCommand::Worktree(command) => work::worktree(command, &context),
         ControlCommand::Host(command) => hosts::host(command, &context),
