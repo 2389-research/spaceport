@@ -228,7 +228,7 @@ impl RosterList {
         let selection = Selection::new(entry.key().clone());
         let clicked = on_select.clone();
         let clicked_selection = selection.clone();
-        let ring = look.theme.primary();
+        let ring = spaceport_widgets::focus::ring(look.theme);
         let theme = look.theme;
         div()
             .id(("briefing-roster-row", ordinal))
@@ -237,15 +237,7 @@ impl RosterList {
             .aria_label(spoken)
             .aria_selected(chosen)
             .tab_index(0)
-            .focus_visible(move |style| {
-                style.shadow(vec![BoxShadow {
-                    color: rgb(ring).into(),
-                    offset: point(px(0.), px(0.)),
-                    blur_radius: px(0.),
-                    spread_radius: px(2.),
-                    inset: true,
-                }])
-            })
+            .focus_visible(move |style| style.shadow(ring))
             .flex()
             .items_center()
             .gap(px(8.))

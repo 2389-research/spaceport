@@ -167,16 +167,10 @@ impl SpaceportWindow {
         if self.chrome_region != Some(region) {
             return control;
         }
-        let ring = rgb(self.theme.primary());
-        control.tab_index(0).focus_visible(move |style| {
-            style.shadow(vec![BoxShadow {
-                color: ring.into(),
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(2.),
-                inset: true,
-            }])
-        })
+        let ring = spaceport_widgets::focus::ring(&self.theme);
+        control
+            .tab_index(0)
+            .focus_visible(move |style| style.shadow(ring))
     }
 }
 

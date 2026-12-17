@@ -1,5 +1,6 @@
 //! Shared desktop buttons, switches and checkbox rows ([`controls`]), selection marks
-//! ([`toggles`]), the metric a chat card and the Devices totals both draw
+//! ([`toggles`]), the keyboard focus ring the chrome draws ([`focus`]), the
+//! metric a chat card and the Devices totals both draw
 //! ([`metric`]), where a pointer sits along a slider's track ([`slider`]),
 //! scroll thumbs ([`thumb`]), fonts ([`fonts`]), animations ([`motion`]) and
 //! AccessKit helpers ([`accessibility`]).
@@ -17,6 +18,7 @@
 pub mod accessibility;
 pub mod controls;
 pub mod direction;
+pub mod focus;
 pub mod fonts;
 pub mod metric;
 pub mod motion;

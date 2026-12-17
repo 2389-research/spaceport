@@ -254,8 +254,9 @@ pub(crate) struct TabContext<'a> {
     pub(crate) indicators: Indicators,
     pub(crate) fill: Fill,
     pub(crate) slot: Slot,
-    /// The keyboard ring's color while the tab strip takes Tab focus.
-    pub(crate) ring: Option<u32>,
+    /// Whether the tab strip takes Tab focus, which decides whether its
+    /// controls are stops and draw the keyboard ring.
+    pub(crate) ring: bool,
 }
 
 impl TabContext<'_> {
@@ -263,24 +264,19 @@ impl TabContext<'_> {
     /// so a layout that keeps them for the pointer shows them anyway: a
     /// stop the keyboard can land on must be seen.
     pub(crate) fn keyboard(&self) -> bool {
-        self.ring.is_some()
+        self.ring
     }
 
     /// Gives `control` a stop and a ring while the strip takes Tab focus,
     /// as the window's other chrome does.
     pub(crate) fn stop<E: InteractiveElement>(&self, control: E) -> E {
-        let Some(ring) = self.ring else {
+        if !self.ring {
             return control;
-        };
-        control.tab_index(0).focus_visible(move |style| {
-            style.shadow(vec![BoxShadow {
-                color: rgb(ring).into(),
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(2.),
-                inset: true,
-            }])
-        })
+        }
+        let ring = spaceport_widgets::focus::ring(self.theme);
+        control
+            .tab_index(0)
+            .focus_visible(move |style| style.shadow(ring))
     }
 }
 

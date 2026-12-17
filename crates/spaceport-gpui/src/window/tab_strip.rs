@@ -47,8 +47,7 @@ impl SpaceportWindow {
             indicators,
             fill: self.fill(),
             slot,
-            ring: (self.chrome_region == Some(crate::window::chrome_focus::Region::TitleBar))
-                .then(|| self.theme.primary()),
+            ring: self.chrome_region == Some(crate::window::chrome_focus::Region::TitleBar),
         }
     }
 
