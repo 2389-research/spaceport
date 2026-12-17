@@ -1,9 +1,13 @@
 [package]
 description            = "Reads Herdr's config.toml leniently: an unreadable value falls back to its default, while malformed TOML still fails"
+documentation          = "https://docs.rs/spaceport-lenient"
 edition.workspace      = true
+keywords               = ["config", "toml", "serde", "deserialization"]
 license.workspace      = true
 name                   = "spaceport-lenient"
 publish.workspace      = true
+readme                 = "README.md"
+repository             = "https://github.com/2389-research/spaceport"
 rust-version.workspace = true
 version.workspace      = true
 

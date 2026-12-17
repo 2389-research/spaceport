@@ -1,9 +1,13 @@
 [package]
 description            = "The clock animations are measured by, their durations, and the QA Slow Animations switch"
+documentation          = "https://docs.rs/spaceport-motion"
 edition.workspace      = true
+keywords               = ["animation", "duration", "easing", "accessibility"]
 license.workspace      = true
 name                   = "spaceport-motion"
 publish.workspace      = true
+readme                 = "README.md"
+repository             = "https://github.com/2389-research/spaceport"
 rust-version.workspace = true
 version.workspace      = true
 

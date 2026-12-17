@@ -1,9 +1,13 @@
 [package]
 description            = "Where a dropped row or tab lands and how far the others slide to preview the drop"
+documentation          = "https://docs.rs/spaceport-reorder"
 edition.workspace      = true
+keywords               = ["drag-and-drop", "reorder", "list", "timing"]
 license.workspace      = true
 name                   = "spaceport-reorder"
 publish.workspace      = true
+readme                 = "README.md"
+repository             = "https://github.com/2389-research/spaceport"
 rust-version.workspace = true
 version.workspace      = true
 

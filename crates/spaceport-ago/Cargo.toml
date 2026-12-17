@@ -1,9 +1,13 @@
 [package]
 description            = "How long ago something happened, as the largest whole unit and its count; the app writes the words"
+documentation          = "https://docs.rs/spaceport-ago"
 edition.workspace      = true
+keywords               = ["time", "elapsed", "relative-time", "formatting"]
 license.workspace      = true
 name                   = "spaceport-ago"
 publish.workspace      = true
+readme                 = "README.md"
+repository             = "https://github.com/2389-research/spaceport"
 rust-version.workspace = true
 version.workspace      = true
 
