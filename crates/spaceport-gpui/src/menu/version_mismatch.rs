@@ -13,6 +13,18 @@ use spaceport_client::{ConnectTarget, MIN_HERDR_VERSION, VersionMismatch};
 
 pub(crate) const UPDATE_COMMAND: &str = "herdr update"; // i18n: data
 
+/// The socket this app attaches to, as the runtime names it beside its own.
+const CLIENT_SOCKET: &str = "herdr-client.sock"; // i18n: data
+
+/// Whether this endpoint dialled a socket path that is not a session's client
+/// socket, so a refused handshake may mean the wrong socket rather than an
+/// old daemon: `herdr status server` prints its own `herdr.sock`, which this
+/// app cannot attach to (A52 finding 2, issue #1178).
+pub(super) fn dialled_other_socket(target: &ConnectTarget) -> bool {
+    matches!(target, ConnectTarget::Socket(path)
+        if path.file_name() != Some(std::ffi::OsStr::new(CLIENT_SOCKET)))
+}
+
 /// What this platform offers a reader whose app is older than its daemon:
 /// macOS has Sparkle, and the other platforms have the releases page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +56,9 @@ pub(crate) struct Notice {
     /// The SSH host's label, or `None` for this device.
     pub(crate) host: Option<String>,
     pub(crate) mismatch: VersionMismatch,
+    /// The endpoint dialled a path that is not a session's client socket, so
+    /// the body also names the socket this app needs.
+    pub(crate) other_socket: bool,
 }
 
 impl Notice {
@@ -64,7 +79,7 @@ impl Notice {
         };
         // Releases before the endpoint protocol report no version to this
         // app, so only the requirement can be stated, not their age.
-        match (&self.mismatch, self.mismatch.server_version()) {
+        let mut body = match (&self.mismatch, self.mismatch.server_version()) {
             (VersionMismatch::DaemonOutdated { .. }, Some(version)) => fl!(
                 "version-mismatch-daemon-old",
                 place = place,
@@ -88,7 +103,12 @@ impl Notice {
                 place = place,
                 host = host,
             ),
+        };
+        if self.other_socket {
+            body.push('\n');
+            body.push_str(&fl!("version-mismatch-other-socket"));
         }
+        body
     }
 }
 
@@ -126,10 +146,17 @@ impl SpaceportWindow {
             ConnectTarget::Ssh { .. } | ConnectTarget::Wsl { .. }
         )
         .then(|| endpoint.label.clone());
+        // A refused handshake on a path that is not a client socket is
+        // likelier the wrong socket than an old daemon, so the body says so.
+        let other_socket = dialled_other_socket(&endpoint.connection.target);
         if !self.open_menu(window, cx) {
             return;
         }
-        self.menu.version_notice = Some(Notice { host, mismatch });
+        self.menu.version_notice = Some(Notice {
+            host,
+            mismatch,
+            other_socket,
+        });
         self.menu.page = Some(Page::VersionMismatch);
     }
 

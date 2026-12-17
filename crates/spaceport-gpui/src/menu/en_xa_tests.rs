@@ -82,7 +82,11 @@ fn the_menu_and_its_own_pages_show_only_messages_under_en_xa() {
                 &[UPDATE_COMMAND.to_owned()],
                 |view, window, cx| {
                     if view.open_menu(window, cx) {
-                        view.menu.version_notice = Some(VersionNotice { host, mismatch });
+                        view.menu.version_notice = Some(VersionNotice {
+                            host,
+                            mismatch,
+                            other_socket: false,
+                        });
                         view.menu.page = Some(Page::VersionMismatch);
                     }
                 },

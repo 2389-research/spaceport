@@ -11,7 +11,10 @@ const CLI_DOC: &str = include_str!("../../../../../../docs/cli.md");
 fn the_help_text_names_a_core_terminal_s_cli() {
     let overview = help::usage(None);
     assert!(overview.contains("`hc`"), "{overview}");
-    assert!(overview.contains("herdr-core (Core) terminal"), "{overview}");
+    assert!(
+        overview.contains("herdr-core (Core) terminal"),
+        "{overview}"
+    );
     let tab = help::usage(Some("tab"));
     assert!(tab.contains("`hc`"), "{tab}");
     // A reader is told the Herdr 1 CLI too, so neither runtime is a guess.

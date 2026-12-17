@@ -1,9 +1,12 @@
 #![allow(clippy::unwrap_used)]
 mod version_guidance;
+mod wrong_socket;
 
 use super::{
     Page, VersionNotice,
-    version_mismatch::{ClientUpdate, UPDATE_COMMAND, client_update, client_update_label},
+    version_mismatch::{
+        ClientUpdate, UPDATE_COMMAND, client_update, client_update_label, dialled_other_socket,
+    },
 };
 use crate::{
     i18n::fl,
@@ -27,6 +30,7 @@ fn notice_names_the_side_to_update_and_where() {
     let local = VersionNotice {
         host: None,
         mismatch: outdated(Some("0.8.2")),
+        other_socket: false,
     };
     assert_eq!(local.title(), "Herdr needs an update");
     assert_eq!(
@@ -37,6 +41,7 @@ fn notice_names_the_side_to_update_and_where() {
     let remote = VersionNotice {
         host: Some("build box".into()),
         mismatch: outdated(None),
+        other_socket: false,
     };
     assert_eq!(
         plain(remote.body()),
@@ -48,6 +53,7 @@ fn notice_names_the_side_to_update_and_where() {
         mismatch: VersionMismatch::ClientOutdated {
             server_version: Some("2.0.0".into()),
         },
+        other_socket: false,
     };
     assert_eq!(plain(newer.title()), "Spaceport needs an update");
     assert_eq!(

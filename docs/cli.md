@@ -42,7 +42,10 @@ shared `--json` and `--window` options, and the exit statuses below. The
 options that start the app itself follow it.
 `spaceport --build-info` prints the executable's build identity without
 starting the GUI, and `spaceport --socket CLIENT_SOCKET` starts it attached
-only to that existing daemon, discovering and starting no other.
+only to that existing daemon, discovering and starting no other. CLIENT_SOCKET
+is a session's `herdr-client.sock`: the `herdr.sock` that
+`herdr status server` prints beside it is Herdr's own socket, which this app
+cannot attach to.
 
 ## Options and output
 
