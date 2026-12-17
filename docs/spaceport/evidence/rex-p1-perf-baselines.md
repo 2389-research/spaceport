@@ -125,8 +125,8 @@ Payloads the paths carried, which cost no clock: snapshot 11 250 bytes, reconnec
 Tolerances come from the three quiet release runs above:
 
 - p50 moved by at most 4% on every cell, so it is the stable number to publish.
-- p95 moved by 6–10% on the two cells with 64 samples, and by 27–30% on roster
-  decode and pane projection, where one scheduler outlier in 64 moves it. Even
+- p95 moved by 6–10% on the two paint cells, and by 27–30% on roster decode and
+  pane projection, where one scheduler outlier in 64 moves it. Even
   the quiet runs are not outlier-free: the third one carried a single 11 616 µs
   reconnect sample against a 6 486–6 742 µs p50 range.
 - With fewer samples the p95 is weaker: at n=16 it *is* the maximum, and the
@@ -177,7 +177,7 @@ are process measures, and the test process is not the client.
 | --- | --- | --- |
 | Key-to-paint | `not_run` | The keystroke half is `control/attachment`, which needs its WebSocket pair on a Unix stream, and the pixel half is the GPUI layer. This slice measures the paint half only, from decoded bytes. |
 | First paint to pixel, frame time | `not_run` | Needs the native window. `just test-perf` measures Herdr's terminal surface, not a Rex pane, and no Rex pane fixture exists for it. |
-| Idle and busy CPU | `not_run` | A process measure of the client with a live server; no server was started (#546 limits). |
+| Idle and busy CPU | `not_run` | A process measure of the client with a live server; no server was started ([#546](https://github.com/2389-research/spaceport/issues/546) limits). |
 | Resident memory, descriptors, worker threads | `not_run` | Same: process measures of a running client. The bounded queues that would show as growth are pinned by tests instead (`MAX_ROSTER_BYTES`, `MAX_CONTROL`, `MAX_RECORDS`, `MAX_BYTES`, `MAX_HISTORY`), and this note records limits, not usage. |
 | Roster traffic rate, queue depth under load | `not_run` | Needs a live server to sample; the bytes of one reply and its decode cost are recorded instead. |
 | Slow-consumer run, and a quiet peer during a flood ([#1063](https://github.com/2389-research/spaceport/issues/1063)) | `not_run` | Needs two live clients on one server. The client-side bound is pinned by the inbox tests; how the server behaves under a flood is not something this crate can measure alone. |

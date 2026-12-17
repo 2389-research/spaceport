@@ -22,7 +22,8 @@
     "server": {
       "status": "not_run",
       "reason": "no Rex server, socket, tunnel or native window was started; every byte measured is a fixture in the test process"
-    }
+    },
+    "previous": []
   },
   "fixtures": {
     "pane_grid": {
