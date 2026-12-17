@@ -128,8 +128,10 @@ fn the_result_names_the_agent_skill_and_where_it_landed() {
 
     // A count of one reads as one place, and of several as places.
     let one = installed_places(1);
+    assert!(one.contains("agent skill"), "{one}");
     assert!(one.contains("1 place"), "{one}");
     assert!(!one.contains("places"), "{one}");
     let two = installed_places(2);
+    assert!(two.contains("agent skill"), "{two}");
     assert!(two.contains("2 places"), "{two}");
 }
