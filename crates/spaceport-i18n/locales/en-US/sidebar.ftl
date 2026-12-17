@@ -23,6 +23,10 @@ sidebar-rex-live = Live
 sidebar-rex-stale = Stale
 sidebar-rex-lost = Connection lost
 sidebar-rex-reconnect = Reconnect
+# A restart that found the pane it saved gone, or its native IDs reused by
+# other terminals. Neither creates a replacement.
+sidebar-rex-restore-missing = The pane Spaceport last showed is gone. Open a terminal to continue.
+sidebar-rex-restore-replaced = The terminal Spaceport last showed now belongs to another. Choose a pane before typing.
 sidebar-rex-denied = Access denied
 sidebar-rex-failed = Connection failed
 sidebar-rex-connecting = Connecting…

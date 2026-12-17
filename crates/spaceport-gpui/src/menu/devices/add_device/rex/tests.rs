@@ -7,6 +7,8 @@ mod disconnect_destination;
 mod manage;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod reconnect_focus;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod restart;
 
 #[test]
 fn preset_labels_show_the_connection_without_repeating_the_address() {
