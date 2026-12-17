@@ -1,9 +1,16 @@
 // ABOUTME: Report the app's cached Rex roster and current selection without connecting.
 // ABOUTME: Explain one device from that state, and read it again only for a bounded probe.
-use super::*;
+// ABOUTME: Park a watch reader until the fleet it names has changed.
+use super::{Watches, socket, *};
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+use crate::control::Cursor;
 use crate::control::protocol::{Call, RexOp};
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+use crate::rex::fleet::{Discontinuity, Document, Fleet};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use gpui::AppContext as _;
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+use gpui::Global;
 
 pub(super) fn serve(
     call: Call<RexOp>,
@@ -12,6 +19,11 @@ pub(super) fn serve(
     cx: &mut App,
 ) {
     match call.op {
+        RexOp::Watch {
+            after,
+            instance,
+            wait_seconds,
+        } => watch(after, instance, wait_seconds, incoming, watches, cx),
         RexOp::List {} => incoming.respond(list(cx)),
         RexOp::Agents {} => incoming.respond(agents(cx)),
         RexOp::Focus {
@@ -261,5 +273,118 @@ struct Progress {
 impl Progress {
     fn record(&mut self, index: usize, outcome: crate::rex::doctor::ProbeOutcome) {
         self.results.push((index, outcome));
+    }
+}
+
+/// The revision the app last handed a watch reader, and the fleet that
+/// revision described. A reader that names an older one is behind, and one
+/// that names a newer one or another run's number is told it cannot resume.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+#[derive(Default)]
+struct Ticker {
+    revision: u64,
+    observed: Option<String>,
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+impl Global for Ticker {}
+
+/// Parks a reader until the fleet differs from the revision it names, or
+/// `wait_seconds` runs out. The answer carries the whole fleet and the
+/// cursor to resume after, so a reader that fell behind misses no row.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn watch(
+    after: Option<u64>,
+    instance: Option<u64>,
+    wait_seconds: u64,
+    incoming: socket::Incoming,
+    watches: &mut Watches,
+    cx: &mut App,
+) {
+    if crate::rex::Monitor::all(cx).is_empty() {
+        incoming.respond(Response::error(
+            ErrorCode::Unsupported,
+            "Rex observation is disabled",
+        ));
+        return;
+    }
+    let discontinuity = resume(after, instance, cx);
+    // A cursor this run cannot continue is answered at once: waiting for a
+    // change would hide that the fleet the reader has is not this one.
+    let (expired, _) = next_fleet(after, discontinuity, cx);
+    watches.add(
+        incoming,
+        Duration::from_secs(wait_seconds),
+        move |cx| {
+            let (reply, due) = next_fleet(after, discontinuity, cx);
+            due.then_some(reply)
+        },
+        expired,
+        cx,
+    );
+}
+
+/// Windows has no Rex observation, so there is nothing to watch.
+#[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+fn watch(
+    _after: Option<u64>,
+    _instance: Option<u64>,
+    _wait_seconds: u64,
+    incoming: socket::Incoming,
+    _watches: &mut Watches,
+    _cx: &mut App,
+) {
+    incoming.respond(Response::error(
+        ErrorCode::Unsupported,
+        "Rex observation is disabled",
+    ));
+}
+
+/// Why the cursor a reader named cannot be continued: another app run answers
+/// now, or the revision is ahead of anything this run handed out.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn resume(after: Option<u64>, instance: Option<u64>, cx: &App) -> Option<Discontinuity> {
+    let revision = cx
+        .try_global::<Ticker>()
+        .map_or(0, |ticker| ticker.revision);
+    match (after, instance) {
+        (None, _) => None,
+        (Some(_), Some(theirs)) if theirs != super::instance() => Some(Discontinuity::AppRestarted),
+        (Some(after), _) if after > revision => Some(Discontinuity::UnknownRevision),
+        (Some(_), _) => None,
+    }
+}
+
+/// The fleet as the app holds it, its revision, and whether a reader naming
+/// `after` is due an answer now.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn next_fleet(
+    after: Option<u64>,
+    discontinuity: Option<Discontinuity>,
+    cx: &mut App,
+) -> (Response, bool) {
+    let fleet = crate::rex::fleet::fleet(cx);
+    let mut ticker = std::mem::take(cx.default_global::<Ticker>());
+    let observed = serde_json::to_string(&fleet).unwrap_or_default();
+    if ticker.observed.as_deref() != Some(observed.as_str()) {
+        ticker.revision += 1;
+        ticker.observed = Some(observed);
+    }
+    let revision = ticker.revision;
+    *cx.global_mut::<Ticker>() = ticker;
+    let due = discontinuity.is_some() || after.is_none_or(|after| revision > after);
+    (reply(fleet, revision, discontinuity), due)
+}
+
+/// One fleet answer, resumed at `revision` of this run.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn reply(fleet: Fleet, revision: u64, discontinuity: Option<Discontinuity>) -> Response {
+    let cursor = Cursor {
+        instance: Some(instance()),
+        seq: revision,
+    };
+    Response::Rex {
+        reply: serde_json::to_value(Document::watch(fleet, cursor, discontinuity))
+            .unwrap_or_default(),
     }
 }

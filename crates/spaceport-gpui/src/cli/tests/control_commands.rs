@@ -1,8 +1,8 @@
 use super::*;
 use crate::device_tags::{MAX_TAG_CHARS, MAX_TAGS};
 use control::{
-    AppOp, BriefingOp, ConfigCommand, ControlCommand, FontSize, HostOp, Invocation, RexOp, Size,
-    Switch, TabOp, UiOp, WaitFor, WindowOp, WorkOp, WorkspaceOp,
+    AppOp, BriefingOp, ConfigCommand, ControlCommand, Cursor, FontSize, HostOp, Invocation, RexOp,
+    Size, Switch, TabOp, UiOp, WaitFor, WindowOp, WorkOp, WorkspaceOp,
 };
 
 fn parse(args: &[&str]) -> Result<Invocation, CliError> {
@@ -197,7 +197,7 @@ fn an_events_cursor_names_its_app_run() {
     assert_eq!(
         command(&["events", "--after", "77:12"]),
         ControlCommand::Events {
-            after: Some(control::Cursor {
+            after: Some(Cursor {
                 instance: Some(77),
                 seq: 12
             }),
@@ -498,6 +498,77 @@ fn rex_doctor_names_one_device_or_the_fleet_and_probes_only_when_asked() {
     );
     assert_eq!(
         parse(&["rex"]).unwrap_err(),
-        CliError::InvalidValue("list|agents|focus|doctor")
+        CliError::InvalidValue("list|agents|watch|focus|doctor")
     );
+}
+
+#[test]
+fn rex_watch_resumes_from_a_cursor_and_refuses_one_it_cannot_read() {
+    assert_eq!(
+        command(&["rex", "watch"]),
+        ControlCommand::RexWatch {
+            after: None,
+            wait: control::REX_WATCH_WAIT,
+            jsonl: false,
+        }
+    );
+    assert_eq!(
+        command(&["rex", "watch", "--after", "1699:7", "--wait", "30"]),
+        ControlCommand::RexWatch {
+            after: Some(Cursor {
+                instance: Some(1699),
+                seq: 7,
+            }),
+            wait: 30,
+            jsonl: false,
+        }
+    );
+    // A cursor written without its app run resumes where this one says.
+    assert_eq!(
+        command(&["rex", "watch", "--jsonl"]),
+        ControlCommand::RexWatch {
+            after: None,
+            wait: control::REX_WATCH_WAIT,
+            jsonl: true,
+        }
+    );
+    assert_eq!(
+        command(&["rex", "watch", "--after", "7"]),
+        ControlCommand::RexWatch {
+            after: Some(Cursor {
+                instance: None,
+                seq: 7,
+            }),
+            wait: control::REX_WATCH_WAIT,
+            jsonl: false,
+        }
+    );
+    for (args, error) in [
+        (
+            &["rex", "watch", "--after", "x"][..],
+            CliError::InvalidValue("--after"),
+        ),
+        (
+            &["rex", "watch", "--after", "1:x"],
+            CliError::InvalidValue("--after"),
+        ),
+        // A watch that could not wait would ask again at once.
+        (
+            &["rex", "watch", "--wait", "0"],
+            CliError::InvalidValue("--wait"),
+        ),
+        (
+            &["rex", "watch", "--wait"],
+            CliError::MissingValue("--wait"),
+        ),
+        (
+            &["rex", "watch", "extra"],
+            CliError::Unexpected {
+                command: "rex",
+                argument: "extra".into(),
+            },
+        ),
+    ] {
+        assert_eq!(parse(args).unwrap_err(), error, "{args:?}");
+    }
 }

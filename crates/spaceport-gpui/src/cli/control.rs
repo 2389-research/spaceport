@@ -68,6 +68,14 @@ pub enum ControlCommand {
     Rex(RexOp),
     /// `rex agents`: every connected device's agents, as one supervision list.
     RexAgents(Option<String>),
+    /// `rex watch`: those rows as they change, one line per change.
+    RexWatch {
+        /// Resume after this cursor, when this app run handed it out.
+        after: Option<Cursor>,
+        wait: u64,
+        /// Write one JSON object per line, as `--json` does here.
+        jsonl: bool,
+    },
     Ports(HostOp),
     Processes {
         pane: Option<String>,
@@ -200,11 +208,25 @@ pub(crate) const FAMILIES: &[Family] = &[
     },
     Family {
         name: "rex",
-        summary: "Inspect Rex sessions, supervise their agents, focus one pane, or explain a device",
-        usage: "spaceport rex list\n    Read the app's last Rex observation without starting or joining Rex.\n    Check the state before using the roster. Exits 8 when Rex is disabled.\nspaceport rex agents [QUERY]\n    Every connected device's agents, each device's most urgent first, with the\n    device's connection state and last observation. QUERY matches a host,\n    session, block, agent, kind or state. Exits 8 when Rex is disabled.\nspaceport rex focus SESSION_ID BLOCK_ID [--target TARGET]\n    Select an existing pane locally in the Rex workspace preview. TARGET names\n    the device that owns both IDs, for hosts that share them.\nspaceport rex doctor [--device DEVICE] [--probe]\n    Explain one device, or every saved one, from the state the app holds.\n    DEVICE is a device ID (d1), a saved label, or its saved address.\n    --probe adds one bounded read of each device that is not connected now.\n    Exits 1 when any device failed, 0 otherwise, 4 with nothing to explain,\n    5 for an unknown DEVICE, 7 when a probe could not be answered in time,\n    8 when Rex is off. A probe that runs out answers with what it read.",
+        summary: "Inspect Rex sessions, supervise their agents, watch them change, focus one pane, or explain a device",
+        usage: "spaceport rex list\n    Read the app's last Rex observation without starting or joining Rex.\n    Check the state before using the roster. Exits 8 when Rex is disabled.\nspaceport rex agents [QUERY]\n    Every connected device's agents, each device's most urgent first, with the\n    device's connection state and last observation. QUERY matches a host,\n    session, block, agent, kind or state. Exits 8 when Rex is disabled.\nspaceport rex watch [--after INSTANCE:REVISION] [--wait SECONDS]\n    Those rows as they change: one line per changed row, starting with the\n    cursor to resume after it. The first wake prints every row. --json writes\n    one JSON object per line instead, and --jsonl is the same. --after asks\n    for changes since a cursor a line carried; a cursor this app run cannot\n    continue starts the stream with a resnapshot line instead of pretending\n    the rows continue. --wait is how long one request waits for a change\n    (up to 600 seconds, 300 by default). Exits 8 when Rex is disabled.\nspaceport rex focus SESSION_ID BLOCK_ID [--target TARGET]\n    Select an existing pane locally in the Rex workspace preview. TARGET names\n    the device that owns both IDs, for hosts that share them.\nspaceport rex doctor [--device DEVICE] [--probe]\n    Explain one device, or every saved one, from the state the app holds.\n    DEVICE is a device ID (d1), a saved label, or its saved address.\n    --probe adds one bounded read of each device that is not connected now.\n    Exits 1 when any device failed, 0 otherwise, 4 with nothing to explain,\n    5 for an unknown DEVICE, 7 when a probe could not be answered in time,\n    8 when Rex is off. A probe that runs out answers with what it read.",
         parse: |args| match args.verb() {
             Some(verb) if verb == "list" => Ok(ControlCommand::Rex(RexOp::List {})),
             Some(verb) if verb == "agents" => Ok(ControlCommand::RexAgents(args.optional_text()?)),
+            Some(verb) if verb == "watch" => Ok(ControlCommand::RexWatch {
+                after: args
+                    .text_option("--after")?
+                    .map(|cursor| {
+                        cursor
+                            .parse()
+                            .map_err(|()| CliError::InvalidValue("--after"))
+                    })
+                    .transpose()?,
+                wait: args
+                    .number("--wait", 1..=MAX_WAIT)?
+                    .unwrap_or(REX_WATCH_WAIT),
+                jsonl: args.flag("--jsonl"),
+            }),
             Some(verb) if verb == "focus" => {
                 let target = args.text_option("--target")?;
                 Ok(ControlCommand::Rex(RexOp::Focus {
@@ -220,7 +242,7 @@ pub(crate) const FAMILIES: &[Family] = &[
                 Ok(ControlCommand::Rex(RexOp::Doctor { device, probe }))
             }
             Some(verb) => Err(unknown("rex", verb)),
-            None => Err(CliError::InvalidValue("list|agents|focus|doctor")),
+            None => Err(CliError::InvalidValue("list|agents|watch|focus|doctor")),
         },
     },
     Family {
@@ -334,7 +356,7 @@ pub fn wants_json(args: &[OsString]) -> bool {
         && args
             .iter()
             .take_while(|arg| *arg != "--")
-            .any(|arg| arg == "--json")
+            .any(|arg| arg == "--json" || arg == "--jsonl")
 }
 
 pub fn is_family(word: &OsString) -> bool {
@@ -343,6 +365,9 @@ pub fn is_family(word: &OsString) -> bool {
 
 /// The longest wait any command accepts, in seconds.
 pub const MAX_WAIT: u64 = 600;
+
+/// How long one `rex watch` request waits for a change, unless `--wait` says.
+pub const REX_WATCH_WAIT: u64 = 300;
 
 fn switch(word: Option<OsString>) -> Result<Switch, CliError> {
     match word.as_ref().and_then(|word| word.to_str()) {

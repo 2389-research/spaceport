@@ -6,6 +6,7 @@ mod core_status;
 #[cfg(windows)]
 mod pipe_status;
 mod rex;
+mod rex_watch;
 
 #[test]
 fn a_huge_wait_is_clamped_instead_of_overflowing() {

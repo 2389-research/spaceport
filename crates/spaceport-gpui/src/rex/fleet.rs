@@ -1,6 +1,7 @@
 // ABOUTME: Report every connected Rex device's agents as one read-only fleet view.
 // ABOUTME: Keep connection, terminal and agent state apart, with child reports and freshness.
 use super::{Health, Monitor, Observation, Row, State};
+use crate::control::Cursor;
 use gpui::App;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -8,13 +9,54 @@ use serde_json::Value;
 /// Every connected Rex device and the agents its roster names, each device's
 /// most urgent first. A window's own surface and the saved devices it keeps
 /// connected are separate entries, even when their targets look alike.
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Debug, Default, Deserialize, PartialEq, Serialize)]
 pub(crate) struct Fleet {
     #[serde(default)]
     pub(crate) devices: Vec<Device>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+/// The schema name and version every fleet document declares, so a reader
+/// can tell the shape it knows from one it must refuse.
+pub(crate) const SCHEMA: &str = "rex.fleet.v1";
+
+/// One answer about the fleet: `rex agents` prints the current one, and each
+/// `rex watch` wake carries the one that changed.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct Document {
+    pub(crate) schema: String,
+    /// Where a `rex watch` reader resumes: the app run and revision this
+    /// fleet is. Absent from a one-shot read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) next: Option<String>,
+    /// Why this fleet continues no earlier one. Absent when it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) discontinuity: Option<Discontinuity>,
+    #[serde(default)]
+    pub(crate) devices: Vec<Device>,
+}
+
+/// Why a `rex watch` reader cannot resume from the cursor it named: the app
+/// it watched has gone and another answers now, or the revision is not one
+/// this run counts. Either way the reader is told the fleet it has is not
+/// continued, rather than shown a difference against rows it never saw.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Discontinuity {
+    AppRestarted,
+    UnknownRevision,
+}
+
+impl Discontinuity {
+    /// The word a reader sees: the JSON carries the same one.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::AppRestarted => "app_restarted",
+            Self::UnknownRevision => "unknown_revision",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct Device {
     /// The saved device whose roster this is. Null for a window's own surface.
     pub(crate) target: Option<String>,
@@ -29,7 +71,7 @@ pub(crate) struct Device {
 
 /// One terminal whose creator reports status, which is what makes it an agent.
 /// A block that names no program is listed too: its state still matters.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct Agent {
     pub(crate) session_id: String,
     pub(crate) block_id: String,
@@ -52,7 +94,7 @@ pub(crate) struct Agent {
 /// One status record: the agent's own, or a child it names. Rex reports a
 /// block's attention as the most urgent of these, so a blocked child under an
 /// idle parent arrives here beside the parent.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct Report {
     /// The server's hierarchical ID, which names the leaf that holds the state.
     pub(crate) id: String,
@@ -198,13 +240,37 @@ pub(crate) fn fleet(cx: &App) -> Fleet {
 
 /// The fleet as the control socket answers it, and as `rex agents` prints it.
 pub(crate) fn report(cx: &App) -> Value {
-    serde_json::to_value(fleet(cx)).unwrap_or_default()
+    serde_json::to_value(fleet(cx).document()).unwrap_or_default()
 }
 
 impl Fleet {
     fn of<'a>(monitors: impl IntoIterator<Item = &'a Monitor>) -> Self {
         Self {
             devices: monitors.into_iter().map(Monitor::fleet_device).collect(),
+        }
+    }
+
+    /// This fleet as a reader gets it, without a cursor: one read, not one
+    /// wake of a watch.
+    pub(crate) fn document(self) -> Document {
+        Document {
+            schema: SCHEMA.into(),
+            next: None,
+            discontinuity: None,
+            devices: self.devices,
+        }
+    }
+}
+
+impl Document {
+    /// This fleet at `next`, continuing the reader's own unless
+    /// `discontinuity` says it cannot.
+    pub(crate) fn watch(fleet: Fleet, next: Cursor, discontinuity: Option<Discontinuity>) -> Self {
+        Self {
+            schema: SCHEMA.into(),
+            next: Some(next.to_string()),
+            discontinuity,
+            devices: fleet.devices,
         }
     }
 }

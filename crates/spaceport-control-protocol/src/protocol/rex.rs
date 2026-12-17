@@ -1,5 +1,5 @@
-//! The Rex family: the app's last observation, a local pane selection, and
-//! the read-only doctor.
+//! The Rex family: the app's last observation, a local pane selection, a
+//! watch of the fleet, and the read-only doctor.
 //!
 //! The doctor answers from state the window already holds. It names a device
 //! by a saved label or a run-local ID, never by its address, and reports only
@@ -25,14 +25,26 @@ pub const DOCTOR_PROBE_WAIT_SECONDS: u64 = 25;
 /// long-running window cannot grow its answer without bound.
 pub const MAX_RECOVERY: usize = 8;
 
-/// Inspect the observation, supervise every connected device's agents, focus an
-/// open pane, or explain a device.
+/// Inspect the observation, supervise every connected device's agents, watch
+/// them change, focus an open pane, or explain a device.
 /// No endpoint or input can be supplied.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RexOp {
     List {},
     Agents {},
+    /// The fleet as `agents` reports it, answered when it differs from the
+    /// revision the caller last saw, or when `wait_seconds` runs out.
+    Watch {
+        /// The revision the caller last saw, in `instance`'s numbering.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<u64>,
+        /// The app run those numbers count in. Another run's numbers mean
+        /// nothing here, so its caller is told what this run holds instead.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        instance: Option<u64>,
+        wait_seconds: u64,
+    },
     Focus {
         session_id: String,
         block_id: String,
@@ -54,9 +66,11 @@ pub enum RexOp {
 }
 
 impl RexOp {
-    /// Only a doctor that probes waits; it answers when its bound runs out.
+    /// Only a doctor that probes and a watch that waits park; every other
+    /// operation answers from what the app already holds.
     pub fn wait_seconds(&self) -> u64 {
         match self {
+            Self::Watch { wait_seconds, .. } => *wait_seconds,
             Self::Doctor { probe: true, .. } => DOCTOR_PROBE_WAIT_SECONDS,
             Self::List {}
             | Self::Agents {}

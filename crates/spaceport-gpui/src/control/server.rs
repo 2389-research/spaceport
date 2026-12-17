@@ -31,6 +31,18 @@ use std::{
 /// real number lower.
 const MAX_WATCHES: usize = 16;
 
+/// This app run, so a reader's sequence numbers or revisions from an earlier
+/// run are told apart: the process ID with the time it first answered.
+pub(super) fn instance() -> u64 {
+    static INSTANCE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *INSTANCE.get_or_init(|| {
+        let started = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis() as u64);
+        (u64::from(std::process::id()) << 40) ^ started
+    })
+}
+
 /// Looks for a parked request's answer; `None` keeps it waiting.
 type Check = Box<dyn FnMut(&mut App) -> Option<Response>>;
 

@@ -26,6 +26,7 @@ for what only Spaceport shows or keeps.
 | See how busy each host is before starting heavy work there | `spaceport host load` |
 | Inspect the optional Rex roster without joining a session. Check for `state` equal to `live` first | `spaceport rex list --json` |
 | Supervise the agents of every connected Rex host: state, session and block IDs, and how fresh each report is | `spaceport rex agents`, then `spaceport rex agents lab --json` for one host |
+| Follow those agents as they change, one JSON line per changed row, resuming with the cursor a line carried | `spaceport rex watch --json`, then `spaceport rex watch --json --after 1234:7` with the cursor a line printed |
 | Select a local Rex pane in the Mac workspace or interactive preview using both roster IDs | `spaceport rex focus SESSION_ID BLOCK_ID --target TARGET`, naming the host when two share the IDs |
 | Explain a stale Rex pane or a device that will not connect, without joining a session or changing trust | `spaceport rex doctor --json`, and `spaceport rex doctor --probe` for one bounded read of a device that is not connected |
 | Collapse or expand the sidebar’s workspace list | `spaceport ui workspaces off` or `spaceport ui workspaces on` |

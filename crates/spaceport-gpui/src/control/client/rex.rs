@@ -1,10 +1,39 @@
 // ABOUTME: Read the running app's last Rex observation without contacting Rex.
 // ABOUTME: Show block placement and attention, and every device's agents for supervision.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+pub(super) mod watch;
+
+/// Windows has no Rex observation, so the app answers Unsupported.
+#[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+pub(super) mod watch {
+    use super::super::{Context, Output, unexpected};
+    use crate::cli::control::Cursor;
+    use crate::control::protocol::{Request, Response, RexOp};
+
+    pub(crate) fn run(
+        after: Option<Cursor>,
+        wait: u64,
+        json: bool,
+        context: &Context,
+    ) -> crate::Result<Output> {
+        let _ = (after, wait, json);
+        let request = RexOp::Watch {
+            after: None,
+            instance: None,
+            wait_seconds: 0,
+        };
+        match context.call(Request::Rex, request)? {
+            Response::Done { message } => Ok(Output::message(message)),
+            response => Err(unexpected(response)),
+        }
+    }
+}
+
 use super::{Context, Output, exit, unexpected};
 use crate::control::protocol::rex::{DoctorReport, Failure, ProbeResult, RecoveryOutcome, Verdict};
 use crate::control::protocol::{Request, Response, RexOp};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
-use crate::rex::fleet::{Fleet, connection_word, state_word};
+use crate::rex::fleet::{Agent, Fleet, connection_word, state_word};
 use serde::Deserialize;
 use serde_json::Value;
 use spaceport_rex_client::Roster;
@@ -56,6 +85,8 @@ pub(super) fn agents(context: &Context, _query: Option<String>) -> crate::Result
     }
 }
 
+/// Text the app sent, made safe for a terminal: the words and the rows the
+/// fleet carries are all the server's.
 fn field(value: &str) -> String {
     crate::notifications::safe_text(value, usize::MAX)
 }
@@ -320,17 +351,7 @@ pub(super) fn agents_output(json: Value, query: Option<&str>) -> crate::Result<O
             at(device.observed_at),
         ));
         for agent in &device.agents {
-            // The name the terminal reports, unless it only repeats the label.
-            let named = agent.name.as_deref().filter(|name| *name != agent.label);
-            let title = match named {
-                Some(name) => format!(
-                    "{} · {} · {}",
-                    field(name),
-                    field(&agent.label),
-                    field(&agent.session)
-                ),
-                None => format!("{} · {}", field(&agent.label), field(&agent.session)),
-            };
+            let title = agent_title(agent);
             let place = if agent.detached { "  detached" } else { "" };
             lines.push(format!(
                 "  {}  {}/{}  {title}  since {}{place}",
@@ -361,8 +382,23 @@ pub(super) fn agents_output(json: Value, query: Option<&str>) -> crate::Result<O
     }
     Ok(Output {
         text: lines.join("\n"),
-        json: serde_json::to_value(&fleet)?,
+        json: serde_json::to_value(fleet.document())?,
         status: 0,
         stderr: String::new(),
     })
+}
+
+/// An agent's name, label and session, leaving the name out when it only
+/// repeats the label.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn agent_title(agent: &Agent) -> String {
+    match agent.name.as_deref().filter(|name| *name != agent.label) {
+        Some(name) => format!(
+            "{} · {} · {}",
+            field(name),
+            field(&agent.label),
+            field(&agent.session)
+        ),
+        None => format!("{} · {}", field(&agent.label), field(&agent.session)),
+    }
 }

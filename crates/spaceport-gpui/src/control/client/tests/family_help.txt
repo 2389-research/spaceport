@@ -13,7 +13,7 @@ spaceport COMMAND ... [--json] [--window ID]
   notes         Notes kept on worktrees
   worktree      Mute or unmute the caller's worktree
   host          List the window's hosts, show one, or mute one
-  rex           Inspect Rex sessions, supervise their agents, focus one pane, or explain a device
+  rex           Inspect Rex sessions, supervise their agents, watch them change, focus one pane, or explain a device
   ports         Listening ports, and forwarding them to this machine
   processes     The processes running under a pane
   config        Spaceport settings: path, get, set, reload, check
@@ -35,7 +35,8 @@ spaceport COMMAND ... [--json] [--window ID]
 Run `spaceport COMMAND --help` for one command's usage.
 
 Every command accepts --json, printing one JSON document (`events --follow`
-writes one object per line instead), and --window ID, acting in that window
+and `rex watch` write one object per line instead), and --window ID, acting in
+that window
 (IDs come from `window list`); a command about the whole app, such as `status`
 or `caffeine`, only checks that the window is there. By default a command acts
 in the window showing the caller's workspace (HERDR_WORKSPACE_ID), and exits 5
@@ -196,6 +197,14 @@ spaceport rex agents [QUERY]
     Every connected device's agents, each device's most urgent first, with the
     device's connection state and last observation. QUERY matches a host,
     session, block, agent, kind or state. Exits 8 when Rex is disabled.
+spaceport rex watch [--after INSTANCE:REVISION] [--wait SECONDS]
+    Those rows as they change: one line per changed row, starting with the
+    cursor to resume after it. The first wake prints every row. --json writes
+    one JSON object per line instead, and --jsonl is the same. --after asks
+    for changes since a cursor a line carried; a cursor this app run cannot
+    continue starts the stream with a resnapshot line instead of pretending
+    the rows continue. --wait is how long one request waits for a change
+    (up to 600 seconds, 300 by default). Exits 8 when Rex is disabled.
 spaceport rex focus SESSION_ID BLOCK_ID [--target TARGET]
     Select an existing pane locally in the Rex workspace preview. TARGET names
     the device that owns both IDs, for hosts that share them.

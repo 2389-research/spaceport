@@ -3,7 +3,8 @@ use crate::cli::control::FAMILIES;
 
 const COMMON: &str = "\
 Every command accepts --json, printing one JSON document (`events --follow`
-writes one object per line instead), and --window ID, acting in that window
+and `rex watch` write one object per line instead), and --window ID, acting in
+that window
 (IDs come from `window list`); a command about the whole app, such as `status`
 or `caffeine`, only checks that the window is there. By default a command acts
 in the window showing the caller's workspace (HERDR_WORKSPACE_ID), and exits 5

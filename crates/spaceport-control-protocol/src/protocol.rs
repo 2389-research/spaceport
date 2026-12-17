@@ -59,7 +59,8 @@ use serde::{Deserialize, Serialize};
 /// 48: added the read-only `rex agents` request and its reply, and let
 /// `rex focus` name the device that owns a session and block ID.
 /// 49: added the read-only `rex doctor` request and its reply.
-pub const PROTOCOL_VERSION: u32 = 49;
+/// 50: added the `rex watch` request, which parks until the fleet changes.
+pub const PROTOCOL_VERSION: u32 = 50;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;

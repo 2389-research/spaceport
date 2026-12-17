@@ -43,24 +43,12 @@ pub(super) struct Log {
 
 impl Global for Log {}
 
-/// This app run, so a reader's sequence numbers from an earlier run are
-/// told apart: the process ID with the time it first answered.
-fn instance() -> u64 {
-    static INSTANCE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    *INSTANCE.get_or_init(|| {
-        let started = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_millis() as u64);
-        (u64::from(std::process::id()) << 40) ^ started
-    })
-}
-
 /// Where a poll starts: after its sequence number when it counts in this
 /// run; from the start of what this run kept when it counts in another; and
 /// from now when it names none.
 fn start(after: Option<u64>, instance: Option<u64>, now: u64) -> u64 {
     match (after, instance) {
-        (Some(_), Some(theirs)) if theirs != self::instance() => 0,
+        (Some(_), Some(theirs)) if theirs != super::instance() => 0,
         (Some(after), _) => after,
         (None, _) => now,
     }
@@ -243,7 +231,7 @@ pub(super) fn serve(
                         reply: Reply::Events {
                             events,
                             next,
-                            instance: self::instance(),
+                            instance: super::instance(),
                         },
                     })
                 },
@@ -251,7 +239,7 @@ pub(super) fn serve(
                     reply: Reply::Events {
                         events: Vec::new(),
                         next: after,
-                        instance: self::instance(),
+                        instance: super::instance(),
                     },
                 },
                 cx,
