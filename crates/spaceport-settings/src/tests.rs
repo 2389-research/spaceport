@@ -40,6 +40,7 @@ mod device_theme;
 mod discovery;
 mod edit;
 mod favorite_themes;
+mod fields;
 mod finished_notifications;
 mod focus_follows_mouse;
 mod follows_herdr;

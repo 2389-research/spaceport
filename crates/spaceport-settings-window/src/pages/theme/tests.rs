@@ -44,14 +44,14 @@ impl Render for Harness {
 /// listed, and no file behind the saved theme.
 fn values() -> Values<'static> {
     Values {
+        contrast_from_system: false,
         drafted_theme: "Nord",
         editing_light: false,
-        is_light: false,
         follows_herdr: false,
         high_contrast: false,
-        contrast_from_system: false,
-        sources: Sources::ALL,
+        is_light: false,
         open_file: None,
+        sources: Sources::ALL,
     }
 }
 

@@ -123,6 +123,9 @@ pub enum Report {
 /// The values one render of the Theme page draws.
 #[derive(Clone)]
 pub struct Values<'a> {
+    /// Whether the system's own contrast theme forces the high level, so the
+    /// switch shows it and cannot change it.
+    pub contrast_from_system: bool,
     /// The theme value the next choice builds on: an unsaved draft, else the
     /// saved one.
     pub drafted_theme: &'a str,
@@ -133,9 +136,6 @@ pub struct Values<'a> {
     pub follows_herdr: bool,
     /// Whether the contrast in effect is the high one, the system's included.
     pub high_contrast: bool,
-    /// Whether the system's own contrast theme forces the high level, so the
-    /// switch shows it and cannot change it.
-    pub contrast_from_system: bool,
     /// Whether the theme in effect is light, so the strip marks Light.
     pub is_light: bool,
     /// The saved theme as a file on disk, when it is one.

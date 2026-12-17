@@ -38,6 +38,7 @@ mod search;
 #[cfg(unix)]
 mod shared_save_queue;
 mod sidebar_drafts;
+mod size_fractions;
 mod source_snapshot;
 mod stale_contrast;
 mod tab_layout;

@@ -132,8 +132,9 @@ pub enum NumberFinish {
     Revert,
 }
 
-/// The text a number field opens with: the value as it is written, so a field
-/// whose setting holds a fraction opens on `13.5` rather than on `13`.
+/// The text a number field shows for its value: while it rests, and the text
+/// a typed entry opens on. A setting that holds a fraction shows `13.5`
+/// rather than the `13` its whole part would say.
 pub fn seed_text(value: f32) -> String {
     if value.fract() == 0. {
         format!("{}", value as i64)
@@ -260,7 +261,7 @@ pub fn number(
             track.into_any_element()
         });
     }
-    let value_text = format!("{}", spec.value as i32);
+    let value_text = seed_text(spec.value);
     let steppers = spec.look != Look::Field;
     let width = px(if steppers { 44. } else { 56. });
     let border = match editing {
