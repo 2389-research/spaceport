@@ -22,9 +22,13 @@ pub use super::{
     },
 };
 
+mod colony;
+mod facsimile;
 mod occultation;
 mod parallax;
+mod peristalsis;
 mod readouts;
+mod splice;
 mod vigil;
 mod wayfinder;
 
@@ -44,10 +48,10 @@ const INSTRUMENTS: [Option<fn(&mut G)>; 16] = [
     Some(vigil::plot),       // Vigil
     Some(occultation::plot), // Occultation
     Some(parallax::plot),    // Parallax
-    None,                    // Facsimile
-    None,                    // Splice
-    None,                    // Colony
-    None,                    // Peristalsis
+    Some(facsimile::plot),   // Facsimile
+    Some(splice::plot),      // Splice
+    Some(colony::plot),      // Colony
+    Some(peristalsis::plot), // Peristalsis
     None,                    // Switchyard
     None,                    // Lexicon
     None,                    // Cymatics
