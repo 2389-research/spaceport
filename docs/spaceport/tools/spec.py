@@ -47,6 +47,21 @@ LEG_KEYS = {'status', 'evidence'}
 ACCEPTANCE_STATUSES = {'not_run', 'passed', 'failed', 'blocked'}
 EXECUTED_STATUSES = {'passed', 'failed'}
 
+# Per-adapter chat journey cells (plan/acceptance.json adapter_journeys, issue
+# #564). The runtime legs above say which Herdr runtime ran; a journey cell is
+# one chat adapter, its version and one platform. `unsupported` is a contract
+# claim (docs/10-acp-chat-contract.md section 11), never a run.
+JOURNEY_ADAPTERS = ('claude', 'codex', 'pi')
+JOURNEY_STEPS = ('launch', 'resume', 'send_attachment', 'stream', 'question', 'approval',
+                 'tool_output', 'queue_follow_up', 'stop_resume', 'disconnect_reconnect',
+                 'recover_refusal', 'recover_unknown', 'complete', 'close_ui')
+JOURNEY_STATUSES = {'passed', 'failed', 'blocked', 'not_run', 'unsupported'}
+JOURNEY_PASSING = {'passed', 'unsupported'}
+JOURNEY_CELL_KEYS = {'id', 'adapter', 'version', 'runtime', 'platform', 'commit',
+                     'fixture', 'command', 'evidence', 'captures', 'qualified', 'outcomes'}
+JOURNEY_UNQUALIFIED_KEYS = {'cell', 'adapter', 'platform', 'version',
+                            'blocked_steps', 'not_run_steps', 'reason'}
+
 
 def reject_constant(value: str) -> None:
     """JSON NaN/Infinity are not portable contract values."""
@@ -138,6 +153,90 @@ def validate_acceptance_record(root: Path, scenario: dict[str, Any]) -> None:
             raise ValueError(f'Executed acceptance leg lacks evidence: {where}')
         validate_evidence(root, {'id': where, 'evidence': evidence})
 
+
+def validate_adapter_journeys(root: Path, block: Any) -> list[dict[str, Any]]:
+    """Per-adapter chat journey cells: one status per journey step, never inherited.
+
+    A cell is qualified only when every step is passed or unsupported. Every cell
+    that is not qualified is listed in `unqualified` with the blocked and not_run
+    steps its outcomes carry, and a combination never run is listed there too, so
+    an unqualified adapter/platform pair cannot hide inside the cells.
+    """
+    if not isinstance(block, dict) or not isinstance(block.get('schema'), str) or not block['schema'].strip():
+        raise ValueError('Acceptance registry lacks the adapter_journeys schema text')
+    if block.get('steps') != list(JOURNEY_STEPS):
+        raise ValueError('adapter_journeys.steps does not name the journey steps in order')
+    cells = block.get('cells')
+    if not isinstance(cells, list) or not cells:
+        raise ValueError('adapter_journeys.cells is not a non-empty list')
+    seen: dict[str, dict[str, Any]] = {}
+    for cell in cells:
+        if not isinstance(cell, dict) or set(cell) != JOURNEY_CELL_KEYS:
+            raise ValueError(f"Adapter journey cell records something other than its fields: {cell.get('id') if isinstance(cell, dict) else cell!r}")
+        where = f"adapter_journeys.{cell['id']}"
+        if not isinstance(cell['id'], str) or not cell['id'] or cell['id'] in seen:
+            raise ValueError(f'Duplicate or missing adapter journey cell id: {cell["id"]!r}')
+        seen[cell['id']] = cell
+        if cell['adapter'] not in JOURNEY_ADAPTERS:
+            raise ValueError(f'Unknown adapter journey adapter: {where}')
+        for field in ('version', 'runtime', 'platform', 'fixture', 'command'):
+            if not isinstance(cell[field], str) or not cell[field].strip():
+                raise ValueError(f'Adapter journey cell has no {field}: {where}')
+        if not isinstance(cell['commit'], str) or not re.fullmatch(r'[0-9a-f]{7,40}', cell['commit']):
+            raise ValueError(f'Adapter journey cell commit is not a pinned sha: {where}')
+        evidence = cell['evidence']
+        if not isinstance(evidence, list):
+            raise ValueError(f'Adapter journey cell evidence is not a list: {where}')
+        validate_evidence(root, {'id': where, 'evidence': evidence})
+        captures = cell['captures']
+        if not isinstance(captures, str) or not (root / captures).resolve().is_relative_to(root.resolve()) or not (root / captures).exists():
+            raise ValueError(f'Adapter journey cell captures is not a path in the specification: {where}')
+        outcomes = cell['outcomes']
+        if not isinstance(outcomes, dict) or set(outcomes) != set(JOURNEY_STEPS):
+            raise ValueError(f'Adapter journey cell outcomes do not cover every step exactly once: {where}')
+        for step in JOURNEY_STEPS:
+            if outcomes[step] not in JOURNEY_STATUSES:
+                raise ValueError(f'Invalid adapter journey outcome {outcomes[step]!r}: {where}.{step}')
+        runs = [s for s in JOURNEY_STEPS if outcomes[s] in EXECUTED_STATUSES]
+        if runs and not evidence:
+            raise ValueError(f'Executed adapter journey step lacks evidence: {where}')
+        qualified = all(outcomes[s] in JOURNEY_PASSING for s in JOURNEY_STEPS)
+        if cell['qualified'] is not qualified:
+            raise ValueError(f'Adapter journey cell qualified={cell["qualified"]!r} does not match its step outcomes: {where}')
+    unqualified = block.get('unqualified')
+    if not isinstance(unqualified, list):
+        raise ValueError('adapter_journeys.unqualified is not a list')
+    listed: set[str] = set()
+    for entry in unqualified:
+        if not isinstance(entry, dict) or set(entry) != JOURNEY_UNQUALIFIED_KEYS:
+            raise ValueError(f"Unqualified adapter journey records something other than its fields: {entry.get('cell') if isinstance(entry, dict) else entry!r}")
+        key = entry['cell']
+        if not isinstance(key, str):
+            raise ValueError('Unqualified adapter journey cell is not a string')
+        if not isinstance(entry['reason'], str) or not entry['reason'].strip():
+            raise ValueError(f'Unqualified adapter journey has no reason: {key or entry.get("adapter")}')
+        if key:
+            cell = seen.get(key)
+            if cell is None:
+                raise ValueError(f'Unqualified entry names no adapter journey cell: {key}')
+            if cell['qualified']:
+                raise ValueError(f'Qualified adapter journey cell listed unqualified: {key}')
+            if (entry['adapter'], entry['platform'], entry['version']) != (cell['adapter'], cell['platform'], cell['version']):
+                raise ValueError(f'Unqualified entry disagrees with its cell: {key}')
+            blocked = [s for s in JOURNEY_STEPS if cell['outcomes'][s] == 'blocked']
+            not_run = [s for s in JOURNEY_STEPS if cell['outcomes'][s] == 'not_run']
+            if entry['blocked_steps'] != blocked or entry['not_run_steps'] != not_run:
+                raise ValueError(f'Unqualified entry steps disagree with its cell outcomes: {key}')
+            listed.add(key)
+        else:
+            if entry['adapter'] not in JOURNEY_ADAPTERS or not isinstance(entry['platform'], str) or not entry['platform'].strip():
+                raise ValueError('Unqualified combination names no adapter or platform')
+            if entry['blocked_steps'] or entry['not_run_steps'] != list(JOURNEY_STEPS):
+                raise ValueError(f"An unrun adapter journey combination marks every step not_run: {entry['adapter']}/{entry['platform']}")
+    missing = sorted(key for key, cell in seen.items() if not cell['qualified'] and key not in listed)
+    if missing:
+        raise ValueError(f'Non-qualified adapter journey cells are not listed unqualified: {missing}')
+    return cells
 
 def scenario_legs(scenario: dict[str, Any]) -> list[tuple[str, str]]:
     """Return only applicable legs in stable report order."""
@@ -347,6 +446,7 @@ def validate(root: Path, require_schema: bool = True) -> dict[str, Any]:
         refs(scenario['requirements'], r['requirements'], scenario['id'])
         validate_acceptance_record(root, scenario)
         covered.update(scenario['requirements'])
+    journeys = validate_adapter_journeys(root, load(root / 'plan/acceptance.json').get('adapter_journeys'))
     if covered != set(r['requirements']):
         raise ValueError(f'Uncovered requirements: {sorted(set(r["requirements"])-covered)}')
     for collection in ['gaps','capabilities','removals']:
@@ -394,6 +494,8 @@ def validate(root: Path, require_schema: bool = True) -> dict[str, Any]:
             'schema_validation':schema_status,'schema_examples':schema_examples,
             'application_scenarios_executed':sum(bool(executed_legs(x)) for x in r['acceptance'].values()),
             'application_legs_executed':sum(len(executed_legs(x)) for x in r['acceptance'].values()),
+            'adapter_journey_cells':len(journeys),
+            'adapter_journey_cells_qualified':sum(1 for cell in journeys if cell['qualified']),
             'input_sha256':input_hashes(root)}
 
 
