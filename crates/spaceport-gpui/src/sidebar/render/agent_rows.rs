@@ -13,6 +13,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use spaceport_client::protocol::{ClientShellAgent, ClientShellSnapshot};
+use spaceport_settings::AgentVisit;
 
 impl SpaceportWindow {
     /// Appends a row for each agent `panel_agents` lists, in that order, and
@@ -152,8 +153,8 @@ impl SpaceportWindow {
 
     /// One agent's row, for the agents list, under its device's header, or
     /// `nested` under its workspace, where the row above already names the
-    /// place: the agent of endpoint `index`, drawn in `row_cx`, that shows
-    /// its pane when clicked.
+    /// place: the agent of endpoint `index`, drawn in `row_cx`, that visits
+    /// its agent when clicked.
     #[allow(clippy::too_many_arguments)]
     #[allow(
         clippy::too_many_lines,
@@ -302,8 +303,25 @@ impl SpaceportWindow {
             }),
         )
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.navigate_endpoint(&navigate_endpoint, NavigationTarget::Pane(&id), cx);
+            this.visit_agent(&navigate_endpoint, &id, cx);
             window.focus(&this.focus, cx);
         }))
+    }
+
+    /// Visits the agent `pane` of `endpoint` because a person clicked its row.
+    ///
+    /// A selection is the one visit the saved entry choice answers for, and
+    /// this build draws no Briefing, so the choice keeps the pane the row
+    /// opened before the choice existed. A window that draws one opens it where
+    /// this opens the pane (#752). An explicit Terminal shortcut and a restored
+    /// window never come through here, so no choice moves them.
+    fn visit_agent(&mut self, endpoint: &str, pane: &str, cx: &mut Context<Self>) {
+        if crate::agent_entry::opens_pane(
+            &self.config,
+            AgentVisit::Selection,
+            crate::agent_entry::BRIEFING_DRAWN,
+        ) {
+            self.navigate_endpoint(endpoint, NavigationTarget::Pane(pane), cx);
+        }
     }
 }

@@ -8,6 +8,7 @@
 mod about;
 mod accessibility;
 mod actions;
+mod agent_entry;
 mod agent_skill;
 mod ago;
 mod app;

@@ -21,6 +21,8 @@ use spaceport_client::{ConnectOptions, ConnectTarget};
 use std::sync::Arc;
 
 #[cfg(test)]
+mod agent_entry;
+#[cfg(test)]
 mod agent_menu;
 #[cfg(test)]
 mod agent_rows;

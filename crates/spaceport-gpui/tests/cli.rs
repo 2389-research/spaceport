@@ -9,6 +9,8 @@ mod draining;
 #[cfg(target_os = "macos")]
 #[path = "cli/rex.rs"]
 mod rex;
+#[path = "cli/settings.rs"]
+mod settings;
 #[cfg(unix)]
 #[path = "cli/transport.rs"]
 mod transport;
