@@ -1,0 +1,40 @@
+ Codex failed
+! Earlier messages cannot be shown: Codex transcript lookup without a descriptor requires a UUIDv7 session
+
+! Could not start the session: no rollout found for thread id 00000000-0000-0000-0000-000000000000
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│The agent is not running. Ctrl+D quits.                                                                               │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+Enter send · Alt+Enter newline · Esc cancel · Shift+Tab mode · Ctrl+O settings · Ctrl+D quit

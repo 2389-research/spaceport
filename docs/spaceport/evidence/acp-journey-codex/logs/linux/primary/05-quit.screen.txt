@@ -1,0 +1,40 @@
+ Codex ready · GPT-6.2-Sol · Low · Auto
+› Answer with the single word READY.
+  📎 journey-note.txt
+
+! Falling back from WebSockets to HTTPS transport. unexpected status 401 Unauthorized: Missing bearer or basic
+  authentication in header, url: wss://api.openai.com/v1/responses, cf-ray: a6b8485e781fb8d3-ORD
+
+! unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url:
+  https://api.openai.com/v1/responses, cf-ray: a6b8488e5ec34b21-ORD, request id: req_f366cd8ec56e40ada5c8ace177f8ca3d
+
+! Codex needs you to sign in: run `codex login`
+
+────────────────────────────────────────────────── Failed after 14s ──────────────────────────────────────────────────
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│Ask Codex…                                                                                                            │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+Enter send · Alt+Enter newline · Esc cancel · Shift+Tab mode · Ctrl+O settings · Ctrl+D quit

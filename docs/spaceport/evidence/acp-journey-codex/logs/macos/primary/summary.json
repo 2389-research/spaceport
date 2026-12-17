@@ -1,0 +1,64 @@
+{
+  "started_utc": "2026-12-17T19:47:28Z",
+  "argv": [
+    "/Users/clint/code/spaceport/target/debug/sheprd-acp",
+    "codex"
+  ],
+  "sandbox": "/tmp/codex-journey-macos/macos-run1",
+  "fixture": "/tmp/codex-journey-macos/macos-run1/work/journey-note.txt",
+  "fixture_bytes": 44,
+  "environment": {
+    "HOME": "/tmp/codex-journey-macos/macos-run1/home",
+    "TMPDIR": "/tmp/codex-journey-macos/macos-run1/tmp"
+  },
+  "steps": [
+    {
+      "name": "01-launch",
+      "expect": "Codex ready",
+      "states": [
+        "working",
+        "done"
+      ],
+      "result": "fail",
+      "observed": "no `Codex ready` line; the screen showed: Codex exited / ! Codex exited with status 1. / Error: spawn /opt/homebrew/lib/node_modules/@openai/codex/vendor/aarch64-apple-darwin/codex/codex ENOENT"
+    },
+    {
+      "name": "02-send-with-attachment",
+      "expect": "Starting Codex again.",
+      "states": [
+        "working",
+        "done"
+      ],
+      "result": "pass",
+      "observed": "the prompt and one attachment were accepted and queued behind a start attempt"
+    },
+    {
+      "name": "03-second-prompt",
+      "expect": "\u21b3 queued:",
+      "states": [
+        "working",
+        "done"
+      ],
+      "result": "pass",
+      "observed": "a follow-up was queued behind the held prompt"
+    },
+    {
+      "name": "04-escape",
+      "expect": "Esc cancel",
+      "states": [],
+      "result": "pass",
+      "observed": "Esc cancelled the queued follow-up: its line is gone from the screen"
+    },
+    {
+      "name": "05-quit",
+      "expect": "Ctrl+D",
+      "states": [
+        "clear"
+      ],
+      "result": "pass",
+      "observed": "Ctrl+D ended the program with status 0"
+    }
+  ],
+  "exit_status": 0,
+  "finished_utc": "2026-12-17T19:48:32Z"
+}
