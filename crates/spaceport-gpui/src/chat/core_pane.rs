@@ -8,8 +8,12 @@
 //! restart, as any other window does.
 //!
 //! The label is daemon data like Herdr's token: the address is derived from
-//! the id in this user's own directory, and only terminals of the core on
-//! this machine are attached.
+//! the id in this user's own directory, and only the core on this machine is
+//! attached. That core also lists the terminals of the machines it added
+//! (`box/t7`); each is keyed by its whole address, so the chat in a machine's
+//! terminal is never the one drawn over a local terminal with the same local
+//! id. Its program listens on that machine, out of this window's reach, so the
+//! pane keeps its terminal.
 
 use super::view::Place;
 use super::{MAX_CHATS, Route, Source, Surface, Target};
@@ -29,19 +33,22 @@ use std::{
 const PANE_ENV: &str = "HERDR_PANE_ID";
 
 /// The window's key for the chat in `terminal`. Herdr pane ids have no
-/// `core:` workspace, and a clash is dropped rather than shared.
+/// `core:` workspace, and a clash is dropped rather than shared. The whole
+/// address is kept, so a terminal a machine runs cannot take a local
+/// terminal's key.
 pub(crate) fn key(terminal: &TerminalId) -> String {
     format!("core:{terminal}")
 }
 
-/// The chats among `terminals`, in their order, one per terminal and at
-/// most [`MAX_CHATS`]. A terminal on another machine this core added
-/// (`box/t7`) runs its program there, out of reach.
+/// The chats among `terminals`, in their order, one per terminal and at most
+/// [`MAX_CHATS`], each keyed and drawn by its whole address: a terminal on
+/// another machine this core added (`box/t7`) is a target of its own, never
+/// the local terminal with that local id. Its program runs there, so the dial
+/// this machine makes finds none and the pane keeps its terminal.
 pub(super) fn targets<'a>(terminals: impl IntoIterator<Item = &'a TerminalInfo>) -> Vec<Target> {
     let mut seen = HashSet::new();
     terminals
         .into_iter()
-        .filter(|info| !info.id.as_str().contains('/'))
         .filter_map(|info| {
             let endpoint: EndpointId = info.labels.get(TOKEN)?.parse().ok()?;
             Some(Target {

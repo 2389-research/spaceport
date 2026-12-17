@@ -110,8 +110,12 @@ impl Spawning {
                 {
                     return Outcome::Stale;
                 }
+                // A split keeps the folder of the pane it splits, but a pane
+                // on another machine this core added names a folder there,
+                // which the terminal started here cannot open.
                 if spawn.cwd.is_none()
                     && let Purpose::Split { at, .. } = &purpose
+                    && !at.as_str().contains('/')
                 {
                     spawn.cwd = infos.get(at).and_then(|info| info.cwd.clone());
                 }
