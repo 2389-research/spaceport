@@ -39,7 +39,7 @@ fn a_workspace_in_flight_refuses_a_second_request(cx: &mut gpui::TestAppContext)
         let refused = run("new_workspace", cx);
         assert_eq!(code(&refused), Some(ErrorCode::Failed));
         let reason = message(&refused);
-        assert!(reason.contains("already being created"), "{reason}");
+        assert!(reason.contains("already in flight"), "{reason}");
     });
     cx.run_until_parked();
 }

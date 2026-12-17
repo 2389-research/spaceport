@@ -10,6 +10,7 @@ use crate::{
 };
 use spaceport_control_protocol::protocol::rex::Failure;
 
+mod reconcile;
 mod refusals;
 mod search_focus;
 
@@ -68,7 +69,7 @@ fn only_one_request_can_own_the_active_device() {
     let Some(request) = monitor.reserve_workspace(None) else {
         panic!("expected live device")
     };
-    assert_eq!(request.target, "-fixture");
+    assert_eq!(request.intent.target, "-fixture");
     assert!(monitor.reserve_workspace(None).is_none());
     monitor.publish(workspace_sample());
     assert!(monitor.select(&("s".into(), "a".into())));
