@@ -788,6 +788,7 @@ pub(crate) fn fixture_window(
         agent_section_folds: [super::AgentSection::Quiet].into(),
         agent_sort: Default::default(),
         agent_sort_modified: false,
+        ambient_occupancy: spaceport_sidebar::ambient::Occupancy::new(),
         #[cfg(feature = "integration-test")]
         input_probe: crate::smoke::InputProbe::default(),
         sidebar_scroll: Default::default(),

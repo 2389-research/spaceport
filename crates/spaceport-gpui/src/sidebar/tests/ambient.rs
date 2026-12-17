@@ -4,12 +4,22 @@
 //! only while motion is allowed.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use crate::SpaceportWindow;
 use crate::sidebar::SidebarView;
 use crate::sidebar::layout_tests::{fixture_window, full_draw, run_frames};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use spaceport_settings::{Ambient, Theme};
-use spaceport_sidebar::ambient::{FAINT_CEILING, FLOOR, Ink, marks};
+use spaceport_sidebar::ambient::{
+    FAINT_CEILING, FLOOR, Ink, marks,
+    study::{self, Scene, Study},
+};
 use std::time::Duration;
+
+/// The three scenes the sidebar has always drawn, which fill the whole panel
+/// with their own quads. The studies are laid out in the gap the rows leave
+/// instead, and are checked as such below and in
+/// `spaceport_sidebar::ambient::study`.
+const SCENES: [Ambient; 3] = [Ambient::Starfield, Ambient::Warp, Ambient::Orbit];
 
 /// The bands the panel is cut into to check a scene covers all of it.
 const BANDS: usize = 8;
@@ -22,14 +32,28 @@ fn window_with(
     ambient: Ambient,
     cx: &mut TestAppContext,
 ) -> (Entity<SidebarView>, &mut VisualTestContext) {
-    let (view, cx) = cx.add_window_view(move |window, cx| {
+    let (_, sidebar, cx) = window_and_sidebar(ambient, cx);
+    (sidebar, cx)
+}
+
+/// The same window, with the panel that holds the sidebar so a test can read
+/// what it measured.
+fn window_and_sidebar(
+    ambient: Ambient,
+    cx: &mut TestAppContext,
+) -> (
+    Entity<SpaceportWindow>,
+    Entity<SidebarView>,
+    &mut VisualTestContext,
+) {
+    let (panel, cx) = cx.add_window_view(move |window, cx| {
         let mut view = fixture_window(window, cx);
         view.config.sidebar_style.ambient = ambient;
         view
     });
     cx.simulate_resize(size(px(1000.), px(800.)));
-    let sidebar = cx.update(|_, cx| view.read(cx).sidebar_view.clone());
-    (sidebar, cx)
+    let sidebar = cx.update(|_, cx| panel.read(cx).sidebar_view.clone());
+    (panel, sidebar, cx)
 }
 
 #[gpui::test]
@@ -101,11 +125,7 @@ fn the_scene_re_renders_the_sidebar_as_the_clock_runs_unless_motion_is_reduced(
 #[gpui::test]
 fn the_scene_fills_the_panel_past_the_rows_and_reads_above_the_old_wash(cx: &mut TestAppContext) {
     let ink = Ink::of(&Theme::default());
-    for style in Ambient::ALL
-        .iter()
-        .copied()
-        .filter(|style| *style != Ambient::Off)
-    {
+    for style in SCENES {
         let (_, cx) = window_with(style, cx);
         cx.update(|window, cx| full_draw(window, cx).clear(cx));
         let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
@@ -170,5 +190,80 @@ fn the_ambient_scene_adds_no_accessibility_nodes(cx: &mut TestAppContext) {
         } else {
             assert_eq!(Some(nodes), off, "{style:?} added accessibility nodes");
         }
+    }
+}
+
+/// A study draws in the gap the panel's own parts leave, and nowhere else: the
+/// box the painter cuts it to is the engine's clip for the runs the sidebar
+/// measured, so no shape of a study reaches a heading, a row or the footer.
+#[gpui::test]
+fn a_study_draws_only_in_the_gap_the_rows_leave(cx: &mut TestAppContext) {
+    for style in [
+        Ambient::Lock,
+        Ambient::Xenotype,
+        Ambient::Strata,
+        Ambient::Wayfinder,
+        Ambient::Cleavage,
+    ] {
+        let (panel, _, cx) = window_and_sidebar(style, cx);
+        // The first frame has nothing measured yet and keeps the floor alone;
+        // the next two lay the panel out against what it reported.
+        cx.update(|window, cx| full_draw(window, cx).clear(cx));
+        run_frames(cx, 2, Duration::from_millis(20));
+        let study = study_of(style);
+        let occupied = cx
+            .update(|_, cx| panel.read(cx).ambient_occupancy.occupied())
+            .unwrap_or_else(|| panic!("{style:?} measured no panel"));
+        assert!(
+            !occupied.bands.is_empty(),
+            "{style:?} measured no part of the panel"
+        );
+        let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
+        let drawn = study::frame(study, occupied.width, occupied.height, 0., &occupied.bands);
+        if !drawn.stage.animate {
+            assert!(
+                cx.debug_bounds("sidebar-ambient-gap").is_none(),
+                "{style:?} drew a gap with no room for a figure"
+            );
+            continue;
+        }
+        let gap = cx
+            .debug_bounds("sidebar-ambient-gap")
+            .unwrap_or_else(|| panic!("{style:?} draws no gap"));
+        let clip = drawn.clip();
+        let (top, height) = (
+            f32::from(gap.top() - sidebar.top()),
+            f32::from(gap.size.height),
+        );
+        assert!((top - clip.y).abs() < 0.01, "{style:?}: {top} vs {clip:?}");
+        assert!(
+            (height - clip.h).abs() < 0.01,
+            "{style:?}: {height} vs {clip:?}"
+        );
+        // The panel the layer paints into, inside the sidebar's own edge.
+        let layer = cx
+            .debug_bounds("sidebar-ambient")
+            .expect("the scene is drawn");
+        assert_eq!(gap.left(), layer.left(), "{style:?}");
+        assert_eq!(gap.size.width, layer.size.width, "{style:?}");
+        assert!(
+            (f32::from(layer.size.width) - clip.w).abs() < 0.01,
+            "{style:?}"
+        );
+        for (lo, hi) in &occupied.bands {
+            assert!(
+                top + height <= *lo || top >= *hi,
+                "{style:?} draws over {lo}..{hi}: {top}..{}",
+                top + height
+            );
+        }
+    }
+}
+
+/// The study `style` selects.
+fn study_of(style: Ambient) -> Study {
+    match study::scene(style) {
+        Some(Scene::Study(study)) => study,
+        other => panic!("{style:?} draws {other:?}"),
     }
 }

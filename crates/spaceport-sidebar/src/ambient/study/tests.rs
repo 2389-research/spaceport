@@ -1,0 +1,206 @@
+use super::*;
+use crate::ambient::{
+    FLOOR, MAX_ALPHA,
+    draw::{Draw, Ink},
+};
+use core::prelude::v1::test;
+
+/// The alien instruments, in the review app's order, beside the styles that
+/// select them.
+fn alien() -> [Ambient; 10] {
+    [
+        Ambient::Lock,
+        Ambient::Xenotype,
+        Ambient::Fold,
+        Ambient::Rosetta,
+        Ambient::Intercept,
+        Ambient::Flux,
+        Ambient::Sideband,
+        Ambient::Hypercage,
+        Ambient::Mind,
+        Ambient::Strata,
+    ]
+}
+
+/// The Exo Array's sixteen, in the handoff's order, beside the styles that
+/// select them.
+fn exo() -> [Ambient; 16] {
+    [
+        Ambient::Wayfinder,
+        Ambient::Vigil,
+        Ambient::Occultation,
+        Ambient::Parallax,
+        Ambient::Facsimile,
+        Ambient::Splice,
+        Ambient::Colony,
+        Ambient::Peristalsis,
+        Ambient::Switchyard,
+        Ambient::Lexicon,
+        Ambient::Cymatics,
+        Ambient::Hive,
+        Ambient::Shipwright,
+        Ambient::Bridge,
+        Ambient::Knot,
+        Ambient::Cleavage,
+    ]
+}
+
+/// Every style that draws a study, with the study it selects.
+fn studies() -> impl Iterator<Item = (Ambient, Study)> {
+    alien()
+        .into_iter()
+        .enumerate()
+        .map(|(i, style)| (style, Study::Alien(i)))
+        .chain(
+            exo()
+                .into_iter()
+                .enumerate()
+                .map(|(i, style)| (style, Study::Exo(i))),
+        )
+}
+
+/// The rows the panel is cut into for the geometry below: a heading and two
+/// lists, with the space below the second list left for the study.
+const OCCUPIED: [(f32, f32); 3] = [(0., 26.), (26., 300.), (320., 460.)];
+
+#[test]
+fn off_draws_nothing_and_the_three_scenes_keep_their_own_path() {
+    assert_eq!(scene(Ambient::Off), None);
+    for style in [Ambient::Starfield, Ambient::Warp, Ambient::Orbit] {
+        assert_eq!(scene(style), Some(Scene::Quad(style)));
+    }
+}
+
+#[test]
+fn every_style_selects_its_study_in_the_handoffs_order() {
+    for (style, study) in studies() {
+        assert_eq!(scene(style), Some(Scene::Study(study)), "{style:?}");
+    }
+    assert_eq!(scene(Ambient::Lock), Some(Scene::Study(Study::Alien(0))));
+    assert_eq!(scene(Ambient::Strata), Some(Scene::Study(Study::Alien(9))));
+    assert_eq!(scene(Ambient::Wayfinder), Some(Scene::Study(Study::Exo(0))));
+    assert_eq!(scene(Ambient::Cleavage), Some(Scene::Study(Study::Exo(15))));
+}
+
+/// A study draws its floor first at every instant, and the floor is the same
+/// shape whatever the loop has reached: the panel is lit before anything moves
+/// over it.
+#[test]
+fn every_study_lays_its_floor_first_and_never_moves_it() {
+    let floor = Draw::Quad {
+        x: 0.,
+        y: 0.,
+        w: 232.,
+        h: 640.,
+        ink: Ink::Primary,
+        alpha: FLOOR,
+    };
+    for (_, study) in studies() {
+        for step in 0..12 {
+            let drawn = frame(study, 232., 640., step as f32, &[]);
+            assert_eq!(drawn.draws.first(), Some(&floor), "{study:?} at {step}");
+        }
+    }
+}
+
+/// Every draw after the floor meets the gap the frame is cut to: a quad is
+/// inside it outright, and a path reaches into it, so the painter's clip is the
+/// only thing that ever removes a shape.
+#[test]
+fn no_draw_after_the_floor_is_drawn_only_under_a_row() {
+    for (_, study) in studies() {
+        for step in 0..12 {
+            let drawn = frame(study, 232., 640., step as f32, &OCCUPIED);
+            let clip = drawn.clip();
+            for draw in drawn.draws.iter().skip(1) {
+                let (top, bottom, left, right) = bounds_of(draw);
+                let at = format!("{study:?} at {step}: {draw:?}");
+                assert!(
+                    left >= clip.x - 1e-3 && right <= clip.x + clip.w + 1e-3,
+                    "{at}"
+                );
+                match draw {
+                    // A quad is laid inside the gap, so it never needs the clip.
+                    Draw::Quad { .. } => {
+                        assert!(
+                            top >= clip.y - 1e-3 && bottom <= clip.y + clip.h + 1e-3,
+                            "{at}"
+                        );
+                    }
+                    // A stroke or fill may pass out of the gap; it must still
+                    // reach into it, or nothing of it is drawn at all.
+                    Draw::Path { .. } => {
+                        assert!(
+                            bottom > clip.y && top < clip.y + clip.h,
+                            "a draw outside the gap: {at}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A quiet panel keeps the floor alone, and the gap it reports is the room the
+/// rows left rather than the whole panel.
+#[test]
+fn a_panel_with_no_room_for_a_figure_keeps_only_the_floor() {
+    for (_, study) in studies() {
+        let crowded = frame(study, 232., 640., 3., &[(0., 640.)]);
+        assert_eq!(crowded.draws.len(), 1, "{study:?}");
+        assert!(!crowded.stage.animate, "{study:?}");
+        let short = frame(study, 232., 40., 3., &[]);
+        assert_eq!(short.draws.len(), 1, "{study:?}");
+    }
+}
+
+/// The gap is the space under the rows, and the clip follows it: a study fills
+/// the empty part of the panel without reaching the rows above it.
+#[test]
+fn the_gap_is_the_open_space_under_the_rows() {
+    for (style, study) in studies() {
+        let drawn = frame(study, 232., 640., 3., &OCCUPIED);
+        assert_eq!(drawn.stage.top, 472., "{style:?}");
+        assert_eq!(drawn.stage.bottom, 640., "{style:?}");
+        assert_eq!(drawn.clip().y, 472., "{style:?}");
+        assert_eq!(drawn.clip().h, 168., "{style:?}");
+        assert!(drawn.draws.len() > 1, "{style:?}");
+    }
+}
+
+/// A study in open space reads brighter than the floor, so the effect is
+/// something the eye finds rather than a wash over the panel.
+#[test]
+fn a_study_in_open_space_reads_above_the_floor() {
+    for (style, study) in studies() {
+        let drawn = frame(study, 232., 640., 0., &OCCUPIED);
+        let bright = drawn
+            .draws
+            .iter()
+            .map(|draw| match draw {
+                Draw::Quad { alpha, .. } | Draw::Path { alpha, .. } => *alpha,
+            })
+            .fold(0., f32::max);
+        assert!(bright > FLOOR + 0.05, "{style:?} only reached {bright}");
+        assert!(bright <= MAX_ALPHA, "{style:?} reached {bright}");
+    }
+}
+
+/// The left, right, top and bottom of `draw`'s own points.
+fn bounds_of(draw: &Draw) -> (f32, f32, f32, f32) {
+    match draw {
+        Draw::Quad { x, y, w, h, .. } => (*y, y + h, *x, x + w),
+        Draw::Path { points, .. } => {
+            let mut bounds = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
+            for &(x, y) in points {
+                bounds = (
+                    bounds.0.min(y),
+                    bounds.1.max(y),
+                    bounds.2.min(x),
+                    bounds.3.max(x),
+                );
+            }
+            bounds
+        }
+    }
+}

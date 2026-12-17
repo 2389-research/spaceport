@@ -15,12 +15,10 @@ const SHAPES: [(f32, f32); 3] = [(240., 640.), (320., 420.), (160., 900.)];
 /// The bands a panel is cut into to check a scene covers all of it.
 const BANDS: usize = 8;
 
-/// Every style that draws, which is every style but off.
+/// The sidebar's own three scenes, which draw from marks alone. The studies
+/// are read through `study::frame` instead, in `study/tests.rs`.
 fn styles() -> impl Iterator<Item = Ambient> {
-    Ambient::ALL
-        .iter()
-        .copied()
-        .filter(|style| *style != Ambient::Off)
+    [Ambient::Starfield, Ambient::Warp, Ambient::Orbit].into_iter()
 }
 
 /// A mark within `tolerance` pixels and alpha of `other`.
@@ -43,7 +41,10 @@ fn brightest(style: Ambient, t: f32) -> f32 {
 
 #[test]
 fn off_draws_nothing_and_every_style_draws_a_complete_bounded_frame() {
-    for style in Ambient::ALL {
+    for style in Ambient::ALL
+        .iter()
+        .filter(|style| **style == Ambient::Off || styles().any(|scene| scene == **style))
+    {
         let marks = marks(*style, SIZE.0, SIZE.1, 0., &INK);
         if *style == Ambient::Off {
             assert!(marks.is_empty(), "off drew {} marks", marks.len());
@@ -183,8 +184,25 @@ fn the_scene_reads_its_time_from_the_animation() {
 
 #[test]
 fn off_builds_no_layer_and_a_style_builds_one() {
-    assert!(layer(Ambient::Off, INK).is_none());
-    assert!(layer(Ambient::Starfield, INK).is_some());
+    let measured = Occupancy::new();
+    assert!(layer(Ambient::Off, INK, &measured).is_none());
+    assert!(layer(Ambient::Starfield, INK, &measured).is_some());
+    assert!(layer(Ambient::Strata, INK, &measured).is_some());
+}
+
+/// The quad path is the sidebar's own three scenes': a study draws strokes and
+/// fills as well as quads, so it is read from `study::frame` instead.
+#[test]
+fn a_study_draws_no_marks() {
+    for style in Ambient::ALL {
+        let studied = study::scene(*style).is_some_and(|scene| matches!(scene, Scene::Study(_)));
+        if studied {
+            assert!(
+                marks(*style, SIZE.0, SIZE.1, 2., &INK).is_empty(),
+                "{style:?}"
+            );
+        }
+    }
 }
 
 #[test]

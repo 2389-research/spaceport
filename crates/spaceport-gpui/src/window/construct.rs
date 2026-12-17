@@ -102,6 +102,7 @@ impl SpaceportWindow {
             agent_section_folds: [sidebar::AgentSection::Quiet].into(),
             agent_sort: preferences::AgentSort::default(),
             agent_sort_modified: false,
+            ambient_occupancy: spaceport_sidebar::ambient::Occupancy::new(),
             arrival: None,
             backdrop: Default::default(),
             bell: crate::bell::Bell::default(),

@@ -53,6 +53,10 @@ impl SpaceportWindow {
         let device_drop = m.device_plan.as_ref().map(|plan| plan.drop.clone());
         let font = &self.config.sidebar;
         let theme = &self.theme;
+        // The ambient layer draws against what this frame's parts reported on
+        // the frame before, so the measurement opens before any of them are
+        // built.
+        self.ambient_occupancy.begin();
         div()
             .id("sidebar")
             .debug_selector(|| "sidebar".into())
@@ -79,6 +83,7 @@ impl SpaceportWindow {
                 spaceport_sidebar::ambient::layer(
                     self.config.sidebar_style.ambient,
                     spaceport_sidebar::ambient::Ink::of(theme),
+                    &self.ambient_occupancy,
                 ),
                 |sidebar, scene| sidebar.child(scene),
             )
@@ -104,6 +109,7 @@ impl SpaceportWindow {
                             .then_some(search::Heading::Spaces)
                             .or(m.tree_search.then_some(search::Heading::DeviceTree))
                             .and_then(|heading| self.search_heading(heading, m.look, window, cx))
+                            .map(|field| self.occupied(field).into_any_element())
                             .unwrap_or_else(|| {
                                 let (key, label) = if m.devices {
                                     ("devices", fl!("sidebar-header-devices"))
@@ -112,22 +118,24 @@ impl SpaceportWindow {
                                 };
                                 let title = header(key, &label, font, theme, m.look);
                                 if m.devices {
-                                    title
+                                    self.occupied(title).into_any_element()
                                 } else {
-                                    div().debug_selector(|| "header-spaces".into()).child(
-                                        self.workspace_disclosure(
+                                    div()
+                                        .debug_selector(|| "header-spaces".into())
+                                        .child(self.occupied(self.workspace_disclosure(
                                             title.justify_between(),
                                             !m.workspaces_collapsed,
                                             cx,
-                                        ),
-                                    )
+                                        )))
+                                        .into_any_element()
                                 }
                             }),
                     )
                     .children(
                         (m.headed && !m.workspaces_collapsed)
                             .then(|| self.tag_switch(cx))
-                            .flatten(),
+                            .flatten()
+                            .map(|switch| self.occupied(switch)),
                     )
                     // The wrapper clips the pinned header as the next host's
                     // pushes it up, so it never paints over the title above.
@@ -141,60 +149,65 @@ impl SpaceportWindow {
                                 .flex_col()
                                 .overflow_hidden()
                                 .map(|list| match results {
-                                    Some(results) => list.child(results),
-                                    None => list
-                                        .child(spaces)
-                                        .children(pinned_host.map(crate::mark_layer::covering)),
+                                    Some(results) => list.child(self.occupied(results)),
+                                    None => list.child(spaces).children(pinned_host.map(|host| {
+                                        self.occupied(crate::mark_layer::covering(host))
+                                    })),
                                 }),
                         )
                     })
                     .children((!m.rex).then(|| {
-                        div()
-                            .flex_none()
-                            .h(px(line_height(font) + 2. * m.look.density.footer_padding()))
-                            .px(px(m.content_x))
-                            .row()
-                            .items_center()
-                            // Menu hugs the sidebar's edge, as in the terminal client.
-                            .justify_between()
-                            .text_color(rgb(theme.muted))
-                            .gap(px(20.))
-                            .child(
-                                div()
-                                    .id("new-workspace")
-                                    .map(|button| {
-                                        self.sidebar_button(button, fl!("sidebar-new-workspace"))
-                                    })
-                                    .cursor_pointer()
-                                    .hover(|s| s.text_color(rgb(theme.foreground)))
-                                    .child(fl!("sidebar-new"))
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.command(Command::Workspace, window, cx)
-                                    })),
-                            )
-                            .child(
-                                div()
-                                    .id("sidebar-menu")
-                                    .debug_selector(|| "sidebar-menu".into())
-                                    .map(|button| {
-                                        self.sidebar_button(button, fl!("sidebar-menu-label"))
-                                    })
-                                    .cursor_pointer()
-                                    .hover(|s| s.text_color(rgb(theme.foreground)))
-                                    .child(label_text(&fl!("sidebar-menu")))
-                                    .on_click(cx.listener(
-                                        |this, event: &ClickEvent, window, cx| {
-                                            this.menu.anchor = event.position();
-                                            this.open_menu(window, cx);
-                                        },
-                                    )),
-                            )
+                        self.occupied(
+                            div()
+                                .flex_none()
+                                .h(px(line_height(font) + 2. * m.look.density.footer_padding()))
+                                .px(px(m.content_x))
+                                .row()
+                                .items_center()
+                                // Menu hugs the sidebar's edge, as in the terminal client.
+                                .justify_between()
+                                .text_color(rgb(theme.muted))
+                                .gap(px(20.))
+                                .child(
+                                    div()
+                                        .id("new-workspace")
+                                        .map(|button| {
+                                            self.sidebar_button(
+                                                button,
+                                                fl!("sidebar-new-workspace"),
+                                            )
+                                        })
+                                        .cursor_pointer()
+                                        .hover(|s| s.text_color(rgb(theme.foreground)))
+                                        .child(fl!("sidebar-new"))
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.command(Command::Workspace, window, cx)
+                                        })),
+                                )
+                                .child(
+                                    div()
+                                        .id("sidebar-menu")
+                                        .debug_selector(|| "sidebar-menu".into())
+                                        .map(|button| {
+                                            self.sidebar_button(button, fl!("sidebar-menu-label"))
+                                        })
+                                        .cursor_pointer()
+                                        .hover(|s| s.text_color(rgb(theme.foreground)))
+                                        .child(label_text(&fl!("sidebar-menu")))
+                                        .on_click(cx.listener(
+                                            |this, event: &ClickEvent, window, cx| {
+                                                this.menu.anchor = event.position();
+                                                this.open_menu(window, cx);
+                                            },
+                                        )),
+                                ),
+                        )
                     })),
             )
             .when(m.agents_panel, |sidebar| {
                 sidebar
                     .when(!m.workspaces_collapsed, |sidebar| {
-                        sidebar.child(self.sidebar_split_edge(theme, cx))
+                        sidebar.child(self.occupied(self.sidebar_split_edge(theme, cx)))
                     })
                     .child(
                         div()
@@ -216,35 +229,39 @@ impl SpaceportWindow {
                             // rows, so the header stays to say so.
                             .when(self.config.show_agents_header || filtered, |section| {
                                 section.child(
-                                    header(
-                                        "agents",
-                                        &fl!("sidebar-header-agents"),
-                                        font,
-                                        theme,
-                                        m.look,
-                                    )
-                                    .justify_between()
-                                    .child(
-                                        div()
-                                            .row()
-                                            .items_center()
-                                            .gap(px(m.look.density.gap()))
-                                            .children(unread_badge)
-                                            .child(agents_sort(self, cx)),
+                                    self.occupied(
+                                        header(
+                                            "agents",
+                                            &fl!("sidebar-header-agents"),
+                                            font,
+                                            theme,
+                                            m.look,
+                                        )
+                                        .justify_between()
+                                        .child(
+                                            div()
+                                                .row()
+                                                .items_center()
+                                                .gap(px(m.look.density.gap()))
+                                                .children(unread_badge)
+                                                .child(agents_sort(self, cx)),
+                                        ),
                                     ),
                                 )
                             })
                             .child(agents)
                             .when(!m.rex, |section| {
-                                section.children(self.core_sidebar_rows(cx))
+                                section.children(
+                                    self.core_sidebar_rows(cx).map(|rows| self.occupied(rows)),
+                                )
                             }),
                     )
             })
             .when(!m.rex, |sidebar| {
                 if self.device_footer_shown() {
-                    sidebar.child(self.render_device_footer(cx))
+                    sidebar.child(self.occupied(self.render_device_footer(cx)))
                 } else {
-                    sidebar.child(self.render_sessions_anchor())
+                    sidebar.child(self.occupied(self.render_sessions_anchor()))
                 }
             })
             .child(self.sidebar_width_edge(m.width, cx))

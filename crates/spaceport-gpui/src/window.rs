@@ -137,6 +137,9 @@ pub(crate) struct SpaceportWindow {
     /// stored session. Until then the daemon's `ui.agent_panel_sort` decides,
     /// including after a config reload, as upstream's manual override does.
     pub(crate) agent_sort_modified: bool,
+    /// The runs of the panel the sidebar's own parts fill, as the ambient layer
+    /// behind its rows last measured them.
+    pub(crate) ambient_occupancy: spaceport_sidebar::ambient::Occupancy,
     /// A tab torn off another window, waiting for its host to be listed.
     pub(crate) arrival: Option<(tab_tear::TornTab, AnyWindowHandle)>,
     /// The picture and platform appearance `[backdrop]` asks for.
