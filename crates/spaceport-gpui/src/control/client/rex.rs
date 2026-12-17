@@ -59,6 +59,7 @@ fn field(value: &str) -> String {
 }
 
 /// When a report or observation happened, or `-` when the server sent none.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn at(seconds: Option<u64>) -> String {
     seconds.map_or_else(|| "-".into(), |seconds| seconds.to_string())
 }
