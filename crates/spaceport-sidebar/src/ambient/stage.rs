@@ -7,8 +7,8 @@
 //! same frame again on reveal without restarting anything. Nothing here reads
 //! the clock: [`phase`] takes the loop's seconds as an argument. The height a
 //! family's studies are composed for is the caller's: [`stage()`] reads the
-//! alien ten's table here, and [`stage_span()`] takes the span of the family it
-//! lays out.
+//! alien ten's table here, and [`stage_span_retaining()`] takes the span of the
+//! family it lays out.
 
 /// Pixels kept clear on each side of an occupied band, so no mark of a study
 /// touches a row's text.
@@ -104,8 +104,8 @@ pub struct Stage {
 /// The gap the sidebar's occupied `bands` leave in a `w` by `h` panel, and how
 /// the alien study `i` fills it: `i` indexes the ten spans below, the heights
 /// the alien instruments are composed for. A family with a table of its own —
-/// the Exo Array's sixteen — asks [`stage_span()`] for the same gap with its own
-/// span.
+/// the Exo Array's sixteen — asks [`stage_span_retaining()`] for the same gap
+/// with its own span.
 ///
 /// `bands` are the occupied runs as `(top, bottom)` pairs, in panel order from
 /// the top down; `off` asks for the stage an off ambient layer would have,
@@ -115,9 +115,37 @@ pub struct Stage {
 /// clear of them and clipped to the panel, and a near tie goes to the later
 /// run.
 pub fn stage(i: usize, w: f32, h: f32, bands: &[(f32, f32)], off: bool) -> Stage {
+    stage_retaining(i, w, h, bands, off, None)
+}
+
+/// The gap the sidebar's `bands` leave for study `i`, keeping `retained` — the
+/// gap the ambient layer last drew a figure in, in panel pixels — while the
+/// rows still leave it clear of them and roomy enough for a figure. A split
+/// that changes which gap is largest therefore leaves the figure where it is
+/// until the rows reach it.
+///
+/// A retained gap that stops being viable is dropped at once: crossfading the
+/// figure out of the old gap and into the new one would need a transition
+/// duration and both frames' draws faded against each other, and nothing here
+/// has either.
+pub(super) fn stage_retaining(
+    i: usize,
+    w: f32,
+    h: f32,
+    bands: &[(f32, f32)],
+    off: bool,
+    retained: Option<(f32, f32)>,
+) -> Stage {
     // An index past the table is not a study: it lays out at the first one's
     // span rather than panicking on a caller's arithmetic.
-    stage_span(SPANS.get(i).copied().unwrap_or(SPANS[0]), w, h, bands, off)
+    stage_span_retaining(
+        SPANS.get(i).copied().unwrap_or(SPANS[0]),
+        w,
+        h,
+        bands,
+        off,
+        retained,
+    )
 }
 
 /// The same gap for a study composed at a `span` of local pixels' height,
@@ -125,21 +153,20 @@ pub fn stage(i: usize, w: f32, h: f32, bands: &[(f32, f32)], off: bool) -> Stage
 /// the Exo Array's sixteen instruments lay out exactly as the alien ten do.
 /// The span comes from the caller's own family's table.
 ///
-/// `bands` and `off` mean what they do for [`stage()`].
-pub(super) fn stage_span(span: f32, w: f32, h: f32, bands: &[(f32, f32)], off: bool) -> Stage {
-    let (mut top, mut bottom) = (0., 0.);
-    let mut last = 0.;
-    for (lo, hi) in bands.iter().copied().chain([(h, h)]) {
-        // A band's own top edge leaves room above it, but the panel's foot
-        // does not: the sentinel that closes the walk has no band below it.
-        let clear = if lo < h { PROTECT } else { 0. };
-        let end = (lo - clear).min(h).max(0.);
-        if end >= last && end - last >= bottom - top - TIE {
-            top = last;
-            bottom = end;
-        }
-        last = (hi + PROTECT).max(last).min(h);
-    }
+/// `bands`, `off` and `retained` mean what they do for [`stage_retaining()`].
+pub(super) fn stage_span_retaining(
+    span: f32,
+    w: f32,
+    h: f32,
+    bands: &[(f32, f32)],
+    off: bool,
+    retained: Option<(f32, f32)>,
+) -> Stage {
+    let held = match retained {
+        Some((top, bottom)) if keeps_figure(top, bottom, bands, h) => (top, bottom),
+        _ => gap(bands, h),
+    };
+    let (top, bottom) = held;
     let room = bottom - top;
     let strength = ramp(QUIET_ROOM, FULL_ROOM, room);
     let kind = if off {
@@ -165,6 +192,36 @@ pub(super) fn stage_span(span: f32, w: f32, h: f32, bands: &[(f32, f32)], off: b
         x: w / 2.,
         y: (top + bottom) / 2.,
     }
+}
+
+/// The largest run `bands` leave in a `h` tall panel, each side held
+/// [`PROTECT`] pixels clear of them and clipped to the panel, with a near tie
+/// going to the later run.
+fn gap(bands: &[(f32, f32)], h: f32) -> (f32, f32) {
+    let (mut top, mut bottom) = (0., 0.);
+    let mut last = 0.;
+    for (lo, hi) in bands.iter().copied().chain([(h, h)]) {
+        // A band's own top edge leaves room above it, but the panel's foot
+        // does not: the sentinel that closes the walk has no band below it.
+        let clear = if lo < h { PROTECT } else { 0. };
+        let end = (lo - clear).min(h).max(0.);
+        if end >= last && end - last >= bottom - top - TIE {
+            top = last;
+            bottom = end;
+        }
+        last = (hi + PROTECT).max(last).min(h);
+    }
+    (top, bottom)
+}
+
+/// Whether the gap `top..bottom` still holds a figure in a `h` tall panel: it
+/// lies inside the panel, is roomier than [`QUIET_ROOM`], and no band reaches
+/// into it.
+fn keeps_figure(top: f32, bottom: f32, bands: &[(f32, f32)], h: f32) -> bool {
+    bottom - top > QUIET_ROOM
+        && top >= 0.
+        && bottom <= h
+        && bands.iter().all(|&(lo, hi)| hi <= top || lo >= bottom)
 }
 
 /// How far through the loop `time` seconds are, in 0..1: rounded to a step
@@ -218,3 +275,6 @@ pub fn sample(n: usize, at: impl Fn(f32, usize) -> (f32, f32)) -> Vec<(f32, f32)
     let n = n.max(1);
     (0..=n).map(|i| at(i as f32 / n as f32, i)).collect()
 }
+
+#[cfg(test)]
+mod tests;

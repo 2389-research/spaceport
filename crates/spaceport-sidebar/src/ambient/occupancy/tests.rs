@@ -80,6 +80,16 @@ fn a_frame_reads_what_the_frame_before_reported() {
 }
 
 #[test]
+fn the_gap_the_layer_drew_in_is_kept_and_shared() {
+    let occupancy = Occupancy::new();
+    assert_eq!(occupancy.retained_gap(), None);
+    occupancy.retain_gap((472., 640.));
+    assert_eq!(occupancy.clone().retained_gap(), Some((472., 640.)));
+    occupancy.retain_gap((300., 400.));
+    assert_eq!(occupancy.retained_gap(), Some((300., 400.)));
+}
+
+#[test]
 fn a_panel_not_painted_into_yet_has_nothing_measured() {
     let occupancy = Occupancy::new();
     occupancy.begin();

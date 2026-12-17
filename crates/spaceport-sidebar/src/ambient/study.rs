@@ -74,9 +74,26 @@ pub fn scene(ambient: Ambient) -> Option<Scene> {
 /// The frame `study` makes in a `width` by `height` panel, `seconds` into the
 /// loop, with the runs of it the sidebar's rows occupy left clear.
 pub fn frame(study: Study, width: f32, height: f32, seconds: f32, bands: &[(f32, f32)]) -> Frame {
+    frame_retaining(study, width, height, seconds, bands, None)
+}
+
+/// The same frame, keeping `retained` — the gap the ambient layer last drew a
+/// figure in, in panel pixels — while the rows still leave it clear.
+pub fn frame_retaining(
+    study: Study,
+    width: f32,
+    height: f32,
+    seconds: f32,
+    bands: &[(f32, f32)],
+    retained: Option<(f32, f32)>,
+) -> Frame {
     match study {
-        Study::Alien(i) => alien::frame(i, width, height, seconds, bands, CONTROL, false),
-        Study::Exo(i) => exo::frame(i, width, height, seconds, bands, CONTROL, false),
+        Study::Alien(i) => {
+            alien::frame_retaining(i, width, height, seconds, bands, CONTROL, false, retained)
+        }
+        Study::Exo(i) => {
+            exo::frame_retaining(i, width, height, seconds, bands, CONTROL, false, retained)
+        }
     }
 }
 
