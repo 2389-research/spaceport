@@ -10,7 +10,7 @@ Herdr 1 leg stays `not_run`.
 | Field | Value |
 | --- | --- |
 | Revision | `16ba241c18a38a0a3dd0930c9bea11454f899bae` (`origin/main`, branch `docs/1168-a52-operating-agent-journey`, tree clean apart from the evidence itself) |
-| Client | `spaceport` built from that tree with `cargo build --locked -p spaceport-gpui --bin spaceport` (version `dev`, control protocol 52) |
+| Client | `spaceport` built from that tree with `cargo build --locked -p spaceport-gpui --bin spaceport` (version `dev`, control protocol 52, binary sha256 `289b00fef4e4b01e8d8e8022cd22a5edbd7b35732bd4293dd5c013901fade83a`; `--build-info` reports `branch=docs/1168-a52-operating-agent-journey`) |
 | Runtime | Herdr `0.9.5`, `/opt/homebrew/Cellar/herdr/0.9.5/bin/herdr`, sha256 `1eb937793c3414a15ee1952c4bc1c9dd0cb2bf5601ac594a4e0016ccd50f94e6` |
 | Machine | macOS 26.7.1 (Darwin 24.6.0), arm64, host `maximum-entropy`, display locked |
 | Fixture | Private Herdr 1 named session `a52` in `/tmp/a52-h1`; every command ran under `env -i` with only that fixture's `HOME`, `XDG_*`, `TMPDIR` and `HERDR_TEST_TMPDIR` |
@@ -18,7 +18,8 @@ Herdr 1 leg stays `not_run`.
 | Cost table | [`logs/A52-herdr1-index.tsv`](logs/A52-herdr1-index.tsv) |
 | Harness | [`logs/A52-herdr1-fixture.sh`](logs/A52-herdr1-fixture.sh) — the script that built the fixture and recorded the journey |
 | Wrong-socket attempt | [`logs/A52-socket-attempt.log`](logs/A52-socket-attempt.log) — dialling the socket `herdr status server` prints |
-| Compatibility check | [`logs/A52-live-client.log`](logs/A52-live-client.log) — `just test-live` with the same Herdr 0.9.5 binary: 5 passed, 0 failed |
+| Compatibility check | [`logs/A52-live-client.log`](logs/A52-live-client.log) — `just test-live` with the same Herdr binary and version (0.9.5), on its own isolated daemons: 5 passed, 0 failed |
+| Decay trials | [`logs/A52-report-agent-decay.log`](logs/A52-report-agent-decay.log) — three `report-agent` trials polling `pane get`, with the harness in [`logs/A52-report-agent-decay.sh`](logs/A52-report-agent-decay.sh) |
 | Core probe | [`logs/A52-core-probe.log`](logs/A52-core-probe.log) — what the same client answers about herdr-core terminals |
 
 ## The fixture
@@ -120,18 +121,24 @@ had focus.
    `connection ended with transport or protocol failure` and
    `Daemon endpoint not trusted as local (NotSocket)` in the app log, though the
    daemon is compatible (`logs/A52-live-client.log`: `just test-live` passed
-   five of five with the same binary in the same session). The sibling
+   five of five with the same binary and version, 0.9.5, on the suite's own
+   isolated daemons rather than this fixture's session). The sibling
    `herdr-client.sock` attached at once (`logs/A52-socket-attempt.log`). One
    wrong turn, about 15 seconds.
 3. **The client cannot answer a pane question about a pane it displays.**
    `ui agent-idle --pane w1:p2` and `--pane w1:p3` returned `{"age": null}`
    (exit 4) and `processes --pane w1:p3` was `refused` (exit 1) for the panes
    the window was titled after.
-4. **Reported agent lifecycle state is not durable.** After
-   `herdr pane report-agent … --state blocked`, the state had already become
-   `unknown` at 34 ms, 963 ms and 1091 ms in three trials, so `pane list`
-   showed `unknown` for both review panes and no command could ask "which one
-   needs me" later. Attention had to be read out of bounded pane content.
+4. **Reported agent lifecycle state is not durable.** In three trials that
+   reported `herdr pane report-agent … --state blocked` and then polled
+   `pane get` every 100 ms, the state became `unknown` 623 ms, 869 ms and
+   975 ms after the report (`logs/A52-report-agent-decay.log`). In the journey
+   itself `pane list` showed `agent_status: unknown` for both review panes
+   (step 10 of `logs/A52-herdr1-journey.log`), so no command could ask "which
+   one needs me" later and attention had to be read out of bounded pane
+   content. An earlier, unrecorded probe of the same behaviour also saw one
+   faster loss at 34 ms; this harness did not reproduce it, so the committed
+   measurement is the 623–975 ms range.
 
 ## A52's acceptance bullets
 

@@ -5,6 +5,13 @@ Machine and private fixture as A52-herdr1.md: herdr-core 0.1.19 in /tmp/a52-core
 through `HC_SOCKET` (attach-only). Two terminals carry the label `title=review`:
 `t1` finished with exit 0, `t2` still ran.
 
+Runtime: herdr-core `0.1.19` (`hc --version`),
+`/Users/clint/.local/share/herdr-core/current/Contents/MacOS/herdr-core`, sha256
+`98b0653b40f22028eea6020b6bf3e39ff77e6012286437ca9f8efd24b7ecd758`.
+Client: `spaceport` version `dev`, control protocol 52, sha256
+`289b00fef4e4b01e8d8e8022cd22a5edbd7b35732bd4293dd5c013901fade83a`;
+`spaceport --build-info` reports `worktree=1 branch=docs/1168-a52-operating-agent-journey pr=`.
+
 This is not a journey: it records what the client surface answers for Core terminals.
 
 ### `hc ls --all --label title=review --json`

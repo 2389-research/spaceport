@@ -5,6 +5,10 @@ Machine: macOS 26.7.1 (Darwin 24.6.0), arm64, host `maximum-entropy`.
 Private fixture: Herdr 0.9.5 named session `a52` under /tmp/a52-h1,
 every command run with `env -i` and only the fixture's HOME/XDG/TMPDIR/HERDR_TEST_TMPDIR.
 
+Client: `spaceport` version `dev`, control protocol 52, sha256
+`289b00fef4e4b01e8d8e8022cd22a5edbd7b35732bd4293dd5c013901fade83a`;
+`spaceport --build-info` reports `worktree=1 branch=docs/1168-a52-operating-agent-journey pr=`.
+
 ## Fixture setup (not counted as operator commands)
 
 ```sh
