@@ -7,7 +7,7 @@
 //!
 //! | Pool | Per device | Together | Reserved |
 //! | --- | --- | --- | --- |
-//! | Rosters queued for the window | [`QUEUED_ROSTERS`] | one per device | none |
+//! | Rosters queued for the window | one, newest replaces | one per device | none |
 //! | Parked streams, kept for the next tab | [`PARKED_PER_DEVICE`] | [`PARKED_STREAMS`] | the rest of the pool |
 //! | Attachments alive at once | two | [`INPUT_WORKERS`] | two, finishing a detach |
 //!
@@ -22,12 +22,6 @@
 //! complete roster stands as stale rather than as live cells.
 
 use super::Monitor;
-
-/// Complete rosters a device may queue for the window: one slot the newest
-/// replaces, and one wake the window has not taken. A flood costs one roster
-/// per device, never a growing backlog.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-pub(crate) const QUEUED_ROSTERS: usize = 1;
 
 /// Streams kept alive after their tab is left, across every device. A parked
 /// stream reattaches on the next key, and its attachment and emulator are the

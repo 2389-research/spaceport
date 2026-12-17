@@ -7095,6 +7095,7 @@ dependencies = [
  "spaceport-remote",
  "spaceport-reorder",
  "spaceport-rex-client",
+ "spaceport-rex-runtime",
  "spaceport-settings",
  "spaceport-settings-window",
  "spaceport-sidebar",
@@ -7301,6 +7302,15 @@ dependencies = [
  "tungstenite",
  "unicode-width",
  "webpki-roots",
+]
+
+[[package]]
+name = "spaceport-rex-runtime"
+version = "0.1.0"
+dependencies = [
+ "spaceport-control-protocol",
+ "spaceport-endpoint",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

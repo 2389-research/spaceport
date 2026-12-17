@@ -260,11 +260,14 @@ fn split_frames_leave_a_gutter_and_align_with_the_terminal_grid(cx: &mut gpui::T
 fn external_tabs_and_splits_follow_their_device_without_taking_focus(
     cx: &mut gpui::TestAppContext,
 ) {
-    let (front, shown) = worker::feed();
-    let (back, hidden) = worker::feed();
+    let (front, shown, shown_epoch) = observer("lab");
+    let (back, hidden, hidden_epoch) = observer("office");
     let (_, cx) = cx.add_window_view(|window, cx| {
         cx.set_global(crate::menu::devices::RexDevices::default());
-        for (target, receive) in [("lab", shown), ("office", hidden)] {
+        for (target, receive, epoch) in [
+            ("lab", shown, shown_epoch),
+            ("office", hidden, hidden_epoch),
+        ] {
             let mut roster: spaceport_rex_client::Roster =
                 serde_json::from_value(workspace_sample().roster).unwrap();
             roster.sessions.truncate(1);
@@ -272,6 +275,7 @@ fn external_tabs_and_splits_follow_their_device_without_taking_focus(
             roster.sessions[0].revision -= 1;
             let mut monitor = Monitor::alongside_herdr();
             monitor.device = Some(target.into());
+            monitor.epoch = Some(epoch);
             monitor.publish(Observation::prepare(&roster).unwrap());
             monitor.register(cx);
             worker::receive_observations(receive, Some(target.into()), cx);
@@ -291,7 +295,7 @@ fn external_tabs_and_splits_follow_their_device_without_taking_focus(
             .advance_clock(std::time::Duration::from_millis(100));
         cx.run_until_parked();
     };
-    back.publish(Ok(workspace_sample())).unwrap();
+    back.publish(Delivered::Roster(workspace_sample())).unwrap();
     tick(cx);
     cx.update(|_, cx| {
         let office = Monitor::find(Some("office"), cx).unwrap();
@@ -300,7 +304,9 @@ fn external_tabs_and_splits_follow_their_device_without_taking_focus(
     });
     assert!(cx.debug_bounds("rex-tab-1").is_none());
     assert!(cx.debug_bounds("rex-pane-1").is_none());
-    front.publish(Ok(workspace_sample())).unwrap();
+    front
+        .publish(Delivered::Roster(workspace_sample()))
+        .unwrap();
     tick(cx);
     assert!(cx.debug_bounds("rex-tab-1").is_some());
     assert!(cx.debug_bounds("rex-pane-1").is_some());
@@ -369,13 +375,17 @@ fn a_named_device_selects_its_own_copy_of_a_shared_id(cx: &mut gpui::TestAppCont
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[gpui::test]
 fn observers_follow_the_connection_when_the_foreground_changes(cx: &mut gpui::TestAppContext) {
-    let (lab, lab_feed) = worker::feed();
-    let (office, office_feed) = worker::feed();
+    let (lab, lab_feed, lab_epoch) = observer("lab");
+    let (office, office_feed, office_epoch) = observer("office");
     cx.update(|cx| {
         cx.set_global(crate::menu::devices::RexDevices::default());
-        for (target, feed) in [("lab", lab_feed), ("office", office_feed)] {
+        for (target, feed, epoch) in [
+            ("lab", lab_feed, lab_epoch),
+            ("office", office_feed, office_epoch),
+        ] {
             let mut monitor = Monitor::alongside_herdr();
             monitor.device = Some(target.into());
+            monitor.epoch = Some(epoch);
             monitor.publish(sample());
             monitor.register(cx);
             worker::receive_observations(feed, Some(target.into()), cx);
@@ -385,9 +395,9 @@ fn observers_follow_the_connection_when_the_foreground_changes(cx: &mut gpui::Te
     cx.run_until_parked();
     let mut update = sample();
     update.spaces[0].label = "updated lab".into();
-    lab.publish(Ok(update)).unwrap();
+    lab.publish(Delivered::Roster(update)).unwrap();
     office
-        .publish(Err(spaceport_rex_client::Error::Disconnected))
+        .publish(Delivered::Ended(Error::Disconnected))
         .unwrap();
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(80));

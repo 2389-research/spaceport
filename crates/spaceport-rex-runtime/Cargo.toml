@@ -1,0 +1,18 @@
+[package]
+description            = "A Rex device below GPUI: its connection generation, the bounded handoff a roster arrives on, and the curve a lost device is retried on"
+edition.workspace      = true
+license.workspace      = true
+name                   = "spaceport-rex-runtime"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+[lints]
+workspace = true
+
+[dependencies]
+spaceport-control-protocol.workspace = true
+# How far apart devices take the same repeating schedule, so peers that lost
+# one network do not retry together.
+spaceport-endpoint.workspace = true
+thiserror.workspace          = true

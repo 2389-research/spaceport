@@ -2,11 +2,16 @@
 // ABOUTME: End the epoch on loss or backlog and shut down the socket on quit.
 use super::{Monitor, Observation, recovery};
 use gpui::App;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 use spaceport_control_protocol::protocol::rex::Failure;
 #[cfg(target_os = "macos")]
 use spaceport_rex_client::MAX_ROSTER_BYTES;
 use spaceport_rex_client::{Error, Result, control};
+use spaceport_rex_runtime::{
+    device::DeviceKey,
+    epoch::Epoch,
+    subscription::{Delivered, Feed, Publisher, handoff},
+};
 #[cfg(target_os = "macos")]
 use std::{
     fs::{self, File},
@@ -17,18 +22,20 @@ use std::{
 };
 use std::{
     io::Read,
+    // The screen channel in `screens` takes these through `use super::*`.
     sync::mpsc::{self, SyncSender, TryRecvError},
     time::Duration,
 };
 
-mod feed;
-pub(super) use feed::feed;
-use feed::{Feed, Publisher};
 mod device;
 mod screens;
 pub(crate) use device::Ready;
 #[cfg(test)]
 mod tests;
+
+/// One roster as it reaches the window, or the diagnosis that ended the
+/// connection it came from.
+type Delivery = Delivered<Observation, Error>;
 
 #[cfg(target_os = "macos")]
 pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
@@ -54,7 +61,12 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
     if std::env::var_os("SPACEPORT_REX_SCREENS").is_some() {
         screens::install(PathBuf::from(&path), cx);
     }
-    let (send, receive) = feed();
+    // The preview socket is this observer's device: the runtime mints the
+    // generation and the monitor holds it, so this connection's rosters are the
+    // only ones it takes.
+    let epoch = Epoch::begin(DeviceKey::new(&path.to_string_lossy()));
+    cx.global_mut::<Monitor>().epoch = Some(epoch.clone());
+    let (send, receive) = handoff(epoch);
     let socket = std::io::stdin()
         .as_fd()
         .try_clone_to_owned()
@@ -73,7 +85,7 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
         .spawn(move || {
             let result = observe(&PathBuf::from(path), reader, &send);
             if let Err(error) = result {
-                let _ = send.publish(Err(error));
+                let _ = send.publish(Delivered::Ended(error));
             }
         });
     if worker.is_err() {
@@ -92,42 +104,62 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
     receive_observations(receive, None, cx);
 }
 
-pub(super) fn receive_observations(receive: Feed, target: Option<String>, cx: &mut App) {
+pub(super) fn receive_observations(
+    receive: Feed<Observation, Error>,
+    target: Option<String>,
+    cx: &mut App,
+) {
     let device = target.clone();
     let timer = cx.background_executor().clone();
     let task = cx.spawn(async move |cx| {
         loop {
             timer.timer(Duration::from_millis(80)).await;
-            if let Some(result) = receive.latest() {
-                let superseded = receive.superseded();
-                let ended = result.is_err();
-                cx.update(|cx| {
-                    let Some(monitor) = Monitor::find_mut(device.as_deref(), cx) else {
-                        return;
-                    };
-                    monitor.coalesced = superseded;
-                    match result {
-                        Ok(frame) => {
-                            monitor.publish(frame);
-                            // Every verified roster is what the inbox keeps,
-                            // so a change made while the window shows another
-                            // device is still found later.
-                            let device = monitor.fleet_device();
-                            crate::rex::attention::Attention::note(cx, device);
-                        }
-                        Err(error) => {
-                            #[cfg(feature = "integration-test")]
-                            eprintln!("Rex observer stopped: {error}");
-                            recovery::lost(device.as_deref(), error, cx);
-                        }
+            let delivered = match receive.latest() {
+                Some(delivered) => delivered,
+                // The observer that filled this handoff is gone without saying
+                // why: this connection is over all the same.
+                None if receive.closed() => Delivery::Ended(Error::Disconnected),
+                None => continue,
+            };
+            let superseded = receive.superseded();
+            let ended = matches!(delivered, Delivery::Ended(_));
+            let mut ours = true;
+            cx.update(|cx| {
+                let Some(monitor) = Monitor::find_mut(device.as_deref(), cx) else {
+                    ours = false;
+                    return;
+                };
+                // A delivery stamped with a generation this device has left is
+                // dropped before it reaches a cell, a selection or a receipt
+                // (RX04), and its connection's end is not this device's loss.
+                if receive.stale(monitor.epoch.as_ref()) {
+                    ours = false;
+                    return;
+                }
+                monitor.coalesced = superseded;
+                match delivered {
+                    Delivery::Roster(frame) => {
+                        monitor.publish(frame);
+                        // Every verified roster is what the inbox keeps, so a
+                        // change made while the window shows another device is
+                        // still found later.
+                        let device = monitor.fleet_device();
+                        crate::rex::attention::Attention::note(cx, device);
                     }
-                });
-                if ended {
+                    Delivery::Ended(error) => {
+                        #[cfg(feature = "integration-test")]
+                        eprintln!("Rex observer stopped: {error}");
+                        recovery::lost(device.as_deref(), error, cx);
+                    }
+                }
+            });
+            if ended {
+                if ours {
                     // The epoch is over: nothing is replayed, and the next
                     // attempt is the retry curve's own, on this device alone.
                     cx.update(|cx| recovery::arm(device.clone(), cx));
-                    break;
                 }
+                break;
             }
         }
     });
@@ -139,7 +171,11 @@ pub(super) fn receive_observations(receive: Feed, target: Option<String>, cx: &m
 // The launcher verifies the remote login, running process and listener before
 // opening the forward. No path supplied here is ever used to open a socket.
 #[cfg(target_os = "macos")]
-pub(super) fn observe(path: &Path, socket: UnixStream, send: &Publisher) -> Result<()> {
+pub(super) fn observe(
+    path: &Path,
+    socket: UnixStream,
+    send: &Publisher<Observation, Error>,
+) -> Result<()> {
     let result = read_verified(path, &socket, send);
     // The launcher also owns descriptor zero, so a drop alone cannot end a failed setup.
     let _ = socket.shutdown(Shutdown::Both);
@@ -147,22 +183,34 @@ pub(super) fn observe(path: &Path, socket: UnixStream, send: &Publisher) -> Resu
 }
 
 #[cfg(target_os = "macos")]
-fn read_verified(path: &Path, socket: &UnixStream, send: &Publisher) -> Result<()> {
+fn read_verified(
+    path: &Path,
+    socket: &UnixStream,
+    send: &Publisher<Observation, Error>,
+) -> Result<()> {
     let pin = verified_pin(path, socket)?;
     watch(socket, &pin, send)
 }
 
-fn watch(socket: impl Read + std::io::Write, pin: &[u8], send: &Publisher) -> Result<()> {
+fn watch(
+    socket: impl Read + std::io::Write,
+    pin: &[u8],
+    send: &Publisher<Observation, Error>,
+) -> Result<()> {
     control::observe(socket, pin, |observed| send_observed(observed, send))
 }
 
-fn send_observed(observed: control::Observed<'_>, send: &Publisher) -> Result<bool> {
+fn send_observed(
+    observed: control::Observed<'_>,
+    send: &Publisher<Observation, Error>,
+) -> Result<bool> {
     // A scan abandoned for a moving layout repeats no roster. The last complete
     // frame stands, so its streams and the input bound to them stay as they were.
     let control::Observed::Settled(roster) = observed else {
         return Ok(true);
     };
-    send.publish(Ok(Observation::prepare(roster)?))?;
+    send.publish(Delivered::Roster(Observation::prepare(roster)?))
+        .map_err(|_| Error::Disconnected)?;
     Ok(true)
 }
 

@@ -49,6 +49,7 @@ spaceport-release-notes.workspace = true
 spaceport-remote.workspace        = true
 spaceport-reorder.workspace      = true
 spaceport-rex-client.workspace   = true
+spaceport-rex-runtime.workspace  = true
 spaceport-settings.workspace     = true
 spaceport-settings-window.workspace = true
 spaceport-sidebar.workspace      = true
