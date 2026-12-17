@@ -89,28 +89,50 @@ impl Drop for Helper {
     }
 }
 
+/// The write end of a pipe this test holds open for a reader, kept by a thread
+/// so the test can hand the reader what is already there. The hold ends with
+/// [`HOLD`], which frees a reader that is stuck instead of hanging the run.
+struct Hold {
+    close: mpsc::Sender<()>,
+    expired: Arc<AtomicBool>,
+}
+
+impl Hold {
+    /// Whether the hold ended before this test did, which means the reader was
+    /// still stuck on the pipe and something freed it other than the test.
+    fn expired(&self) -> bool {
+        self.expired.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for Hold {
+    /// Frees the pipe on every path, so a failed assertion cannot leave a
+    /// reader blocked on it.
+    fn drop(&mut self) {
+        let _ = self.close.send(());
+    }
+}
+
 /// A command's stdout this test drives itself: the bytes are already there for
-/// the reader, and the write end stays open until the returned release is
-/// called, so nothing but the deadline or a stop can end it. A reader stuck on
-/// the pipe is freed at [`HOLD`], and the test that held it fails rather than
-/// hanging.
-fn held_pipe(bytes: &[u8]) -> (ChildStdout, impl FnOnce()) {
+/// the reader, and the [`Hold`] keeps the write end open, so nothing but the
+/// deadline or a stop can end the reader.
+fn held_pipe(bytes: &[u8]) -> (ChildStdout, Hold) {
     let (read_end, mut write_end) = UnixStream::pair().unwrap();
     write_end.write_all(bytes).unwrap();
     let (close, closing) = mpsc::channel();
-    let holder = std::thread::spawn(move || {
-        let released = closing.recv_timeout(HOLD).is_ok();
+    let expired = Arc::new(AtomicBool::new(false));
+    let held = Arc::clone(&expired);
+    std::thread::spawn(move || {
+        if closing.recv_timeout(HOLD).is_err() {
+            // Set before the close, so a reader freed here reads as expired.
+            held.store(true, Ordering::Release);
+        }
         drop(write_end);
-        released
     });
-    let release = move || {
-        let _ = close.send(());
-        assert!(
-            holder.join().unwrap(),
-            "the hold ended first: a reader was stuck on the pipe"
-        );
-    };
-    (ChildStdout::from(OwnedFd::from(read_end)), release)
+    (
+        ChildStdout::from(OwnedFd::from(read_end)),
+        Hold { close, expired },
+    )
 }
 
 #[test]
@@ -156,7 +178,7 @@ fn a_child_that_never_exits_reports_a_timeout() {
 
 #[test]
 fn stopping_the_reader_ends_it_with_the_pipe_still_open() {
-    let (stdout, release) = held_pipe(b"partial");
+    let (stdout, hold) = held_pipe(b"partial");
     // Nothing closes the write end, and the deadline is [`UNREACHED`] away, so
     // a stop is the only thing that can end this reader.
     let mut output = ChildOutput::read(stdout, Instant::now() + UNREACHED).unwrap();
@@ -175,12 +197,15 @@ fn stopping_the_reader_ends_it_with_the_pipe_still_open() {
         output.chunks.try_recv(),
         Err(mpsc::TryRecvError::Disconnected)
     ));
-    release();
+    assert!(
+        !hold.expired(),
+        "the hold ended first: the reader was stuck"
+    );
 }
 
 #[test]
 fn the_reader_ends_at_its_deadline_with_the_pipe_still_open() {
-    let (stdout, release) = held_pipe(b"partial");
+    let (stdout, hold) = held_pipe(b"partial");
     // Nothing closes the write end before the hold, so only the deadline can
     // end this reader.
     let output = ChildOutput::read(stdout, Instant::now() + DEADLINE).unwrap();
@@ -193,5 +218,8 @@ fn the_reader_ends_at_its_deadline_with_the_pipe_still_open() {
         output.chunks.recv_timeout(WAIT),
         Err(mpsc::RecvTimeoutError::Disconnected)
     ));
-    release();
+    assert!(
+        !hold.expired(),
+        "the hold ended first: the reader was stuck"
+    );
 }
