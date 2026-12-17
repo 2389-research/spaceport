@@ -92,7 +92,7 @@ impl CoreTerminalView {
     }
 
     fn report(
-        &self,
+        &mut self,
         kind: ClientMouseKind,
         position: ClientMousePosition,
         modifiers: Modifiers,

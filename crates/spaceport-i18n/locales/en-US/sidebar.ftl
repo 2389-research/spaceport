@@ -10,6 +10,8 @@ sidebar-header-agents = agents
 sidebar-rex-title = Rex · read only
 sidebar-rex-input-start = Rex · Connecting terminal…
 sidebar-rex-input-live = Rex · Shared input active
+# Typing arrived before the terminal could take it: the line stays shut.
+sidebar-rex-input-held = Rex · Input held · Press Ctrl-C to type
 sidebar-rex-input-failed = Rex · Read only · Input stopped. Click to retry.
 sidebar-rex-workspace-pending = Creating a Rex workspace…
 sidebar-rex-workspace-reconnect = Reconnect the Rex device before creating a workspace.
