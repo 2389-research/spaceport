@@ -5,45 +5,6 @@ use crate::{NavigationTarget, SpaceportWindow, controls::Command, preferences::A
 use gpui::{Context, Window};
 use std::sync::Arc;
 
-pub(crate) fn allows(command: Command) -> bool {
-    use Command::*;
-    matches!(
-        command,
-        PreviousWorkspace
-            | NextWorkspace
-            | WorkspaceNumber(_)
-            | PreviousAgent
-            | NextAgent
-            | AgentNumber(_)
-            | PreviousTab
-            | NextTab
-            | TabNumber(_)
-            | ToggleSidebar
-            | ToggleStatusBar
-            | ToggleFullScreen
-            | ToggleZenMode
-            | FocusNextRegion
-            | FocusPreviousRegion
-            | IncreaseFontSize
-            | DecreaseFontSize
-            | ResetFontSize
-            | About
-            | Logs
-            | Keybinds
-            | Settings
-            | Sessions
-            | DevicesOverview
-            | Themes
-            | Palette
-            | Workspace
-            | WorkspacePicker
-            | ResumePalette
-            | CheckForUpdates
-            | CloseWindow
-            | Quit
-    )
-}
-
 pub(crate) enum Destination {
     Herdr {
         endpoint: String,

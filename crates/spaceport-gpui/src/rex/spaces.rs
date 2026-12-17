@@ -1,8 +1,12 @@
 // ABOUTME: Use Rex session, window and block IDs as workspace, tab and pane identities.
 // ABOUTME: Keep each workspace's local selection across fresh server observations.
 use super::*;
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+use crate::controls::Command;
 use crate::{SpaceportWindow, notifications::safe_text};
 use gpui::{Context, Window};
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+use spaceport_panes::{Direction, Rect};
 use spaceport_rex_client::Session;
 
 pub(crate) struct Space {
@@ -44,6 +48,51 @@ impl Tab {
         };
         self.selected = index;
         true
+    }
+    /// The pane `forward` places on: the next one in this tab, wrapping at
+    /// either end as Herdr's next and previous pane do.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    fn cycle(&self, forward: bool) -> Option<&Key> {
+        let last = self.panes.len().checked_sub(1)?;
+        let next = match forward {
+            true if self.selected == last => 0,
+            true => self.selected + 1,
+            false if self.selected == 0 => last,
+            false => self.selected - 1,
+        };
+        self.panes.get(next).map(|pane| &pane.key)
+    }
+    /// The pane beside the selected one toward `direction`: of those touching
+    /// that edge, the one sharing most of it. Rex places the panes, so this
+    /// reads its rectangles rather than a layout this window keeps.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    fn beside(&self, direction: Direction) -> Option<&Key> {
+        let from = rect(self.current());
+        self.panes
+            .iter()
+            .filter(|pane| pane.key != self.current().key)
+            .filter_map(|pane| {
+                from.reach(&rect(pane), direction)
+                    .map(|shared| (pane, shared))
+            })
+            // Ties go to the first in layout order: the top or left one.
+            .fold(None, |best: Option<(&Pane, f32)>, candidate| match best {
+                Some(best) if best.1 >= candidate.1 => Some(best),
+                _ => Some(candidate),
+            })
+            .map(|(pane, _)| &pane.key)
+    }
+}
+
+/// One pane's part of the unit square, as Rex reported it.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn rect(pane: &Pane) -> Rect {
+    let [x, y, width, height] = pane.rect;
+    Rect {
+        x,
+        y,
+        width,
+        height,
     }
 }
 
@@ -158,6 +207,22 @@ impl Space {
     }
     pub(crate) fn key(&self) -> Option<&Key> {
         self.tab().map(Tab::key)
+    }
+    /// The pane a focus step selects. A direction takes the pane beside the
+    /// selected one; next and previous pane go around the tab. Nothing else is
+    /// a step, and a tab holding one pane has nowhere to go.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    fn stepped(&self, command: Command) -> Option<&Key> {
+        let tab = self.tab()?;
+        match command {
+            Command::NextPane => tab.cycle(true),
+            Command::PreviousPane => tab.cycle(false),
+            Command::FocusLeft => tab.beside(Direction::Left),
+            Command::FocusRight => tab.beside(Direction::Right),
+            Command::FocusUp => tab.beside(Direction::Up),
+            Command::FocusDown => tab.beside(Direction::Down),
+            _ => None,
+        }
     }
 }
 
@@ -346,6 +411,24 @@ impl SpaceportWindow {
         self.focus_rex(window, cx);
         true
     }
+    /// Steps the selected pane inside the layout Rex published: toward a
+    /// neighbour for a direction, or around the tab for next and previous
+    /// pane. Rex keeps the layout and its own focus, so only this window's
+    /// selection moves, and the pane it lands on takes keystrokes as a click
+    /// does. False when the step lands nowhere, which leaves the selection be.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    pub(crate) fn step_rex_pane(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let key = cx
+            .try_global::<Monitor>()
+            .and_then(|monitor| monitor.space()?.stepped(command).cloned());
+        key.is_some_and(|key| self.select_rex_pane(&key, window, cx))
+    }
+
     pub(crate) fn select_rex_pane(
         &mut self,
         key: &Key,
