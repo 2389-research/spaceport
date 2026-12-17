@@ -6,9 +6,8 @@
 
 use super::super::{
     draw::{G, Ink, Sweep},
-    stage::TAU,
+    stage::{TAU, sample},
 };
-use super::sample;
 
 /// The ruled decks the mesh is laid over, either side of the fold.
 const DECKS: i32 = 4;
