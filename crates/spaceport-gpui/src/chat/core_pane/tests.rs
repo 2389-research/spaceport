@@ -46,7 +46,7 @@ fn a_labelled_terminal_is_a_chat_drawn_over_its_pane() {
 }
 
 #[test]
-fn invalid_labels_and_other_machines_terminals_are_left_out() {
+fn invalid_labels_are_left_out_and_a_machines_terminal_keeps_its_address() {
     let terminals = [
         info("t1", Some("not-an-endpoint")),
         info("t2", Some("../../etc/passwd")),
@@ -54,11 +54,38 @@ fn invalid_labels_and_other_machines_terminals_are_left_out() {
         info("t4", Some(B)),
     ];
     let targets = targets(&terminals);
-    let keys: Vec<&str> = targets
+    let found: Vec<(&str, &Surface)> = targets
         .iter()
-        .map(|target| target.pane_id.as_str())
+        .map(|target| (target.pane_id.as_str(), &target.surface))
         .collect();
-    assert_eq!(keys, ["core:t4"]);
+    assert_eq!(
+        found,
+        [
+            (
+                "core:box/t3",
+                &Surface::Core(TerminalId::new("box/t3").unwrap())
+            ),
+            ("core:t4", &Surface::Core(TerminalId::new("t4").unwrap())),
+        ]
+    );
+}
+
+/// A machine's `t7` is not this machine's `t7`: each keeps its own key,
+/// endpoint and pane, so neither chat is drawn over the other terminal.
+#[test]
+fn a_machines_terminal_is_no_local_terminal_with_the_same_local_id() {
+    let local = info("t7", Some(A));
+    let remote = info("box/t7", Some(B));
+    let targets = targets([&local, &remote]);
+    assert_eq!(targets.len(), 2);
+    assert_eq!(targets[0].pane_id, key(&local.id));
+    assert_eq!(targets[0].pane_id, "core:t7");
+    assert_eq!(targets[1].pane_id, key(&remote.id));
+    assert_eq!(targets[1].pane_id, "core:box/t7");
+    assert_eq!(targets[0].source, Source::Program(A.parse().unwrap()));
+    assert_eq!(targets[1].source, Source::Program(B.parse().unwrap()));
+    assert_eq!(targets[0].surface, Surface::Core(local.id.clone()));
+    assert_eq!(targets[1].surface, Surface::Core(remote.id.clone()));
 }
 
 #[test]

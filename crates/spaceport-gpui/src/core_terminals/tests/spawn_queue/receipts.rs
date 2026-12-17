@@ -2,6 +2,7 @@
 // ABOUTME: Checks runtime refusal and abandoned receivers without replaying submitted creation.
 use super::*;
 use crate::browser::{Location, Store};
+use spaceport_backend::TerminalInfo;
 use spaceport_panes::Panes;
 use std::{io::Read, sync::mpsc::TryRecvError};
 
@@ -125,6 +126,88 @@ fn a_spawn_on_another_machine_places_its_qualified_address(cx: &mut TestAppConte
         let tab = cx.global::<Store>().get(created.tab).unwrap();
         assert!(
             matches!(&tab.location, Some(Location::CoreTerminal { panes, .. }) if panes.contains(&created.terminal))
+        );
+    });
+}
+
+/// A terminal this Core added on the machine `lab`, in the folder that
+/// machine reports.
+fn machine_info() -> TerminalInfo {
+    TerminalInfo {
+        agent: spaceport_client::protocol::AgentStatus::Unknown,
+        cwd: Some("/home/lab".into()),
+        foreground: None,
+        id: spaceport_backend::TerminalId::new("lab/t7").unwrap(),
+        labels: Default::default(),
+        name: None,
+        pid: None,
+        state: spaceport_backend::RunState::Running,
+        title: None,
+    }
+}
+
+/// A chat started beside a machine's terminal runs here, where this window
+/// draws it: the pane's folder names another computer, so the run carries
+/// none, and the split takes the pane in use in the group's tab.
+#[gpui::test]
+fn a_core_chat_beside_a_machine_terminal_runs_here_in_its_groups_tab(cx: &mut TestAppContext) {
+    use crate::{browser::CoreGroupKey, chat::core_pane_key as key, core_terminals::TabPanes};
+    let (view, cx) = cx.add_window_view(sidebar::layout_tests::fixture_core_window);
+    let (backend, mut peer) = super::super::scripted_core::connect("hub-a");
+    let receipt = cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.core_terminals.hub.set_backend_for_test(backend);
+            view.config.features.acp_chats = true;
+            view.chats.program = crate::chat::Program::Found("/fixture/spaceport-acp".into());
+            let at = machine_info().id;
+            view.core_terminals.infos.insert(machine_info());
+            let group =
+                CoreGroupKey::new("hub-a", None, "spaceport", uuid::Uuid::from_u128(71)).unwrap();
+            let tab = Store::update(cx, |store| {
+                store.open_core(
+                    &group,
+                    Some(Location::CoreTerminal {
+                        panes: Panes::single(at.clone()),
+                        observe: false,
+                        name: None,
+                    }),
+                )
+            })
+            .unwrap();
+            view.core_terminals.tabs.insert(tab, TabPanes::new(at));
+            view.start_core_chat(spaceport_chat_protocol::Agent::Claude, tab, cx)
+                .unwrap()
+        })
+    });
+    let called = request(&mut peer);
+    assert_eq!(called["method"], "terminal.run");
+    assert!(
+        called["params"].get("cwd").is_none(),
+        "a folder on lab names nothing on this computer"
+    );
+    assert!(
+        called["params"].get("on").is_none(),
+        "a chat this window draws runs on this computer"
+    );
+    answer(
+        &mut peer,
+        &called,
+        json!({"address":"t9", "labels":{}, "argv":["spaceport-acp","claude"], "state":"live", "created_ms":1, "screen":"", "cols":80, "rows":24}),
+    );
+    place_until(&view, cx, None);
+    let created = receipt.try_recv().unwrap().unwrap();
+    assert_eq!(created.terminal.as_str(), "t9");
+    assert_eq!(key(&created.terminal), "core:t9");
+    cx.update(|_, cx| {
+        let tab = cx.global::<Store>().get(created.tab).unwrap();
+        let Some(Location::CoreTerminal { panes, .. }) = &tab.location else {
+            panic!("the chat splits the group's terminal tab");
+        };
+        let machine = spaceport_backend::TerminalId::new("lab/t7").unwrap();
+        assert!(panes.contains(&machine), "the machine's terminal stays");
+        assert!(
+            panes.contains(&created.terminal),
+            "the chat split beside it"
         );
     });
 }

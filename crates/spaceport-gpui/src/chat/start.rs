@@ -262,7 +262,8 @@ impl SpaceportWindow {
             return Err(Error::Disabled);
         }
         if self.core_chat_group_tab(group, cx).is_some() {
-            // A herdr-core split inherits the tab's pane on this machine.
+            // A herdr-core split runs on this machine, whatever machine the
+            // tab's panes are on, so the program has to be here.
             self.chats.program.found()?;
             return Ok(Entry {
                 folder: None,
