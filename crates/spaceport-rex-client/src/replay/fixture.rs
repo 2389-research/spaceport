@@ -31,7 +31,7 @@ pub struct Fixture {
 }
 
 /// One WebSocket text message as it crossed the wire.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Frame {
     /// The checkpoint name a replay may inject a fault at, just before this frame.

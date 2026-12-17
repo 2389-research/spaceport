@@ -35,6 +35,24 @@ impl Fault {
         Self::Truncate { bytes: 8 },
     ];
 
+    /// The word a command line names this fault by, and a report prints.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::HalfOpen => "half_open",
+            Self::LateReceipt => "late_receipt",
+            Self::LossAfterWrite => "loss_after_write",
+            Self::LossBeforeWrite => "loss_before_write",
+            Self::Reorder => "reorder",
+            Self::Restart => "restart",
+            Self::Truncate { .. } => "truncate",
+        }
+    }
+
+    /// The fault a command line names, or none for a word this crate does not draw.
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|fault| fault.name() == word)
+    }
+
     /// The side of the exchange this fault is defined on.
     fn direction(self) -> Direction {
         match self {
