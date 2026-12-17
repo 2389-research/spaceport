@@ -44,17 +44,22 @@ impl Appearance {
     };
 
     /// The appearance `AppleIconAppearanceTheme` names, the style then the
-    /// tone as macOS 26 writes them. A name this build does not know, and the
-    /// empty name a Mac without the key reads as, draws `REGULAR`, so a style
-    /// added later never costs the artwork.
-    pub(super) fn parse(theme: &str) -> Self {
+    /// tone as macOS 26 writes them. `Automatic` is the tone that follows the
+    /// Mac's light or dark appearance, `dark` naming which one is on now. A
+    /// name this build does not know, and the empty name a Mac without the key
+    /// reads as, draws `REGULAR`, so a style added later never costs the artwork.
+    pub(super) fn parse(theme: &str, dark: bool) -> Self {
+        let automatic = if dark { Tone::Dark } else { Tone::Light };
         let (style, tone) = match theme {
             "RegularLight" => (Style::Regular, Tone::Light), // i18n: data
             "RegularDark" => (Style::Regular, Tone::Dark),   // i18n: data
+            "RegularAutomatic" => (Style::Regular, automatic), // i18n: data
             "TintedLight" => (Style::Tinted, Tone::Light),   // i18n: data
             "TintedDark" => (Style::Tinted, Tone::Dark),     // i18n: data
+            "TintedAutomatic" => (Style::Tinted, automatic), // i18n: data
             "ClearLight" => (Style::Clear, Tone::Light),     // i18n: data
             "ClearDark" => (Style::Clear, Tone::Dark),       // i18n: data
+            "ClearAutomatic" => (Style::Clear, automatic),   // i18n: data
             _ => return Self::REGULAR,
         };
         Self { style, tone }
