@@ -157,7 +157,8 @@ impl Schedule {
 const TICK: Duration = Duration::from_millis(250);
 
 /// Arms the one supervisor task for `device`'s next attempt. Called when a
-/// roster ends; a device with a task already waiting keeps the one it has.
+/// connection ends, whether it carried a roster or failed to open; a device
+/// with a task already waiting keeps the one it has.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn arm(device: Option<String>, cx: &mut App) {
     // Only a saved device has an address to open again without its user.
