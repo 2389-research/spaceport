@@ -11,6 +11,46 @@ async fn settle(cx: &mut AsyncApp) {
         .await;
 }
 
+/// Draws the frame the check that follows reads, instead of waiting on a
+/// compositor frame callback a Wayland window may not get before it is
+/// configured and visible.
+fn paint(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
+    AnyWindowHandle::from(handle).update(cx, |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    })?;
+    Ok(())
+}
+
+fn click(
+    handle: WindowHandle<SpaceportWindow>,
+    cx: &mut AsyncApp,
+    position: Point<Pixels>,
+) -> Result<()> {
+    AnyWindowHandle::from(handle).update(cx, |_, window, cx| {
+        window.dispatch_event(
+            PlatformInput::MouseDown(MouseDownEvent {
+                position,
+                button: MouseButton::Left,
+                modifiers: Modifiers::none(),
+                click_count: 1,
+                first_mouse: false,
+            }),
+            cx,
+        );
+        window.dispatch_event(
+            PlatformInput::MouseUp(MouseUpEvent {
+                position,
+                button: MouseButton::Left,
+                modifiers: Modifiers::none(),
+                click_count: 1,
+            }),
+            cx,
+        );
+    })?;
+    Ok(())
+}
+
 fn key(handle: WindowHandle<SpaceportWindow>, key: &str, cx: &mut AsyncApp) -> Result<()> {
     AnyWindowHandle::from(handle).update(cx, |_, window, cx| {
         let event = KeyDownEvent {
@@ -70,12 +110,17 @@ pub(crate) async fn run(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp
             cx.notify();
         })?;
         settle(cx).await;
+        // The bar geometry is measured on a paint; draw the resized frame
+        // here rather than waiting for a compositor frame the window may not
+        // get before it is configured and visible.
+        paint(handle, cx)?;
         let button = handle.update(cx, |view, window, _| -> Result<_> {
             let bar = view.menu.application_bar.bar.get();
             ensure!(bar.size.width > px(0.), "menu bar was not painted");
             ensure!(
                 bar.right() <= window.viewport_size().width,
-                "menu bar overflow"
+                "menu bar overflow: width={width} bar={bar:?} viewport={:?}",
+                window.viewport_size()
             );
             let buttons = view.menu.application_bar.buttons.borrow();
             ensure!(
@@ -94,33 +139,17 @@ pub(crate) async fn run(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp
             }
             buttons.first().copied().context("menu button missing")
         })??;
-        AnyWindowHandle::from(handle).update(cx, |_, window, cx| {
-            let position = button.center();
-            window.dispatch_event(
-                PlatformInput::MouseDown(MouseDownEvent {
-                    position,
-                    button: MouseButton::Left,
-                    modifiers: Modifiers::none(),
-                    click_count: 1,
-                    first_mouse: false,
-                }),
-                cx,
-            );
-            window.dispatch_event(
-                PlatformInput::MouseUp(MouseUpEvent {
-                    position,
-                    button: MouseButton::Left,
-                    modifiers: Modifiers::none(),
-                    click_count: 1,
-                }),
-                cx,
-            );
-        })?;
+        click(handle, cx, button.center())?;
         settle(cx).await;
         if width < 560. {
             key(handle, "enter", cx)?;
             settle(cx).await;
         }
+        // Wayland paints only after the compositor's first configure, which can
+        // arrive seconds after the window opens, and a hidden window gets no
+        // frame callback at all. Draw the frame the check reads instead of
+        // waiting on a frame the compositor may never request.
+        paint(handle, cx)?;
         handle.update(cx, |view, window, _| verify_open_menu(view, window))??;
         let before = handle.update(cx, |view, _, _| view.input_probe)?;
         key(handle, "a", cx)?;
