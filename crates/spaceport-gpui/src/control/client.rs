@@ -432,6 +432,7 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
         ControlCommand::RexWatch { after, wait, jsonl } => {
             rex::watch::run(after, wait, jsonl || context.json, &context)
         }
+        ControlCommand::RexPreset(command) => rex::run_preset(command, &context),
         ControlCommand::RexReplay(command) => local::rex_replay(command),
         ControlCommand::Ports(command) => hosts::ports(command, &context),
         ControlCommand::Processes { pane } => local::processes(pane.as_deref()),

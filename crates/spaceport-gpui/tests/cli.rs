@@ -6,6 +6,9 @@
 mod clipboard;
 #[path = "cli/draining.rs"]
 mod draining;
+#[cfg(unix)]
+#[path = "cli/presets.rs"]
+mod presets;
 #[cfg(target_os = "macos")]
 #[path = "cli/rex.rs"]
 mod rex;
