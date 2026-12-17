@@ -25,9 +25,6 @@ const TABS: usize = 16;
 /// add one per round, well past this.
 const SLACK: usize = 8;
 
-/// How often a bounded wait re-reads the daemon while its closed panes reap.
-const SETTLE_POLL: Duration = Duration::from_millis(50);
-
 /// How long the daemon may take to reap what a scenario released. A closed
 /// pane's thread lingers a few seconds before it goes; past this it is not
 /// coming back, so the reading is retained, not settling.
@@ -183,20 +180,16 @@ fn settle(what: &str, baseline: Sample, peak: Sample, final_sample: Sample, elap
 /// a few seconds later, so an immediate reading would count a reap that is
 /// still coming as retention.
 fn settled(pid: u32, baseline: Sample) -> Sample {
-    let deadline = Instant::now() + SETTLE_DEADLINE;
-    loop {
-        let reading = sample(pid);
-        if reading.descriptors <= baseline.descriptors + SLACK
-            && reading.threads <= baseline.threads
-        {
-            return reading;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the daemon never returned to baseline: {reading:?} against {baseline:?}"
-        );
-        thread::sleep(SETTLE_POLL);
-    }
+    poll_until(
+        "the daemon to return to baseline",
+        Instant::now() + SETTLE_DEADLINE,
+        || {
+            let reading = sample(pid);
+            let back = reading.descriptors <= baseline.descriptors + SLACK
+                && reading.threads <= baseline.threads;
+            back.then_some(reading)
+        },
+    )
 }
 
 /// A private daemon with its first session, sampled by its own pid.

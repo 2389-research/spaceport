@@ -4,9 +4,10 @@ Records OS-level resource measurements for the Herdr 1 legs of
 [#587](https://github.com/2389-research/spaceport/issues/587) (A39 bounded
 inspection, A40 no resource leak), the half
 [#1008](https://github.com/2389-research/spaceport/issues/1008) left unmeasured.
-The Core half of #587 is
-[`a39-a40-core-resource-measurements.md`](a39-a40-core-resource-measurements.md);
-this note uses its method and number format so the two can be read side by side.
+The Core half of #587 is tracked in
+[#1110](https://github.com/2389-research/spaceport/pull/1110), whose note is
+`evidence/a39-a40-core-resource-measurements.md` on `main`; this note follows
+that method and number format so the two can be read side by side.
 Every number below came from one run of the harness on this machine, which
 prints each scenario's before, peak and after readings itself; the commands and
 reading tools are beside each table. Nothing here is estimated, and a cell this
@@ -62,9 +63,14 @@ daemon's own, not the client's:
 | CPU | `ps -o time= -p PID`, cumulative user+system, differenced across the run; percent is that delta over wall time on one core |
 
 The final reading of every scenario waits until the daemon holds no more
-threads than its baseline (polled every 50 ms, 60 s deadline). A closed pane's
+threads than its baseline and no more than the harness's `SLACK` allowance, 8,
+descriptors above it (polled every 20 ms, 60 s deadline). A closed pane's
 thread is reaped seconds later, so an instant reading would count a reap that
-is still coming as retention.
+is still coming as retention. The baseline itself is read immediately after the
+warm-up round, so it can still include that round's detached client, one thread
+and two socket ends; that makes the check looser than exact, never tighter,
+which is why the recorded finals (18 descriptors, 21 threads) are at or below
+every baseline here.
 
 ```sh
 export CARGO_TARGET_DIR=…/target
@@ -73,23 +79,23 @@ HERDR_TEST_BINARY=/opt/homebrew/bin/herdr HERDR_TEST_TMPDIR=/tmp \
   -- --ignored --nocapture --test-threads=1
 ```
 
-The recorded run took 46.9 s of wall time and passed all three scenarios: every
+The recorded run took 47.5 s of wall time and passed all three scenarios: every
 scenario's descriptors came back to baseline or below and its threads to the
 baseline count, and each scenario's last check confirmed the fixture session
 still had its pane.
 
 ## Measured cells
 
-### Attach, inspect and detach, 96 rounds on 96 connections (30.75 s)
+### Attach, inspect and detach, 96 rounds on 96 connections (31.23 s)
 
 | Reading | Baseline | Peak | Final |
 | --- | --- | --- | --- |
-| RSS | 19,504 KiB | 34,784 KiB | 34,752 KiB |
+| RSS | 19,856 KiB | 34,784 KiB | 34,752 KiB |
 | Open descriptors | 19 | 21 | 18 |
 | Threads | 21 | 24 | 21 |
-| CPU (cumulative) | 30 ms | 250 ms | 250 ms |
+| CPU (cumulative) | 20 ms | 280 ms | 280 ms |
 
-CPU cost of the whole 96-round run: 220 ms, 0.72% of one core. Each round
+CPU cost of the whole 96-round run: 260 ms, 0.83% of one core. Each round
 connected and disconnected a client, so the peak above is a client's own cost
 on top of the daemon just after its warm-up round: two descriptors and three
 threads while it is attached, and none of them remain after it goes.
@@ -98,32 +104,32 @@ Resident size stops climbing early and then moves only in small steps. Per-round
 resident size, KiB:
 
 ```
-22592 23040 23200 23376 24944 25008 28320 28336 28336 28352 28384 28384
-28384 28416 28416 29280 29280 29280 29280 29280 29296 29296 29296 29296
-29296 29296 30896 31664 31760 32528 33008 33008 33008 33024 33024 33040
-33056 33056 33056 33056 33056 33056 33632 34016 34048 34064 34096 34096
-34128 34240 34256 34256 34256 34256 34256 34256 34256 34256 34256 34256
-34256 34256 34256 34272 34272 34272 34272 34272 34272 34272 34272 34272
-34272 34640 34640 34656 34656 34656 34672 34720 34720 34720 34736 34736
-34736 34736 34736 34736 34736 34736 34736 34736 34736 34752 34736 34752
+20800 21648 22656 23424 23472 23552 23824 24736 27296 27600 28864 28880
+28880 28912 29408 29936 30032 30032 30080 30112 30112 30112 30112 30160
+30160 30160 30160 30160 30176 30176 30224 31840 32208 32208 32656 32672
+32672 32912 32912 32912 32912 32912 33040 33168 33424 33472 33696 33712
+33904 33904 33904 33904 34032 34048 34048 34048 34064 34064 34064 34064
+34096 34096 34096 34192 34208 34336 34336 34336 34352 34688 34688 34704
+34704 34704 34704 34720 34736 34736 34736 34736 34736 34736 34736 34736
+34752 34752 34752 34752 34752 34752 34752 34752 34752 34752 34752 34752
 ```
 
-The climb is over by round 50: rounds 50–96 stay inside a 496 KiB band (34,256
-to 34,752 KiB), and the last 12 rounds move 16 KiB in total while descriptors
-and threads return to baseline. That band is a high-water mark 14.9 MiB above
-the baseline, not continued growth: had each round leaked its attachment, the
-rise would be per round and unbounded, as the descriptor count would also be.
+After round 45 the series stays inside an 848 KiB band (33,904 to 34,752 KiB),
+and rounds 85–96 hold 34,752 KiB with no movement at all, while descriptors and
+threads return to baseline. That band is a high-water mark 14.5 MiB above the
+baseline, not continued growth: had each round leaked its attachment, the rise
+would be per round and unbounded, as the descriptor count would also be.
 Descriptors read 19 in every sample but the attached ones (21, the client's two
 socket ends) and the final (18); every detached connection returned both.
 
-### 16 panes added to one session, then closed (10.49 s)
+### 16 panes added to one session, then closed (10.54 s)
 
 | Reading | Baseline | Peak (16 panes) | Final |
 | --- | --- | --- | --- |
-| RSS | 21,568 KiB | 23,680 KiB | 31,104 KiB |
+| RSS | 20,864 KiB | 26,304 KiB | 32,432 KiB |
 | Open descriptors | 19 | 69 | 18 |
 | Threads | 21 | 55 | 21 |
-| CPU (cumulative) | 30 ms | 60 ms | 130 ms |
+| CPU (cumulative) | 40 ms | 70 ms | 150 ms |
 
 Each new tab's pane cost the daemon about three descriptors (50 more at peak,
 two of which belong to the measuring client still attached then: 69 − 19 = 50,
@@ -132,9 +138,9 @@ less the client's 2) and two threads (34 more, less the client's 2). Closing all
 
 The peak sample is not this scenario's high-water mark: the daemon allocated
 each new pane's screen after that reading, so the final reading — 16 panes
-closed, no client attached — is higher, 9.3 MiB above baseline. That is the same
-allocator high-water behaviour as the attach cycles, not growth: the descriptors
-and threads it would grow with both returned.
+closed, no client attached — is higher, 11.3 MiB above baseline. That is the
+same allocator high-water behaviour as the attach cycles, not growth: the
+descriptors and threads it would grow with both returned.
 
 This is where A39's "large fixture session with many hidden transcripts" would
 be measured. What this scenario adds to it is pane metadata only: 16 tabs, each
@@ -142,22 +148,23 @@ with its own shell, no scrollback driven and no hidden transcripts. The snapshot
 the client received after the creations, and checked before the reading, listed
 all 17 tabs and all 17 panes in one message — the next section's point.
 
-### 16 clients attached at once, then released (3.84 s)
+### 16 clients attached at once, then released (3.91 s)
 
 | Reading | Baseline | With 16 held | Final |
 | --- | --- | --- | --- |
-| RSS | 20,992 KiB | 36,432 KiB | 36,208 KiB |
+| RSS | 20,560 KiB | 34,592 KiB | 34,704 KiB |
 | Open descriptors | 19 | 50 | 18 |
 | Threads | 21 | 53 | 21 |
-| CPU (cumulative) | 20 ms | 140 ms | 140 ms |
+| CPU (cumulative) | 30 ms | 270 ms | 280 ms |
 
 16 is a chosen stress count, not a client bound: gen1 has no subscription budget
 the way the Core client has `MAX_IN_FLIGHT`. Each held client cost the daemon
-about two descriptors (19 → 50, +31) and two threads (21 → 53, +32), and just
-under 1 MiB of resident size (15.1 MiB over 16). All 16 listed the one daemon's
-boot ID before release, and the release returned the daemon to its baseline
-descriptor count and thread count. The run used 120 ms of CPU over 3.84 s, 3.13%
-of one core, nearly all of it in 16 handshakes.
+about two descriptors (19 → 50, +31) and two threads (21 → 53, +32), and under
+1 MiB of resident size (13.7 MiB over 16). All 16 listed the one daemon's boot
+ID before release, and the release returned the daemon to its baseline
+descriptor count and thread count. The final reading sits 112 KiB above the
+"16 held" one, the same late allocation the pane scenario shows. The run used
+250 ms of CPU over 3.91 s, 6.40% of one core, nearly all of it in 16 handshakes.
 
 ## Bounded limits the run is read against
 
@@ -191,22 +198,24 @@ inspection, not the ceiling.
 
 ## Run-to-run variation
 
-Three runs of the same harness on this machine, including the recorded one:
+Three runs of this harness in a row on this machine:
 
-- Attach cycles: baseline RSS 19,088–20,592 KiB, peak 34,784–36,256 KiB, final
-  34,752–36,224 KiB; CPU 0.72–0.75% of one core. The last growth step was at
-  round 83 in one run and round 96 in another, so the line is still creeping in
-  a few KiB when the run ends. Descriptors and threads were identical in every
+- Attach cycles: baseline RSS 19,200–19,856 KiB, peak 32,768–34,784 KiB, final
+  32,736–34,752 KiB; CPU 0.83–1.01% of one core. The last growth step landed at
+  round 79 in one run and round 96 in another, so the line is still creeping a
+  few KiB when some runs end. Descriptors and threads were identical in every
   run (19 → 21 → 18 and 21 → 24 → 21).
 - 16 held clients: peak descriptors 50 and threads 53 in every run; the release
-  returned to 18 descriptors and 21 threads every run. Peak RSS was 13.5–15.1
-  MiB (13,808–15,440 KiB) over baseline, and CPU 3.13–5.15% of one core.
+  returned to 18 descriptors and 21 threads every run. Peak RSS was 12.1–13.7
+  MiB over baseline, and CPU 5.56–6.40% of one core. Earlier runs of the same
+  scenario, when the host was quieter, read 3.1%, so read the CPU figures as
+  host-load dependent and the descriptors and threads as the facts.
 - 16 panes: peak descriptors 69 and threads 55 in every run; after close and
   detach, descriptors returned to 18 and threads to 20–21. Final RSS was
-  27,696–31,104 KiB.
+  29,984–32,432 KiB, and CPU 1.04–1.23% of one core.
 
-Treat the descriptor and thread counts as the reproducible facts and the RSS as
-this machine's high-water mark plus allocator noise.
+The descriptor and thread counts are the reproducible facts; the RSS is this
+machine's high-water mark plus allocator noise.
 
 ## What this run does not cover
 
@@ -232,10 +241,10 @@ this machine's high-water mark plus allocator noise.
 ## Verdict
 
 Herdr 1 now has measured attach, inspect and detach numbers on a private daemon:
-descriptors and threads return to baseline every time, CPU stays at 0.72–0.75%
-of one core across 96 rounds, resident size stops climbing early and then moves
-only in small steps, and 16 simultaneous clients or 16 panes cost a bounded,
-returned set of descriptors and threads. That does not satisfy A40 on its own —
+descriptors and threads return to baseline every time, CPU stays at 0.83–1.01%
+of one core across 96 rounds, resident size stops climbing early and then holds,
+and 16 simultaneous clients or 16 panes cost a bounded, returned set of
+descriptors and threads. That does not satisfy A40 on its own —
 the scenario asks for cycles under load, and none were driven — so the
 acceptance registry keeps A40's Herdr 1 leg `not_run` with this note attached.
 A39's stays as it was, because the large fixture was not measured and gen1 has

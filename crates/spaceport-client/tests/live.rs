@@ -33,6 +33,23 @@ mod plugins;
 #[path = "live/resources.rs"]
 mod resources;
 
+/// How often [`poll_until`] re-reads its probe.
+const POLL: Duration = Duration::from_millis(20);
+
+/// Re-reads `probe` every [`POLL`] until it answers, failing at `deadline`.
+/// A measurement of a process has no event to wait on: the process's own
+/// counts are the signal, and a released pane's thread is reaped seconds
+/// later, so reading once would count a reap still coming as retention.
+fn poll_until<T>(what: &str, deadline: Instant, mut probe: impl FnMut() -> Option<T>) -> T {
+    loop {
+        if let Some(answer) = probe() {
+            return answer;
+        }
+        assert!(Instant::now() < deadline, "waiting for {what}");
+        thread::sleep(POLL);
+    }
+}
+
 /// Verify the CLI contract used by the picker against an explicitly selected
 /// installation. Every command has the sandbox's cleared, private environment.
 #[test]
