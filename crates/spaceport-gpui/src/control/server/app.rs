@@ -41,9 +41,9 @@ impl SpaceportWindow {
                 let status = match endpoint.phase() {
                     Phase::Online | Phase::Connecting if selected => {
                         if self.live.status.is_connected() {
-                            Phase::Online.status()
+                            Phase::Online.status().to_owned()
                         } else {
-                            Phase::Connecting.status()
+                            Phase::Connecting.status().to_owned()
                         }
                     }
                     _ => endpoint.status(),
@@ -51,7 +51,7 @@ impl SpaceportWindow {
                 HostInfo {
                     id: endpoint.id.clone(),
                     label: endpoint.label.clone(),
-                    status: status.to_owned(),
+                    status,
                     selected: selected && !Self::rex_visible(cx),
                     muted: mutes.is_some_and(|mutes| mutes.host(&endpoint.id)),
                     tags: self.device_tags.of(&endpoint.id).to_vec(),

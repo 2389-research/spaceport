@@ -98,6 +98,13 @@ impl Host {
         phase::of(&self.link)
     }
 
+    /// The refusal this host's detached link kept, such as a daemon too old
+    /// for this app, so a window can show it beside `detached`. The phase
+    /// stays [`Phase::Detached`].
+    pub fn detached_reason(&self) -> Option<Phase> {
+        phase::detached_reason(&self.link)
+    }
+
     /// Whether this host wants a connection. Only a disabled one does not, so
     /// this reading is the phase's; it stays here because the link's other
     /// rules ask a host rather than a phase.

@@ -4,7 +4,7 @@
 //! distribution's only offers its removal (see `wsl`). Local is always
 //! present, so it offers only its grouping and mute, and an explicit socket is
 //! not in the catalog.
-use crate::i18n::fl;
+use crate::i18n::{Localize, fl};
 use crate::{
     SpaceportWindow,
     config::{Config, KeybindingSource},
@@ -283,29 +283,44 @@ impl SpaceportWindow {
         cx.spawn_in(window, async move |this, cx| {
             let result = background.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                // The menu may have closed or moved to another device meanwhile.
-                let Some(host) = this
-                    .menu
-                    .host
-                    .as_mut()
-                    .filter(|host| host.id == id && host.rename.writing())
-                else {
-                    return;
-                };
-                host.rename.written();
-                match result {
-                    Ok(()) => this.dismiss_menu(window, cx),
-                    Err(error) => {
-                        host.error = Some(error.to_string());
-                        if let Some(input) = &host.input {
-                            window.focus(&input.read(cx).focus.clone(), cx);
-                        }
-                        cx.notify();
-                    }
-                }
+                this.device_renamed(&id, result, window, cx)
             });
         })
         .detach();
+        cx.notify();
+    }
+
+    /// Applies a rename's result to the page that asked for it. A menu that
+    /// closed or moved to another device meanwhile drops it.
+    fn device_renamed(
+        &mut self,
+        id: &str,
+        result: crate::Result<()>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(host) = self
+            .menu
+            .host
+            .as_mut()
+            .filter(|host| host.id == id && host.rename.writing())
+        else {
+            return;
+        };
+        host.rename.written();
+        let Err(error) = result else {
+            self.dismiss_menu(window, cx);
+            return;
+        };
+        // A missed deadline may still have renamed the device: read the list
+        // again and say the outcome is unknown rather than failed.
+        if unknown_outcome(&error) {
+            self.catalog.reload();
+        }
+        host.error = Some(error.to_string());
+        if let Some(input) = &host.input {
+            window.focus(&input.read(cx).focus.clone(), cx);
+        }
         cx.notify();
     }
 
@@ -365,6 +380,10 @@ impl SpaceportWindow {
         .detach();
     }
 
+    /// Applies a removal's result. On success the catalog watcher drops the
+    /// device, and a filter or selection on it falls back to Local, as for any
+    /// removal; the header keeps pulsing until then, which
+    /// `prune_device_removals` ends.
     fn device_removed(
         &mut self,
         id: &str,
@@ -373,28 +392,43 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         match &result {
-            Ok(_) => tracing::info!(
+            Ok(()) => tracing::info!(
                 category = "device_remove",
                 id,
                 "Device removed; waiting for the catalog to drop it"
             ),
-            Err(_) => tracing::warn!(category = "device_remove", id, "Device removal failed"),
-        }
-        // On success the catalog watcher drops the device, and a filter or
-        // selection on it falls back to Local, as for any removal. The header
-        // keeps pulsing until then; `prune_device_removals` clears the mark.
-        if let Err(error) = result {
-            self.menu.removing_devices.remove(id);
-            self.notices.show(
-                crate::notice::Cause::Command,
-                fl!(
-                    "host-menu-remove-failed",
-                    device = label,
-                    error = error.to_string(),
-                ),
-            );
+            Err(error) => self.device_not_removed(id, label, error),
         }
         cx.notify();
+    }
+
+    /// A removal the CLI did not finish. A refusal it reported stops the pulse
+    /// and says why; a missed deadline leaves the outcome unknown, so the
+    /// saved devices are read again rather than called a failure.
+    fn device_not_removed(&mut self, id: &str, label: &str, error: &crate::Error) {
+        self.menu.removing_devices.remove(id);
+        if unknown_outcome(error) {
+            // The CLI missed its deadline: read the list again rather than
+            // report a failure the device may not have.
+            tracing::warn!(
+                category = "device_remove",
+                id,
+                "Device removal timed out; the catalog decides"
+            );
+            self.catalog.reload();
+            self.notices
+                .show(crate::notice::Cause::Command, error.localize());
+            return;
+        }
+        tracing::warn!(category = "device_remove", id, "Device removal failed");
+        self.notices.show(
+            crate::notice::Cause::Command,
+            fl!(
+                "host-menu-remove-failed",
+                device = label,
+                error = error.to_string(),
+            ),
+        );
     }
 
     /// Forget removal marks for devices the catalog no longer lists.
@@ -673,6 +707,16 @@ fn rename(saved: &Saved, label: &str) -> crate::Result<()> {
             Ok(())
         }
     }
+}
+
+/// Whether `error` is a deadline the device CLI missed, so whether the edit
+/// landed is unknown rather than failed.
+fn unknown_outcome(error: &crate::Error) -> bool {
+    matches!(
+        error,
+        crate::Error::Remote(spaceport_remote::Error::Setup(setup_error))
+            if setup_error.outcome_unknown()
+    )
 }
 
 /// What removal does, as the confirmation says it: an SSH device leaves its

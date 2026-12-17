@@ -3,6 +3,7 @@
 //! Shows Core's watched Spaceport groups and edits one group from a dialog.
 //! The UI reads the shared observation and sends blocking CAS work to a worker.
 
+mod member_open;
 mod render;
 // `move` is a keyword, so the module keeps the file the design note names and
 // takes the word its own meaning reads as.
@@ -14,17 +15,11 @@ use super::{
     workspace_document::{VersionedDocument, Workspace as CoreWorkspace, edit},
 };
 use crate::{
-    SpaceportWindow,
-    browser::{CoreGroupKey, Location, Store},
-    dialog_input::DialogInput,
-    i18n::fl,
-    menu::Page,
-    notifications::safe_text,
-    window::Flash,
+    SpaceportWindow, browser::CoreGroupKey, dialog_input::DialogInput, i18n::fl, menu::Page,
+    notifications::safe_text, window::Flash,
 };
 use gpui::{prelude::*, *};
-use spaceport_backend::{TerminalId, TerminalInfo};
-use spaceport_panes::Panes;
+use spaceport_backend::TerminalInfo;
 use std::sync::{
     Arc, Mutex, MutexGuard,
     mpsc::{self, Receiver, TryRecvError},
@@ -477,84 +472,6 @@ impl SpaceportWindow {
         self.submit_core_workspace_edit(edit, None, notice, cx);
         if let Some(error) = self.menu.error.take() {
             self.show_flash(Flash::warning(error), cx);
-        }
-    }
-
-    fn open_core_workspace_member(
-        &mut self,
-        group: Uuid,
-        core_id: &str,
-        terminal_id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match self.core_terminals.hub.backend_for(core_id) {
-            Ok(_) => {}
-            // A member opens only on its own live Core, already joined.
-            Err(Mismatch::Absent | Mismatch::Lost | Mismatch::Other) => return,
-        }
-        let Access::Ready(document) = self.core_workspace_access(cx) else {
-            return;
-        };
-        if !document.value.workspaces().iter().any(|workspace| {
-            workspace.id == group
-                && workspace
-                    .members
-                    .iter()
-                    .any(|member| member.core_id == core_id && member.terminal_id == terminal_id)
-        }) {
-            return;
-        }
-        let observed = cx
-            .try_global::<observation::Observation>()
-            .is_some_and(|observation| observation.projection().observes(core_id, terminal_id));
-        if !observed {
-            return;
-        }
-        let Ok(terminal) = TerminalId::new(terminal_id.to_owned()) else {
-            return;
-        };
-        let Some(key) = cx
-            .try_global::<observation::Observation>()
-            .and_then(|observation| observation.projection().group_key(group))
-        else {
-            return;
-        };
-        if !self.show_core_group(&key, cx) {
-            return;
-        }
-        let existing = cx.try_global::<Store>().and_then(|store| {
-            store
-                .in_core_group(&key)
-                .find_map(|tab| match &tab.location {
-                    Some(Location::CoreTerminal {
-                        panes,
-                        observe: false,
-                        ..
-                    }) if panes.contains(&terminal) => Some(tab.id),
-                    _ => None,
-                })
-        });
-        let tab = existing.or_else(|| {
-            Store::update(cx, |store| {
-                store.open_core(
-                    &key,
-                    Some(Location::CoreTerminal {
-                        panes: Panes::single(terminal.clone()),
-                        observe: false,
-                        name: None,
-                    }),
-                )
-            })
-        });
-        if let Some(tab) = tab {
-            self.sync_core_views(cx);
-            self.show_core_pane(tab, &terminal, window, cx);
-        } else {
-            self.show_flash(
-                crate::browser::tab_open_failure(cx, fl!("core-terminals-too-many-tabs")),
-                cx,
-            );
         }
     }
 

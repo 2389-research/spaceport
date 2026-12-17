@@ -27,4 +27,7 @@ version-mismatch-client-old-unknown = { $place ->
 # $command is the command copied to the clipboard.
 version-mismatch-copied = Copied `{ $command }`
 version-mismatch-copy = Copy Command
+# The primary action off macOS, where no in-app updater exists and a release
+# page is the only update route.
+version-mismatch-open-releases = Open the Releases Page
 version-mismatch-dismiss = Dismiss

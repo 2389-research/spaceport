@@ -27,6 +27,8 @@ impl Localize for Error {
                 status = status.to_string(),
                 detail = detail.as_str()
             ),
+            Self::RemoveTimeout => fl!("error-devices-remove-timeout"),
+            Self::RenameTimeout => fl!("error-devices-rename-timeout"),
             Self::SetupTimeout => fl!("error-devices-setup-timeout"),
         }
     }

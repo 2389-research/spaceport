@@ -30,6 +30,7 @@ mod list;
 mod order;
 pub(crate) mod origin;
 mod polling;
+mod status;
 mod visit;
 #[allow(
     dead_code,
@@ -211,16 +212,6 @@ impl Endpoint {
     /// The stored lifecycle, independent of a window's older worker projection.
     pub(crate) fn phase(&self) -> Phase {
         self.host.phase()
-    }
-
-    /// The endpoint's state as `herdr-gpui` commands report it, in English.
-    pub fn status(&self) -> &'static str {
-        self.phase().status()
-    }
-
-    /// The endpoint's state as the device picker shows it.
-    pub fn status_label(&self) -> String {
-        fl!("endpoint-status", state = self.phase().as_str())
     }
 
     /// This host as the sidebar's row and rail renderers read it. They take

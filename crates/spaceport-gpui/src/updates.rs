@@ -3,6 +3,10 @@
 mod error;
 pub use error::Error;
 
+/// Where a platform without an in-app updater gets a release by hand.
+// i18n: data
+pub(crate) const RELEASES_PAGE: &str = "https://github.com/2389-research/spaceport/releases";
+
 #[cfg(all(target_os = "macos", feature = "macos-updater"))]
 mod native;
 #[cfg(any(test, all(target_os = "macos", feature = "macos-updater")))]

@@ -55,6 +55,8 @@ fn every_device_setup_variant_has_a_message() {
             status: exit_status(),
             detail: detail(),
         },
+        setup::Error::RemoveTimeout,
+        setup::Error::RenameTimeout,
         setup::Error::SetupTimeout,
     ]);
     assert_localized(&[Error::Setup(setup::Error::SetupTimeout)]);

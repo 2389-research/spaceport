@@ -29,4 +29,10 @@ core-workspace-member-available = Add a terminal this Core reports
 core-workspace-member-open = Open { $terminal }
 core-workspace-member-remove = Remove terminal from Core group
 core-workspace-member-unavailable = unavailable
+# Opening a member fails because its Core is not connected.
+core-workspace-member-no-core = Herdr Core isn't connected, so { $terminal } cannot open.
+# ... because the group document does not list the member yet.
+core-workspace-member-stale = Core groups are not current, so { $terminal } cannot open yet.
+# ... because the Core has not reported the member running.
+core-workspace-member-unseen = { $terminal } has not been seen yet, so it cannot open.
 core-workspace-members-more = { $count } more terminal references

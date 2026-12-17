@@ -1,5 +1,7 @@
 use super::*;
 
+mod timeout;
+
 fn destination(host: &str) -> Destination {
     Destination {
         user: "penso".into(),

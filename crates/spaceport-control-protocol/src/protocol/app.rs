@@ -206,6 +206,8 @@ pub struct HostInfo {
     pub id: String,
     pub label: String,
     /// "online", "connecting", "reconnecting", "detached", "disabled", ...
+    /// A detached host that still carries a refusal appends it, as in
+    /// "detached: Herdr update needed".
     pub status: String,
     pub selected: bool,
     /// Its notifications are muted as a whole.

@@ -8,6 +8,7 @@ mod en_xa;
 mod forwards;
 mod menu_width;
 mod mute;
+mod outcome_unknown;
 mod tags;
 // Endpoint IDs carry the `ssh:` prefix; the profile ID is the rest.
 const HOST: &str = "ssh:0123456789abcdef0123456789abcdef";

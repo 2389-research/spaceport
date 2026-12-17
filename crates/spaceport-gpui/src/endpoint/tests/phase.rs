@@ -21,6 +21,11 @@ enum Refusal {
     Client,
 }
 
+/// A message without the isolation marks Fluent puts around each placeable.
+fn plain(text: String) -> String {
+    text.replace(['\u{2068}', '\u{2069}'], "")
+}
+
 /// The fields an endpoint's link state is read from.
 #[derive(Clone, Copy, Debug)]
 struct Flags {
@@ -136,7 +141,10 @@ struct Row {
     error: Option<bool>,
     /// The `endpoint-status` selector.
     state: &'static str,
-    /// What commands print.
+    /// What the phase alone prints to a command.
+    word: &'static str,
+    /// What a command prints for the endpoint, which adds the reason a
+    /// detached host still carries.
     command: &'static str,
     /// What the device picker shows, in English.
     label: &'static str,
@@ -160,27 +168,35 @@ impl Row {
 #[rustfmt::skip]
 const TABLE: &[Row] = &[
     Row { enabled: false, detached: None, refusal: None, missing: None, outage: None, connected: None, error: None,
-          state: "disabled", command: "disabled", label: "disabled" },
-    Row { enabled: true, detached: Some(true), refusal: None, missing: None, outage: None, connected: None, error: None,
-          state: "detached", command: "detached", label: "detached" },
+          state: "disabled", word: "disabled", command: "disabled", label: "disabled" },
+    // A detached host keeps the refusal that blocks it, and says so beside
+    // "detached"; a dropped link is what detaching answers, so it is not one.
+    Row { enabled: true, detached: Some(true), refusal: Some(Refusal::Daemon), missing: None, outage: None, connected: None, error: None,
+          state: "detached", word: "detached", command: "detached: Herdr update needed", label: "Detached: Herdr update needed" },
+    Row { enabled: true, detached: Some(true), refusal: Some(Refusal::Client), missing: None, outage: None, connected: None, error: None,
+          state: "detached", word: "detached", command: "detached: app update needed", label: "Detached: app update needed" },
+    Row { enabled: true, detached: Some(true), refusal: Some(Refusal::None), missing: Some(true), outage: None, connected: None, error: None,
+          state: "detached", word: "detached", command: "detached: Herdr not installed", label: "Detached: Herdr not installed" },
+    Row { enabled: true, detached: Some(true), refusal: Some(Refusal::None), missing: Some(false), outage: None, connected: None, error: None,
+          state: "detached", word: "detached", command: "detached", label: "detached" },
     Row { enabled: true, detached: Some(false), refusal: Some(Refusal::Daemon), missing: None, outage: None, connected: None, error: None,
-          state: "daemon-outdated", command: "Herdr update needed", label: "Herdr update needed" },
+          state: "daemon-outdated", word: "Herdr update needed", command: "Herdr update needed", label: "Herdr update needed" },
     Row { enabled: true, detached: Some(false), refusal: Some(Refusal::Client), missing: None, outage: None, connected: None, error: None,
-          state: "client-outdated", command: "app update needed", label: "app update needed" },
+          state: "client-outdated", word: "app update needed", command: "app update needed", label: "app update needed" },
     // A missing Herdr says what fixes it, through retries and their outages,
     // until a connection succeeds.
     Row { enabled: true, detached: Some(false), refusal: Some(Refusal::None), missing: Some(true), outage: None, connected: None, error: None,
-          state: "herdr-missing", command: "Herdr not installed", label: "Herdr not installed" },
+          state: "herdr-missing", word: "Herdr not installed", command: "Herdr not installed", label: "Herdr not installed" },
     // An outage wins over a link that still looks connected: the handle can
     // stop before its disconnect state arrives.
     Row { enabled: true, detached: Some(false), refusal: Some(Refusal::None), missing: Some(false), outage: Some(true), connected: None, error: None,
-          state: "reconnecting", command: "reconnecting", label: "reconnecting" },
+          state: "reconnecting", word: "reconnecting", command: "reconnecting", label: "reconnecting" },
     Row { enabled: true, detached: Some(false), refusal: Some(Refusal::None), missing: Some(false), outage: Some(false), connected: Some(true), error: None,
-          state: "online", command: "online", label: "online" },
+          state: "online", word: "online", command: "online", label: "online" },
     Row { enabled: true, detached: Some(false), refusal: Some(Refusal::None), missing: Some(false), outage: Some(false), connected: Some(false), error: Some(true),
-          state: "reconnecting", command: "reconnecting", label: "reconnecting" },
+          state: "reconnecting", word: "reconnecting", command: "reconnecting", label: "reconnecting" },
     Row { enabled: true, detached: Some(false), refusal: Some(Refusal::None), missing: Some(false), outage: Some(false), connected: Some(false), error: Some(false),
-          state: "connecting", command: "connecting", label: "connecting" },
+          state: "connecting", word: "connecting", command: "connecting", label: "connecting" },
 ];
 
 fn row(flags: Flags) -> &'static Row {
@@ -197,7 +213,7 @@ fn every_combination_of_link_fields_keeps_its_words() {
         let endpoint = flags.endpoint();
         let row = row(flags);
         assert_eq!(endpoint.status(), row.command, "{flags:?}");
-        assert_eq!(endpoint.status_label(), row.label, "{flags:?}");
+        assert_eq!(plain(endpoint.status_label()), row.label, "{flags:?}");
     }
 }
 
@@ -237,7 +253,7 @@ fn a_phase_is_spelled_as_its_selector_and_command_word() {
     for row in TABLE {
         let phase = named(row.state);
         assert_eq!(phase.as_str(), row.state);
-        assert_eq!(phase.status(), row.command);
+        assert_eq!(phase.status(), row.word);
     }
 }
 
