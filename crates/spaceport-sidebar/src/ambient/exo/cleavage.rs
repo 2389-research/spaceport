@@ -68,9 +68,9 @@ pub(super) fn plot(g: &mut G) {
     g.corners((0., 0.), (201., 267.), 12., 0.46, Ink::Primary);
 }
 
-/// A corner of the crystal at `layer`, `facet` steps round its axis.
-fn corner(layer: usize, facet: usize, q: f32) -> [f32; 3] {
-    let angle = facet as f32 * TAU / FACETS as f32 + q + layer as f32 * LEAN;
+/// A corner of the crystal at `layer`, `around` facets round its axis.
+fn corner(layer: usize, around: usize, q: f32) -> [f32; 3] {
+    let angle = around as f32 * TAU / FACETS as f32 + q + layer as f32 * LEAN;
     let (height, reach) = LAYERS[layer];
     let (sin, cos) = angle.sin_cos();
     let depth = reach * sin;
