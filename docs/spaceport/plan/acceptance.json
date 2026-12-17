@@ -969,7 +969,9 @@
         },
         "core": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/a39-a40-core-resource-measurements.md"
+          ]
         }
       }
     },

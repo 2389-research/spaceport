@@ -34,6 +34,8 @@ mod remote_terminal;
 #[cfg(unix)]
 mod resize;
 #[cfg(unix)]
+mod resources;
+#[cfg(unix)]
 mod start;
 #[cfg(unix)]
 mod termination;
