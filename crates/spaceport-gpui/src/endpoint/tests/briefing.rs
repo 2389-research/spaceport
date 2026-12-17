@@ -21,6 +21,16 @@ pub(super) fn receive(endpoint: &Endpoint, snapshot: ClientShellSnapshot) {
     );
 }
 
+/// An endpoint that has read `snapshot` into its Briefing roster, for a test
+/// that needs a reading without a daemon, a window or a connection.
+pub(crate) fn endpoint_with_reading(snapshot: ClientShellSnapshot) -> Endpoint {
+    let mut endpoint = Endpoint::new("local".into(), "Local".into(), ConnectTarget::Local, true);
+    endpoint.never_connect();
+    receive(&endpoint, snapshot);
+    endpoint.poll(Instant::now());
+    endpoint
+}
+
 #[test]
 fn a_polled_snapshot_becomes_the_endpoints_briefing_roster() {
     let mut endpoint = Endpoint::new("local".into(), "Local".into(), ConnectTarget::Local, true);

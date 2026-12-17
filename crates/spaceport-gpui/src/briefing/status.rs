@@ -62,11 +62,10 @@
 //! asked of that visit's session, once the visit's binding holds
 //! ([`Visit::status`](crate::briefing::visit::Visit::status)): a visit reports
 //! nothing from a reading other than the one it was opened in.
-
-#![allow(
-    dead_code,
-    reason = "2026-12-16: no view or command asks for a status yet (#752, #825)"
-)]
+//!
+//! A command's caller holds a pane rather than a row's key, so it asks
+//! [`status_of_pane`], which resolves that pane against the reading in hand and
+//! then reports exactly what [`status_of`] reports for the row it names.
 
 use super::{
     Roster,
@@ -77,6 +76,26 @@ use spaceport_client::{
     briefing_attention::Failure,
     briefing_status::{Refusal as StatusRefusal, Status},
 };
+
+/// The status of the session listed for Herdr pane `pane`, as this window's
+/// Briefing reading reports it, asked at `now_ms` on the caller's own clock.
+///
+/// A caller outside this window names a pane because the rest of a row's key is
+/// its reading's to supply ([`Selection::of_pane`]); the answer is then
+/// [`status_of`]'s, so the status a caller reads and the one a window draws
+/// cannot disagree about one session. `enabled` and `records` mean what they
+/// mean there.
+pub(crate) fn status_of_pane(
+    enabled: bool,
+    roster: &Roster,
+    pane: &str,
+    records: &Records,
+    now_ms: u64,
+) -> Result<Status, Refusal> {
+    reported(enabled, roster, records)?;
+    let selection = Selection::of_pane(roster, pane).map_err(Refusal::of_selection)?;
+    status_of(enabled, roster, &selection, records, now_ms)
+}
 
 /// The status of the session `selection` names, as this window's Briefing
 /// reading reports it, asked at `now_ms` on the caller's own clock.
@@ -96,6 +115,28 @@ pub(crate) fn status_of(
     records: &Records,
     now_ms: u64,
 ) -> Result<Status, Refusal> {
+    let held = reported(enabled, roster, records)?;
+    // Duplicate listings are omitted before selection. Their absence cannot
+    // establish that a previously selected pane disappeared, which is why the
+    // row is resolved as a list resolves it.
+    let row = selection.drawn(roster).map_err(Refusal::of_selection)?;
+    // The source that owns a Herdr 1 session's turn reports none, and a
+    // snapshot carries no conversation or request, so this detail has no
+    // failure to state.
+    let detail = records.detail(row, Failure::Unreported);
+    Status::of(enabled, held, row.session(), detail.catchup(), now_ms).map_err(Refusal::of_status)
+}
+
+/// The reading a status is reported against, or why there is none: Briefing on,
+/// a reading in hand, and the records kept from that same reading.
+///
+/// Every status is narrowed against these three, so a caller that names a pane
+/// and one that names a selection are refused for the same reasons.
+fn reported<'a>(
+    enabled: bool,
+    roster: &'a Roster,
+    records: &Records,
+) -> Result<&'a super::Held, Refusal> {
     if !enabled {
         return Err(Refusal::Disabled);
     }
@@ -110,18 +151,11 @@ pub(crate) fn status_of(
     if !records.follows(roster) {
         return Err(Refusal::Detached);
     }
-    // Duplicate listings are omitted before selection. Their absence cannot
-    // establish that a previously selected pane disappeared, which is why the
-    // row is resolved as a list resolves it.
-    let row = selection.drawn(roster).map_err(Refusal::of_selection)?;
-    // The source that owns a Herdr 1 session's turn reports none, and a
-    // snapshot carries no conversation or request, so this detail has no
-    // failure to state.
-    let detail = records.detail(row, Failure::Unreported);
-    Status::of(enabled, held, row.session(), detail.catchup(), now_ms).map_err(Refusal::of_status)
+    Ok(held)
 }
 
-/// Why this window reports no status for the session its person selected.
+/// Why this window reports no status for the session its caller asked about,
+/// whether the person selected its row or a command named its pane.
 ///
 /// A refusal is a decision, not a fault: the caller says what is missing and
 /// asks for a fresh choice rather than reporting a substitute. Its words belong

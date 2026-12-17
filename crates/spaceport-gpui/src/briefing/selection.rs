@@ -3,6 +3,12 @@
 //! The row a person has selected in Briefing, resolved again whenever the
 //! roster is replaced whole.
 //!
+//! A caller outside this window names a pane instead ([`Selection::of_pane`]),
+//! because the host and daemon boot a row's key carries are its reading's to
+//! supply rather than the caller's to know. Both are selections of one session:
+//! what is reported about either is resolved against the same reading, by the
+//! same six refusals.
+//!
 //! A person selects a session, never a place in the list. The roster is ordered
 //! by what the daemon last reported and replaced whole on every newer revision,
 //! so a row's index points at whichever session landed there next; a
@@ -38,8 +44,12 @@
 //! no terminal, reads no clock and asks no daemon. What a window does with the
 //! answer, and the words it shows a refusal in, belong to the window.
 
-use super::{Roster, Unnamed};
-use spaceport_client::{ConnectTarget, briefing_observation::Observation, session_key::SessionKey};
+use super::{Held, Roster, Unnamed};
+use spaceport_client::{
+    ConnectTarget,
+    briefing_observation::Observation,
+    session_key::{Place, SessionKey},
+};
 
 /// The stable identity of one session in this window's Briefing roster: the
 /// host, the daemon boot and the pane that session was listed in.
@@ -109,6 +119,35 @@ impl Selection {
         self.row_named(held.rows())
     }
 
+    /// The selection of the one row of `roster` that names Herdr pane `pane`,
+    /// or why no single row is that session.
+    ///
+    /// A caller outside this window names a pane because the rest of a row's key
+    /// — the host and the daemon boot beside the pane — is not something it
+    /// holds. Both come from the reading in hand, so the pane is resolved here
+    /// and never against another window's, another host's or another connection's
+    /// rows: the key this answers carries the boot and host that reading was
+    /// taken from. A reading that lists the pane twice names no single session
+    /// ([`Refusal::Duplicate`]), and one that has not arrived names none at all
+    /// ([`Refusal::Unavailable`]).
+    pub(crate) fn of_pane(roster: &Roster, pane: &str) -> Result<Self, Refusal> {
+        let Some(held) = roster.held() else {
+            return Err(Refusal::Unavailable);
+        };
+        let mut naming = held
+            .rows()
+            .iter()
+            .filter(|row| named_pane(row) == Some(pane));
+        let Some(row) = naming.next() else {
+            return Err(unlisted(held));
+        };
+        if naming.next().is_some() {
+            // Neither row is chosen, for the reason `row_named` states.
+            return Err(Refusal::Duplicate);
+        }
+        Ok(Self::new(row.session().clone()))
+    }
+
     /// The row of `roster` a Briefing list draws this selection at, or why it
     /// draws none.
     ///
@@ -143,6 +182,36 @@ impl Selection {
         }
         Ok(row)
     }
+}
+
+/// The Herdr pane `row` names, or `None` for a row of another place.
+fn named_pane(row: &Row) -> Option<&str> {
+    match row.session().location().place()? {
+        Place::Herdr { pane, .. } => Some(pane.as_str()),
+        // A Herdr 1 roster names no Core terminal, so no row is one.
+        Place::Core(terminal) => match *terminal {},
+    }
+}
+
+/// Why no row of `held` names the pane a caller asked about.
+///
+/// The three facts a list keeps apart are kept apart here for the same reason:
+/// a reading that has listed nothing is not one that listed sessions it could
+/// not attribute, and neither says the pane went away. A reading that counted a
+/// listing it could not attribute may hold this pane in it, so a row its person
+/// asked about is [`Refusal::Unidentified`] rather than [`Refusal::Missing`].
+fn unlisted(held: &Held) -> Refusal {
+    if held.rows().is_empty() {
+        return if held.ambiguous() > 0 || held.unidentified() > 0 {
+            Refusal::Unidentified
+        } else {
+            Refusal::Empty
+        };
+    }
+    if held.ambiguous() > 0 {
+        return Refusal::Unidentified;
+    }
+    Refusal::Missing
 }
 
 /// Why a selection names no row of the roster in hand.

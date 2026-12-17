@@ -19,6 +19,7 @@ use std::{
     time::Instant,
 };
 
+mod briefing_status;
 mod catalog;
 mod config_reload;
 mod error;
@@ -988,4 +989,4 @@ impl SpaceportWindow {
 mod lifecycle_tests;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

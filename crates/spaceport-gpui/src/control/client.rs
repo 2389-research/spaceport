@@ -2,6 +2,7 @@
 //! the running app (or read the app's files), and print the answer as text
 //! or, with `--json`, as one JSON document.
 mod app;
+mod briefing;
 mod chat;
 mod events;
 pub(crate) mod help;
@@ -274,7 +275,7 @@ pub(crate) fn status(error: &crate::Error) -> u8 {
             ErrorCode::Busy | ErrorCode::WindowBusy | ErrorCode::TabLimit => exit::BUSY,
             ErrorCode::Timeout => exit::TIMEOUT,
             ErrorCode::Unsupported => exit::UNSUPPORTED,
-            ErrorCode::InvalidRequest | ErrorCode::Failed => exit::REFUSED,
+            ErrorCode::InvalidRequest | ErrorCode::Ambiguous | ErrorCode::Failed => exit::REFUSED,
         },
         _ => exit::REFUSED,
     }
@@ -410,6 +411,7 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
         ControlCommand::Tab(command) => tabs::tab(command, &context),
         ControlCommand::Devices => tabs::devices(&context),
         ControlCommand::Chat(command) => chat::chat(command, &context),
+        ControlCommand::Briefing(op) => briefing::briefing(op, &context),
         ControlCommand::Notes(command) => work::notes(command, &context),
         ControlCommand::Worktree(command) => work::worktree(command, &context),
         ControlCommand::Host(command) => hosts::host(command, &context),

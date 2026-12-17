@@ -212,6 +212,15 @@ const ROWS: &[&[&str]] = &[
     &["chat", "stop", "extra"],
     &["chat", "resume", "--pane"],
     &["chat", "prompt", "hello"],
+    // briefing
+    &["briefing"],
+    &["briefing", "status", "w1:p1"],
+    &["briefing", "status", "w1:p1", "--json"],
+    &["briefing", "--window", "7", "status", "w1:p1"],
+    &["briefing", "status"],
+    &["briefing", "status", ""],
+    &["briefing", "status", "w1:p1", "extra"],
+    &["briefing", "mark", "w1:p1"],
     // notes
     &["notes"],
     &["notes", "list"],
@@ -273,6 +282,7 @@ fn exchange(command: ControlCommand, context: &Context) {
         ControlCommand::Ports(command) => hosts::ports(command, context),
         ControlCommand::Chat(command) => chat::chat(command, context),
         ControlCommand::Workspace(command) => workspace::workspace(command, context),
+        ControlCommand::Briefing(op) => briefing::briefing(op, context),
         ControlCommand::Notes(command) => work::notes(command, context),
         ControlCommand::Worktree(command) => work::worktree(command, context),
         command => panic!("{command:?} is not one of the recorded families"),

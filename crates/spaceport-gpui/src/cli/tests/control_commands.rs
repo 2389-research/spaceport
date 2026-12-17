@@ -1,8 +1,8 @@
 use super::*;
 use crate::device_tags::{MAX_TAG_CHARS, MAX_TAGS};
 use control::{
-    AppOp, ConfigCommand, ControlCommand, FontSize, HostOp, Invocation, Size, Switch, TabOp, UiOp,
-    WaitFor, WindowOp, WorkOp, WorkspaceOp,
+    AppOp, BriefingOp, ConfigCommand, ControlCommand, FontSize, HostOp, Invocation, Size, Switch,
+    TabOp, UiOp, WaitFor, WindowOp, WorkOp, WorkspaceOp,
 };
 
 fn parse(args: &[&str]) -> Result<Invocation, CliError> {
@@ -244,6 +244,32 @@ fn mute_commands() {
         assert_eq!(command(words), ControlCommand::Worktree(expected));
     }
     assert!(parse(&["worktree", "silence"]).is_err());
+}
+
+#[test]
+fn briefing_names_the_pane_it_reports_on() {
+    assert_eq!(
+        command(&["briefing", "status", "w1:p1"]),
+        ControlCommand::Briefing(BriefingOp::Status {
+            pane_id: "w1:p1".into(),
+        })
+    );
+    assert_eq!(
+        command(&["briefing", "status", "w1:p1", "--json"]),
+        ControlCommand::Briefing(BriefingOp::Status {
+            pane_id: "w1:p1".into(),
+        })
+    );
+    // A target is required: nothing stands in for the focused pane.
+    for words in [
+        &["briefing"][..],
+        &["briefing", ""],
+        &["briefing", "status"],
+        &["briefing", "status", ""],
+        &["briefing", "mark", "w1:p1"],
+    ] {
+        assert!(parse(words).is_err(), "{words:?}");
+    }
 }
 
 #[test]

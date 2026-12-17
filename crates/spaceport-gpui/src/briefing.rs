@@ -145,7 +145,7 @@ pub(crate) mod list;
 pub(crate) mod roster_detail;
 pub(crate) mod roster_list;
 pub(crate) mod selection;
-mod status;
+pub(crate) mod status;
 #[cfg(test)]
 pub(crate) use status::Refusal as StatusRefusal;
 pub(crate) mod visit;

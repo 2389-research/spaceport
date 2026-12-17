@@ -2,6 +2,7 @@
 //! line, then the connection closes. Most request families send
 //! `{"method", "caller", "op"}` and receive a family-specific reply.
 pub mod app;
+pub mod briefing;
 pub mod chat;
 pub mod events;
 pub mod hosts;
@@ -49,7 +50,8 @@ use serde::{Deserialize, Serialize};
 /// 43: focus an already attached Rex terminal by its native IDs.
 /// 44: added the `chat stop`, `chat resume`, and `chat clear-queue` requests.
 /// 45: added the `workspace move` request.
-pub const PROTOCOL_VERSION: u32 = 45;
+/// 46: added the read-only `briefing status` request and its reply.
+pub const PROTOCOL_VERSION: u32 = 46;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;
@@ -85,6 +87,8 @@ pub enum Request {
     Link(Call<LinkOp>),
     #[serde(rename = "chat")]
     Chat(Call<chat::ChatOp>),
+    #[serde(rename = "briefing")]
+    Briefing(Call<briefing::BriefingOp>),
     #[serde(rename = "workspace")]
     Workspace(Call<workspace::WorkspaceOp>),
 }
@@ -134,6 +138,7 @@ impl Request {
             Self::Events(call) => &call.caller,
             Self::Link(call) => &call.caller,
             Self::Chat(call) => &call.caller,
+            Self::Briefing(call) => &call.caller,
             Self::Workspace(call) => &call.caller,
         }
     }
@@ -160,6 +165,7 @@ impl Request {
             | Self::Work(_)
             | Self::Workspace(_)
             | Self::Rex(_)
+            | Self::Briefing(_)
             | Self::Link(_) => 0,
         };
         wait.min(MAX_WAIT_SECONDS)
@@ -201,6 +207,9 @@ pub enum ErrorCode {
     Unsupported,
     /// The window, tab, host, checkpoint, or other thing named is not there.
     NotFound,
+    /// What the request names cannot be singled out among what the app holds:
+    /// two readings of it exist and nothing here may choose one of them.
+    Ambiguous,
     /// The app tried and the operation failed, for example a Git error.
     Failed,
     /// A dialog or menu holds the window, so it takes no commands now.
@@ -239,6 +248,9 @@ pub enum Response {
     },
     Chat {
         reply: chat::Reply,
+    },
+    Briefing {
+        reply: briefing::Reply,
     },
     Error {
         code: ErrorCode,
