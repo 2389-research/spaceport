@@ -30,6 +30,7 @@ READ_ORDER = [
     'docs/05-verification.md', 'docs/06-security-and-resources.md',
     'docs/07-reconciliation.md', 'docs/08-agent-journeys.md', 'docs/09-rex-contract.md',
     'docs/10-acp-chat-contract.md',
+    'docs/11-rex-runtime-interfaces.md',
     'docs/DECISIONS.md', 'docs/IMPLEMENTATION_TASKS.md',
     'docs/SOURCES.md', 'docs/VALIDATION.md', 'BOOTSTRAP_PROMPT.md',
 ]

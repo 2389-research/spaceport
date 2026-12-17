@@ -1,0 +1,296 @@
+# Shared Rex runtime interfaces (RX01–RX06)
+
+Implements SP-028, SP-004, SP-018 and SP-020 for the shared Rex runtime. Part of
+[#1037](https://github.com/2389-research/spaceport/issues/1037) stream A, with
+[#1045](https://github.com/2389-research/spaceport/issues/1045) as the contract issue and
+[#1046](https://github.com/2389-research/spaceport/issues/1046) as the move that acts on it.
+
+This document owns how the desktop, the CLI and later mobile clients consume one Rex runtime:
+who owns which responsibility, what an identity and a connection generation are, how capabilities
+and errors are spelled, where a snapshot ends and an event applies, cancellation, queues, memory
+budgets, shutdown and operation receipts. The wire behavior stays in the
+[Rex contract](09-rex-contract.md); the captured findings stay in
+[the R0 note](../evidence/rex-r0.md). Where this document and the code disagree, the code is the
+bug to file and this document is the claim to re-derive.
+
+## 1. Pinned inputs
+
+| Input | Pin | Where |
+| --- | --- | --- |
+| Control protocol | `rex.control.v1` | `crates/spaceport-rex-client/src/control/mod.rs` |
+| Terminal data protocol | `rex.data.terminal.v1` | `crates/spaceport-rex-client/src/control/attachment.rs` |
+| API revision | `31` | `Principal::validate` in `crates/spaceport-rex-client/src/lib.rs` |
+| Server version | `1.0.1` | the same check |
+| Terminal snapshot | Ghostty snapshot v1, primary screen | `crates/spaceport-rex-client/src/surface/snapshot.rs` |
+| Recorded capture | `replay::fixture::FORMAT` = 1 | `crates/spaceport-rex-client/src/replay/fixture.rs` |
+| Doctor report | `DOCTOR_SCHEMA` = 2 | `crates/spaceport-control-protocol/src/protocol/rex.rs` |
+
+Negotiation is per device, not per app run: one window can observe a device on this build, one
+upgraded first and one still behind, and each answers for itself. A device on another revision,
+version or method set is `incompatible_api` for that device alone.
+
+## 2. One owner per responsibility
+
+| Concern | Owner | Where | It may never |
+| --- | --- | --- | --- |
+| Endpoint choice and transport | `spaceport-rex-client` | `device/mod.rs` (`Target::parse`), `local.rs`, `ssh/`, `device/channel.rs` | fall back to another transport, open an implicit listener, or hold UI state |
+| Identity verification | `control::Pin`, compared by the saved record | `control/projection.rs`, `crates/spaceport-gpui/src/rex/hosts.rs` (`Host::verify`) | accept a pin that differs from the saved one |
+| Roster decode and layout projection | `spaceport-rex-client::control` | `lib.rs` (`Roster::decode`), `control/projection.rs` | publish a mixed or partial read |
+| Terminal decode | `spaceport-rex-client::surface` | `surface/`, behind the `terminal` feature | answer a terminal query on an observing stream |
+| Device supervision, recovery, fleet budgets | the runtime: `rex::Monitor` with `recovery` and `budget` today, `spaceport-rex-runtime` after #1046 | `crates/spaceport-gpui/src/rex.rs`, `rex/recovery.rs`, `rex/budget.rs` | depend on GPUI, or render anything |
+| Session and agent state | the runtime projects it; `rex/spaces.rs`, `rex/fleet.rs` and `rex/attention.rs` shape it for the window | `crates/spaceport-rex-client/src/control/projection.rs` | infer state from screen text |
+| Operation tracking | runtime receipts | `control/session.rs`, `crates/spaceport-gpui/src/rex/workspace/mutation.rs` | repeat a write whose outcome is unknown |
+| Rendering and input translation | `spaceport-gpui` | `rex/input.rs`, `rex/panes.rs`, `core_terminals/`, `spaceport-terminal` | send input without a verified destination |
+| Types the CLI and window share | `spaceport-control-protocol` | `protocol/rex.rs` | carry GPUI, executor or transport types |
+| Terminal worker seam | `spaceport-backend` | `lib.rs` (`Backend`, `Terminal`) | know about Rex |
+
+Dependencies point from UI to runtime to client to protocol. GPUI and executor types never enter a
+shared type: `spaceport-control-protocol::protocol::rex` is `serde` plus `thiserror` only, which is
+what lets `spaceport rex` answer without starting a window.
+
+## 3. Identities and generations
+
+| Identity | Spelling | Owner | Lifetime | Never used for |
+| --- | --- | --- | --- | --- |
+| Device | the saved target string, `Host::target` | the saved catalog, `rex-hosts.json` (64 records, 256 KiB) | until the record is forgotten | naming a device to a person; labels are display only and may repeat |
+| Run-local device number | `d1`, `d2`, … (`protocol::rex::Device::id`) | the running app, for one report | one `spaceport rex doctor` answer | any routing or lookup |
+| Verified pin | `control::Pin`: account, api revision, endpoint, host, instance, principal, server version | the device's last verification | one connection, checked again on every attempt | proving a key reached a shell |
+| Connection generation | a runtime value paired with the device, introduced by #1046 | the runtime | one verified connection | anything the server saw |
+| Session, block | `Session::session_id`, `Block::block_id`, `Key = (Arc<str>, Arc<str>)` | the server | until Rex removes it | identifying a pane without its device |
+| View revision | `Session::revision` | the server | one session view | standing in for the connection sequence |
+| Observation time | `Observation::observed_at`, unix seconds | the runtime | one published roster | proving liveness |
+| Operation receipt | local, paired with the device and generation | the runtime | one mutation, to its resolution | an idempotency key: Rex guarantees none |
+
+Rules that follow from the table:
+
+1. Every event, snapshot and receipt carries its device and generation. Anything arriving under a
+   generation the runtime has already ended is dropped before it can change state, which is what
+   keeps a stale target from acting on replacement work (RX04).
+2. Selection, focus, drafts and scroll positions are kept per device and generation, and restored
+   only after the native IDs match again (#1038, #1039, #1043 are the shipped fixes for the
+   keyboard cases).
+3. Request correlation is per connection, never per device: a reply that does not match the one
+   pending request ends that connection with `control::Error::Correlation` instead of applying.
+4. Nothing routes by display label, PID, title or arrival time. `Key` is unique within one device
+   only, so a key is always handed over with the device that owns it.
+
+## 4. Capabilities and refusals
+
+`Action`, `Ability`, `Refusal` and `Gap` in `crates/spaceport-control-protocol/src/protocol/rex.rs`
+are the single spelling of what a person can ask one device for, and of which proof is missing.
+The runtime computes them from proofs it holds now; the CLI renders them; the picker gates its
+buttons on the same values. Three rules:
+
+- An advertisement is not a capability. `rex api list --json` is a claim; no read or write is
+  allowed because of it.
+- One proof never substitutes for another: a roster is not proof that a key reaches a shell, so
+  `input`, `resize` and `history` answer `no_attachment` on a device that can only be read.
+- A missing method or another revision is `incompatible_api` for that device, not a partly working
+  device with a smaller action list.
+
+## 5. Errors
+
+Two typed enums sit at the client boundary — `spaceport_rex_client::Error` and
+`spaceport_rex_client::control::Error` — and one diagnosis at the runtime boundary,
+`protocol::rex::Failure`. The only mapping between them is `rex::doctor::failure`, matched on
+variants:
+
+| Diagnosis | Comes from | What the app does |
+| --- | --- | --- |
+| `ChangedIdentity` | `Error::Untrusted`, `Error::Identity` | keeps the last verified state and asks the user to connect again |
+| `AuthorizationDenied` | `control::Error::Denied`, `Refused(401 \| 403)` | the same |
+| `IncompatibleApi` | `Incompatible`, `Version`, `MissingMethod`, `Unsupported` | the same |
+| `Unreachable` | every other error | a first attempt that verified nothing waits for the user; one that follows a roster is the retry below |
+| `StaleRoster` | a loss after a roster stood | keeps the cells, retries on the recovery rule |
+| `TerminalOnly` | the screen or input channel, not the roster | keeps the device, repairs the pane |
+
+No code matches error text, and no reply body reaches a person: `Error::Malformed` carries the
+parse failure, not the payload, and the doctor's `next_steps` are the app's own sentences so a
+caller cannot quote a device with them. An error ends the epoch — no partial roster, cell or
+operation record survives one.
+
+## 6. Subscriptions, snapshot boundary and ordering
+
+- One subscription per epoch, requested once, before the first scan (`session.attach_all` with
+  scope `all` for the observer). It is never replayed on a retry of the same connection.
+- A shared input connection never subscribes to every session; it joins only the selected session,
+  because a subscription would let it act after leaving.
+- A roster is published only when a scan settles. The catalog is read, then each session's view
+  revision and terminal records are re-read on the same connection; any disagreement discards the
+  whole read and retries while the connection stays healthy (`MOVING_RETRIES` 64, 5 ms doubling to
+  an 80 ms cap). A mixed snapshot never reaches the window.
+- Events apply in connection order, and only above the sequence of the response the snapshot came
+  from. Each terminal's status carries its own sequence. A gap, an overflow or `event_dropped` ends
+  the epoch rather than being filled in.
+- `Observed::Refreshing` publishes no roster: the last complete frame stands until a scan settles,
+  and a scrolling layout never blanks the panes.
+- The window coalesces: the newest complete roster replaces one it has not taken, and that backlog
+  is not loss. Two independent CLI streams are never merged by arrival time.
+- Request deadlines are 4 s, and a settle window is 3 s; partial frames survive idle timeouts, and
+  a timeout on a pending request ends that connection.
+
+## 7. Cancellation, bounded queues, memory budgets and shutdown
+
+| Bound | Value | Owner | Bounds |
+| --- | --- | --- | --- |
+| Roster message | `MAX_ROSTER_BYTES` 1 MiB | `spaceport-rex-client` | one roster read, before anything parses it |
+| Status records | 256 per terminal, 4096 snapshot records, 10 000 history lines | `spaceport-rex-client` | one terminal's records and history |
+| Terminal snapshot | 4 MiB records, 32 MiB pixels | `surface/snapshot.rs` | one first paint or resume |
+| Watch history | 4096 session IDs, 1 MiB of ID bytes | `spaceport-rex-client` | hidden sessions kept for a return |
+| Queued rosters | 1 per device (newest replaces) | `rex/budget.rs` | a flood's cost to the window |
+| Parked streams | 4 together, 2 per device | `rex/budget.rs` | attachments kept for the next tab |
+| Input workers | `INPUT_WORKERS` = `PARKED_STREAMS` + 2, so 6 | `rex/budget.rs` | concurrent attachments, including the ones still detaching |
+| Recovery records | `MAX_RECOVERY` 8 per device | `protocol/rex.rs` | one doctor answer |
+
+Cancellation rules:
+
+- One `Weak<()>` ticket per request that can be abandoned. Dropping the owning half cancels at the
+  next check, which happens after the peer is verified and before any write
+  (`control::session::create_session`).
+- `ssh::Guard` owns every stream a connection opened, and the one setup deadline that covers
+  lookup, verification and the first frame. Dropping the guard revokes writes; a detach is a drop
+  plus `session.detach`, never a flush.
+- Nothing is replayed: not a key, a paste, a resize or an unconfirmed operation. Cancellation never
+  joins a worker on the UI thread.
+
+Shutdown: closing the view detaches and leaves the session running; disconnecting drops that
+device's guard; quitting shuts the observation socket and releases every attachment. No path sends
+terminate, restart or resume (RX15). Only Rex resumes work after a restart, and it decides what the
+resumed program is (RX17).
+
+## 8. Recovery and reconnect
+
+This section resolves the rule the earlier contract stated as "require Reconnect". A loss ends the
+epoch, and what happens next depends on one diagnosis:
+
+| Outcome | Diagnoses | What the app does |
+| --- | --- | --- |
+| Retry alone | `Unreachable`, `StaleRoster`, `TerminalOnly` | opens the device again on its own, 500 ms doubling to a 30 s cap, staggered up to a quarter either way per device so peers that lost one network do not retry together; one recheck is forced by a wake or a network change |
+| Review only | `ChangedIdentity`, `AuthorizationDenied`, `IncompatibleApi` | no further attempt; the last verified state stands and only the user's Connect re-verifies |
+| Stop | explicit disconnect, Rex turned off, quit, last window closed | drops the device, its streams and its retries |
+
+Two conditions are part of the rule, not of the implementation:
+
+- Only a device that verified a roster before is retried by the app. A first attempt that verified
+  nothing is the user's to repeat from the picker, because nothing was ever trusted to keep.
+- A retry is refused by the same rules a person's Connect follows, so the two can never run at
+  once, and no attempt takes keyboard focus from another control.
+
+Never, under any of these outcomes: replay input, a paste, a resume or an unconfirmed mutation;
+switch transport; adopt a changed identity; or hand the keyboard to another backend. A shared
+window whose device went stale keeps its Rex surface without a destination rather than showing
+Herdr behind it. Herdr 1 and Core are untouched by any of this (D58, D71): their recovery is their
+own, and a Rex loss never changes a Herdr endpoint.
+
+Each device recovers on its own schedule, threads and stream guard, so one failing host cannot
+stall another (RX20).
+
+## 9. Operation receipts
+
+| State | Meaning | What follows |
+| --- | --- | --- |
+| Refused before send | local validation or a cancellation check said no | nothing was written; the caller may ask again |
+| Rejected | the server answered a refusal (`control::Error::Refused`) | the action did not happen; report it, never retry blindly |
+| Confirmed | the receipt decoded and named the native IDs | follow the receipt only while the original device and selection remain |
+| Unknown | the write was accepted and the reply was lost | `control::Error::CreationUnknown`: reconcile before another attempt |
+
+Creation is the reference implementation (`control::session::create_session`): a fresh connection,
+the verified pin, one submit, and a receipt carrying the session and block IDs. A lost or invalid
+receipt is an unknown outcome, not a refusal and not a success. Reconciliation reads the roster for
+the exact target and looks for the intended effect; a matching label is not proof. A partial
+outcome stays visible, and nothing is rolled back automatically.
+
+## 10. Fixture hooks
+
+| Hook | Proves | Run it with |
+| --- | --- | --- |
+| Committed replay captures (`replay::Fixture`, `Fault`, `Plan`, `Recording`) | one exchange, replayed through the real client, with seven named faults | `just test-rex-failures`; `spaceport rex inspect`, `sanitize`, `replay` need no app |
+| Scenario index (`evidence/rex-failure-scenarios.json`) | every failure and load scenario #1053 names, one command each | machine-checked by `tests::scenarios`; see the [harness note](../evidence/rex-failure-harness.md) |
+| Decoder baselines | first paint, live paint, reconnect, roster read, pane projection | `just test-perf-rex`; budgets in the [baseline note](../evidence/rex-p1-perf-baselines.md) |
+| Local disposable server | identity, methods, passive screens, typing, splits, detach | `docs/spaceport/tools/probe-rex-macos.sh` with `--devices`, `--startup`, `--terminal`, `--app`, `--desktop`, `--spaces`, `--mixed` |
+| Remote disposable server | the same over an SSH forward, plus trust refusals | `docs/spaceport/tools/probe-rex-ssh.sh` with `--spaces`, `--terminal`, `--trust`, `--exercise`, `--check-terminal` |
+| Native desktop checks | the real window, keyboard routing and captures | the `live_gui` `rex_device::` tests, each `#[ignore]`d and opt-in |
+
+The environment variables a fixture uses are named in the task instructions and the client README:
+`SPACEPORT_REX_TEST_HOST`, `_SESSION`, `_BLOCK`, `_SECOND`, `_GRAPHICS`, `_LINKS`, `_HOST_TWO`,
+`_OTHER_SESSION`, `SPACEPORT_REX_IDENTITY_TARGET`, `SPACEPORT_REX_PREVIEW`,
+`SPACEPORT_REX_SCREENS`, `HERDR_TEST_LOCAL_CONTROLS_CAPTURE`.
+
+Isolation is part of the hook, not advice: a fixture is an isolated server, home, state directory
+and control socket; the app attaches only, starts no daemon and stops only the children a probe
+started. No test reads a personal daemon, a real transcript or real credentials, and no capture is
+committed before `replay::sanitize` and the credential check accept it.
+
+## 11. Acceptance owners for streams A–D
+
+| Stream | Issues | Plan tasks | Acceptance it owns | First fixture |
+| --- | --- | --- | --- | --- |
+| A — runtime, supervision, identity, recovery | #1045, #1046, #1047, #1060, #1061, #1062, #1064, #1038, #1039 | R0, RA | RX01–RX06, RX15–RX17, RX28 | replay faults, `probe-rex-macos.sh --devices`, `--trust` |
+| B — roster, agent state, search, inspection | #1048, #1049, #1063, #1066, #1042, #1040, #1043 | R1, R2 | RX05, RX07, RX08, RX20, RX27 | `tests::watch`, `probe-rex-macos.sh --startup`, `--spaces` |
+| C — terminal fidelity, input, operations, receipts | #1050, #1051, #1052, #1065, #1067, #1069, #1041, #1044 | R3, R4 | RX09–RX14, RX18–RX20, RX27 | attachment and replay tests, `--terminal`, `--desktop`, `--check-terminal` |
+| D — fixtures, failure injection, performance, soak | #1053, #1054, #1068, #1070, #1071, #1072 | R0, R7 | RX06, RX12, RX16, RX20, RX26 | the [scenario index](../evidence/rex-failure-scenarios.json) and the probes |
+
+A stream that needs an interface this document does not define stops and asks here rather than
+inventing a type, because the shared spelling is what keeps the CLI, the window and the later
+mobile clients reporting the same thing.
+
+## 12. Two examples
+
+### Inspect a running app's Rex state
+
+`spaceport rex list --json` answers from state the window already holds and starts nothing:
+
+```console
+$ spaceport rex list --json
+{"state":"live","observed_at":1766000000,"overloaded":false,"roster":{…},
+ "devices":[{"label":"Lab","target":"local://","state":"live","sessions":2}]}
+```
+
+`roster` is one `Roster` (§3) and is elided here; `state` is the device's health, `overloaded`
+says the window is behind by more than eight complete rosters, and each entry of `devices` names a
+saved record with the connection state the window holds for it. `target` and `selected` appear only
+while the window holds that state. What one device can do now is `spaceport rex doctor`, which
+carries the same `Ability` values the picker uses; one entry of `devices[].abilities` is exactly:
+
+```json
+{"action":"input","refusal":"no_attachment"}
+```
+
+The doctor's report redacts: it names a device by a run-local ID or a saved label, and never its
+address, account, path or a session label.
+
+### A late event after the device was replaced
+
+1. `local://` verifies instance `i1` and publishes a roster. Generation 1 is live; keys go to
+   session `S`, block `B`.
+2. The socket is replaced by a newer server instance `i2`, so the control stream ends. The epoch
+   ends as `StaleRoster`: the panes keep their last verified cells, the input attachment is
+   released, and no key is queued.
+3. The app retries alone. The identity check answers `i2`, the saved record refuses it, and the
+   diagnosis is `ChangedIdentity`, which is review: no further attempt, and the picker offers
+   Reconnect.
+4. A data frame or a receipt from generation 1 arrives late. It carries `(local://, 1)`, the
+   runtime's current generation for that device is 2 or none, so it is dropped before it touches a
+   cell, a selection or an operation record. A late reply also cannot be matched to the new
+   connection's pending request, because correlation is per connection.
+5. If the user reconnects and accepts `i2`, generation 3 starts with a fresh roster. Selection is
+   restored only after the native IDs match, and nothing typed, pasted or submitted under
+   generation 1 is replayed.
+
+## 13. Settled here, and what stays open
+
+Settled by this document: the owner map, the identity and generation rules, the capability and
+error spelling, the snapshot and ordering boundary, the budgets, the recovery and stop conditions,
+the receipt states, the fixture hooks and the acceptance owners for A–D.
+
+Left open, with its owner:
+
+- The exact shape of the generation type, and whether `spaceport-rex-runtime` keeps `Monitor` or
+  replaces it, is #1046's decision. The constraint here is that it exists, that GPUI never mints
+  one, and that every event carries it.
+- Mobile consumption of the runtime is #552's, under its own build, trust and release rules; the
+  shared types here are the ones it may use.
+- Direct Tailscale HTTPS has no recorded live qualification yet (#1068), and no live mixed-version
+  fleet run is recorded; both stay fixture-only claims.
+- `spaceport rex capture` does not exist. A live recording needs a disposable server, so
+  committed captures come from the probes.

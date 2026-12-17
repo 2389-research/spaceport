@@ -212,6 +212,20 @@ Gates to investigate: G-REX-OBSERVE, G-REX-DATA, G-REX-TERMS, G-REX-MOBILE
 
 Gates this task must close: none; record findings without claiming full parity
 
+## RA — Own every Rex device in one shared runtime
+
+Status: **not_started** · Prerequisites: R0
+
+Contract: `docs/11-rex-runtime-interfaces.md`. [#1046](https://github.com/2389-research/spaceport/issues/1046) Move each device's verified connection, subscriptions, current state, terminal workers and operation records out of GPUI into `spaceport-rex-runtime`, so the window renders snapshots and submits explicit actions while `spaceport rex` inspects the same state. Every event carries its device and connection generation, and recovery stops on user disconnect, changed trust and unknown writes. [#1047](https://github.com/2389-research/spaceport/issues/1047) then recovers eligible devices without GPUI.
+
+Requirements: SP-028, SP-004, SP-018, SP-020
+
+Acceptance: RX01, RX02, RX04, RX05, RX06, RX16
+
+Gates to investigate: G-REX-OBSERVE, G-REX-DATA
+
+Gates this task must close: none; record findings without claiming full parity
+
 ## R1 — Observe Rex sessions and agent status in Rust
 
 Status: **blocked** · Prerequisites: R0
