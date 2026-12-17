@@ -86,6 +86,7 @@ fn the_palette_keeps_the_keys_when_a_reconnect_finishes(cx: &mut TestAppContext)
             // The request lands while the user is typing in the palette.
             view.finish_rex_reconnect(
                 Landing {
+                    keys: Keys::Person,
                     resumed: Resume::None,
                     restore: Some(pane()),
                     shown: Some(pane()),
@@ -130,6 +131,7 @@ fn the_devices_picker_closes_before_the_restored_pane_takes_the_keys(cx: &mut Te
             assert_eq!(view.menu.page, Some(Page::Devices));
             view.finish_rex_reconnect(
                 Landing {
+                    keys: Keys::Person,
                     resumed: Resume::None,
                     restore: Some(pane()),
                     shown: Some(pane()),
@@ -163,6 +165,7 @@ fn a_late_reconnect_keeps_the_pane_and_device_the_user_chose_meanwhile(cx: &mut 
             // The request started on pane a; the user moved to pane b.
             view.finish_rex_reconnect(
                 Landing {
+                    keys: Keys::Person,
                     resumed: Resume::None,
                     restore: Some(("s".into(), "a".into())),
                     shown: Some(pane()),
@@ -178,6 +181,7 @@ fn a_late_reconnect_keeps_the_pane_and_device_the_user_chose_meanwhile(cx: &mut 
             // The user then left the device altogether.
             view.finish_rex_reconnect(
                 Landing {
+                    keys: Keys::Person,
                     resumed: Resume::None,
                     restore: Some(pane()),
                     shown: Some(pane()),
@@ -189,6 +193,78 @@ fn a_late_reconnect_keeps_the_pane_and_device_the_user_chose_meanwhile(cx: &mut 
             );
             assert_eq!(view.menu.page, Some(Page::Palette));
             assert_eq!(window.focused(cx), Some(focus.clone()));
+            assert!(cx.global::<Devices>().input_workers.is_empty());
+        });
+    });
+}
+
+#[gpui::test]
+fn a_reconnect_the_app_made_by_itself_never_takes_the_keys(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            assert!(view.preview_rex_pane(&pane(), window, cx));
+            view.open_palette(crate::palette::Filter::All, window, cx);
+        });
+    });
+    let search = view.read_with(cx, |view, _| palette_search(view));
+    let focus = search.read_with(cx, |search, _| search.focus.clone());
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            // The retry lands while the user is typing somewhere else.
+            view.finish_rex_reconnect(
+                Landing {
+                    keys: Keys::Nobody,
+                    resumed: Resume::None,
+                    restore: Some(pane()),
+                    shown: Some(pane()),
+                },
+                false,
+                true,
+                window,
+                cx,
+            );
+            assert_eq!(view.menu.page, Some(Page::Palette));
+            assert_eq!(window.focused(cx), Some(focus.clone()));
+        });
+    });
+    // The pane is back on screen with the selection it had, read-only.
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.rex_pane_key(cx), Some(pane()));
+        assert!(cx.global::<Monitor>().input_view().is_none());
+        assert!(cx.global::<Devices>().input_workers.is_empty());
+    });
+    cx.simulate_input("marker");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.update(|_, cx| search.read(cx).text().to_owned()),
+        "marker"
+    );
+}
+
+#[gpui::test]
+fn a_retry_does_not_close_the_picker_that_asked_for_nothing(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            assert!(view.preview_rex_pane(&pane(), window, cx));
+            view.command(Command::Sessions, window, cx);
+            assert_eq!(view.menu.page, Some(Page::Devices));
+            let focus = window.focused(cx);
+            view.finish_rex_reconnect(
+                Landing {
+                    keys: Keys::Nobody,
+                    resumed: Resume::None,
+                    restore: Some(pane()),
+                    shown: Some(pane()),
+                },
+                false,
+                true,
+                window,
+                cx,
+            );
+            assert_eq!(view.menu.page, Some(Page::Devices));
+            assert_eq!(window.focused(cx), focus);
             assert!(cx.global::<Devices>().input_workers.is_empty());
         });
     });

@@ -189,7 +189,7 @@ fn adding_another_target_checks_window_ownership_instead_of_refusing_the_host(
             ("office", fl!("add-device-rex-window")),
             ("lab", fl!("add-device-rex-duplicate")),
         ] {
-            view.join_rex(target.into(), String::new(), None, window, cx);
+            view.join_rex(target.into(), String::new(), None, Keys::Person, window, cx);
             assert_eq!(
                 view.menu
                     .device_setup

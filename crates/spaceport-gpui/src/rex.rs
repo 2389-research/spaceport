@@ -14,6 +14,7 @@ pub(crate) mod fleet;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod hosts;
 mod navigation;
+pub(crate) mod recovery;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod presets;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -102,6 +103,16 @@ pub(crate) struct Monitor {
     /// Where a restored pane was scrolled to, held until it is attached again.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     restore_scroll: Option<(Key, u32)>,
+    /// Where this device is in the retry curve after a loss, and the one attempt
+    /// it may still be waiting on; see `recovery::Schedule`.
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-18: the retry supervisor that reads this runs on macOS and Linux only"
+        )
+    )]
+    retry: recovery::Schedule,
     screens: panes::Samples,
     selected: Option<Arc<str>>,
     /// The one window that draws this device's surface. Closing it, or
@@ -327,6 +338,7 @@ impl Monitor {
         }
         self.health = Health::Live;
         self.failure = None;
+        self.retry.verified();
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if reconnected {
             remember_recovery(&mut self.recovery, RecoveryOutcome::Connected, None);
@@ -340,6 +352,7 @@ impl Monitor {
     /// entry of a recovery the doctor reports.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn attempting(&mut self) {
+        self.retry.began();
         remember_recovery(&mut self.recovery, RecoveryOutcome::Attempted, None);
     }
 
@@ -353,6 +366,16 @@ impl Monitor {
         } else {
             failure
         };
+        // Only a device that answered before is opened again by the app: a
+        // first attempt that verified nothing is the user's to retry from the
+        // picker.
+        if self.observation.is_some() {
+            self.retry.failed(
+                failure,
+                self.device.as_deref().unwrap_or_default(),
+                std::time::Instant::now(),
+            );
+        }
         self.failure = Some(failure);
         remember_recovery(&mut self.recovery, RecoveryOutcome::Failed, Some(failure));
         self.stop(failure)

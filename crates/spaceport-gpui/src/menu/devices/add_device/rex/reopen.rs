@@ -1,0 +1,147 @@
+// ABOUTME: Open a saved Rex device again, by hand or by the retry curve, and land it read-only.
+// ABOUTME: Keep the keys where the user put them and never replay an operation after a loss.
+use super::{Devices, Monitor};
+use crate::{SpaceportWindow, i18n::fl, rex::restore::Resume, window::Flash};
+use gpui::{prelude::*, *};
+
+/// What a verified reconnect lands on: the pane the window showed before it,
+/// the pane the request started from, the layout the last quit saved, and who
+/// asked for the connection.
+pub(super) struct Landing {
+    /// Who asked for this connection, which decides what the keys do when it
+    /// lands.
+    pub(super) keys: Keys,
+    pub(super) resumed: Resume,
+    pub(super) restore: Option<super::Key>,
+    pub(super) shown: Option<super::Key>,
+}
+
+/// Who asked for a connection, and so who it may take the keyboard from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Keys {
+    /// A person asked, from a pane or from the picker: the pane the request
+    /// started from takes the keys back once it is verified again.
+    Person,
+    /// The app opened a lost device by itself. Its pane comes back read-only
+    /// and the control the user is in keeps the keyboard, however long the
+    /// attempt took.
+    Nobody,
+}
+
+impl SpaceportWindow {
+    pub(crate) fn reconnect_rex(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(target) = cx
+            .try_global::<Monitor>()
+            .and_then(Monitor::stale_device)
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        self.rex_saved(&target, Keys::Person, window, cx);
+    }
+
+    /// Opens a device the app lost, without a gesture behind it. The device
+    /// must still be saved, and the attempt is refused by the same rules a
+    /// person's reconnect follows, so the two can never run at once.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn recover_rex(
+        &mut self,
+        target: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let busy = cx
+            .try_global::<Devices>()
+            .is_none_or(|devices| devices.pending.is_some());
+        if !self.rex_enabled || self.device_setup_unavailable().is_some() || busy {
+            return false;
+        }
+        self.rex_saved(target, Keys::Nobody, window, cx)
+    }
+
+    /// Opens one saved device again, from the record the catalog holds.
+    fn rex_saved(
+        &mut self,
+        target: &str,
+        keys: Keys,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(saved) = cx
+            .try_global::<Devices>()
+            .and_then(|devices| devices.hosts.iter().find(|h| h.target == target))
+            .cloned()
+        else {
+            return false;
+        };
+        self.join_rex(
+            saved.target.clone(),
+            saved.label.clone(),
+            Some(saved),
+            keys,
+            window,
+            cx,
+        )
+    }
+
+    /// Ends a verified reconnect: the picker that asked for it closes before
+    /// the pane it came from claims the keys, so the dismissal's focus return
+    /// cannot land on top of the restored terminal. A page the user opened
+    /// while the request was pending keeps the keys it was given, and the
+    /// pane only comes back on screen. An attempt the app made by itself lands
+    /// the same quiet way, and never closes a page it did not open.
+    pub(super) fn finish_rex_reconnect(
+        &mut self,
+        landing: Landing,
+        add: bool,
+        visible: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Landing {
+            keys,
+            resumed,
+            restore,
+            shown,
+        } = landing;
+        let person = keys == Keys::Person;
+        if person && (add || self.menu.page == Some(super::super::Page::Devices)) {
+            self.dismiss_menu(window, cx);
+        }
+        if !visible {
+            return;
+        }
+        if person && self.menu.page.is_none() {
+            // Only the pane the request started from takes the keys back.
+            self.restore_rex_pane(shown.as_ref(), restore == shown, window, cx);
+            // A launch that had no pane of its own opens the one the last quit
+            // saved, and says so when that pane cannot come back.
+            if shown.is_none() && !add {
+                self.resume_rex_layout(resumed, cx);
+            }
+        } else {
+            self.show_rex_pane(shown.as_ref(), cx);
+        }
+    }
+
+    /// Puts the pane the last quit saved back on screen, read-only: a restore
+    /// never attaches an input stream or replays a key, so typing starts when
+    /// the user opens the pane. A pane the device no longer has is named as
+    /// gone, and one whose ID now belongs to another terminal is not opened in
+    /// its place.
+    fn resume_rex_layout(&mut self, resumed: Resume, cx: &mut Context<Self>) {
+        match resumed {
+            Resume::Open { key, scroll } => {
+                if scroll > 0 {
+                    cx.global_mut::<Monitor>().hold_restore_scroll(&key, scroll);
+                }
+                self.show_rex_pane(Some(&key), cx);
+            }
+            Resume::None => {}
+            Resume::Missing => self.show_flash(Flash::hint(fl!("sidebar-rex-restore-missing")), cx),
+            Resume::Replaced => {
+                self.show_flash(Flash::warning(fl!("sidebar-rex-restore-replaced")), cx)
+            }
+        }
+    }
+}
