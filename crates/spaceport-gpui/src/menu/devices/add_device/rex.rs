@@ -462,14 +462,13 @@ impl SpaceportWindow {
         {
             return;
         }
-        let input = form.fields[0].read(cx).text().trim();
-        let target = spaceport_rex_client::device::address(input);
+        let input = form.fields[0].read(cx).text().trim().to_owned();
         let label = form.fields[1].read(cx).text().trim().to_owned();
-        if Target::parse(&target).is_none() {
+        let Ok(target) = hosts::address(&input) else {
             self.set_device_error(Some(fl!("add-device-rex-invalid")));
             cx.notify();
             return;
-        }
+        };
         self.join_rex(target, label, None, Keys::Person, window, cx);
     }
 

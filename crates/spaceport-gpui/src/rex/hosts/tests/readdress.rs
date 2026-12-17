@@ -1,0 +1,183 @@
+// ABOUTME: Check a saved device's new address replaces only the address.
+// ABOUTME: Prove a record that answers as another server, or a taken address, leaves the old one.
+use super::*;
+
+/// The record a checked address answered as: the same account and server, so
+/// only the way it is reached differs.
+fn addressed(target: &str) -> Host {
+    host(target, "Lab")
+}
+
+#[test]
+fn a_checked_address_replaces_the_address_and_keeps_the_rest() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    let saved = host("lab", "Lab");
+    save_in(dir, &saved)?;
+    save_in(dir, &host("office", "Office"))?;
+    update_in(
+        dir,
+        Mutation::SetAutomatic {
+            on: true,
+            target: "lab".into(),
+        },
+    )?;
+    let checked = update_in(
+        dir,
+        Mutation::Readdress {
+            // A readdress never renames, so a label the panel did not type is
+            // not what the record takes.
+            addressed: host("bench", "Bench"),
+            target: "lab".into(),
+        },
+    )?;
+    // The device keeps its place in the list, so the order Spaceport opens
+    // saved devices in survives a changed address.
+    let order = |hosts: &[Host]| hosts.iter().map(|h| h.target.clone()).collect::<Vec<_>>();
+    assert_eq!(order(&checked), ["bench", "office"]);
+    let record = &checked[0];
+    assert_eq!(record.label, "Lab");
+    assert_eq!(record.account, saved.account);
+    assert_eq!(record.host_id, saved.host_id);
+    assert_eq!(record.uid, saved.uid);
+    // The switch the panel owns is the saved one, not whatever the checked
+    // record was built with.
+    assert!(record.automatic);
+    assert_eq!(load_from(dir)?, checked);
+    // The old address names nothing now, so a device saved under it is gone
+    // rather than reachable two ways.
+    assert!(matches!(resolve_in(&checked, "lab"), Err(Error::Missing)));
+    resolve_in(&checked, "bench")?;
+    Ok(())
+}
+
+/// The Add Device form and a changed address ask one function what an address
+/// is, so the panel cannot accept what the form would refuse.
+#[test]
+fn an_address_is_written_the_one_way_this_client_writes_one() -> anyhow::Result<()> {
+    assert_eq!(address(" local ")?, "local://");
+    assert_eq!(
+        address("https://Studio.Example.ts.net/")?,
+        "https://studio.example.ts.net"
+    );
+    assert_eq!(address("alex@lab")?, "alex@lab");
+    assert_eq!(
+        address("unix:///run/user/1000/rex/server.sock")?,
+        "unix:///run/user/1000/rex/server.sock"
+    );
+    for refused in [
+        "",
+        "   ",
+        "not an address\u{7}",
+        "-V",
+        "unix://../server.sock",
+    ] {
+        assert!(
+            matches!(address(refused), Err(Error::Invalid)),
+            "{refused:?} was taken as an address"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_record_that_answers_as_another_server_is_refused() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("lab", "Lab"))?;
+    let before = fs::read(dir.join(FILE))?;
+    let mut other = probe();
+    other["host_id"] = json!("another-machine");
+    let elsewhere = Host::new("bench", "Lab", &serde_json::to_vec(&other)?)?;
+    assert!(matches!(
+        update_in(
+            dir,
+            Mutation::Readdress {
+                addressed: elsewhere,
+                target: "lab".into(),
+            }
+        ),
+        Err(Error::Identity)
+    ));
+    // Another account on the same machine is another device too.
+    let mut account = probe();
+    account["account"] = json!("pat");
+    let other_account = Host::new("bench", "Lab", &serde_json::to_vec(&account)?)?;
+    assert!(matches!(
+        update_in(
+            dir,
+            Mutation::Readdress {
+                addressed: other_account,
+                target: "lab".into(),
+            }
+        ),
+        Err(Error::Identity)
+    ));
+    assert_eq!(fs::read(dir.join(FILE))?, before);
+    Ok(())
+}
+
+#[test]
+fn an_address_another_saved_device_answers_to_is_refused() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("lab", "Lab"))?;
+    save_in(dir, &host("office", "Office"))?;
+    let before = fs::read(dir.join(FILE))?;
+    assert!(matches!(
+        update_in(
+            dir,
+            Mutation::Readdress {
+                addressed: addressed("office"),
+                target: "lab".into(),
+            }
+        ),
+        Err(Error::Conflict)
+    ));
+    assert_eq!(fs::read(dir.join(FILE))?, before);
+    // The label stays taken as well: a readdress never renames, so a checked
+    // record whose label is another device's is still a conflict on the target
+    // it would replace.
+    assert_eq!(load_from(dir)?.len(), 2);
+    Ok(())
+}
+
+/// A device that is no longer saved, and an address that is not one, are both
+/// refused before anything is dialed.
+#[test]
+fn a_change_is_refused_before_it_dials_when_it_cannot_be_one() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("lab", "Lab"))?;
+    let before = fs::read(dir.join(FILE))?;
+    assert!(matches!(
+        readdress_at(dir, "gone", "bench"),
+        Err(Error::Missing)
+    ));
+    assert!(matches!(
+        readdress_at(dir, "lab", "not an address\u{7}"),
+        Err(Error::Invalid)
+    ));
+    assert_eq!(fs::read(dir.join(FILE))?, before);
+    Ok(())
+}
+
+#[test]
+fn a_checked_address_for_a_device_that_is_gone_is_refused() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("lab", "Lab"))?;
+    let before = fs::read(dir.join(FILE))?;
+    assert!(matches!(
+        update_in(
+            dir,
+            Mutation::Readdress {
+                addressed: addressed("bench"),
+                target: "gone".into(),
+            }
+        ),
+        Err(Error::Missing)
+    ));
+    assert_eq!(fs::read(dir.join(FILE))?, before);
+    Ok(())
+}

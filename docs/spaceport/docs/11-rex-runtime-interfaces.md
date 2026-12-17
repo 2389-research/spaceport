@@ -34,7 +34,7 @@ version or method set is `incompatible_api` for that device alone.
 | Concern | Owner | Where | It may never |
 | --- | --- | --- | --- |
 | Endpoint choice and transport | `spaceport-rex-client` | `device/mod.rs` (`Target::parse`), `local.rs`, `ssh/`, `device/channel.rs` | fall back to another transport, open an implicit listener, or hold UI state |
-| Identity verification | `control::Pin`, compared by the saved record | `control/projection.rs`, `crates/spaceport-gpui/src/rex/hosts.rs` (`Host::verify`) | accept a pin that differs from the saved one |
+| Identity verification | `control::Pin`, compared by the saved record | `control/projection.rs`, `crates/spaceport-gpui/src/rex/hosts.rs` (`Host::verify`, `hosts::readdress`) | accept a pin that differs from the saved one; replace a saved record with one that answers as another server |
 | Roster decode and layout projection | `spaceport-rex-client::control` | `lib.rs` (`Roster::decode`), `control/projection.rs` | publish a mixed or partial read |
 | Terminal decode | `spaceport-rex-client::surface` | `surface/`, behind the `terminal` feature | answer a terminal query on an observing stream |
 | Device supervision, recovery, fleet budgets | the runtime: `rex::Monitor` with `recovery` and `budget` today, `spaceport-rex-runtime` after #1046 | `crates/spaceport-gpui/src/rex.rs`, `rex/recovery.rs`, `rex/budget.rs` | depend on GPUI, or render anything |
@@ -52,7 +52,7 @@ what lets `spaceport rex` answer without starting a window.
 
 | Identity | Spelling | Owner | Lifetime | Never used for |
 | --- | --- | --- | --- | --- |
-| Device | the saved target string, `Host::target` | the saved catalog, `rex-hosts.json` (64 records, 256 KiB) | until the record is forgotten | naming a device to a person; labels are display only and may repeat |
+| Device | the saved target string, `Host::target` | the saved catalog, `rex-hosts.json` (64 records, 256 KiB) | until the record is forgotten or its address is checked and changed | naming a device to a person; labels are display only and may repeat |
 | Run-local device number | `d1`, `d2`, … (`protocol::rex::Device::id`) | the running app, for one report | one `spaceport rex doctor` answer | any routing or lookup |
 | Verified pin | `control::Pin`: account, api revision, endpoint, host, instance, principal, server version | the device's last verification | one connection, checked again on every attempt | proving a key reached a shell |
 | Connection generation | a runtime value paired with the device, introduced by #1046 | the runtime | one verified connection | anything the server saw |
