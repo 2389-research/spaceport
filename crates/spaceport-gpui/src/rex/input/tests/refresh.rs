@@ -31,6 +31,7 @@ fn a_refresh_keeps_input_on_the_picked_split(cx: &mut gpui::TestAppContext) {
             window: "w1".into(),
             mailbox,
             view,
+            ended: false,
             _pending: Arc::new(()),
         });
         assert!(monitor.input.view(&picked).is_some());

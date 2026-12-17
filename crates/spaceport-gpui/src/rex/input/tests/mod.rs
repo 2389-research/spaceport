@@ -3,6 +3,7 @@
 use super::*;
 mod held;
 mod refresh;
+mod state;
 
 #[gpui::test]
 fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
@@ -43,6 +44,7 @@ fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
             window: "w1".into(),
             mailbox: mailbox.clone(),
             view: terminal_view(&host, id, link, cx),
+            ended: false,
             _pending: Arc::new(()),
         });
         assert!(
@@ -101,6 +103,7 @@ fn changing_devices_parks_the_original_stream_and_revokes_workspace_creation(
             window: "w1".into(),
             mailbox: mailbox.clone(),
             view,
+            ended: false,
             _pending: Arc::new(()),
         });
         let ticket = Arc::downgrade(lab.pending_workspace.insert(Arc::new(())));
