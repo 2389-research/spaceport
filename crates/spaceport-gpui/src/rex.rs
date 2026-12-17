@@ -188,6 +188,13 @@ impl Monitor {
         self.guard.take();
     }
 
+    /// Holds a verified identity without a transport, for tests that check
+    /// which pane an input request opens.
+    #[cfg(test)]
+    pub(crate) fn accept_input(&mut self, pin: spaceport_rex_client::control::Pin) {
+        self.pin = Some(Arc::new(pin));
+    }
+
     fn fail(&mut self, denied: bool) {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         self.guard.take();

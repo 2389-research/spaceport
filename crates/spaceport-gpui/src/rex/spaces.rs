@@ -338,6 +338,20 @@ impl SpaceportWindow {
         }
     }
 
+    /// Puts a reconnected pane back on screen without taking the keyboard: a
+    /// page the user opened while the request was pending keeps the keys
+    /// until it closes.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn show_rex_pane(&mut self, key: Option<&Key>, cx: &mut Context<Self>) {
+        let found = key.is_some_and(|key| cx.global_mut::<Monitor>().select(key));
+        if !found {
+            let monitor = cx.global_mut::<Monitor>();
+            monitor.selected = None;
+            monitor.show_rex();
+        }
+        cx.notify();
+    }
+
     // CLI selection and passive checks must not create a data attachment.
     pub(crate) fn preview_rex_pane(
         &mut self,

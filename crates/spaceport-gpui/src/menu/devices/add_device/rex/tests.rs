@@ -3,6 +3,7 @@
 use super::*;
 use crate::sidebar::layout_tests::fixture_window;
 use std::prelude::v1::test;
+mod reconnect_focus;
 
 #[test]
 fn preset_labels_show_the_connection_without_repeating_the_address() {

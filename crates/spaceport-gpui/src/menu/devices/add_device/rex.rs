@@ -6,7 +6,7 @@ use crate::{
     SpaceportWindow,
     i18n::fl,
     rex::{
-        Monitor, Ready,
+        Key, Monitor, Ready,
         hosts::{self, Host},
     },
 };
@@ -497,12 +497,7 @@ impl SpaceportWindow {
                         let visible =
                             Monitor::find(Some(&destination), cx).is_some_and(Monitor::visible);
                         ready.install(cx);
-                        if visible {
-                            this.restore_rex_pane(shown.as_ref(), restore == shown, window, cx);
-                        }
-                        if add || this.menu.page == Some(super::Page::Devices) {
-                            this.dismiss_menu(window, cx);
-                        }
+                        this.finish_rex_reconnect(shown, restore, add, visible, window, cx);
                     }
                     outcome => {
                         let error = outcome
@@ -525,6 +520,34 @@ impl SpaceportWindow {
             });
         })
         .detach();
+    }
+
+    /// Ends a verified reconnect: the picker that asked for it closes before
+    /// the pane it came from claims the keys, so the dismissal's focus return
+    /// cannot land on top of the restored terminal. A page the user opened
+    /// while the request was pending keeps the keys it was given, and the
+    /// pane only comes back on screen.
+    fn finish_rex_reconnect(
+        &mut self,
+        shown: Option<Key>,
+        restore: Option<Key>,
+        add: bool,
+        visible: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if add || self.menu.page == Some(super::Page::Devices) {
+            self.dismiss_menu(window, cx);
+        }
+        if !visible {
+            return;
+        }
+        if self.menu.page.is_none() {
+            // Only the pane the request started from takes the keys back.
+            self.restore_rex_pane(shown.as_ref(), restore == shown, window, cx);
+        } else {
+            self.show_rex_pane(shown.as_ref(), cx);
+        }
     }
 
     pub(in crate::menu::devices) fn rex_device_action(
