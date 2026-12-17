@@ -112,6 +112,10 @@ test-perf budget="30":
     if [[ ${HERDR_PERF_UNCACHED+x} ]]; then test_filter=reference_terminal_sidebar_performance; fi
     HERDR_PERF_P95_MS="{{budget}}" cargo test --locked --release -p spaceport-gpui --features integration-test --test performance_gui "$test_filter" -- --ignored --nocapture --exact
 
+# Rex decoder baselines: first paint, live paint, reconnect, roster and pane projection.
+test-perf-rex:
+    cargo test --locked --release -p spaceport-rex-client --all-features --lib performance -- --nocapture --test-threads=1
+
 build-release:
     cargo build --locked --release -p spaceport-gpui -p spaceport-acp
 

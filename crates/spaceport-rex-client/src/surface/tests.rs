@@ -3,6 +3,7 @@
 use super::*;
 use spaceport_terminal::Damage;
 
+mod performance;
 mod primary;
 
 fn record(tag: u16, data: &[u8]) -> Vec<u8> {

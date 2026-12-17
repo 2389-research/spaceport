@@ -3,6 +3,7 @@
 use super::*;
 
 mod layout;
+mod performance;
 
 #[test]
 fn require_nullable_snapshot_lists() {

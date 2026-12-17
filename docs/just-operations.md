@@ -48,6 +48,7 @@ recipe rather than a note.
 | `just test-gui binary` | real native window tests; needs an active desktop |
 | `just test-sidebar` / `just test-sidebar-routing` | native font/routing suites |
 | `just test-perf budget` | release-mode performance budget |
+| `just test-perf-rex` | release-mode Rex decoder baselines; no daemon, socket or window needed |
 | `just stress-linux iterations cpus filter` | the Linux stress loop for endpoint tests (CI-adjacent; see the recipe) |
 
 ## Building and running
