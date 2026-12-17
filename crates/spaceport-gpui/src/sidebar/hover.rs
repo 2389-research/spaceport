@@ -98,6 +98,11 @@ impl SpaceportWindow {
     /// A press on a workspace row keeps its hover menu closed until the
     /// pointer leaves the row.
     pub(crate) fn press_hovered_workspace(&mut self, workspace: &str, position: Point<Pixels>) {
+        // Clicking the row a scroll slid under is the pointer's own arrival at
+        // it, so the void the scroll left behind has nothing left to hold: the
+        // press vetoes the menu by itself, and a pointer that comes back to
+        // that spot later is entering the row afresh.
+        self.hover_scrolled = None;
         self.hover = Some(HoverRest {
             workspace: workspace.to_owned(),
             position,

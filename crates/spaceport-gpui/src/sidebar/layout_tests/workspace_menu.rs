@@ -634,3 +634,84 @@ fn a_pointer_that_moves_after_a_scroll_ends_the_void(cx: &mut gpui::TestAppConte
         "the return after the move is an arrival"
     );
 }
+
+/// A press on the row a scroll slid under is the pointer's own arrival at it,
+/// so the scroll's void ends there: the pointer that leaves and comes back to
+/// the spot it clicked is entering the row afresh, and its dwell counts.
+#[gpui::test]
+fn a_press_on_the_row_a_scroll_slid_under_ends_the_void(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::bind_keys(cx);
+        let mut view = fixture_window(window, cx);
+        view.live.status = crate::state::ConnectionStatus::Connected;
+        view.active = true;
+        view.config.features.sidebar_hover_menu = true;
+        view
+    });
+    cx.simulate_resize(size(px(900.), px(700.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let poll = |view: &Entity<SpaceportWindow>,
+                cx: &mut gpui::VisualTestContext,
+                elapsed: std::time::Duration| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.poll_hover_menu(std::time::Instant::now() + elapsed, window, cx)
+            });
+        });
+    };
+    let rested = cx.debug_bounds("row-herdr").unwrap().center();
+    cx.simulate_mouse_move(rested, None, Modifiers::default());
+    cx.update(|_, cx| {
+        view.read(cx).sidebar_scroll[0].set_offset(point(px(0.), px(-40.)));
+    });
+    poll(&view, cx, std::time::Duration::ZERO);
+    assert!(
+        view.read_with(cx, |view, _| view.hover_scrolled.is_some()),
+        "the scroll voided the claim"
+    );
+
+    // The row the scroll slid under takes a click with the pointer still.
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| view.press_hovered_workspace("w1", rested));
+    });
+    assert!(
+        view.read_with(cx, |view, _| {
+            view.hover.as_ref().is_some_and(|hover| hover.pressed) && view.hover_scrolled.is_none()
+        }),
+        "the press ended the scroll's void"
+    );
+
+    // The pointer leaves the rows, then comes back to the spot it clicked.
+    cx.simulate_mouse_move(point(px(700.), px(400.)), None, Modifiers::default());
+    cx.update(|window, cx| {
+        view.update(cx, |view, _| view.hover_workspace("w1", false, window));
+    });
+    assert!(
+        view.read_with(cx, |view, _| view.hover.is_none()),
+        "leaving the row dropped the pressed claim"
+    );
+    cx.simulate_mouse_move(rested, None, Modifiers::default());
+    // GPUI may report no entry at all for a spot it already had hovered, so
+    // the entry is made where one did not arrive.
+    cx.update(|window, cx| {
+        view.update(cx, |view, _| {
+            if view.hover.is_none() {
+                view.hover_workspace("w1", true, window);
+            }
+        });
+    });
+    let armed = view.read_with(cx, |view, _| {
+        let hover = view.hover.as_ref()?;
+        assert!(hover.moved, "the return is an arrival");
+        Some(hover.workspace.clone())
+    });
+    let armed = armed.unwrap_or_else(|| panic!("the row the pointer returned to was not armed"));
+    poll(&view, cx, super::super::HOVER_MENU_DELAY);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.menu.page, Some(crate::menu::Page::Workspace));
+        assert_eq!(
+            crate::menu::workspace_tests::target_id(view),
+            Some(armed.as_str())
+        );
+    });
+}
