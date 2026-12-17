@@ -18,7 +18,7 @@ use super::CliError;
 pub(crate) use super::args::Args;
 pub use crate::control::{Cursor, EventKind, FontSize, Size, Sound, Switch};
 pub(crate) use preset::PresetCommand;
-#[cfg(test)]
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(crate) use preset::{PresetDirection, PresetDraft, PresetLayout};
 pub use rex::{ReplayPlan, RexReplayCommand};
 pub use settings::{
