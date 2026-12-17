@@ -319,6 +319,8 @@ Use `host select ID` to return to a connected Herdr host.
 
 Saved connections and the `--spaces` preview add `read_only`, `window_id`, `panes` and the sampled grid's `columns` and `rows`.
 For a saved device, `read_only` turns false when the selected terminal receives its first live frame.
+It turns true again while that pane holds a line back until Ctrl-C, and after its stream ends,
+which keeps the last screen on view.
 With device setup enabled, `devices` lists each saved label, target, connection state and session count when known.
 The top-level `target` identifies the device that owns the reported roster. The app never reconnects on a list request.
 The response excludes terminal contents.
