@@ -30,7 +30,9 @@ pub(super) struct SidebarRows {
     /// A plugin view hid every agent, rather than there being none.
     pub(super) filtered: bool,
     /// How many events in the Rex inbox nobody acknowledged and no snooze is
-    /// holding back, which the agents heading shows beside its name.
+    /// holding back, which the agents heading shows beside its name. A window
+    /// without Rex keeps no inbox, so it has no count.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
     pub(super) unread: usize,
     /// The focused agent's row when agents nest under their workspaces.
     pub(super) nested_focus: Option<SharedString>,
@@ -218,13 +220,20 @@ impl SpaceportWindow {
         }
         // The inbox leads the agents list, so an event is found before the
         // rows of the agent it came from. Every later row's position counts
-        // from the children it appends.
-        let inbox = Self::inbox_listing(cx);
-        let (mut agents, inbox_rows) = if m.agents_panel {
-            self.append_inbox(agents, &inbox, m, cx)
-        } else {
-            (agents, 0)
+        // from the children it appends. A window without Rex keeps no inbox,
+        // so it has no rows to count and nothing unread.
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        let (mut agents, inbox_rows, unread) = {
+            let inbox = Self::inbox_listing(cx);
+            let (agents, inbox_rows) = if m.agents_panel {
+                self.append_inbox(agents, &inbox, m, cx)
+            } else {
+                (agents, 0)
+            };
+            (agents, inbox_rows, inbox.unread)
         };
+        #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+        let (mut agents, inbox_rows) = (agents, 0);
         let mut agent_count = 0;
         let mut agent_highlighted = None;
         if !m.rex && m.agents_panel {
@@ -278,7 +287,8 @@ impl SpaceportWindow {
             search,
             highlighted: [spaces.highlighted, agent_highlighted],
             filtered,
-            unread: inbox.unread,
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            unread,
             nested_focus,
             host_rows: spaces.host_rows,
             drop_rows: spaces.drop_rows,

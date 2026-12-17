@@ -36,8 +36,9 @@ impl Attention {
     }
 
     /// An inbox holding `items`, kept in no file: the events a window shows
-    /// for a test, without the state directory a launch reads.
-    #[cfg(test)]
+    /// for a test, without the state directory a launch reads. Gated with
+    /// `sidebar::layout_tests::rex_inbox`, the test that draws it.
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
     pub(crate) fn seeded(items: Vec<super::Item>) -> Self {
         Self {
             inbox: Inbox::of(items),

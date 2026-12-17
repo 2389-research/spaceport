@@ -16,6 +16,7 @@ mod edges;
 mod frame;
 pub(super) mod header;
 pub(super) mod idle_badge;
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 mod inbox;
 mod measure;
 mod nested_agents;
