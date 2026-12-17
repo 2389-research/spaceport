@@ -30,10 +30,12 @@ at an `-sh` prompt. The report targets `w1:p3`; a poll reads `pane get` every
 | 2 | 900 ms (7 polls) |
 | 3 | 1036 ms (8 polls) |
 
-A second probe held the fixture fixed and changed one condition at a time. It
-reported `--state blocked`, then polled `pane get` for up to 4 s:
+A second probe held the fixture fixed and changed one condition at a time:
+`docs/investigations/report-agent-durability-1180.sh`. It reports
+`--state blocked`, then polls `pane get` for up to 4 s. The table is one run;
+the clear time varies with which detection pass sees the shell.
 
-| Variant | Action | Result |
+| Variant | Action | Result (one run) |
 | --- | --- | --- |
 | A | custom label `reviewer`, shell at prompt | cleared at 626 ms |
 | B | known label `claude`, shell at prompt | still `blocked` after 4 s |
@@ -110,7 +112,7 @@ For Herdr, in order of preference:
    (or `sheprd-acp`) rather than a bare shell.
 
 Until one of those lands, A52's finding 4 stays a runtime limitation, not a
-Spaceport defect. Keep issue #1180 open and track the Herdr request separately.
+Spaceport defect. Keep issue #1180 open with this proposal.
 
 ## What this does not prove
 
