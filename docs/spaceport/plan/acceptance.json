@@ -944,7 +944,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/a39-a40-herdr1-resource-measurements.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -965,7 +967,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/a39-a40-herdr1-resource-measurements.md"
+          ]
         },
         "core": {
           "status": "not_run",
