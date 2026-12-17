@@ -58,6 +58,35 @@ fn the_saved_pane_returns_on_screen_without_an_input_stream(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn a_window_showing_herdr_keeps_the_keyboard_when_the_layout_lands(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    cx.update(|window, cx| {
+        let focus = window.focused(cx);
+        view.update(cx, |view, cx| {
+            view.finish_rex_reconnect(
+                Landing {
+                    resumed: Resume::Open {
+                        key: key("b"),
+                        scroll: 0,
+                    },
+                    restore: None,
+                    shown: None,
+                },
+                false,
+                // The window is on Herdr, so the device has no surface to
+                // restore a pane onto and nothing may take the keys from it.
+                false,
+                window,
+                cx,
+            );
+            assert_eq!(window.focused(cx), focus);
+            assert!(view.flash.is_none());
+            assert!(cx.global::<Devices>().input_workers.is_empty());
+        });
+    });
+}
+
+#[gpui::test]
 fn a_pane_the_device_no_longer_has_is_named_and_nothing_opens(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
     cx.update(|window, cx| {
