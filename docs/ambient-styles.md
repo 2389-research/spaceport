@@ -20,16 +20,19 @@ crates/spaceport-sidebar/src/ambient/occupancy.rs what the sidebar's parts repor
 crates/spaceport-sidebar/src/ambient/alien/      the ten Alien Instruments studies
 crates/spaceport-sidebar/src/ambient/exo/        the sixteen Exo Array studies
 crates/spaceport-sidebar/src/ambient/draw.rs     the ordered draws a study makes
-crates/spaceport-gpui/src/sidebar/render/frame.rs  where the app mounts the layer
+crates/spaceport-gpui/src/sidebar/view/ambient.rs  the view that paints the scene behind the rows
+crates/spaceport-gpui/src/sidebar/render/frame.rs  the sidebar frame; opens the occupancy measurement
 ```
 
 ## What the layer is
 
 The layer is an element painted behind the sidebar's rows, in the space the
 rows, headings, the search field, the split edge and the footers leave. It is
-the panel's first child, so every row reads over it.
-`crates/spaceport-sidebar/src/ambient.rs:121` builds it, and
-`crates/spaceport-gpui/src/sidebar/render/frame.rs:83` mounts it.
+painted by its own child view beside the cached rows
+(`crates/spaceport-gpui/src/sidebar/view/ambient.rs`), so every row reads over
+it and a 60 fps ambient tick repaints the scene without rebuilding the sidebar
+rows. `crates/spaceport-sidebar/src/ambient.rs` builds the layer; the view
+mounts it absolute over the panel, under the rows.
 
 - It is absolute over the whole panel, and the panel clips its overflow. A
   study's shapes go into a second box as tall as the gap the rows leave, and
@@ -100,9 +103,12 @@ Sixteen instruments in four groups of four, from the Exo Array handoff.
 
 ## How to pick one
 
-**Settings → Sidebar → Ambient.** The row is a strip of segments, one for
-each style it offers, and those are the four classic scenes
-(`crates/spaceport-settings-window/src/pages/sidebar.rs:42`).
+**Settings → Sidebar → Ambient.** The row shows the style in force; clicking
+it opens a searchable gallery over all thirty styles, grouped Classic, Alien
+Instruments and Exo Array (with the four Exo families), the style in force
+checked; typing filters by name, section or family, the arrow keys step the
+tiles, Enter picks and Escape closes
+(`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`).
 
 **The config file.** Set the style under `[sidebar]`:
 
@@ -123,13 +129,6 @@ value the loader does not know stops the file from loading: `"Starfield"`,
 `"Phase Lock"`, `"sparkle"` and `""` are all refused
 (`crates/spaceport-settings/src/tests/ambient.rs`), and `spaceport config check`
 reports the file.
-
-**The gallery, in review.** A searchable gallery over all thirty styles is open
-as PR #1218 (`feat/ambient-picker-ui-stack`). It keeps a control naming the
-style in force and opens a search field, a count and tiles grouped Classic,
-Alien Instruments and Exo Array, with the style in force checked; the arrow
-keys step by the grid's columns, Enter picks and Escape closes. It lists names,
-not previews.
 
 ## How it renders
 
@@ -171,9 +170,11 @@ so a test can pin the shapes rather than the pixels.
   that, so the rows over the scene keep their contrast.
 - Every study is drawn at the control's neutral 0.5, the setting its reference
   frames use. The review app's gesture knobs are not part of Spaceport.
-- While a style is on, the sidebar's cached view rebuilds a frame per tick,
-  which is the largest thing the scene costs
-  (`crates/spaceport-sidebar/src/ambient.rs:21`).
+- While a style is on, the ambient view repaints a frame per tick; the cached
+  sidebar rows are not rebuilt. The scene's own cost is its geometry and path
+  build, measured per frame in `crates/spaceport-sidebar/tests/ambient_cost.rs`
+  (mean 0.75 ms over the 26 studies at 232x780; Mind Map 1.87 ms, Cymatics
+  1.50 ms).
 
 ## Sources, mockups and tests
 
@@ -192,30 +193,30 @@ Mockups:
 
 What the checks cover:
 
-- `cargo test -p spaceport-sidebar --lib` runs 319 tests: the stage and gap
+- `cargo test -p spaceport-sidebar --lib` runs 325 tests: the stage and gap
   arithmetic, the floor and clipping of every study, the 12 s seam, the same
   arguments giving the same frame, and each study's peak draw count against the
   handoff's `counts.json` (for example
   `ambient::alien::lock::tests::the_peaks_stay_near_the_handoffs_own_counts`).
 - `cargo test -p spaceport-settings --lib` parses all thirty spellings, checks
   the default is `off`, and refuses malformed values.
-- `cargo test -p spaceport-gpui --bin spaceport -- sidebar::tests::ambient`
-  checks that the layer exists only while a style is on, that a study draws
-  only in the gap the rows leave, that it adds no accessibility node, and that
-  the sidebar re-renders as the clock runs unless motion is reduced.
-- `cargo test -p spaceport-settings-window --lib` clicks each segment and
-  checks it reports the style it picks.
+- `cargo test -p spaceport-gpui --bin spaceport -- sidebar::` covers the scene:
+  it exists only while a style is on, a study draws only in the gap the rows
+  leave, it adds no accessibility node, an ambient tick repaints the scene and
+  not the sidebar rows (`a_scene_frame_repaints_the_scene_and_not_the_sidebar_rows`),
+  and both lists report the rows they paint (`the_lists_report_the_rows_they_paint`).
+- `cargo test -p spaceport-settings-window --lib` covers the picker's groups,
+  filter and keys; the window-level tests open it, filter, pick and close.
 
 ## Current caveats
 
 - The gap comes from the frame before, so a resize shows one frame at the old
   gap before it settles.
-- No frame-time profile at 60 fps has been measured. `counts.json` gives
-  reference shape counts, not native cost; a path can cost far more than a
-  quad. Profile Strata for draw calls and Mind Map for path vertices, Vector
-  Hive for path count and Cymatics for vertices before raising the rate.
+- The ignoring release benchmark `tests/ambient_cost.rs` measures shape
+  generation plus path building, not rasterisation: a native frame-time profile
+  on a real 40-workspace sidebar is still to be taken (a debug fixture measures
+  the ambient tick at 2.36 ms mean against 7.1–8.6 ms for a sidebar rebuild).
+  Stroking paths costs far more than the geometry (fills are much cheaper).
 - Native light and dark captures are still to be taken, along with native text
   contrast, focus behavior, screen-reader output and hit testing. The handoff's
   browser run only proves the web study.
-- The Settings gallery is in review (PR #1218). Until it lands, Settings offers
-  the four classic scenes and the other twenty-six are config-file only.
