@@ -11,6 +11,11 @@
 //! laid out before the parts it watches. A panel nothing has measured yet has no
 //! gap to draw in, which is why the layer shows its floor alone until the first
 //! measurement arrives.
+//!
+//! The gap the layer last drew a study in is kept here beside the measurement:
+//! the layer hands it back to the stage on the next frame, so a split that
+//! changes which gap is largest does not move the figure until the rows reach
+//! it.
 
 use gpui::{Bounds, Pixels};
 use std::{
@@ -21,7 +26,6 @@ use std::{
 /// The panel the ambient layer paints into, in window pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Panel {
-    pub x: f32,
     pub y: f32,
     pub width: f32,
     pub height: f32,
@@ -46,6 +50,9 @@ pub struct Occupancy {
     laying_out: Rc<RefCell<Vec<(f32, f32)>>>,
     /// The runs the frame before reported, waiting for the ambient layer.
     laid_out: Rc<RefCell<Vec<(f32, f32)>>>,
+    /// The gap the ambient layer last drew a study in, in panel pixels, kept
+    /// while the rows still leave it clear.
+    retained: Rc<Cell<Option<(f32, f32)>>>,
 }
 
 impl Occupancy {
@@ -63,7 +70,6 @@ impl Occupancy {
     /// Reports the panel the ambient layer paints into, in window pixels.
     pub fn see_panel(&self, bounds: Bounds<Pixels>) {
         self.panel.set(Some(Panel {
-            x: f32::from(bounds.origin.x),
             y: f32::from(bounds.origin.y),
             width: f32::from(bounds.size.width),
             height: f32::from(bounds.size.height),
@@ -77,7 +83,7 @@ impl Occupancy {
 
     /// Reports each of `bounds` as a run of the sidebar that paints there: the
     /// children of a list report one run per row.
-    pub fn see_all(&self, bounds: &[Bounds<Pixels>]) {
+    fn see_all(&self, bounds: &[Bounds<Pixels>]) {
         let mut laying_out = self.laying_out.borrow_mut();
         laying_out.extend(
             bounds
@@ -115,6 +121,18 @@ impl Occupancy {
             height: panel.height,
             bands: merge(&runs, panel.height),
         })
+    }
+
+    /// The gap the ambient layer last drew a study in, in panel pixels from the
+    /// panel's top edge, or `None` before it has drawn one.
+    pub(crate) fn retained_gap(&self) -> Option<(f32, f32)> {
+        self.retained.get()
+    }
+
+    /// Remembers `gap`, in panel pixels from the panel's top edge, as the gap
+    /// the ambient layer drew a study in.
+    pub(crate) fn retain_gap(&self, gap: (f32, f32)) {
+        self.retained.set(Some(gap));
     }
 }
 

@@ -78,6 +78,21 @@ impl SpacesRows {
     }
 }
 
+/// The rows a tracked-scroll list laid out, in window pixels, moved down by the
+/// scroll the list has taken. GPUI 0.3.0 fills a tracked list's scroll handle
+/// with its children's bounds and hands the prepaint listener an empty slice,
+/// so the listener reads them back from the handle instead.
+fn scrolled_rows(scroll: &ScrollHandle) -> Vec<Bounds<Pixels>> {
+    let offset = scroll.offset();
+    let mut rows = Vec::new();
+    let mut index = 0;
+    while let Some(row) = scroll.bounds_for_item(index) {
+        rows.push(row + offset);
+        index += 1;
+    }
+    rows
+}
+
 impl SpaceportWindow {
     /// Builds the frame's rows: each listed host's header and workspace rows,
     /// the devices layout's agent rows in their place, and the agents panel.
@@ -99,8 +114,8 @@ impl SpaceportWindow {
         let listed_scroll = self.sidebar_scroll[0].clone();
         let mut spaces = SpacesRows::new(
             div()
-                .on_children_prepainted(move |bounds, _, _| {
-                    listed.see_within(listed_scroll.bounds(), &bounds)
+                .on_children_prepainted(move |_, _, _| {
+                    listed.see_within(listed_scroll.bounds(), &scrolled_rows(&listed_scroll))
                 })
                 .id("spaces-scroll")
                 .debug_selector(|| "spaces-scroll".into())
@@ -121,8 +136,8 @@ impl SpaceportWindow {
         let found = self.ambient_occupancy.clone();
         let found_scroll = self.sidebar_scroll[1].clone();
         let agents = div()
-            .on_children_prepainted(move |bounds, _, _| {
-                found.see_within(found_scroll.bounds(), &bounds)
+            .on_children_prepainted(move |_, _, _| {
+                found.see_within(found_scroll.bounds(), &scrolled_rows(&found_scroll))
             })
             .id("agents-scroll")
             .debug_selector(|| "agents-scroll".into())

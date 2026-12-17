@@ -112,12 +112,15 @@ pub fn animation() -> Animation {
 /// none when the ambient animation is off. It takes no pointer events and
 /// makes no accessibility nodes.
 ///
-/// A study draws its floor over the whole panel below `occupancy`'s gap alone,
-/// and everything after the floor into a box as tall as that gap at its top, so
-/// the panel's own clipping cuts the shapes that reach past it: nothing of a
-/// study is ever drawn over a heading or a row. The gap comes from what the
-/// sidebar measured on the frame before, and a panel with nothing measured yet
-/// keeps the floor alone.
+/// A study draws its floor over the whole panel and everything after the floor
+/// into a box as tall as `occupancy`'s gap at its top, so the panel's own
+/// clipping cuts the shapes that reach past it: nothing of a study is ever
+/// drawn over a heading or a row. A frame with nothing above its floor — a
+/// panel with no room for a figure, or one nothing has measured yet — keeps the
+/// floor alone and gets no box to cut. The gap comes from what the sidebar
+/// measured on the frame before, and the gap the layer last drew a figure in is
+/// kept while the rows still leave it clear, so a split does not move the
+/// figure until the rows reach it.
 pub fn layer(ambient: Ambient, ink: Ink, occupancy: &Occupancy) -> Option<impl IntoElement> {
     let scene = study::scene(ambient)?;
     let seen = occupancy.occupied();
@@ -141,8 +144,16 @@ pub fn layer(ambient: Ambient, ink: Ink, occupancy: &Occupancy) -> Option<impl I
                         // The canvas outlives this tick, so it takes its own
                         // handle on the measurement.
                         let measured = watched.clone();
+                        let retained = watched.retained_gap();
                         let drawn = seen.as_ref().map(|seen| {
-                            study::frame(study, seen.width, seen.height, seconds, &seen.bands)
+                            study::frame_retaining(
+                                study,
+                                seen.width,
+                                seen.height,
+                                seconds,
+                                &seen.bands,
+                                retained,
+                            )
                         });
                         layer
                             .child(
@@ -155,33 +166,39 @@ pub fn layer(ambient: Ambient, ink: Ink, occupancy: &Occupancy) -> Option<impl I
                                 )
                                 .size_full(),
                             )
-                            .when_some(drawn, |layer, frame| {
-                                let clip = frame.clip();
-                                layer.child(
-                                    div()
-                                        .debug_selector(|| "sidebar-ambient-gap".into())
-                                        .absolute()
-                                        .top(px(clip.y))
-                                        .left_0()
-                                        .right_0()
-                                        .h(px(clip.h))
-                                        .overflow_hidden()
-                                        .child(
-                                            canvas(
-                                                |_, _, _| (),
-                                                move |bounds, _, window, _| {
-                                                    paint_frame(
-                                                        &frame,
-                                                        &ink,
-                                                        bounds.origin,
-                                                        window,
-                                                    );
-                                                },
-                                            )
-                                            .size_full(),
-                                        ),
-                                )
-                            })
+                            // A frame that draws only the floor has no figure
+                            // to cut, so it gets no box on an empty canvas.
+                            .when_some(
+                                drawn.filter(|frame| frame.draws.len() > 1),
+                                |layer, frame| {
+                                    watched.retain_gap((frame.stage.top, frame.stage.bottom));
+                                    let clip = frame.clip();
+                                    layer.child(
+                                        div()
+                                            .debug_selector(|| "sidebar-ambient-gap".into())
+                                            .absolute()
+                                            .top(px(clip.y))
+                                            .left_0()
+                                            .right_0()
+                                            .h(px(clip.h))
+                                            .overflow_hidden()
+                                            .child(
+                                                canvas(
+                                                    |_, _, _| (),
+                                                    move |bounds, _, window, _| {
+                                                        paint_frame(
+                                                            &frame,
+                                                            &ink,
+                                                            bounds.origin,
+                                                            window,
+                                                        );
+                                                    },
+                                                )
+                                                .size_full(),
+                                            ),
+                                    )
+                                },
+                            )
                     }
                 }
             }),

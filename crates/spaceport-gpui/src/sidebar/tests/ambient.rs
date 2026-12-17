@@ -220,10 +220,12 @@ fn a_study_draws_only_in_the_gap_the_rows_leave(cx: &mut TestAppContext) {
         );
         let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
         let drawn = study::frame(study, occupied.width, occupied.height, 0., &occupied.bands);
-        if !drawn.stage.animate {
+        // `layer` boxes only a frame that draws something above its floor, so a
+        // floor-only frame keeps an empty canvas and no gap to check.
+        if drawn.draws.len() <= 1 {
             assert!(
                 cx.debug_bounds("sidebar-ambient-gap").is_none(),
-                "{style:?} drew a gap with no room for a figure"
+                "{style:?} drew a gap with no figure to cut"
             );
             continue;
         }
@@ -255,6 +257,66 @@ fn a_study_draws_only_in_the_gap_the_rows_leave(cx: &mut TestAppContext) {
                 top + height <= *lo || top >= *hi,
                 "{style:?} draws over {lo}..{hi}: {top}..{}",
                 top + height
+            );
+        }
+    }
+}
+
+/// Both lists report the rows they paint, not just the headings and footers
+/// around them: the gap a study is cut to therefore leaves every workspace and
+/// agent row clear. GPUI 0.3.0 hands a tracked-scroll list's prepaint listener
+/// an empty slice, so the rows are read from the list's own layout here.
+#[gpui::test]
+fn the_lists_report_the_rows_they_paint(cx: &mut TestAppContext) {
+    let (panel, _, cx) = window_and_sidebar(Ambient::Lock, cx);
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    run_frames(cx, 2, Duration::from_millis(20));
+    let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
+    let occupied = cx
+        .update(|_, cx| panel.read(cx).ambient_occupancy.occupied())
+        .expect("the layer measured the panel");
+    let drawn = study::frame(
+        study_of(Ambient::Lock),
+        occupied.width,
+        occupied.height,
+        0.,
+        &occupied.bands,
+    );
+    let clip = drawn.clip();
+    for list in 0..2 {
+        let (rows, within) = cx.update(|_, cx| {
+            let scroll = &panel.read(cx).sidebar_scroll[list];
+            let offset = scroll.offset();
+            let mut rows = Vec::new();
+            let mut index = 0;
+            while let Some(row) = scroll.bounds_for_item(index) {
+                rows.push(row + offset);
+                index += 1;
+            }
+            (rows, scroll.bounds())
+        });
+        assert!(!rows.is_empty(), "list {list} listed no rows");
+        for row in rows {
+            // The list clips a row that scrolls past its edge, so only the part
+            // still in the viewport is painted, as `see_within` reports it.
+            let (top, bottom) = (
+                f32::from(row.top().max(within.top()) - sidebar.top()),
+                f32::from(row.bottom().min(within.bottom()) - sidebar.top()),
+            );
+            if bottom <= top {
+                continue;
+            }
+            assert!(
+                occupied
+                    .bands
+                    .iter()
+                    .any(|&(lo, hi)| lo <= top + 0.5 && hi >= bottom - 0.5),
+                "list {list} left {top}..{bottom} of the panel unoccupied: {:?}",
+                occupied.bands
+            );
+            assert!(
+                clip.y + clip.h <= top || clip.y >= bottom,
+                "a study is cut over list {list}'s {top}..{bottom}: {clip:?}"
             );
         }
     }
