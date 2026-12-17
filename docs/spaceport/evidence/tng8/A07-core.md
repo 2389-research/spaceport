@@ -37,13 +37,21 @@ Against the row's pass rule:
   delete of that workspace from the older base returns
   `Err(Error::Changed(workspace))` naming the id, and the saved document stays
   at version 4 with both workspaces and the archive flag intact.
-- **The UI path refuses the same way and does not touch the terminal.**
-  `P2-d` renames the group from a second client while the test window holds
-  version 1, clicks Add on the stale document, and gets a refusal whose flash
-  text names the group. The document stays at version 2, the row keeps
-  `"Changed elsewhere"` and an empty member list, and the fixture terminal
-  reports the **same pid and address** before and after. The test then advances
-  the document to version 3 and the same click succeeds at version 4.
+- **The UI path rebases a disjoint client edit and leaves the terminal
+  alone.** `P2-d`'s
+  `ui_membership_rebases_disjoint_client_edit_without_touching_terminal` holds
+  the test window on version 1 while a second client creates another workspace
+  (version 2), then clicks Add on the group. The write is accepted at
+  **version 3** and the saved document holds both the other writer's workspace
+  and the new member for the fixture terminal. The Core list still has one
+  terminal at the same address with the **same pid**. A Remove click then
+  empties the group's member list at **version 4**, the other writer's
+  workspace is still there, and the same pid and address are still listed.
+
+The UI's same-group refusal — a typed conflict, then a fenced `WriteUnknown`
+retry — is A08's named fixture
+(`ui_refuses_same_group_conflict_and_fences_an_uncertain_version`), which ran in
+the same `P2-d` log; [A08-core.md](A08-core.md) records it.
 
 ## What this record does not prove
 

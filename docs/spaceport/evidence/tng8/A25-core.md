@@ -1,8 +1,9 @@
-# A25 attachments — local Core stage (partial, Core leg)
+# A25 attachments — Core put route (partial, Core leg)
 
-Session `P2` (private Core). This is a partial attestation: the Core route A25
-needs for a *local* terminal ran, but nothing here puts a file to a remote
-machine, and no fixture observes the terminal screen during a transfer. The Core
+Session `P2` (private Core). This is a partial attestation: the Core put route
+ran for a terminal on the private hub's own core and for one qualified to a
+`lab` machine, but the "remote" machine is a second private core on this same
+host, and no fixture observes the terminal screen during a transfer. The Core
 leg stays `not_run`.
 
 ## What ran
@@ -39,13 +40,29 @@ The fixture issues no input or attach write at all: the transfer is a
 `terminal.put` call and nothing else, so no path was typed into the terminal by
 the transfer step.
 
+`P2-a`'s second machine-side test, `a_real_core_aggregates_a_fixture_machine`,
+also passed and puts a file through a **`lab`-qualified** terminal. It starts
+the terminal with `on: Some("lab")` (the address begins `lab/`), stages
+`binary.png` with the bytes `[0, 255, 65]` through
+`terminal_put(&resumed.address, "binary.png", &bytes)`, checks Core reports
+`bytes == 3`, and reads the returned path back with `std::fs::read`, which
+returns exactly those bytes. So the machine side does stage and recover a
+binary file; what that does not establish is set out below.
+
 ## What this record does not prove
 
-- **A remote target.** The terminal is started on the private hub's own core.
-  `P2-a`'s fixture-machine test does route a terminal to a `lab` machine, but it
-  never puts a file there, so "bytes reach the intended machine" is attested for
-  the local machine only.
-- **Nothing typed, observed.** The claim rests on the fixture issuing no input,
+- **A real remote machine.** The `lab` machine in
+  `a_real_core_aggregates_a_fixture_machine` is a second private core on this
+  same macOS host, reached through a `HC_SSH` relay script the fixture writes
+  itself. No SSH transport, remote filesystem or tailnet route is involved, and
+  the staged path is read by the test process on this host. "Bytes reach the
+  intended machine" is therefore attested for a same-host core, not for a
+  machine across a network.
+- **The path the program sees.** Core returns the staged path to the client;
+  neither fixture has the terminal's program echo or open that path, so the
+  transfer is proven to write the bytes and not to present the path to the
+  program.
+- **Nothing typed, observed.** The claim rests on the fixtures issuing no input,
   not on reading the terminal's cells; no screen assertion exists.
 - **The drag/drop and clipboard-image steps** in A25's scenario need `M·M8` and
   have not run. The Herdr 1 leg stays `not_run` with its existing records

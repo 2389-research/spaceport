@@ -161,9 +161,10 @@ pass rule attributes to Core is asserted by a test that ran. Seven stay
 `not_run` with the exact gap named: A06 (no fixture terminal, so no PID to
 compare across archive/delete), A09 (no Core saved-state fixture), A12 (the
 `PastCredit` refusal has no test), A18 (two of the three programs, no
-reachability case), A25 (no remote-target put), A39 (no `spaceport processes
---json` capture over a large session), A54 (show/hide and the missing-adapter
-message are native steps).
+reachability case), A25 (the `lab` machine is a same-host core, and the
+screen during a transfer is unobserved), A39 (no `spaceport processes --json`
+capture over a large session), A54 (show/hide and the missing-adapter message
+are native steps).
 
 ## Running these sessions locally
 
