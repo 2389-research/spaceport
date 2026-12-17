@@ -274,8 +274,9 @@ impl SpaceportWindow {
         }
     }
 
-    /// Closes the tab `group` shows, for Close Tab: a page at once, a Herdr
-    /// tab through its confirmation.
+    /// Closes the tab `group` shows, for Close Tab: a Herdr tab and a
+    /// herdr-core tab that drives its panes through its confirmation, and a
+    /// page at once.
     pub(crate) fn close_group_tab(
         &mut self,
         group: GroupId,
@@ -284,7 +285,7 @@ impl SpaceportWindow {
     ) {
         match self.group_pick(group) {
             Some(Pick::Herdr(tab)) => self.open_tab_close(&tab, window, cx),
-            Some(Pick::Page(id)) => self.close_browser_tab(id, window, cx),
+            Some(Pick::Page(id)) => self.close_tab(id, window, cx),
             None => {}
         }
     }

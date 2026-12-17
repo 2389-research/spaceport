@@ -263,7 +263,7 @@ impl SpaceportWindow {
         }
         match (action, &target) {
             (Action::NewTab, _) => self.new_core_terminal(window, cx),
-            (Action::Close, Target::Tab(_)) => self.close_browser_tab(tab, window, cx),
+            (Action::Close, Target::Tab(_)) => self.close_tab(tab, window, cx),
             (Action::Close, Target::Pane { terminal, .. }) => {
                 // A pane closes the way the shortcut's close does: a driving
                 // pane asks first, and a mirror stops watching. Only a mirror's

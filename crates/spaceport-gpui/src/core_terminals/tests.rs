@@ -34,4 +34,5 @@ mod spawn_identity;
 mod spawn_queue;
 #[cfg(unix)]
 mod tab_close;
+mod tab_close_ask;
 mod worker;
