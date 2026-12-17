@@ -50,7 +50,8 @@ use serde::{Deserialize, Serialize};
 /// 43: focus an already attached Rex terminal by its native IDs.
 /// 44: added the `chat stop`, `chat resume`, and `chat clear-queue` requests.
 /// 45: added the `workspace move` request.
-/// 46: added the read-only `briefing status` request and its reply.
+/// 46: added the read-only `briefing status` request and its reply, and the
+/// `briefing open` request beside it.
 pub const PROTOCOL_VERSION: u32 = 46;
 
 /// Bounds a request and a response alike.

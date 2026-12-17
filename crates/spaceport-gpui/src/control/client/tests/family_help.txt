@@ -9,7 +9,7 @@ spaceport COMMAND ... [--json] [--window ID]
   devices       Open the Devices overview
   workspace     Move the selected workspace up or down its sidebar list
   chat          Native views of sheprd-acp chats: start, list, show, or act on one
-  briefing      What this window's Briefing reading says about one session
+  briefing      One session the window's Briefing reading lists: its status, or opening it
   notes         Notes kept on worktrees
   worktree      Mute or unmute the caller's worktree
   host          List the window's hosts, show one, or mute one
@@ -139,6 +139,14 @@ spaceport briefing status PANE
     It reports no prompt, terminal cell, path or draft, and marks nothing
     reviewed. Exits 8 while Briefing is off (`agent_entry = existing`), 5 when
     the window's reading lists no such session, and 1 when it lists one twice.
+spaceport briefing open PANE
+    Open the terminal of the session listed for that Herdr pane of the host
+    the window shows, by focusing that same pane. The host and daemon boot
+    come from the window's own reading, so the pane is the whole target and no
+    focused pane stands in for it. Nothing is spawned, and no input is sent.
+    Exits 5 when the window has not read the host yet, its reading lists no
+    such session, or that session is no longer where the reading named it, and
+    1 when the reading lists the pane twice or the window cannot ask its host.
 
 === notes ===
 spaceport notes [list]

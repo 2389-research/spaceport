@@ -60,6 +60,9 @@ fn only_requests_the_protocol_says_wait_may_park() {
         Request::Briefing(call(BriefingOp::Status {
             pane_id: "w1:p1".into(),
         })),
+        Request::Briefing(call(BriefingOp::Open {
+            pane_id: "w1:p1".into(),
+        })),
         Request::Tab(call(TabOp::List {})),
         Request::Host(call(HostOp::Ports)),
         Request::Settings(call(SettingsOp::Bell)),

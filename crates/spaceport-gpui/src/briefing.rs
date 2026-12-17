@@ -142,6 +142,7 @@ impl Roster {
 
 pub(crate) mod detail;
 pub(crate) mod list;
+pub(crate) mod open;
 pub(crate) mod roster_detail;
 pub(crate) mod roster_list;
 pub(crate) mod selection;

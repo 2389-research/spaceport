@@ -1,4 +1,5 @@
-//! `briefing`: one session's bounded status, printed for a person or a script.
+//! `briefing`: one session's bounded status, or its terminal, printed for a
+//! person or a script.
 #[cfg(test)]
 mod tests;
 
@@ -41,6 +42,13 @@ pub(super) fn briefing(op: BriefingOp, context: &Context) -> crate::Result<Outpu
                 "age_ms": status.age_ms,
                 "gaps": status.gaps,
             }),
+        ),
+        // The pane the window asked its host to focus.
+        Response::Briefing {
+            reply: Reply::Open { pane_id },
+        } => Output::data(
+            format!("Asked the host to focus pane {pane_id}"),
+            &serde_json::json!({ "pane_id": pane_id }),
         ),
         response => Err(unexpected(response)),
     }

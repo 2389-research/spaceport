@@ -19,6 +19,7 @@ use std::{
     time::Instant,
 };
 
+mod briefing_open;
 mod briefing_status;
 mod catalog;
 mod config_reload;

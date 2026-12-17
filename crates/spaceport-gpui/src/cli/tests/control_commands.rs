@@ -273,6 +273,31 @@ fn briefing_names_the_pane_it_reports_on() {
 }
 
 #[test]
+fn briefing_opens_the_pane_it_names() {
+    assert_eq!(
+        command(&["briefing", "open", "w1:p1"]),
+        ControlCommand::Briefing(BriefingOp::Open {
+            pane_id: "w1:p1".into(),
+        })
+    );
+    assert_eq!(
+        command(&["briefing", "open", "w1:p1", "--json", "--window", "4"]),
+        ControlCommand::Briefing(BriefingOp::Open {
+            pane_id: "w1:p1".into(),
+        })
+    );
+    // A target is required, and nothing stands in for the focused pane.
+    for words in [
+        &["briefing", "open"][..],
+        &["briefing", "open", ""],
+        &["briefing", "open", "w1:p1", "extra"],
+        &["briefing", "focus", "w1:p1"],
+    ] {
+        assert!(parse(words).is_err(), "{words:?}");
+    }
+}
+
+#[test]
 fn host_tag_takes_a_host_and_any_number_of_tags() {
     assert_eq!(
         command(&["host", "tag", "devbox", "work", "client acme"]),
