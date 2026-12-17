@@ -1,6 +1,6 @@
 # Rex qualification under D81
 
-[Scope and stages](https://github.com/2389-research/spaceport/issues/546) · [R0 findings](../evidence/rex-r0.md) · [Tasks](IMPLEMENTATION_TASKS.md#r0--verify-rex-control-identity-and-terminal-contracts)
+[Scope and stages](https://github.com/2389-research/spaceport/issues/546) · [R0 findings](../evidence/rex-r0.md) · [Runtime interfaces](11-rex-runtime-interfaces.md) · [Tasks](IMPLEMENTATION_TASKS.md#r0--verify-rex-control-identity-and-terminal-contracts)
 
 Keep Rex off by default. The [Mac sidebar preview](../evidence/rex-r0.md#mac-sidebar-preview) supports private qualification.
 No client currently qualifies for release. Preserve D58 and D71 for Herdr.
@@ -21,7 +21,8 @@ Keep observation independent of the Core hub. Share pure types and reducers belo
 Use bounded workers with one request in flight, correlated replies and partial frame retention.
 Return typed failures for missing methods, incompatible builds, denied access, lost connections and malformed replies.
 Keep event handling off UI threads. Bound frames, handoff buffers and write batches.
-On loss or overflow, invalidate the epoch and input immediately. Require explicit reconnection through the connection worker.
+On loss or overflow, invalidate the epoch and input immediately. Then follow the [recovery rule](11-rex-runtime-interfaces.md#8-recovery-and-reconnect):
+the app opens an unchanged device again by itself, and only a person reconnects one whose identity, authorization or version changed.
 Reverify identity and capabilities before replacing the entire projection. Never replay input or retry uncertain mutations.
 
 ## Observation
@@ -102,7 +103,8 @@ Stop input on selection change or loss. Keep up to four recent streams while the
 Release a stream with pending input or resize on departure. Detach before closing a healthy connection.
 Consume events in order on each channel. Only complete roster projections can replace an earlier pending display update.
 If a passive export fails, clear its cells and keep healthy terminal streams available.
-If the device drops, require **Reconnect**. Recheck the host and native IDs. Never switch to another terminal on failure.
+If a device's identity, authorization or version changed, require **Reconnect**. Recheck the host and native IDs. Never switch to another terminal on failure.
+A transport loss on an unchanged device follows the [recovery rule](11-rex-runtime-interfaces.md#8-recovery-and-reconnect) instead.
 
 Allow 4 MiB for text and 32 MiB for graphics records per snapshot.
 Keep the newest history pages that fit, and name the dropped lines in one marker row above the oldest kept line.
