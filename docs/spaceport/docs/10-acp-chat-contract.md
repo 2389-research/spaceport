@@ -192,6 +192,12 @@ so they are runtime-owned: they live in the program, appear in every snapshot,
 and are dropped with a warning naming each one if the session cannot send them
 (`Session::drop_queue`).
 
+Performance is budgeted separately, because a bound says what a queue may hold
+and not what a path may cost: the measured baseline and the chat budgets live in
+[`evidence/acp-c0c-baseline.md`](../evidence/acp-c0c-baseline.md), and
+`just test-chat-perf` asserts them. Nothing in ordinary CI enters a wall-clock
+gate.
+
 ## 7. Questions and approvals
 
 - A question is an ACP `session/request_permission`; anything else an agent asks
