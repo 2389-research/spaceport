@@ -114,6 +114,8 @@ impl Localize for Error {
                 method = method.to_string(),
                 error = source.localize()
             ),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            Self::RexWorkspace(error) => error.localize(),
             Self::ScreenshotImage => fl!("error-screenshot-image"),
             Self::ScreenshotWrite { path: file, source } => fl!(
                 "error-screenshot-write",

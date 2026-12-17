@@ -78,6 +78,26 @@ fn report_identifies_the_selected_pane_without_screen_contents(cx: &mut gpui::Te
     });
 }
 
+/// A live Rex device pinned to [`workspace_sample`], as a window that may ask
+/// Rex for a workspace has it. The transport rejects the option-like host
+/// before starting SSH, so a creation these tests let run fails fast.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) fn rex_device() -> Monitor {
+    let mut monitor = Monitor::alongside_herdr();
+    monitor.view = View::Rex;
+    monitor.device = Some("-fixture".into());
+    let mut sample = workspace_sample();
+    let Ok(pin) = spaceport_rex_client::control::Pin::decode(sample.roster.to_string().as_bytes())
+    else {
+        panic!("invalid workspace fixture")
+    };
+    monitor.pin = Some(Arc::new(pin));
+    sample.spaces.clear();
+    sample.rows.clear();
+    monitor.publish(sample);
+    monitor
+}
+
 pub(in crate::rex) fn workspace_sample() -> Observation {
     let mut roster: spaceport_rex_client::Roster = serde_json::from_value(sample().roster).unwrap();
     let space = &mut roster.sessions[0];

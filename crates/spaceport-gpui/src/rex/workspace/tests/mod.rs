@@ -3,8 +3,13 @@
 use super::*;
 use crate::{
     controls::Command,
-    rex::{View, tests::spaces::workspace_sample},
+    rex::{
+        View,
+        tests::spaces::{rex_device, workspace_sample},
+    },
 };
+
+mod refusals;
 
 #[gpui::test]
 fn new_workspace_on_empty_rex_requires_a_verified_device(cx: &mut gpui::TestAppContext) {
@@ -28,29 +33,13 @@ fn new_workspace_on_empty_rex_requires_a_verified_device(cx: &mut gpui::TestAppC
     assert!(cx.debug_bounds("flash").is_some());
 }
 
-fn device() -> Monitor {
-    let mut monitor = Monitor::alongside_herdr();
-    monitor.view = View::Rex;
-    // The transport rejects option-like hosts before starting SSH.
-    monitor.device = Some("-fixture".into());
-    let mut sample = workspace_sample();
-    let Ok(pin) = Pin::decode(sample.roster.to_string().as_bytes()) else {
-        panic!("invalid workspace fixture")
-    };
-    monitor.pin = Some(Arc::new(pin));
-    sample.spaces.clear();
-    sample.rows.clear();
-    monitor.publish(sample);
-    monitor
-}
-
 #[gpui::test]
 fn shortcut_reports_a_failed_connection_without_falling_back_to_herdr(
     cx: &mut gpui::TestAppContext,
 ) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         crate::bind_keys(cx);
-        cx.set_global(device());
+        cx.set_global(rex_device());
         cx.set_global(RexDevices::default());
         let view = crate::sidebar::layout_tests::fixture_window(window, cx);
         window.focus(&view.focus, cx);
@@ -73,7 +62,7 @@ fn shortcut_reports_a_failed_connection_without_falling_back_to_herdr(
 
 #[test]
 fn only_one_request_can_own_the_active_device() {
-    let mut monitor = device();
+    let mut monitor = rex_device();
     let Some(request) = monitor.reserve_workspace() else {
         panic!("expected live device")
     };
@@ -96,7 +85,7 @@ fn only_one_request_can_own_the_active_device() {
 #[gpui::test]
 fn receipt_waits_for_its_terminal_and_cannot_steal_focus(cx: &mut gpui::TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
-        cx.set_global(device());
+        cx.set_global(rex_device());
         cx.set_global(RexDevices::default());
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
@@ -120,7 +109,7 @@ fn receipt_waits_for_its_terminal_and_cannot_steal_focus(cx: &mut gpui::TestAppC
             let Some(previous) = cx.global_mut::<Monitor>().reserve_workspace() else {
                 panic!("no request")
             };
-            let mut replacement = device();
+            let mut replacement = rex_device();
             replacement.device = Some("-other".into());
             replacement.publish(workspace_sample());
             cx.set_global(replacement);

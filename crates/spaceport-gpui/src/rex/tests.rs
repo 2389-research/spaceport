@@ -5,7 +5,7 @@
     reason = "2026-12-13: fixture setup and assertions must fail on unexpected errors"
 )]
 use super::*;
-pub(super) mod spaces;
+pub(crate) mod spaces;
 use serde_json::json;
 
 #[gpui::test]
