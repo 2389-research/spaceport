@@ -3,6 +3,7 @@
 ABOUTME: Keep the feed address in sparkle.json and derive every artifact URL from one host.
 """
 
+import argparse
 import importlib.util
 import json
 from dataclasses import dataclass
@@ -239,3 +240,25 @@ def channel(name, path=CHANNELS, sparkle=SPARKLE):
     if name not in table:
         raise ValueError(f"Unknown release channel {name}; expected one of {', '.join(sorted(table))}")
     return table[name]
+
+
+def artifact_kind(name):
+    """The signed-artifact kind a release of this channel must carry."""
+    return channel(name).appcast_download.kind
+
+
+def main(argv=None):
+    # The packaging, signing and verification scripts need a channel's artifact
+    # kind, and keep no second copy of it: one spelling lives in this table.
+    parser = argparse.ArgumentParser(description="Print one release channel setting")
+    parser.add_argument("--kind", metavar="CHANNEL", required=True,
+                        help="channel whose signed-artifact kind to print")
+    args = parser.parse_args(argv)
+    try:
+        print(artifact_kind(args.kind))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"channels.py: {error}") from error
+
+
+if __name__ == "__main__":
+    main()

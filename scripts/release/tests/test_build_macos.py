@@ -29,7 +29,8 @@ class BuildMacosTests(unittest.TestCase):
             shutil.copyfile(SCRIPTS / name, scripts / name)
         sdk_fixture(scripts, self.root / "sdk")
         (scripts / "package-macos.sh").write_text(
-            'set -eu\n[[ ! -e sourced && $# == 6 && -s $5 ]]\n'
+            'set -eu\n[[ ! -e sourced && $# == 7 && $6 == release && -s $5 ]]\n'
+            '[[ $7 == ${CHANNEL_EXPECTED:-macos-preview} ]]\n'
             'printf "package\\n" >> calls\nmkdir "$4/Spaceport.app"\n'
             '[[ ${FAIL_PACKAGE:-0} == 0 ]]\n'
         )
@@ -50,7 +51,9 @@ class BuildMacosTests(unittest.TestCase):
                 *(f'[[ ${{{name}+present}} != present ]]' for name in SECRETS),
                 '[[ $MACOSX_DEPLOYMENT_TARGET == 14.2 ]]',
                 '[[ $CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP == none ]]',
-                '[[ $SPACEPORT_MACOS_PREVIEW_VERSION == 20260920.3 ]]',
+                '[[ -z ${SPACEPORT_MACOS_PREVIEW_VERSION:-} || $SPACEPORT_MACOS_PREVIEW_VERSION == 20260920.3 ]]',
+                '[[ -z ${SPACEPORT_PRODUCTION_VERSION:-} || $SPACEPORT_PRODUCTION_VERSION == 20260920.3 ]]',
+                '[[ ${SPACEPORT_MACOS_PREVIEW_VERSION:+preview}${SPACEPORT_PRODUCTION_VERSION:+production} == ${CHANNEL_EXPECTED:-macos-preview} ]]',
                 '[[ ! -e sourced ]]',
                 'printf "%s\\n" "$*" >> calls',
                 '[[ ${FAIL_BUILD:-0} == 0 ]]',
@@ -69,6 +72,7 @@ class BuildMacosTests(unittest.TestCase):
         (scripts / "smoke-cli.py").write_text('import sys\n')
         (scripts / "sign-macos.sh").write_text(
             'set -eu\n[[ $1 == 20260920.3 && $2 == "$3/Spaceport.app" && $4 == universal && $5 == installed ]]\n'
+            '[[ $6 == ${CHANNEL_EXPECTED:-macos-preview} ]]\n'
             'printf "sign\\n" >> calls\nprintf "sign diagnostic\\n"\n'
             '[[ ${MISSING_DMG:-0} == 0 ]] || exit 0\n'
             'printf "mock dmg" > "$3/Spaceport-$1-universal-apple-darwin.dmg"\n'
@@ -78,9 +82,10 @@ class BuildMacosTests(unittest.TestCase):
             'printf preserve > target/distribution/20260920.3-release-universal/existing\nfi\n'
         )
 
-    def run_build(self, version="20260920.3", success=False):
+    def run_build(self, version="20260920.3", success=False, channel="macos-preview"):
         result = subprocess.run(
-            ["/bin/bash", str(self.root / "scripts/release/build-macos.sh"), version, "release", "universal", "installed"],
+            ["/bin/bash", str(self.root / "scripts/release/build-macos.sh"), version, "release", "universal",
+             "installed", channel],
             env=self.env, capture_output=True, text=True, timeout=10,
         )
         self.assertEqual(result.returncode == 0, success, result.stderr)
@@ -107,6 +112,20 @@ class BuildMacosTests(unittest.TestCase):
         self.config()
         self.env['HERDR_RELEASE_VERSION'] = '20260920.3'
         self.assertIn('remains blocked', self.run_build())
+        self.assertFalse((self.root / 'calls').exists())
+
+    def test_each_signed_channel_carries_its_own_version_variable(self):
+        for channel in ("macos-preview", "production"):
+            with self.subTest(channel=channel):
+                self.config()
+                self.env["CHANNEL_EXPECTED"] = channel
+                self.run_build(success=True, channel=channel)
+                shutil.rmtree(self.root / "target/distribution/20260920.3-release-universal")
+                (self.root / "calls").unlink()
+
+    def test_an_unpublished_channel_is_refused_before_building(self):
+        self.config()
+        self.assertIn('Channel must be', self.run_build(channel="stable"))
         self.assertFalse((self.root / 'calls').exists())
 
     def test_build_retry_order_and_existing_output(self):

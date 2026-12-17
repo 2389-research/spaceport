@@ -20,3 +20,8 @@ new_output() {
     [[ ! -e $1 && ! -L $1 ]] || fail "Output already exists: $1"
     [[ -d $(dirname -- "$1") ]] || fail "Output parent must exist: $1"
 }
+# A signed channel is one entry in channels.json; the kind its release must carry
+# is read from that table rather than spelled again in each script.
+channel_kind() {
+    python3 "$release_root/scripts/release/channels.py" --kind "$1"
+}

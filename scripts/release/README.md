@@ -166,10 +166,16 @@ enabled build requires one manual installation; older copies cannot bootstrap
 themselves. Updates replace Spaceport and its bundled chat adapter, never either
 Herdr runtime.
 
-Only the preview channel has a publication route today. The `macos-stable-feed`
-release name and its URL are configured and checked, but no workflow creates that
-feed, no release builds the production channel, and publishing it needs its own
-owner authorization.
+The channel table, the packaging, signing and verification scripts and the feed
+publisher all name one channel, so a build of either channel writes that
+channel's `SUFeedURL`, that channel's signed-artifact kind and, once a run
+publishes it, that channel's fixed feed. What stays owner-supplied is the route
+themselves: no workflow builds or publishes a production release yet, so
+`macos-stable-feed` does not exist, and a production publication still needs its
+own trigger and signing environment. The owner authorized the production route
+under D74/D75 on 2026-12-17; the two inputs named under
+[release channels](#release-channels-and-download-metadata) are what a workflow
+needs from that authorization.
 
 The build embeds pinned Sparkle 2.10.1 and its license, preserving framework
 symlinks. Signing rechecks all original framework bytes before credentials,
@@ -185,15 +191,16 @@ signed channel, each the fixed release asset named beside it.
 }
 ```
 
-The preview packager and signer require `channel=macos-preview` in each
-compiled identity record before accepting a binary. Rebuild unsigned inputs
+The packager and signer require the selected channel's name in each compiled
+identity record before accepting a binary; both take it as an argument and
+default to `macos-preview`. Rebuild unsigned inputs
 that predate this field. Existing published previews still read the same signed
-feed. The preview packager writes its URL as `SUFeedURL`; the app checks it
+feed. The packager writes the channel's URL as `SUFeedURL`; the app checks it
 against the same table at startup, so a preview never follows the stable feed and
 a production build never follows the preview's. Feed URLs are https release
 assets served from one host, and a bundle carrying any other address refuses to
 start the updater. `sparkle_framework.py configure --channel production` writes
-the stable channel, which no release route invokes yet.
+the stable channel, which only the production build route would run.
 
 ### Release channels and download metadata
 
@@ -225,8 +232,10 @@ Both channels publish one naming scheme:
 
 Previews and production share that version space - `preview_identity` accepts the
 same calendar version for both - so one ordering and one validator cover both
-channels, and a version is published once. Only the tag differs in meaning: a
-preview tag builds a prerelease, a stable tag a publication.
+channels, and a version is published once. The channels differ in what publishing
+the tag produces: a preview tag builds a prerelease, a stable tag a publication.
+Which route a given tag starts is the owner's choice, and no workflow builds a
+production release yet.
 
 A release page carries, for either channel, the disk image named in the channel's
 download entry and unchanged since signing, `SHA256SUMS` beside it, and the
@@ -244,17 +253,36 @@ prerelease channel with the releases list.
 
 `sparkle-feed.py create` and `verify` take `--channel`, defaulting to
 `macos-preview`, so each channel's appcast names the artifact from the same table
-and never verifies as the other channel's appcast. Creating and
-publishing `macos-stable-feed`, a production build/sign/packaging route that also
-writes the `signed-macos-production` artifact kind, and any tagged production
-publication remain open gates: `publish-sparkle-feed.py` publishes only the
-preview channel.
+and never verifies as the other channel's appcast. The build, packaging, signing
+and verification scripts take the same channel as their last argument and default
+to `macos-preview`; the signer and verifier read the artifact kind a channel must
+carry from `channels.json` (`channels.py --kind CHANNEL`), so `production` writes
+and checks `signed-macos-production`. `publish-sparkle-feed.py` takes `--channel`
+too, defaulting to `macos-preview`: it reads the fixed marker release from the
+table, refuses a referenced release whose prerelease flag is not the channel's,
+and creates the marker as a prerelease in either channel.
+
+Two inputs for a production publication remain owner-supplied, and no workflow
+uses them yet:
+
+- The GitHub environment that holds production signing credentials, either a new
+  `macos-production` environment with its own required reviewers or the existing
+  `macos-preview` one. The environment is repository settings, never a source file.
+- How a production publication is triggered. A `v*` tag push already starts
+  `macos-preview.yml`, so a second tag-triggered workflow would double-build every
+  preview. An explicit `workflow_dispatch` on main with a version, commit and
+  channel keeps preview tags unchanged; a tag marker is the alternative.
+
+Creating `macos-stable-feed`, the production workflow and any tagged production
+publication are therefore still open under G-RELEASE, beside a native install and
+relaunch check of a production build.
 
 Only the protected signing job receives `SPARKLE_PRIVATE_KEY`, over the SDK
 signer's stdin. It signs the final stapled DMG and appcast. Publication verifies
 those signatures with the public key, publishes the immutable dated prerelease,
 downloads and verifies that public artifact, then replaces `appcast.xml` on the
-fixed `macos-preview-feed` release. The marker tag stays fixed. Signed previous
+fixed marker release of that channel - `macos-preview-feed` for previews. The
+marker tag stays fixed. Signed previous
 feed versions must increase; an existing marker missing its asset fails closed.
 GitHub replaces assets through delete/upload, so checks can briefly fail while
 the feed changes. Keep the prior signed feed in retained workflow evidence.
@@ -521,6 +549,10 @@ bash scripts/release/package-macos.sh VERSION ARM64_BINARY X86_64_BINARY OUTPUT_
 bash scripts/release/sign-macos.sh VERSION OUTPUT_DIR/Spaceport.app OUTPUT_DIR universal import
 ```
 
+Both take an optional final channel argument, `macos-preview` by default; a
+`production` build carries the stable channel's `SUFeedURL`, writes the
+`signed-macos-production` kind and is verified against it.
+
 macOS assembly requires Apple command-line tools. It produces unsigned
 `Spaceport.app`, containing the arm64 or universal GUI, plist, icon, root `LICENSE` and `NOTICE`,
 protocol license/attribution, Octicons license, and third-party notices.
@@ -734,7 +766,8 @@ than fabricated fallback text or a broad license exception.
 
 Use Apple Silicon macOS with Xcode command-line tools, the pinned Rust toolchain,
 `jq`, and `cargo-about 0.9.2`. The build command takes explicit profile, architecture,
-and signing mode; its defaults are **debug arm64 unsigned**. Acquire the pinned
+signing mode and channel; its defaults are **debug arm64 unsigned macos-preview**.
+Acquire the pinned
 SDK once in an unused output directory, then export its path before building:
 
 ```sh
@@ -742,6 +775,8 @@ python3 scripts/release/sparkle_framework.py acquire target/sparkle-sdk
 export SPARKLE_FRAMEWORK_PATH="$PWD/target/sparkle-sdk"
 bash scripts/release/build-macos.sh VERSION debug arm64 unsigned
 bash scripts/release/build-macos.sh VERSION debug arm64 installed
+# The production channel builds the same app under SPACEPORT_PRODUCTION_VERSION:
+bash scripts/release/build-macos.sh VERSION debug arm64 installed production
 # The just recipe always requests installed-identity signing:
 just dmg VERSION debug arm64
 ```
