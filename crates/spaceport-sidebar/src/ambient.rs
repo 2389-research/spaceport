@@ -35,7 +35,7 @@ mod warp;
 pub use occupancy::Occupancy;
 
 use self::{
-    draw::{Draw, Frame},
+    draw::{Clip, Draw, Frame},
     study::Scene,
 };
 use gpui::{prelude::*, *};
@@ -231,33 +231,44 @@ fn paint_frame(frame: &Frame, ink: &Ink, origin: Point<Pixels>, window: &mut Win
                 window.paint_quad(fill(quad, rgb(shade(*colour)).opacity(*alpha)));
             }
             Draw::Path {
-                points,
-                width,
-                ink: colour,
-                alpha,
+                ink: colour, alpha, ..
             } => {
-                let mut path = if *width > 0. {
-                    stroke(*width)
-                } else {
-                    PathBuilder::fill()
-                };
-                let mut steps = points.iter();
-                if let Some(&(x, y)) = steps.next() {
-                    path.move_to(at(x, y));
-                }
-                for &(x, y) in steps {
-                    path.line_to(at(x, y));
-                }
-                if *width <= 0. {
-                    // A fill closes its outline, as `ctx.fill()` does.
-                    path.close();
-                }
-                if let Ok(path) = path.build() {
+                if let Some(path) = outline(draw, origin, clip) {
                     window.paint_path(path, rgb(shade(*colour)).opacity(*alpha));
                 }
             }
         }
     }
+}
+
+/// The outline a study's `Draw::Path` paints into a canvas whose top-left
+/// corner is `origin`, moved so the frame's `clip` begins there: the painter's
+/// own conversion, so what it hands GPUI is what a measurement builds.
+///
+/// `None` for a quad, which paints as one rectangle, and for a path that cannot
+/// be built, which paints nothing either way.
+pub fn outline(draw: &Draw, origin: Point<Pixels>, clip: Clip) -> Option<Path> {
+    let Draw::Path { points, width, .. } = draw else {
+        return None;
+    };
+    let mut path = if *width > 0. {
+        stroke(*width)
+    } else {
+        PathBuilder::fill()
+    };
+    let at = |x: f32, y: f32| origin + point(px(x - clip.x), px(y - clip.y));
+    let mut steps = points.iter();
+    if let Some(&(x, y)) = steps.next() {
+        path.move_to(at(x, y));
+    }
+    for &(x, y) in steps {
+        path.line_to(at(x, y));
+    }
+    if *width <= 0. {
+        // A fill closes its outline, as `ctx.fill()` does.
+        path.close();
+    }
+    path.build().ok()
 }
 
 /// A stroke `width` pixels wide, round-joined as the handoff's `paint.js` draws
