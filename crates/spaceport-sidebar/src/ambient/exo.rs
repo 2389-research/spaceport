@@ -22,15 +22,19 @@ pub use super::{
     },
 };
 
+mod bridge;
+mod cleavage;
 mod colony;
 mod cymatics;
 mod facsimile;
 mod hive;
+mod knot;
 mod lexicon;
 mod occultation;
 mod parallax;
 mod peristalsis;
 mod readouts;
+mod shipwright;
 mod splice;
 mod switchyard;
 mod vigil;
@@ -45,8 +49,8 @@ const SPANS: [f32; 16] = [
     254., 232., 275., 256., 300., 312., 270., 316., 285., 278., 241., 270., 302., 273., 248., 286.,
 ];
 
-/// The study at each index, in the handoff's order. A study still to be ported
-/// holds `None`, and its frame is then the shared readouts alone.
+/// The study at each index, in the handoff's order: all sixteen are ported, and
+/// an index past the table draws the shared readouts alone.
 const INSTRUMENTS: [Option<fn(&mut G)>; 16] = [
     Some(wayfinder::plot),   // Wayfinder
     Some(vigil::plot),       // Vigil
@@ -60,10 +64,10 @@ const INSTRUMENTS: [Option<fn(&mut G)>; 16] = [
     Some(lexicon::plot),     // Lexicon
     Some(cymatics::plot),    // Cymatics
     Some(hive::plot),        // Vector Hive
-    None,                    // Shipwright
-    None,                    // Flux Bridge
-    None,                    // Knot Lab
-    None,                    // Cleavage
+    Some(shipwright::plot),  // Shipwright
+    Some(bridge::plot),      // Flux Bridge
+    Some(knot::plot),        // Knot Lab
+    Some(cleavage::plot),    // Cleavage
 ];
 
 /// Every draw study `i` makes in a `w` by `h` panel, `seconds` into the loop,
