@@ -3,6 +3,7 @@
 use super::*;
 mod held;
 mod refresh;
+mod restore;
 mod state;
 
 #[gpui::test]
