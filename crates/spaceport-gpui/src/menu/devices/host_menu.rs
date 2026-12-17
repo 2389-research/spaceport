@@ -380,6 +380,10 @@ impl SpaceportWindow {
         .detach();
     }
 
+    /// Applies a removal's result. On success the catalog watcher drops the
+    /// device, and a filter or selection on it falls back to Local, as for any
+    /// removal; the header keeps pulsing until then, which
+    /// `prune_device_removals` ends.
     fn device_removed(
         &mut self,
         id: &str,
@@ -388,43 +392,43 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         match &result {
-            Ok(_) => tracing::info!(
+            Ok(()) => tracing::info!(
                 category = "device_remove",
                 id,
                 "Device removed; waiting for the catalog to drop it"
             ),
-            Err(error) if unknown_outcome(error) => tracing::warn!(
+            Err(error) => self.device_not_removed(id, label, error),
+        }
+        cx.notify();
+    }
+
+    /// A removal the CLI did not finish. A refusal it reported stops the pulse
+    /// and says why; a missed deadline leaves the outcome unknown, so the
+    /// saved devices are read again rather than called a failure.
+    fn device_not_removed(&mut self, id: &str, label: &str, error: &crate::Error) {
+        self.menu.removing_devices.remove(id);
+        if unknown_outcome(error) {
+            // The CLI missed its deadline: read the list again rather than
+            // report a failure the device may not have.
+            tracing::warn!(
                 category = "device_remove",
                 id,
                 "Device removal timed out; the catalog decides"
-            ),
-            Err(_) => tracing::warn!(category = "device_remove", id, "Device removal failed"),
-        }
-        // On success the catalog watcher drops the device, and a filter or
-        // selection on it falls back to Local, as for any removal. The header
-        // keeps pulsing until then; `prune_device_removals` clears the mark.
-        if let Err(error) = result {
-            self.menu.removing_devices.remove(id);
-            let timed_out = unknown_outcome(&error);
-            if timed_out {
-                // The CLI missed its deadline: read the list again rather
-                // than report a failure the device may not have.
-                self.catalog.reload();
-            }
-            self.notices.show(
-                crate::notice::Cause::Command,
-                if timed_out {
-                    error.to_string()
-                } else {
-                    fl!(
-                        "host-menu-remove-failed",
-                        device = label,
-                        error = error.to_string(),
-                    )
-                },
             );
+            self.catalog.reload();
+            self.notices
+                .show(crate::notice::Cause::Command, error.to_string());
+            return;
         }
-        cx.notify();
+        tracing::warn!(category = "device_remove", id, "Device removal failed");
+        self.notices.show(
+            crate::notice::Cause::Command,
+            fl!(
+                "host-menu-remove-failed",
+                device = label,
+                error = error.to_string(),
+            ),
+        );
     }
 
     /// Forget removal marks for devices the catalog no longer lists.
