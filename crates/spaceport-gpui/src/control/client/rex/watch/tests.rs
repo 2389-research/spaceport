@@ -82,6 +82,34 @@ fn an_agent_that_changed_is_one_row_and_the_rest_stay_quiet() {
 }
 
 #[test]
+fn a_reader_that_missed_a_wake_sees_the_difference_it_missed() {
+    // The app changed twice while the reader printed nothing: what it gets is
+    // the difference between the last fleet it printed and the one that
+    // arrived, so no row is reported twice and none is dropped.
+    let before = fleet(vec![device(
+        Some("lab"),
+        "live",
+        vec![agent("s", "a", "working"), agent("s", "b", "working")],
+    )]);
+    let after = fleet(vec![device(
+        Some("lab"),
+        "live",
+        vec![agent("s", "a", "blocked"), agent("s", "c", "working")],
+    )]);
+    assert_eq!(
+        changes(Some(&before), &after)
+            .iter()
+            .map(|change| change.text(cursor(5, 6)))
+            .collect::<Vec<_>>(),
+        [
+            "5:6  lab  blocked  s/a  pi · a · web",
+            "5:6  lab  working  s/c  pi · c · web",
+            "5:6  lab  gone  s/b",
+        ]
+    );
+}
+
+#[test]
 fn a_host_that_went_lists_its_agents_before_itself() {
     let before = fleet(vec![device(
         Some("lab"),
