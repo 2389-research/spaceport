@@ -1,8 +1,14 @@
 #![allow(clippy::unwrap_used)]
 mod version_guidance;
 
-use super::{Page, VersionNotice, version_mismatch::UPDATE_COMMAND};
-use crate::sidebar::layout_tests::{fixture_window, full_draw};
+use super::{
+    Page, VersionNotice,
+    version_mismatch::{ClientUpdate, UPDATE_COMMAND, client_update, client_update_label},
+};
+use crate::{
+    i18n::fl,
+    sidebar::layout_tests::{fixture_window, full_draw},
+};
 use spaceport_client::VersionMismatch;
 
 fn outdated(version: Option<&str>) -> VersionMismatch {
@@ -101,10 +107,22 @@ fn a_refused_handshake_is_announced_once_and_copies_the_command(cx: &mut gpui::T
     });
 }
 
+/// The app is the side to update, so the notice's primary action is the one
+/// this platform can reach: Sparkle's check on macOS, the releases page
+/// where no in-app updater exists.
+#[test]
+fn the_client_update_action_follows_the_platform() {
+    if cfg!(target_os = "macos") {
+        assert_eq!(client_update(), ClientUpdate::Check);
+        assert_eq!(client_update_label(), fl!("commands-check-for-updates"));
+    } else {
+        assert_eq!(client_update(), ClientUpdate::Releases);
+        assert_eq!(client_update_label(), fl!("version-mismatch-open-releases"));
+    }
+}
+
 #[gpui::test]
-fn a_newer_daemon_reports_the_mismatch_without_an_unavailable_update_action(
-    cx: &mut gpui::TestAppContext,
-) {
+fn a_newer_daemon_offers_the_update_this_platform_can_run(cx: &mut gpui::TestAppContext) {
     let (view, cx) = cx.add_window_view(fixture_window);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
@@ -118,8 +136,22 @@ fn a_newer_daemon_reports_the_mismatch_without_an_unavailable_update_action(
         });
         full_draw(window, cx).clear(cx);
     });
+    // Nothing to copy: this side's Herdr is fine, the app is old.
     assert!(cx.debug_bounds("version-mismatch-command").is_none());
-    assert!(cx.debug_bounds("version-mismatch-action").is_none());
+    assert!(cx.debug_bounds("version-mismatch-action").is_some());
     cx.simulate_keystrokes("enter");
-    cx.update(|_, cx| assert_eq!(view.read(cx).menu.page, Some(Page::VersionMismatch)));
+    cx.update(|_, cx| {
+        assert_eq!(view.read(cx).menu.page, None);
+        // macOS ran the update command, and this build has no Sparkle to run.
+        // The other platforms opened the releases page instead and said nothing.
+        if cfg!(target_os = "macos") {
+            assert_eq!(
+                view.read(cx)
+                    .notices
+                    .text()
+                    .map(|text| plain(text.to_owned())),
+                Some(plain(crate::updates::Error::Unsupported.localize()))
+            );
+        }
+    });
 }

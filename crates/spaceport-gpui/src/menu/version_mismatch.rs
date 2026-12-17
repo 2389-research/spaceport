@@ -5,11 +5,37 @@
 // i18n: migrated
 use super::Page;
 use crate::i18n::fl;
-use crate::{SpaceportWindow, fonts::StyledFont, notifications::safe_text, window::Flash};
+use crate::{
+    SpaceportWindow, controls::Command, fonts::StyledFont, notifications::safe_text, window::Flash,
+};
 use gpui::{prelude::*, *};
 use spaceport_client::{ConnectTarget, MIN_HERDR_VERSION, VersionMismatch};
 
 pub(crate) const UPDATE_COMMAND: &str = "herdr update"; // i18n: data
+
+/// What this platform offers a reader whose app is older than its daemon:
+/// macOS has Sparkle, and the other platforms have the releases page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ClientUpdate {
+    Check,
+    Releases,
+}
+
+pub(crate) fn client_update() -> ClientUpdate {
+    if cfg!(target_os = "macos") {
+        ClientUpdate::Check
+    } else {
+        ClientUpdate::Releases
+    }
+}
+
+/// The primary action's words for [`ClientUpdate`].
+pub(crate) fn client_update_label() -> String {
+    match client_update() {
+        ClientUpdate::Check => fl!("commands-check-for-updates"),
+        ClientUpdate::Releases => fl!("version-mismatch-open-releases"),
+    }
+}
 
 /// What the open notice describes, captured as it opens so a retry that
 /// resets the connection cannot change the text under the reader.
@@ -121,7 +147,18 @@ impl SpaceportWindow {
                 );
                 self.dismiss_menu(window, cx);
             }
-            VersionMismatch::ClientOutdated { .. } => {}
+            // The app is the side to update, and only it can start that.
+            VersionMismatch::ClientOutdated { .. } => {
+                self.dismiss_menu(window, cx);
+                match client_update() {
+                    ClientUpdate::Check => {
+                        self.command(Command::CheckForUpdates, window, cx);
+                    }
+                    ClientUpdate::Releases => {
+                        cx.open_url(crate::updates::RELEASES_PAGE);
+                    }
+                }
+            }
         }
     }
 
@@ -142,6 +179,11 @@ impl SpaceportWindow {
                 .child(label)
         };
         let daemon = matches!(notice.mismatch, VersionMismatch::DaemonOutdated { .. });
+        let primary = if daemon {
+            fl!("version-mismatch-copy")
+        } else {
+            client_update_label()
+        };
         div()
             .debug_selector(|| "version-mismatch".into())
             .child(
@@ -175,21 +217,14 @@ impl SpaceportWindow {
                     .flex_wrap()
                     .gap(px(8.))
                     .p(px(8.))
-                    .when(daemon, |row| {
-                        row.child(
-                            button(
-                                "version-mismatch-action",
-                                fl!("version-mismatch-copy"),
-                                true,
-                            )
-                            .on_click(cx.listener(
-                                |this, _, window, cx| {
-                                    cx.stop_propagation();
-                                    this.act_on_version_mismatch(window, cx);
-                                },
-                            )),
-                        )
-                    })
+                    .child(
+                        button("version-mismatch-action", primary, true).on_click(cx.listener(
+                            |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.act_on_version_mismatch(window, cx);
+                            },
+                        )),
+                    )
                     .child(
                         button(
                             "version-mismatch-dismiss",
