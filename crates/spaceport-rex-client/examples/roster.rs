@@ -29,7 +29,11 @@ fn report() -> Result<(), Box<dyn std::error::Error>> {
             let timeout = Some(std::time::Duration::from_secs(3));
             socket.set_read_timeout(timeout)?;
             socket.set_write_timeout(timeout)?;
-            spaceport_rex_client::control::observe(socket, &pin, |roster| {
+            spaceport_rex_client::control::observe(socket, &pin, |observed| {
+                // A refreshing scan repeats no roster. The last summary stands.
+                let spaceport_rex_client::control::Observed::Settled(roster) = observed else {
+                    return Ok(true);
+                };
                 line(summary(roster)?)?;
                 Ok(mode == "--follow")
             })?;

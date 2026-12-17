@@ -4,5 +4,6 @@ use super::*;
 mod attachment;
 mod deadline;
 mod session;
+mod settle;
 #[cfg(target_os = "macos")]
 mod terminal;

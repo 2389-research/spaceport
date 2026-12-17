@@ -42,6 +42,7 @@ Use the installed server's revision 31 control contract from `/llms.txt`.
 Subscribe with `session.attach_all` and scope `all` for block events.
 Buffer early events. Apply the snapshot, then apply events above its response sequence in order.
 Keep each session's view revision separate from the connection sequence. Refetch newer views and list detached blocks separately.
+Retry a layout that moves under every read with bounded backoff; end the epoch only on loss, gap or overflow.
 Use each terminal's own status response sequence. End the epoch on gaps, overflow or `event_dropped`.
 Never merge two unrelated CLI streams by arrival time.
 
