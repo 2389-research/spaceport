@@ -1,0 +1,40 @@
+ Pi ready
+› Answer with the single word READY.
+  📎 journey-note.txt
+
+! Pi needs you to sign in: run `pi` and use /login, or set your provider's API key
+
+────────────────────────────────────────────────── Failed after 1ms ──────────────────────────────────────────────────
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│Ask Pi…                                                                                                               │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+Enter send · Alt+Enter newline · Esc cancel · Shift+Tab mode · Ctrl+O settings · Ctrl+D quit
