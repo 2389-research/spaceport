@@ -113,6 +113,7 @@ test-perf budget="30":
     HERDR_PERF_P95_MS="{{budget}}" cargo test --locked --release -p spaceport-gpui --features integration-test --test performance_gui "$test_filter" -- --ignored --nocapture --exact
 
 # Assert the recorded chat budgets; see docs/spaceport/evidence/acp-c0c-baseline.md.
+# The defaults are one machine's release numbers; pass your own to compare.
 test-chat-perf update="10" reconnect="1000" command="200" bytes="65536":
     #!/usr/bin/env bash
     set -euo pipefail

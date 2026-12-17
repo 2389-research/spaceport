@@ -126,8 +126,22 @@ to check a change against them:
 ```sh
 just test-chat-perf                       # release, recorded budgets
 just test-chat-perf update=5 reconnect=500 command=100 bytes=65536
-just test-chat-perf reconnect=5000 command=1000    # the debug column
 ```
+
+The recipe runs the release profile, so it can only exercise the release
+column. To check the debug column, give the debug numbers to the debug command
+in §2 yourself:
+
+```sh
+SPACEPORT_ACP_PERF_UPDATE_US=100 SPACEPORT_ACP_PERF_RECONNECT_US=5000 \
+SPACEPORT_ACP_PERF_COMMAND_US=1000 SPACEPORT_ACP_PERF_SNAPSHOT_BYTES=65536 \
+  cargo test --locked -p spaceport-acp --bins performance -- \
+  --nocapture --test-threads=1
+```
+
+That run passed all 11 comparisons on this machine: projection 8.7 µs of 100 µs,
+replay 301.1 µs of 5 ms, command round trip 35.8 µs of 1 ms, snapshot frame
+24,158 bytes of 65,536.
 
 A budget miss is reported as the cell's measured value and the budget it broke:
 
