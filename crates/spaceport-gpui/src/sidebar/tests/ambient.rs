@@ -36,6 +36,16 @@ fn window_with(
     (sidebar, cx)
 }
 
+/// The same window with what both of its views have drawn, for the frames a
+/// test runs.
+fn window_and_panel(
+    ambient: Ambient,
+    cx: &mut TestAppContext,
+) -> (Entity<SpaceportWindow>, &mut VisualTestContext) {
+    let (panel, _, cx) = window_and_sidebar(ambient, cx);
+    (panel, cx)
+}
+
 /// The same window, with the panel that holds the sidebar so a test can read
 /// what it measured.
 fn window_and_sidebar(
@@ -97,29 +107,87 @@ fn the_scene_fills_the_panel_only_when_a_style_is_on(cx: &mut TestAppContext) {
     }
 }
 
+/// A scene buys a canvas a tick, not every row: its frames redraw the scene's
+/// own view and leave the cached sidebar's render count where it was, which is
+/// what keeps a large workspace list from being rebuilt sixty times a second.
 #[gpui::test]
-fn the_scene_re_renders_the_sidebar_as_the_clock_runs_unless_motion_is_reduced(
-    cx: &mut TestAppContext,
-) {
+fn a_scene_frame_repaints_the_scene_and_not_the_sidebar_rows(cx: &mut TestAppContext) {
     for reduced in [false, true] {
         cx.update(|cx| cx.set_reduce_motion(reduced));
         for style in [Ambient::Off, Ambient::Warp] {
-            let (sidebar, cx) = window_with(style, cx);
+            let (panel, cx) = window_and_panel(style, cx);
             cx.update(|window, cx| full_draw(window, cx).clear(cx));
-            let before = sidebar.read_with(cx, |sidebar, _| sidebar.renders);
+            let (rows, scene) = counts(&panel, cx);
             run_frames(cx, 4, Duration::from_millis(150));
-            let after = sidebar.read_with(cx, |sidebar, _| sidebar.renders);
-            let moving = style != Ambient::Off && !reduced;
-            if moving {
+            let (rows_after, scene_after) = counts(&panel, cx);
+            assert_eq!(
+                rows_after, rows,
+                "{style:?} redrew the rows at reduced={reduced}: {rows} -> {rows_after}"
+            );
+            // Whatever else, a frame of the scene never becomes a frame of the
+            // rows: the budget holds for as long as the loop runs.
+            run_frames(cx, 3, Duration::from_millis(150));
+            let (rows_later, scene_later) = counts(&panel, cx);
+            assert_eq!(rows_later, rows, "{style:?} redrew the rows later on");
+            if style != Ambient::Off && !reduced {
                 assert!(
-                    after > before,
-                    "{style:?} did not move: {before} -> {after}"
+                    scene_after > scene,
+                    "{style:?} did not repaint: {scene} -> {scene_after}"
+                );
+                assert!(
+                    scene_later > scene_after,
+                    "{style:?} stopped repainting: {scene_after} -> {scene_later}"
                 );
             } else {
-                assert_eq!(after, before, "{style:?} reduced={reduced}");
+                // A still scene draws the frame the rows laid out, and no
+                // other: it settles rather than holding the loop open.
+                assert!(
+                    scene_after <= scene + 1,
+                    "{style:?} drew {scene} -> {scene_after} with nothing moving"
+                );
+                assert_eq!(
+                    scene_later, scene_after,
+                    "{style:?} kept drawing at reduced={reduced}"
+                );
             }
         }
     }
+}
+
+/// The scene takes the frame the rows lay out. Rows that move without resizing
+/// the panel — a collapsed list, a scrolled one — redraw neither of the two
+/// cached views on their own, so the scene draws again only because the rows
+/// told it to, which is what keeps a study in the gap the rows now leave.
+#[gpui::test]
+fn the_scene_draws_again_when_the_rows_move_without_motion(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (panel, cx) = window_and_panel(Ambient::Lock, cx);
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    run_frames(cx, 2, Duration::from_millis(20));
+    let (rows, scene) = counts(&panel, cx);
+    // Nothing resizes the panel: only the rows the spaces section lists do.
+    panel.update(cx, |panel, cx| {
+        panel.sidebar_workspaces_expanded = false;
+        cx.notify();
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    run_frames(cx, 2, Duration::from_millis(20));
+    let (rows_after, scene_after) = counts(&panel, cx);
+    assert!(rows_after > rows, "the rows did not lay out again");
+    assert!(
+        scene_after > scene,
+        "the scene kept the gap the old rows left: {scene} -> {scene_after}"
+    );
+}
+
+/// What the sidebar's view and the scene's view have drawn so far.
+fn counts(panel: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> (usize, usize) {
+    panel.read_with(cx, |panel, cx| {
+        (
+            panel.sidebar_view.read(cx).renders,
+            panel.ambient_view.read(cx).renders,
+        )
+    })
 }
 
 #[gpui::test]
@@ -171,6 +239,42 @@ fn the_scene_fills_the_panel_past_the_rows_and_reads_above_the_old_wash(cx: &mut
             );
         }
     }
+}
+
+/// The bar's icons and its Workspaces title are the column's own surface: the
+/// scene lies behind the panel they leave, neither under them nor wider than
+/// it.
+#[gpui::test]
+fn the_scene_lies_behind_the_panel_beside_the_activity_bar(cx: &mut TestAppContext) {
+    let (_, cx) = cx.add_window_view(move |window, cx| {
+        let mut view = fixture_window(window, cx);
+        view.config.sidebar_style.ambient = Ambient::Warp;
+        view.config.sidebar_style.activity_bar = true;
+        view
+    });
+    cx.simulate_resize(size(px(1000.), px(800.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let bar = cx.debug_bounds("activity-bar").expect("the bar leads");
+    let title = cx
+        .debug_bounds("activity-title")
+        .expect("the panel is titled");
+    let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
+    let scene = cx
+        .debug_bounds("sidebar-ambient")
+        .expect("the scene is drawn");
+    assert_eq!(scene.left(), bar.right(), "the scene lies over the bar");
+    assert_eq!(
+        scene.top(),
+        title.bottom(),
+        "the scene lies under the title"
+    );
+    assert_eq!(
+        scene.left(),
+        sidebar.left(),
+        "the scene starts at the panel"
+    );
+    assert_eq!(scene.size.width, sidebar.size.width);
+    assert_eq!(scene.size.height, sidebar.size.height);
 }
 
 #[gpui::test]

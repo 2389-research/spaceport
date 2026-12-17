@@ -323,15 +323,16 @@ impl SpaceportWindow {
             .map(|(slot, _)| *slot);
         let sidebar = self
             .sidebar_column_width(f32::from(window.viewport_size().width))
-            .map(|width| {
-                (
-                    crate::sidebar::view_element(
-                        &self.sidebar_view,
-                        width,
-                        window.is_a11y_active(),
-                    ),
+            .map(|width| Sidebar {
+                ambient: self
+                    .ambient_layer_shown()
+                    .then(|| self.ambient_view.clone()),
+                view: crate::sidebar::view_element(
+                    &self.sidebar_view,
                     width,
-                )
+                    window.is_a11y_active(),
+                ),
+                width,
             });
         // The tab strip reserves its moving marks afresh; a hidden sidebar
         // leaves none behind.
@@ -792,10 +793,17 @@ impl SpaceportWindow {
                 .flex_1()
                 .min_h_0()
                 .relative()
-                .children(sidebar.map(|(sidebar, width)| {
+                .children(sidebar.map(|sidebar| {
+                    let width = sidebar.width;
+                    let panel = crate::sidebar::view_panel(
+                        sidebar.view,
+                        sidebar.ambient.as_ref(),
+                        width,
+                        self.ambient_inset(),
+                    );
                     let column = match merged {
-                        true => self.sidebar_column(sidebar, window, cx).into_any_element(),
-                        false => sidebar.into_any_element(),
+                        true => self.sidebar_column(panel, window, cx).into_any_element(),
+                        false => panel,
                     };
                     self.sliding_sidebar(column, width)
                 }))
@@ -828,13 +836,21 @@ impl SpaceportWindow {
     }
 }
 
+/// The sidebar column: the cached sidebar view, the width the body gives it,
+/// and the ambient scene's own view when one lies behind its rows.
+struct Sidebar {
+    ambient: Option<Entity<crate::sidebar::AmbientView>>,
+    view: ViewElement<AnyView>,
+    width: f32,
+}
+
 /// What the body made: the content, whether the strip stands in for the
 /// title bar, and the sidebar to slide beside it.
 struct Body {
     content: AnyElement,
     fill: crate::backdrop::Fill,
     merged: bool,
-    sidebar: Option<(ViewElement<AnyView>, f32)>,
+    sidebar: Option<Sidebar>,
 }
 
 /// The groups this frame lays out: what each holds, and the sidebar beside
@@ -844,7 +860,7 @@ struct Areas {
     fill: crate::backdrop::Fill,
     parked_font: Font,
     shown: Vec<Shown>,
-    sidebar: Option<(ViewElement<AnyView>, f32)>,
+    sidebar: Option<Sidebar>,
     slots: Vec<Slot>,
     terminal_slot: Option<Slot>,
     window_frame: Option<crate::presentation::Picture>,

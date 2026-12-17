@@ -267,7 +267,7 @@ fn what_reading_the_measurement_costs() {
         })
         .collect();
     const FRAMES: usize = 200;
-    occupancy.see_all(&rows);
+    occupancy.see_within(panel, &rows);
     let mut elapsed = Duration::ZERO;
     let mut bands = 0;
     for _ in 0..FRAMES {
@@ -278,7 +278,7 @@ fn what_reading_the_measurement_costs() {
         elapsed += started.elapsed();
         bands = seen.map_or(0, |seen| seen.bands.len());
         occupancy.begin();
-        occupancy.see_all(&rows);
+        occupancy.see_within(panel, &rows);
     }
     let per_frame = elapsed.as_secs_f64() * 1000. / FRAMES as f64;
     eprintln!(
