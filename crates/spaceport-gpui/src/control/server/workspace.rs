@@ -4,8 +4,7 @@
 //! answers.
 use super::app::refused;
 use super::in_free_window;
-use crate::SpaceportWindow;
-use crate::control::protocol::{Call, ErrorCode, Response, workspace::WorkspaceOp};
+use crate::control::protocol::{Call, Response, workspace::WorkspaceOp};
 use crate::controls::Command;
 use gpui::App;
 
@@ -16,9 +15,9 @@ pub(super) fn serve(call: Call<WorkspaceOp>, cx: &mut App) -> Response {
     };
     // A Rex device lists its own workspaces, which the daemon cannot reorder.
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
-    if SpaceportWindow::rex_visible(cx) && !crate::rex::allows(command) {
+    if crate::SpaceportWindow::rex_visible(cx) && !crate::rex::allows(command) {
         return Response::error(
-            ErrorCode::Unsupported,
+            crate::control::protocol::ErrorCode::Unsupported,
             crate::i18n::fl!("sidebar-rex-title"),
         );
     }
