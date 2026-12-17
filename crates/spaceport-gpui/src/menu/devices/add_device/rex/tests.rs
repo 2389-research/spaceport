@@ -4,6 +4,7 @@ use super::*;
 use crate::sidebar::layout_tests::fixture_window;
 use std::prelude::v1::test;
 mod abilities;
+mod address;
 mod disconnect_destination;
 mod manage;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
