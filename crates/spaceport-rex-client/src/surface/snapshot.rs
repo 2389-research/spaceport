@@ -206,11 +206,19 @@ fn restore(header: &[u8], size: Size, records: Records<'_, '_>) -> Result<Emulat
     // budgets. The active pages must always fit and include the visible grid.
     let limit = (MAX_HISTORY + usize::from(size.rows()))
         .min(spaceport_terminal::MAX_SCROLLBACK_CELLS / usize::from(size.cols()));
+    let mut dropped = 0;
     while total > limit {
         let page = older.pop().ok_or(Error::Limit)?;
-        total -= usize::from(word(page, 2)?);
+        let height = usize::from(word(page, 2)?);
+        total -= height;
+        dropped += height;
     }
-    let mut term = Emulator::new(size, MAX_HISTORY);
+    // One line past the history budget, so the gap row never pushes out a line
+    // that survived the trim above.
+    let mut term = Emulator::new(size, MAX_HISTORY + 1);
+    if dropped > 0 {
+        gap_row(&mut term, dropped);
+    }
     let mut wrapped = None;
     for page in older.into_iter().rev().chain(pages) {
         let height = usize::from(word(page, 2)?);
@@ -226,6 +234,21 @@ fn restore(header: &[u8], size: Size, records: Records<'_, '_>) -> Result<Emulat
     restore_saved_cursor(&mut term, size, &screen[52..])?;
     restore_cursor(&mut term, screen, x, y, modes)?;
     Ok(term)
+}
+
+/// Name the history the budget above dropped, as the oldest history row.
+/// Without it a scrolled-up view would continue from older text and read the
+/// gap as real output. The row is emulator content like any shell output, so it
+/// is not a translated app message, and it is cut to the grid's width so a
+/// narrow terminal never wraps it into a second row.
+pub(super) fn gap_row(term: &mut Emulator, dropped: usize) {
+    let text = format!("--- {dropped} earlier lines dropped ---");
+    let end = text
+        .char_indices()
+        .nth(usize::from(term.size().cols()))
+        .map_or(text.len(), |(index, _)| index);
+    term.feed(&text.as_bytes()[..end]);
+    term.feed(b"\r\n");
 }
 
 // Ghostty v1 puts the optional 23-byte saved cursor before the hyperlink tag.
