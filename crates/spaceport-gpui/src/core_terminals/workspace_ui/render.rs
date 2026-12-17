@@ -234,12 +234,7 @@ impl SpaceportWindow {
             };
             let available = live.is_some();
             let label = match live {
-                Some(info) => bounded(
-                    info.name
-                        .as_deref()
-                        .or(info.title.as_deref())
-                        .unwrap_or(&terminal_id),
-                ),
+                Some(info) => terminal_label(info, &terminal_id),
                 None => format!(
                     "{core_id}/{terminal_id} ({})",
                     fl!("core-workspace-member-unavailable")
@@ -279,6 +274,7 @@ impl SpaceportWindow {
                                 row.role(Role::Button)
                                     .aria_label(format!("{core_id}/{terminal_id}"))
                                     .cursor_pointer()
+                                    .hover(|row| row.underline())
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.open_core_workspace_member(
                                             group,
@@ -317,31 +313,43 @@ impl SpaceportWindow {
             rows = rows.child(fl!("core-workspace-members-more", count = remaining));
         }
         if let Some(local_core) = local_core {
-            let available = terminals.iter().filter(|info| {
-                // A closed tab's terminal keeps its record until Core removes
-                // it, so only one that still runs can join a group.
-                info.state.live()
-                    && !info.id.as_str().contains('/')
-                    && !workspace.members.iter().any(|member| {
-                        member.core_id == local_core && member.terminal_id == info.id.as_str()
-                    })
-            });
-            for info in available.take(50) {
+            let available: Vec<_> = terminals
+                .iter()
+                .filter(|info| {
+                    // A closed tab's terminal keeps its record until Core removes
+                    // it, so only one that still runs can join a group.
+                    info.state.live()
+                        && !info.id.as_str().contains('/')
+                        && !workspace.members.iter().any(|member| {
+                            member.core_id == local_core && member.terminal_id == info.id.as_str()
+                        })
+                })
+                .take(50)
+                .collect();
+            // The hint and the dimmer colour are what tell these rows apart
+            // from the member rows above them, whose names open a terminal.
+            if !available.is_empty() {
+                rows = rows.child(
+                    div()
+                        .debug_selector(|| "core-member-available".into())
+                        .pt_1()
+                        .truncate()
+                        .text_color(rgb(theme.subtext()))
+                        .child(fl!("core-workspace-member-available")),
+                );
+            }
+            for info in available {
                 let core_id = local_core.to_owned();
                 let terminal_id = info.id.to_string();
                 let add_selector = format!("core-member-add-{group}-{core_id}-{terminal_id}");
-                let label = bounded(
-                    info.name
-                        .as_deref()
-                        .or(info.title.as_deref())
-                        .unwrap_or(info.id.as_str()),
-                );
+                let label = terminal_label(info, info.id.as_str());
                 rows = rows.child(
                     div()
                         .flex()
                         .items_center()
                         .justify_between()
                         .min_w_0()
+                        .text_color(rgb(theme.subtext()))
                         .child(
                             div()
                                 .flex_1()
