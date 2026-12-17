@@ -198,9 +198,7 @@ mod posix {
     use std::{
         fs::File,
         io::{self, Read, Write},
-        net::Shutdown,
-        os::{fd::OwnedFd, unix::net::UnixStream},
-        process::{Command, Stdio},
+        process::{ChildStdin, ChildStdout, Command, Stdio},
         sync::atomic::Ordering,
         thread,
         time::{Duration, Instant},
@@ -281,18 +279,36 @@ mod posix {
         format!("/bin/sh -c {}", quote(script))
     }
 
-    fn spawn(mut command: Command) -> Result<(UnixStream, ChildGuard)> {
-        let (stream, child_stream) = UnixStream::pair().map_err(Error::UploadIo)?;
-        stream.set_nonblocking(true).map_err(Error::UploadIo)?;
+    pub(super) fn set_nonblocking(fd: &impl std::os::fd::AsFd) -> Result<()> {
+        rustix::io::ioctl_fionbio(fd, true).map_err(|e| Error::UploadIo(io::Error::from(e)))
+    }
+
+    /// Spawn a delivery route with separate nonblocking stdin/stdout pipes.
+    /// Closing `stdin` sends EOF cleanly without relying on `AF_UNIX`
+    /// `socketpair` half-close (`shutdown(SHUT_WR)`), which can stall a reader
+    /// on macOS under concurrent load.
+    pub(super) fn spawn_piped(
+        mut command: Command,
+    ) -> Result<(ChildStdin, ChildStdout, ChildGuard)> {
         command
-            .stdin(Stdio::from(OwnedFd::from(
-                child_stream.try_clone().map_err(Error::UploadIo)?,
-            )))
-            .stdout(Stdio::from(OwnedFd::from(child_stream)))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             // Remote diagnostics may contain secrets or terminal controls.
             .stderr(Stdio::null());
-        let child = ChildGuard(command.spawn().map_err(Error::UploadIo)?);
-        Ok((stream, child))
+        let mut child = ChildGuard(command.spawn().map_err(Error::UploadIo)?);
+        let stdin = child
+            .0
+            .stdin
+            .take()
+            .ok_or_else(|| Error::UploadIo(io::ErrorKind::BrokenPipe.into()))?;
+        let stdout = child
+            .0
+            .stdout
+            .take()
+            .ok_or_else(|| Error::UploadIo(io::ErrorKind::BrokenPipe.into()))?;
+        set_nonblocking(&stdin)?;
+        set_nonblocking(&stdout)?;
+        Ok((stdin, stdout, child))
     }
 
     fn retry(error: &io::Error) -> bool {
@@ -378,7 +394,7 @@ mod posix {
     }
 
     fn finish(
-        stream: &mut UnixStream,
+        stream: &mut impl Read,
         child: &mut ChildGuard,
         cancelled: &AtomicBool,
         last: Instant,
@@ -404,9 +420,7 @@ mod posix {
                 }
                 // The script has exited, so nothing of ours writes any more, and
                 // whatever it wrote is already buffered. EOF itself can be held
-                // back indefinitely: macOS marks a socket pair close-on-exec only
-                // after creating it, so a process another thread spawns in
-                // between inherits the child's end and keeps it open.
+                // back indefinitely if another process inherited the output handle.
                 return match stream.read(&mut byte) {
                     Ok(0) => Ok(()),
                     Ok(_) => Err(Error::UploadResponse),
@@ -433,12 +447,12 @@ mod posix {
             for mut source in sources {
                 check(cancelled, Instant::now())?;
                 let mut last = Instant::now();
-                let (mut stream, mut child) =
-                    spawn(command(&receive_command(&source.name, source.len)))?;
-                if line(&mut stream, cancelled, &mut last)? != "herdr-upload-ready:1" {
+                let (mut stdin, mut stdout, mut child) =
+                    spawn_piped(command(&receive_command(&source.name, source.len)))?;
+                if line(&mut stdout, cancelled, &mut last)? != "herdr-upload-ready:1" {
                     return Err(Error::UploadResponse);
                 }
-                let dir = line(&mut stream, cancelled, &mut last)?;
+                let dir = line(&mut stdout, cancelled, &mut last)?;
                 if !staging::valid_directory(&dir) {
                     return Err(Error::UploadResponse);
                 }
@@ -451,9 +465,9 @@ mod posix {
                 if remote.len() > LINE_LIMIT {
                     return Err(Error::UploadResponse);
                 }
-                write_bytes(&mut stream, b"accept\n", cancelled, &mut last, |_| {})?;
-                if line(&mut stream, cancelled, &mut last)? != "herdr-upload-created:1"
-                    || line(&mut stream, cancelled, &mut last)? != remote
+                write_bytes(&mut stdin, b"accept\n", cancelled, &mut last, |_| {})?;
+                if line(&mut stdout, cancelled, &mut last)? != "herdr-upload-created:1"
+                    || line(&mut stdout, cancelled, &mut last)? != remote
                 {
                     return Err(Error::UploadResponse);
                 }
@@ -462,7 +476,7 @@ mod posix {
                 owned[index].file = Some(remote.clone());
                 copy(
                     &mut source.file,
-                    &mut stream,
+                    &mut stdin,
                     source.len,
                     cancelled,
                     &mut last,
@@ -472,13 +486,13 @@ mod posix {
                     },
                 )?;
                 check(cancelled, last)?;
-                stream.shutdown(Shutdown::Write).map_err(Error::UploadIo)?;
-                if line(&mut stream, cancelled, &mut last)? != "herdr-upload-complete:1"
-                    || line(&mut stream, cancelled, &mut last)? != remote
+                drop(stdin);
+                if line(&mut stdout, cancelled, &mut last)? != "herdr-upload-complete:1"
+                    || line(&mut stdout, cancelled, &mut last)? != remote
                 {
                     return Err(Error::UploadResponse);
                 }
-                finish(&mut stream, &mut child, cancelled, last)?;
+                finish(&mut stdout, &mut child, cancelled, last)?;
                 paths.push(remote);
             }
             check(cancelled, Instant::now())?;
@@ -535,10 +549,10 @@ exit "$failed"
         );
         let mut last = Instant::now();
         let stop = AtomicBool::new(false);
-        let (mut stream, mut child) = spawn(command(&script))?;
+        let (mut stdin, mut stdout, mut child) = spawn_piped(command(&script))?;
         for staged in owned {
             write_bytes(
-                &mut stream,
+                &mut stdin,
                 format!(
                     "{}\n{}\n",
                     staged.directory,
@@ -550,8 +564,8 @@ exit "$failed"
                 |_| {},
             )?;
         }
-        stream.shutdown(Shutdown::Write).map_err(Error::UploadIo)?;
-        finish(&mut stream, &mut child, &stop, last)
+        drop(stdin);
+        finish(&mut stdout, &mut child, &stop, last)
     }
 
     #[cfg(test)]
