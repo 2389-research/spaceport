@@ -3,7 +3,7 @@
 use super::*;
 
 use crate::briefing_history::{
-    Event, History, MAX_BOOT_BYTES, MAX_EVENTS, MAX_OWNED_BYTES, Marker, Recorded,
+    Event, History, MAX_BOOT_BYTES, MAX_EVENTS, MAX_OWNED_BYTES, Marker, Recorded, Standing,
 };
 use crate::briefing_observation::{Coverage, Observation, Reading, Report, Source};
 use std::mem::size_of;
@@ -514,6 +514,92 @@ fn the_ceilings_are_pinned_to_this_record() {
     // A boot id the cap allows, and the facts the count allows, fit inside the
     // byte ceiling: it is the hard bound, and the count is the one that binds.
     assert!(MAX_BOOT_BYTES + MAX_EVENTS * size_of::<Event>() <= MAX_OWNED_BYTES);
+}
+
+#[test]
+fn a_position_is_written_and_read_back_as_one_text() {
+    let history = history_of(2);
+    let newest = history.latest_marker();
+    assert_eq!(
+        newest.to_string().parse::<Marker>(),
+        Ok(newest),
+        "the text of a position is the position itself"
+    );
+    assert_eq!(
+        marker_at(&history, 1).to_string().parse::<Marker>(),
+        Ok(marker_at(&history, 1)),
+        "an older position reads back too"
+    );
+    assert_eq!(
+        Marker::NONE.to_string(),
+        "0:0",
+        "the start every record shares names no record"
+    );
+    assert_eq!("0:0".parse::<Marker>(), Ok(Marker::NONE));
+}
+
+#[test]
+fn text_that_names_no_position_is_refused() {
+    let reference = history_of(1);
+    let issuer = issuer_of(&reference);
+    for invalid in [
+        "", ":", "0", "1", "1:", ":1", "1:x", "x:1", "-1:2", "0:5", "1:2:3", " 1:2", "1:2 ",
+    ] {
+        assert!(invalid.parse::<Marker>().is_err(), "{invalid:?}");
+    }
+    // The record's own numbering is a position; nothing else about the text is.
+    assert_eq!(
+        format!("{issuer}:1").parse::<Marker>(),
+        Ok(marker_at(&reference, 1))
+    );
+}
+
+#[test]
+fn a_boundary_is_a_place_only_in_the_record_that_issued_it() {
+    let history = history_of(3);
+    let other = history_of(3);
+    assert_eq!(
+        history.standing(Marker::NONE),
+        Standing::Issued,
+        "the start of the stream is every record's own"
+    );
+    for nth in 1..=3 {
+        assert_eq!(history.standing(marker_at(&history, nth)), Standing::Issued);
+    }
+    assert_eq!(
+        history.standing(other.latest_marker()),
+        Standing::Elsewhere,
+        "two records count from the same first position, and neither accepts the other's"
+    );
+}
+
+#[test]
+fn a_boundary_ahead_of_every_kept_fact_is_a_future_one() {
+    let history = history_of(2);
+    let ahead = format!("{issuer}:3", issuer = issuer_of(&history))
+        .parse::<Marker>()
+        .expect("a position this record's numbering could reach");
+    assert_eq!(
+        history.standing(ahead),
+        Standing::Ahead,
+        "a fact this record has not observed has no place to mark"
+    );
+    assert_eq!(
+        history.standing(history.latest_marker()),
+        Standing::Issued,
+        "the newest fact it has observed does"
+    );
+}
+
+/// The number that names `history` among the records this process made.
+fn issuer_of(history: &History) -> String {
+    history
+        .latest_marker()
+        .to_string()
+        .split_once(':')
+        .expect("a position names its record")
+        .0
+        .to_owned()
 }
 
 #[test]

@@ -79,17 +79,12 @@
 //! searched by the key a row carries rather than a map: the host type need not
 //! hash, and [`MAX_SESSIONS`] keeps the search small.
 
-#![allow(
-    dead_code,
-    reason = "2026-12-15: no view opens a record, draws a detail or marks a session yet (#758, #828)"
-)]
-
 use super::{Held as Shown, Roster, Unnamed};
 use spaceport_client::{
     ConnectTarget,
     briefing_attention::Failure,
     briefing_catchup::Catchup,
-    briefing_history::{History, Marker},
+    briefing_history::{History, Marker, Standing},
     briefing_observation::Observation,
     briefing_review::{Marked, Review},
     briefing_roster::Attachment,
@@ -285,6 +280,42 @@ impl Records {
         Detail {
             catchup: Catchup::of(row, &held.history, &held.review, failure),
             shown: held.history.latest_marker(),
+        }
+    }
+
+    /// Marks everything up to `through` reviewed for `session`, where `through`
+    /// is a place in the record this connection kept for it.
+    ///
+    /// This is what a caller outside the window asks for, because it holds a
+    /// boundary rather than the detail it came from. The boundary is checked
+    /// against the record before anything moves, so one another connection,
+    /// window or process issued is refused rather than read into this record
+    /// ([`Standing::Elsewhere`]), and so is one ahead of every fact this record
+    /// observed ([`Standing::Ahead`]): a fact nobody has seen is not a place a
+    /// mark may reach. A session this connection kept nothing of holds only the
+    /// start every record shares.
+    pub(crate) fn mark_through(
+        &mut self,
+        session: &Session,
+        through: Marker,
+    ) -> Result<Marked, Standing> {
+        match self
+            .held_of(session)
+            .map(|held| held.history.standing(through))
+        {
+            Some(Standing::Issued) => match self.mark_reviewed(session, through) {
+                // The record placed this position, so a marker it refuses is
+                // this record's own numbering read past its stream: no place
+                // here, exactly as a boundary from another record is.
+                Marked::Refused => Err(Standing::Elsewhere),
+                marked => Ok(marked),
+            },
+            Some(standing) => Err(standing),
+            // No record here holds this session, so the only place it has is
+            // the start every record shares: marking through that reads
+            // nothing, and any other boundary names no place at all.
+            None if through == Marker::NONE => Ok(self.mark_reviewed(session, through)),
+            None => Err(Standing::Elsewhere),
         }
     }
 

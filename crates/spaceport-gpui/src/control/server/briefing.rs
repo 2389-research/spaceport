@@ -1,7 +1,8 @@
 // ABOUTME: Answers a Briefing row from the reading the window's host published.
-// ABOUTME: Reports its status, or focuses its exact pane, and never a substitute.
-//! `briefing status` and `briefing open`: what this window's Briefing reading
-//! says about one pane, and the one terminal that pane may open.
+// ABOUTME: Reports its status, opens its exact pane, and marks what was shown.
+//! `briefing status`, `briefing open` and `briefing mark`: what this window's
+//! Briefing reading says about one pane, the one terminal that pane may open,
+//! and the mark of what a caller was shown of it.
 //!
 //! The reading is the endpoint of the host the window shows
 //! ([`SpaceportWindow::selected_endpoint`]), so an answer is about the session
@@ -9,13 +10,15 @@
 //! session of the same pane id. The status itself is the window's own
 //! ([`Endpoint::briefing_status`](crate::endpoint::Endpoint::briefing_status)),
 //! so what a caller is told and what the roster draws cannot disagree about one
-//! session.
+//! session, and the mark reaches the record the detail behind that status was
+//! prepared from.
 //!
 //! An answer carries a label, an age, an unread count and the reasons a stretch
 //! of the interval is unknown. It never carries a prompt, a terminal cell, a
 //! path, a draft or a key: the status has nowhere to put them, and this module
-//! adds only the pane the caller itself named. Nothing here sends, focuses,
-//! attaches to a terminal, marks anything reviewed or replays a command.
+//! adds only the pane the caller itself named and the boundary the answer was
+//! read as of. Nothing here sends, focuses, attaches to a terminal or replays a
+//! command, and nothing marks anything reviewed except `mark` itself.
 //!
 //! # Opening a pane
 //!
@@ -52,17 +55,23 @@
 //!   ([`OpenRefusal::Ambiguous`]) exits 1 as `ambiguous`, and a snapshot that
 //!   contradicts itself ([`OpenRefusal::Context`]) exits 1 as `failed`. A window
 //!   with no connection to ask exits 1 as `failed` and says so.
+//! - A mark whose boundary is one this window cannot place — text it does not
+//!   write ([`MarkRefusal::Unreadable`]), a position another record issued
+//!   ([`MarkRefusal::Elsewhere`]), or one ahead of every fact it observed
+//!   ([`MarkRefusal::Ahead`]) — exits 1 as `invalid_request`. None of them moves
+//!   anything, and the caller asks for a fresh boundary rather than having a
+//!   nearby one read on its behalf.
 #[cfg(test)]
 mod tests;
 
 use super::{Watches, in_free_window, in_window, not_found, socket};
 use crate::{
     SpaceportWindow,
-    briefing::{open::Refusal as OpenRefusal, status::Refusal},
+    briefing::{mark::Refusal as MarkRefusal, open::Refusal as OpenRefusal, status::Refusal},
     config::AgentEntry,
     control::protocol::{
         Call, ErrorCode, Response,
-        briefing::{BriefingOp, BriefingStatus, Reply},
+        briefing::{BriefingOp, BriefingStatus, Outcome, Reply},
     },
     navigation::NavigationTarget,
 };
@@ -71,6 +80,7 @@ use spaceport_client::{
     agent_idle::now_ms,
     briefing_attention::Attention,
     briefing_catchup::Unknown,
+    briefing_review::Marked,
     briefing_status::{Age, Status},
 };
 
@@ -88,21 +98,26 @@ pub(super) fn serve(
         BriefingOp::Open { pane_id } => {
             in_free_window(&caller, cx, |view, _, cx| open(view, &pane_id, cx))
         }
+        BriefingOp::Mark { pane_id, through } => {
+            in_window(&caller, cx, |view, _, _| mark(view, &pane_id, &through))
+        }
     };
     incoming.respond(response);
 }
 
-/// The status of `pane` in this window's reading, or why it reports none.
+/// The status of `pane` in this window's reading, with its boundary, or why it
+/// reports none.
 fn answer(view: &SpaceportWindow, pane: &str) -> Response {
     let Some(endpoint) = view.endpoints.get(view.selected_endpoint) else {
         return not_found("This window shows no host");
     };
     let enabled = view.config.agent_entry == AgentEntry::Briefing;
     match endpoint.briefing_status(enabled, pane, now_ms()) {
-        Ok(status) => Response::Briefing {
+        Ok(report) => Response::Briefing {
             reply: Reply::Status {
                 pane_id: pane.to_owned(),
-                status: reported(&status),
+                through: report.through().to_string(),
+                status: Box::new(reported(report.status())),
             },
         },
         Err(refusal) => refused(pane, refusal),
@@ -139,6 +154,24 @@ fn open(view: &mut SpaceportWindow, pane: &str, cx: &mut Context<SpaceportWindow
     }
 }
 
+/// What marking `pane` through `through` did, or why nothing moved.
+fn mark(view: &mut SpaceportWindow, pane: &str, through: &str) -> Response {
+    let Some(endpoint) = view.endpoints.get_mut(view.selected_endpoint) else {
+        return not_found("This window shows no host");
+    };
+    let enabled = view.config.agent_entry == AgentEntry::Briefing;
+    match endpoint.briefing_mark(enabled, pane, through) {
+        Ok(marked) => Response::Briefing {
+            reply: Reply::Marked {
+                pane_id: pane.to_owned(),
+                through: through.to_owned(),
+                outcome: outcome(marked),
+            },
+        },
+        Err(refusal) => mark_refused(pane, refusal),
+    }
+}
+
 /// `status` as a caller outside this window reads it.
 fn reported(status: &Status) -> BriefingStatus {
     BriefingStatus {
@@ -156,26 +189,26 @@ fn reported(status: &Status) -> BriefingStatus {
     }
 }
 
+/// What a mark did to the marker, as a caller outside this window reads it.
+fn outcome(marked: Marked) -> Outcome {
+    match marked {
+        Marked::Advanced => Outcome::Advanced,
+        Marked::AfterGap => Outcome::AfterGap,
+        // A boundary this record did not issue was refused before the mark
+        // (`Records::mark_through`), so what reaches here is a position it
+        // already covered: marking one interval twice moves nothing.
+        Marked::Unchanged | Marked::Refused => Outcome::Unchanged,
+    }
+}
+
 /// Why this window reports no status for `pane`, as the caller is told.
 fn refused(pane: &str, refusal: Refusal) -> Response {
     match refusal {
-        Refusal::Disabled => Response::error(
-            ErrorCode::Unsupported,
-            "Briefing is off in this window; `spaceport config set agent_entry briefing` asks for it",
-        ),
-        Refusal::Absent => {
-            not_found("This window has not read the Briefing of the host it shows yet")
-        }
-        Refusal::Detached => not_found(
-            "This window's Briefing reading is another connection's; ask again once it has read this one",
-        ),
-        Refusal::Stale => not_found(format!(
-            "This window's Briefing reading does not list pane {pane}"
-        )),
-        Refusal::Ambiguous => Response::error(
-            ErrorCode::Ambiguous,
-            format!("This window's Briefing reading lists pane {pane} more than once"),
-        ),
+        Refusal::Disabled => disabled(),
+        Refusal::Absent => absent(),
+        Refusal::Detached => detached(),
+        Refusal::Stale => stale(pane),
+        Refusal::Ambiguous => ambiguous(pane),
     }
 }
 
@@ -206,6 +239,59 @@ fn open_refused(pane: &str, refusal: OpenRefusal) -> Response {
             format!("This window's reading of the host it shows does not place pane {pane} once"),
         ),
     }
+}
+
+/// Why this window marked nothing for `pane`, as the caller is told.
+fn mark_refused(pane: &str, refusal: MarkRefusal) -> Response {
+    match refusal {
+        MarkRefusal::Unreadable => Response::error(
+            ErrorCode::InvalidRequest,
+            "The boundary this window was given is not one it writes; ask for a status and mark its boundary",
+        ),
+        MarkRefusal::Elsewhere => Response::error(
+            ErrorCode::InvalidRequest,
+            format!(
+                "The boundary this window was given names no place in the record it keeps for pane {pane}; ask for a status and mark its boundary"
+            ),
+        ),
+        MarkRefusal::Ahead => Response::error(
+            ErrorCode::InvalidRequest,
+            format!(
+                "The boundary this window was given is later than anything it observed for pane {pane}; ask for a status and mark its boundary"
+            ),
+        ),
+        MarkRefusal::Reading(refusal) => refused(pane, refusal),
+    }
+}
+
+fn disabled() -> Response {
+    Response::error(
+        ErrorCode::Unsupported,
+        "Briefing is off in this window; `spaceport config set agent_entry briefing` asks for it",
+    )
+}
+
+fn absent() -> Response {
+    not_found("This window has not read the Briefing of the host it shows yet")
+}
+
+fn detached() -> Response {
+    not_found(
+        "This window's Briefing reading is another connection's; ask again once it has read this one",
+    )
+}
+
+fn stale(pane: &str) -> Response {
+    not_found(format!(
+        "This window's Briefing reading does not list pane {pane}"
+    ))
+}
+
+fn ambiguous(pane: &str) -> Response {
+    Response::error(
+        ErrorCode::Ambiguous,
+        format!("This window's Briefing reading lists pane {pane} more than once"),
+    )
 }
 
 /// What `attention` is called on the wire.

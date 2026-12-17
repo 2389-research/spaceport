@@ -174,7 +174,7 @@ pub(crate) const FAMILIES: &[Family] = &[
     },
     Family {
         name: "briefing",
-        summary: "One session the window's Briefing reading lists: its status, or opening it",
+        summary: "One session the window lists: its status, opening it, or marking what was read",
         usage: briefing::BRIEFING_USAGE,
         parse: briefing::briefing,
     },

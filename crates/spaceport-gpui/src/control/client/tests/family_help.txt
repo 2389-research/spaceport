@@ -9,7 +9,7 @@ spaceport COMMAND ... [--json] [--window ID]
   devices       Open the Devices overview
   workspace     Move the selected workspace up or down its sidebar list
   chat          Native views of sheprd-acp chats: start, list, show, or act on one
-  briefing      One session the window's Briefing reading lists: its status, or opening it
+  briefing      One session the window lists: its status, opening it, or marking what was read
   notes         Notes kept on worktrees
   worktree      Mute or unmute the caller's worktree
   host          List the window's hosts, show one, or mute one
@@ -147,6 +147,13 @@ spaceport briefing open PANE
     Exits 5 when the window has not read the host yet, its reading lists no
     such session, or that session is no longer where the reading named it, and
     1 when the reading lists the pane twice or the window cannot ask its host.
+spaceport briefing mark PANE --through BOUNDARY
+    Mark that session reviewed through BOUNDARY, the `through` a status answer
+    printed, so exactly what that answer counted is read and a change that
+    arrived since stays unread. Nothing is sent or focused. Marking one
+    interval twice moves nothing. A BOUNDARY from another window, connection
+    or app run, or later than anything this window observed, is refused and
+    moves nothing.
 
 === notes ===
 spaceport notes [list]

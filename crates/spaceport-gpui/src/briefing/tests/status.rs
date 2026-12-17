@@ -409,11 +409,20 @@ fn a_pane_a_caller_names_reports_the_status_of_its_row() {
     .expect("a session its own reading names");
 
     assert_eq!(
-        by_pane, by_selection,
+        by_pane.status(),
+        &by_selection,
         "the command's answer is the one the roster draws"
     );
-    assert_eq!(by_pane.label(), Attention::Waiting);
-    assert_eq!(by_pane.age(), Age::Elapsed { ms: 60_000 });
+    assert_eq!(by_pane.status().label(), Attention::Waiting);
+    assert_eq!(by_pane.status().age(), Age::Elapsed { ms: 60_000 });
+    let row = selecting(&roster, "w1:p1")
+        .resolve(&roster)
+        .expect("the row it named");
+    assert_eq!(
+        by_pane.through(),
+        records.detail(row, Failure::Unreported).shown(),
+        "the boundary is the newest fact the record kept for that session"
+    );
 }
 
 #[test]

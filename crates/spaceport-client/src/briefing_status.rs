@@ -44,7 +44,10 @@
 //! the daemon boot, not the snapshot revision, not the review marker. A
 //! [`Status`] is a label, an age, a count and the reasons an interval is
 //! unknown, so nothing private is reachable from it by construction and a caller
-//! that prints one cannot quote any of it.
+//! that prints one cannot quote any of it. A command that answers with a status
+//! names the boundary it was read as of beside it, and that boundary is a
+//! position in the window's own record ([`Marker`](crate::briefing_history::Marker))
+//! rather than the marker a person's review holds: a status keeps neither.
 //!
 //! # What bounds it
 //!

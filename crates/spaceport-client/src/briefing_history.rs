@@ -58,7 +58,10 @@
 //! from another record names no place here instead: [`History::since`] lists
 //! every fact this record keeps and states the interval lost. The number that
 //! names a record is this process's own and is stored nowhere, so a marker
-//! outlives neither the record nor the process that made it.
+//! outlives neither the record nor the process that made it. A caller that
+//! keeps a position as text — [`Marker`] writes one as `ISSUER:ORDINAL` — hands
+//! back a number this process made, and another process's number names no place
+//! here ([`History::standing`]).
 //!
 //! Times are the caller's own clock, as in the shared observation; nothing here
 //! reads one.
@@ -143,6 +146,58 @@ impl Marker {
             Some(_) => None,
         }
     }
+}
+
+impl std::fmt::Display for Marker {
+    /// The text a caller keeps a position by, `ISSUER:ORDINAL`, so a mark can
+    /// name what a reading showed it. [`Marker::NONE`] is written `0:0`: no
+    /// record issues the number zero, so it names no record either.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.issuer {
+            Some(Issuer(issuer)) => write!(f, "{issuer}:{}", self.ordinal),
+            None => f.write_str("0:0"),
+        }
+    }
+}
+
+impl std::str::FromStr for Marker {
+    /// Nothing a caller can do about text that is not a position: a boundary is
+    /// either one this client wrote or it names no place here.
+    type Err = ();
+
+    /// The position `ISSUER:ORDINAL` names. A record the process has not made
+    /// issues it, so the position it names is refused by every record in hand
+    /// rather than being guessed at.
+    fn from_str(text: &str) -> Result<Self, ()> {
+        let (issuer, ordinal) = text.split_once(':').ok_or(())?;
+        let issuer: u64 = issuer.parse().map_err(|_| ())?;
+        let ordinal: u64 = ordinal.parse().map_err(|_| ())?;
+        match (issuer, ordinal) {
+            (0, 0) => Ok(Self::NONE),
+            // No record is numbered zero, so a position that claims to be is
+            // no position this client wrote.
+            (0, _) => Err(()),
+            (issuer, ordinal) => Ok(Self::at(Issuer(issuer), ordinal)),
+        }
+    }
+}
+
+/// Where a marker sits against the facts one record has issued.
+///
+/// A mark reaches the place a caller was shown, so a boundary is asked this
+/// before anything moves: a position this record issued is one it may reach,
+/// and the other two are refused rather than read into the record in hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// A position this record issued, or the start every record shares. A mark
+    /// may reach it.
+    Issued,
+    /// This record's own numbering, ahead of every fact it has issued: the
+    /// position of a fact it has not observed.
+    Ahead,
+    /// Another record's numbering, so no place in this one: another connection,
+    /// daemon boot, window or process issued it.
+    Elsewhere,
 }
 
 /// One distinct fact a record kept about its session.
@@ -463,6 +518,22 @@ impl History {
     /// is its own.
     pub(crate) fn position(&self, marker: Marker) -> Option<u64> {
         marker.within(self.issuer)
+    }
+
+    /// Where `marker` sits against the facts this record has issued.
+    ///
+    /// A caller that reports a position — the newest fact a detail showed, or
+    /// the boundary a command answered with — asks this before a mark moves
+    /// anything: a position this record did not issue names no place here
+    /// ([`Standing::Elsewhere`]), however alike two records look, and one beyond
+    /// the newest fact this record issued is a fact it has not observed
+    /// ([`Standing::Ahead`]).
+    pub fn standing(&self, marker: Marker) -> Standing {
+        match marker.within(self.issuer) {
+            None => Standing::Elsewhere,
+            Some(ordinal) if ordinal > self.newest => Standing::Ahead,
+            Some(_) => Standing::Issued,
+        }
     }
 
     /// Whether `revision` is older than the newest revision an accepted reading

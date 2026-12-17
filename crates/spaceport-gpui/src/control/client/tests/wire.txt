@@ -339,7 +339,7 @@ error MissingValue("--pane"): --pane requires a value
 $ chat prompt hello
 error UnknownCommand { family: "chat", command: "prompt" }: Unknown chat command: prompt
 $ briefing
-error MissingArgument { command: "briefing", what: "status|open" }: briefing requires status|open
+error MissingArgument { command: "briefing", what: "status|open|mark" }: briefing requires status|open|mark
 $ briefing status w1:p1
 json=false window=none {"method":"briefing","op":{"op":"status","pane_id":"w1:p1"}}
 $ briefing status w1:p1 --json
@@ -352,8 +352,26 @@ $ briefing status ""
 error InvalidValue("PANE"): Invalid PANE
 $ briefing status w1:p1 extra
 error Unexpected { command: "briefing", argument: "extra" }: briefing: unexpected extra
+$ briefing mark w1:p1 --through 7:3
+json=false window=none {"method":"briefing","op":{"op":"mark","pane_id":"w1:p1","through":"7:3"}}
+$ briefing mark w1:p1 --through 7:3 --json
+json=true window=none {"method":"briefing","op":{"op":"mark","pane_id":"w1:p1","through":"7:3"}}
+$ briefing --window 7 mark w1:p1 --through 0:0
+json=false window=7 {"method":"briefing","op":{"op":"mark","pane_id":"w1:p1","through":"0:0"}}
 $ briefing mark w1:p1
-error UnknownCommand { family: "briefing", command: "mark" }: Unknown briefing command: mark
+error MissingArgument { command: "briefing", what: "BOUNDARY (--through)" }: briefing requires BOUNDARY (--through)
+$ briefing mark w1:p1 --through
+error MissingValue("--through"): --through requires a value
+$ briefing mark w1:p1 --through 7
+error InvalidValue("--through"): Invalid --through
+$ briefing mark w1:p1 --through a:b
+error InvalidValue("--through"): Invalid --through
+$ briefing mark w1:p1 --through 0:1
+error InvalidValue("--through"): Invalid --through
+$ briefing mark "" --through 7:3
+error InvalidValue("PANE"): Invalid PANE
+$ briefing mark w1:p1 --through 7:3 extra
+error Unexpected { command: "briefing", argument: "extra" }: briefing: unexpected extra
 $ briefing open w1:p1
 json=false window=none {"method":"briefing","op":{"op":"open","pane_id":"w1:p1"}}
 $ briefing open w1:p1 --json

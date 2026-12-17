@@ -247,7 +247,7 @@ fn mute_commands() {
 }
 
 #[test]
-fn briefing_names_the_pane_it_reports_on() {
+fn briefing_names_the_pane_it_reports_on_and_the_boundary_it_marks_through() {
     assert_eq!(
         command(&["briefing", "status", "w1:p1"]),
         ControlCommand::Briefing(BriefingOp::Status {
@@ -260,16 +260,50 @@ fn briefing_names_the_pane_it_reports_on() {
             pane_id: "w1:p1".into(),
         })
     );
-    // A target is required: nothing stands in for the focused pane.
+    assert_eq!(
+        command(&["briefing", "mark", "w1:p1", "--through", "7:3"]),
+        ControlCommand::Briefing(BriefingOp::Mark {
+            pane_id: "w1:p1".into(),
+            through: "7:3".into(),
+        })
+    );
+    assert_eq!(
+        command(&["briefing", "mark", "w1:p1", "--through", "0:0", "--json"]),
+        ControlCommand::Briefing(BriefingOp::Mark {
+            pane_id: "w1:p1".into(),
+            through: "0:0".into(),
+        })
+    );
+    // A target and the boundary it reviewed are both required: nothing stands
+    // in for the focused pane, and the newest fact the window holds is not what
+    // a caller read.
     for words in [
         &["briefing"][..],
         &["briefing", ""],
         &["briefing", "status"],
         &["briefing", "status", ""],
+        &["briefing", "mark"],
         &["briefing", "mark", "w1:p1"],
+        &["briefing", "mark", "", "--through", "7:3"],
+        &["briefing", "mark", "w1:p1", "--through"],
+        &["briefing", "mark", "w1:p1", "--through", "7"],
+        &["briefing", "mark", "w1:p1", "--through", "a:b"],
+        &["briefing", "mark", "w1:p1", "--through", "0:1"],
+        &["briefing", "mark", "w1:p1", "--through", "7:3", "extra"],
     ] {
         assert!(parse(words).is_err(), "{words:?}");
     }
+    assert_eq!(
+        parse(&["briefing", "mark", "w1:p1", "--through", "7"]).unwrap_err(),
+        CliError::InvalidValue("--through")
+    );
+    assert_eq!(
+        parse(&["briefing", "mark", "w1:p1"]).unwrap_err(),
+        CliError::MissingArgument {
+            command: "briefing",
+            what: "BOUNDARY (--through)"
+        }
+    );
 }
 
 #[test]

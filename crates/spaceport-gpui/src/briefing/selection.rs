@@ -53,33 +53,17 @@ use spaceport_client::{
 
 /// The stable identity of one session in this window's Briefing roster: the
 /// host, the daemon boot and the pane that session was listed in.
-#[allow(
-    dead_code,
-    reason = "2026-12-15: the window that records a key from a selected row is #752's next slice"
-)]
 pub(crate) type Key = SessionKey<ConnectTarget, Unnamed, Unnamed>;
 
 /// One row of this window's Briefing roster, as the selection reads it.
-#[allow(
-    dead_code,
-    reason = "2026-12-15: the window that resolves its selection to a row is #752's next slice"
-)]
 pub(crate) type Row = Observation<Key, Unnamed>;
 
 /// The Briefing row a person selected, kept apart from the row it was drawn in.
-#[allow(
-    dead_code,
-    reason = "2026-12-15: the window that holds a selection is #752's next slice"
-)]
 #[derive(Clone, Debug)]
 pub(crate) struct Selection {
     key: Key,
 }
 
-#[allow(
-    dead_code,
-    reason = "2026-12-15: the window that resolves its selection is #752's next slice"
-)]
 impl Selection {
     /// The selection of the one session `key` names.
     pub(crate) fn new(key: Key) -> Self {
@@ -219,10 +203,6 @@ fn unlisted(held: &Held) -> Refusal {
 /// A refusal is a decision, not a fault: a window says what changed and asks for
 /// a fresh choice rather than showing a substitute row. Its words belong to the
 /// window, which localizes them; this module names only the case.
-#[allow(
-    dead_code,
-    reason = "2026-12-15: the window that shows a refusal is #752's next slice"
-)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Refusal {
     /// The roster names this session twice, so neither of its rows is the
