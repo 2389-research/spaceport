@@ -83,6 +83,7 @@ fn fixture(label: &str, position: usize, failures: u32) -> (Fake, Reporter) {
         },
         "Claude".to_owned(),
         None,
+        Some(dir.path().to_owned()),
     )
     .unwrap();
     reporter.handle().report(Activity::Idle);

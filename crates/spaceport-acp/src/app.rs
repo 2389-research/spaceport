@@ -379,6 +379,7 @@ pub(crate) fn run(options: Options) -> anyhow::Result<()> {
             target.clone(),
             agent.display.clone(),
             endpoint.map(|id| id.to_string()),
+            spaceport_client::local_path::state_dir(),
         )?),
         None => None,
     };
