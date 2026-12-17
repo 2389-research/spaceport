@@ -6,10 +6,9 @@ Where a desktop control lives, what it may take, and who reviews it. The
 tablet and a desktop. This guide answers one question for the desktop crates:
 may this thing be shared, and if so, by whom?
 
-Shared API review is the repository code owner, `@harperreed`, per
-[.github/CODEOWNERS](../../.github/CODEOWNERS). Ask for it on the pull request
-that adds, renames or removes a shared symbol, and name the review in that
-request. A change that only adds a call site does not need it.
+Shared API review is asked for on the pull request that adds, renames or
+removes a shared symbol; name the review in that request and the lane owner
+routes it. A change that only adds a call site does not need it.
 
 ## Dependency direction
 
