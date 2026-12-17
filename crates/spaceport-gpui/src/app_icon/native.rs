@@ -34,8 +34,15 @@ struct Recorded {
     accent: [u8; 3],
 }
 
-/// The style and accent the Mac records now.
-fn recorded() -> Recorded {
+/// The style and accent the Mac records now. `dark` names whether the Mac's
+/// appearance is dark now, which the theme's `Automatic` tone follows.
+fn recorded(main_thread: MainThreadMarker) -> Recorded {
+    let application = NSApplication::sharedApplication(main_thread);
+    let dark = application
+        .effectiveAppearance()
+        .name()
+        .to_string()
+        .contains("Dark"); // i18n: data
     let defaults = NSUserDefaults::standardUserDefaults();
     let theme = defaults
         .stringForKey(&NSString::from_str(THEME_KEY))
@@ -45,7 +52,7 @@ fn recorded() -> Recorded {
         .and_then(|value| value.downcast::<NSNumber>().ok())
         .map(|value| value.integerValue() as i64);
     Recorded {
-        appearance: Appearance::parse(theme.as_deref().unwrap_or_default()),
+        appearance: Appearance::parse(theme.as_deref().unwrap_or_default(), dark),
         accent: appearance::accent(chosen),
     }
 }
@@ -105,7 +112,7 @@ pub(super) fn draw(icon: AppIcon) {
         remember(None);
         return;
     }
-    let recorded = recorded();
+    let recorded = recorded(main_thread);
     let Some(image) = image(icon, recorded) else {
         tracing::error!(
             "Unable to decode the embedded {} icon",
@@ -131,7 +138,10 @@ pub(super) fn follow_system_style() {
     let Some(current) = drawn() else {
         return;
     };
-    if current.recorded != recorded() {
+    let Some(main_thread) = MainThreadMarker::new() else {
+        return;
+    };
+    if current.recorded != recorded(main_thread) {
         draw(current.icon);
     }
 }

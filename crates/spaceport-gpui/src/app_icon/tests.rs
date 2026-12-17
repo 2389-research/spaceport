@@ -133,21 +133,56 @@ mod style {
             ("ClearDark", Style::Clear, Tone::Dark),
         ] {
             assert_eq!(
-                Appearance::parse(theme),
+                Appearance::parse(theme, false),
                 Appearance { style, tone },
                 "{theme}"
             );
         }
     }
 
+    /// `Automatic` is the tone that follows the Mac's light or dark appearance:
+    /// a Mac that records `TintedAutomatic` draws a tinted alternate in both.
+    #[test]
+    fn an_automatic_tone_follows_the_macs_appearance() {
+        for (theme, style) in [
+            ("RegularAutomatic", Style::Regular),
+            ("TintedAutomatic", Style::Tinted),
+            ("ClearAutomatic", Style::Clear),
+        ] {
+            assert_eq!(
+                Appearance::parse(theme, false),
+                Appearance {
+                    style,
+                    tone: Tone::Light
+                },
+                "{theme} in a light appearance"
+            );
+            assert_eq!(
+                Appearance::parse(theme, true),
+                Appearance {
+                    style,
+                    tone: Tone::Dark
+                },
+                "{theme} in a dark appearance"
+            );
+        }
+        assert!(Appearance::parse("TintedAutomatic", false).recolours());
+        assert!(Appearance::parse("TintedAutomatic", true).recolours());
+        assert!(!Appearance::parse("RegularAutomatic", false).recolours());
+    }
+
     #[test]
     fn a_style_this_build_does_not_know_draws_the_artwork_in_full_colour() {
         for theme in ["", "Regular", "tintedDark", "TintedFuchsia"] {
-            assert_eq!(Appearance::parse(theme), Appearance::REGULAR, "{theme}");
-            assert!(!Appearance::parse(theme).recolours(), "{theme}");
+            assert_eq!(
+                Appearance::parse(theme, false),
+                Appearance::REGULAR,
+                "{theme}"
+            );
+            assert!(!Appearance::parse(theme, false).recolours(), "{theme}");
         }
         // Only a light tone in the Regular style leaves the artwork alone.
-        assert!(!Appearance::parse("RegularLight").recolours());
+        assert!(!Appearance::parse("RegularLight", false).recolours());
         for theme in [
             "RegularDark",
             "TintedLight",
@@ -155,7 +190,7 @@ mod style {
             "ClearLight",
             "ClearDark",
         ] {
-            assert!(Appearance::parse(theme).recolours(), "{theme}");
+            assert!(Appearance::parse(theme, false).recolours(), "{theme}");
         }
     }
 
@@ -182,7 +217,7 @@ mod style {
         let accent = [0x00, 0x7a, 0xff];
         let tinted = render::styled(
             &artwork_with_a_dark_pixel(),
-            Appearance::parse("TintedDark"),
+            Appearance::parse("TintedDark", false),
             accent,
         );
         // The paper keeps its alpha and takes the accent whole.
@@ -206,7 +241,8 @@ mod style {
             "ClearLight",
             "RegularDark",
         ] {
-            let styled = render::styled(&source, Appearance::parse(theme), [0x00, 0x7a, 0xff]);
+            let styled =
+                render::styled(&source, Appearance::parse(theme, false), [0x00, 0x7a, 0xff]);
             assert_ne!(styled, source, "{theme}");
             assert_eq!(styled.dimensions(), source.dimensions(), "{theme}");
             assert_eq!(
@@ -221,8 +257,8 @@ mod style {
     fn a_clear_icon_shows_the_plate_through_the_silhouette() {
         let source = artwork();
         let accent = [0x00, 0x7a, 0xff];
-        let tinted = render::styled(&source, Appearance::parse("TintedDark"), accent);
-        let clear = render::styled(&source, Appearance::parse("ClearDark"), accent);
+        let tinted = render::styled(&source, Appearance::parse("TintedDark", false), accent);
+        let clear = render::styled(&source, Appearance::parse("ClearDark", false), accent);
         assert_ne!(tinted, clear);
         assert_ne!(
             *clear.get_pixel(0, 0),
@@ -236,7 +272,7 @@ mod style {
         let source = alternate();
         let styled = render::styled(
             &source,
-            Appearance::parse("TintedLight"),
+            Appearance::parse("TintedLight", false),
             [0x62, 0xba, 0x46],
         );
         let mut encoded = Vec::new();
