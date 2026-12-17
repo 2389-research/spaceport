@@ -105,6 +105,7 @@ If a passive export fails, clear its cells and keep healthy terminal streams ava
 If the device drops, require **Reconnect**. Recheck the host and native IDs. Never switch to another terminal on failure.
 
 Allow 4 MiB for text and 32 MiB for graphics records per snapshot.
+Keep the newest history pages that fit, and name the dropped lines in one marker row above the oldest kept line.
 Restore the visible alternate grid and direct RGBA pixels. Never follow a path or open shared memory.
 Discard the canvas on grid change or exit. Never display a partial transfer.
 Apply synchronized cursor moves before placing direct tiles. Present completed images at frame boundaries.

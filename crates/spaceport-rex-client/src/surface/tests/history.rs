@@ -43,11 +43,12 @@ fn history(pages: u8, declared: u64) -> Vec<u8> {
 
 #[test]
 fn long_history_keeps_recent_pages_and_the_live_grid() -> Result<()> {
-    for (pages, declared, kept) in [(1, 868, 1), (52, 30_091, 16)] {
+    // A gap marker costs one history row, so only a trimmed snapshot spends it.
+    for (pages, declared, kept, marker) in [(1, 868, 1, 0), (52, 30_091, 16, 1)] {
         let mut stream = Stream::new(42)?;
         stream.feed(&history(pages, declared))?;
         let term = stream.emulator().ok_or(Error::Invalid)?;
-        assert_eq!(term.scroll_metrics().history, 295 + kept * 573);
+        assert_eq!(term.scroll_metrics().history, 295 + kept * 573 + marker);
         let Damage::Full(frame) = term.take_damage() else {
             return Err(Error::Invalid);
         };
@@ -58,6 +59,61 @@ fn long_history_keeps_recent_pages_and_the_live_grid() -> Result<()> {
         };
         assert_eq!(frame.cells[0].symbol, "B");
     }
+    Ok(())
+}
+
+/// The two oldest history rows, scrolled into the top of the view.
+fn oldest_rows(term: &mut Emulator) -> Result<(String, String)> {
+    term.scroll(spaceport_terminal::Scroll::Top);
+    let Damage::Full(frame) = term.take_damage() else {
+        return Err(Error::Invalid);
+    };
+    let cols = usize::from(term.size().cols());
+    let row = |index: usize| {
+        frame.cells[index * cols..][..cols]
+            .iter()
+            .map(|cell| cell.symbol.as_str())
+            .collect::<String>()
+            .trim_end()
+            .to_owned()
+    };
+    Ok((row(0), row(1)))
+}
+
+#[test]
+fn a_trimmed_snapshot_names_the_history_it_dropped() -> Result<()> {
+    // 52 pages of 573 rows drop the 36 oldest, 20,628 rows, past both
+    // budgets. The newest 16 pages remain, so the marker sits directly above
+    // the oldest of them, page 'B' + 15.
+    let mut stream = Stream::new(42)?;
+    stream.feed(&history(52, 30_091))?;
+    let rows = oldest_rows(stream.emulator().ok_or(Error::Invalid)?)?;
+    assert_eq!(rows.0, "--- 20628 earlier lines dropped ---");
+    assert_eq!(rows.1, "Q");
+    // A snapshot inside the budget keeps its oldest row and names no gap.
+    let mut whole = Stream::new(42)?;
+    whole.feed(&history(1, 868))?;
+    let rows = oldest_rows(whole.emulator().ok_or(Error::Invalid)?)?;
+    assert_eq!(rows.0, "B");
+    assert_eq!(rows.1, "B");
+    Ok(())
+}
+
+#[test]
+fn a_gap_row_never_wraps_a_narrow_grid() -> Result<()> {
+    // The count alone is wider than this grid, so the row is cut to fit and
+    // stays one line above the history it marks.
+    let mut term = Emulator::new(Size::new(12, 2).map_err(|_| Error::Invalid)?, 10);
+    snapshot::gap_row(&mut term, 20_628);
+    assert_eq!(term.scroll_metrics().history, 0);
+    let Damage::Full(frame) = term.take_damage() else {
+        return Err(Error::Invalid);
+    };
+    let row: String = frame.cells[..12]
+        .iter()
+        .map(|cell| cell.symbol.as_str())
+        .collect();
+    assert_eq!(row.trim_end(), "--- 20628 ea");
     Ok(())
 }
 
