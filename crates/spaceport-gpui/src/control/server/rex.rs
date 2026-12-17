@@ -47,6 +47,7 @@ pub(super) fn serve(
 /// The attention inbox the app keeps on disk, so a finished, failed or blocked
 /// agent is still found after a restart. No device is contacted, and a launch
 /// without an inbox says Rex is off rather than answering an empty one.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn attention(
     query: Option<String>,
     target: Option<String>,
@@ -74,17 +75,20 @@ fn attention(
 
 /// Settles one event as read. The answer names the event, and nothing about it
 /// reaches the agent.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn acknowledge(id: &str, cx: &mut App) -> Response {
     let receipt = crate::rex::attention::Attention::acknowledge(cx, id);
     settled(receipt)
 }
 
 /// Holds one event out of the inbox for `seconds`.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn snooze(id: &str, seconds: u64, cx: &mut App) -> Response {
     let receipt = crate::rex::attention::Attention::snooze(cx, id, seconds);
     settled(receipt)
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn settled(receipt: crate::rex::attention::Receipt) -> Response {
     if receipt.item.is_none() {
         return Response::error(ErrorCode::NotFound, "No Rex attention event has that ID");
@@ -93,6 +97,7 @@ fn settled(receipt: crate::rex::attention::Receipt) -> Response {
 }
 
 /// `reply` as a `rex` answer, or the failure that it could not be written.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn replied(reply: impl serde::Serialize, failed: &'static str) -> Response {
     match serde_json::to_value(reply) {
         Ok(reply) => Response::Rex { reply },
@@ -101,6 +106,40 @@ fn replied(reply: impl serde::Serialize, failed: &'static str) -> Response {
             Response::error(ErrorCode::Failed, failed)
         }
     }
+}
+
+/// Windows has no Rex attention inbox, so there is nothing to list.
+#[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+fn attention(
+    _query: Option<String>,
+    _target: Option<String>,
+    _unread: bool,
+    _history: bool,
+    _snoozed: bool,
+    _cx: &mut App,
+) -> Response {
+    Response::error(
+        ErrorCode::Unsupported,
+        "The Rex attention inbox is disabled",
+    )
+}
+
+/// Windows has no Rex attention inbox, so no event can be settled.
+#[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+fn acknowledge(_id: &str, _cx: &mut App) -> Response {
+    Response::error(
+        ErrorCode::Unsupported,
+        "The Rex attention inbox is disabled",
+    )
+}
+
+/// Windows has no Rex attention inbox, so no event can be held back.
+#[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+fn snooze(_id: &str, _seconds: u64, _cx: &mut App) -> Response {
+    Response::error(
+        ErrorCode::Unsupported,
+        "The Rex attention inbox is disabled",
+    )
 }
 
 /// Every connected device's agents in one answer, without any roster or

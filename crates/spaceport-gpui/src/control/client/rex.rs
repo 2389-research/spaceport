@@ -51,6 +51,7 @@ pub(super) mod watch {
 use super::{Context, Output, exit, unexpected};
 use crate::control::protocol::rex::{DoctorReport, Failure, ProbeResult, RecoveryOutcome, Verdict};
 use crate::control::protocol::{Request, Response, RexOp};
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 use crate::rex::attention::{Document as AttentionDocument, Receipt};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 use crate::rex::fleet::{Agent, Fleet, connection_word, state_word};
@@ -81,7 +82,9 @@ struct Report {
 
 pub(super) fn run(context: &Context, op: RexOp) -> crate::Result<Output> {
     // The attention inbox answers with its own document, and settling an
-    // event with the one it changed.
+    // event with the one it changed. Windows has no inbox, so the app refuses
+    // those verbs before any reply comes back.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
     let settled = match op {
         RexOp::Attention { .. } => Some(None),
         RexOp::Acknowledge { .. } => Some(Some("acknowledged")),
@@ -89,11 +92,14 @@ pub(super) fn run(context: &Context, op: RexOp) -> crate::Result<Output> {
         _ => None,
     };
     match context.call(Request::Rex, op)? {
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
         Response::Rex { reply } => match settled {
             Some(None) => attention_output(reply),
             Some(Some(word)) => settle_output(reply, word),
             None => output(reply),
         },
+        #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+        Response::Rex { reply } => output(reply),
         Response::RexDoctor { reply } => doctor(&reply),
         Response::Done { message } => Ok(Output::message(message)),
         response => Err(unexpected(response)),
@@ -487,6 +493,7 @@ fn agent_title(agent: &Agent) -> String {
 
 /// The attention inbox for a person: one line per event, most recently seen
 /// first, and the same document as JSON to settle one by ID.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(super) fn attention_output(json: Value) -> crate::Result<Output> {
     let document = AttentionDocument::deserialize(&json).map_err(crate::control::Error::Json)?;
     let mut lines = vec![format!(
@@ -507,6 +514,7 @@ pub(super) fn attention_output(json: Value) -> crate::Result<Output> {
 
 /// What settling one event answered with: the event as it now stands, and how
 /// many are left unread.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(super) fn settle_output(json: Value, word: &str) -> crate::Result<Output> {
     let receipt = Receipt::deserialize(&json).map_err(crate::control::Error::Json)?;
     let Some(item) = &receipt.item else {
@@ -529,6 +537,7 @@ pub(super) fn settle_output(json: Value, word: &str) -> crate::Result<Output> {
 
 /// One event's row: where it happened, what it said, and whether anybody has
 /// settled it.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn item_line(item: &crate::rex::attention::Item) -> String {
     let target = if item.target.is_empty() {
         "-".to_owned()

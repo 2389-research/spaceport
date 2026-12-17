@@ -660,6 +660,7 @@ pub(crate) fn run() -> std::process::ExitCode {
         crate::notification_mutes::Mutes::default()
     };
     // Nor with which agents finished, failed or asked for a decision.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
     let rex_attention = if mode == LaunchMode::Normal {
         crate::rex::attention::Attention::load()
     } else {
@@ -727,6 +728,7 @@ pub(crate) fn run() -> std::process::ExitCode {
                 crate::rex::install(&target, cx);
                 crate::window::system_notifications::install(cx);
                 crate::device_tags::DeviceTags::install(cx);
+                #[cfg(any(target_os = "macos", target_os = "linux", test))]
                 rex_attention.install(cx);
             }
             cx.set_global(appearance.select(light_appearance(cx)));
