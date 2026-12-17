@@ -3,8 +3,10 @@
 //! own backdrop sits between the page's two sections.
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
 use spaceport_settings::Sides;
+use spaceport_settings::Theme;
 use spaceport_settings::backdrop::Backdrop;
 use std::{cell::RefCell, rc::Rc};
 
@@ -44,6 +46,7 @@ struct Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let reports = self.reports.clone();
         let editing = self.editing;
         let values = backdrop::Values {
@@ -55,7 +58,7 @@ impl Render for Harness {
             showing: None,
         };
         div().size_full().p(px(20.)).child(window(
-            &theme,
+            look,
             values,
             self.padding,
             self.preview,

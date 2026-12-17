@@ -8,13 +8,14 @@
 //! window keeps those reads and writes, and hands each host's state here as
 //! data.
 
+use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::{FluentValue, message};
+use spaceport_settings::TabLayoutMode;
 use spaceport_settings::catalog;
 use spaceport_settings::herdr_settings::{Edit as SharedEdit, TabBarPosition};
 use spaceport_settings::preferences::Preference;
-use spaceport_settings::{TabLayoutMode, Theme};
 use std::rc::Rc;
 
 /// The messages naming the page's sections.
@@ -153,13 +154,13 @@ type OnReport = dyn Fn(Report, &mut Window, &mut App);
 /// The Tabs page: the layout, Herdr's tab bar, closing, panes, and session
 /// restore with one row per host that has a session.
 pub fn tabs(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     values: Values<'_>,
     on_report: impl Fn(Report, &mut Window, &mut App) + 'static,
 ) -> Div {
     let on_report: Rc<OnReport> = Rc::new(on_report);
     let drawn = Drawn {
-        theme,
+        look,
         values: &values,
         on_report: &on_report,
     };
@@ -174,18 +175,18 @@ pub fn tabs(
         .children(drawn.host_rows())
 }
 
-/// One render of the page's values, with the theme and the report its controls
+/// One render of the page's values, with the look it draws in and the report its controls
 /// answer through.
 struct Drawn<'a> {
-    theme: &'a Theme,
+    look: SettingsLook<'a>,
     values: &'a Values<'a>,
     on_report: &'a Rc<OnReport>,
 }
 
-impl Drawn<'_> {
+impl<'a> Drawn<'a> {
     /// The row, disabled with the reason the window gives while this build
     /// cannot write Herdr's file.
-    fn gated(&self, row: ui::Row) -> ui::Row {
+    fn gated(&self, row: ui::Row<'a>) -> ui::Row<'a> {
         match self.values.gate {
             Some(reason) => row.disabled(reason),
             None => row,
@@ -195,16 +196,16 @@ impl Drawn<'_> {
     /// How tab strips draw their tabs, and the Core opt-in where this build
     /// shows it.
     fn layout_section(&self) -> Div {
-        let theme = self.theme;
+        let look = self.look;
         let values = self.values;
         let layouts: Vec<_> = TabLayoutMode::ALL
             .iter()
             .map(|&mode| (mode, message(mode.message(), &[])))
             .collect();
         div()
-            .child(ui::section(theme, &message(LAYOUT, &[]), None))
-            .child(ui::row(theme, &catalog::TABS_LAYOUT).control(ui::segmented(
-                theme,
+            .child(ui::section(look, &message(LAYOUT, &[]), None))
+            .child(ui::row(look, &catalog::TABS_LAYOUT).control(ui::segmented(
+                look,
                 "tabs-layout-control",
                 &layouts,
                 Some(values.layout),
@@ -212,8 +213,8 @@ impl Drawn<'_> {
                 pick(self.on_report, Report::Layout),
             )))
             .child(
-                ui::row(theme, &catalog::TABS_AGENT_TITLE).switch(preference_switch(
-                    theme,
+                ui::row(look, &catalog::TABS_AGENT_TITLE).switch(preference_switch(
+                    look,
                     "tabs-agent-title-toggle",
                     values.agent_title,
                     Preference::TabAgentTitle(!values.agent_title),
@@ -221,8 +222,8 @@ impl Drawn<'_> {
                 )),
             )
             .children(values.core.then(|| {
-                ui::row(theme, &catalog::TABS_HERDR_2).switch(preference_switch(
-                    theme,
+                ui::row(look, &catalog::TABS_HERDR_2).switch(preference_switch(
+                    look,
                     "tabs-herdr-2-toggle",
                     values.herdr_2_terminals,
                     Preference::Herdr2Terminals(!values.herdr_2_terminals),
@@ -233,21 +234,21 @@ impl Drawn<'_> {
 
     /// Herdr's tab bar: where it sits, and whether one tab hides it.
     fn tab_bar_section(&self) -> Div {
-        let theme = self.theme;
+        let look = self.look;
         let values = self.values;
         let hide = values.herdr.hide_single;
         let hide_report = self.on_report.clone();
         let ready = values.ready;
         div()
             .child(ui::section(
-                theme,
+                look,
                 &message(TAB_BAR, &[]),
                 Some(ui::Source::Herdr),
             ))
             .child(
-                self.gated(ui::row(theme, &catalog::TABS_POSITION))
+                self.gated(ui::row(look, &catalog::TABS_POSITION))
                     .control(ui::segmented(
-                        theme,
+                        look,
                         "tabs-position-control",
                         &choices(POSITIONS),
                         values.herdr.position,
@@ -258,9 +259,9 @@ impl Drawn<'_> {
                     )),
             )
             .child(
-                self.gated(ui::row(theme, &catalog::TABS_HIDE_SINGLE))
+                self.gated(ui::row(look, &catalog::TABS_HIDE_SINGLE))
                     .switch(
-                        ui::toggle(theme, "tabs-hide-single-toggle", hide, ready).when(
+                        ui::toggle(&look, "tabs-hide-single-toggle", hide, ready).when(
                             ready,
                             |toggle| {
                                 toggle.on_click(move |_, window, cx| {
@@ -278,13 +279,13 @@ impl Drawn<'_> {
 
     /// What asks before a tab or a pane closes.
     fn closing_section(&self) -> Div {
-        let theme = self.theme;
+        let look = self.look;
         let values = self.values;
         div()
-            .child(ui::section(theme, &message(CLOSING, &[]), None))
+            .child(ui::section(look, &message(CLOSING, &[]), None))
             .child(
-                ui::row(theme, &catalog::TABS_CONFIRM_TAB).switch(preference_switch(
-                    theme,
+                ui::row(look, &catalog::TABS_CONFIRM_TAB).switch(preference_switch(
+                    look,
                     "tabs-confirm-tab-toggle",
                     values.confirm_close_tab,
                     Preference::ConfirmCloseTab(!values.confirm_close_tab),
@@ -292,8 +293,8 @@ impl Drawn<'_> {
                 )),
             )
             .child(
-                ui::row(theme, &catalog::TABS_CONFIRM_PANE).switch(preference_switch(
-                    theme,
+                ui::row(look, &catalog::TABS_CONFIRM_PANE).switch(preference_switch(
+                    look,
                     "tabs-confirm-pane-toggle",
                     values.confirm_close_pane,
                     Preference::ConfirmClosePane(!values.confirm_close_pane),
@@ -304,13 +305,13 @@ impl Drawn<'_> {
 
     /// Whether the pointer picks a pane within a split tab.
     fn panes_section(&self) -> Div {
-        let theme = self.theme;
+        let look = self.look;
         let follows = self.values.focus_follows_mouse;
         div()
-            .child(ui::section(theme, &message(PANES, &[]), None))
+            .child(ui::section(look, &message(PANES, &[]), None))
             .child(
-                ui::row(theme, &catalog::TABS_FOCUS_FOLLOWS_MOUSE).switch(preference_switch(
-                    theme,
+                ui::row(look, &catalog::TABS_FOCUS_FOLLOWS_MOUSE).switch(preference_switch(
+                    look,
                     "tabs-focus-follows-mouse-toggle",
                     follows,
                     Preference::FocusFollowsMouse(!follows),
@@ -322,17 +323,17 @@ impl Drawn<'_> {
     /// Whether Herdr restores pane scrollback, and one row per host for its own
     /// file.
     fn session_restore_section(&self) -> Div {
-        let theme = self.theme;
+        let look = self.look;
         let values = self.values;
         let history = values.herdr.pane_history;
         let ready = values.ready;
         let report = self.on_report.clone();
         div()
-            .child(ui::section(theme, &message(SESSION_RESTORE, &[]), None))
+            .child(ui::section(look, &message(SESSION_RESTORE, &[]), None))
             .child(
-                self.gated(ui::row(theme, &catalog::TABS_PANE_HISTORY).tag(ui::Source::Herdr))
+                self.gated(ui::row(look, &catalog::TABS_PANE_HISTORY).tag(ui::Source::Herdr))
                     .switch(
-                        ui::toggle(theme, "tabs-pane-history-toggle", history, ready).when(
+                        ui::toggle(&look, "tabs-pane-history-toggle", history, ready).when(
                             ready,
                             |toggle| {
                                 toggle.on_click(move |_, window, cx| {
@@ -361,16 +362,16 @@ impl Drawn<'_> {
 
     /// One host: its label, what its file says, and its pane-history switch.
     fn host_row(&self, index: usize, host: &Host<'_>) -> Stateful<Div> {
-        let theme = self.theme;
+        let look = self.look;
         let (checked, settled) = host.state.switch();
         let enabled = self.values.open && settled;
         let target = host.target.to_owned();
         let report = self.on_report.clone();
         let id = format!("tabs-pane-history-host-{index}");
-        ui::data_row(theme, id.clone(), host.label)
+        ui::data_row(look, id.clone(), host.label)
             .description(host.state.note())
             .switch(
-                ui::toggle(theme, format!("{id}-toggle"), checked, enabled).when(
+                ui::toggle(&look, format!("{id}-toggle"), checked, enabled).when(
                     enabled,
                     |toggle| {
                         toggle.on_click(move |_, window, cx| {
@@ -392,14 +393,14 @@ impl Drawn<'_> {
 
 /// A switch that reports the preference flipping it saves.
 fn preference_switch(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     id: &'static str,
     checked: bool,
     edit: Preference,
     on_report: &Rc<OnReport>,
 ) -> Stateful<Div> {
     let on_report = on_report.clone();
-    ui::toggle(theme, id, checked, true)
+    ui::toggle(&look, id, checked, true)
         .on_click(move |_, window, cx| on_report(Report::Preference(edit.clone()), window, cx))
 }
 

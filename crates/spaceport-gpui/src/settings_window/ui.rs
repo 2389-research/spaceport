@@ -7,7 +7,7 @@
 use super::catalog::Entry;
 use super::inputs::NumberEdit;
 use gpui::{prelude::*, *};
-use spaceport_settings::Theme;
+use spaceport_settings_window::look::SettingsLook;
 #[cfg(any(windows, target_os = "macos"))]
 use spaceport_settings_window::ui::row as kit_row;
 use spaceport_settings_window::ui::{Editing, data_row as kit_data_row};
@@ -31,26 +31,26 @@ pub(in crate::settings_window) use spaceport_settings_window::ui::{
 /// launch-at-login row opens one; the crate pages word their own.
 #[cfg(any(windows, target_os = "macos"))]
 pub(in crate::settings_window) fn section(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     title: &str,
     tag_source: Option<spaceport_settings_window::ui::Source>,
 ) -> Div {
-    kit_section(theme, title, tag_source)
+    kit_section(look, title, tag_source)
 }
 
 /// A catalogued row, its title and description read from the catalog.
 #[cfg(any(windows, target_os = "macos"))]
-pub(in crate::settings_window) fn row(theme: &Theme, entry: &Entry) -> Row {
-    kit_row(theme, entry)
+pub(in crate::settings_window) fn row<'a>(look: SettingsLook<'a>, entry: &Entry) -> Row<'a> {
+    kit_row(look, entry)
 }
 
 /// A row the catalog does not list because it is built from data.
-pub(in crate::settings_window) fn data_row(
-    theme: &Theme,
+pub(in crate::settings_window) fn data_row<'a>(
+    look: SettingsLook<'a>,
     id: impl Into<SharedString>,
     title: impl Into<SharedString>,
-) -> Row {
-    kit_data_row(theme, id, title)
+) -> Row<'a> {
+    kit_data_row(look, id, title)
 }
 
 /// What a number field shows in its value's place while it is typed into: the

@@ -76,7 +76,7 @@ impl SettingsWindow {
             });
         let view = cx.entity().downgrade();
         general::general(
-            page.theme,
+            page.look,
             values,
             editing,
             supplied,

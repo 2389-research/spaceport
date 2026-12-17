@@ -3,7 +3,9 @@
 //! index a pick stands for, and a picker the window cannot use.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
+use spaceport_settings::Theme;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -27,13 +29,14 @@ struct Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let opened = self.reports.clone();
         let picked = self.reports.clone();
         let dismissed = self.reports.clone();
         let view = cx.entity().downgrade();
         let dismisser = view.clone();
         div().size_full().p(px(20.)).child(language(
-            &theme,
+            look,
             &self.configured,
             self.enabled,
             self.dropdown.as_ref(),

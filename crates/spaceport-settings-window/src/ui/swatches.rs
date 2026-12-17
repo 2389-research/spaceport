@@ -1,8 +1,9 @@
 //! Host colour row: a curated swatch strip, a "none" swatch, a hex field and
 //! a reset glyph. Pure rendering; the page owns the colour and the saves.
+use crate::look::SettingsLook;
 use gpui::{prelude::*, *};
 use spaceport_i18n::fl;
-use spaceport_settings::{FontConfig, Theme, corners, parse_hex};
+use spaceport_settings::{FontConfig, corners, parse_hex};
 use spaceport_widgets::direction::Logical;
 use spaceport_widgets::fonts::StyledFont;
 use std::rc::Rc;
@@ -37,7 +38,7 @@ pub fn parse_hex_input(text: &str) -> Option<u32> {
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 138 lines")]
 pub fn swatch_row(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     host: &str,
     index: usize,
     current: Option<u32>,
@@ -58,9 +59,9 @@ pub fn swatch_row(
             .border_1()
             .border_dashed()
             .border_color(rgb(if current.is_none() {
-                theme.foreground
+                look.foreground
             } else {
-                theme.muted
+                look.muted
             }))
             .cursor_pointer()
             .on_click(move |_, window, cx| on_change(HostColorChange::Clear, window, cx))
@@ -78,7 +79,7 @@ pub fn swatch_row(
             .bg(rgb(color))
             .border_2()
             .border_color(if selected {
-                rgb(theme.foreground).into()
+                rgb(look.foreground).into()
             } else {
                 transparent_black()
             })
@@ -91,32 +92,29 @@ pub fn swatch_row(
         .rounded_full()
         .map(|dot| match current {
             Some(color) => dot.bg(rgb(color)),
-            None => dot
-                .border_1()
-                .border_dashed()
-                .border_color(rgb(theme.muted)),
+            None => dot.border_1().border_dashed().border_color(rgb(look.muted)),
         });
     let hex = div()
         .id(SharedString::from(format!("host-colour-{index}-hex")))
         .debug_selector(move || format!("host-colour-{index}-hex"))
         .w(px(92.))
         .flex_none()
-        .text_size(px(12.))
+        .text_size(look.text(12.))
         .map(|hex| match hex_input {
             // A typed colour that does not parse keeps the field, outlined.
             Some((input, invalid)) => hex
                 .rounded(px(corners::SMALL))
                 .border_1()
                 .border_color(rgb(if invalid {
-                    theme.ink(0xd45b5b)
+                    look.ink(0xd45b5b)
                 } else {
-                    theme.active
+                    look.active
                 }))
                 .child(input),
             None => {
                 let (label, color) = match current {
-                    Some(color) => (format!("#{color:06x}"), theme.foreground),
-                    None => (fl!("settings-swatch-none"), theme.muted),
+                    Some(color) => (format!("#{color:06x}"), look.foreground),
+                    None => (fl!("settings-swatch-none"), look.muted),
                 };
                 hex.text_font(mono)
                     .text_color(rgb(color))
@@ -134,7 +132,7 @@ pub fn swatch_row(
             div()
                 .id(SharedString::from(format!("host-colour-{index}-reset")))
                 .debug_selector(move || format!("host-colour-{index}-reset"))
-                .text_color(rgb(theme.muted))
+                .text_color(rgb(look.muted))
                 .cursor_pointer()
                 .on_click(move |_, window, cx| on_change(HostColorChange::Clear, window, cx))
                 .child("⟲"),
@@ -146,8 +144,8 @@ pub fn swatch_row(
         .items_center()
         .gap(px(10.))
         .py(px(6.))
-        .text_size(px(13.))
-        .text_color(rgb(theme.foreground))
+        .text_size(look.text(13.))
+        .text_color(rgb(look.foreground))
         .child(
             div()
                 .debug_selector(move || format!("host-colour-{index}-label"))
@@ -178,8 +176,8 @@ pub fn swatch_row(
                 .when(!hint.is_empty(), |col| {
                     col.child(
                         div()
-                            .text_size(px(11.))
-                            .text_color(rgb(theme.muted))
+                            .text_size(look.text(11.))
+                            .text_color(rgb(look.muted))
                             .child(hint),
                     )
                 }),

@@ -9,11 +9,12 @@
 
 use super::{SettingsWindow, catalog};
 use crate::{
-    config::{Config, Theme, ThemeName},
+    config::{Config, ThemeName},
     herdr_settings,
     i18n::fl,
 };
 use gpui::App;
+use spaceport_settings_window::look::SettingsLook;
 
 /// The values one page draws, as the window reads them for one render.
 pub(in crate::settings_window) struct PageState<'a> {
@@ -28,8 +29,9 @@ pub(in crate::settings_window) struct PageState<'a> {
     pub(in crate::settings_window) drafted_theme: &'a str,
     /// Herdr's shared settings, or none when this build did not load them.
     pub(in crate::settings_window) shared: Option<&'a herdr_settings::Settings>,
-    /// The theme every row of the page paints with.
-    pub(in crate::settings_window) theme: &'a Theme,
+    /// The theme every row of the page paints with, at the UI size the window
+    /// is configured with.
+    pub(in crate::settings_window) look: SettingsLook<'a>,
 }
 
 impl<'a> PageState<'a> {
@@ -40,7 +42,7 @@ impl<'a> PageState<'a> {
             core_enabled: crate::core_feature::enabled(cx),
             drafted_theme: window.drafted_theme(),
             shared: window.shared.as_ref(),
-            theme: &window.theme,
+            look: SettingsLook::new(&window.theme, window.config.ui.size),
         }
     }
 

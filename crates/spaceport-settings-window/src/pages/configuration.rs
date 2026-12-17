@@ -5,10 +5,10 @@
 //! only the window that owns the files hands one to the platform or reads them
 //! again, and only that window knows why one of them cannot be edited.
 
+use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::message;
-use spaceport_settings::Theme;
 use spaceport_settings::catalog::{self, Entry};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -104,13 +104,13 @@ type OnReport = dyn Fn(Report, &mut Window, &mut App);
 /// The Configuration page: the file Spaceport saves to, the file Herdr's own
 /// settings live in, and the button that reads both again.
 pub fn configuration(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     values: Values<'_>,
     on_report: impl Fn(Report, &mut Window, &mut App) + 'static,
 ) -> Div {
     let on_report: Rc<OnReport> = Rc::new(on_report);
     let shared = file_row(
-        theme,
+        look,
         &catalog::CONFIG_SHARED,
         ui::Source::Herdr,
         values.shared.map_or_else(
@@ -128,9 +128,9 @@ pub fn configuration(
     div()
         .flex()
         .flex_col()
-        .child(ui::section(theme, &message(FILES, &[]), None))
+        .child(ui::section(look, &message(FILES, &[]), None))
         .child(file_row(
-            theme,
+            look,
             &catalog::CONFIG_LOCAL,
             ui::Source::Spaceport,
             values.local_path.to_owned(),
@@ -139,8 +139,8 @@ pub fn configuration(
         ))
         .child(shared)
         .child(
-            ui::row(theme, &catalog::CONFIG_RELOAD).control(
-                ui::button(theme, "config-reload-button", message(RELOAD, &[]), true)
+            ui::row(look, &catalog::CONFIG_RELOAD).control(
+                ui::button(&look, "config-reload-button", message(RELOAD, &[]), true)
                     .on_click(move |_, window, cx| on_reload(Report::Reload, window, cx)),
             ),
         )
@@ -149,15 +149,15 @@ pub fn configuration(
 /// A file's row: its catalogued title, the app that writes the file, the path
 /// search matches in place of the entry's description, and the buttons that
 /// hand the path to the platform.
-fn file_row(
-    theme: &Theme,
+fn file_row<'a>(
+    look: SettingsLook<'a>,
     entry: &'static Entry,
     source: ui::Source,
     text: String,
     file: Option<&Path>,
     on_report: &Rc<OnReport>,
-) -> ui::Row {
-    let mut row = ui::row(theme, entry).tag(source).description(text);
+) -> ui::Row<'a> {
+    let mut row = ui::row(look, entry).tag(source).description(text);
     if !OPENS_FILES {
         return row;
     }
@@ -168,7 +168,7 @@ fn file_row(
         let on_report = on_report.clone();
         row = row.control(
             ui::button(
-                theme,
+                &look,
                 format!("{}-{}", entry.id, tool.suffix()),
                 message(tool.message(), &[]),
                 enabled,

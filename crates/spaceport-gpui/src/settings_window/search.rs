@@ -6,6 +6,7 @@
 use super::{PageState, SettingsWindow, catalog, ui};
 use crate::i18n::fl;
 use gpui::{prelude::*, *};
+use spaceport_settings_window::look::SettingsLook;
 
 /// The rows' painted bounds are `spaceport-settings-window`'s, so the kit
 /// records where a row went and search scrolls to it.
@@ -108,12 +109,12 @@ impl SettingsWindow {
 
     /// The body while a query is typed: one row per match, in catalog order.
     pub(super) fn render_search_results(&self, cx: &mut Context<Self>) -> Div {
-        let theme = &self.theme;
+        let look = SettingsLook::new(&self.theme, self.config.ui.size);
         let results = self.visible_results(cx);
         if results.is_empty() {
             return div()
                 .debug_selector(|| "settings-search-empty".into())
-                .text_color(rgb(theme.subtext()))
+                .text_color(rgb(look.subtext()))
                 .child(fl!("settings-search-empty"));
         }
         div().flex().flex_col().children(
@@ -130,14 +131,14 @@ impl SettingsWindow {
                         title = catalog::title(entry)
                     );
                     let description = catalog::description(entry);
-                    let mut row = ui::data_row(theme, id.clone(), title.clone());
+                    let mut row = ui::data_row(look, id.clone(), title.clone());
                     if !description.is_empty() {
                         row = row.description(description.clone());
                     }
                     row.control(
                         div()
-                            .text_size(px(10.))
-                            .text_color(rgb(theme.subtext()))
+                            .text_size(look.text(10.))
+                            .text_color(rgb(look.subtext()))
                             .child(crate::i18n::message(entry.section.message(), &[])),
                     )
                     .into_div()
@@ -148,7 +149,7 @@ impl SettingsWindow {
                         row.aria_description(description)
                     })
                     .cursor_pointer()
-                    .hover(|row| row.bg(rgb(theme.active)))
+                    .hover(|row| row.bg(rgb(look.active)))
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.open_result(index, window, cx)),
                     )

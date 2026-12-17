@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
 use spaceport_settings::Theme;
 use std::{cell::Cell, rc::Rc};
@@ -14,26 +15,27 @@ struct Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let picked = self.picked.clone();
         let element_picked = self.element_picked.clone();
         let off_picked = self.off_picked.clone();
         div()
             .size_full()
-            .child(section(&theme, "Layout", Some(Source::Herdr)))
+            .child(section(look, "Layout", Some(Source::Herdr)))
             .child(
-                data_row(&theme, "row-a", "Indent")
+                data_row(look, "row-a", "Indent")
                     .description("Pixels per level")
                     .tag(Source::Spaceport)
                     .control(toggle(&theme, "toggle-a", self.checked, true)),
             )
             .child(
-                data_row(&theme, "row-b", "Off")
+                data_row(look, "row-b", "Off")
                     .description("Original")
                     .disabled("Read-only here")
                     .control(toggle(&theme, "toggle-b", false, false)),
             )
             .child(segmented(
-                &theme,
+                look,
                 "seg",
                 &[(1u8, "One"), (2u8, "Two"), (3u8, "Three")],
                 Some(2),
@@ -41,7 +43,7 @@ impl Render for Harness {
                 move |value, _, _| picked.set(Some(value)),
             ))
             .child(segmented(
-                &theme,
+                look,
                 "seg-off",
                 &[(1u8, "One"), (2u8, "Two")],
                 Some(1),
@@ -49,7 +51,7 @@ impl Render for Harness {
                 move |value, _, _| off_picked.set(Some(value)),
             ))
             .child(segmented_elements(
-                &theme,
+                look,
                 "seg-el",
                 vec![
                     (1u8, div().child("A").into_any_element()),
@@ -117,14 +119,65 @@ fn a_tagged_row_draws_the_tag_of_its_source(cx: &mut TestAppContext) {
     impl Render for Tagged {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let theme = Theme::default();
+            let look = SettingsLook::new(&theme, BASE_UI_SIZE);
             div()
                 .size_full()
-                .child(data_row(&theme, "row-c", "Indent").tag(Source::Herdr))
+                .child(data_row(look, "row-c", "Indent").tag(Source::Herdr))
         }
     }
     let (_, cx) = cx.add_window_view(|_, _| Tagged);
     cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(cx.debug_bounds("row-c-tag").is_some());
+}
+
+/// The window's UI size sets every fixed size a row draws: a config larger
+/// than the default draws the title, its description and its tag larger, and
+/// each keeps its share of the others.
+#[gpui::test]
+fn a_larger_ui_size_draws_a_row_s_text_larger(cx: &mut TestAppContext) {
+    struct Sized {
+        ui_size: f32,
+    }
+    impl Render for Sized {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let theme = Theme::default();
+            let look = SettingsLook::new(&theme, self.ui_size);
+            div().size_full().child(
+                data_row(look, "sized", "Indent")
+                    .description("Pixels per level")
+                    .tag(Source::Herdr),
+            )
+        }
+    }
+    let height = |cx: &mut VisualTestContext, selector: &'static str| {
+        f32::from(cx.debug_bounds(selector).unwrap().size.height)
+    };
+    let (view, cx) = cx.add_window_view(|_, _| Sized {
+        ui_size: BASE_UI_SIZE,
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let title = height(cx, "sized-title");
+    let description = height(cx, "sized-description");
+    let tag = height(cx, "sized-tag");
+
+    view.update(cx, |sized, cx| {
+        sized.ui_size = 20.;
+        cx.notify();
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    // Every part draws at 20/12 of its default size, and the ratio holds
+    // between the parts: the caption grows with the body text.
+    for (selector, before) in [
+        ("sized-title", title),
+        ("sized-description", description),
+        ("sized-tag", tag),
+    ] {
+        let after = height(cx, selector);
+        assert!(
+            after > before * 1.5,
+            "{selector} draws at {after} px, from {before} px"
+        );
+    }
 }
 
 /// The toggle draws the app's shared switch, so its colours keep the

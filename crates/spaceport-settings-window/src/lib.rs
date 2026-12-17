@@ -5,10 +5,10 @@
 //! through, the theme browser's libraries, card grid and system-appearance
 //! naming, and the pages built from them.
 //!
-//! Pure rendering and pure policy. Each builder takes the theme and the values
-//! it draws, and answers through the closures it is given; the state a row
-//! shows, the scroll position and the saves stay on the window, which is the
-//! app's.
+//! Pure rendering and pure policy. Each builder takes the look the window draws
+//! in — its theme, and the scale its fixed sizes take from the configured UI
+//! size — and answers through the closures it is given; the state a row shows,
+//! the scroll position and the saves stay on the window, which is the app's.
 //!
 //! The words are this crate's: each builder names its own messages and reads
 //! them in the language the window shows, through `spaceport-i18n`. An id that
@@ -18,6 +18,7 @@
 pub mod bounds;
 pub mod forms;
 pub mod inputs;
+pub mod look;
 #[cfg(all(feature = "integration-test", target_os = "macos"))]
 pub mod native;
 pub mod navigation;

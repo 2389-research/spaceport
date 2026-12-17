@@ -51,6 +51,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use spaceport_settings::Appearance;
+use spaceport_settings_window::look::SettingsLook;
 
 actions!(settings_window, [Close]);
 
@@ -706,6 +707,7 @@ impl Render for SettingsWindow {
         let header = crate::titlebar::header(&self.theme, window, move |window, cx| {
             let _ = this.update(cx, |view, cx| view.close(window, cx));
         });
+        let look = SettingsLook::new(&self.theme, self.config.ui.size);
         let theme = &self.theme;
         let root = div()
             .key_context("SettingsWindow")
@@ -730,8 +732,8 @@ impl Render for SettingsWindow {
             .flex_col()
             .overflow_hidden()
             .text_font(&self.config.ui)
-            .text_size(px(12.))
-            .line_height(px(18.))
+            .text_size(look.text(12.))
+            .line_height(look.text(18.))
             .bg(rgb(theme.background))
             .text_color(rgb(theme.foreground))
             .text_start()
@@ -753,8 +755,8 @@ impl Render for SettingsWindow {
                             .p(px(28.))
                             .child(
                                 div()
-                                    .text_size(px(18.))
-                                    .line_height(px(26.))
+                                    .text_size(look.text(18.))
+                                    .line_height(look.text(26.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(heading),
                             )
@@ -767,7 +769,7 @@ impl Render for SettingsWindow {
                                     |header, lead| {
                                         header.mt(px(2.)).child(
                                             div()
-                                                .text_size(px(12.))
+                                                .text_size(look.text(12.))
                                                 .text_color(rgb(theme.subtext()))
                                                 .child(lead),
                                         )

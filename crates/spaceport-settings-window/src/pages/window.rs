@@ -7,12 +7,13 @@
 //! field being typed into and every save, the backdrop's included.
 
 use crate::inputs::{NumberPreview, number_value};
+use crate::look::SettingsLook;
 use crate::pages::backdrop;
 use crate::ui::{self, Editing, Look, Number, NumberChange, Unit};
 use gpui::{prelude::*, *};
 use spaceport_i18n::message;
 use spaceport_settings::fields::{NumberField, padding_ids};
-use spaceport_settings::{Axis, Padding, Side, Theme};
+use spaceport_settings::{Axis, Padding, Side};
 use std::rc::Rc;
 
 /// The message naming the section of what shows behind the window.
@@ -49,7 +50,7 @@ type OnReport = dyn Fn(Report, &mut Window, &mut App);
 
 /// The values one render of the page draws, so a row needs one argument.
 struct Drawn<'a> {
-    theme: &'a Theme,
+    look: SettingsLook<'a>,
     padding: Padding,
     preview: Option<NumberPreview>,
     editing: &'a dyn Fn(NumberField) -> Option<Editing>,
@@ -59,7 +60,7 @@ struct Drawn<'a> {
 /// The Window page: its two sections, the window's own backdrop between them,
 /// and a number for each padded side.
 pub fn window(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     backdrop: backdrop::Values<'_>,
     padding: Padding,
     preview: Option<NumberPreview>,
@@ -68,7 +69,7 @@ pub fn window(
 ) -> Div {
     let on_report: Rc<OnReport> = Rc::new(on_report);
     let drawn = Drawn {
-        theme,
+        look,
         padding,
         preview,
         editing: &editing,
@@ -79,20 +80,20 @@ pub fn window(
         .flex_col()
         .child(
             ui::section(
-                theme,
+                look,
                 &message(WINDOW_SECTION, &[]),
                 Some(ui::Source::Spaceport),
             )
             .debug_selector(|| "settings-window-section".into()),
         )
         .child(backdrop::backdrop(
-            theme,
+            look,
             backdrop,
             backdrop_report(&on_report),
         ))
         .child(
             ui::section(
-                theme,
+                look,
                 &message(PADDING_SECTION, &[]),
                 Some(ui::Source::Spaceport),
             )
@@ -109,16 +110,16 @@ fn backdrop_report(
     move |report, window, cx| on_report(Report::Backdrop(report), window, cx)
 }
 
-impl Drawn<'_> {
+impl<'a> Drawn<'a> {
     /// One padded side: its catalogued row and the number for that side.
-    fn row(&self, axis: Axis, side: Side) -> ui::Row {
+    fn row(&self, axis: Axis, side: Side) -> ui::Row<'a> {
         let field = NumberField::TerminalPadding(axis, side);
         let (entry, _) = padding_ids(axis, side);
         let value = number_value(self.preview, field, self.padding.axis(axis).side(side));
         let changed = self.on_report.clone();
         let opened = self.on_report.clone();
-        ui::row(self.theme, entry).control(ui::number(
-            self.theme,
+        ui::row(self.look, entry).control(ui::number(
+            self.look,
             Number {
                 id: field.selector(),
                 value,

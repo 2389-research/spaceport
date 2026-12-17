@@ -1,6 +1,7 @@
 //! A pane whose content runs past it shows a thumb that follows its scroll and
 //! drags it, no further than its foot; one that fits shows none.
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
 use spaceport_settings::Theme;
 
@@ -15,6 +16,7 @@ struct Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let content = div()
             .id("harness-content")
             .debug_selector(|| "harness-content".into())
@@ -25,7 +27,7 @@ impl Render for Harness {
             .children((0..20).map(|row| div().flex_none().h(px(40.)).child(format!("{row}"))));
         div().size_full().flex().flex_col().child(scroll_area(
             Pane::Body,
-            &theme,
+            look,
             &self.scroll,
             content,
             |_, _, _, _| {},

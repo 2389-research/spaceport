@@ -7,12 +7,12 @@
 //! through `on_report`; the window owns every save, the fields being typed into,
 //! and the sound it previews.
 
+use crate::look::SettingsLook;
 use crate::ui::{
     self, Dropdown, DropdownReport, Editing, Look, Number, NumberChange, Override, Unit,
 };
 use gpui::{prelude::*, *};
 use spaceport_i18n::message;
-use spaceport_settings::Theme;
 use spaceport_settings::catalog::{self, Entry};
 use spaceport_settings::fields::{DropdownField, NumberField, TOAST_POSITIONS};
 use spaceport_settings::herdr_settings::{Edit as SharedEdit, ToastDelivery, ToastPosition};
@@ -119,14 +119,14 @@ type OnReport = dyn Fn(Report, &mut Window, &mut App);
 /// The Notifications page: Herdr's delivery, then this app's toasts and its
 /// sound. `editing` is the window's text field for the number it is typed into.
 pub fn notifications(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     values: Values<'_>,
     editing: impl Fn(NumberField) -> Option<Editing>,
     on_report: impl Fn(Report, &mut Window, &mut App) + 'static,
 ) -> Div {
     let on_report: Rc<OnReport> = Rc::new(on_report);
     let drawn = Drawn {
-        theme,
+        look,
         values: &values,
         editing: &editing,
         on_report: &on_report,
@@ -139,19 +139,19 @@ pub fn notifications(
         .child(sound_section(&drawn))
 }
 
-/// One render of the page's values, with the theme, the fields being typed into
+/// One render of the page's values, with the look it draws in, the fields being typed into
 /// and the report its controls answer through.
 struct Drawn<'a> {
-    theme: &'a Theme,
+    look: SettingsLook<'a>,
     values: &'a Values<'a>,
     editing: &'a dyn Fn(NumberField) -> Option<Editing>,
     on_report: &'a Rc<OnReport>,
 }
 
-impl Drawn<'_> {
+impl<'a> Drawn<'a> {
     /// The row, disabled with the reason the window gives while this build
     /// cannot write Herdr's file.
-    fn gated(&self, row: ui::Row) -> ui::Row {
+    fn gated(&self, row: ui::Row<'a>) -> ui::Row<'a> {
         match self.values.gate {
             Some(reason) => row.disabled(reason),
             None => row,
@@ -161,20 +161,20 @@ impl Drawn<'_> {
 
 /// Herdr's delivery of a notification, and whether a finished notice is shown.
 fn delivery_section(drawn: &Drawn<'_>) -> Div {
-    let theme = drawn.theme;
+    let look = drawn.look;
     let values = drawn.values;
     let finished = values.finished;
     div()
         .child(ui::section(
-            theme,
+            look,
             &message(DELIVERY, &[]),
             Some(ui::Source::Herdr),
         ))
         .child(
             drawn
-                .gated(ui::row(theme, &catalog::NOTIF_DELIVERY))
+                .gated(ui::row(look, &catalog::NOTIF_DELIVERY))
                 .control(ui::segmented(
-                    theme,
+                    look,
                     "notif-delivery-control",
                     &choices(DELIVERIES),
                     values.herdr.delivery,
@@ -183,10 +183,10 @@ fn delivery_section(drawn: &Drawn<'_>) -> Div {
                 )),
         )
         .child(
-            ui::row(theme, &catalog::NOTIF_FINISHED)
+            ui::row(look, &catalog::NOTIF_FINISHED)
                 .tag(ui::Source::Spaceport)
                 .switch(switch(
-                    theme,
+                    look,
                     "notif-finished-toggle",
                     finished,
                     true,
@@ -198,19 +198,19 @@ fn delivery_section(drawn: &Drawn<'_>) -> Div {
 
 /// This app's toast: whether it shows, how long it waits, and where it sits.
 fn toasts_section(drawn: &Drawn<'_>) -> Div {
-    let theme = drawn.theme;
+    let look = drawn.look;
     let values = drawn.values;
     let overrides = values.overrides;
     let delivered = values.herdr.delivery == Some(ToastDelivery::Herdr);
     div()
         .child(ui::section(
-            theme,
+            look,
             &message(TOASTS, &[]),
             Some(ui::Source::Spaceport),
         ))
         .child(
-            ui::row(theme, &catalog::NOTIF_SHOW).control(ui::override_dropdown(
-                theme,
+            ui::row(look, &catalog::NOTIF_SHOW).control(ui::override_dropdown(
+                look,
                 &Override::on_off(DropdownField::ToastEnabled, delivered, overrides.enabled()),
                 values.open,
                 dropdown_report(drawn.on_report),
@@ -218,8 +218,8 @@ fn toasts_section(drawn: &Drawn<'_>) -> Div {
         )
         .child(delay_row(drawn))
         .child(
-            ui::row(theme, &catalog::NOTIF_POSITION).control(ui::override_dropdown(
-                theme,
+            ui::row(look, &catalog::NOTIF_POSITION).control(ui::override_dropdown(
+                look,
                 &Override::position(
                     DropdownField::ToastPosition,
                     &TOAST_POSITIONS,
@@ -233,7 +233,7 @@ fn toasts_section(drawn: &Drawn<'_>) -> Div {
 }
 
 /// The delay in seconds, with a reset while this app's file overrides Herdr's.
-fn delay_row(drawn: &Drawn<'_>) -> ui::Row {
+fn delay_row<'a>(drawn: &Drawn<'a>) -> ui::Row<'a> {
     let row = number_row(
         drawn,
         &catalog::NOTIF_DELAY,
@@ -248,7 +248,7 @@ fn delay_row(drawn: &Drawn<'_>) -> ui::Row {
     let on_report = drawn.on_report.clone();
     row.control(
         ui::button(
-            drawn.theme,
+            &drawn.look,
             "notif-delay-reset",
             message(DELAY_RESET, &[]),
             true,
@@ -265,13 +265,13 @@ fn delay_row(drawn: &Drawn<'_>) -> ui::Row {
 
 /// Herdr's sound, with the window's preview of it, and this app's volume.
 fn sound_section(drawn: &Drawn<'_>) -> Div {
-    let theme = drawn.theme;
+    let look = drawn.look;
     let values = drawn.values;
     let alive = values.source_alive;
     let sound = values.herdr.sound;
     let on_report = drawn.on_report.clone();
     // Without a main window the row adds how to preview.
-    let row = ui::row(theme, &catalog::NOTIF_SOUND).tag(ui::Source::Herdr);
+    let row = ui::row(look, &catalog::NOTIF_SOUND).tag(ui::Source::Herdr);
     let row = drawn.gated(row);
     let row = if alive {
         row
@@ -279,10 +279,10 @@ fn sound_section(drawn: &Drawn<'_>) -> Div {
         row.description(message(NO_WINDOW, &[]))
     };
     div()
-        .child(ui::section(theme, &message(SOUND, &[]), None))
+        .child(ui::section(look, &message(SOUND, &[]), None))
         .child(
             row.control(
-                ui::button(theme, "notif-sound-test", message(SOUND_TEST, &[]), alive).when(
+                ui::button(&look, "notif-sound-test", message(SOUND_TEST, &[]), alive).when(
                     alive,
                     |button| {
                         button.on_click(move |_, window, cx| {
@@ -292,7 +292,7 @@ fn sound_section(drawn: &Drawn<'_>) -> Div {
                 ),
             )
             .switch(switch(
-                theme,
+                look,
                 "notif-sound-toggle",
                 sound,
                 values.ready,
@@ -315,15 +315,15 @@ fn sound_section(drawn: &Drawn<'_>) -> Div {
 
 /// A catalogued row with one number field, which reports its steps, its commits
 /// and the click that opens it.
-fn number_row(
-    drawn: &Drawn<'_>,
+fn number_row<'a>(
+    drawn: &Drawn<'a>,
     entry: &Entry,
     field: NumberField,
     unit: Unit,
-    look: Look,
+    shape: Look,
     value: f32,
-) -> ui::Row {
-    let theme = drawn.theme;
+) -> ui::Row<'a> {
+    let look = drawn.look;
     let on_report = drawn.on_report.clone();
     let change = {
         let on_report = drawn.on_report.clone();
@@ -334,14 +334,14 @@ fn number_row(
     let edit = move |window: &mut Window, cx: &mut App| {
         on_report(Report::TypeNumber(field, value), window, cx)
     };
-    ui::row(theme, entry).control(ui::number(
-        theme,
+    ui::row(look, entry).control(ui::number(
+        look,
         Number {
             id: field.selector(),
             value,
             range: field.range(),
             unit,
-            look,
+            look: shape,
             enabled: true,
         },
         (drawn.editing)(field),
@@ -352,7 +352,7 @@ fn number_row(
 
 /// A switch that reports what flipping it asks for, while it responds.
 fn switch(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     id: &'static str,
     checked: bool,
     enabled: bool,
@@ -360,7 +360,7 @@ fn switch(
     on_report: &Rc<OnReport>,
 ) -> Stateful<Div> {
     let on_report = on_report.clone();
-    ui::toggle(theme, id, checked, enabled).when(enabled, |toggle| {
+    ui::toggle(&look, id, checked, enabled).when(enabled, |toggle| {
         toggle.on_click(move |_, window, cx| on_report(report.clone(), window, cx))
     })
 }

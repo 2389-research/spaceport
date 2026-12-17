@@ -7,10 +7,11 @@
 //! dismissal the window answers with.
 
 use super::{family_label, font_button};
+use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::fl;
-use spaceport_settings::{FontFace, Theme, corners};
+use spaceport_settings::{FontFace, corners};
 use spaceport_widgets::direction::Logical;
 use std::rc::Rc;
 
@@ -87,7 +88,7 @@ fn role(target: Option<FontFace>) -> &'static str {
 /// The family picker over the window: a panel that searches the families the
 /// window filtered, and a click outside it that closes it.
 pub fn picker(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     values: Values,
     supplied: Supplied<'_>,
     on_report: impl Fn(Report, &mut Window, &mut App) + 'static,
@@ -101,9 +102,9 @@ pub fn picker(
         .inset_s(px(184.))
         .inset_e(px(0.))
         .occlude()
-        .bg(rgb(theme.background).opacity(0.75))
+        .bg(rgb(look.background).opacity(0.75))
         .child(backdrop(&on_report))
-        .child(panel(theme, &values, search, scroll, &on_report))
+        .child(panel(look, &values, search, scroll, &on_report))
 }
 
 /// The layer under the panel, which closes the picker when it is clicked.
@@ -122,7 +123,7 @@ fn backdrop(on_report: &Rc<OnReport>) -> impl IntoElement {
 /// The panel itself: what the picker is set for, the field that searches the
 /// families, how many it shows, the list, and the platform's own font.
 fn panel(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     values: &Values,
     search: AnyElement,
     scroll: &UniformListScrollHandle,
@@ -150,10 +151,10 @@ fn panel(
         .gap(px(12.))
         .rounded(px(corners::PANEL))
         .border_1()
-        .border_color(rgb(theme.active))
-        .bg(rgb(theme.surface))
+        .border_color(rgb(look.active))
+        .bg(rgb(look.surface))
         .shadow_lg()
-        .child(title(theme, values, on_report))
+        .child(title(look, values, on_report))
         .child(
             div()
                 .debug_selector(|| "settings-font-search".into())
@@ -164,16 +165,16 @@ fn panel(
                 })
                 .child(search),
         )
-        .child(ui::note(theme, counted(values)))
-        .child(list(theme, values, height, scroll, on_report))
+        .child(ui::note(look, counted(values)))
+        .child(list(look, values, height, scroll, on_report))
         .when(!values.discovering && values.families.is_empty(), |panel| {
-            panel.child(ui::note(theme, fl!("settings-fonts-no-match")))
+            panel.child(ui::note(look, fl!("settings-fonts-no-match")))
         })
-        .child(default_button(theme, values, on_report))
+        .child(default_button(look, values, on_report))
 }
 
 /// What the panel is set for, and the button that closes it without picking.
-fn title(theme: &Theme, values: &Values, on_report: &Rc<OnReport>) -> Div {
+fn title(look: SettingsLook<'_>, values: &Values, on_report: &Rc<OnReport>) -> Div {
     let on_report = on_report.clone();
     div()
         .row()
@@ -185,7 +186,7 @@ fn title(theme: &Theme, values: &Values, on_report: &Rc<OnReport>) -> Div {
         ))
         .child(
             font_button(
-                theme,
+                look,
                 "settings-font-picker-close",
                 fl!("settings-fonts-picker-close"),
             )
@@ -209,13 +210,14 @@ fn counted(values: &Values) -> String {
 /// The families, drawn by the list that scrolls to the row the arrow keys step
 /// to, and drawing only the rows it shows.
 fn list(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     values: &Values,
     height: f32,
     scroll: &UniformListScrollHandle,
     on_report: &Rc<OnReport>,
 ) -> impl IntoElement {
-    let theme = theme.clone();
+    let theme = (*look).clone();
+    let ui_size = look.ui_size();
     let families = values.families.clone();
     let selected = values.selected;
     let target = values.target;
@@ -226,15 +228,15 @@ fn list(
         move |range: std::ops::Range<usize>, _, _| {
             range
                 .map(|index| {
-                    let theme = &theme;
+                    let look = SettingsLook::new(&theme, ui_size);
                     let on_report = on_report.clone();
                     let family = families[index].clone();
-                    font_button(theme, format!("settings-font-result-{index}"), "")
+                    font_button(look, format!("settings-font-result-{index}"), "")
                         .w_full()
                         .h(px(28.))
                         .justify_start()
                         .overflow_hidden()
-                        .when(index == selected, |row| row.bg(rgb(theme.active)))
+                        .when(index == selected, |row| row.bg(rgb(look.active)))
                         .child(div().min_w_0().truncate().child(family_label(&family)))
                         .on_click(move |_, window, cx| {
                             on_report(
@@ -264,11 +266,15 @@ fn list(
 }
 
 /// The button under the list that gives the target the platform's own font.
-fn default_button(theme: &Theme, values: &Values, on_report: &Rc<OnReport>) -> Stateful<Div> {
+fn default_button(
+    look: SettingsLook<'_>,
+    values: &Values,
+    on_report: &Rc<OnReport>,
+) -> Stateful<Div> {
     let on_report = on_report.clone();
     let target = values.target;
     font_button(
-        theme,
+        look,
         "settings-font-default",
         fl!("settings-fonts-picker-default", role = role(target)),
     )

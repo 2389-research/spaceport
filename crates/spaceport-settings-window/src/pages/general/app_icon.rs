@@ -4,9 +4,10 @@
 //! than by name. The page draws the cards and reports the one clicked; the
 //! window owns the save, and macOS redraws its Dock icon from it.
 
+use crate::look::SettingsLook;
 use gpui::{prelude::*, *};
 use spaceport_i18n::message;
-use spaceport_settings::{AppIcon, Theme, corners};
+use spaceport_settings::{AppIcon, corners};
 use spaceport_widgets::accessibility;
 use spaceport_widgets::direction::Logical;
 use std::rc::Rc;
@@ -33,7 +34,7 @@ pub struct Keys {
 /// can save a choice. `keys` makes the row one stop of the window's keyboard,
 /// which moves the choice a card at a time.
 pub(super) fn picker(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     chosen: AppIcon,
     enabled: bool,
     keys: Keys,
@@ -52,14 +53,14 @@ pub(super) fn picker(
         .children(
             AppIcon::ALL
                 .iter()
-                .map(|&icon| card(theme, chosen == icon, icon, enabled, &on_pick)),
+                .map(|&icon| card(look, chosen == icon, icon, enabled, &on_pick)),
         )
 }
 
 /// One icon as a card: its artwork, its name, and a line on what it draws.
 /// Clicking picks it.
 fn card(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     on: bool,
     icon: AppIcon,
     enabled: bool,
@@ -80,31 +81,31 @@ fn card(
         .p(px(10.))
         .rounded(px(corners::CONTROL))
         .border_1()
-        .border_color(rgb(if on { theme.primary() } else { theme.active }))
-        .bg(rgb(theme.surface))
+        .border_color(rgb(if on { look.primary() } else { look.active }))
+        .bg(rgb(look.surface))
         .when(!enabled, |card| card.opacity(0.5))
         .when(enabled && !on, move |card| {
             card.cursor_pointer()
-                .hover(|card| card.border_color(rgb(theme.muted)))
+                .hover(|card| card.border_color(rgb(look.muted)))
                 .on_click(move |_, window, cx| picked(icon, window, cx))
         })
         .child(spaceport_icons::icon(
             spaceport_icons::app_icon(icon),
             ART,
-            theme.foreground,
+            look.foreground,
         ))
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(look.text(12.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(theme.foreground))
+                .text_color(rgb(look.foreground))
                 .child(name),
         )
         .child(
             div()
-                .text_size(px(11.))
-                .line_height(px(15.))
-                .text_color(rgb(theme.subtext()))
+                .text_size(look.text(11.))
+                .line_height(look.text(15.))
+                .text_color(rgb(look.subtext()))
                 .child(message(icon.description(), &[])),
         );
     accessibility::disabled(card, !enabled)

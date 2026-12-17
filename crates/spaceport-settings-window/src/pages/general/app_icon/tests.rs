@@ -3,7 +3,9 @@
 //! them a control.
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
+use spaceport_settings::Theme;
 use std::{cell::RefCell, rc::Rc};
 
 struct Harness {
@@ -18,7 +20,7 @@ impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let picked = self.picked.clone();
         div().size_full().child(picker(
-            &Theme::default(),
+            SettingsLook::new(&Theme::default(), BASE_UI_SIZE),
             self.chosen,
             self.enabled,
             Keys {

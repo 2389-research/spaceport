@@ -3,8 +3,8 @@
 //! and dragging it. The size and travel are the tab strip's thumb math, turned
 //! on its side.
 
+use crate::look::SettingsLook;
 use gpui::{prelude::*, *};
-use spaceport_settings::Theme;
 use spaceport_widgets::direction::Logical;
 use spaceport_widgets::thumb::Thumb;
 
@@ -94,13 +94,13 @@ pub fn drag(handle: &ScrollHandle, grab: f32, y: Pixels) -> bool {
 /// scroll state the pane reads.
 pub fn scroll_area(
     pane: Pane,
-    theme: &Theme,
+    look: SettingsLook<'_>,
     handle: &ScrollHandle,
     content: impl IntoElement,
     on_grab: impl Fn(Pane, Pixels, &mut Window, &mut App) + 'static,
     on_drag: impl Fn(Pane, Pixels, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let muted = theme.muted;
+    let muted = look.muted;
     let color = move |alpha: u32| rgba((muted << 8) | alpha);
     let thumb = thumb(handle).map(|(thumb, _, _)| {
         div()
