@@ -8,9 +8,8 @@
 
 use super::super::{
     draw::{G, Ink},
-    stage::TAU,
+    stage::{TAU, hash, sample},
 };
-use super::{hash, sample};
 use core::f32::consts::PI;
 
 /// The stems each lobe hangs off the spine, and the forks each stem makes.
