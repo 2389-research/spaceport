@@ -71,6 +71,9 @@ pub(super) fn receive(
         let bytes = std::mem::take(&mut b.pending.bytes);
         let response = completed(&bytes, &request_id, b.pending.started)?;
         if endpoint_busy(&response) {
+            // `completed` dropped its scope with the response; this record names
+            // the same dispatch again.
+            let _operation = correlation::operation(request_id.as_str());
             tracing::debug!(category = "api", "surface activation resent after focus");
             *pipeline_barriers = false;
             b.reply = Reply::Refused;

@@ -29,8 +29,9 @@ follows that and says so where it is set:
   (`ClientHandle::request`) and entered at each end of that dispatch,
   separately: when the command goes out (`request sent`, `command rejected`),
   when its answer resolves (`API request completed`, `slow API request
-  completed`, `API request failed`), and when its deadline fires (the request
-  timeout). The send-side scope is never held across the wait, so input written
+  completed`, `API request failed`, and a pipelined activation the daemon
+  refused unprocessed: `surface activation resent after focus`), and when its
+  deadline fires (the request timeout). The send-side scope is never held across the wait, so input written
   meanwhile is not stamped with it; the response side enters the id again. A
   user action that issues several commands names several operations, one each,
   and nothing groups them; no record captured outside a dispatch names one.
