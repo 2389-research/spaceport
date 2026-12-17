@@ -8,6 +8,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+mod accessibility;
 mod activity_bar_windows;
 mod app_icon;
 mod appearance_messages;
