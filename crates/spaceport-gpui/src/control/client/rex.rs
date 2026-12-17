@@ -69,6 +69,9 @@ struct Device {
 struct Report {
     #[serde(default)]
     devices: Vec<Device>,
+    /// Set while the device's intake is behind, never because a cell is stale.
+    #[serde(default)]
+    overloaded: bool,
     observed_at: Option<u64>,
     roster: Option<Roster>,
     state: String,
@@ -346,6 +349,9 @@ pub(super) fn output(json: Value) -> crate::Result<Output> {
     }
     if let Some(observed) = report.observed_at {
         let _ = write!(text, "  observed {observed}");
+    }
+    if report.overloaded {
+        text.push_str("  overloaded");
     }
     if let Some(roster) = report.roster {
         for session in roster.sessions {

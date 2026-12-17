@@ -99,11 +99,13 @@ pub(super) fn receive_observations(receive: Feed, target: Option<String>, cx: &m
         loop {
             timer.timer(Duration::from_millis(80)).await;
             if let Some(result) = receive.latest() {
+                let superseded = receive.superseded();
                 let ended = result.is_err();
                 cx.update(|cx| {
                     let Some(monitor) = Monitor::find_mut(device.as_deref(), cx) else {
                         return;
                     };
+                    monitor.coalesced = superseded;
                     match result {
                         Ok(frame) => monitor.publish(frame),
                         Err(error) => {

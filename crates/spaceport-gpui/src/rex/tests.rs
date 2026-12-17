@@ -69,6 +69,21 @@ fn loss_keeps_the_observation_without_claiming_it_is_live(cx: &mut gpui::TestApp
     })
 }
 
+#[gpui::test]
+fn a_device_whose_intake_is_behind_reports_itself_overloaded(cx: &mut gpui::TestAppContext) {
+    cx.update(|cx| {
+        let mut monitor = Monitor::default();
+        monitor.publish(sample());
+        cx.set_global(monitor);
+        assert_eq!(report(cx).unwrap()["overloaded"], false);
+        // The newest roster still stands; what is behind is its intake.
+        cx.global_mut::<Monitor>().coalesced = budget::SUPERSEDED_ROSTERS + 1;
+        let behind = report(cx).unwrap();
+        assert_eq!(behind["overloaded"], true);
+        assert_eq!(behind["state"], "live");
+    })
+}
+
 #[test]
 fn safe_rows_preserve_silent_detached_and_unsupported_blocks() {
     let observation = sample();

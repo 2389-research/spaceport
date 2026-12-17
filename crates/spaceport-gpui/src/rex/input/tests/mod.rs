@@ -3,6 +3,7 @@
 use super::*;
 use crate::rex::tests::surface;
 mod held;
+mod parking;
 mod refresh;
 mod restore;
 mod state;
