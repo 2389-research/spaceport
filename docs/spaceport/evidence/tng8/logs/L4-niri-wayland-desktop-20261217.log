@@ -1,0 +1,79 @@
+# Session L desktop rerun — niri 26.04 Wayland, 2026-12-17
+
+Spaceport `87b81edab` (`origin/main` at run time) plus the fixture commit
+`dc760223c` (paint the frames the Linux menu fixture measures). Machine:
+developer desktop `tinyboi`, Fedora 44, x86_64, Wayland session, compositor
+niri 26.04 (tiling, DankMaterialShell); the desktop was idle when the run
+started (the dms matrix screensaver focused), so the app windows opened as new
+tiles and could stay off the viewport until focused. Runtime: Herdr `0.9.5`
+`/home/clint/qualification/herdr` (sha256 `14d9e8bc8b4a9e01…`), the same
+digest-verified `herdr-linux-x86_64` copy the L1/L2 records name.
+
+Each fixture was run from the worktree with the session's `DISPLAY=:0` and
+`WAYLAND_DISPLAY=wayland-1`:
+
+    cargo test --locked -p spaceport-gpui --features integration-test --test live_gui \
+      <name> -- --ignored --exact --nocapture --test-threads=1
+
+| Fixture | Result |
+| --- | --- |
+| `native_application_menus` | **PASS** in 8.02 s: menu bar geometry, native clicks and keyboard reachability at 1200 px and 360 px |
+| `native_input_shutdown_terminal` | **PASS** in 3.36 s: `INPUT shutdown ready: terminal` |
+| `native_input_shutdown_dialog` | **PASS** in 3.41 s: `INPUT shutdown ready: dialog` |
+| `native_input_shutdown_search` | **PASS** in 3.51 s: `INPUT shutdown ready: search` |
+
+## `native_application_menus` before the fixture fix
+
+On niri the fixture failed twice in sequence: first `menu did not paint`, then
+(after the cover check started passing) `menu bar overflow: width=360
+bar=Bounds { origin: Point { x: 0px, y: 0px }, size: Size { 1200px × 33.33px } }
+viewport=Size { 360px × 500px }`. A `WAYLAND_DEBUG=1` trace showed why: the
+app's initial `wl_surface.commit()` is ~3 s after launch and niri's first
+`xdg_toplevel.configure` ~2 s after that, while the fixture clicked and checked
+after a 100 ms settle. GPUI paints on the compositor's frame callback, and a
+window that is not yet configured, or is off the compositor's viewport, gets
+none — so the menu overlay, the bar geometry at the new width and the shortcut
+editor's cover never painted. #430's cover fix in `render_application_menu` was
+present and intact; the run simply never reached a paint that would run it.
+
+`dc760223c` makes the fixture draw the frame it reads at the three places that
+read painted state (after the resize, after the click / compact Enter, and
+before the shortcut editor's cover check), the same synchronous `window.draw`
+the live GUI and chat-start fixtures already use. Both widths then passed.
+
+## A21 D-Bus delivery leg
+
+Scenario: an isolated Herdr 0.9.5 daemon in a private sandbox
+(`/tmp/pak3-a21`, its own `HOME` / `XDG_*` / sockets, `HERDR_CONFIG_PATH`), a
+Spaceport app attached to it over `--socket`, the real session bus
+(`unix:path=/run/user/1000/bus`, `org.freedesktop.Notifications` owned by qs),
+and `dbus-monitor --address … "interface='org.freedesktop.Notifications'"` on
+it. The Spaceport view settings file (`$XDG_CONFIG_HOME/spaceport/view.toml`)
+carried `[ui.toast] delivery = "system"`; local `notifications.enabled` stayed
+at its default `false`.
+
+| Step | Notify calls on the bus |
+| --- | --- |
+| sanity: `notify-send "monitor sanity" "check"` | 1 (the monitor sees it) |
+| `herdr notification show "TNG8 A21 D-Bus delivery check" --body "one event"` | +1: `app_name "Spaceport"`, that title and body, `default` action, `suppress-sound` |
+| two events 2.5 s apart (`A21 event C`, `D`) | +2, one each |
+| two events 0.2–0.5 s apart | +1 — the pair collapsed to one |
+| `spaceport host mute local`, then one `herdr notification show` | +0 (silenced) |
+| `spaceport host unmute local`, then one `herdr notification show` | +1 |
+| `spaceport app quit`, then one `herdr notification show` | +0 (none after the app exited) |
+
+The app posts only while its window renders (its notification tick runs per
+frame); when the window was first opened behind the focused screensaver column
+it did not post until it was focused and visible.
+
+Not exercised: a workspace-scoped (or tab-scoped) mute of a `NeedsAttention` /
+`Finished` notice — those notices need a detected agent in a pane, and the
+custom `herdr notification show` notice carries no workspace or pane (the
+README says a workspace or tab mute does not hold those back; a device mute
+does, which is what the table tests). The `core` leg has not run.
+
+## A09 / A22 Wayland runs
+
+Not run in this sitting: `SPACEPORT_LIVE_GUI_DISPLAY=wayland` starts an owned
+headless Weston and `/usr/bin/weston` is not installed on `tinyboi`. L1 and L2
+remain the Xvfb records `L1-L2-fedora44-xvfb.log` names.

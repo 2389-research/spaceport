@@ -66,6 +66,18 @@ skill, then ran 19 commands against two same-labelled review panes and focused
 the one that had asked a question. Record `A52-herdr1.md` carries the cost table
 and the four findings; `logs/A52-core-probe.log` records what the same client
 answers for herdr-core terminals, which is not a Core journey.
+||||||| parent of ee597cd53 (docs(tng8): Record the niri desktop rerun and the A21 D-Bus leg)
+
+## Session L (Linux desktop), 2026-12-17
+
+Developer Fedora 44 desktop `tinyboi` (niri 26.04 Wayland), Spaceport
+`87b81edab` plus `dc760223c`, Herdr 0.9.5. `native_application_menus` passed at
+two widths once the fixture drew its own frames, the three
+`native_input_shutdown_*` fixtures passed, and the A21 D-Bus delivery leg ran
+against the real session bus (one Notify per event, host mute, silence after
+exit). Log: [`logs/L4-niri-wayland-desktop-20261217.log`](logs/L4-niri-wayland-desktop-20261217.log).
+Records updated: `A21-herdr1.md`, `A35-herdr1.md`. No leg moved to `passed`;
+the Wayland `L1`/`L2` runs need `weston`, which the host did not install.
 
 ## Session L (Linux desktop), 2026-12-17
 

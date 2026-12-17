@@ -1,7 +1,7 @@
 //! Runs only in the existing isolated, daemon-free native menu fixture.
 use super::*;
 use anyhow::{Result, ensure};
-use gpui::{AsyncApp, WindowHandle, px, size};
+use gpui::{AnyWindowHandle, AsyncApp, WindowHandle, px, size};
 use std::time::{Duration, Instant};
 
 pub(crate) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
@@ -19,6 +19,13 @@ pub(crate) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
         cx.background_executor()
             .timer(Duration::from_millis(100))
             .await;
+        // The cover is set while the panel paints; draw the frame the check
+        // reads instead of waiting for a compositor frame that a Wayland
+        // window may not receive until it is configured and visible.
+        AnyWindowHandle::from(handle).update(cx, |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })?;
         handle.update(cx, |view, window, cx| -> Result<()> {
             let editor = view
                 .menu
