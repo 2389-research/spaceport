@@ -463,7 +463,7 @@ move (§7).
 | `tab_appear.rs` | 149 | `SharedString` | grow/shrink of a tab in its strip |
 | `tab_scroll.rs` | 183 | `ScrollHandle`, `Pixels` | the strip's sideways scroll and thumb |
 | `tab_body.rs` | 150 | `Bounds`, `Pixels` | the sliding body under a connected strip |
-| `closed.rs` (data half) | 275 | no | `ClosedHerdrTab` is 4 `String`s; the other half is `impl SheprdWindow` |
+| `closed.rs` (data half) | 275 | no | `ClosedHerdrTab` has five fields, the boot and 2 `String`s plus 2 `Option`s; the other half is `impl SheprdWindow` |
 | `view.rs` (type half) | 124 | no | the `Browser` struct and `PageOpened` |
 | `groups_view.rs` (helpers) | 49 | no | `neighbour`, `stepped` — pure |
 | **production moving** | **≈2,936** | | |
