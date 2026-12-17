@@ -235,6 +235,11 @@ impl SpaceportWindow {
             let available = live.is_some();
             let label = match live {
                 Some(info) => terminal_label(info, &terminal_id),
+                // A machine's address already names the Core that lists it.
+                None if terminal_id.contains('/') => format!(
+                    "{terminal_id} ({})",
+                    fl!("core-workspace-member-unavailable")
+                ),
                 None => format!(
                     "{core_id}/{terminal_id} ({})",
                     fl!("core-workspace-member-unavailable")
@@ -320,9 +325,10 @@ impl SpaceportWindow {
                 .iter()
                 .filter(|info| {
                     // A closed tab's terminal keeps its record until Core removes
-                    // it, so only one that still runs can join a group.
+                    // it, so only one that still runs can join a group. A
+                    // terminal on a machine this Core added joins by the
+                    // machine-qualified address Core reported for it.
                     info.state.live()
-                        && !info.id.as_str().contains('/')
                         && !workspace.members.iter().any(|member| {
                             member.core_id == local_core && member.terminal_id == info.id.as_str()
                         })

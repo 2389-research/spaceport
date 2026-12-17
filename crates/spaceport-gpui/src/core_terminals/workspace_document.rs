@@ -123,7 +123,7 @@ impl Document {
     }
 
     pub fn add_member(&mut self, id: Uuid, core_id: &str, terminal_id: &str) -> Result<()> {
-        if !valid_core_id(core_id) || !valid_terminal_id(terminal_id) {
+        if !valid_core_id(core_id) || !valid_terminal_address(terminal_id) {
             return Err(Error::InvalidTerminalRef);
         }
         let workspace = self.find_mut(id)?;
@@ -193,7 +193,7 @@ impl Document {
             }
             let mut members = HashSet::new();
             for member in &workspace.members {
-                if !valid_core_id(&member.core_id) || !valid_terminal_id(&member.terminal_id) {
+                if !valid_core_id(&member.core_id) || !valid_terminal_address(&member.terminal_id) {
                     return Err(Error::InvalidTerminalRef);
                 }
                 if !members.insert((&member.core_id, &member.terminal_id)) {
@@ -222,12 +222,20 @@ fn valid_core_id(id: &str) -> bool {
         && !id.chars().any(char::is_control)
 }
 
-/// Store the local ID Core reported, never a machine-qualified address.
-fn valid_terminal_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= spaceport_backend::MAX_TERMINAL_ID
-        && !id.contains('/')
-        && !id.chars().any(char::is_control)
+/// The terminal address Core reported: a local id (`t7`), or a machine's
+/// name and the local id running there (`box/t7`). At most one slash, with
+/// both sides present.
+fn valid_terminal_address(id: &str) -> bool {
+    if id.is_empty()
+        || id.len() > spaceport_backend::MAX_TERMINAL_ID
+        || id.chars().any(char::is_control)
+    {
+        return false;
+    }
+    match id.split_once('/') {
+        None => true,
+        Some((machine, local)) => !machine.is_empty() && !local.is_empty() && !local.contains('/'),
+    }
 }
 
 #[cfg(test)]

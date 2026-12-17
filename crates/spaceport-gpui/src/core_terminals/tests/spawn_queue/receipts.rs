@@ -86,6 +86,49 @@ fn creation_receipt_waits_for_acknowledgement_and_placement(cx: &mut TestAppCont
     ));
 }
 
+/// A start on another machine this Core added keeps the machine-qualified
+/// address it reports and names no folder from this computer.
+#[gpui::test]
+fn a_spawn_on_another_machine_places_its_qualified_address(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(sidebar::layout_tests::fixture_core_window);
+    let (backend, mut peer) = super::super::scripted_core::connect("hub-a");
+    let receipt = cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.core_terminals.hub.set_backend_for_test(backend);
+            view.start_core_program(
+                purpose("remote"),
+                Spawn {
+                    machine: Some("lab".into()),
+                    ..Spawn::default()
+                },
+                cx,
+            )
+            .unwrap()
+        })
+    });
+    let called = request(&mut peer);
+    assert_eq!(called["method"], "terminal.run");
+    assert_eq!(called["params"]["on"], "lab");
+    assert!(
+        called["params"].get("cwd").is_none(),
+        "a path on this computer names nothing on lab"
+    );
+    answer(
+        &mut peer,
+        &called,
+        json!({"address":"lab/t7", "labels":{}, "argv":["sh"], "state":"live", "created_ms":1, "screen":"", "cols":80, "rows":24}),
+    );
+    place_until(&view, cx, None);
+    let created = receipt.try_recv().unwrap().unwrap();
+    assert_eq!(created.terminal.as_str(), "lab/t7");
+    cx.update(|_, cx| {
+        let tab = cx.global::<Store>().get(created.tab).unwrap();
+        assert!(
+            matches!(&tab.location, Some(Location::CoreTerminal { panes, .. }) if panes.contains(&created.terminal))
+        );
+    });
+}
+
 #[gpui::test]
 fn a_completion_from_a_core_the_window_left_places_nothing_and_names_nothing(
     cx: &mut TestAppContext,

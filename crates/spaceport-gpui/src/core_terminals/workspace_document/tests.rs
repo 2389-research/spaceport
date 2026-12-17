@@ -54,7 +54,7 @@ fn duplicate_workspace_ids_and_bad_terminal_refs_are_refused() {
         Document::read(json!({"schema_version": 1, "workspaces": [item.clone(), item]})),
         Err(Error::DuplicateWorkspace(_))
     ));
-    for terminal_id in ["", "lab/t7", "t7\n"] {
+    for terminal_id in ["", "/t7", "lab/", "lab/t7/x", "t7\n"] {
         let value = json!({"schema_version": 1, "workspaces": [{
             "id": workspace_id(), "label": "One",
             "members": [{"core_id": "core-a", "terminal_id": terminal_id}]
@@ -144,21 +144,42 @@ fn grouping_edits_only_change_document_values() {
 }
 
 #[test]
-fn membership_keeps_exact_core_and_local_terminal_identity() {
+fn a_machine_qualified_member_keeps_its_address_as_core_spells_it() {
+    let id = workspace_id();
+    let value = json!({"schema_version": 1, "workspaces": [{
+        "id": id, "label": "One", "members": [
+            {"core_id": "core-a", "terminal_id": "box/t7"}
+        ]
+    }]});
+    let mut document = Document::read(value).unwrap();
+    let saved = document.write().unwrap();
+    assert_eq!(
+        saved["workspaces"][0]["members"][0]["terminal_id"],
+        "box/t7"
+    );
+    document.add_member(id, "core-a", "box/t8").unwrap();
+    assert_eq!(document.workspaces()[0].members[1].terminal_id, "box/t8");
+    let long = format!("box/{}", "t".repeat(spaceport_backend::MAX_TERMINAL_ID));
+    assert!(matches!(
+        document.add_member(id, "core-a", &long),
+        Err(Error::InvalidTerminalRef)
+    ));
+}
+
+#[test]
+fn membership_keeps_exact_core_and_terminal_address() {
     let id = workspace_id();
     let mut document = Document::read(Value::Null).unwrap();
     document.create(id, "Project").unwrap();
     document.add_member(id, "core-a", "t7").unwrap();
+    document.add_member(id, "core-a", "box/t7").unwrap();
     document.add_member(id, "core-b", "t7").unwrap();
     assert!(matches!(
-        document.add_member(id, "core-a", "t7"),
+        document.add_member(id, "core-a", "box/t7"),
         Err(Error::DuplicateTerminalRef)
     ));
-    assert!(matches!(
-        document.add_member(id, "core-a", "box/t7"),
-        Err(Error::InvalidTerminalRef)
-    ));
     document.remove_member(id, "core-a", "t7").unwrap();
+    document.remove_member(id, "core-a", "box/t7").unwrap();
     assert_eq!(document.workspaces()[0].members.len(), 1);
     assert_eq!(document.workspaces()[0].members[0].core_id, "core-b");
     assert!(matches!(
