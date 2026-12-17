@@ -1,27 +1,39 @@
 //! Shared row and control builders for the Settings pages. Pure rendering:
 //! they take the theme and return elements; state and saves stay on the view.
 //!
+//! The row's layout is its own module: one path for a title, its description
+//! or disabled reason and the controls on its trailing edge, which a
+//! catalogued row and one built from data both take. The entry lookup, the
+//! source tag and the selectors are separate from it, and none of them writes:
+//! a control reports what it was asked for, and the window that owns the
+//! preference saves it.
+//!
 //! The words are this crate's: it names its own messages and reads them in the
 //! language the window shows. The one word it does not name is a catalogued
 //! row's title or description, which arrives as an id and is read through
 //! `message`.
 use gpui::{prelude::*, *};
-use spaceport_i18n::{fl, message};
-use spaceport_settings::catalog::Entry;
 use spaceport_settings::{Theme, corners};
 use spaceport_widgets::accessibility;
 use spaceport_widgets::direction::Logical;
 use std::rc::Rc;
 
+mod entry;
+mod layout;
+mod source;
+
 pub mod number;
 pub mod popover;
 pub mod swatches;
 
+pub use entry::row;
+pub use layout::{Row, data_row, note, section};
 pub use number::{
     Editing, Look, Number, NumberChange, NumberFinish, Unit, finish_typed, number, parse_number,
     seed_text,
 };
 pub use popover::{Dropdown, DropdownReport, Override, VALUE_MARK, dropdown, override_dropdown};
+pub use source::Source;
 pub use swatches::{HostColorChange, parse_hex_input, swatch_row};
 
 /// The height a settings row keeps, so rows with and without a control line up.
@@ -30,217 +42,6 @@ pub use spaceport_widgets::controls::ROW_HEIGHT;
 pub use spaceport_widgets::controls::button;
 /// The kit's switch track; the row carries the label.
 pub use spaceport_widgets::controls::switch_track as toggle;
-
-/// Where a setting is stored: Herdr's own config, which its terminal client
-/// reads too, or Spaceport's file, which only this app reads. The tags name
-/// the apps rather than the files, since that is what decides who sees it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Source {
-    Herdr,
-    Spaceport,
-}
-
-impl Source {
-    /// The message naming the app that holds this setting.
-    fn words(self) -> String {
-        match self {
-            Self::Herdr => fl!("settings-source-herdr"),
-            Self::Spaceport => fl!("settings-source-herdr-ui"),
-        }
-    }
-}
-
-fn source_tag(theme: &Theme, source: Source, label: impl Into<SharedString>) -> Div {
-    let color = match source {
-        Source::Herdr => theme.ink(0x8fb8d9),
-        Source::Spaceport => theme.ink(0xc9b26f),
-    };
-    div()
-        .text_size(px(9.))
-        .line_height(px(13.))
-        .px(px(5.))
-        .rounded(px(corners::SMALL))
-        .border_1()
-        .border_color(rgb(theme.active))
-        .text_color(rgb(color))
-        .font_weight(FontWeight::MEDIUM)
-        .child(label.into())
-}
-
-/// A section heading, with the tag of the app that holds its settings where
-/// `tag` names one.
-pub fn section(theme: &Theme, title: &str, tag: Option<Source>) -> Div {
-    div()
-        .row()
-        .items_center()
-        .gap(px(6.))
-        .mt(px(22.))
-        .pb(px(6.))
-        .border_b_1()
-        .border_color(rgb(theme.active))
-        .text_size(px(11.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(theme.subtext()))
-        .child(title.to_uppercase())
-        .children(tag.map(|source| source_tag(theme, source, source.words())))
-}
-
-/// A line of explanation under the controls it describes.
-pub fn note(theme: &Theme, text: impl Into<SharedString>) -> Div {
-    div()
-        .min_w_0()
-        .text_color(rgb(theme.muted))
-        .child(text.into())
-}
-
-pub struct Row {
-    theme: Theme,
-    id: SharedString,
-    title: SharedString,
-    description: Option<SharedString>,
-    tag: Option<Source>,
-    disabled: Option<SharedString>,
-    controls: Vec<AnyElement>,
-}
-
-/// A catalogued row: its id, title and description are its entry's, the
-/// ones search matches, so a page states none of them itself.
-pub fn row(theme: &Theme, entry: &Entry) -> Row {
-    let row = data_row(theme, entry.id, message(entry.title, &[]));
-    if entry.description.is_empty() {
-        row
-    } else {
-        row.description(message(entry.description, &[]))
-    }
-}
-
-/// A row the catalog does not list because it is built from data: a search
-/// result, or one row per SSH host.
-pub fn data_row(theme: &Theme, id: impl Into<SharedString>, title: impl Into<SharedString>) -> Row {
-    Row {
-        theme: theme.clone(),
-        id: id.into(),
-        title: title.into(),
-        description: None,
-        tag: None,
-        disabled: None,
-        controls: Vec::new(),
-    }
-}
-
-impl Row {
-    /// Sets the text under the title. On a catalogued row this replaces the
-    /// entry's description, for a page that reports state or data there.
-    pub fn description(mut self, text: impl Into<SharedString>) -> Self {
-        self.description = Some(text.into());
-        self
-    }
-    pub fn tag(mut self, source: Source) -> Self {
-        self.tag = Some(source);
-        self
-    }
-    /// Dims the row's text and shows `reason` in place of the description.
-    /// Its controls dim themselves when the caller builds them disabled.
-    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self {
-        self.disabled = Some(reason.into());
-        self
-    }
-    pub fn control(mut self, control: impl IntoElement) -> Self {
-        self.controls.push(control.into_any_element());
-        self
-    }
-    /// A switch, named for a screen reader by the row's title.
-    pub fn switch(self, switch: Stateful<Div>) -> Self {
-        let title = self.title.clone();
-        self.control(switch.aria_label(title))
-    }
-}
-
-/// A row is a group named by its title, with its description as the help a
-/// screen reader reads after it, so its unnamed controls are heard in context.
-impl IntoElement for Row {
-    type Element = Stateful<Div>;
-    fn into_element(self) -> Stateful<Div> {
-        let id = self.id.clone();
-        let title = self.title.clone();
-        let help = self.disabled.clone().or_else(|| self.description.clone());
-        self.into_div()
-            .id(ElementId::Name(format!("{id}-row").into()))
-            .role(Role::Group)
-            .aria_label(title)
-            .when_some(help, |row, help| row.aria_description(help))
-    }
-}
-
-impl Row {
-    /// The row without its group, for a caller that makes the whole row one
-    /// control, as search results do.
-    pub fn into_div(self) -> Div {
-        let theme = &self.theme;
-        let id = self.id.clone();
-        let title_id = format!("{id}-title");
-        let desc_id = format!("{id}-description");
-        let tag_id = format!("{id}-tag");
-        let dimmed = self.disabled.is_some();
-        let tracked = id.clone();
-        let reason_id = format!("{id}-reason");
-        // A disabled row shows its reason instead of the description.
-        let (description, desc_id) = match self.disabled {
-            Some(reason) => (Some(reason), reason_id),
-            None => (self.description, desc_id),
-        };
-        div()
-            .debug_selector(move || id.to_string())
-            .relative()
-            .row()
-            .items_center()
-            .gap(px(16.))
-            .min_h(px(ROW_HEIGHT))
-            .py(px(6.))
-            .border_b_1()
-            .border_color(rgb(theme.active))
-            .child(crate::bounds::track_bounds(tracked))
-            .child(
-                // Only the text dims: a control a disabled row cannot use is
-                // built disabled and dims itself, and GPUI multiplies nested
-                // opacity, so dimming the whole row would show it at 25 %.
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .when(dimmed, |text| text.opacity(0.5))
-                    .child(
-                        div()
-                            .debug_selector(move || title_id.clone())
-                            .row()
-                            .items_center()
-                            .gap(px(6.))
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(self.title)
-                            .children(self.tag.map(|source| {
-                                source_tag(theme, source, source.words())
-                                    .debug_selector(move || tag_id.clone())
-                            })),
-                    )
-                    .children(description.map(|text| {
-                        div()
-                            .debug_selector(move || desc_id.clone())
-                            .text_size(px(11.))
-                            .line_height(px(15.))
-                            .text_color(rgb(theme.subtext()))
-                            .child(text)
-                    })),
-            )
-            .child(
-                div()
-                    .row()
-                    .items_center()
-                    .gap(px(8.))
-                    .flex_none()
-                    .children(self.controls),
-            )
-    }
-}
 
 pub fn segmented<T: Copy + PartialEq + 'static>(
     theme: &Theme,
