@@ -4,7 +4,11 @@
 //! Both families of mesh curve, and the tracer and the projected isoclines read
 //! the same displaced surface, so the well's depth moves all of them together.
 
-use super::{sample, Ink, Sweep, G, TAU};
+use super::super::{
+    draw::{G, Ink, Sweep},
+    stage::TAU,
+};
+use super::sample;
 
 /// The ruled decks the mesh is laid over, either side of the fold.
 const DECKS: i32 = 4;

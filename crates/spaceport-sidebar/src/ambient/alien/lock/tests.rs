@@ -2,9 +2,11 @@
 //! draws the same frame, the figure keeps to the gap the rows leave, a gap too
 //! short for it keeps only the floor, and its peaks stay near the handoff's.
 
-use super::super::{commands, layout, Command, StageKind};
+use super::super::{StageKind, frame};
 use super::*;
-use crate::ambient::LOOP;
+use crate::ambient::draw::Draw;
+use crate::ambient::stage::stage;
+use crate::ambient::{FLOOR, LOOP};
 
 /// The study's index in the review app's order.
 const STUDY: usize = 0;
@@ -33,58 +35,55 @@ fn occupancies(h: f32) -> [Vec<(f32, f32)>; 4] {
 
 #[test]
 fn the_same_instant_draws_the_same_frame_and_the_loop_closes() {
-    let rows = [(0., 126.), (307., 433.)];
+    let bands = [(0., 126.), (307., 433.)];
     for t in [0., 1.25, 5.5, 11.9] {
-        let frame = commands(STUDY, 240., 640., t, &rows, 0.5, false);
-        assert_eq!(frame, commands(STUDY, 240., 640., t, &rows, 0.5, false));
-        assert_eq!(
-            frame,
-            commands(STUDY, 240., 640., t + LOOP, &rows, 0.5, false)
-        );
+        let once = frame(STUDY, 240., 640., t, &bands, 0.5, false);
+        assert_eq!(once, frame(STUDY, 240., 640., t, &bands, 0.5, false));
+        assert_eq!(once, frame(STUDY, 240., 640., t + LOOP, &bands, 0.5, false));
     }
 }
 
 #[test]
 fn the_figure_turns_with_the_loop() {
-    let panel = commands(STUDY, 240., 640., 0., &[], 0.5, false);
+    let opened = frame(STUDY, 240., 640., 0., &[], 0.5, false);
     for t in [3., 6.9] {
-        assert_ne!(panel, commands(STUDY, 240., 640., t, &[], 0.5, false));
+        assert_ne!(opened, frame(STUDY, 240., 640., t, &[], 0.5, false));
     }
 }
 
 #[test]
 fn every_quad_keeps_to_the_gap_and_every_vertex_stays_on_the_panel() {
     for (w, h) in SIZES {
-        for rows in occupancies(h) {
-            let stage = layout(STUDY, w, h, &rows, false);
+        for bands in occupancies(h) {
+            let gap = stage(STUDY, w, h, &bands, false);
             for k in 0..8 {
-                let frame = commands(STUDY, w, h, k as f32, &rows, 0.5, false);
-                // The first command is the floor, which covers the whole
-                // panel by design; everything after it keeps to the gap.
-                for command in frame.iter().skip(1) {
-                    match command {
-                        Command::Quad {
+                let frame = frame(STUDY, w, h, k as f32, &bands, 0.5, false);
+                // The first draw is the floor, which covers the whole panel by
+                // design; everything after it keeps to the gap.
+                for draw in frame.draws.iter().skip(1) {
+                    match draw {
+                        Draw::Quad {
                             x,
                             y,
                             w: wide,
                             h: high,
                             ..
                         } => {
-                            assert!(*x >= 0. && *y >= stage.top, "{w}x{h} {rows:?}: {command:?}");
+                            assert!(*x >= 0. && *y >= gap.top, "{w}x{h} {bands:?}: {draw:?}");
                             assert!(
-                                x + wide <= w + 0.001 && y + high <= stage.bottom + 0.001,
-                                "{w}x{h} {rows:?}: {command:?}"
+                                x + wide <= w + 0.001 && y + high <= gap.bottom + 0.001,
+                                "{w}x{h} {bands:?}: {draw:?}"
                             );
                         }
-                        Command::Stroke { p, .. } | Command::Fill { p, .. } => {
-                            // A study may leave the panel; the painter clips it.
-                            // A vertex this far out is a broken projection, not
-                            // a figure at the edge.
-                            for (x, y) in p {
-                                assert!(x.is_finite() && y.is_finite(), "{command:?}");
+                        Draw::Path { points, .. } => {
+                            // A study may leave the panel; the painter cuts it to
+                            // the clip. A vertex this far out is a broken figure,
+                            // not one at the edge.
+                            for (x, y) in points {
+                                assert!(x.is_finite() && y.is_finite(), "{draw:?}");
                                 assert!(
                                     *x > -w && *x < 2. * w && *y > -h && *y < 2. * h,
-                                    "{w}x{h} {rows:?}: {command:?}"
+                                    "{w}x{h} {bands:?}: {draw:?}"
                                 );
                             }
                         }
@@ -98,20 +97,20 @@ fn every_quad_keeps_to_the_gap_and_every_vertex_stays_on_the_panel() {
 #[test]
 fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
     for room in [0., 20., 56.] {
-        let rows = [(0., 640. - room - 12.)];
-        let stage = layout(STUDY, 232., 640., &rows, false);
-        assert_eq!(stage.room, room);
-        assert_eq!(stage.kind, StageKind::Quiet);
-        let frame = commands(STUDY, 232., 640., 4., &rows, 0.5, false);
+        let bands = [(0., 640. - room - 12.)];
+        let gap = stage(STUDY, 232., 640., &bands, false);
+        assert_eq!(gap.room, room);
+        assert_eq!(gap.kind, StageKind::Quiet);
+        let frame = frame(STUDY, 232., 640., 4., &bands, 0.5, false);
         assert_eq!(
-            frame,
-            vec![Command::Quad {
+            frame.draws,
+            vec![Draw::Quad {
                 x: 0.,
                 y: 0.,
                 w: 232.,
                 h: 640.,
-                c: Ink::Primary,
-                a: crate::ambient::FLOOR,
+                ink: Ink::Primary,
+                alpha: FLOOR,
             }]
         );
     }
@@ -128,18 +127,18 @@ fn the_peaks_stay_near_the_handoffs_own_counts() {
 
     let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
     for (w, h) in SIZES {
-        for rows in occupancies(h) {
+        for bands in occupancies(h) {
             for k in 0..96 {
-                let frame = commands(STUDY, w, h, k as f32 / 8., &rows, 0.5, false);
+                let frame = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
                 let (mut drawn, mut vertices) = (0, 0);
-                for command in &frame {
-                    if let Command::Stroke { p, .. } | Command::Fill { p, .. } = command {
+                for draw in &frame.draws {
+                    if let Draw::Path { points, .. } = draw {
                         drawn += 1;
-                        vertices += p.len();
+                        vertices += points.len();
                     }
                 }
-                peak = peak.max(frame.len());
-                quads = quads.max(frame.len() - drawn);
+                peak = peak.max(frame.draws.len());
+                quads = quads.max(frame.draws.len() - drawn);
                 paths = paths.max(drawn);
                 points = points.max(vertices);
             }

@@ -22,21 +22,25 @@ pub use super::{
     },
 };
 
+mod fold;
+mod lock;
+mod xenotype;
+
 /// The study at each index, in the review app's order: Phase Lock, Xenotype,
 /// Fold Engine, Rosetta, Intercept, Flux Stack, Sideband, Hypercage, Mind Map,
 /// Strata. A study still to be ported holds `None`, and its frame is then the
 /// shared readouts alone.
 const INSTRUMENTS: [Option<fn(&mut G)>; 10] = [
-    None, // Phase Lock
-    None, // Xenotype
-    None, // Fold Engine
-    None, // Rosetta
-    None, // Intercept
-    None, // Flux Stack
-    None, // Sideband
-    None, // Hypercage
-    None, // Mind Map
-    None, // Strata
+    Some(lock::plot),     // Phase Lock
+    Some(xenotype::plot), // Xenotype
+    Some(fold::plot),     // Fold Engine
+    None,                 // Rosetta
+    None,                 // Intercept
+    None,                 // Flux Stack
+    None,                 // Sideband
+    None,                 // Hypercage
+    None,                 // Mind Map
+    None,                 // Strata
 ];
 
 /// Every draw study `i` makes in a `w` by `h` panel, `seconds` into the loop,

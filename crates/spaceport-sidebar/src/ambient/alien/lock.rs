@@ -5,7 +5,11 @@
 //! back together once a turn; the iris follows that agreement, and the
 //! mechanical event reads before the aperture narrows.
 
-use super::{polar, Ink, Sweep, G, TAU};
+use super::super::{
+    draw::{G, Ink, Sweep},
+    stage::TAU,
+};
+use super::polar;
 use core::f32::consts::PI;
 
 /// The spokes from the hub out to the bezel.

@@ -5,7 +5,11 @@
 //! widens both wings around their common spine and the scan's excitation stays
 //! on the surface it is cutting.
 
-use super::{pulse, sample, Ink, Sweep, G, TAU};
+use super::super::{
+    draw::{G, Ink, Sweep},
+    stage::TAU,
+};
+use super::{pulse, sample};
 use core::f32::consts::PI;
 
 /// The rules the specimen is measured against, either side of the spine.
