@@ -3,6 +3,7 @@
 This diagnostic reads Rex 1.0.1 session and program metadata at API revision 31.
 Rust can read the control WebSocket directly. A separate mode checks samples from the official CLI.
 The opt-in desktop preview uses the control reader. Mobile clients do not use this crate.
+A server of another build is negotiated one device at a time; see [Keep working across Rex builds](#keep-working-across-rex-builds).
 
 ## Connect directly or locally
 
@@ -337,6 +338,61 @@ The input must contain only complete status events from one terminal, starting e
 The reader rejects different targets, lines over 64 KiB and more than 256 simultaneous records.
 End of file ends the trace. It does not prove the capture contains every report.
 Never combine the trace with watch samples. Neither CLI stream carries the sequence needed for that handoff.
+
+## Keep working across Rex builds
+
+Servers upgrade on their own, so one Spaceport run can observe a device on this build,
+one that was upgraded first, and one still on the older build.
+Each device is negotiated on its own and answers for itself.
+
+| What this client needs | Value | On another value |
+| --- | --- | --- |
+| API revision | `31` | the device is refused as `incompatible_api` before any read is trusted |
+| Server version | `1.0.1` | the same refusal |
+| Control protocol | `rex.control.v1` | the connection closes before the handshake completes |
+| Methods | the calls in `src/api.rs` and the terminal's `program_status` | `--check-api` names the one a catalog lacks, and a server answering `method_not_found` is `incompatible_api`, not an unreachable device |
+| A field this client does not know | any | ignored, so a server that adds one keeps every read it already had |
+
+An advertisement is only a claim. `rex api list --json` says which methods a build offers,
+and no read or write is allowed because of it: the identity, the roster and the attachment
+are each checked against this client's own rules. An unknown method in a catalog is dropped
+rather than guessed at, and one missing method removes the read that needs it,
+not the methods beside it.
+
+A device's abilities come from what this app proved here and now, never from what a server
+advertises and never from what another channel proved:
+
+| Action | Proof this client needs |
+| --- | --- |
+| `observe` | a roster verified in this epoch |
+| `screens` | a fresh sample from the screen exporter |
+| `input` | a live shared attachment |
+| `resize` | the same live attachment |
+| `history` | the same live attachment |
+| `create` | a live roster, plus Rex's own receipt for the session it makes |
+
+A roster is never proof that a key reaches a shell. `spaceport rex doctor` reports `input`,
+`resize` and `history` with `no_attachment` on a device it can only read, and the whole
+record is read when the report is made, so a reconnect or a new server instance recomputes it.
+A pane that loses its attachment stops taking keys; nothing queued is replayed to the next one.
+
+| Transport | Observe and screens | Input, resize and history | Create |
+| --- | --- | --- | --- |
+| Local Unix socket | yes | yes, with an attachment | yes |
+| Tailscale HTTPS | yes, after the published URL and tailnet user are verified | yes, with an attachment | yes |
+| SSH forward | yes, after both logins and the server identity are verified | yes, with an attachment | yes |
+
+The app attaches a terminal only on macOS and Linux; other platforms answer a `rex` command with a refusal.
+
+Fixture versus live coverage: the decoder, roster, control, attachment and replay fixtures
+in this crate cover unknown fields, missing methods, another revision and a lost channel with
+no server at all. The probes above are the live half, on disposable servers only:
+`probe-rex-macos.sh --terminal` covers history and cells,
+`--desktop` covers typing and resize across two window sizes,
+`--spaces` covers passive screens, and `probe-rex-ssh.sh --exercise` covers creating one session.
+No live run of this matrix is recorded yet for Tailscale HTTPS or for a mixed-version fleet;
+the evidence lines in [the R0 note](../../docs/spaceport/evidence/rex-r0.md) say which of these
+have run and which are still fixture-only.
 
 ## Reading the result
 

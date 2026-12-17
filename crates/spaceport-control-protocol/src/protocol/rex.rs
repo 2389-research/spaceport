@@ -10,10 +10,15 @@
 //! Its probe is optional and bounded: it opens the device, verifies the saved
 //! identity, reads one complete roster and closes. It never starts a daemon,
 //! joins a session, changes trust or issues input.
+//!
+//! A device's [`Ability`] entries say what a person can ask it to do now and,
+//! when they cannot, which proof is missing. Only behavior this app verified
+//! makes an action available: what a server advertises is not a capability,
+//! and a live roster is not proof that a key reaches a shell.
 use serde::{Deserialize, Serialize};
 
 /// Bumped when a reported field changes shape or meaning.
-pub const DOCTOR_SCHEMA: u32 = 1;
+pub const DOCTOR_SCHEMA: u32 = 2;
 /// The api revision and server version this client speaks; a device reporting
 /// anything else is incompatible, whatever else it answers.
 pub const EXPECTED_API_REVISION: u32 = 31;
@@ -168,6 +173,51 @@ pub enum Gap {
     Input,
 }
 
+/// What a person can ask one device to do. Each action names the proof this
+/// client needs on its own; one proof never stands in for another, so a
+/// build that answers a roster can still refuse every key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    /// Read the roster: sessions, windows, blocks and their status.
+    Observe,
+    /// Read one pane's screen without joining the session.
+    Screens,
+    /// Send keys and pastes to a joined terminal.
+    Input,
+    /// Fit a joined terminal's grid to the pane.
+    Resize,
+    /// Scroll back through a joined terminal's own history.
+    History,
+    /// Ask Rex to create one session, which its own receipt confirms.
+    Create,
+}
+
+/// Why this app does not let one action through on one device now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Refusal {
+    /// No roster was verified in this app run, so the device names no session.
+    NoRoster,
+    /// An earlier roster stands and the channel that carried it ended. What a
+    /// pane shows is the last verified state, so an action that needs the
+    /// server now is refused rather than guessed.
+    StaleRoster,
+    /// No fresh pane sample arrived from the screen exporter.
+    NoSample,
+    /// The shared input attachment is not live. A roster is no proof that a
+    /// key reaches a shell, so an attachment is never inferred from one.
+    NoAttachment,
+}
+
+/// One action and, when this app refuses it, the proof that is missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ability {
+    pub action: Action,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<Refusal>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RecoveryOutcome {
@@ -254,6 +304,9 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rex_version: Option<String>,
     pub capability_gaps: Vec<Gap>,
+    /// Every action, in [`Action`]'s own order, with the proof each needs now.
+    /// [`Self::capability_gaps`] names the channels that are missing instead.
+    pub abilities: Vec<Ability>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_verified: Option<LastVerified>,
     /// Whole milliseconds from opening the device to its first complete

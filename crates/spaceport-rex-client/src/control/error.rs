@@ -27,6 +27,8 @@ pub enum Error {
     Sequence,
     #[error("Rex control stream failed, last observation is stale")]
     Socket(#[source] Box<tungstenite::Error>),
+    #[error("Rex does not serve a method this client asked for")]
+    Unsupported,
 }
 
 impl From<tungstenite::Error> for Error {

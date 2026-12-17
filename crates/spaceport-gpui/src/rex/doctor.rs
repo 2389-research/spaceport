@@ -5,8 +5,8 @@ use crate::menu::devices::RexDevices;
 use crate::rex::hosts::Host;
 use gpui::App;
 use spaceport_control_protocol::protocol::rex::{
-    Channels, DOCTOR_SCHEMA, Device, DoctorReport, Failure, Gap, LastVerified, MAX_RECOVERY, Probe,
-    ProbeResult, Recovery, Scope, State, Transport, Verdict,
+    Ability, Action, Channels, DOCTOR_SCHEMA, Device, DoctorReport, Failure, Gap, LastVerified,
+    MAX_RECOVERY, Probe, ProbeResult, Recovery, Refusal, Scope, State, Transport, Verdict,
 };
 use spaceport_rex_client::{Error, control};
 use std::sync::Weak;
@@ -268,6 +268,7 @@ impl Candidate<'_> {
             api_revision: observed.map(|o| o.facts.api_revision),
             rex_version: observed.map(|o| o.facts.rex_version.clone()),
             capability_gaps: gaps,
+            abilities: abilities(observed.is_some(), roster, screens, input),
             last_verified: observed.map(|o| LastVerified {
                 at: o.observed_at,
                 age_seconds: now.saturating_sub(o.observed_at),
@@ -307,6 +308,44 @@ fn id_of(index: usize) -> String {
     format!("d{}", index + 1)
 }
 
+/// Every action with the proof it needs now. Each names its own proof: a
+/// verified roster carries observation, a live roster carries creation, a
+/// sampled frame the screens, and only a live attachment carries typing,
+/// fitting and history. A roster never stands in for an attachment, which is
+/// what keeps a snapshot from implying that a key reaches a shell.
+fn abilities(
+    standing: bool,
+    roster: State,
+    screens: Option<State>,
+    input: Option<State>,
+) -> Vec<Ability> {
+    let attached = input == Some(State::Live);
+    // A stale roster stands, so reading it is offered and asking Rex for more
+    // is not.
+    let creation = match (roster, standing) {
+        (State::Live, true) => None,
+        (_, true) => Some(Refusal::StaleRoster),
+        (_, false) => Some(Refusal::NoRoster),
+    };
+    [
+        (Action::Observe, (!standing).then_some(Refusal::NoRoster)),
+        (
+            Action::Screens,
+            (screens != Some(State::Live)).then_some(Refusal::NoSample),
+        ),
+        (Action::Input, (!attached).then_some(Refusal::NoAttachment)),
+        (Action::Resize, (!attached).then_some(Refusal::NoAttachment)),
+        (
+            Action::History,
+            (!attached).then_some(Refusal::NoAttachment),
+        ),
+        (Action::Create, creation),
+    ]
+    .into_iter()
+    .map(|(action, refusal)| Ability { action, refusal })
+    .collect()
+}
+
 fn state_of(health: Health) -> State {
     match health {
         Health::Live => State::Live,
@@ -335,6 +374,9 @@ pub(crate) fn failure(error: &Error) -> Failure {
         Error::Incompatible(_) | Error::Version | Error::MissingMethod(_) => {
             Failure::IncompatibleApi
         }
+        // The server answered and does not serve a method this client asked
+        // for, so the two builds differ; nothing about reachability is known.
+        Error::Control(control::Error::Unsupported) => Failure::IncompatibleApi,
         Error::Control(control::Error::Denied | control::Error::Refused(401 | 403)) => {
             Failure::AuthorizationDenied
         }
