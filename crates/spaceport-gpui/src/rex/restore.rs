@@ -284,6 +284,24 @@ pub(crate) fn load() -> Result<Option<Record>, Error> {
     load_from(&directory()?)
 }
 
+/// Run on the background executor, in the catalog's own directory. Drops one
+/// device's layout, so no restart looks for a pane it can no longer name, and
+/// answers whether the record named it at all. A missing record, or one that
+/// names no such device, has nothing to drop and is left as it is.
+pub(crate) fn forget_in(dir: &Path, target: &str) -> Result<bool, Error> {
+    let Some(mut record) = load_from(dir)? else {
+        return Ok(false);
+    };
+    let before = record.devices.len();
+    record.devices.retain(|saved| saved.target != target);
+    if record.devices.len() == before {
+        return Ok(false);
+    }
+    record.saved_at = super::utc_seconds();
+    save_in(dir, &record)?;
+    Ok(true)
+}
+
 fn check_directory(dir: &Path) -> Result<bool, Error> {
     let meta = match fs::symlink_metadata(dir) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),

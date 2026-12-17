@@ -4,6 +4,9 @@ use super::*;
 use serde_json::{Value, json};
 use std::os::unix::fs::{PermissionsExt, symlink};
 
+mod forget;
+mod resolve;
+
 fn probe() -> Value {
     json!({
         "account": "alex", "api_revision": 31, "host_id": "machine",

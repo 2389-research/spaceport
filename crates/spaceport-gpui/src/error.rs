@@ -185,6 +185,9 @@ pub enum Error {
     RexAttention(#[from] crate::rex::attention::Error),
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[error(transparent)]
+    RexHosts(#[from] crate::rex::hosts::Error),
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[error(transparent)]
     RexPreset(#[from] crate::rex::presets::Error),
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[error(transparent)]

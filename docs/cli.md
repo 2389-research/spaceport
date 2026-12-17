@@ -307,6 +307,32 @@ project directory, a started agent, arguments, environment references or a
 split layout). `remove NAME` deletes only that record. No preset command needs
 Spaceport running, and no preset is written to the log.
 
+`spaceport rex devices` reads and changes the saved Rex device catalog in
+this machine's private `rex-hosts.json`, without asking the running app. `list`
+prints each saved label, its address and whether it connects by itself, in the
+order Spaceport opens them. `show DEVICE` adds the account and server ID the
+address was verified against, so the label, the address and the identity are
+read apart. `rename DEVICE NAME` writes the label only: the address and the
+verified identity stay as they were, so no rename re-verifies anything, and a
+name another saved device answers to is refused. `forget DEVICE` removes the
+record, its automatic connection and the restore layout a restart would have
+opened; the Rex server and the shells running there keep going. `automatic
+DEVICE on|off` saves whether Spaceport connects the device by itself after a
+restart, and `move DEVICE up|down` changes one device's place. `DEVICE` is a
+saved label or a saved address; a name that answers to one device's label and
+another's address is refused (exit 5) rather than guessed, and so is one the
+catalog does not hold. A rename whose `NAME` is empty, too long or carries a
+control character is refused as bad arguments (exit 2) before any write, and a
+name another saved device answers to is refused as a conflict (exit 1). Every
+change is one record edit under the catalog's own
+lock, and the file is written only after the record validates, so a duplicate
+name, an invalid field or an unreadable catalog leaves the previous
+configuration exactly as it was. A running Spaceport reads the catalog when it
+starts, so a change made here shows up in Devices after a restart; a device
+forgotten here stays connected in a window that already had it until you
+disconnect it there or restart. No device command starts, stops or reconnects
+a server, and none stops a shell.
+
 `rex list` reads the running app's last Rex observation. It never starts Rex,
 joins a session or requests a refresh. Rex is off by default. A disabled
 observer returns `unsupported` (exit 8).
