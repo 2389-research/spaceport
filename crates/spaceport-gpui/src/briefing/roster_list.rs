@@ -72,7 +72,8 @@ use crate::{
     i18n::fl,
 };
 use gpui::{prelude::*, *};
-use spaceport_client::{briefing_attention::Attention, briefing_status::Age};
+use spaceport_client::{ConnectTarget, briefing_attention::Attention, briefing_status::Age};
+use spaceport_sidebar::origin::host_name;
 
 /// What every part of the list draws with: the app's theme and its UI face.
 pub(crate) struct RosterLook<'a> {
@@ -124,6 +125,7 @@ impl RosterList {
             ambiguous,
             chosen,
             entries,
+            host,
             link,
             unidentified,
         } = list
@@ -174,11 +176,7 @@ impl RosterList {
             // unattributed: a reading that counted a listing it could not place
             // did not say that no agent is running.
             if *ambiguous == 0 && *unidentified == 0 {
-                section = section.child(statement(
-                    look,
-                    "briefing-roster-empty",
-                    fl!("briefing-list-empty"),
-                ));
+                section = section.child(statement(look, "briefing-roster-empty", empty_text(host)));
             }
         } else {
             section = section.child(rows);
@@ -328,6 +326,29 @@ fn statement(look: &RosterLook<'_>, id: &'static str, text: String) -> Stateful<
         .text_size(px(look.ui.size - 1.))
         .text_color(rgb(look.theme.subtext()))
         .child(text)
+}
+
+/// What the list states instead of its rows when the reading listed no agent at
+/// all: which machine that reading came from, and the one next step there.
+///
+/// A reading from this machine names no host, so the person's own computer is
+/// never given another device's name. A reading from an SSH device names the
+/// host its target holds, so the person is told about the computer they
+/// selected rather than the one this window runs on. The step is something the
+/// person does in a terminal of that machine: nothing here installs, starts or
+/// types anything, and an agent appears only once its daemon reports one.
+fn empty_text(host: &ConnectTarget) -> String {
+    match host {
+        ConnectTarget::Ssh { target, .. } => {
+            fl!("briefing-list-empty-other", host = host_name(target))
+        }
+        // A session socket and a WSL distribution are daemons on this machine,
+        // so no other machine is named for them.
+        ConnectTarget::Local
+        | ConnectTarget::Session { .. }
+        | ConnectTarget::Socket(_)
+        | ConnectTarget::Wsl { .. } => fl!("briefing-list-empty-this-machine"),
+    }
 }
 
 /// What a row says the session asks of the person, in the words the client's

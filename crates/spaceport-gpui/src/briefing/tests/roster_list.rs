@@ -694,6 +694,73 @@ fn a_device_that_listed_no_agent_says_so(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn an_empty_list_of_this_machine_names_it_and_no_host(cx: &mut TestAppContext) {
+    let roster = published(&local(), &listing("boot-v1", 7, &[]));
+    let (_harness, cx) = cx.add_window_view(|_, _| Harness::new(roster));
+    cx.simulate_resize(size(px(420.), px(240.)));
+    cx.simulate_accessibility_activation();
+    draw(cx);
+
+    let tree = drawn_tree(cx);
+    // The one empty state drawn is this machine's own words, and a reading from
+    // this machine has no host to name.
+    let stated = named(&tree, &fl!("briefing-list-empty-this-machine"));
+    let label = stated["aria"]["label"]
+        .as_str()
+        .unwrap_or_else(|| panic!("the empty state is announced"));
+    for host in ["@", "ssh ", ".example", ".ts.net"] {
+        assert!(
+            !label.contains(host),
+            "{label} names a host for this machine's own reading"
+        );
+    }
+}
+
+#[gpui::test]
+fn an_empty_list_of_another_machine_names_that_host(cx: &mut TestAppContext) {
+    // The saved target carries a login and a port; the machine it names is the
+    // host, so neither reaches the words a person reads.
+    let studio = ssh("dev@studio.example:2222");
+    let roster = published(&studio, &listing("boot-v2", 1, &[]));
+    let (_harness, cx) = cx.add_window_view(|_, _| Harness::new(roster));
+    cx.simulate_resize(size(px(420.), px(240.)));
+    cx.simulate_accessibility_activation();
+    draw(cx);
+
+    let tree = drawn_tree(cx);
+    let stated = fl!("briefing-list-empty-other", host = "studio.example");
+    let label = named(&tree, &stated)["aria"]["label"]
+        .as_str()
+        .unwrap_or_else(|| panic!("the empty state is announced"));
+    assert!(
+        !label.contains("dev@") && !label.contains("2222"),
+        "{label} reads out the login or the port rather than the machine"
+    );
+    assert!(
+        plain(label) != plain(&fl!("briefing-list-empty-this-machine")),
+        "another machine's reading never claims this machine"
+    );
+}
+
+#[test]
+fn neither_empty_state_promises_an_install() {
+    // The person is given a next step they take in a terminal, because this app
+    // installs and starts nothing: an agent appears once its daemon reports one.
+    for state in [
+        fl!("briefing-list-empty-this-machine"),
+        fl!("briefing-list-empty-other", host = "studio.example"),
+    ] {
+        let said = state.to_lowercase();
+        for promise in ["install", "set up", "we will", "download"] {
+            assert!(
+                !said.contains(promise),
+                "{state} promises {promise}, which this app never does"
+            );
+        }
+    }
+}
+
+#[gpui::test]
 fn a_listing_the_reading_could_not_attribute_is_stated_not_drawn(cx: &mut TestAppContext) {
     // Two entries name one pane, so the reading omits both and the list says so
     // rather than drawing one of two readings as if the daemon listed one.

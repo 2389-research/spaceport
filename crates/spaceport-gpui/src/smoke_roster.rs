@@ -186,6 +186,7 @@ impl RosterShot {
             ambiguous: 0,
             chosen: Chosen::Row,
             entries,
+            host: _,
             link: Link::Retained,
             unidentified: 0,
         } = self.prepared()
