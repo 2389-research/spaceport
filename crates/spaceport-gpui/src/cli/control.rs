@@ -56,7 +56,8 @@ pub enum ControlCommand {
     Tab(TabOp),
     Devices,
     Chat(ChatOp),
-    /// `briefing`: what the window's reading says about one session.
+    /// `briefing`: what the window's reading says about one session, and the
+    /// terminal one row of it names.
     Briefing(BriefingOp),
     /// `notes` and `worktree` send the same family's operations, as `host`
     /// and `ports` do; each prints its answer its own way.
@@ -173,7 +174,7 @@ pub(crate) const FAMILIES: &[Family] = &[
     },
     Family {
         name: "briefing",
-        summary: "What this window's Briefing reading says about one session",
+        summary: "One session the window's Briefing reading lists: its status, or opening it",
         usage: briefing::BRIEFING_USAGE,
         parse: briefing::briefing,
     },

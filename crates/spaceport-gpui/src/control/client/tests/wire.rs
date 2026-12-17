@@ -221,6 +221,13 @@ const ROWS: &[&[&str]] = &[
     &["briefing", "status", ""],
     &["briefing", "status", "w1:p1", "extra"],
     &["briefing", "mark", "w1:p1"],
+    &["briefing", "open", "w1:p1"],
+    &["briefing", "open", "w1:p1", "--json"],
+    &["briefing", "--window", "7", "open", "w1:p1"],
+    &["briefing", "open"],
+    &["briefing", "open", ""],
+    &["briefing", "open", "w1:p1", "extra"],
+    &["briefing", "focus", "w1:p1"],
     // notes
     &["notes"],
     &["notes", "list"],

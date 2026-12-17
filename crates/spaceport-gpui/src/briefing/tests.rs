@@ -17,6 +17,7 @@ use spaceport_client::{
 mod detail;
 mod history;
 mod list;
+mod open;
 mod roster_detail;
 mod roster_list;
 mod selection;

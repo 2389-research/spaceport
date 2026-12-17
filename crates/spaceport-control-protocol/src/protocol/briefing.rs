@@ -1,4 +1,4 @@
-//! One session's bounded Briefing status, read from a window's own reading.
+//! What one Briefing row of a window's own reading states or opens.
 //!
 //! A status states four things and nothing else: what the daemon says the
 //! session asks of its person, how long ago this app read that, how much
@@ -6,6 +6,11 @@
 //! interval are unknown. It carries no prompt, no terminal cell, no path, no
 //! draft and no session key, so a caller that prints one cannot quote any of
 //! them.
+//!
+//! Opening names the one pane of a listed session. The host and the daemon boot
+//! beside that pane are the reading's to supply, because a pane id names a
+//! session only inside one boot on one host; naming the pane here is the whole
+//! target, and nothing spawns a pane, creates a session or sends input.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,6 +21,14 @@ pub enum BriefingOp {
     /// session that pane names, so no focused pane and no client-side guess
     /// stands in for it.
     Status { pane_id: String },
+    /// Open the terminal of the session the window's Briefing reading lists for
+    /// one pane, by focusing that same pane.
+    ///
+    /// The app answers only for a row its reading holds and that the snapshot
+    /// it shows still verifies: a pane the reading does not list, a pane it
+    /// lists twice, and a row whose daemon boot or place the snapshot no longer
+    /// holds each refuse, and a refusal sends no focus request at all.
+    Open { pane_id: String },
 }
 
 /// What one session's Briefing status states.
@@ -47,6 +60,9 @@ pub enum Reply {
         pane_id: String,
         status: BriefingStatus,
     },
+    /// The exact pane the window asked its host to focus, echoed so one answer
+    /// names its target.
+    Open { pane_id: String },
 }
 
 #[cfg(test)]

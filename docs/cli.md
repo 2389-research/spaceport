@@ -187,23 +187,36 @@ not take it either.
 ### Briefing
 
 Briefing reads the sessions a host's daemon lists and what each one asks of you.
-Its own commands never start, focus or write a terminal, and they mark nothing
-reviewed.
+Its commands never start or write a terminal, and they mark nothing reviewed.
+`briefing open` is the one that touches a terminal at all, and it only focuses
+the exact pane the window's own reading names.
 
 | Command | What it does |
 | --- | --- |
 | `briefing status PANE` | What this window's Briefing reading says about the session listed for that Herdr pane of the host the window shows: its label, how long ago the reading was taken, how many kept changes arrived after your review marker, and which stretches of the interval are unknown. It carries no prompt, terminal cell, path or draft. Reading it keeps no record and marks nothing reviewed |
+| `briefing open PANE` | Open the terminal of the session listed for that same Herdr pane, by focusing that same pane. The host and daemon boot come from the window's reading, so the pane is the whole target. Nothing is spawned, no second terminal or session is created, and no input is sent |
 
-`briefing status` answers for the reading the window already holds, so it never
-asks a daemon: exits 8 (`unsupported`) while Briefing is off
-(`spaceport config set agent_entry briefing` turns it on), 5 (`not_found`) when
-the window has not read the host it shows yet or its reading lists no such
-session, and 1 (`ambiguous`) when the reading lists the pane twice, because two
-readings of one session identify no single one of them. A pane id names a
-session only inside one daemon boot on one host, so the window's own reading
-supplies both. `--json` answers with the pane it asked about and those four
+Both answer for the reading the window already holds, so neither asks a daemon,
+and a pane id names a session only inside one daemon boot on one host, so the
+window's own reading supplies the host and the boot. `briefing status` exits 8
+(`unsupported`) while Briefing is off (`spaceport config set agent_entry
+briefing` turns it on), 5 (`not_found`) when the window has not read the host it
+shows yet or its reading lists no such session, and 1 (`ambiguous`) when the
+reading lists the pane twice, because two readings of one session identify no
+single one of them. `--json` answers with the pane it asked about and those four
 facts: `label`, `unread`, `age_ms` (null when the clock reads earlier than the
 reading itself) and `gaps`.
+
+`briefing open` sends no focus request at all when it refuses: exits 5
+(`not_found`) when the window has not read the host it shows yet, when it shows
+no live reading of that host to check the row against, when its reading lists no
+such session, or when the session is no longer where that reading named it (the
+daemon may have restarted, so ask again once it has read the new one); and 1
+(`ambiguous`) when the reading lists the pane twice. A window with no connected
+host for that pane exits 1 (`failed`) saying so. The reply says what was asked,
+and the window follows the snapshot that answers; `--json` answers with the
+`pane_id` it asked its host to focus. There is no `send`: this command never
+types into the terminal it opens.
 
 ### Rex
 
