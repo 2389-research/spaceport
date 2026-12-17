@@ -69,18 +69,22 @@ impl TerminalRow {
         host: &str,
         status: Option<&str>,
     ) -> Vec<Vec<ResolvedToken>> {
+        let title = self.title.as_deref().unwrap_or(app);
         let mut metadata = vec![text(app, TextRole::Agent)];
         if let Some(number) = &self.tab_number {
             metadata.push(text(number, TextRole::Secondary));
         }
-        if let Some(dir) = &self.directory {
+        // An integration that writes the project into its title leaves the
+        // folder token saying the same name a second time.
+        if let Some(dir) = &self.directory
+            && !title_names_folder(title, dir)
+        {
             metadata.push(text(dir, TextRole::Directory));
         }
         metadata.push(text(host, TextRole::Secondary));
         if let Some(status) = status {
             metadata.push(text(status, TextRole::Status));
         }
-        let title = self.title.as_deref().unwrap_or(app);
         vec![
             vec![
                 token(TokenKind::StateIcon),
@@ -102,4 +106,26 @@ impl TerminalRow {
             Some(host),
         )
     }
+}
+
+/// Whether `title` already names `folder`, so row 2 need not repeat it: `π -
+/// spaceport - spaceport` does, and `spaceports` is not the folder `spaceport`.
+/// Both sides split into whole words and compare without case, so a folder with
+/// hyphens of its own matches the run of words the title carries.
+fn title_names_folder(title: &str, folder: &str) -> bool {
+    let folder: Vec<String> = name_words(folder).map(str::to_lowercase).collect();
+    if folder.is_empty() {
+        return false;
+    }
+    let title: Vec<String> = name_words(title).map(str::to_lowercase).collect();
+    title
+        .windows(folder.len())
+        .any(|run| run == folder.as_slice())
+}
+
+/// The runs of letters and digits in `value`, split at every other mark.
+fn name_words(value: &str) -> impl Iterator<Item = &str> {
+    value
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
 }

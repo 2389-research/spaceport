@@ -31,6 +31,8 @@ mod agents_header;
 #[cfg(test)]
 mod compact_agent_names;
 #[cfg(test)]
+mod compact_status;
+#[cfg(test)]
 mod configured_rows;
 #[cfg(test)]
 mod core_groups;

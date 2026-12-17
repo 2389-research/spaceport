@@ -1,6 +1,7 @@
 // ABOUTME: Checks the app name as a desktop sidebar narrows and widens.
 // ABOUTME: Covers native and configured rows while keeping the pane identifiable.
 use super::*;
+use std::collections::BTreeMap;
 
 #[gpui::test]
 fn narrow_rows_replace_the_app_name_with_its_icon(cx: &mut gpui::TestAppContext) {
@@ -64,14 +65,11 @@ fn terminal_row_spacing_mirrors_in_right_to_left_layouts(cx: &mut gpui::TestAppC
     crate::i18n::show(&spaceport_i18n::Locale::FALLBACK);
 }
 
-fn check_terminal_row(cx: &mut gpui::TestAppContext, right_to_left: bool) {
-    let gap = |first: Bounds<Pixels>, second: Bounds<Pixels>| {
-        if right_to_left {
-            first.left() - second.right()
-        } else {
-            second.left() - first.right()
-        }
-    };
+/// One terminal row titled `Review queue` in the folder `sidebar`, on a host
+/// named `Relay`.
+fn terminal_row_view(
+    cx: &mut gpui::TestAppContext,
+) -> (Entity<SpaceportWindow>, &mut gpui::VisualTestContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = fixture_window(window, cx);
         let mut listing = snapshot(1);
@@ -96,6 +94,28 @@ fn check_terminal_row(cx: &mut gpui::TestAppContext, right_to_left: bool) {
         view
     });
     cx.simulate_resize(size(px(800.), px(700.)));
+    (view, cx)
+}
+
+/// Whether a painted text reads as `label`. A right-to-left run carries the
+/// marks that keep its glyphs in order, so compare the text they wrap.
+fn paints(text: &BTreeMap<String, (Bounds<Pixels>, String, Pixels)>, label: &str) -> bool {
+    text.keys().any(|word| {
+        word.chars()
+            .filter(|c| !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+            .eq(label.chars())
+    })
+}
+
+fn check_terminal_row(cx: &mut gpui::TestAppContext, right_to_left: bool) {
+    let gap = |first: Bounds<Pixels>, second: Bounds<Pixels>| {
+        if right_to_left {
+            first.left() - second.right()
+        } else {
+            second.left() - first.right()
+        }
+    };
+    let (view, cx) = terminal_row_view(cx);
     for mode in crate::config::LayoutMode::ALL {
         for width in [232., 160., 320.] {
             view.update(cx, |view, cx| {
@@ -107,21 +127,36 @@ fn check_terminal_row(cx: &mut gpui::TestAppContext, right_to_left: bool) {
                 cx.default_global::<TextProbes>().0.clear();
                 full_draw(window, cx).clear(cx);
                 let text = &cx.global::<TextProbes>().0;
-                for label in ["#2", "Review queue", "sidebar", "Relay"] {
+                // The fixture agent works, so its row names that word at every
+                // width, beside whatever else the line can still hold.
+                for label in ["Review queue", "sidebar", "Relay", "working"] {
                     assert!(
-                        text.contains_key(label),
-                        "{mode:?} {width}: missing {label}"
+                        paints(text, label),
+                        "{mode:?} {width}: missing {label} in {:?}",
+                        text.keys()
                     );
                 }
                 assert!(!text.contains_key("wAB:pX"));
                 assert!(!text.contains_key("#X"));
-                let number = text["#2"].0;
+                // The row's status word takes the last slot of row 2, and
+                // `tokens::budgets` gives up text tokens from the left, so the
+                // narrowest sidebar trades the tab number for the word.
+                if width > 160. {
+                    assert!(
+                        text.contains_key("#2"),
+                        "{mode:?} {width}: missing #2 in {:?}",
+                        text.keys()
+                    );
+                }
                 let directory = text["sidebar"].0;
                 let host = text["Relay"].0;
                 let title = text["Review queue"].0;
-                assert_eq!(number.top(), directory.top(), "{mode:?} {width}");
                 assert_eq!(directory.top(), host.top(), "{mode:?} {width}");
-                assert!(gap(number, directory) >= px(0.) && gap(directory, host) >= px(0.));
+                assert!(gap(directory, host) >= px(0.), "{mode:?} {width}");
+                if let Some(number) = text.get("#2").map(|(bounds, _, _)| *bounds) {
+                    assert_eq!(number.top(), directory.top(), "{mode:?} {width}");
+                    assert!(gap(number, directory) >= px(0.), "{mode:?} {width}");
+                }
                 assert!(
                     title.bottom() <= host.top(),
                     "{mode:?} {width}: title above metadata"
@@ -141,12 +176,19 @@ fn check_terminal_row(cx: &mut gpui::TestAppContext, right_to_left: bool) {
             };
             let icon = cx.debug_bounds(selector).unwrap();
             cx.update(|_, cx| {
-                let number = cx.global::<TextProbes>().0["#2"].0;
+                let probes = &cx.global::<TextProbes>().0;
+                // The first text after the icon: the tab where the budget keeps
+                // it, the folder where it does not.
+                let first = probes
+                    .get("#2")
+                    .or_else(|| probes.get("sidebar"))
+                    .map(|(bounds, _, _)| *bounds)
+                    .unwrap_or_else(|| panic!("{mode:?} {width}: no metadata beside the icon"));
                 assert!(
-                    icon.center().y >= number.top() && icon.center().y < number.bottom(),
+                    icon.center().y >= first.top() && icon.center().y < first.bottom(),
                     "{mode:?} {width}: app icon beside metadata"
                 );
-                let gap = gap(icon, number);
+                let gap = gap(icon, first);
                 assert!(gap >= px(8.), "{mode:?} at {width}px: icon gap {gap:?}");
             });
         }
