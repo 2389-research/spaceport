@@ -10,6 +10,7 @@ use crate::{
 };
 
 mod refusals;
+mod search_focus;
 
 #[gpui::test]
 fn new_workspace_on_empty_rex_requires_a_verified_device(cx: &mut gpui::TestAppContext) {
@@ -63,23 +64,23 @@ fn shortcut_reports_a_failed_connection_without_falling_back_to_herdr(
 #[test]
 fn only_one_request_can_own_the_active_device() {
     let mut monitor = rex_device();
-    let Some(request) = monitor.reserve_workspace() else {
+    let Some(request) = monitor.reserve_workspace(None) else {
         panic!("expected live device")
     };
     assert_eq!(request.target, "-fixture");
-    assert!(monitor.reserve_workspace().is_none());
+    assert!(monitor.reserve_workspace(None).is_none());
     monitor.publish(workspace_sample());
     assert!(monitor.select(&("s".into(), "a".into())));
     assert!(request.ticket.upgrade().is_none());
-    let Some(next) = monitor.reserve_workspace() else {
+    let Some(next) = monitor.reserve_workspace(None) else {
         panic!("expected live device")
     };
     monitor.fail(false);
     assert!(next.ticket.upgrade().is_none());
-    assert!(monitor.reserve_workspace().is_none());
+    assert!(monitor.reserve_workspace(None).is_none());
     monitor.publish(workspace_sample());
     monitor.view = View::Herdr;
-    assert!(monitor.reserve_workspace().is_none());
+    assert!(monitor.reserve_workspace(None).is_none());
 }
 
 #[gpui::test]
@@ -91,29 +92,57 @@ fn receipt_waits_for_its_terminal_and_cannot_steal_focus(cx: &mut gpui::TestAppC
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            let Some(request) = cx.global_mut::<Monitor>().reserve_workspace() else {
+            let Some(request) = cx.global_mut::<Monitor>().reserve_workspace(None) else {
                 panic!("no request")
             };
             let result = Ok(("t".into(), "d".into()));
-            assert!(!view.finish_rex_workspace(&request.ticket, &result, false, window, cx));
+            assert!(!view.finish_rex_workspace(
+                &request.ticket,
+                &request.origin,
+                &result,
+                false,
+                window,
+                cx
+            ));
             cx.global_mut::<Monitor>().publish(workspace_sample());
-            assert!(view.finish_rex_workspace(&request.ticket, &result, false, window, cx));
+            assert!(view.finish_rex_workspace(
+                &request.ticket,
+                &request.origin,
+                &result,
+                false,
+                window,
+                cx
+            ));
             assert_eq!(view.rex_space_id(cx), Some("t"));
             assert!(cx.global::<Monitor>().pending_workspace.is_none());
-            let Some(next) = cx.global_mut::<Monitor>().reserve_workspace() else {
+            let Some(next) = cx.global_mut::<Monitor>().reserve_workspace(None) else {
                 panic!("no request")
             };
             assert!(cx.global_mut::<Monitor>().select(&("s".into(), "a".into())));
-            assert!(view.finish_rex_workspace(&next.ticket, &result, false, window, cx));
+            assert!(view.finish_rex_workspace(
+                &next.ticket,
+                &next.origin,
+                &result,
+                false,
+                window,
+                cx
+            ));
             assert_eq!(view.rex_space_id(cx), Some("s"));
-            let Some(previous) = cx.global_mut::<Monitor>().reserve_workspace() else {
+            let Some(previous) = cx.global_mut::<Monitor>().reserve_workspace(None) else {
                 panic!("no request")
             };
             let mut replacement = rex_device();
             replacement.device = Some("-other".into());
             replacement.publish(workspace_sample());
             cx.set_global(replacement);
-            assert!(view.finish_rex_workspace(&previous.ticket, &result, false, window, cx));
+            assert!(view.finish_rex_workspace(
+                &previous.ticket,
+                &previous.origin,
+                &result,
+                false,
+                window,
+                cx
+            ));
             assert!(view.rex_space_id(cx).is_none());
         })
     });

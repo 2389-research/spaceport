@@ -109,11 +109,18 @@ fn a_lost_receipt_does_not_become_a_creation(cx: &mut gpui::TestAppContext) {
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            let Some(request) = cx.global_mut::<Monitor>().reserve_workspace() else {
+            let Some(request) = cx.global_mut::<Monitor>().reserve_workspace(None) else {
                 panic!("no request")
             };
             let lost: Result<Key, Receipt> = Err(Receipt::Unknown);
-            assert!(view.finish_rex_workspace(&request.ticket, &lost, false, window, cx));
+            assert!(view.finish_rex_workspace(
+                &request.ticket,
+                &request.origin,
+                &lost,
+                false,
+                window,
+                cx
+            ));
             assert!(cx.global::<Monitor>().pending_workspace.is_none());
             assert!(view.rex_space_id(cx).is_none());
             let Some((flash, _)) = view.flash_shown() else {

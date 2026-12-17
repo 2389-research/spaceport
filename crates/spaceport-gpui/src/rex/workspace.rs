@@ -2,7 +2,7 @@
 // ABOUTME: Follow the receipt only while its original device and selection remain active.
 use super::{Health, Key, Monitor};
 use crate::{SpaceportWindow, i18n::fl, menu::devices::RexDevices, window::Flash};
-use gpui::{AppContext, Context, Window};
+use gpui::{AppContext, Context, FocusHandle, Window};
 use spaceport_rex_client::control::{self, Pin};
 use std::{
     sync::{Arc, Weak},
@@ -16,9 +16,18 @@ pub(crate) use error::Error;
 mod tests;
 
 struct Request {
+    origin: Origin,
     pin: Arc<Pin>,
     target: String,
     ticket: Weak<()>,
+}
+
+/// Where the selection and the keyboard sat when New Workspace was asked for.
+/// A reply opens its terminal only while both still stand there.
+#[derive(Clone)]
+struct Origin {
+    selected: Option<Arc<str>>,
+    focus: Option<FocusHandle>,
 }
 
 /// What Rex answered a creation this window asked for. Refusing to ask at all
@@ -31,14 +40,19 @@ enum Receipt {
 }
 
 impl Monitor {
-    fn reserve_workspace(&mut self) -> Option<Request> {
+    fn reserve_workspace(&mut self, focus: Option<FocusHandle>) -> Option<Request> {
         if !self.visible() || self.health != Health::Live || self.pending_workspace.is_some() {
             return None;
         }
         let pin = self.pin.clone()?;
         let target = self.device.clone()?;
+        let origin = Origin {
+            selected: self.selected.clone(),
+            focus,
+        };
         let ticket = Arc::downgrade(self.pending_workspace.insert(Arc::new(())));
         Some(Request {
+            origin,
             pin,
             target,
             ticket,
@@ -46,8 +60,24 @@ impl Monitor {
     }
 }
 
+impl Origin {
+    /// Whether the original session survives and the keyboard has not moved
+    /// since the request. A vanished session keeps its id, so finding it in
+    /// the roster is what proves the selection still means something.
+    fn held(&self, window: &Window, cx: &gpui::App) -> bool {
+        let Some(monitor) = cx.try_global::<Monitor>() else {
+            return false;
+        };
+        let selection = match &self.selected {
+            Some(id) => monitor.selected.as_ref() == Some(id) && monitor.space().is_some(),
+            None => monitor.selected.is_none(),
+        };
+        selection && window.focused(cx).as_ref() == self.focus.as_ref()
+    }
+}
+
 impl Request {
-    fn create(self) -> Result<Key, Receipt> {
+    fn create(&self) -> Result<Key, Receipt> {
         let connection =
             spaceport_rex_client::device::connect_pending(&self.target, self.ticket.clone())
                 .map_err(|_| Receipt::Unavailable)?;
@@ -81,11 +111,12 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), Error> {
+        let focus = window.focused(cx);
         if cx.global_mut::<Monitor>().pending_workspace.is_some() {
             self.show_flash(Flash::hint(fl!("sidebar-rex-workspace-pending")), cx);
             return Err(Error::Pending);
         }
-        let Some(request) = cx.global_mut::<Monitor>().reserve_workspace() else {
+        let Some(request) = cx.global_mut::<Monitor>().reserve_workspace(focus) else {
             self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-reconnect")), cx);
             return Err(Error::Unverified);
         };
@@ -95,6 +126,7 @@ impl SpaceportWindow {
             return Err(Error::Busy);
         };
         let ticket = request.ticket.clone();
+        let origin = request.origin.clone();
         let job = cx.background_spawn(async move {
             let _finished = finished;
             request.create()
@@ -105,7 +137,7 @@ impl SpaceportWindow {
             // The independent roster may arrive before or after the creation receipt.
             for attempt in 0..=50 {
                 let done = this.update_in(cx, |this, window, cx| {
-                    this.finish_rex_workspace(&ticket, &result, attempt == 50, window, cx)
+                    this.finish_rex_workspace(&ticket, &origin, &result, attempt == 50, window, cx)
                 });
                 if !matches!(done, Ok(false)) {
                     break;
@@ -120,11 +152,14 @@ impl SpaceportWindow {
     fn finish_rex_workspace(
         &mut self,
         ticket: &Weak<()>,
+        origin: &Origin,
         result: &Result<Key, Receipt>,
         expired: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        // Read first: the guard looks at the same monitor this function borrows.
+        let kept = origin.held(window, cx);
         let Some(monitor) = cx.try_global::<Monitor>() else {
             return true;
         };
@@ -140,6 +175,13 @@ impl SpaceportWindow {
             return true;
         }
         if let Ok(key) = result {
+            // A search, another pane or another session took the keyboard while
+            // the request was in flight. The new workspace stays in the list for
+            // the user to open, and nothing here tries to win the focus back.
+            if !kept {
+                cx.global_mut::<Monitor>().pending_workspace = None;
+                return true;
+            }
             let ready = monitor.observation.as_ref().is_some_and(|o| {
                 o.rows
                     .iter()
