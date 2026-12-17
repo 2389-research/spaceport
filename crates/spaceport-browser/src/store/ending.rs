@@ -39,28 +39,79 @@ fn drives(tab: &Tab, terminal: &TerminalId) -> bool {
     matches!(&tab.location, Some(Location::CoreTerminal { panes, observe: false, .. }) if panes.contains(terminal))
 }
 
-/// The local ID part of a Core terminal address: `t7` here and `t7` of
+/// A Core terminal address as Core spells it: the machine's name when the
+/// address names one, and the local ID. `t7` here and `box` with `t7` of
 /// `box/t7` on a machine this Core added. At most one slash, both sides
 /// present; None for every other shape.
-fn local_id(address: &str) -> Option<&str> {
+fn address_parts(address: &str) -> Option<(Option<&str>, &str)> {
     match address.split_once('/') {
-        None => Some(address),
+        None => Some((None, address)),
         Some((machine, local)) if !machine.is_empty() && !local.is_empty() => {
-            (!local.contains('/')).then_some(local)
+            (!local.contains('/')).then_some((Some(machine), local))
         }
         Some(_) => None,
     }
+}
+
+/// The machine a group's scope names, in the spelling Core puts in front of
+/// that machine's terminal addresses. `None` for a group on this Core.
+pub(super) fn group_machine(tab: &Tab) -> Option<&str> {
+    match &tab.scope {
+        Scope::Core(scope) => scope.machine_id.as_deref(),
+        Scope::Legacy(_) => None,
+    }
+}
+
+/// One pane of `tab` under the address the Core that shows the group reports
+/// for it. A machine-scoped group holds that machine's own terminals, which
+/// Core lists under the machine's name: its `t7` is `box/t7` here. A pane
+/// already spelled with another machine is not this group's terminal.
+fn reported_address(tab: &Tab, terminal: &TerminalId) -> Option<TerminalId> {
+    let (named, local) = address_parts(terminal.as_str())?;
+    let Some(machine) = group_machine(tab) else {
+        return Some(terminal.clone());
+    };
+    if named.is_some_and(|named| named != machine) {
+        return None;
+    }
+    // A machine's name cannot hold the slash an address separates on.
+    if machine.contains('/') {
+        return None;
+    }
+    TerminalId::new(format!("{machine}/{local}")).ok()
+}
+
+/// The pane of `tab` its Core reports as `address`: the pane itself, or a
+/// machine-scoped group's own terminal under the address that names it.
+/// `None` for a mirror, a pane of an earlier tree and another Core's address.
+fn driven_at<'a>(tab: &'a Tab, address: &TerminalId) -> Option<&'a TerminalId> {
+    let Some(Location::CoreTerminal {
+        panes,
+        observe: false,
+        ..
+    }) = &tab.location
+    else {
+        return None;
+    };
+    panes
+        .terminals()
+        .into_iter()
+        .find(|pane| reported_address(tab, pane).as_ref() == Some(address))
 }
 
 // A deliberately narrow candidate filter, not a parser for every Core
 // selector, on a local ID or the machine-qualified address that holds one.
 // The worker must still verify the actual address on this Core.
 fn candidate_address(terminal: &TerminalId) -> bool {
-    local_id(terminal.as_str()).is_some_and(|local| {
-        local.strip_prefix('t').is_some_and(|n| {
-            !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit()) && n.parse::<u64>().is_ok()
+    address_parts(terminal.as_str())
+        .map(|(_, local)| local)
+        .is_some_and(|local| {
+            local.strip_prefix('t').is_some_and(|n| {
+                !n.starts_with('0')
+                    && n.bytes().all(|b| b.is_ascii_digit())
+                    && n.parse::<u64>().is_ok()
+            })
         })
-    })
 }
 
 const PENDING: u8 = 0;
@@ -139,7 +190,8 @@ fn owner<'a>(owners: &'a [LegacyOwner], tab: &'a Tab, terminal: &TerminalId) -> 
         // The Core that shows the group lists every terminal it holds, a
         // machine's own under its machine-qualified address.
         Scope::Core(scope)
-            if scope.machine_id.is_none() && tab.scope.valid_workspace(&tab.workspace_id) =>
+            if tab.scope.valid_workspace(&tab.workspace_id)
+                && reported_address(tab, terminal).is_some() =>
         {
             Some(&scope.hub_core_id)
         }
@@ -155,9 +207,10 @@ fn owner<'a>(owners: &'a [LegacyOwner], tab: &'a Tab, terminal: &TerminalId) -> 
 // has not committed to send. Keep counting the worker until it exits.
 pub(super) fn withdraw(endings: &mut Vec<Ending>, owners: &[LegacyOwner], tab: &Tab) {
     endings.retain_mut(|ending| {
-        if !drives(tab, &ending.terminal)
-            || owner(owners, tab, &ending.terminal).is_some_and(|core| core != ending.core)
-        {
+        let Some(pane) = driven_at(tab, &ending.terminal) else {
+            return true;
+        };
+        if owner(owners, tab, pane).is_some_and(|core| core != ending.core) {
             return true;
         }
         let State::InFlight {
@@ -201,6 +254,18 @@ impl Store {
         owner(&self.legacy_owners, self.get(tab)?, terminal)
     }
 
+    /// The Core whose end closing `tab` sends for one of its panes, and the
+    /// address it sends: a machine-scoped group's own terminal under the
+    /// machine's name, which is how Core lists it. `None` when no Core is
+    /// proven to have run the pane, or its address cannot be spelled.
+    pub fn terminal_end(&self, tab: TabId, terminal: &TerminalId) -> Option<(&str, TerminalId)> {
+        let tab = self.get(tab)?;
+        Some((
+            owner(&self.legacy_owners, tab, terminal)?,
+            reported_address(tab, terminal)?,
+        ))
+    }
+
     /// Records `core` as the Core that ran `terminal` in `tab`, as opening it
     /// from a spawn does, so a test can prove a pane it never spawned.
     #[cfg(feature = "test-support")]
@@ -219,13 +284,14 @@ impl Store {
     // An unproven driver could still be on this Core. Never assume it is elsewhere.
     // `closing` is the tab on its way out, which must not count as another
     // window's driver; a claim runs after that tab has left the store.
-    fn shared(&self, core: &str, terminal: &TerminalId, closing: Option<TabId>) -> bool {
+    fn shared(&self, core: &str, address: &TerminalId, closing: Option<TabId>) -> bool {
         self.tabs
             .iter()
             .filter(|tab| Some(tab.id) != closing)
             .any(|tab| {
-                drives(tab, terminal)
-                    && owner(&self.legacy_owners, tab, terminal).is_none_or(|other| other == core)
+                driven_at(tab, address).is_some_and(|pane| {
+                    owner(&self.legacy_owners, tab, pane).is_none_or(|other| other == core)
+                })
             })
     }
 
@@ -236,13 +302,19 @@ impl Store {
         self.queued_end_core(tab, terminal).is_some()
     }
 
-    /// The Core whose end closing `tab` queues for `terminal`, if any.
-    fn queued_end_core<'a>(&'a self, tab: &'a Tab, terminal: &TerminalId) -> Option<&'a str> {
-        if !candidate_address(terminal) {
+    /// The Core whose end closing `tab` queues for `terminal`, and the address
+    /// it queues, if any.
+    fn queued_end_core<'a>(
+        &'a self,
+        tab: &'a Tab,
+        terminal: &TerminalId,
+    ) -> Option<(&'a str, TerminalId)> {
+        let address = reported_address(tab, terminal)?;
+        if !candidate_address(&address) {
             return None;
         }
         let core = owner(&self.legacy_owners, tab, terminal)?;
-        (!self.shared(core, terminal, Some(tab.id))).then_some(core)
+        (!self.shared(core, &address, Some(tab.id))).then_some((core, address))
     }
 
     pub(super) fn queue_endings(&mut self, tab: &Tab) {
@@ -255,13 +327,16 @@ impl Store {
             return;
         };
         for terminal in panes.terminals() {
-            let Some(core) = self.queued_end_core(tab, terminal).map(str::to_owned) else {
+            let Some((core, address)) = self
+                .queued_end_core(tab, terminal)
+                .map(|(core, address)| (core.to_owned(), address))
+            else {
                 continue;
             };
             if let Some(ending) = self
                 .ending
                 .iter_mut()
-                .find(|e| e.core == core && e.terminal == *terminal)
+                .find(|e| e.core == core && e.terminal == address)
             {
                 if let State::InFlight { next, .. } = &mut ending.state
                     && matches!(next, Next::Withdraw)
@@ -272,7 +347,7 @@ impl Store {
             }
             self.ending.push(Ending {
                 core,
-                terminal: terminal.clone(),
+                terminal: address,
                 delay: Duration::from_secs(1),
                 state: State::Pending,
             });

@@ -74,8 +74,8 @@ impl Ready {
         hosts::save(&self.host)
     }
 
-    pub(crate) fn same_pane(&self, old: &Monitor) -> bool {
-        old.same_pane(&self.initial, &self.identity)
+    pub(crate) fn may_resume(&self, old: &Monitor) -> bool {
+        old.resume_input && old.same_pane(&self.initial, &self.identity)
     }
 
     pub(crate) fn install(self, cx: &mut App) {
@@ -100,6 +100,10 @@ impl Ready {
         }
         monitor.pin = Some(self.identity.into());
         monitor.publish(self.initial);
+        // The roster this device was verified with is read into the inbox at
+        // once, so an agent blocked before it was added is found too.
+        let initial = monitor.fleet_device();
+        crate::rex::attention::Attention::note(cx, initial);
         monitor.register(cx);
         self.screens.install(target.clone(), cx);
         receive_observations(self.receive, target, cx);

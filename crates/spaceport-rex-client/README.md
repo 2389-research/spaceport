@@ -32,7 +32,9 @@ Switching panes or returning to Herdr stops keyboard input to the hidden pane.
 Spaceport keeps up to four recent, idle terminal connections, including the selected one.
 If a write is pending, Spaceport drops the connection on departure. It never replays keys.
 Disconnecting releases the attachments and leaves the shells running.
-If the device goes offline, choose **Reconnect** in the workspace to verify the host again.
+If the transport drops, Spaceport opens an unchanged device again by itself and keeps the last
+verified screen until a fresh one arrives. A device whose account, server or version changed needs
+**Reconnect** in the workspace, which verifies the host again. Neither path replays a keystroke.
 
 Passive text exports omit images. Click an image-only pane once to load its terminal stream.
 The decoder supports full-screen RGBA snapshots and direct RGBA tile updates on the alternate grid.
@@ -272,6 +274,25 @@ just test-perf-rex
 Each prints a `PERF rex ...` line and asserts no duration unless `SPACEPORT_REX_PERF_*` names a
 budget. The pinned numbers, the runs excluded as noisy and the cells that still need a live server
 are in the [baseline note](../../docs/spaceport/evidence/rex-p1-perf-baselines.md).
+
+## Run the failure scenarios
+
+The failures a live session can produce are named once each, with one command apiece. The
+whole offline set runs in a second:
+
+```bash
+just test-rex-failures
+```
+
+It covers a closed control stream, a half-open stream, a truncated frame, a reordered reply, a
+sequence gap, a refused request, a changed identity, a fixture restart, a lost receipt on either
+side of a write, a cut data channel, a paste without a receipt, a pane another client took, an
+event flood and the decoder baselines. The nine scenarios that need a live fixture server, a
+native window, a network switch or an overnight sleep are recorded as `not_run`, each with the
+command that would run it and the reason it did not. Read the [failure harness
+note](../../docs/spaceport/evidence/rex-failure-harness.md) for the isolation contract and the
+evidence template, and [`rex-failure-scenarios.json`](../../docs/spaceport/evidence/rex-failure-scenarios.json)
+for the machine-readable index.
 
 ## Watch changes
 

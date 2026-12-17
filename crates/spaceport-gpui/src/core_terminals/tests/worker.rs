@@ -5,7 +5,8 @@
 
 use crate::core_terminals::worker::{self, Command};
 use spaceport_backend::{
-    Backend, ClientPaneInputEvent, FrameData, Role, Size, SurfaceUpdate, Terminal, TerminalId,
+    Backend, ClientPaneInputEvent, FrameData, Refusal, Role, Size, SurfaceUpdate, Terminal,
+    TerminalId,
 };
 use std::{
     sync::{Arc, Mutex},
@@ -23,6 +24,10 @@ struct Scripted {
     /// Updates for the terminal to hand out, one batch per `next`.
     updates: Arc<Mutex<Vec<Vec<SurfaceUpdate>>>>,
     fail_attach: bool,
+    /// Whether a resize fails as a lost attachment does.
+    fail_resize: bool,
+    /// What the host turns a resize down with, while it stays attached.
+    refusal: Arc<Mutex<Option<Refusal>>>,
     defer: Option<String>,
     writing: Option<std::sync::mpsc::Sender<()>>,
     write: Option<std::sync::mpsc::SyncSender<()>>,
@@ -77,8 +82,15 @@ impl Terminal for ScriptedTerminal {
     }
 
     fn resize(&mut self, size: Size) -> Result<(), Failure> {
+        if self.0.fail_resize || self.0.refusal.lock().unwrap().is_some() {
+            return Err(Failure);
+        }
         self.0.received.lock().unwrap().push(Command::Resize(size));
         Ok(())
+    }
+
+    fn resize_refused(&self, _: &Failure) -> Option<Refusal> {
+        *self.0.refusal.lock().unwrap()
     }
 
     fn focus(&mut self, focused: bool) -> Result<(), Failure> {
@@ -354,4 +366,80 @@ fn a_deferred_write_keeps_its_place_and_polls_output() {
         &received.lock().unwrap()[1..],
         &[text("first"), text("ab"), text("\r")]
     );
+}
+
+#[test]
+fn a_refused_resize_keeps_its_pane_and_typing() {
+    let backend = Scripted {
+        refusal: Arc::new(Mutex::new(Some(Refusal::Unsupported))),
+        ..Default::default()
+    };
+    let received = backend.received.clone();
+    let refusal = Arc::clone(&backend.refusal);
+    let link = worker::spawn(
+        backend,
+        TerminalId::new("t1").unwrap(),
+        size(80, 24),
+        Role::Active,
+    )
+    .unwrap();
+    link.send(Command::Resize(size(100, 30)));
+    let screen = until(|| {
+        link.mailbox
+            .take()
+            .filter(|screen| screen.refused.is_some())
+    });
+    assert_eq!(screen.refused, Some(Refusal::Unsupported));
+    assert_eq!(screen.failure, None, "a refusal is not a lost attachment");
+
+    // The keys the host does take still arrive.
+    assert!(link.send(Command::Input(ClientPaneInputEvent::TextCommit(
+        "ls".into()
+    ))));
+    until(|| (received.lock().unwrap().len() == 2).then_some(()));
+    assert_eq!(
+        &received.lock().unwrap()[..],
+        &[
+            Command::Resize(size(80, 24)),
+            Command::Input(ClientPaneInputEvent::TextCommit("ls".into())),
+        ]
+    );
+
+    // A size the host takes clears what it refused.
+    *refusal.lock().unwrap() = None;
+    assert!(link.send(Command::Resize(size(100, 30))));
+    let screen = until(|| link.mailbox.take());
+    assert_eq!(screen.refused, None);
+    assert_eq!(
+        received.lock().unwrap().last(),
+        Some(&Command::Resize(size(100, 30)))
+    );
+}
+
+#[test]
+fn a_resize_that_loses_the_host_still_ends_the_pane() {
+    let backend = Scripted {
+        fail_resize: true,
+        ..Default::default()
+    };
+    let received = backend.received.clone();
+    let link = worker::spawn(
+        backend,
+        TerminalId::new("t1").unwrap(),
+        size(80, 24),
+        Role::Active,
+    )
+    .unwrap();
+    assert!(link.send(Command::Resize(size(100, 30))));
+    let screen = until(|| {
+        link.mailbox
+            .take()
+            .filter(|screen| screen.failure.is_some())
+    });
+    assert_eq!(screen.failure.as_deref(), Some("scripted failure"));
+    assert_eq!(screen.refused, None);
+    assert!(!link.send(Command::Input(ClientPaneInputEvent::TextCommit(
+        "ls".into()
+    ))));
+    assert_eq!(received.lock().unwrap().len(), 1);
 }

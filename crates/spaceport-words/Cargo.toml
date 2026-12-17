@@ -1,9 +1,13 @@
 [package]
 description            = "Word boundaries (UAX #29) for moving and deleting by word in text fields"
+documentation          = "https://docs.rs/spaceport-words"
 edition.workspace      = true
+keywords               = ["unicode", "text", "word-boundary", "editing"]
 license.workspace      = true
 name                   = "spaceport-words"
 publish.workspace      = true
+readme                 = "README.md"
+repository             = "https://github.com/2389-research/spaceport"
 rust-version.workspace = true
 version.workspace      = true
 

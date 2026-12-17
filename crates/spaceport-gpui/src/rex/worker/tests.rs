@@ -14,6 +14,18 @@ fn roster() -> Result<Roster> {
 }
 
 #[test]
+fn a_superseded_roster_is_counted_until_the_next_take() -> Result<()> {
+    let (publish, feed) = feed();
+    for _ in 0..3 {
+        publish.publish(Ok(crate::rex::tests::sample()))?;
+    }
+    assert_eq!(feed.superseded(), 2, "two complete rosters were replaced");
+    assert!(feed.latest().is_some());
+    assert_eq!(feed.superseded(), 0, "a take clears the count");
+    Ok(())
+}
+
+#[test]
 fn a_refreshing_scan_publishes_no_roster() -> Result<()> {
     let (publish, feed) = feed();
     assert!(send_observed(control::Observed::Refreshing, &publish)?);

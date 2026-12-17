@@ -5,12 +5,16 @@
     reason = "2026-12-13: fixture setup and assertions must fail on unexpected errors"
 )]
 use super::*;
+mod actions;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod capabilities;
 mod mouse_gate;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod recovery;
+mod retry;
 pub(crate) mod spaces;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod surface;
 use serde_json::json;
 
 #[gpui::test]
@@ -24,6 +28,12 @@ async fn rex_workspaces_use_the_normal_tab_strip(cx: &mut gpui::TestAppContext) 
     cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(780.)));
     assert!(cx.debug_bounds("rex-tab-0").is_some());
     assert!(cx.debug_bounds("rex-roster").is_none());
+}
+
+/// The window a monitor unit test draws its surface in. Window tests have a
+/// real one; nothing draws in these.
+pub(crate) fn surface() -> gpui::WindowId {
+    gpui::WindowId::from(7)
 }
 
 pub(crate) fn sample() -> Observation {
@@ -60,6 +70,21 @@ fn loss_keeps_the_observation_without_claiming_it_is_live(cx: &mut gpui::TestApp
         assert_eq!(stale["state"], "stale");
         assert_eq!(live["roster"], stale["roster"]);
         assert_eq!(live["observed_at"], stale["observed_at"]);
+    })
+}
+
+#[gpui::test]
+fn a_device_whose_intake_is_behind_reports_itself_overloaded(cx: &mut gpui::TestAppContext) {
+    cx.update(|cx| {
+        let mut monitor = Monitor::default();
+        monitor.publish(sample());
+        cx.set_global(monitor);
+        assert_eq!(report(cx).unwrap()["overloaded"], false);
+        // The newest roster still stands; what is behind is its intake.
+        cx.global_mut::<Monitor>().coalesced = budget::SUPERSEDED_ROSTERS + 1;
+        let behind = report(cx).unwrap();
+        assert_eq!(behind["overloaded"], true);
+        assert_eq!(behind["state"], "live");
     })
 }
 

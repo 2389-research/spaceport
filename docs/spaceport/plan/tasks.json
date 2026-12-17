@@ -889,6 +889,44 @@
       ]
     },
     {
+      "id": "RA",
+      "title": "Own every Rex device in one shared runtime",
+      "depends_on": [
+        "R0"
+      ],
+      "requirements": [
+        "SP-028",
+        "SP-004",
+        "SP-018",
+        "SP-020"
+      ],
+      "acceptance": [
+        "RX01",
+        "RX02",
+        "RX04",
+        "RX05",
+        "RX06",
+        "RX16"
+      ],
+      "sources": [
+        "S13",
+        "S14",
+        "S15",
+        "S16"
+      ],
+      "gaps": [
+        "G-REX-OBSERVE",
+        "G-REX-DATA"
+      ],
+      "must_close_gaps": [],
+      "read": [
+        "docs/09-rex-contract.md"
+      ],
+      "deliverable": "Contract: `docs/11-rex-runtime-interfaces.md`. [#1046](https://github.com/2389-research/spaceport/issues/1046) Move each device's verified connection, subscriptions, current state, terminal workers and operation records out of GPUI into `spaceport-rex-runtime`, so the window renders snapshots and submits explicit actions while `spaceport rex` inspects the same state. Every event carries its device and connection generation, and recovery stops on user disconnect, changed trust and unknown writes. [#1047](https://github.com/2389-research/spaceport/issues/1047) then recovers eligible devices without GPUI.",
+      "status": "not_started",
+      "evidence": []
+    },
+    {
       "id": "R1",
       "title": "Observe Rex sessions and agent status in Rust",
       "depends_on": [

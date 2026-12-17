@@ -1,9 +1,13 @@
 [package]
 description            = "WebUrl: the bounded http or https address browser tabs, terminal links and chat share"
+documentation          = "https://docs.rs/spaceport-web-url"
 edition.workspace      = true
+keywords               = ["url", "http", "validation", "serde"]
 license.workspace      = true
 name                   = "spaceport-web-url"
 publish.workspace      = true
+readme                 = "README.md"
+repository             = "https://github.com/2389-research/spaceport"
 rust-version.workspace = true
 version.workspace      = true
 

@@ -1106,7 +1106,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/tng8/A46-herdr1.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -1243,11 +1245,15 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/tng8/A52-herdr1.md"
+          ]
         },
         "core": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/tng8/logs/A52-core-probe.log"
+          ]
         }
       }
     },

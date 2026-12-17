@@ -150,7 +150,7 @@ impl SpaceportWindow {
     /// said why; input ignored while a menu or a focus click owns the window,
     /// or outside a projection gap, returns true.
     pub(crate) fn send(&mut self, event: ClientPaneInputEvent, cx: &mut Context<Self>) -> bool {
-        if Self::rex_visible(cx) {
+        if self.rex_visible(cx) {
             if !matches!(event, ClientPaneInputEvent::Mouse { .. }) {
                 self.interrupt_rex_resume(cx);
             }
@@ -212,7 +212,7 @@ impl SpaceportWindow {
         fallback: Option<ClientPaneInputEvent>,
         cx: &mut Context<Self>,
     ) {
-        if Self::rex_visible(cx) {
+        if self.rex_visible(cx) {
             self.interrupt_rex_resume(cx);
             return;
         }

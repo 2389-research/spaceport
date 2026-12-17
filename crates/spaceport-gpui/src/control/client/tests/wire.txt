@@ -232,6 +232,24 @@ $ rex agents
 json=false window=none {"method":"rex","op":{"op":"agents"}}
 $ rex agents lab --json
 json=true window=none {"method":"rex","op":{"op":"agents"}}
+$ rex attention
+json=false window=none {"method":"rex","op":{"op":"attention","query":null,"target":null,"unread":false,"history":false,"snoozed":false}}
+$ rex attention lab --unread --json
+json=true window=none {"method":"rex","op":{"op":"attention","query":"lab","target":null,"unread":true,"history":false,"snoozed":false}}
+$ rex attention --target lab --history
+json=false window=none {"method":"rex","op":{"op":"attention","query":null,"target":"lab","unread":false,"history":true,"snoozed":false}}
+$ rex attention --snoozed
+json=false window=none {"method":"rex","op":{"op":"attention","query":null,"target":null,"unread":false,"history":false,"snoozed":true}}
+$ rex acknowledge 0123456789abcdef
+json=false window=none {"method":"rex","op":{"op":"acknowledge","id":"0123456789abcdef"}}
+$ rex acknowledge
+error MissingArgument { command: "rex", what: "ID" }: rex requires ID
+$ rex snooze 0123456789abcdef 600
+json=false window=none {"method":"rex","op":{"op":"snooze","id":"0123456789abcdef","seconds":600}}
+$ rex snooze 0123456789abcdef soon
+error InvalidValue("SECONDS"): Invalid SECONDS
+$ rex snooze 0123456789abcdef
+error MissingArgument { command: "rex", what: "SECONDS" }: rex requires SECONDS
 $ rex focus s b --json --window 4
 json=true window=4 {"method":"rex","op":{"op":"focus","session_id":"s","block_id":"b"}}
 $ rex focus s b --target lab

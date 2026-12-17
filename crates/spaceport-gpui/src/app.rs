@@ -659,6 +659,13 @@ pub(crate) fn run() -> std::process::ExitCode {
     } else {
         crate::notification_mutes::Mutes::default()
     };
+    // Nor with which agents finished, failed or asked for a decision.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    let rex_attention = if mode == LaunchMode::Normal {
+        crate::rex::attention::Attention::load()
+    } else {
+        crate::rex::attention::Attention::default()
+    };
     // Windows jump list tasks are published only on a normal launch.
     #[cfg(windows)]
     let jump_list = (mode == LaunchMode::Normal).then(crate::jump_list::JumpList::default);
@@ -721,6 +728,8 @@ pub(crate) fn run() -> std::process::ExitCode {
                 crate::rex::install(&target, cx);
                 crate::window::system_notifications::install(cx);
                 crate::device_tags::DeviceTags::install(cx);
+                #[cfg(any(target_os = "macos", target_os = "linux", test))]
+                rex_attention.install(cx);
             }
             cx.set_global(appearance.select(light_appearance(cx)));
             // Only the user's own app follows their saved SSH host choices.
@@ -813,6 +822,11 @@ pub(crate) fn run() -> std::process::ExitCode {
                                     }
                                 }
                             }
+                            // A device the user opted into opens once a window
+                            // can ask for it, through the same verified path a
+                            // person's request uses.
+                            #[cfg(any(target_os = "macos", target_os = "linux"))]
+                            crate::menu::devices::RexDevices::start_next(cx);
                         }
                         #[cfg(feature = "integration-test")]
                         if performance_test {

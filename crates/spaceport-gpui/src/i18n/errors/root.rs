@@ -127,6 +127,12 @@ impl Localize for Error {
                 method = method.to_string(),
                 error = source.localize()
             ),
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            Self::RexAttention(error) => error.localize(),
+            // The catalog's own words: they name the device field that was
+            // refused, and a command line prints them as they are.
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            Self::RexHosts(error) => error.to_string(),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             Self::RexPreset(error) => error.localize(),
             #[cfg(any(target_os = "macos", target_os = "linux"))]

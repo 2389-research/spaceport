@@ -34,6 +34,7 @@ recipe rather than a note.
 | --- | --- |
 | `just test-gpui filter reps` | the `spaceport` bin's tests, filtered; build once, then drive the test binary directly for cheap repetitions. Example: `just test-gpui "endpoint::" 10` |
 | `just test-protocol` | the five small protocol/client crates' suites in one command |
+| `just test-rex-failures` | the #1053 Rex failure scenarios that need no server: control, data, watch, replay and decoder load |
 | `just test-release-scripts` | `scripts/release/tests` the way CI invokes it (env, cwd included) |
 | `just check-spec-tools` | the spec package's own `test_spec.py` + `spec.py check` |
 | `just stress-gpui filter reps cores` | a focused gpui filter under synthetic full CPU load, for flake-hunting |
@@ -48,6 +49,7 @@ recipe rather than a note.
 | `just test-gui binary` | real native window tests; needs an active desktop |
 | `just test-sidebar` / `just test-sidebar-routing` | native font/routing suites |
 | `just test-perf budget` | release-mode performance budget |
+| `just test-chat-perf update reconnect command bytes` | assert the recorded chat budgets from the [C0c baseline](spaceport/evidence/acp-c0c-baseline.md); the defaults are one machine's release numbers |
 | `just test-perf-rex` | release-mode Rex decoder baselines; no daemon, socket or window needed |
 | `just stress-linux iterations cpus filter` | the Linux stress loop for endpoint tests (CI-adjacent; see the recipe) |
 

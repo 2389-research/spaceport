@@ -1,9 +1,13 @@
 [package]
 description            = "Small app-owned JSON state files: a bounded read, an atomic replace and a latest-value save worker"
+documentation          = "https://docs.rs/spaceport-state-file"
 edition.workspace      = true
+keywords               = ["json", "state", "file", "atomic"]
 license.workspace      = true
 name                   = "spaceport-state-file"
 publish.workspace      = true
+readme                 = "README.md"
+repository             = "https://github.com/2389-research/spaceport"
 rust-version.workspace = true
 version.workspace      = true
 

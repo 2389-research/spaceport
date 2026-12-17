@@ -646,7 +646,7 @@ impl SpaceportWindow {
     /// The command already ran locally. Only returning the keyboard depends
     /// on whether the terminal can take it.
     fn finish_local_command(&self, window: &mut Window, cx: &mut Context<Self>) -> Run {
-        if !Self::rex_visible(cx) && self.command_surface().is_ok() {
+        if !self.rex_visible(cx) && self.command_surface().is_ok() {
             self.return_keyboard(window, cx);
             cx.notify();
         }

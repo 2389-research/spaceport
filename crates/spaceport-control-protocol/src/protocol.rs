@@ -62,7 +62,9 @@ use serde::{Deserialize, Serialize};
 /// 50: added the `rex watch` request, which parks until the fleet changes.
 /// 51: added each Rex device's abilities to the doctor's report, so a refused
 /// action names the proof it lacks.
-pub const PROTOCOL_VERSION: u32 = 51;
+/// 52: added the `rex attention` request, and the `rex acknowledge` and
+/// `rex snooze` requests beside it.
+pub const PROTOCOL_VERSION: u32 = 52;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;

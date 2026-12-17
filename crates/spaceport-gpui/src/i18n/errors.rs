@@ -25,6 +25,8 @@ mod overview;
 mod pane_move;
 mod port_forward;
 mod processes;
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+mod rex_attention;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod rex_preset;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

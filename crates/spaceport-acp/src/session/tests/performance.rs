@@ -2,11 +2,12 @@
 //! harness with no socket, process or clock wait.
 //!
 //! The `PERF` lines these tests print are the numbers C7c records in
-//! `docs/spaceport/evidence/acp-c7c-perf.md`; the shapes match
+//! `docs/spaceport/evidence/acp-c7c-perf.md` and the budgets C0c records in
+//! `docs/spaceport/evidence/acp-c0c-baseline.md`; the shapes match
 //! `crates/spaceport-gpui/src/performance.rs`, which reports the native frame
-//! costs. No budget is recorded in the tree yet, so a run only reports: a
-//! budget is asserted when one is given, exactly as the native benchmark reads
-//! `HERDR_PERF_P95_MS`.
+//! costs. A run only reports unless a budget is given, exactly as the native
+//! benchmark reads `HERDR_PERF_P95_MS`, so ordinary CI enters no wall-clock
+//! gate and `just test-chat-perf` asserts the recorded budgets.
 use super::*;
 use spaceport_chat_protocol::encode_frame;
 use std::time::{Duration, Instant};
@@ -33,6 +34,15 @@ const AWAY: usize = 512;
 /// Commands one measured round trip repeats, inside `MAX_QUEUED` prompts so
 /// no prompt waits for a turn that never ends.
 const ROUND_TRIPS: usize = 32;
+
+/// The budget knobs this suite reads, named as the recorded budgets in
+/// `docs/spaceport/evidence/acp-c0c-baseline.md` and `just test-chat-perf`
+/// pass them. The variable names are the public surface; the values are not,
+/// because a value is one machine's, and the note records what this one ran.
+const UPDATE_BUDGET: &str = "SPACEPORT_ACP_PERF_UPDATE_US";
+const RECONNECT_BUDGET: &str = "SPACEPORT_ACP_PERF_RECONNECT_US";
+const COMMAND_BUDGET: &str = "SPACEPORT_ACP_PERF_COMMAND_US";
+const SNAPSHOT_BYTES_BUDGET: &str = "SPACEPORT_ACP_PERF_SNAPSHOT_BYTES";
 
 /// One path's samples, in microseconds, in the order they were taken.
 struct Samples {
@@ -79,16 +89,40 @@ fn micros(elapsed: Duration) -> f64 {
     elapsed.as_secs_f64() * 1_000_000.0
 }
 
-/// The per-update budget this run was given, if any. The recorded budget lives
-/// in the C7c evidence note, so a run without one measures and does not claim.
-fn budget_micros() -> Option<f64> {
-    std::env::var("SPACEPORT_ACP_PERF_UPDATE_US")
-        .ok()
-        .map(|value| {
-            value.parse().unwrap_or_else(|_| {
-                panic!("SPACEPORT_ACP_PERF_UPDATE_US is not a number of microseconds: {value:?}")
-            })
+/// The budget this run was given for `variable`, if any. The recorded values
+/// are in `docs/spaceport/evidence/acp-c0c-baseline.md`, so a run without one
+/// measures and does not claim.
+fn budget(variable: &str) -> Option<f64> {
+    std::env::var(variable).ok().map(|value| {
+        value.parse().unwrap_or_else(|_| {
+            panic!("{variable} is not a number: {value:?}");
         })
+    })
+}
+
+/// Compares `measured` with the budget `variable` carries, naming the cell and
+/// both numbers so a failing run says which budget it missed.
+fn within(variable: &str, cell: &str, measured: f64, units: &str) {
+    let Some(budget) = budget(variable) else {
+        return;
+    };
+    eprintln!("PERF {cell} measured={measured:.1}{units} budget={budget:.1}{units}");
+    assert!(
+        measured <= budget,
+        "{cell} costs {measured:.1} {units}, over the {budget:.1} {units} budget in {variable}"
+    );
+}
+
+/// The same comparison for the memory cell, a size in bytes.
+fn within_bytes(variable: &str, cell: &str, measured: usize) {
+    let Some(budget) = budget(variable) else {
+        return;
+    };
+    eprintln!("PERF {cell} bytes={measured} budget_bytes={budget:.0}");
+    assert!(
+        measured as f64 <= budget,
+        "{cell} is {measured} bytes, over the {budget:.0} byte budget in {variable}"
+    );
 }
 
 fn report_size(label: &str, bytes: usize) {
@@ -177,18 +211,8 @@ fn a_long_turn_project_and_apply_cost_is_measured() {
     let project_p95 = project.report();
     let apply_p95 = apply.report();
     eprintln!("PERF chat turn updates={LONG_TURN} entries={entries}");
-    let Some(budget) = budget_micros() else {
-        return;
-    };
-    assert!(
-        project_p95 <= budget,
-        "projecting an update costs {project_p95:.1} us at p95, over the {budget:.1} us budget"
-    );
-    assert!(
-        apply_p95 <= budget,
-        "applying an update costs {apply_p95:.1} us at p95, over the {budget:.1} us budget"
-    );
-    eprintln!("PERF PASS budget_us={budget:.1}");
+    within(UPDATE_BUDGET, "chat turn project", project_p95, "us");
+    within(UPDATE_BUDGET, "chat turn apply", apply_p95, "us");
 }
 
 /// Reconnect: the catch-up cost of coming back to a transcript that grew while
@@ -213,11 +237,23 @@ fn a_reconnect_replay_and_a_snapshot_fallback_are_measured() {
         "PERF chat reconnect replay us={:.1} changes={AWAY}",
         micros(replay)
     );
+    within(
+        RECONNECT_BUDGET,
+        "chat reconnect replay",
+        micros(replay),
+        "us",
+    );
 
     let (whole, snapshot) = catch_up(&mut host, &mut client, None);
     assert!(snapshot, "a client with no position gets a snapshot");
     assert_eq!(client.session.transcript(), host.transcript());
     eprintln!("PERF chat reconnect snapshot us={:.1}", micros(whole));
+    within(
+        RECONNECT_BUDGET,
+        "chat reconnect snapshot",
+        micros(whole),
+        "us",
+    );
 
     let frame = encode_frame(&ServerMessage::Snapshot {
         cursor: Cursor {
@@ -229,6 +265,12 @@ fn a_reconnect_replay_and_a_snapshot_fallback_are_measured() {
     .expect("a transcript of one long turn encodes");
     report_size("chat snapshot frame", frame.len());
     report_size("chat reconnect log", host.session.log_bytes);
+    within_bytes(SNAPSHOT_BYTES_BUDGET, "chat snapshot frame", frame.len());
+    within_bytes(
+        SNAPSHOT_BYTES_BUDGET,
+        "chat reconnect log",
+        host.session.log_bytes,
+    );
 }
 
 /// Event-queue pressure: a flood past the room a client behind was given drops
@@ -255,6 +297,9 @@ fn a_flood_past_a_client_room_drops_it_and_its_recovery_is_measured() {
         "the session gave the client behind up rather than buffer for it"
     );
     let held = drain(behind.inbox.as_ref().expect("a connection carries it")).len();
+    // The queue-pressure budget needs no clock: the session holds no more than
+    // the room it gave the client, and the change it could not take is the
+    // whole of what it kept.
     assert!(
         held <= BEHIND,
         "{held} messages held in a room for {BEHIND}"
@@ -269,12 +314,20 @@ fn a_flood_past_a_client_room_drops_it_and_its_recovery_is_measured() {
         "the log still covers what the client held, so the changes were replayed"
     );
     assert_eq!(behind.session.transcript(), host.transcript());
-    flood.report();
-    apply.report();
+    let flood_p95 = flood.report();
+    let apply_p95 = apply.report();
     eprintln!(
         "PERF chat flood updates={FLOOD} behind_room={BEHIND} held={held} \
          recovery_us={:.1}",
         micros(recovery)
+    );
+    within(UPDATE_BUDGET, "chat flood project", flood_p95, "us");
+    within(UPDATE_BUDGET, "chat flood watch apply", apply_p95, "us");
+    within(
+        RECONNECT_BUDGET,
+        "chat flood recovery",
+        micros(recovery),
+        "us",
     );
 }
 
@@ -306,6 +359,8 @@ fn a_command_round_trip_is_measured() {
         "the program refused a command: {:?}",
         client.session.rejection()
     );
-    round.report();
-    apply.report();
+    let round_p95 = round.report();
+    let apply_p95 = apply.report();
+    within(COMMAND_BUDGET, "chat command round trip", round_p95, "us");
+    within(COMMAND_BUDGET, "chat command apply", apply_p95, "us");
 }

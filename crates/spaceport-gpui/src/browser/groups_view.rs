@@ -227,7 +227,7 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        if Self::rex_visible(cx) {
+        if self.rex_visible(cx) {
             let Some(space) = cx.global::<crate::rex::Monitor>().space() else {
                 return true;
             };

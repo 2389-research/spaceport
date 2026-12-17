@@ -5,45 +5,6 @@ use crate::{NavigationTarget, SpaceportWindow, controls::Command, preferences::A
 use gpui::{Context, Window};
 use std::sync::Arc;
 
-pub(crate) fn allows(command: Command) -> bool {
-    use Command::*;
-    matches!(
-        command,
-        PreviousWorkspace
-            | NextWorkspace
-            | WorkspaceNumber(_)
-            | PreviousAgent
-            | NextAgent
-            | AgentNumber(_)
-            | PreviousTab
-            | NextTab
-            | TabNumber(_)
-            | ToggleSidebar
-            | ToggleStatusBar
-            | ToggleFullScreen
-            | ToggleZenMode
-            | FocusNextRegion
-            | FocusPreviousRegion
-            | IncreaseFontSize
-            | DecreaseFontSize
-            | ResetFontSize
-            | About
-            | Logs
-            | Keybinds
-            | Settings
-            | Sessions
-            | DevicesOverview
-            | Themes
-            | Palette
-            | Workspace
-            | WorkspacePicker
-            | ResumePalette
-            | CheckForUpdates
-            | CloseWindow
-            | Quit
-    )
-}
-
 pub(crate) enum Destination {
     Herdr {
         endpoint: String,
@@ -103,7 +64,7 @@ impl Monitor {
         let mut reports = Vec::new();
         for (index, monitor) in monitors.iter().enumerate() {
             let rex = host.endpoints.len() + index;
-            if monitor.visible() {
+            if monitor.shows(host.window_id) {
                 selected = rex;
             }
             let Some(snapshot) = &monitor.observation else {
@@ -126,7 +87,7 @@ impl Monitor {
                 rows.extend(snapshot.spaces.iter().map(|s| (rex, s.id.as_ref())));
             }
         }
-        let current = if self.visible() && agents {
+        let current = if self.shows(host.window_id) && agents {
             let key = self.space().and_then(|s| s.key());
             reports
                 .iter()
@@ -134,7 +95,7 @@ impl Monitor {
                 .position(|(row, (index, _))| *index == selected && Some(&row.key) == key)
                 .map(|i| first_rex + i)
         } else {
-            let focused = if self.visible() {
+            let focused = if self.shows(host.window_id) {
                 self.space().map(|s| s.id.as_ref())
             } else {
                 host.live.snapshot.as_ref().and_then(|s| {

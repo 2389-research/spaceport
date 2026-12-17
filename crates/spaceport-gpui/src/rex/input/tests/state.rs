@@ -23,7 +23,7 @@ fn attached_split(
         pane.supported = true;
     }
     monitor.publish(sample);
-    assert!(monitor.select(&picked));
+    assert!(monitor.select(&picked, host.window_id));
     let link = worker::Link::for_test();
     let mailbox = link.mailbox.clone();
     let Ok(id) = TerminalId::new(picked.1.as_ref()) else {
@@ -90,6 +90,35 @@ fn a_program_that_ended_keeps_its_last_screen_on_view(cx: &mut gpui::TestAppCont
         assert!(cx.global::<Monitor>().input_view().is_some());
         host
     });
+}
+
+#[gpui::test]
+fn another_window_cannot_consume_the_owners_stream_loss(cx: &mut gpui::TestAppContext) {
+    let owner = cx.add_window(crate::sidebar::layout_tests::fixture_window);
+    let other = cx.add_window(crate::sidebar::layout_tests::fixture_window);
+    assert!(
+        owner
+            .update(cx, |host, _, cx| {
+                let (_, mailbox) = attached_split(host, cx);
+                mailbox.stop();
+            })
+            .is_ok()
+    );
+    for (handle, attached) in [(other, true), (owner, false)] {
+        assert!(
+            handle
+                .update(cx, |host, window, cx| {
+                    poll(host, window, cx);
+                    // A stopped stream is hidden immediately. Only the owner
+                    // may consume its failure and retire the attachment.
+                    assert_eq!(
+                        matches!(cx.global::<Monitor>().input, Input::Attached(_)),
+                        attached
+                    );
+                })
+                .is_ok()
+        );
+    }
 }
 
 #[gpui::test]

@@ -12,6 +12,8 @@ mod core_window_new;
 mod new_window;
 mod refusal;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+mod rex_actions;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod rex_workspace;
 mod window_size;
 mod workspaces;

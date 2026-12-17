@@ -1,9 +1,13 @@
 [package]
 description            = "Decodes the daemon's forwarded OSC 52 clipboard payloads into bounded text"
+documentation          = "https://docs.rs/spaceport-osc52"
 edition.workspace      = true
+keywords               = ["osc52", "clipboard", "terminal", "base64"]
 license.workspace      = true
 name                   = "spaceport-osc52"
 publish.workspace      = true
+readme                 = "README.md"
+repository             = "https://github.com/2389-research/spaceport"
 rust-version.workspace = true
 version.workspace      = true
 

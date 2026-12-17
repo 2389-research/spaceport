@@ -147,7 +147,7 @@ impl EntityInputHandler for SpaceportWindow {
             }
             return;
         }
-        if Self::rex_visible(cx) {
+        if self.rex_visible(cx) {
             if !text.is_empty() {
                 self.interrupt_rex_resume(cx);
             }
@@ -188,7 +188,7 @@ impl EntityInputHandler for SpaceportWindow {
             return;
         }
         // Copy mode has no composition: a key it does not know types nothing.
-        if Self::rex_visible(cx) || !self.input_ready() || self.copy_mode_active() {
+        if self.rex_visible(cx) || !self.input_ready() || self.copy_mode_active() {
             return;
         }
         self.marked = text.into();

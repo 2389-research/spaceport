@@ -38,6 +38,7 @@ impl SpaceportWindow {
             launch => launch,
         };
         let focus = cx.focus_handle();
+        let window_id = window.window_handle().window_id();
         window.focus(&focus, cx);
         let weak = cx.weak_entity();
         let startup = Startup::of(cx);
@@ -62,6 +63,13 @@ impl SpaceportWindow {
             cx.observe_global::<crate::rex::Monitor>(|_, cx| cx.notify())
                 .detach();
         }
+        // A device whose surface no window draws is this window's to draw, so
+        // opening a window after the one that held it closed brings it back.
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        if cx.has_global::<crate::rex::Monitor>() {
+            cx.global_mut::<crate::rex::Monitor>()
+                .claim_unheld(window_id);
+        }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if crate::rex_feature::enabled(cx) {
             cx.observe_global::<menu::devices::RexDevices>(|_, cx| cx.notify())
@@ -82,6 +90,8 @@ impl SpaceportWindow {
             _notification_mutes: effects.notification_mutes,
             _poll: effects.poll,
             _prefix_interceptor: effects.prefix_interceptor,
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            _rex_surface: effects.rex_surface,
             _sidebar_invalidation: effects.sidebar_invalidation,
             _terminal_focus: effects.terminal_focus,
             _window_closed: effects.window_closed,
@@ -227,6 +237,7 @@ impl SpaceportWindow {
             viewport_width: 0.,
             wake: endpoint::WakeClock::now(),
             wheel: WheelAccumulator::default(),
+            window_id,
             workspace_drag: None,
             wsl_paste: None,
             zen: Default::default(),
@@ -331,6 +342,10 @@ impl SpaceportWindow {
             cx.notify();
         });
         let window_closed = Self::give_back_torn_tabs(cx);
+        // A window that goes away gives the device's surface back, so nothing
+        // keeps sampling or typing for frames it no longer draws.
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        let rex_surface = Self::release_rex_surface(cx);
         let terminal_focus = Self::leave_region_with_terminal(focus, window, cx);
         Effects {
             activation,
@@ -341,6 +356,8 @@ impl SpaceportWindow {
             notification_mutes,
             poll,
             prefix_interceptor,
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            rex_surface,
             sidebar_invalidation,
             terminal_focus,
             window_closed,
@@ -471,6 +488,9 @@ struct Effects {
     notification_mutes: Subscription,
     poll: Task<()>,
     prefix_interceptor: Subscription,
+    /// Gives a closed window's Rex surface back to the device.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    rex_surface: Subscription,
     sidebar_invalidation: Subscription,
     terminal_focus: Subscription,
     window_closed: Subscription,

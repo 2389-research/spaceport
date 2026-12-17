@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     SpaceportWindow,
-    browser::{Location, Scope, Store, TabId},
+    browser::{CoreGroupKey, Location, Scope, Store, TabId},
     chat::tests::core_panes,
     controls::Command,
     core_terminals::{
@@ -269,6 +269,39 @@ fn a_machine_qualified_pane_ends_on_the_hub_that_lists_it(cx: &mut TestAppContex
         assert!(panes.contains(&id("t7")));
         assert!(!panes.contains(&id("box/t7")));
         assert!(!store.has_ending(), "a pane close leaves nothing to retry");
+    });
+}
+
+#[gpui::test]
+fn a_machine_scoped_groups_pane_ends_as_the_machine_names_it(cx: &mut TestAppContext) {
+    let (window, key) = window_on(cx);
+    let machine = CoreGroupKey::new(
+        key.hub_core_id(),
+        Some("box"),
+        key.document_name(),
+        key.group_id(),
+    )
+    .unwrap();
+    let mut panes = Panes::single(id("t7"));
+    panes.split(&id("t7"), Axis::Row, id("t9")).unwrap();
+    let tab = open(&machine, panes, false, cx);
+    shown(&window, tab, cx);
+    let _peer = joined(&window, cx);
+    let calls = capture_dispatches(|| {
+        window
+            .update(cx, |view, window, cx| {
+                assert!(view.close_core_pane(tab, &id("t7"), window, cx).is_some());
+            })
+            .unwrap();
+    });
+    // The group's own `t7` is that machine's terminal, and ends under the
+    // address Core lists it by.
+    assert_eq!(calls, [(HUB.to_owned(), id("box/t7"))]);
+    cx.update(|cx| {
+        assert!(
+            !cx.global::<Store>().has_ending(),
+            "a pane close leaves nothing to retry"
+        );
     });
 }
 

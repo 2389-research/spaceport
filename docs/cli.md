@@ -63,7 +63,7 @@ Every command accepts, after its command word:
   window. A command this process answers from files alone, marked "no app
   needed" below, accepts the ID and ignores it, so it never refuses one. A
   command about the whole app rather than one window — `status`, `window
-  list`, `tab list`, `rex list`, `rex agents`, `rex watch`, `events`, `notes list`, `caffeine`, `font`, `language`,
+  list`, `tab list`, `rex list`, `rex agents`, `rex watch`, `rex attention`, `events`, `notes list`, `caffeine`, `font`, `language`,
   `app hide`, and `app quit` — likewise changes nothing window by window, but
   the app still refuses an ID no window has.
 
@@ -127,9 +127,9 @@ Changing this preference never stops Core or its terminals.
 | `ui workspaces [on\|off\|toggle]` | Expand or collapse the workspace list for this window and session. The Devices layout returns exit 8. |
 | `ui panel workspaces\|overview` | Show an activity bar section: Workspaces with the sidebar expanded, or Overview of what needs you on every host. Exits 8 when the activity bar is off (`[sidebar] activity_bar = false`) |
 | `ui agent-idle [--pane ID]` | Read this app’s idle estimate for a pane in the targeted workspace. Defaults to the caller’s pane, then the focused pane. JSON includes seconds and a lower-bound flag. Exits 4 when the app has no usable age. |
-| `workspace move up\|down` | Move the selected workspace one row up or down its sidebar list, as dragging its row does, carrying a worktree group with it. Herdr's CLI has no reorder: the daemon owns the order and the sidebar follows it, so a row already at that end stays where it is. `run move_workspace_up` asks the same |
+| `workspace move up\|down` | Move the selected workspace one row up or down its sidebar list, as dragging its row does, carrying a worktree group with it. Herdr's CLI has no reorder: the daemon owns the order and the sidebar follows it, so a row already at that end stays where it is. `run move_workspace_up` asks the same. With Rex showing it exits 8: Rex lists its own workspaces and this app has verified no request that reorders them |
 | `run check-for-updates` | Open Sparkle’s native update check in an installed signed macOS build, preview or production; development, worktree and other-platform builds refuse it |
-| `run COMMAND` | Any app command by its `[keybindings]` name, as the palette runs it; an unknown name exits 5. A command that needs the daemon and reaches none exits 1 with the reason, such as no connected host, no focused target for that command in the snapshot, a window still activating a terminal, or an outgoing queue that would not take the request. With Rex showing, `new_workspace` exits 1 with the reason when the device is stale, when a request is already in flight, or when the window's setup pool is full, and answers a dispatched request with what was asked for rather than a workspace that exists |
+| `run COMMAND` | Any app command by its `[keybindings]` name, as the palette runs it; an unknown name exits 5. A command that needs the daemon and reaches none exits 1 with the reason, such as no connected host, no focused target for that command in the snapshot, a window still activating a terminal, or an outgoing queue that would not take the request. With Rex showing, `new_workspace` exits 1 with the reason when the device is stale, when a request is already in flight, or when the window's setup pool is full, and answers a dispatched request with what was asked for rather than a workspace that exists. Any other workspace, tab or pane action Rex cannot run exits 8 with the sentence a person would read, which names the command and the need this app has not met; `next_pane`, `previous_pane` and the four `focus_*` directions step the selected pane here and answer that they ran |
 | `commands` | The names `run` accepts (no app needed) |
 
 When a Core presentation group is selected, `window list` reports its exact
@@ -266,6 +266,19 @@ Use **Disconnect** to leave the server running. Use **Connect** to return, inclu
 Add another Rex host in the same window. Each target keeps its own connection and workspace list.
 When another client opens a workspace, tab or split, Spaceport updates that device and keeps your selection.
 Choose a Rex workspace, then use **New Workspace** to open a shell on that host.
+A Rex workspace runs the commands it can prove. Steps through the sidebar's
+workspaces, tabs and agents work as they do on Herdr, and so do the chrome and
+the palettes. Pane focus is this window's: `focus_left`, `focus_right`,
+`focus_up`, `focus_down`, `next_pane` and `previous_pane` move the selection
+inside the tab Rex laid out, by the rectangles Rex reported, and the pane
+they land on takes keystrokes as a click does. Rex keeps the layout and the
+server's focus, so nothing is asked of it. Every other workspace, tab and
+pane action (splitting, renaming, moving, closing, zooming, resizing, and
+new tabs) is refused with a sentence saying so, in a flash when a key asks
+and as the reason a `run` exits 8 with. `last_pane` is refused too: this
+window keeps no pane history for a Rex device. So is anything that belongs to
+another backend, such as `detach`, `reconnect` or `new_core_terminal`: a Rex
+workspace never falls through to a Herdr host behind it.
 For an empty host, select its empty row first. If creation times out, check the list before trying again.
 Switching back to Herdr keeps Rex connected. Disconnect all Rex hosts before opening another main window.
 Spaceport stores Rex targets separately from Herdr 1. Disabling Rex preserves those records.
@@ -294,13 +307,44 @@ project directory, a started agent, arguments, environment references or a
 split layout). `remove NAME` deletes only that record. No preset command needs
 Spaceport running, and no preset is written to the log.
 
+`spaceport rex devices` reads and changes the saved Rex device catalog in
+this machine's private `rex-hosts.json`, without asking the running app. `list`
+prints each saved label, its address and whether it connects by itself, in the
+order Spaceport opens them. `show DEVICE` adds the account and server ID the
+address was verified against, so the label, the address and the identity are
+read apart. `rename DEVICE NAME` writes the label only: the address and the
+verified identity stay as they were, so no rename re-verifies anything, and a
+name another saved device answers to is refused. `forget DEVICE` removes the
+record, its automatic connection and the restore layout a restart would have
+opened; the Rex server and the shells running there keep going. `automatic
+DEVICE on|off` saves whether Spaceport connects the device by itself after a
+restart, and `move DEVICE up|down` changes one device's place. `DEVICE` is a
+saved label or a saved address; a name that answers to one device's label and
+another's address is refused (exit 5) rather than guessed, and so is one the
+catalog does not hold. A rename whose `NAME` is empty, too long or carries a
+control character is refused as bad arguments (exit 2) before any write, and a
+name another saved device answers to is refused as a conflict (exit 1). Every
+change is one record edit under the catalog's own
+lock, and the file is written only after the record validates, so a duplicate
+name, an invalid field or an unreadable catalog leaves the previous
+configuration exactly as it was. A running Spaceport reads the catalog when it
+starts, so a change made here shows up in Devices after a restart; a device
+forgotten here stays connected in a window that already had it until you
+disconnect it there or restart. No device command starts, stops or reconnects
+a server, and none stops a shell.
+
 `rex list` reads the running app's last Rex observation. It never starts Rex,
 joins a session or requests a refresh. Rex is off by default. A disabled
 observer returns `unsupported` (exit 8).
 
 `spaceport rex list --json` reports `state` (`disconnected`, `connecting`, `live`, `stale`,
-`denied` or `error`), `observed_at` (Unix seconds) and `roster`. The time
+`denied` or `error`), `observed_at` (Unix seconds), `overloaded` and `roster`. The time
 and roster may be null. Check for `live` before treating data as current.
+`overloaded` is true while a device published more complete rosters than the
+window took, past its budget of skipped rosters between two takes: the newest
+roster still stands, so this names an intake that is behind and never a stale
+cell. The text read says `overloaded` after the observation time when it is
+set.
 The roster includes sessions, blocks and terminal status records. Detached
 blocks have no window or layer ID. Spaceport refuses oversized reports
 instead of returning a partial roster.
@@ -356,6 +400,48 @@ failure, `done` is finished work, and `no report` means the terminal reports no
 status at all. `QUERY` keeps the agents whose host, session, block, name, label,
 kind, reason or state contains it, and a device whose target matches keeps all
 its agents.
+
+`spaceport rex attention [QUERY] [--target TARGET] [--unread] [--history]
+[--snoozed]` is the inbox: the events worth finding later, kept in the app's
+state directory so a finished, failed or blocked agent is still there after a
+restart. The app records one event per report that is `blocked`, `error` or
+`done`, with the verified device it happened on, the session and block IDs, the
+report's own hierarchical ID, its `kind`, `title` and `reason`, the server's
+`observed_at`, and when this app first and last read it. Nothing else is kept:
+no transcript, prompt, cell or credential, and no address. `--json` reports
+`{"schema": "rex.attention.v1", "now", "unread", "items"}`.
+
+A reconnect that reads the same report again names the same event, so it stays
+one row and keeps whatever was settled on it. The same agent failing later
+carries a later server `updated_at`, so it is a new, unread event even when its
+words are identical. Two hosts that share a session, block and report ID stay
+two events, because each names its own saved `target`. The inbox keeps 200
+events and drops one it has not seen for seven days; over the cap, the oldest
+acknowledged events go first.
+
+`QUERY` matches a device, session, block, report, kind, title, reason or state,
+and `--target` names one saved device. `--unread` lists only what nobody
+acknowledged, `--snoozed` adds what a snooze still holds back, and `--history`
+lists everything kept, snoozed events included. A listing names each event's
+device, state, `session_id/block_id`, report ID, when the app last saw it, and
+whether it is acknowledged or snoozed.
+
+An event names the device, session and block IDs `rex focus` takes, so a
+reader jumps to the pane that holds it: `--target` is the event's `target` (an
+empty one is the window's own surface). The event is a record of what the app
+last read, not proof the pane is there now; a device that is not connected
+keeps its rows and its `state` says so, and nothing here recovers the history
+of a run the app did not observe.
+
+`spaceport rex acknowledge ID` settles one event as read, and
+`spaceport rex snooze ID SECONDS` holds it out of the inbox that long (the app
+caps it at 30 days, and zero asks for it back). Both take the ID a listing
+printed and answer with the event as it now stands and the unread count.
+Neither is authority over the agent: nothing is authorized, resumed or answered
+on its behalf, and an event arriving while another is acknowledged stays unread.
+A snooze is a deadline rather than a countdown, so a restart keeps it; a reading
+earlier than the one it was asked at shows the event again instead of trusting
+a clock that moved. Both exit 5 when nothing keeps that ID and 8 when Rex is off.
 
 `spaceport rex doctor [--device DEVICE] [--probe]` explains why a Rex pane is
 stale or a device will not connect. It reads the state the running app already
@@ -612,7 +698,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 51.
+instead, with no `op`. It reports the protocol version, currently 52.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.

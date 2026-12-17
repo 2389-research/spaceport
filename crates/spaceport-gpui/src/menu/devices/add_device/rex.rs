@@ -10,19 +10,25 @@ use crate::{
         hosts::{self, Host},
         restore::{self, Resume},
     },
-    window::Flash,
 };
 use gpui::{prelude::*, *};
 use spaceport_control_protocol::protocol::rex::Failure;
 use spaceport_rex_client::device::Target;
-use std::sync::{Arc, Weak};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Weak},
+};
+mod abilities;
 mod manage;
 #[cfg(all(target_os = "macos", feature = "integration-test"))]
 mod native;
+mod reopen;
+mod startup;
 #[cfg(test)]
 mod tests;
 
 pub(in crate::menu) use manage::Manage as RexDevice;
+use reopen::{Keys, Landing};
 
 fn device_lines(target: &str, label: &str) -> (String, String) {
     // Shorten generated labels only. Keep the original target for every action.
@@ -95,14 +101,24 @@ pub(crate) struct Devices {
     /// The layout the last quit saved, read once at startup. Each device's
     /// entry is checked against its own verified roster before it is opened.
     restore: Option<restore::Record>,
+    /// The automatic devices this launch still has to open, in catalog order.
+    startup: VecDeque<String>,
 }
 
-/// What a verified reconnect lands on: the pane the window showed before it,
-/// the pane the request started from, and the layout the last quit saved.
-struct Landing {
-    resumed: Resume,
-    restore: Option<Key>,
-    shown: Option<Key>,
+/// One request to open a device: what to open, the saved record it must still
+/// match, and who asked.
+struct Opening {
+    keys: Keys,
+    label: String,
+    saved: Option<Host>,
+    target: String,
+}
+
+impl Opening {
+    /// Whether this request adds a saved device rather than opening one.
+    fn adds(&self) -> bool {
+        self.saved.is_none()
+    }
 }
 
 /// Why opening a device ended: the words the picker shows, and the class the
@@ -110,11 +126,25 @@ struct Landing {
 struct Refusal {
     failure: Failure,
     message: String,
+    review: bool,
 }
 
 impl Refusal {
     fn new(failure: Failure, message: String) -> Self {
-        Self { failure, message }
+        Self {
+            failure,
+            message,
+            review: false,
+        }
+    }
+
+    fn connection(error: spaceport_rex_client::Error) -> Self {
+        Self {
+            failure: crate::rex::doctor::failure(&error),
+            message: fl!("add-device-rex-failed"),
+            review: matches!(error, spaceport_rex_client::Error::Ssh(_))
+                && !error.retryable_transport(),
+        }
     }
 }
 
@@ -158,12 +188,7 @@ async fn open_rex(
         eprintln!("Rex connection failed: {error}");
     }
     // The class of this failure is what the doctor reports later.
-    let ready = ready.map_err(|error| {
-        Refusal::new(
-            crate::rex::doctor::failure(&error),
-            fl!("add-device-rex-failed"),
-        )
-    })?;
+    let ready = ready.map_err(Refusal::connection)?;
     if add {
         let _approved = request
             .upgrade()
@@ -251,18 +276,23 @@ impl Devices {
         cx.spawn(async move |cx| {
             let (hosts, restore) = load.await;
             cx.update(|cx| {
-                let devices = cx.global_mut::<Self>();
-                // A record a newer Spaceport wrote, or one the disk tore, is
-                // nothing to restore rather than a failure at startup.
-                devices.restore = restore.ok().flatten();
-                match hosts {
-                    Ok(hosts) => {
-                        for host in hosts {
-                            devices.remember(host)
+                {
+                    let devices = cx.global_mut::<Self>();
+                    // A record a newer Spaceport wrote, or one the disk tore, is
+                    // nothing to restore rather than a failure at startup.
+                    devices.restore = restore.ok().flatten();
+                    match hosts {
+                        Ok(hosts) => {
+                            for host in hosts {
+                                devices.remember(host)
+                            }
+                            devices.queue_startup();
                         }
+                        Err(_) => devices.error = Some(fl!("add-device-rex-load")),
                     }
-                    Err(_) => devices.error = Some(fl!("add-device-rex-load")),
                 }
+                // The catalog is what a launch's automatic devices come from.
+                Self::start_next(cx);
             });
         })
         .detach();
@@ -274,7 +304,7 @@ impl Devices {
         self.input_workers
             .retain_mut(|done| matches!(done.try_recv(), Ok(None)));
         // Allow two evicted workers to finish detaching off the UI thread.
-        if self.input_workers.len() >= crate::rex::input::OPEN_PANES + 2 {
+        if self.input_workers.len() >= crate::rex::budget::INPUT_WORKERS {
             return None;
         }
         let (finished, done) = futures_channel::oneshot::channel();
@@ -440,7 +470,7 @@ impl SpaceportWindow {
             cx.notify();
             return;
         }
-        self.join_rex(target, label, None, window, cx);
+        self.join_rex(target, label, None, Keys::Person, window, cx);
     }
 
     fn disconnect_rex(&mut self, target: &str, cx: &mut Context<Self>) {
@@ -455,7 +485,8 @@ impl SpaceportWindow {
                 .try_global::<Monitor>()
                 .is_some_and(|m| !m.standalone() && m.visible())
             {
-                cx.set_global(Monitor::choosing());
+                let surface = self.window_id;
+                cx.set_global(Monitor::choosing(surface));
             } else if let Some(next) = cx.global_mut::<Devices>().background.pop() {
                 cx.set_global(next);
             } else {
@@ -468,28 +499,6 @@ impl SpaceportWindow {
         }
         cx.global_mut::<Devices>().error = None;
         cx.notify();
-    }
-
-    pub(crate) fn reconnect_rex(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(target) = cx.try_global::<Monitor>().and_then(Monitor::stale_device) else {
-            return;
-        };
-        let Some(saved) = cx
-            .global::<Devices>()
-            .hosts
-            .iter()
-            .find(|h| h.target == target)
-            .cloned()
-        else {
-            return;
-        };
-        self.join_rex(
-            saved.target.clone(),
-            saved.label.clone(),
-            Some(saved),
-            window,
-            cx,
-        );
     }
 
     pub(crate) fn rex_recovery(&self, cx: &Context<Self>) -> AnyElement {
@@ -537,14 +546,15 @@ impl SpaceportWindow {
         target: String,
         label: String,
         saved: Option<Host>,
+        keys: Keys,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         if !self.rex_enabled || self.device_setup_unavailable().is_some() {
-            return;
+            return false;
         }
         let Some(devices) = cx.try_global::<Devices>() else {
-            return;
+            return false;
         };
         let add = saved.is_none();
         let connected = Monitor::find(Some(&target), cx);
@@ -566,14 +576,24 @@ impl SpaceportWindow {
                 cx.global_mut::<Devices>().error = Some(error);
             }
             cx.notify();
-            return;
+            return false;
         }
         let ticket = self.begin_rex(add, window, cx);
         if let Some(monitor) = Monitor::find_mut(Some(&target), cx) {
-            monitor.cancel_recovery();
             monitor.attempting();
         }
-        self.connect_rex(target, label, saved, ticket, window, cx);
+        self.connect_rex(
+            Opening {
+                keys,
+                label,
+                saved,
+                target,
+            },
+            ticket,
+            window,
+            cx,
+        );
+        true
     }
 
     fn begin_rex(&mut self, add: bool, window: &mut Window, cx: &mut Context<Self>) -> Weak<()> {
@@ -596,19 +616,24 @@ impl SpaceportWindow {
 
     fn connect_rex(
         &mut self,
-        target: String,
-        label: String,
-        saved: Option<Host>,
+        opening: Opening,
         ticket: Weak<()>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let add = saved.is_none();
+        let add = opening.adds();
+        let Opening {
+            keys,
+            label,
+            saved,
+            target,
+        } = opening;
         let reconnecting = Monitor::find(Some(&target), cx).is_some();
         let restore = self
             .rex_pane_key(cx)
             .filter(|_| reconnecting && cx.global::<Monitor>().device.as_ref() == Some(&target));
         let destination = target.clone();
+        let name = label.clone();
         let app = cx.to_async();
         let job = cx.background_spawn(open_rex(target, label, saved, add, ticket.clone()));
         cx.spawn_in(window, async move |this, cx| {
@@ -641,107 +666,62 @@ impl SpaceportWindow {
                 match result {
                     Ok(ready) if single_window(cx) && can_install(&ready, reconnecting, cx) => {
                         let shown = this.rex_pane_key(cx);
-                        let visible =
-                            Monitor::find(Some(&destination), cx).is_some_and(Monitor::visible);
+                        let old = Monitor::find(Some(&destination), cx);
+                        let visible = old.is_some_and(Monitor::visible);
+                        let resume = keys == Keys::Nobody
+                            && restore.is_some()
+                            && shown == restore
+                            && this.rex_can_focus(window, cx)
+                            && old.is_some_and(|old| {
+                                old.shows(this.window_id) && ready.may_resume(old)
+                            });
+                        ready.install(cx);
                         // Asked of the roster this connection just verified, so
                         // a device that answered before is not opened blind.
                         let resumed = cx
                             .try_global::<Devices>()
                             .map_or(Resume::None, |devices| devices.resume(&destination, cx));
-                        ready.install(cx);
-                        this.finish_rex_reconnect(
-                            Landing {
-                                resumed,
-                                restore,
-                                shown,
-                            },
-                            add,
-                            visible,
-                            window,
-                            cx,
-                        );
+                        if resume {
+                            this.resume_rex_input(shown.as_ref(), window, cx);
+                        } else if keys == Keys::Startup {
+                            // The launch connects and selects; it never claims
+                            // a surface or a page someone else holds.
+                            this.resume_rex_startup(&destination, resumed, cx);
+                        } else {
+                            this.finish_rex_reconnect(
+                                Landing {
+                                    keys,
+                                    resumed,
+                                    restore,
+                                    shown,
+                                },
+                                add,
+                                visible,
+                                window,
+                                cx,
+                            );
+                        }
                     }
                     outcome => {
                         let refusal = outcome.err().unwrap_or_else(|| {
                             Refusal::new(Failure::Unreachable, fl!("add-device-rex-window"))
                         });
-                        let error = refusal.message;
                         if add && let Some(form) = &mut this.menu.device_setup {
                             form.step = Step::Form;
-                            form.error = Some(error);
+                            form.error = Some(refusal.message);
                             let focus = form.fields[0].read(cx).focus.clone();
                             window.focus(&focus, cx);
                         } else {
-                            if let Some(monitor) = Monitor::find_mut(Some(&destination), cx) {
-                                monitor.reconnect_error = Some(error.clone());
-                                monitor.fail(refusal.failure);
-                            }
-                            cx.global_mut::<Devices>().error = Some(error);
+                            this.refuse_rex(&destination, &name, keys, refusal, cx);
                         }
                     }
                 }
+                // One device does not hold up the next the launch opted into.
+                this.continue_rex_startup(window, cx);
                 cx.notify();
             });
         })
         .detach();
-    }
-
-    /// Ends a verified reconnect: the picker that asked for it closes before
-    /// the pane it came from claims the keys, so the dismissal's focus return
-    /// cannot land on top of the restored terminal. A page the user opened
-    /// while the request was pending keeps the keys it was given, and the
-    /// pane only comes back on screen.
-    fn finish_rex_reconnect(
-        &mut self,
-        landing: Landing,
-        add: bool,
-        visible: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Landing {
-            resumed,
-            restore,
-            shown,
-        } = landing;
-        if add || self.menu.page == Some(super::Page::Devices) {
-            self.dismiss_menu(window, cx);
-        }
-        if !visible {
-            return;
-        }
-        if self.menu.page.is_none() {
-            // Only the pane the request started from takes the keys back.
-            self.restore_rex_pane(shown.as_ref(), restore == shown, window, cx);
-            // A launch that had no pane of its own opens the one the last quit
-            // saved, and says so when that pane cannot come back.
-            if shown.is_none() && !add {
-                self.resume_rex_layout(resumed, cx);
-            }
-        } else {
-            self.show_rex_pane(shown.as_ref(), cx);
-        }
-    }
-
-    /// Puts the pane the last quit saved back on screen, read-only: a restore
-    /// never attaches an input stream or replays a key, so typing starts when
-    /// the user opens the pane. A pane the device no longer has is named as
-    /// gone, and one whose ID now belongs to another terminal is not opened in
-    /// its place.
-    fn resume_rex_layout(&mut self, resumed: Resume, cx: &mut Context<Self>) {
-        match resumed {
-            Resume::Open { key, scroll } => {
-                if scroll > 0 {
-                    cx.global_mut::<Monitor>().hold_restore_scroll(&key, scroll);
-                }
-                self.show_rex_pane(Some(&key), cx);
-            }
-            Resume::None => {}
-            Resume::Missing => self.show_flash(Flash::hint(fl!("sidebar-rex-restore-missing")), cx),
-            Resume::Replaced => {
-                self.show_flash(Flash::warning(fl!("sidebar-rex-restore-replaced")), cx)
-            }
-        }
     }
 
     pub(in crate::menu::devices) fn rex_device_action(
@@ -765,6 +745,7 @@ impl SpaceportWindow {
                 host.target.clone(),
                 host.label.clone(),
                 Some(host),
+                Keys::Person,
                 window,
                 cx,
             );

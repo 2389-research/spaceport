@@ -60,7 +60,7 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         self.pressed_terminal_link = None;
-        if self.menu.page.is_some() || !self.input_ready() || Self::rex_visible(cx) {
+        if self.menu.page.is_some() || !self.input_ready() || self.rex_visible(cx) {
             return;
         }
         let Some(surface) = &self.live.surface else {

@@ -5,7 +5,7 @@ use crate::{device::Channel, surface::Stream};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 use spaceport_backend::{
-    ClientMouseKind, ClientPaneInputEvent, Exit, KeyReporting, Size, SurfaceUpdate,
+    ClientMouseKind, ClientPaneInputEvent, Exit, KeyReporting, Refusal, Size, SurfaceUpdate,
 };
 use spaceport_terminal::{Damage, Emulator, Event, MouseEncoding, MouseReporting, Scroll};
 use std::{
@@ -589,6 +589,21 @@ fn encode(term: &mut Emulator, input: &ClientPaneInputEvent) -> Result<String> {
     String::from_utf8(bytes).map_err(|_| Error::Invalid.into())
 }
 
+/// What a Rex answer that turns the size down means. Rex replies on a live
+/// control channel, so a method this build does not know, or an action it
+/// will not take for this block, leaves the attachment and its keys working.
+/// A lost or unreadable channel is not a refusal: it ends the attachment.
+fn refusal(error: &crate::Error) -> Option<Refusal> {
+    match error {
+        crate::Error::Control(Error::Unsupported) => Some(Refusal::Unsupported),
+        crate::Error::Control(Error::Denied) => Some(Refusal::Denied),
+        // Answered with a status this client reads by no name: the reply
+        // proves the channel is alive, so only the size failed.
+        crate::Error::Control(Error::Refused(_)) => Some(Refusal::Denied),
+        _ => None,
+    }
+}
+
 impl spaceport_backend::Terminal for Terminal {
     type Error = crate::Error;
 
@@ -665,6 +680,10 @@ impl spaceport_backend::Terminal for Terminal {
         self.target.method(RESIZE, args)?;
         // Only the ordered data-channel resize may change the emulator.
         Ok(())
+    }
+
+    fn resize_refused(&self, error: &crate::Error) -> Option<Refusal> {
+        refusal(error)
     }
 
     fn focus(&mut self, focused: bool) -> Result<()> {

@@ -1,9 +1,13 @@
 [package]
 description            = "Cuts displayed text between grapheme clusters and strips the controls untrusted text carries"
+documentation          = "https://docs.rs/spaceport-truncate"
 edition.workspace      = true
+keywords               = ["grapheme", "text", "truncate", "terminal", "unicode"]
 license.workspace      = true
 name                   = "spaceport-truncate"
 publish.workspace      = true
+readme                 = "README.md"
+repository             = "https://github.com/2389-research/spaceport"
 rust-version.workspace = true
 version.workspace      = true
 

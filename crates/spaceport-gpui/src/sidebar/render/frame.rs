@@ -30,6 +30,12 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let SidebarSettled { pinned_host } = settled;
+        // A window without Rex keeps no inbox, so its agents heading carries no
+        // count.
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        let unread_badge = self.inbox_badge(rows.unread);
+        #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+        let unread_badge: Option<Stateful<Div>> = None;
         let SidebarRows {
             spaces,
             agents,
@@ -218,7 +224,14 @@ impl SpaceportWindow {
                                         m.look,
                                     )
                                     .justify_between()
-                                    .child(agents_sort(self, cx)),
+                                    .child(
+                                        div()
+                                            .row()
+                                            .items_center()
+                                            .gap(px(m.look.density.gap()))
+                                            .children(unread_badge)
+                                            .child(agents_sort(self, cx)),
+                                    ),
                                 )
                             })
                             .child(agents)

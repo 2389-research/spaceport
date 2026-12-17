@@ -1,0 +1,189 @@
+//! `rex devices`: the saved Rex devices, read and changed from the catalog
+//! file itself. No app is needed, so every answer describes what is on disk.
+use super::super::{Context, Output};
+use super::transport;
+use crate::{
+    cli::control::RexDevicesCommand,
+    rex::{
+        doctor::transport_of,
+        hosts::{self, Host, Mutation},
+    },
+};
+use serde::Serialize;
+
+pub(crate) fn run(command: RexDevicesCommand, _context: &Context) -> crate::Result<Output> {
+    match command {
+        RexDevicesCommand::List => list(),
+        RexDevicesCommand::Show { device } => show(&device),
+        RexDevicesCommand::Rename { device, label } => rename(&device, &label),
+        RexDevicesCommand::Forget { device } => forget(&device),
+        RexDevicesCommand::Automatic { device, on } => automatic(&device, on),
+        RexDevicesCommand::Move { device, up } => move_device(&device, up),
+    }
+}
+
+/// One saved device as a listing names it: the label a person reads and the
+/// address that identifies the device, kept apart.
+#[derive(Serialize)]
+struct Row<'a> {
+    automatic: bool,
+    label: &'a str,
+    target: &'a str,
+    transport: Option<&'static str>,
+}
+
+impl<'a> Row<'a> {
+    fn of(host: &'a Host) -> Self {
+        Self {
+            automatic: host.automatic,
+            label: &host.label,
+            target: &host.target,
+            transport: transport_of(&host.target).map(transport),
+        }
+    }
+}
+
+/// One saved device in full: the label beside the address and identity the
+/// device was verified against, so a name is never mistaken for either.
+#[derive(Serialize)]
+struct Device<'a> {
+    account: &'a str,
+    automatic: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gid: Option<u32>,
+    host_id: &'a str,
+    label: &'a str,
+    target: &'a str,
+    transport: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    uid: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_id: Option<&'a str>,
+}
+
+impl<'a> Device<'a> {
+    fn of(host: &'a Host) -> Self {
+        Self {
+            account: host.account(),
+            automatic: host.automatic,
+            gid: host.gid(),
+            host_id: host.host_id(),
+            label: &host.label,
+            target: &host.target,
+            transport: transport_of(&host.target).map(transport),
+            uid: host.uid(),
+            user_id: host.user_id(),
+        }
+    }
+}
+
+fn list() -> crate::Result<Output> {
+    let hosts = hosts::load()?;
+    let rows: Vec<Row> = hosts.iter().map(Row::of).collect();
+    if rows.is_empty() {
+        return Ok(Output::data("No Rex devices are saved", &rows)?.nothing());
+    }
+    let text = rows
+        .iter()
+        .map(|row| {
+            let mut line = format!("{}  {}", row.label, row.target);
+            if row.automatic {
+                line.push_str("  automatic");
+            }
+            line
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    Output::data(text, &rows)
+}
+
+fn show(device: &str) -> crate::Result<Output> {
+    let host = hosts::resolve(device)?;
+    let shown = Device::of(&host);
+    Output::data(text(&shown), &shown)
+}
+
+fn rename(device: &str, typed: &str) -> crate::Result<Output> {
+    let host = hosts::resolve(device)?;
+    // The same rules the record validates, run before the write: a name the
+    // catalog would refuse costs no change.
+    let label = hosts::label(typed, &host.target)?;
+    hosts::update(Mutation::Rename {
+        label: label.clone(),
+        target: host.target.clone(),
+    })?;
+    Ok(Output::message(format!(
+        "Renamed {} to {label}; its identity stays as it was",
+        host.target
+    )))
+}
+
+fn forget(device: &str) -> crate::Result<Output> {
+    let host = hosts::resolve(device)?;
+    hosts::update(Mutation::Forget {
+        target: host.target.clone(),
+    })?;
+    Ok(Output::message(format!(
+        "Forgot {} ({}): its saved record, automatic connection and restore layout left this Spaceport. \
+         Its Rex server and the shells running there keep going",
+        host.label, host.target
+    )))
+}
+
+fn automatic(device: &str, on: bool) -> crate::Result<Output> {
+    let host = hosts::resolve(device)?;
+    hosts::update(Mutation::SetAutomatic {
+        on,
+        target: host.target.clone(),
+    })?;
+    Ok(Output::message(match on {
+        true => format!("{} connects automatically", host.label),
+        false => format!("{} no longer connects automatically", host.label),
+    }))
+}
+
+fn move_device(device: &str, up: bool) -> crate::Result<Output> {
+    let host = hosts::resolve(device)?;
+    let saved = hosts::update(Mutation::Move {
+        target: host.target.clone(),
+        up,
+    })?;
+    // The catalog answers with the list it wrote. A move from either end of a
+    // list has nothing to trade with, so the place is what is reported: it is
+    // the same place the device already had.
+    let place = saved
+        .iter()
+        .position(|saved| saved.target == host.target)
+        .map_or(0, |index| index + 1);
+    Ok(Output::message(format!(
+        "{} is {} of {} in the saved list",
+        host.label,
+        place,
+        saved.len()
+    )))
+}
+
+/// What a person reads: the name first, then what the device is, so the two
+/// are never read as one.
+fn text(device: &Device<'_>) -> String {
+    let mut lines = vec![
+        format!("label  {}", device.label),
+        format!("target  {}", device.target),
+    ];
+    if let Some(transport) = device.transport {
+        lines.push(format!("transport  {transport}"));
+    }
+    lines.push(format!(
+        "automatic  {}",
+        if device.automatic { "on" } else { "off" }
+    ));
+    lines.push(format!("account  {}", device.account));
+    lines.push(format!("host id  {}", device.host_id));
+    if let (Some(uid), Some(gid)) = (device.uid, device.gid) {
+        lines.push(format!("uid, gid  {uid}, {gid}"));
+    }
+    if let Some(user_id) = device.user_id {
+        lines.push(format!("user id  {user_id}"));
+    }
+    lines.join("\n")
+}

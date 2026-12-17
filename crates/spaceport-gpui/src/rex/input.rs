@@ -1,6 +1,6 @@
 // ABOUTME: Attach only the selected terminal on the observed Rex device and server instance.
 // ABOUTME: Reuse idle streams on the same device without keeping hidden input enabled.
-use super::{Health, Key, Monitor};
+use super::{Health, Key, Monitor, budget};
 use crate::{
     SpaceportWindow,
     core_terminals::{CoreTerminalView, worker},
@@ -175,10 +175,6 @@ fn attached_state(live: bool, held: bool) -> (Health, bool) {
         (Health::Live, held)
     }
 }
-
-// Bound resident stream pairs and emulator memory across connected devices.
-pub(crate) const OPEN_PANES: usize = 4;
-
 impl Monitor {
     /// The shared input channel's state, when this device holds one.
     pub(crate) fn input_health(&self, cx: &App) -> Option<Health> {
@@ -236,9 +232,7 @@ impl Monitor {
 
     /// A missed keystroke must never let Return submit the shell's existing prefix.
     pub(crate) fn interrupt_resume(&mut self) {
-        if let Some(recovery) = &mut self.retry {
-            recovery.resume = false;
-        }
+        self.resume_input = false;
         if matches!(&self.input, Input::Attached(a) if a.mailbox.read_loss().is_some()) {
             self.input = Input::Failed;
         }
@@ -253,6 +247,12 @@ impl Monitor {
             self.screens.frames.remove(&active.key);
             if active.mailbox.park() {
                 self.parked.push_back(active);
+            }
+            // A device keeps only its newest parked streams. An older one
+            // reattaches instead, so a device that idled on many tabs still
+            // leaves the pool's room to the others.
+            while self.parked.len() > budget::PARKED_PER_DEVICE {
+                self.parked.pop_front();
             }
         }
     }
@@ -348,7 +348,7 @@ fn input_message(held: bool, live: bool) -> String {
 }
 
 impl SpaceportWindow {
-    pub(super) fn rex_can_focus(&self, window: &Window, cx: &App) -> bool {
+    pub(crate) fn rex_can_focus(&self, window: &Window, cx: &App) -> bool {
         self.menu.page.is_none() && window.focused(cx).is_none_or(|owner| owner == self.focus)
     }
 
@@ -373,19 +373,22 @@ impl SpaceportWindow {
             cx.notify();
             return;
         }
-        // Evict from the least recently used device first. The selected pane is
-        // already parked, so the count includes every resident input stream.
-        if Monitor::all(cx)
+        // The pool is shared by every device (`budget`). The selected pane is
+        // already parked, so this counts its stream too.
+        let held = Monitor::all(cx)
             .iter()
-            .map(|m| m.parked.len())
-            .sum::<usize>()
-            >= OPEN_PANES
-        {
-            let devices = cx.global_mut::<crate::menu::devices::RexDevices>();
-            if let Some(other) = devices.background.iter_mut().find(|m| !m.parked.is_empty()) {
-                other.parked.pop_front();
-            } else {
-                cx.global_mut::<Monitor>().parked.pop_front();
+            .map(|monitor| (monitor.device.clone(), monitor.parked.len()))
+            .collect::<Vec<_>>();
+        let parked = held.iter().map(|(_, parked)| *parked).collect::<Vec<_>>();
+        if parked.iter().sum::<usize>() >= budget::PARKED_STREAMS {
+            let sparing = held
+                .iter()
+                .position(|(device, _)| device.as_deref() == Some(target.as_str()));
+            let victim = budget::evict(&parked, sparing)
+                .and_then(|index| held.get(index))
+                .and_then(|(device, _)| Monitor::find_mut(device.as_deref(), cx));
+            if let Some(victim) = victim {
+                victim.parked.pop_front();
             }
         }
         // Start with the server grid. Only the visible text pane requests a fit.
@@ -458,7 +461,10 @@ impl SpaceportWindow {
 }
 
 pub(crate) fn poll(host: &SpaceportWindow, window: &mut Window, cx: &mut Context<SpaceportWindow>) {
-    let Some(monitor) = cx.try_global::<Monitor>() else {
+    let Some(monitor) = cx
+        .try_global::<Monitor>()
+        .filter(|m| m.shows(host.window_id))
+    else {
         return;
     };
     let siblings = monitor

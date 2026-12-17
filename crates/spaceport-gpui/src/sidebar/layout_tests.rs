@@ -110,6 +110,8 @@ mod repository_icons;
 mod resize_grip;
 #[cfg(test)]
 mod rex;
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+mod rex_inbox;
 #[cfg(test)]
 mod row_drag;
 #[cfg(test)]
@@ -617,10 +619,20 @@ pub(crate) fn fixture_window(
     };
     let hosts = vec![cx.entity_id(), sidebar_view.entity_id()];
     let mark_layer = cx.new(|cx| crate::mark_layer::MarkLayer::new(window, hosts, cx));
+    let window_id = window.window_handle().window_id();
+    // A device no window draws is drawn by this one, as a window opening
+    // claims it; see `SpaceportWindow::new`.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    if cx.has_global::<crate::rex::Monitor>() {
+        cx.global_mut::<crate::rex::Monitor>()
+            .claim_unheld(window_id);
+    }
     let focus = cx.focus_handle();
     let terminal_focus = SpaceportWindow::leave_region_with_terminal(&focus, window, cx);
     SpaceportWindow {
         _terminal_focus: terminal_focus,
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        _rex_surface: SpaceportWindow::release_rex_surface(cx),
         about_demo: crate::about::Demo::Starfield,
         chrome_region: None,
         chats: Default::default(),
@@ -632,6 +644,7 @@ pub(crate) fn fixture_window(
         daemon_text: Default::default(),
         #[cfg(feature = "integration-test")]
         navigations: Default::default(),
+        window_id,
         wsl_paste: None,
         selection: None,
         selection_follow: Default::default(),

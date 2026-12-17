@@ -365,8 +365,10 @@ impl Rect {
     }
 
     /// How far `other` lies past this rect's edge toward `direction`, when
-    /// it touches that edge and they share some of it.
-    fn reach(&self, other: &Self, direction: Direction) -> Option<f32> {
+    /// it touches that edge and they share some of it: the length they share.
+    /// A caller placing panes from a server's own rectangles, rather than from
+    /// this tree, picks the neighbour that shares most of that edge.
+    pub fn reach(&self, other: &Self, direction: Direction) -> Option<f32> {
         let overlap =
             |a: f32, a_len: f32, b: f32, b_len: f32| (a + a_len).min(b + b_len) - a.max(b);
         let (gap, shared) = match direction {

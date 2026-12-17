@@ -1,8 +1,12 @@
 // ABOUTME: Use Rex session, window and block IDs as workspace, tab and pane identities.
 // ABOUTME: Keep each workspace's local selection across fresh server observations.
 use super::*;
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+use crate::controls::Command;
 use crate::{SpaceportWindow, notifications::safe_text};
 use gpui::{Context, Window};
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+use spaceport_panes::{Direction, Rect};
 use spaceport_rex_client::Session;
 
 pub(crate) struct Space {
@@ -44,6 +48,51 @@ impl Tab {
         };
         self.selected = index;
         true
+    }
+    /// The pane `forward` places on: the next one in this tab, wrapping at
+    /// either end as Herdr's next and previous pane do.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    fn cycle(&self, forward: bool) -> Option<&Key> {
+        let last = self.panes.len().checked_sub(1)?;
+        let next = match forward {
+            true if self.selected == last => 0,
+            true => self.selected + 1,
+            false if self.selected == 0 => last,
+            false => self.selected - 1,
+        };
+        self.panes.get(next).map(|pane| &pane.key)
+    }
+    /// The pane beside the selected one toward `direction`: of those touching
+    /// that edge, the one sharing most of it. Rex places the panes, so this
+    /// reads its rectangles rather than a layout this window keeps.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    fn beside(&self, direction: Direction) -> Option<&Key> {
+        let from = rect(self.current());
+        self.panes
+            .iter()
+            .filter(|pane| pane.key != self.current().key)
+            .filter_map(|pane| {
+                from.reach(&rect(pane), direction)
+                    .map(|shared| (pane, shared))
+            })
+            // Ties go to the first in layout order: the top or left one.
+            .fold(None, |best: Option<(&Pane, f32)>, candidate| match best {
+                Some(best) if best.1 >= candidate.1 => Some(best),
+                _ => Some(candidate),
+            })
+            .map(|(pane, _)| &pane.key)
+    }
+}
+
+/// One pane's part of the unit square, as Rex reported it.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn rect(pane: &Pane) -> Rect {
+    let [x, y, width, height] = pane.rect;
+    Rect {
+        x,
+        y,
+        width,
+        height,
     }
 }
 
@@ -159,6 +208,22 @@ impl Space {
     pub(crate) fn key(&self) -> Option<&Key> {
         self.tab().map(Tab::key)
     }
+    /// The pane a focus step selects. A direction takes the pane beside the
+    /// selected one; next and previous pane go around the tab. Nothing else is
+    /// a step, and a tab holding one pane has nowhere to go.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    fn stepped(&self, command: Command) -> Option<&Key> {
+        let tab = self.tab()?;
+        match command {
+            Command::NextPane => tab.cycle(true),
+            Command::PreviousPane => tab.cycle(false),
+            Command::FocusLeft => tab.beside(Direction::Left),
+            Command::FocusRight => tab.beside(Direction::Right),
+            Command::FocusUp => tab.beside(Direction::Up),
+            Command::FocusDown => tab.beside(Direction::Down),
+            _ => None,
+        }
+    }
 }
 
 impl Monitor {
@@ -182,20 +247,53 @@ impl Monitor {
             .as_ref()
             .is_some_and(|o| o.rows.iter().any(|row| &row.key == key))
     }
-    fn show_rex(&mut self) {
+    fn show_rex(&mut self, surface: gpui::WindowId) {
         if matches!(self.view, View::Herdr | View::Choosing) {
             self.view = View::Rex;
         }
+        self.take_surface(surface);
     }
 
-    pub(super) fn select(&mut self, key: &Key) -> bool {
+    /// Points this device at the pane a previous quit saved without claiming a
+    /// window or a keystroke. The device opens where it left when the user
+    /// asks for it, and the surface they are on keeps the keys until then.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn preselect(&mut self, key: &Key) -> bool {
+        let Some(space) = self
+            .observation
+            .as_mut()
+            .and_then(|o| o.spaces.iter_mut().find(|s| s.id == key.0))
+        else {
+            return false;
+        };
+        if !space.select(key) {
+            return false;
+        }
+        self.selected = Some(space.id.clone());
+        true
+    }
+
+    /// The pane this device points at, whether or not a window shows it: what
+    /// a launch restores without giving the device a surface.
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+    pub(crate) fn selected_pane(&self) -> Option<&Key> {
+        let space = self
+            .observation
+            .as_ref()?
+            .spaces
+            .iter()
+            .find(|space| Some(&space.id) == self.selected.as_ref())?;
+        space.key()
+    }
+
+    pub(super) fn select(&mut self, key: &Key, surface: gpui::WindowId) -> bool {
         if self.health != Health::Live {
             return false;
         }
-        self.select_known(key)
+        self.select_known(key, surface)
     }
 
-    fn select_known(&mut self, key: &Key) -> bool {
+    fn select_known(&mut self, key: &Key, surface: gpui::WindowId) -> bool {
         let Some(space) = self
             .observation
             .as_mut()
@@ -209,16 +307,24 @@ impl Monitor {
         self.selected = Some(space.id.clone());
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         self.park_input();
-        self.show_rex();
+        self.show_rex(surface);
         true
     }
 }
 
 impl SpaceportWindow {
+    /// The workspace this window shows, and nothing in a window that is not
+    /// the one drawing the device's surface.
     pub(crate) fn rex_space_id<'a>(&'a self, cx: &'a App) -> Option<&'a str> {
+        if !self.rex_visible(cx) {
+            return None;
+        }
         Some(&cx.try_global::<Monitor>()?.space()?.id)
     }
     pub(crate) fn rex_pane_key(&self, cx: &App) -> Option<Key> {
+        if !self.rex_visible(cx) {
+            return None;
+        }
         cx.try_global::<Monitor>()?.space()?.key().cloned()
     }
     pub(crate) fn select_rex_device_space(
@@ -248,9 +354,10 @@ impl SpaceportWindow {
             .is_some_and(|m| m.observation.as_ref().is_some_and(|o| o.spaces.is_empty()))
             && Monitor::foreground(Some(target), cx)
         {
+            let surface = self.window_id;
             let monitor = cx.global_mut::<Monitor>();
             monitor.selected = None;
-            monitor.show_rex();
+            monitor.show_rex(surface);
             self.focus_rex(window, cx);
         }
     }
@@ -327,14 +434,33 @@ impl SpaceportWindow {
             return false;
         }
         let id = space.id.clone();
+        let surface = self.window_id;
         let monitor = cx.global_mut::<Monitor>();
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         monitor.park_input();
         monitor.selected = Some(id);
-        monitor.show_rex();
+        monitor.show_rex(surface);
         self.focus_rex(window, cx);
         true
     }
+    /// Steps the selected pane inside the layout Rex published: toward a
+    /// neighbour for a direction, or around the tab for next and previous
+    /// pane. Rex keeps the layout and its own focus, so only this window's
+    /// selection moves, and the pane it lands on takes keystrokes as a click
+    /// does. False when the step lands nowhere, which leaves the selection be.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    pub(crate) fn step_rex_pane(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let key = cx
+            .try_global::<Monitor>()
+            .and_then(|monitor| monitor.space()?.stepped(command).cloned());
+        key.is_some_and(|key| self.select_rex_pane(&key, window, cx))
+    }
+
     pub(crate) fn select_rex_pane(
         &mut self,
         key: &Key,
@@ -350,7 +476,8 @@ impl SpaceportWindow {
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if cx.global::<Monitor>().stale_device().is_some() {
-            if !cx.global_mut::<Monitor>().select_known(key) {
+            let surface = self.window_id;
+            if !cx.global_mut::<Monitor>().select_known(key, surface) {
                 return false;
             }
             self.focus_rex(window, cx);
@@ -358,8 +485,10 @@ impl SpaceportWindow {
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if self.rex_pane_key(cx).as_ref() == Some(key)
-            && let Some(view) = cx.global::<Monitor>().input_view()
+            && let Some(view) = cx.global::<Monitor>().input_view().cloned()
         {
+            let surface = self.window_id;
+            cx.global_mut::<Monitor>().take_surface(surface);
             window.focus(&view.read(cx).focus_handle().clone(), cx);
             return true;
         }
@@ -369,6 +498,21 @@ impl SpaceportWindow {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         self.request_rex_input(key, window, cx);
         true
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn resume_rex_input(
+        &mut self,
+        key: Option<&Key>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.restore_rex_pane(key, true, window, cx);
+        // A second read loss before the first frame still belongs to this recovery.
+        let monitor = cx.global_mut::<Monitor>();
+        if monitor.input_view().is_some() {
+            monitor.terminal_attempt = 1;
+        }
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -388,9 +532,10 @@ impl SpaceportWindow {
         });
         if !found {
             // The target disappeared while reconnecting. Leave keyboard focus off all terminals.
+            let surface = self.window_id;
             let monitor = cx.global_mut::<Monitor>();
             monitor.selected = None;
-            monitor.show_rex();
+            monitor.show_rex(surface);
             self.focus_rex(window, cx);
         }
     }
@@ -400,11 +545,12 @@ impl SpaceportWindow {
     /// until it closes.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn show_rex_pane(&mut self, key: Option<&Key>, cx: &mut Context<Self>) {
-        let found = key.is_some_and(|key| cx.global_mut::<Monitor>().select(key));
+        let surface = self.window_id;
+        let found = key.is_some_and(|key| cx.global_mut::<Monitor>().select(key, surface));
         if !found {
             let monitor = cx.global_mut::<Monitor>();
             monitor.selected = None;
-            monitor.show_rex();
+            monitor.show_rex(surface);
         }
         cx.notify();
     }
@@ -416,7 +562,8 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !cx.global_mut::<Monitor>().select(key) {
+        let surface = self.window_id;
+        if !cx.global_mut::<Monitor>().select(key, surface) {
             return false;
         }
         self.focus_rex(window, cx);

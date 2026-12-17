@@ -27,7 +27,7 @@ fn rex_surface_keeps_the_pointer_off_the_pane_it_covers(cx: &mut gpui::TestAppCo
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             prepare_mouse(view, endpoint, cx);
-            assert!(SpaceportWindow::rex_visible(cx), "the window shows Rex");
+            assert!(view.rex_visible(cx), "the window shows Rex");
             let position = mouse_position(view, 3.5, 4.5);
             view.scroll_wheel(
                 &ScrollEvent {
@@ -56,7 +56,7 @@ fn rex_surface_keeps_the_pointer_off_the_pane_it_covers(cx: &mut gpui::TestAppCo
             // it, and the sentinel is then the first thing the pane hears: no
             // gesture over the Rex surface was queued behind it.
             cx.set_global(Monitor::alongside_herdr());
-            assert!(!SpaceportWindow::rex_visible(cx));
+            assert!(!view.rex_visible(cx));
             view.send(ClientPaneInputEvent::TextCommit("sentinel".into()), cx);
         });
     });

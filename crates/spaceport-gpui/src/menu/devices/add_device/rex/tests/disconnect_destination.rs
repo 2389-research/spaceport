@@ -44,7 +44,7 @@ fn shared_window<'a>(
     let (view, cx) = cx.add_window_view(fixture_window);
     view.update_in(cx, |view, window, cx| {
         assert!(view.select_rex_space("s", window, cx));
-        assert!(SpaceportWindow::rex_visible(cx));
+        assert!(view.rex_visible(cx));
     });
     (view, cx)
 }
@@ -85,7 +85,7 @@ fn typing_reaches_no_shell(view: &Entity<SpaceportWindow>, cx: &mut VisualTestCo
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             assert!(
-                SpaceportWindow::rex_visible(cx),
+                view.rex_visible(cx),
                 "the Herdr shell under the Rex surface took the keys"
             );
             // Every input path returns at that check, before it can hold,
@@ -156,7 +156,22 @@ fn a_remaining_device_waits_for_the_user_to_choose_it(cx: &mut TestAppContext) {
             "a placeholder became a device"
         );
         assert_eq!(view.rex_space_id(cx), Some("s"));
-        assert!(SpaceportWindow::rex_visible(cx));
+        assert!(view.rex_visible(cx));
+    });
+}
+
+#[gpui::test]
+fn herdr_in_another_window_leaves_the_disconnected_owner_alone(cx: &mut TestAppContext) {
+    let (owner, first) = shared_window(&["lab"], "lab", cx);
+    disconnect_from_the_picker(&owner, "lab", first);
+    let (other, second) = cx.add_window_view(fixture_window);
+    other.update_in(second, |view, _, cx| {
+        let herdr = view.endpoints[0].id.clone();
+        assert!(view.select_endpoint(&herdr, cx).is_ok());
+    });
+    owner.read_with(second, |view, cx| {
+        assert!(view.rex_visible(cx));
+        assert!(cx.global::<Monitor>().choosing_a_destination());
     });
 }
 
@@ -176,8 +191,8 @@ fn choosing_herdr_grants_the_shell_the_keys(cx: &mut TestAppContext) {
             assert!(view.select_endpoint(&herdr, cx).is_ok());
         });
     });
-    view.read_with(cx, |_, cx| {
-        assert!(!SpaceportWindow::rex_visible(cx));
+    view.read_with(cx, |host, cx| {
+        assert!(!host.rex_visible(cx));
         assert!(
             Monitor::find(None, cx).is_none(),
             "the placeholder blocks Add Device"
@@ -198,8 +213,8 @@ fn disconnecting_from_a_shown_herdr_shell_leaves_it_in_use(cx: &mut TestAppConte
     // are not a silent fallback when the device goes.
     cx.update(|_, cx| view.update(cx, |_, cx| Monitor::show_herdr(cx)));
     disconnect_from_the_picker(&view, "lab", cx);
-    view.read_with(cx, |_, cx| {
-        assert!(!SpaceportWindow::rex_visible(cx));
+    view.read_with(cx, |host, cx| {
+        assert!(!host.rex_visible(cx));
         assert!(
             !cx.try_global::<Monitor>()
                 .is_some_and(Monitor::choosing_a_destination)

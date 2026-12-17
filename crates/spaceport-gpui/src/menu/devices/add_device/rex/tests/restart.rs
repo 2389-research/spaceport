@@ -39,6 +39,7 @@ fn the_saved_pane_returns_on_screen_without_an_input_stream(cx: &mut TestAppCont
             // A launch has no pane of its own, so the answer decides what shows.
             view.finish_rex_reconnect(
                 Landing {
+                    keys: Keys::Person,
                     resumed,
                     restore: None,
                     shown: None,
@@ -65,6 +66,7 @@ fn a_window_showing_herdr_keeps_the_keyboard_when_the_layout_lands(cx: &mut Test
         view.update(cx, |view, cx| {
             view.finish_rex_reconnect(
                 Landing {
+                    keys: Keys::Person,
                     resumed: Resume::Open {
                         key: key("b"),
                         scroll: 0,
@@ -93,6 +95,7 @@ fn a_pane_the_device_no_longer_has_is_named_and_nothing_opens(cx: &mut TestAppCo
         view.update(cx, |view, cx| {
             view.finish_rex_reconnect(
                 Landing {
+                    keys: Keys::Person,
                     resumed: Resume::Missing,
                     restore: None,
                     shown: None,
@@ -113,6 +116,7 @@ fn a_pane_the_device_no_longer_has_is_named_and_nothing_opens(cx: &mut TestAppCo
         view.update(cx, |view, cx| {
             view.finish_rex_reconnect(
                 Landing {
+                    keys: Keys::Person,
                     resumed: Resume::Replaced,
                     restore: None,
                     shown: None,

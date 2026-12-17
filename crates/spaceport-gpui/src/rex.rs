@@ -7,6 +7,12 @@ use serde_json::{Value, json};
 use spaceport_control_protocol::protocol::rex::RecoveryOutcome;
 use spaceport_control_protocol::protocol::rex::{Failure, MAX_RECOVERY, Recovery};
 use spaceport_rex_client::State;
+mod actions;
+pub(crate) use actions::{Refusal, Route, route};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) mod abilities;
+pub(crate) mod attention;
+pub(crate) mod budget;
 mod connections;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod doctor;
@@ -16,11 +22,9 @@ pub(crate) mod hosts;
 mod navigation;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod presets;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-mod recovery;
+pub(crate) mod recovery;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod restore;
-pub(crate) use navigation::allows;
 mod spaces;
 pub(crate) use spaces::Space;
 mod panes;
@@ -66,6 +70,9 @@ enum View {
 
 #[derive(Default)]
 pub(crate) struct Monitor {
+    /// Complete rosters this device published while the window held one it had
+    /// not taken yet: what its intake was behind by at the last take.
+    coalesced: usize,
     pub(crate) collapsed: bool,
     pub(crate) device: Option<String>,
     /// The one diagnosis that stopped this device, cleared by the next
@@ -105,11 +112,25 @@ pub(crate) struct Monitor {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     restore_scroll: Option<(Key, u32)>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    retry: Option<recovery::Recovery>,
+    resume_input: bool,
+    /// Where this device is in the retry curve after a loss, and the one attempt
+    /// it may still be waiting on; see `recovery::Schedule`.
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-18: the retry supervisor that reads this runs on macOS and Linux only"
+        )
+    )]
+    retry: recovery::Schedule,
     #[cfg(all(target_os = "macos", feature = "integration-test"))]
     pub(crate) screen_socket: Option<std::os::unix::net::UnixStream>,
     screens: panes::Samples,
     selected: Option<Arc<str>>,
+    /// The one window that draws this device's surface. Closing it, or
+    /// showing Herdr in its place, leaves the device observant and shown by
+    /// no window until one picks it up again.
+    surface: Option<gpui::WindowId>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     tasks: Vec<gpui::Task<()>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -196,6 +217,7 @@ fn observation_report(cx: &App) -> Option<Value> {
     let mut reply = json!({
         "state":monitor.health,
         "observed_at":observation.map(|o|o.observed_at),
+        "overloaded":monitor.overloaded(),
         "roster":observation.map(|o|&o.roster)
     });
     if let Some(health) = monitor.screens.health {
@@ -234,6 +256,57 @@ impl Monitor {
         self.view != View::Herdr
     }
 
+    /// Whether `window` is the one window that draws this device's surface.
+    /// The device keeps its observation and its selection; only the window
+    /// holding the surface paints it, so two windows never share one view.
+    pub(crate) fn shows(&self, window: gpui::WindowId) -> bool {
+        self.visible() && self.surface == Some(window)
+    }
+
+    /// Claims the surface for `window` when no window holds it, which is how a
+    /// window opening after the last one closed brings a device back on screen.
+    pub(crate) fn claim_unheld(&mut self, window: gpui::WindowId) {
+        if self.surface.is_none() {
+            self.take_surface(window);
+        }
+    }
+
+    /// Gives the surface to `window`, and gives the streams of the window it
+    /// came from back to the server: those views belong to that window's
+    /// frames, so they are not reused here.
+    pub(crate) fn take_surface(&mut self, surface: gpui::WindowId) {
+        if self.surface == Some(surface) {
+            return;
+        }
+        self.surface = Some(surface);
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        {
+            self.resume_input = false;
+            self.input.release();
+            self.parked.clear();
+        }
+    }
+
+    /// Gives the surface back only if `window` was the one holding it, which
+    /// is what a closing window asks.
+    pub(crate) fn release_window(&mut self, window: gpui::WindowId) {
+        if self.surface == Some(window) {
+            self.release_surface();
+        }
+    }
+
+    /// Ends this window's hold on the surface. Nothing samples or types until
+    /// a window shows the device again; the sessions stay where they are.
+    pub(crate) fn release_surface(&mut self) {
+        self.surface = None;
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        {
+            self.resume_input = false;
+            self.input.release();
+            self.parked.clear();
+        }
+    }
+
     pub(crate) fn show_herdr(cx: &mut gpui::Context<crate::SpaceportWindow>) {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if cx
@@ -261,6 +334,8 @@ impl Monitor {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             monitor.park_input();
             monitor.view = View::Herdr;
+            // Retain the owner of the parked views. A different window must
+            // release them, while this window can reuse them on return.
             cx.notify();
         }
     }
@@ -269,8 +344,9 @@ impl Monitor {
     /// Rex surface keeps the keyboard off the Herdr shell underneath until
     /// the user chooses Herdr or another device.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    pub(crate) fn choosing() -> Self {
+    pub(crate) fn choosing(surface: gpui::WindowId) -> Self {
         Self {
+            surface: Some(surface),
             view: View::Choosing,
             ..Self::default()
         }
@@ -298,6 +374,7 @@ impl Monitor {
         }
         self.health = Health::Live;
         self.failure = None;
+        self.retry.verified();
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if reconnected {
             remember_recovery(&mut self.recovery, RecoveryOutcome::Connected, None);
@@ -311,6 +388,7 @@ impl Monitor {
     /// entry of a recovery the doctor reports.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn attempting(&mut self) {
+        self.retry.began();
         remember_recovery(&mut self.recovery, RecoveryOutcome::Attempted, None);
     }
 
@@ -324,6 +402,20 @@ impl Monitor {
         } else {
             failure
         };
+        // Only a device that answered before is opened again by the app: a
+        // first attempt that verified nothing is the user's to retry from the
+        // picker.
+        if self.observation.is_some() {
+            self.retry.failed(
+                failure,
+                self.device.as_deref().unwrap_or_default(),
+                std::time::Instant::now(),
+            );
+        }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if !self.retry.waiting() {
+            self.resume_input = false;
+        }
         self.failure = Some(failure);
         remember_recovery(&mut self.recovery, RecoveryOutcome::Failed, Some(failure));
         self.stop(failure)
@@ -347,6 +439,8 @@ impl Monitor {
         {
             // Stop both observation tasks, including a sleeping screen retry.
             self.tasks.clear();
+            // A cancelled supervisor cannot run its own cleanup.
+            self.retry.disarm();
             self.pending_workspace = None;
             self.input.release();
             self.parked.clear();

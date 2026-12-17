@@ -262,7 +262,7 @@ impl SpaceportWindow {
         modifiers: Modifiers,
         cx: &mut Context<Self>,
     ) {
-        if Self::rex_visible(cx) {
+        if self.rex_visible(cx) {
             return;
         }
         self.links.pointer = Some((position, modifiers));

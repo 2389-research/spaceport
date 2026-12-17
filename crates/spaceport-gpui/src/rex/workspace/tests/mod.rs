@@ -72,7 +72,7 @@ fn only_one_request_can_own_the_active_device() {
     assert_eq!(request.intent.target, "-fixture");
     assert!(monitor.reserve_workspace(None).is_none());
     monitor.publish(workspace_sample());
-    assert!(monitor.select(&("s".into(), "a".into())));
+    assert!(monitor.select(&("s".into(), "a".into()), crate::rex::tests::surface()));
     assert!(request.ticket.upgrade().is_none());
     let Some(next) = monitor.reserve_workspace(None) else {
         panic!("expected live device")
@@ -120,7 +120,11 @@ fn receipt_waits_for_its_terminal_and_cannot_steal_focus(cx: &mut gpui::TestAppC
             let Some(next) = cx.global_mut::<Monitor>().reserve_workspace(None) else {
                 panic!("no request")
             };
-            assert!(cx.global_mut::<Monitor>().select(&("s".into(), "a".into())));
+            let surface = window.window_handle().window_id();
+            assert!(
+                cx.global_mut::<Monitor>()
+                    .select(&("s".into(), "a".into()), surface)
+            );
             assert!(view.finish_rex_workspace(
                 &next.ticket,
                 &next.origin,

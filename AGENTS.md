@@ -228,6 +228,9 @@ When a feature adds something an agent could ask the running app for, add a
 
 ## Mockups and artifacts
 
+- On the work artifact host, use the Spaceport team collection and the
+  `spaceport-crew` board. Dana Hexter uses `dana-hexter.<short-hostname>`.
+  The project nickname for Doctor Biz is Space Cadet.
 - Before building a visible UI change, publish an interactive mockup as an artifact.
   Copy fixes and small spacing or color adjustments can skip the mockup.
   New or moved controls, new states, and changes to layout or navigation need one.

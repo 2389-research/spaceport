@@ -393,9 +393,9 @@ impl SpaceportWindow {
 
     /// Runs `command` and says why the window did not run it, for the control
     /// socket. Everything else is [`Self::command`]'s: a dialog holding the
-    /// window, a command Rex does not allow, and a Core command with Core
-    /// turned off are refused before this, by the socket that asked and by
-    /// this window's own checks.
+    /// window, a command Rex refuses, and a Core command with Core turned off
+    /// are refused before this, by the socket that asked and by this window's
+    /// own checks.
     pub(crate) fn run_command(
         &mut self,
         command: Command,
@@ -406,8 +406,23 @@ impl SpaceportWindow {
             return Ok(());
         }
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        if Self::rex_visible(cx) && !crate::rex::allows(command) {
-            return Ok(());
+        if self.rex_visible(cx) {
+            match crate::rex::route(command) {
+                // A workspace, tab or pane action this client has no verified
+                // Rex request for is said aloud rather than leaving the key
+                // silent. Another backend's command keeps that silence.
+                crate::rex::Route::Refused(reason) => {
+                    if reason.explains() {
+                        self.refuse_rex_command(command, reason, cx);
+                    }
+                    return Ok(());
+                }
+                crate::rex::Route::Select => {
+                    self.step_rex_pane(command, window, cx);
+                    return Ok(());
+                }
+                crate::rex::Route::Local | crate::rex::Route::Create => {}
+            }
         }
         if !self.core_enabled() && crate::core_feature::command_requires_core(command) {
             self.show_flash(Flash::warning(crate::core_feature::disabled_message()), cx);
@@ -418,7 +433,7 @@ impl SpaceportWindow {
             self.input_probe.actions += 1;
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        if command == Command::Workspace && Self::rex_visible(cx) {
+        if command == Command::Workspace && self.rex_visible(cx) {
             return self
                 .new_rex_workspace(window, cx)
                 .map_err(Refusal::RexWorkspace);
@@ -429,9 +444,30 @@ impl SpaceportWindow {
         match self.dispatch(command, window, cx) {
             Run::Done => Ok(()),
             Run::Refused(refusal) => Err(refusal),
-            Run::FallsThrough if Self::rex_visible(cx) => Ok(()),
+            Run::FallsThrough if self.rex_visible(cx) => Ok(()),
             Run::FallsThrough => self.request_daemon_command(command, window, cx),
         }
+    }
+
+    /// Says why a Rex workspace refused `command`, naming it as the catalog
+    /// and the palette do, in the flash a declined key shows.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    fn refuse_rex_command(
+        &mut self,
+        command: Command,
+        reason: crate::rex::Refusal,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(info) = crate::controls::COMMANDS
+            .iter()
+            .find(|info| info.command == command)
+        else {
+            return;
+        };
+        self.show_flash(
+            Flash::warning(reason.message(crate::i18n::command(info))),
+            cx,
+        );
     }
 
     /// Focuses the workspace or agent a sidebar step lands on, selecting its

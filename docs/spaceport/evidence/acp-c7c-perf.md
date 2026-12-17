@@ -85,19 +85,26 @@ already pins, measured: the session drops the client that cannot take a change
 rather than buffering for it, and the dropped client's own cursor replays what
 it missed.
 
-## Budgets: none recorded, so no budget cell passes
+## Budgets: none recorded here, so no budget cell passes in this note
 
 [#557](https://github.com/2389-research/spaceport/issues/557) requires budgets
 and [#584](https://github.com/2389-research/spaceport/issues/584) (C0c) owns
 recording the baseline and the numbers. `docs/spaceport/plan/` carries no ACP
-scenario and this tree records no first-render, input-latency, reconnect or
+scenario and this note records no first-render, input-latency, reconnect or
 memory budget for the chat. Inventing one here would be the silent budget change
-#573 forbids, so:
+#573 forbids, so in this note:
 
 - every budget comparison is `not_run`, reason "no recorded budget (#584 open)";
 - no measured cell is claimed to pass or fail a budget;
 - no miss exists to name a follow-up issue for, because there is no budget to
   miss.
+
+**Recorded later.** [C0c](acp-c0c-baseline.md) captured the repeated runs and
+recorded the budgets on 2026-12-17: 10 µs per streamed update, 1 ms for a
+reconnect catch-up, 200 µs for the headless command round trip and 64 KiB per
+encoded conversation, each with the debug profile's looser value. That note's
+§4 is the source of truth, and `just test-chat-perf` asserts those numbers. The
+run-to-run spread recorded below is what those budgets allow for.
 
 The suite asserts a budget when given one, in the same shape the native
 benchmark reads `HERDR_PERF_P95_MS`:
@@ -113,6 +120,10 @@ Both directions were checked on this machine, against the release build:
   p50=0.0 p95=0.1 max=1.7 total=93.8`, `PERF PASS budget_us=2.0`.
 - `SPACEPORT_ACP_PERF_UPDATE_US=0.5` failed: `projecting an update costs 1.4 us
   at p95, over the 0.5 us budget`.
+
+C0c gave the suite the other budget knobs and one report shape, so a comparison
+today prints `PERF <cell> measured=<value> budget=<value>`; the quotes above are
+from the run that recorded the first budget.
 
 When #584 records a number, re-run the release command with that value; a fail
 is the budget miss that names a follow-up issue.
@@ -161,7 +172,7 @@ is the budget miss that names a follow-up issue.
 | --- | --- |
 | Every budget from #557 has a measured number against the baseline with the command used | **Not satisfied, and not by this note's choice**: no budget number is recorded in this tree. Every measurable path above has its own measured number and command; every budget comparison is `not_run` with the reason. |
 | Measurements run on the running native client with disposable fixtures, or the cell is recorded `not_run`/`blocked` with the reason | Satisfied for the headless cells (scripted harness, no daemon or personal state). Native cells are `not_run` in the table above with their reasons. |
-| Each miss names a follow-up issue; no budget was changed to fit a result | Nothing was relaxed: no budget exists here. The named follow-up is [#584](https://github.com/2389-research/spaceport/issues/584), which records the baseline and the budgets. |
+| Each miss names a follow-up issue; no budget was changed to fit a result | Nothing was relaxed: no budget existed in this note. The named follow-up is [#584](https://github.com/2389-research/spaceport/issues/584), which recorded the baseline and the budgets in [C0c](acp-c0c-baseline.md). |
 | Evidence note is linked from `docs/spaceport/plan/acceptance.json` | Not done. That graph holds the `SP-001`–`SP-027` scenarios (`A01`–`A59`) and the Rex scenarios (`RX01`–`RX28`); it has no ACP chat scenario for `SP-009`–`SP-013` to hang this note on, and adding one means a new scenario and requirement id, which is a plan decision outside this slice. Left to the plan owner. |
 
 ## Re-running it

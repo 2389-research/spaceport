@@ -205,6 +205,20 @@ spaceport rex watch [--after INSTANCE:REVISION] [--wait SECONDS]
     continue starts the stream with a resnapshot line instead of pretending
     the rows continue. --wait is how long one request waits for a change
     (up to 600 seconds, 300 by default). Exits 8 when Rex is disabled.
+spaceport rex attention [QUERY] [--target TARGET] [--unread] [--history] [--snoozed]
+    The agents that finished, failed or need a decision, including events from
+    before this app run. QUERY matches a device, session, block, report, kind,
+    title, reason or state. --target names one saved device. --unread lists
+    only what nobody acknowledged, --snoozed adds what a snooze still holds
+    back, and --history lists every event kept, snoozed ones included. Nothing
+    here is authority over the agent: acknowledging or snoozing only changes
+    what this inbox shows. Exits 8 when Rex is off.
+spaceport rex acknowledge ID
+    Settle one event as read. ID is one `rex attention` printed. Exits 5 when
+    nothing keeps that ID.
+spaceport rex snooze ID SECONDS
+    Hold one event out of the inbox for SECONDS, which the app caps at 30 days.
+    Zero asks for it back at once. Exits 5 when nothing keeps that ID.
 spaceport rex focus SESSION_ID BLOCK_ID [--target TARGET]
     Select an existing pane locally in the Rex workspace preview. TARGET names
     the device that owns both IDs, for hosts that share them.
@@ -240,6 +254,30 @@ spaceport rex preset validate NAME
     an invalid field, or a step Rex revision 31 does not create. Exits 1 with
     every reason.
 No preset command needs Spaceport running, and no command logs a preset.
+spaceport rex devices [list]
+    The saved Rex devices this machine keeps, in the order Spaceport opens
+    them: the label, the address, and whether the device connects by itself.
+    No app needed, and no command logs an address.
+spaceport rex devices show DEVICE
+    One saved device: its label, the address that identifies it, the account
+    and server it was verified against, and whether it connects by itself.
+spaceport rex devices rename DEVICE NAME
+    Rename a saved device. Only the label changes: the address and the identity
+    it was verified against stay as they are, so nothing is verified again.
+    A name another saved device answers to is refused.
+spaceport rex devices forget DEVICE
+    Forget a saved device: its record, its automatic connection and the layout
+    a restart would open leave this Spaceport. Its Rex server and the shells
+    running there keep going. A refusal leaves the saved catalog as it was.
+spaceport rex devices automatic DEVICE on|off
+    Whether Spaceport connects this device by itself after a restart.
+spaceport rex devices move DEVICE up|down
+    Move a saved device one place in the order Spaceport opens them.
+    DEVICE is a saved label or its saved address; one that answers to two saved
+    devices is refused. No device command needs Spaceport running, and a
+    running Spaceport reads the saved catalog when it starts: a device
+    forgotten here stays connected in a window that already had it until it
+    is disconnected there or Spaceport restarts.
 spaceport rex inspect FILE
     What a recorded control fixture holds: its protocol, API revision,
     transport, target, frames, requests and checkpoints. No app needed.

@@ -27,8 +27,11 @@ for what only Spaceport shows or keeps.
 | Inspect the optional Rex roster without joining a session. Check for `state` equal to `live` first | `spaceport rex list --json` |
 | Supervise the agents of every connected Rex host: state, session and block IDs, and how fresh each report is | `spaceport rex agents`, then `spaceport rex agents lab --json` for one host |
 | Follow those agents as they change, one JSON line per changed row, resuming with the cursor a line carried | `spaceport rex watch --json`, then `spaceport rex watch --json --after 1234:7` with the cursor a line printed |
+| Find the Rex agents that finished, failed or need a decision, including ones from before this app run | `spaceport rex attention`, and `spaceport rex attention --unread --json` for only what nobody settled |
+| Settle one of those events as read, or hold it out of the inbox for a while. Neither acts on the agent | `spaceport rex acknowledge ID`, or `spaceport rex snooze ID SECONDS` |
 | Select a local Rex pane in the Mac workspace or interactive preview using both roster IDs | `spaceport rex focus SESSION_ID BLOCK_ID --target TARGET`, naming the host when two share the IDs |
 | Explain a stale Rex pane or a device that will not connect, without joining a session or changing trust | `spaceport rex doctor --json`, and `spaceport rex doctor --probe` for one bounded read of a device that is not connected |
+| Confirm which Rex devices this machine has saved, without starting Spaceport | `spaceport rex devices --json`, and `spaceport rex devices show DEVICE --json` for one device's address and the identity it was verified against |
 | Collapse or expand the sidebar’s workspace list | `spaceport ui workspaces off` or `spaceport ui workspaces on` |
 | Move a workspace one row up or down its sidebar list, as dragging its row does | `spaceport workspace move up` or `spaceport workspace move down` |
 | Open a dev server in your system browser, forwarding a remote port to this machine first | `spaceport ports open 3000`. It waits up to 20 seconds for the tunnel or forward before it answers |

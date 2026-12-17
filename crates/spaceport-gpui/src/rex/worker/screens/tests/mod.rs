@@ -42,9 +42,9 @@ fn losing_sample_stream_does_not_disable_live_workspace_selection(cx: &mut gpui:
         failed(Some("fixture"), cx);
         let monitor = cx.global_mut::<Monitor>();
         assert!(monitor.screens.health == Some(Health::Error));
-        assert!(monitor.select(&("s".into(), "b".into())));
+        assert!(monitor.select(&("s".into(), "b".into()), crate::rex::tests::surface()));
         assert!(monitor.health == Health::Live);
         monitor.fail(Failure::Unreachable);
-        assert!(!monitor.select(&("s".into(), "a".into())));
+        assert!(!monitor.select(&("s".into(), "a".into()), crate::rex::tests::surface()));
     })
 }

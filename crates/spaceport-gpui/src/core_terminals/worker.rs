@@ -9,7 +9,7 @@ use super::screen::Screen;
 #[cfg(test)]
 mod tests;
 use spaceport_backend::{
-    Backend, ClientPaneInputEvent, Role, Size, SurfaceUpdate, Terminal, TerminalId,
+    Backend, ClientPaneInputEvent, Refusal, Role, Size, SurfaceUpdate, Terminal, TerminalId,
 };
 use std::{
     cell::RefCell,
@@ -127,6 +127,14 @@ impl Mailbox {
         self.stop.store(true, Ordering::Release);
     }
 
+    fn fail(&self, id: &TerminalId, error: &dyn std::error::Error) {
+        self.stop();
+        #[cfg(feature = "integration-test")]
+        eprintln!("Terminal worker stopped: {error}");
+        tracing::info!(%error, terminal = %id, "terminal stopped");
+        self.update(|screen| screen.failure = Some(error.to_string()));
+    }
+
     fn update(&self, change: impl FnOnce(&mut Screen)) {
         let mut screen = self.screen.lock().unwrap_or_else(PoisonError::into_inner);
         change(&mut screen);
@@ -136,6 +144,17 @@ impl Mailbox {
         if screen.ended.is_some() {
             self.stop();
         }
+    }
+
+    /// Record what the host refused to resize, and notify only when that
+    /// changed: a drag asks for a size many times a second.
+    fn resize_refused(&self, refusal: Option<Refusal>) {
+        let mut screen = self.screen.lock().unwrap_or_else(PoisonError::into_inner);
+        if screen.refused == refusal {
+            return;
+        }
+        screen.refused = refusal;
+        self.changed.store(true, Ordering::Release);
     }
 
     pub(crate) fn changed(&self) -> bool {
@@ -378,13 +397,7 @@ fn run<B: Backend>(
     mut commands: Commands,
     mailbox: &Mailbox,
 ) {
-    let fail = |error: &dyn std::error::Error| {
-        mailbox.stop();
-        #[cfg(feature = "integration-test")]
-        eprintln!("Terminal worker stopped: {error}");
-        tracing::info!(%error, terminal = %id, "terminal stopped");
-        mailbox.update(|screen| screen.failure = Some(error.to_string()));
-    };
+    let fail = |error: &dyn std::error::Error| mailbox.fail(id, error);
     let mut terminal = match backend.attach(id, size, role) {
         Ok(terminal) => terminal,
         Err(error) => {
@@ -412,6 +425,7 @@ fn run<B: Backend>(
             }
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             let write = command.blocks_parking();
+            let resizing = matches!(command, Command::Resize(_));
             let applied = match command {
                 Command::Focus(focused) => terminal.focus(focused),
                 Command::Input(input) => match terminal.try_input(&input) {
@@ -442,7 +456,16 @@ fn run<B: Backend>(
                 mailbox.finish_writes(_count);
             }
             if let Err(error) = applied {
-                return fail(&error);
+                // A host that answers without serving the method is still
+                // attached: keep the pane so the keys it does take arrive,
+                // and say the size did not.
+                if resizing && let Some(refusal) = terminal.resize_refused(&error) {
+                    mailbox.resize_refused(Some(refusal));
+                } else {
+                    return fail(&error);
+                }
+            } else if resizing {
+                mailbox.resize_refused(None);
             }
         }
         if mailbox.stop.load(Ordering::Acquire) {

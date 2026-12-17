@@ -19,6 +19,11 @@ sidebar-rex-workspace-busy = Rex is busy. Try again after the terminals connect.
 sidebar-rex-workspace-missing = Rex created the workspace. Reconnect to refresh the list.
 sidebar-rex-workspace-refused = Rex declined the workspace request.
 sidebar-rex-workspace-unknown = Couldn’t confirm creation. Check the Rex workspace list before trying again.
+# A key asked a Rex workspace for something this app has never verified Rex
+# doing. The name is the catalog's, so it reads as the palette's row does.
+sidebar-rex-action-unverified = { $command } is not available in a Rex workspace. Rex owns the layout and its panes, and this app has verified no Rex request that changes them.
+sidebar-rex-action-history = { $command } is not available in a Rex workspace. This window keeps no pane history for a Rex device.
+sidebar-rex-action-elsewhere = { $command } is not available in a Rex workspace. It belongs to another backend or another view.
 sidebar-rex-live = Live
 sidebar-rex-stale = Stale
 sidebar-rex-lost = Connection lost
@@ -70,6 +75,16 @@ sidebar-sort-priority = priority
 sidebar-agents-sort = Sort agents: { $sort }
 # A plugin's agents view, which names itself; $view is the plugin's name.
 sidebar-agents-view = Agents: { $view }
+
+# The Rex attention inbox, above the agent rows: its heading, how many events
+# nobody settled, and the two actions a row offers. The actions stay short to
+# fit the panel; their names for screen readers say the whole of it.
+sidebar-header-inbox = inbox
+sidebar-inbox-unread = { $count } unread
+sidebar-inbox-acknowledge = ack
+sidebar-inbox-acknowledge-label = Acknowledge { $event }
+sidebar-inbox-snooze = snooze 1h
+sidebar-inbox-snooze-label = Snooze { $event } for an hour
 
 # An agent's or workspace's status, as its row's state text shows it.
 # Lowercase in English, matching what the terminal client prints.

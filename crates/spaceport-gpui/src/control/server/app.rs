@@ -52,7 +52,7 @@ impl SpaceportWindow {
                     id: endpoint.id.clone(),
                     label: endpoint.label.clone(),
                     status,
-                    selected: selected && !Self::rex_visible(cx),
+                    selected: selected && !self.rex_visible(cx),
                     muted: mutes.is_some_and(|mutes| mutes.host(&endpoint.id)),
                     tags: self.device_tags.of(&endpoint.id).to_vec(),
                 }
@@ -63,7 +63,7 @@ impl SpaceportWindow {
     fn control_info(&self, window: &Window, cx: &App) -> WindowInfo {
         let bounds = window.bounds();
         let core_group = self.selected_core_group();
-        let workspace = if core_group.is_some() || Self::rex_visible(cx) {
+        let workspace = if core_group.is_some() || self.rex_visible(cx) {
             None
         } else {
             self.live
@@ -384,13 +384,6 @@ pub(super) fn command(call: Call<CommandOp>, cx: &mut App) -> Response {
     let Some(info) = COMMANDS.iter().find(|info| info.name == name) else {
         return super::not_found(format!("No command is named {name}"));
     };
-    #[cfg(any(target_os = "macos", target_os = "linux", test))]
-    if SpaceportWindow::rex_visible(cx) && !crate::rex::allows(info.command) {
-        return Response::error(
-            ErrorCode::Unsupported,
-            crate::i18n::fl!("sidebar-rex-title"),
-        );
-    }
     if !crate::core_feature::enabled(cx) && crate::core_feature::command_requires_core(info.command)
     {
         return Response::error(
@@ -419,9 +412,22 @@ pub(super) fn command(call: Call<CommandOp>, cx: &mut App) -> Response {
             cx,
         ),
         command => in_free_window(&call.caller, cx, |view, window, cx| {
+            // A Rex surface holds the window's keys, so only the commands it
+            // leaves room for reach the pane behind it. A caller reads what a
+            // refused command would have done and the need this client has not
+            // met, so a script learns the reason, not just a no.
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            if view.rex_visible(cx)
+                && let crate::rex::Route::Refused(reason) = crate::rex::route(command)
+            {
+                return Response::error(
+                    ErrorCode::Unsupported,
+                    reason.message(crate::i18n::command_english(info)),
+                );
+            }
             let name = crate::i18n::command_english(info);
             match view.run_command(command, window, cx) {
-                Ok(()) if command == Command::Workspace && SpaceportWindow::rex_visible(cx) => {
+                Ok(()) if command == Command::Workspace && view.rex_visible(cx) => {
                     // New Workspace asks Rex to create one, and Rex's own list
                     // is the confirmation, so the answer reports the request
                     // rather than a workspace that may still be missing.

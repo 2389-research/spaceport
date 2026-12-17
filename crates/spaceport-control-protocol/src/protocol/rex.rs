@@ -68,6 +68,38 @@ pub enum RexOp {
         #[serde(default)]
         probe: bool,
     },
+    /// The attention inbox: what agents finished, failed or need a decision
+    /// on, kept across restarts. Answers from the file the app holds, without
+    /// contacting a device.
+    Attention {
+        /// Text an event must name: a device, session, block, report, kind,
+        /// title, reason or state.
+        #[serde(default)]
+        query: Option<String>,
+        /// Only the events of this saved device.
+        #[serde(default)]
+        target: Option<String>,
+        /// Only what nobody acknowledged.
+        #[serde(default)]
+        unread: bool,
+        /// Everything kept, snoozed events included.
+        #[serde(default)]
+        history: bool,
+        /// Keep snoozed events in the listing.
+        #[serde(default)]
+        snoozed: bool,
+    },
+    /// Settle one event as read. This only changes what the inbox shows: it
+    /// never authorizes, resumes or answers anything on the agent's behalf.
+    Acknowledge {
+        id: String,
+    },
+    /// Hold one event out of the inbox for `seconds`, which the app bounds.
+    /// As with [`Self::Acknowledge`], nothing outside the inbox changes.
+    Snooze {
+        id: String,
+        seconds: u64,
+    },
 }
 
 impl RexOp {
@@ -80,7 +112,10 @@ impl RexOp {
             Self::List {}
             | Self::Agents {}
             | Self::Focus { .. }
-            | Self::Doctor { probe: false, .. } => 0,
+            | Self::Doctor { probe: false, .. }
+            | Self::Attention { .. }
+            | Self::Acknowledge { .. }
+            | Self::Snooze { .. } => 0,
         }
     }
 }

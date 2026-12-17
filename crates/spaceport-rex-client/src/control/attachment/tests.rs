@@ -6,6 +6,8 @@ use spaceport_backend::Terminal as _;
 use tungstenite::protocol::Role;
 
 mod boundaries;
+mod ownership;
+mod refusal;
 mod shared;
 
 type Socket = WebSocket<UnixStream>;

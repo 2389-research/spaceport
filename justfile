@@ -112,9 +112,24 @@ test-perf budget="30":
     if [[ ${HERDR_PERF_UNCACHED+x} ]]; then test_filter=reference_terminal_sidebar_performance; fi
     HERDR_PERF_P95_MS="{{budget}}" cargo test --locked --release -p spaceport-gpui --features integration-test --test performance_gui "$test_filter" -- --ignored --nocapture --exact
 
+# Assert the recorded chat budgets; see docs/spaceport/evidence/acp-c0c-baseline.md.
+# The defaults are one machine's release numbers; pass your own to compare.
+test-chat-perf update="10" reconnect="1000" command="200" bytes="65536":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    SPACEPORT_ACP_PERF_UPDATE_US="{{update}}" \
+    SPACEPORT_ACP_PERF_RECONNECT_US="{{reconnect}}" \
+    SPACEPORT_ACP_PERF_COMMAND_US="{{command}}" \
+    SPACEPORT_ACP_PERF_SNAPSHOT_BYTES="{{bytes}}" \
+    cargo test --locked --release -p spaceport-acp --bins performance -- --nocapture --test-threads=1
+
 # Rex decoder baselines: first paint, live paint, reconnect, roster and pane projection.
 test-perf-rex:
     cargo test --locked --release -p spaceport-rex-client --all-features --lib performance -- --nocapture --test-threads=1
+
+# The #1053 Rex failure scenarios that need no server: control, data, watch and replay faults.
+test-rex-failures:
+    cargo test --locked -p spaceport-rex-client --all-features --lib -- control::tests:: control::attachment::tests:: control::projection::tests:: replay::tests:: tests::watch:: tests::control:: tests::scenarios:: performance
 
 build-release:
     cargo build --locked --release -p spaceport-gpui -p spaceport-acp

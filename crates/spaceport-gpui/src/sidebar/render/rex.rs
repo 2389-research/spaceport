@@ -86,7 +86,8 @@ impl SpaceportWindow {
         for (index, space) in snapshot.spaces.iter().enumerate() {
             let blocks = snapshot.rows.iter().filter(|r| r.key.0 == space.id);
             if show_spaces {
-                let selected = monitor.visible() && self.rex_space_id(cx) == Some(&space.id);
+                let selected =
+                    monitor.shows(self.window_id) && self.rex_space_id(cx) == Some(&space.id);
                 if selected {
                     spaces.highlighted = Some(spaces.rows);
                 }
@@ -151,7 +152,7 @@ impl SpaceportWindow {
             apps.sort_by_key(|(_, block)| block.state);
         }
         for (space, block) in apps {
-            if monitor.visible() && self.rex_pane_key(cx).as_ref() == Some(&block.key) {
+            if monitor.shows(self.window_id) && self.rex_pane_key(cx).as_ref() == Some(&block.key) {
                 pos.focused = Some(pos.agents);
             }
             agents =
@@ -282,7 +283,8 @@ impl SpaceportWindow {
         let key = row.key.clone();
         let name = row.agent.as_deref().unwrap_or(&row.title);
         let target = monitor.device.clone();
-        let selected = monitor.visible() && self.rex_pane_key(cx).as_ref() == Some(&key);
+        let selected =
+            monitor.shows(self.window_id) && self.rex_pane_key(cx).as_ref() == Some(&key);
         let id = format!("rex-agent-{target:?}-{key:?}");
         let state = if row.detached {
             fl!("sidebar-rex-detached")

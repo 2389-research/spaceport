@@ -3,12 +3,17 @@
 use super::*;
 use crate::sidebar::layout_tests::fixture_window;
 use std::prelude::v1::test;
+mod abilities;
 mod disconnect_destination;
 mod manage;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod reconnect_focus;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+mod recovery_request;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod restart;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod startup;
 
 #[test]
 fn preset_labels_show_the_connection_without_repeating_the_address() {
@@ -189,7 +194,7 @@ fn adding_another_target_checks_window_ownership_instead_of_refusing_the_host(
             ("office", fl!("add-device-rex-window")),
             ("lab", fl!("add-device-rex-duplicate")),
         ] {
-            view.join_rex(target.into(), String::new(), None, window, cx);
+            view.join_rex(target.into(), String::new(), None, Keys::Person, window, cx);
             assert_eq!(
                 view.menu
                     .device_setup
@@ -220,7 +225,7 @@ fn disconnect_and_recovery_apply_only_to_the_requested_target(cx: &mut TestAppCo
         view.disconnect_rex("office", cx);
         // The device that had the keys is gone, and the window takes none for
         // the Herdr shell until the user chooses one.
-        assert!(SpaceportWindow::rex_visible(cx));
+        assert!(view.rex_visible(cx));
         assert!(cx.global::<Monitor>().choosing_a_destination());
         assert!(view.select_rex_device_space(Some("studio"), "s", window, cx));
         assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("studio"));
