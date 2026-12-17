@@ -204,6 +204,93 @@ class SpecificationToolsTests(unittest.TestCase):
             registry.write_text(json.dumps(data))
             self.assertIn('rex.ios: evidence/missing.md', spec.scenario_view(root)['broken']['RX21'])
 
+    def journey_root(self):
+        temporary=tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root=Path(temporary.name)
+        (root/'evidence/acp-journey-pi/logs').mkdir(parents=True)
+        (root/'evidence/acp-journey-pi.md').write_text('ok',encoding='utf-8')
+        return root
+
+    def journey_cell(self,over=None):
+        outcomes={step:'blocked' for step in spec.JOURNEY_STEPS}
+        outcomes.update({'launch':'passed','approval':'unsupported','recover_unknown':'not_run'})
+        cell={'id':'pi-macos','adapter':'pi','version':'1.10.0','runtime':'sheprd-acp pi',
+              'platform':'macos-15.7.1-arm64','commit':'16ba241c18','fixture':'/tmp/x',
+              'command':'python3 run.py','evidence':['evidence/acp-journey-pi.md'],
+              'captures':'evidence/acp-journey-pi/logs','qualified':False,'outcomes':outcomes}
+        cell.update(over or {})
+        return cell
+
+    def journey_block(self,cell=None,unqualified=None):
+        cell=cell or self.journey_cell()
+        if unqualified is None:
+            unqualified=[{'cell':cell['id'],'adapter':cell['adapter'],'platform':cell['platform'],
+                          'version':cell['version'],
+                          'blocked_steps':[s for s in spec.JOURNEY_STEPS if cell['outcomes'][s]=='blocked'],
+                          'not_run_steps':[s for s in spec.JOURNEY_STEPS if cell['outcomes'][s]=='not_run'],
+                          'reason':'no disposable credential'}]
+        return {'schema':'cells','steps':list(spec.JOURNEY_STEPS),'cells':[cell],'unqualified':unqualified}
+
+    def test_a_journey_cell_cannot_claim_qualified_with_a_blocked_step(self):
+        cell=self.journey_cell({'qualified':True})
+        with self.assertRaises(ValueError) as wrong:
+            spec.validate_adapter_journeys(self.journey_root(),self.journey_block(cell))
+        self.assertIn('qualified',str(wrong.exception))
+
+    def test_a_qualified_journey_cell_passes_with_only_passed_and_unsupported_steps(self):
+        outcomes={step:'passed' for step in spec.JOURNEY_STEPS}
+        outcomes['approval']='unsupported'
+        cell=self.journey_cell({'outcomes':outcomes,'qualified':True})
+        spec.validate_adapter_journeys(self.journey_root(),self.journey_block(cell,[]))
+
+    def test_a_non_qualified_journey_cell_must_be_listed_unqualified(self):
+        with self.assertRaises(ValueError) as missing:
+            spec.validate_adapter_journeys(self.journey_root(),self.journey_block(unqualified=[]))
+        self.assertIn('unqualified',str(missing.exception))
+
+    def test_unsupported_is_a_journey_status_distinct_from_not_run_and_passed(self):
+        root=self.journey_root()
+        spec.validate_adapter_journeys(root,self.journey_block(self.journey_cell()))
+        bad=self.journey_cell({'outcomes':{**self.journey_cell()['outcomes'],'approval':'supported'}})
+        with self.assertRaises(ValueError) as unknown:
+            spec.validate_adapter_journeys(root,self.journey_block(bad))
+        self.assertIn('approval',str(unknown.exception))
+
+    def test_a_passed_journey_step_needs_an_evidence_file(self):
+        bad=self.journey_cell({'evidence':[]})
+        with self.assertRaises(ValueError) as missing:
+            spec.validate_adapter_journeys(self.journey_root(),self.journey_block(bad))
+        self.assertIn('evidence',str(missing.exception))
+
+    def test_a_journey_cell_evidence_must_be_a_file_here(self):
+        bad=self.journey_cell({'evidence':['evidence/gone.md']})
+        with self.assertRaises(ValueError) as missing:
+            spec.validate_adapter_journeys(self.journey_root(),self.journey_block(bad))
+        self.assertIn('pi-macos',str(missing.exception))
+
+    def test_an_unqualified_entry_steps_must_match_its_cell_outcomes(self):
+        cell=self.journey_cell()
+        wrong=[{'cell':cell['id'],'adapter':cell['adapter'],'platform':cell['platform'],
+                'version':cell['version'],'blocked_steps':[],
+                'not_run_steps':['recover_unknown'],'reason':'no disposable credential'}]
+        with self.assertRaises(ValueError) as disagree:
+            spec.validate_adapter_journeys(self.journey_root(),self.journey_block(cell,wrong))
+        self.assertIn('disagree',str(disagree.exception))
+
+    def test_an_unrun_combination_marks_every_step_not_run(self):
+        root=self.journey_root()
+        cell=self.journey_cell()
+        listed=self.journey_block(cell)['unqualified']
+        unrun={'cell':'','adapter':'pi','platform':'linux-x86_64','version':'',
+               'blocked_steps':[],'not_run_steps':list(spec.JOURNEY_STEPS),
+               'reason':'journey not run on this platform'}
+        spec.validate_adapter_journeys(root,self.journey_block(cell,listed+[unrun]))
+        bad={**unrun,'blocked_steps':['launch']}
+        with self.assertRaises(ValueError) as wrong:
+            spec.validate_adapter_journeys(root,self.journey_block(cell,listed+[bad]))
+        self.assertIn('not_run',str(wrong.exception))
+
     def test_unknown_outcome_cannot_be_retry_safe(self):
         from jsonschema import Draft202012Validator
         schema=spec.load(spec.ROOT/'contracts/control.schema.json')
@@ -256,6 +343,13 @@ class SpecificationToolsTests(unittest.TestCase):
     def test_full_package(self):
         report=spec.validate(spec.ROOT)
         self.assertEqual(report['result'],'passed')
+        journeys=spec.load(spec.ROOT/'plan/acceptance.json')['adapter_journeys']['cells']
+        self.assertEqual(report['adapter_journey_cells'],len(journeys))
+        self.assertEqual(report['adapter_journey_cells_qualified'],
+                         sum(1 for cell in journeys if cell['qualified']))
+        for cell in journeys:
+            self.assertIn(cell['adapter'],spec.JOURNEY_ADAPTERS)
+            self.assertEqual(set(cell['outcomes']),set(spec.JOURNEY_STEPS))
         scenarios=spec.load(spec.ROOT/'plan/acceptance.json')['scenarios']
         executed=sum(bool(spec.executed_legs(item)) for item in scenarios)
         self.assertEqual(report['application_scenarios_executed'],executed)
