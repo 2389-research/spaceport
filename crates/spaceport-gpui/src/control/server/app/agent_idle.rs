@@ -26,6 +26,16 @@ pub(super) fn read(view: &SpaceportWindow, caller: &Caller, pane: Option<&str>) 
     {
         return not_found("This workspace does not contain the requested pane");
     }
+    // A pane no agent runs in has no idle spell to time, so saying so answers
+    // the question: a null age would read as one merely not measured yet.
+    if !found
+        .snapshot
+        .agents
+        .iter()
+        .any(|agent| agent.pane_id == pane)
+    {
+        return not_found(format!("No agent is listed in pane {pane}"));
+    }
     let live = view.live_of(found.index);
     let confirmed = live.agent_confirmed_at(now_ms());
     let age = live

@@ -1,5 +1,7 @@
 //! Why a pane's process list could not be read or acted on.
 
+use super::Daemon;
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("Herdr's answer about the pane's process was not understood.")]
@@ -10,8 +12,17 @@ pub enum Error {
     Executable,
     #[error("Herdr did not name a process for this pane.")]
     NoRoot,
-    #[error("Could not ask Herdr which process the pane runs.")]
-    Query(#[source] spaceport_client::Error),
+    /// The pane id names no daemon, so the caller learns which one was asked
+    /// and how to name the pane's own.
+    #[error(
+        "Could not ask {daemon} about pane {pane}: {source}. Ask from inside that pane, or set HERDR_SESSION to the session that owns it."
+    )]
+    Query {
+        daemon: Daemon,
+        pane: String,
+        #[source]
+        source: spaceport_client::Error,
+    },
     #[error("The pane's process has exited.")]
     RootExited,
     #[error("The process list stopped updating. Reopen it to try again.")]

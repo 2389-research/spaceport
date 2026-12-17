@@ -10,7 +10,16 @@ impl Localize for Error {
             Self::Busy => fl!("error-processes-busy"),
             Self::Executable => fl!("error-processes-executable"),
             Self::NoRoot => fl!("error-processes-no-root"),
-            Self::Query(_) => fl!("error-processes-query"),
+            Self::Query {
+                daemon,
+                pane,
+                source,
+            } => fl!(
+                "error-processes-query",
+                daemon = daemon.to_string(),
+                pane = pane.as_str(),
+                error = source.localize()
+            ),
             Self::RootExited => fl!("error-processes-root-exited"),
             Self::Stopped => fl!("error-processes-stopped"),
             Self::Worker(_) => fl!("error-processes-worker"),

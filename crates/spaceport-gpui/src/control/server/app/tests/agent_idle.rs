@@ -87,3 +87,49 @@ fn a_core_terminals_address_falls_through_to_the_focused_pane(cx: &mut gpui::Tes
         } if pane == "p0"));
     });
 }
+
+#[gpui::test]
+fn a_pane_with_no_agent_is_answered_by_name_rather_than_a_null_age(cx: &mut gpui::TestAppContext) {
+    let (_view, cx) = cx.add_window_view(|window, cx| {
+        let mut view = fixture_window(window, cx);
+        let mut snap = snapshot(2);
+        for agent in &snap.agents {
+            snap.panes.push(ClientShellPane {
+                pane_id: agent.pane_id.clone(),
+                workspace_id: agent.workspace_id.clone(),
+                tab_id: agent.tab_id.clone(),
+                label: None,
+                cwd: None,
+                foreground_cwd: None,
+                focused: false,
+                right_click_passthrough: false,
+            });
+        }
+        // A second terminal of the caller's workspace, running no agent.
+        snap.panes.push(ClientShellPane {
+            pane_id: "w1:p2".into(),
+            workspace_id: "w0".into(),
+            tab_id: "t1".into(),
+            label: None,
+            cwd: None,
+            foreground_cwd: None,
+            focused: false,
+            right_click_passthrough: false,
+        });
+        view.live.apply(
+            spaceport_client::ClientEvent::Snapshot(Arc::new(snap)),
+            crate::state::describe,
+            crate::state::localize,
+        );
+        view
+    });
+    cx.cx.update(|cx| {
+        let mut request = call(UiOp::AgentIdle {
+            pane: Some("w1:p2".into()),
+        });
+        request.caller.workspace_id = Some("w0".into());
+        let response = ui(request, cx);
+        assert_eq!(code(&response), Some(ErrorCode::NotFound), "{response:?}");
+        assert_eq!(message(&response), "No agent is listed in pane w1:p2");
+    });
+}

@@ -126,7 +126,7 @@ Changing this preference never stops Core or its terminals.
 | `ui font-size +\|-\|reset\|POINTS` | The terminal font size for this session; POINTS is 8-48, and `larger`/`smaller` are `+`/`-` |
 | `ui workspaces [on\|off\|toggle]` | Expand or collapse the workspace list for this window and session. The Devices layout returns exit 8. |
 | `ui panel workspaces\|overview` | Show an activity bar section: Workspaces with the sidebar expanded, or Overview of what needs you on every host. Exits 8 when the activity bar is off (`[sidebar] activity_bar = false`) |
-| `ui agent-idle [--pane ID]` | Read this app’s idle estimate for a pane in the targeted workspace. Defaults to the caller’s pane, then the focused pane. JSON includes seconds and a lower-bound flag. Exits 4 when the app has no usable age. |
+| `ui agent-idle [--pane ID]` | Read this app’s idle estimate for a pane in the targeted workspace. Defaults to the caller’s pane, then the focused pane. JSON includes seconds and a lower-bound flag. Exits 5 when no agent is listed in that pane, and 4 when the app has no usable age. |
 | `workspace move up\|down` | Move the selected workspace one row up or down its sidebar list, as dragging its row does, carrying a worktree group with it. Herdr's CLI has no reorder: the daemon owns the order and the sidebar follows it, so a row already at that end stays where it is. `run move_workspace_up` asks the same. With Rex showing it exits 8: Rex lists its own workspaces and this app has verified no request that reorders them |
 | `run check-for-updates` | Open Sparkle’s native update check in an installed signed macOS build, preview or production; development, worktree and other-platform builds refuse it |
 | `run COMMAND` | Any app command by its `[keybindings]` name, as the palette runs it; an unknown name exits 5. A command that needs the daemon and reaches none exits 1 with the reason, such as no connected host, no focused target for that command in the snapshot, a window still activating a terminal, or an outgoing queue that would not take the request. With Rex showing, `new_workspace` exits 1 with the reason when the device is stale, when a request is already in flight, or when the window's setup pool is full, and answers a dispatched request with what was asked for rather than a workspace that exists. Any other workspace, tab or pane action Rex cannot run exits 8 with the sentence a person would read, which names the command and the need this app has not met; `next_pane`, `previous_pane` and the four `focus_*` directions step the selected pane here and answer that they ran |
@@ -183,7 +183,7 @@ not take it either.
 | `ports [list]` | Ports your workspace listens on, and forwards |
 | `ports forward\|unforward PORT` | Forward a port of the SSH host to this machine |
 | `ports open PORT` | Open `localhost:PORT` with the system handler; forwards a remote port before opening. Waits up to 20 seconds for a tunnel or forward before reporting the open result. A connection still pending at the deadline exits 7. A connection that ended or no longer belongs to this port exits 1 |
-| `processes [--pane ID]` | The processes under a pane, with CPU and memory (no app needed) |
+| `processes [--pane ID]` | The processes under a pane, with CPU and memory (no app needed). It asks the `herdr` CLI, which picks the daemon from this process's environment, so a pane of another session needs `HERDR_SESSION` or a run from inside that pane; a failed query exits 1 naming the daemon it asked and Herdr's own reason |
 
 ### Briefing
 
