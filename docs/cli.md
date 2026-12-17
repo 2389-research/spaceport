@@ -369,9 +369,26 @@ whole opening, absent without one), each channel's `state`, and at most eight
 `recovery` records, newest last. `next_steps` are the app's own sentences, and
 they name a device by report ID only.
 
+Each device also carries `abilities`: one entry for every action, in the same
+order for every device, and a `refusal` naming the proof that action lacks
+now. `observe` reads the roster, `screens` a pane's screen, `input` typing in
+a joined terminal, `resize` fitting its grid, `history` scrolling back in it,
+and `create` asking Rex for one session. Each action names its own proof:
+`no_roster` when no roster was verified, `stale_roster` when an earlier one
+stands and its channel ended, `no_sample` when no fresh pane sample arrived,
+and `no_attachment` when the shared input attachment is not live. An action
+names the first proof it lacks, so a device with no roster at all refuses
+every action with `no_roster`: there is nothing to attach to. A live roster is
+never evidence that a key reaches a shell, so a device can report `observe`
+and `create` and still refuse `input`, `resize` and `history` until a terminal
+is attached. The text prints the offered actions on a `can` line
+and the refused ones, each with its reason, on a `refused` line; a device with
+nothing to offer has no `can` line. Abilities are read when the report is
+made, so a reconnect or a new server instance recomputes them.
+
 Nothing in a report quotes the device: no address, path, account, host or
 instance ID, session label or terminal cell appears, only kinds, counts and
-durations. `--json` carries the same report with `"schema": 1`, which changes
+durations. `--json` carries the same report with `"schema": 2`, which changes
 only when a field's shape or meaning does. Exit 0 answers a healthy or degraded
 read (including a single device that is merely disconnected), 1 means at least
 one device failed, so a mixed or partial answer is a failure a script must
@@ -575,7 +592,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 50.
+instead, with no `op`. It reports the protocol version, currently 51.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.

@@ -71,6 +71,7 @@ fn doctor_device(id: &str, state: wire::State) -> wire::Device {
         api_revision: Some(wire::EXPECTED_API_REVISION),
         rex_version: Some(wire::EXPECTED_SERVER_VERSION.into()),
         capability_gaps: Vec::new(),
+        abilities: Vec::new(),
         last_verified: Some(wire::LastVerified {
             at: 1_700_000_000,
             age_seconds: 90,
@@ -155,6 +156,74 @@ fn rex_doctor_exit_status_follows_the_verdict() {
     let output = rex::doctor(&report).unwrap();
     assert_eq!(output.status, exit::NOTHING);
     assert_eq!(output.text, "Rex doctor  fleet  unknown  0 devices");
+}
+
+#[test]
+fn rex_doctor_names_each_action_and_the_proof_it_lacks() {
+    let mut device = doctor_device("d1", wire::State::Live);
+    device.abilities = vec![
+        wire::Ability {
+            action: wire::Action::Observe,
+            refusal: None,
+        },
+        wire::Ability {
+            action: wire::Action::Screens,
+            refusal: None,
+        },
+        wire::Ability {
+            action: wire::Action::Input,
+            refusal: Some(wire::Refusal::NoAttachment),
+        },
+        wire::Ability {
+            action: wire::Action::Resize,
+            refusal: Some(wire::Refusal::NoAttachment),
+        },
+        wire::Ability {
+            action: wire::Action::History,
+            refusal: Some(wire::Refusal::NoAttachment),
+        },
+        wire::Ability {
+            action: wire::Action::Create,
+            refusal: None,
+        },
+    ];
+    let report = doctor_report(wire::Verdict::Healthy, vec![device]);
+    let output = rex::doctor(&report).unwrap();
+    let lines: Vec<&str> = output.text.lines().collect();
+    assert!(
+        lines.contains(&"  can  observe screens create"),
+        "{lines:?}"
+    );
+    assert!(
+        lines.contains(
+            &"  refused  input: no_attachment  resize: no_attachment  history: no_attachment"
+        ),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn rex_doctor_prints_only_the_action_lines_a_device_has() {
+    let mut device = doctor_device("d1", wire::State::Disconnected);
+    device.abilities = vec![
+        wire::Ability {
+            action: wire::Action::Observe,
+            refusal: Some(wire::Refusal::NoRoster),
+        },
+        wire::Ability {
+            action: wire::Action::Create,
+            refusal: Some(wire::Refusal::NoRoster),
+        },
+    ];
+    let report = doctor_report(wire::Verdict::Degraded, vec![device]);
+    let lines: Vec<String> = rex::doctor(&report)
+        .unwrap()
+        .text
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    assert!(lines.contains(&"  refused  observe: no_roster  create: no_roster".to_owned()));
+    assert!(!lines.iter().any(|line| line.starts_with("  can")));
 }
 
 #[test]

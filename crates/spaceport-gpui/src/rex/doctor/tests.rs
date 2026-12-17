@@ -8,7 +8,7 @@ use super::*;
 use crate::rex::{Monitor, tests::sample};
 use serde_json::json;
 use spaceport_control_protocol::protocol::rex::{
-    RecoveryOutcome, Scope, State, Transport, Verdict,
+    Ability, Action, RecoveryOutcome, Refusal, Scope, State, Transport, Verdict,
 };
 
 /// A pin for `Host::new`: this computer's socket, one peer identity.
@@ -260,6 +260,188 @@ fn recovery_history_keeps_its_newest_entries(cx: &mut gpui::TestAppContext) {
     assert!(records.iter().all(|record| record.failure.is_none()));
 }
 
+#[gpui::test]
+fn a_snapshot_alone_offers_reading_and_refuses_every_typing_action(cx: &mut gpui::TestAppContext) {
+    let target = "unix:///run/user/501/rex.sock";
+    let mut monitor = Monitor {
+        device: Some(target.into()),
+        ..Monitor::default()
+    };
+    // A verified roster with no screen sample and no attachment: reading is
+    // proved, and nothing about a shell follows from the snapshot.
+    monitor.publish(sample());
+    let doctor = doctor_at(cx, vec![saved(target, "Lab")], vec![monitor], 100);
+    let ability = |action| {
+        doctor.report.devices[0]
+            .abilities
+            .iter()
+            .find(|ability| ability.action == action)
+            .and_then(|ability| ability.refusal)
+    };
+    assert_eq!(ability(Action::Observe), None);
+    assert_eq!(ability(Action::Create), None);
+    assert_eq!(ability(Action::Screens), Some(Refusal::NoSample));
+    assert_eq!(ability(Action::Input), Some(Refusal::NoAttachment));
+    assert_eq!(ability(Action::Resize), Some(Refusal::NoAttachment));
+    assert_eq!(ability(Action::History), Some(Refusal::NoAttachment));
+    // Every action is named once, in the order the report lists them.
+    assert_eq!(
+        doctor.report.devices[0]
+            .abilities
+            .iter()
+            .map(|ability| ability.action)
+            .collect::<Vec<_>>(),
+        vec![
+            Action::Observe,
+            Action::Screens,
+            Action::Input,
+            Action::Resize,
+            Action::History,
+            Action::Create,
+        ]
+    );
+}
+
+#[test]
+fn every_action_names_the_proof_it_needs() {
+    let refused = |abilities: Vec<Ability>| {
+        abilities
+            .into_iter()
+            .map(|ability| (ability.action, ability.refusal))
+            .collect::<Vec<_>>()
+    };
+    // An attachment carries typing, fitting and history; nothing else does.
+    assert_eq!(
+        refused(abilities(
+            true,
+            State::Live,
+            Some(State::Live),
+            Some(State::Live)
+        )),
+        vec![
+            (Action::Observe, None),
+            (Action::Screens, None),
+            (Action::Input, None),
+            (Action::Resize, None),
+            (Action::History, None),
+            (Action::Create, None),
+        ]
+    );
+    // With no roster, every action names that first: there is nothing to
+    // attach to, whatever an attachment would carry.
+    assert_eq!(
+        refused(abilities(false, State::Connecting, None, Some(State::Live))),
+        vec![
+            (Action::Observe, Some(Refusal::NoRoster)),
+            (Action::Screens, Some(Refusal::NoRoster)),
+            (Action::Input, Some(Refusal::NoRoster)),
+            (Action::Resize, Some(Refusal::NoRoster)),
+            (Action::History, Some(Refusal::NoRoster)),
+            (Action::Create, Some(Refusal::NoRoster)),
+        ]
+    );
+    // An earlier roster stands, so reading it stays offered and creation does not.
+    assert_eq!(
+        refused(abilities(
+            true,
+            State::Stale,
+            Some(State::Stale),
+            Some(State::Stale)
+        )),
+        vec![
+            (Action::Observe, None),
+            (Action::Screens, Some(Refusal::NoSample)),
+            (Action::Input, Some(Refusal::NoAttachment)),
+            (Action::Resize, Some(Refusal::NoAttachment)),
+            (Action::History, Some(Refusal::NoAttachment)),
+            (Action::Create, Some(Refusal::StaleRoster)),
+        ]
+    );
+}
+
+#[gpui::test]
+fn a_reconnect_recomputes_the_actions_it_offers(cx: &mut gpui::TestAppContext) {
+    let target = "unix:///run/user/501/rex.sock";
+    let mut monitor = Monitor {
+        device: Some(target.into()),
+        ..Monitor::default()
+    };
+    monitor.publish(sample());
+    monitor.fail(Failure::Unreachable);
+    let stale = doctor_at(cx, vec![saved(target, "Lab")], vec![monitor], 100);
+    let creation = |doctor: &Doctor| {
+        doctor.report.devices[0]
+            .abilities
+            .iter()
+            .find(|ability| ability.action == Action::Create)
+            .and_then(|ability| ability.refusal)
+    };
+    assert_eq!(creation(&stale), Some(Refusal::StaleRoster));
+    // The next epoch is a fresh monitor, as an instance change or a reconnect
+    // installs one, and it answers from what that epoch verified.
+    let mut reconnected = Monitor {
+        device: Some(target.into()),
+        ..Monitor::default()
+    };
+    reconnected.publish(sample());
+    let live = doctor_at(cx, vec![saved(target, "Lab")], vec![reconnected], 100);
+    assert_eq!(creation(&live), None);
+}
+
+#[gpui::test]
+fn two_builds_side_by_side_each_answer_for_themselves(cx: &mut gpui::TestAppContext) {
+    let live = "unix:///run/user/501/live.sock";
+    let older = "unix:///run/user/501/older.sock";
+    let mut healthy = Monitor {
+        device: Some(live.into()),
+        ..Monitor::default()
+    };
+    healthy.publish(sample());
+    let mut doctor = doctor_at(
+        cx,
+        vec![saved(live, "Live"), saved(older, "Older")],
+        vec![healthy],
+        100,
+    );
+    // The older build answers with another api revision, so only its own
+    // device is refused: the live one keeps every action it proved.
+    let index = doctor
+        .jobs()
+        .iter()
+        .find(|job| job.target == older)
+        .map(|job| job.index)
+        .unwrap();
+    doctor.record(index, ProbeOutcome::Failed(Failure::IncompatibleApi));
+    let report = doctor.finish();
+    assert_eq!(report.verdict, Verdict::Failed);
+    let device = |label: &str| {
+        report
+            .devices
+            .iter()
+            .find(|device| device.label.as_deref() == Some(label))
+            .unwrap()
+    };
+    let live = device("Live");
+    assert_eq!(live.api_revision, Some(31));
+    assert_eq!(live.failure, None);
+    assert!(
+        live.abilities
+            .iter()
+            .any(|ability| ability.refusal.is_none()),
+        "{report:?}"
+    );
+    let older = device("Older");
+    assert_eq!(older.failure, Some(Failure::IncompatibleApi));
+    assert_eq!(older.api_revision, None);
+    assert!(
+        older
+            .abilities
+            .iter()
+            .all(|ability| ability.refusal.is_some()),
+        "{report:?}"
+    );
+}
+
 #[test]
 fn every_failure_has_one_class() {
     use spaceport_rex_client::control;
@@ -279,6 +461,12 @@ fn every_failure_has_one_class() {
         (
             Error::Control(control::Error::Refused(403)),
             Failure::AuthorizationDenied,
+        ),
+        // A server that answers but lacks a method is a version difference,
+        // never an unreachable device.
+        (
+            Error::Control(control::Error::Unsupported),
+            Failure::IncompatibleApi,
         ),
         (Error::Disconnected, Failure::Unreachable),
     ] {
