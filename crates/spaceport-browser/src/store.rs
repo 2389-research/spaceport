@@ -644,6 +644,15 @@ impl Store {
     /// layout, transfer ownership or revoke an unrelated close.
     pub fn move_terminal(&mut self, from: TabId, terminal: &TerminalId, to: TabId) -> bool {
         let owner = self.terminal_core(from, terminal).map(str::to_owned);
+        // A machine-scoped group holds its machine's own terminals, which only
+        // that machine's name addresses; a group here would spell the pane as a
+        // terminal of its own.
+        if self
+            .get(from)
+            .is_some_and(|tab| ending::group_machine(tab).is_some())
+        {
+            return false;
+        }
         let (Some(src), Some(dst)) = (self.tab_index(from), self.tab_index(to)) else {
             return false;
         };

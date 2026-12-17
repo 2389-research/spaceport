@@ -59,9 +59,9 @@ impl SpaceportWindow {
 
     /// The Core that ran one pane of `tab`, read while the tab still holds it:
     /// the store keeps that proof only as long as the tree names the terminal.
-    /// A machine's own terminal is proven here too, under the address that
-    /// names it. `None` for a mirror, an unproven pane and another machine's
-    /// group.
+    /// The end goes to the address Core reports for that pane, so a
+    /// machine-scoped group's own `t7` ends as `box/t7`. `None` for a mirror, an
+    /// unproven pane and another machine's group.
     pub(in crate::core_terminals) fn core_pane_end(
         &self,
         tab: TabId,
@@ -69,9 +69,10 @@ impl SpaceportWindow {
         cx: &App,
     ) -> Option<PaneEnd> {
         let store = cx.try_global::<Store>()?;
+        let (core, terminal) = store.terminal_end(tab, terminal)?;
         Some(PaneEnd {
-            core: store.terminal_core(tab, terminal)?.to_owned(),
-            terminal: terminal.clone(),
+            core: core.to_owned(),
+            terminal,
         })
     }
 
