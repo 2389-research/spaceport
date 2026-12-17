@@ -120,7 +120,7 @@ Changing this preference never stops Core or its terminals.
 | `window focus ID` | Bring a window forward |
 | `window fullscreen [on\|off\|toggle]` | `show` and `hide` work as `on` and `off` |
 | `window size [WIDTHxHEIGHT]` | Print or set the window's size, WIDTH 200-16384 and HEIGHT 150-16384; windows cannot be moved |
-| `window detach\|reconnect` | Detach from, or reconnect to, the selected host |
+| `window detach\|reconnect` | Detach from, or reconnect to, the selected host; reconnecting one the user disabled exits 1 saying it is disabled |
 | `ui sidebar\|statusbar [on\|off\|toggle]` | For this window and session; `status-bar` is the same verb, and `show`/`hide` are `on`/`off` |
 | `ui font-size +\|-\|reset\|POINTS` | The terminal font size for this session; POINTS is 8-48, and `larger`/`smaller` are `+`/`-` |
 | `ui workspaces [on\|off\|toggle]` | Expand or collapse the workspace list for this window and session. The Devices layout returns exit 8. |
