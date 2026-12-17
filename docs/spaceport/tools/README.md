@@ -33,6 +33,7 @@ RX scenarios declare `platforms` as `desktop` (macos, linux, windows), `mobile` 
 Require exactly one `rex.<platform>` leg for each applicable client. Omit other platforms.
 Record the server OS and endpoint mode in the evidence.
 Every leg has `status` and `evidence`. Begin at `not_run`. Use `blocked` for an unresolved prerequisite.
+`adapter_journeys` is the adapter dimension beside those runtime legs: one cell per adapter, version and platform, with one status per journey step (`passed`, `failed`, `blocked`, `not_run` or `unsupported` where the contract gives the adapter no such capability). A cell is `qualified` only when every step is passed or unsupported, and every cell that is not qualified, plus any adapter/platform pair never run, is listed in `unqualified` with its blocked and not_run steps. [acp-c7a-rollup.md](../evidence/acp-c7a-rollup.md) rolls up the three adapter journeys.
 Both `passed` and `failed` require a file. Never count an unsupported action as successful.
 Record the resolution and evidence in `plan/gaps.json` before marking a gap resolved.
 
