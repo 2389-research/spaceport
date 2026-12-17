@@ -183,7 +183,7 @@ impl Monitor {
             .is_some_and(|o| o.rows.iter().any(|row| &row.key == key))
     }
     fn show_rex(&mut self) {
-        if self.view == View::Herdr {
+        if matches!(self.view, View::Herdr | View::Choosing) {
             self.view = View::Rex;
         }
     }

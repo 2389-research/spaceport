@@ -3,6 +3,7 @@
 use super::*;
 use crate::sidebar::layout_tests::fixture_window;
 use std::prelude::v1::test;
+mod disconnect_destination;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod reconnect_focus;
 
@@ -105,7 +106,9 @@ fn device_picker_disconnects_the_selected_workspace_and_keeps_the_record(cx: &mu
     };
     cx.simulate_click(bounds.center(), Modifiers::default());
     cx.update(|_, cx| {
-        assert!(!cx.has_global::<Monitor>());
+        // The picker's device is gone, and the window waits for a choice
+        // rather than handing the Herdr shell behind it the keyboard.
+        assert!(cx.global::<Monitor>().choosing_a_destination());
         assert!(crate::rex::report(cx).is_some_and(|r| r["devices"][0]["target"] == "lab"));
     });
 }
@@ -212,9 +215,12 @@ fn disconnect_and_recovery_apply_only_to_the_requested_target(cx: &mut TestAppCo
         assert_eq!(view.rex_space_id(cx), Some("s"));
         assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("office"));
         view.disconnect_rex("office", cx);
-        assert!(!SpaceportWindow::rex_visible(cx));
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("studio"));
+        // The device that had the keys is gone, and the window takes none for
+        // the Herdr shell until the user chooses one.
+        assert!(SpaceportWindow::rex_visible(cx));
+        assert!(cx.global::<Monitor>().choosing_a_destination());
         assert!(view.select_rex_device_space(Some("studio"), "s", window, cx));
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("studio"));
         Devices::shutdown(cx);
         assert!(Monitor::all(cx).is_empty());
     });
