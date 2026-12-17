@@ -84,6 +84,18 @@ fn reading_a_rex_roster_or_focusing_a_pane_does_not_wait() {
             block_id: "b".into(),
             target: None,
         },
+        RexOp::Attention {
+            query: None,
+            target: None,
+            unread: false,
+            history: false,
+            snoozed: false,
+        },
+        RexOp::Acknowledge { id: "a".into() },
+        RexOp::Snooze {
+            id: "a".into(),
+            seconds: 60,
+        },
     ] {
         assert_eq!(Request::Rex(call(op)).wait_seconds(), 0);
     }

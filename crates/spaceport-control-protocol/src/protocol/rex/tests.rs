@@ -77,6 +77,47 @@ fn a_doctor_request_names_one_device_or_none() {
 }
 
 #[test]
+fn an_attention_request_reads_the_inbox_and_settles_one_event() {
+    assert_eq!(
+        serde_json::to_string(&Request::Rex(call(RexOp::Attention {
+            query: None,
+            target: None,
+            unread: true,
+            history: false,
+            snoozed: false,
+        })))
+        .unwrap(),
+        r#"{"method":"rex","caller":{"pane_id":null,"workspace_id":null,"daemon_socket":null},"op":{"op":"attention","query":null,"target":null,"unread":true,"history":false,"snoozed":false}}"#
+    );
+    let acknowledged: Request =
+        serde_json::from_str(r#"{"method":"rex","caller":{},"op":{"op":"acknowledge","id":"ab"}}"#)
+            .unwrap();
+    assert_eq!(
+        acknowledged,
+        Request::Rex(call(RexOp::Acknowledge { id: "ab".into() }))
+    );
+    let snoozed: Request = serde_json::from_str(
+        r#"{"method":"rex","caller":{},"op":{"op":"snooze","id":"ab","seconds":600}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        snoozed,
+        Request::Rex(call(RexOp::Snooze {
+            id: "ab".into(),
+            seconds: 600,
+        }))
+    );
+    // Settling names one event and asks for nothing else: no action reaches
+    // the agent, so no other field is accepted.
+    assert!(
+        serde_json::from_str::<Request>(
+            r#"{"method":"rex","caller":{},"op":{"op":"acknowledge","id":"ab","resume":true}}"#
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn only_a_probe_waits() {
     assert_eq!(
         Request::Rex(call(RexOp::Doctor {
@@ -97,6 +138,18 @@ fn only_a_probe_waits() {
             session_id: "s".into(),
             block_id: "b".into(),
             target: None,
+        },
+        RexOp::Attention {
+            query: None,
+            target: None,
+            unread: false,
+            history: false,
+            snoozed: false,
+        },
+        RexOp::Acknowledge { id: "a".into() },
+        RexOp::Snooze {
+            id: "a".into(),
+            seconds: 60,
         },
     ] {
         assert_eq!(Request::Rex(call(op)).wait_seconds(), 0);

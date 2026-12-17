@@ -63,7 +63,7 @@ Every command accepts, after its command word:
   window. A command this process answers from files alone, marked "no app
   needed" below, accepts the ID and ignores it, so it never refuses one. A
   command about the whole app rather than one window — `status`, `window
-  list`, `tab list`, `rex list`, `rex agents`, `rex watch`, `events`, `notes list`, `caffeine`, `font`, `language`,
+  list`, `tab list`, `rex list`, `rex agents`, `rex watch`, `rex attention`, `events`, `notes list`, `caffeine`, `font`, `language`,
   `app hide`, and `app quit` — likewise changes nothing window by window, but
   the app still refuses an ID no window has.
 
@@ -372,6 +372,48 @@ failure, `done` is finished work, and `no report` means the terminal reports no
 status at all. `QUERY` keeps the agents whose host, session, block, name, label,
 kind, reason or state contains it, and a device whose target matches keeps all
 its agents.
+
+`spaceport rex attention [QUERY] [--target TARGET] [--unread] [--history]
+[--snoozed]` is the inbox: the events worth finding later, kept in the app's
+state directory so a finished, failed or blocked agent is still there after a
+restart. The app records one event per report that is `blocked`, `error` or
+`done`, with the verified device it happened on, the session and block IDs, the
+report's own hierarchical ID, its `kind`, `title` and `reason`, the server's
+`observed_at`, and when this app first and last read it. Nothing else is kept:
+no transcript, prompt, cell or credential, and no address. `--json` reports
+`{"schema": "rex.attention.v1", "now", "unread", "items"}`.
+
+A reconnect that reads the same report again names the same event, so it stays
+one row and keeps whatever was settled on it. The same agent failing later
+carries a later server `updated_at`, so it is a new, unread event even when its
+words are identical. Two hosts that share a session, block and report ID stay
+two events, because each names its own saved `target`. The inbox keeps 200
+events and drops one it has not seen for seven days; over the cap, the oldest
+acknowledged events go first.
+
+`QUERY` matches a device, session, block, report, kind, title, reason or state,
+and `--target` names one saved device. `--unread` lists only what nobody
+acknowledged, `--snoozed` adds what a snooze still holds back, and `--history`
+lists everything kept, snoozed events included. A listing names each event's
+device, state, `session_id/block_id`, report ID, when the app last saw it, and
+whether it is acknowledged or snoozed.
+
+An event names the device, session and block IDs `rex focus` takes, so a
+reader jumps to the pane that holds it: `--target` is the event's `target` (an
+empty one is the window's own surface). The event is a record of what the app
+last read, not proof the pane is there now; a device that is not connected
+keeps its rows and its `state` says so, and nothing here recovers the history
+of a run the app did not observe.
+
+`spaceport rex acknowledge ID` settles one event as read, and
+`spaceport rex snooze ID SECONDS` holds it out of the inbox that long (the app
+caps it at 30 days, and zero asks for it back). Both take the ID a listing
+printed and answer with the event as it now stands and the unread count.
+Neither is authority over the agent: nothing is authorized, resumed or answered
+on its behalf, and an event arriving while another is acknowledged stays unread.
+A snooze is a deadline rather than a countdown, so a restart keeps it; a reading
+earlier than the one it was asked at shows the event again instead of trusting
+a clock that moved. Both exit 5 when nothing keeps that ID and 8 when Rex is off.
 
 `spaceport rex doctor [--device DEVICE] [--probe]` explains why a Rex pane is
 stale or a device will not connect. It reads the state the running app already

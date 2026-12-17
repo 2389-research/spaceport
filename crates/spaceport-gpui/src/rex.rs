@@ -9,6 +9,7 @@ use spaceport_control_protocol::protocol::rex::{Failure, MAX_RECOVERY, Recovery}
 use spaceport_rex_client::State;
 mod actions;
 pub(crate) use actions::{Refusal, Route, route};
+pub(crate) mod attention;
 pub(crate) mod budget;
 mod connections;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

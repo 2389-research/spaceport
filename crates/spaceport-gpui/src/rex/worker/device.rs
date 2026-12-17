@@ -72,6 +72,10 @@ impl Ready {
         monitor.device = target.clone();
         monitor.pin = Some(self.identity.into());
         monitor.publish(self.initial);
+        // The roster this device was verified with is read into the inbox at
+        // once, so an agent blocked before it was added is found too.
+        let initial = monitor.fleet_device();
+        crate::rex::attention::Attention::note(cx, initial);
         monitor.register(cx);
         self.screens.install(target.clone(), cx);
         receive_observations(self.receive, target, cx);

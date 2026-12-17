@@ -51,6 +51,7 @@ pub(super) mod watch {
 use super::{Context, Output, exit, unexpected};
 use crate::control::protocol::rex::{DoctorReport, Failure, ProbeResult, RecoveryOutcome, Verdict};
 use crate::control::protocol::{Request, Response, RexOp};
+use crate::rex::attention::{Document as AttentionDocument, Receipt};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 use crate::rex::fleet::{Agent, Fleet, connection_word, state_word};
 use serde::Deserialize;
@@ -79,8 +80,20 @@ struct Report {
 }
 
 pub(super) fn run(context: &Context, op: RexOp) -> crate::Result<Output> {
+    // The attention inbox answers with its own document, and settling an
+    // event with the one it changed.
+    let settled = match op {
+        RexOp::Attention { .. } => Some(None),
+        RexOp::Acknowledge { .. } => Some(Some("acknowledged")),
+        RexOp::Snooze { .. } => Some(Some("snoozed")),
+        _ => None,
+    };
     match context.call(Request::Rex, op)? {
-        Response::Rex { reply } => output(reply),
+        Response::Rex { reply } => match settled {
+            Some(None) => attention_output(reply),
+            Some(Some(word)) => settle_output(reply, word),
+            None => output(reply),
+        },
         Response::RexDoctor { reply } => doctor(&reply),
         Response::Done { message } => Ok(Output::message(message)),
         response => Err(unexpected(response)),
@@ -470,4 +483,80 @@ fn agent_title(agent: &Agent) -> String {
         ),
         None => format!("{} · {}", field(&agent.label), field(&agent.session)),
     }
+}
+
+/// The attention inbox for a person: one line per event, most recently seen
+/// first, and the same document as JSON to settle one by ID.
+pub(super) fn attention_output(json: Value) -> crate::Result<Output> {
+    let document = AttentionDocument::deserialize(&json).map_err(crate::control::Error::Json)?;
+    let mut lines = vec![format!(
+        "Rex attention  {}  at {}",
+        count(document.unread, "unread"),
+        document.now
+    )];
+    for item in &document.items {
+        lines.push(item_line(item));
+    }
+    Ok(Output {
+        text: lines.join("\n"),
+        json: serde_json::to_value(&document)?,
+        status: 0,
+        stderr: String::new(),
+    })
+}
+
+/// What settling one event answered with: the event as it now stands, and how
+/// many are left unread.
+pub(super) fn settle_output(json: Value, word: &str) -> crate::Result<Output> {
+    let receipt = Receipt::deserialize(&json).map_err(crate::control::Error::Json)?;
+    let Some(item) = &receipt.item else {
+        // The app answers a receipt with the event it settled, or a refusal;
+        // one without it comes from an app of another version.
+        return Err(unexpected(Response::Rex { reply: json }));
+    };
+    let text = format!(
+        "{word} {}  {}",
+        field(&item.id),
+        count(receipt.unread, "unread")
+    );
+    Ok(Output {
+        text,
+        json: serde_json::to_value(&receipt)?,
+        status: 0,
+        stderr: String::new(),
+    })
+}
+
+/// One event's row: where it happened, what it said, and whether anybody has
+/// settled it.
+fn item_line(item: &crate::rex::attention::Item) -> String {
+    let target = if item.target.is_empty() {
+        "-".to_owned()
+    } else {
+        field(&item.target)
+    };
+    let marks = match (item.acknowledged_at, item.snoozed_until) {
+        (Some(_), _) => "  acknowledged",
+        (None, Some(_)) => "  snoozed",
+        (None, None) => "",
+    };
+    let mut line = format!(
+        "{}  {}  {}/{}  {}  seen {}{marks}",
+        target,
+        state_word(item.state, true),
+        field(&item.session_id),
+        field(&item.block_id),
+        field(&item.report_id),
+        item.last_seen,
+    );
+    for text in [item.title.as_deref(), item.reason.as_deref()]
+        .into_iter()
+        .flatten()
+        .map(field)
+        .filter(|text| !text.is_empty())
+    {
+        line.push_str("  ");
+        line.push_str(&text);
+    }
+    line
 }

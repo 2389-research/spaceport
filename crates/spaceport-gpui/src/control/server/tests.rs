@@ -6,6 +6,7 @@ mod core_status;
 #[cfg(windows)]
 mod pipe_status;
 mod rex;
+mod rex_attention;
 mod rex_watch;
 
 #[test]

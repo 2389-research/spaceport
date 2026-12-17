@@ -180,6 +180,8 @@ pub enum Error {
         #[source]
         source: spaceport_client::Error,
     },
+    #[error(transparent)]
+    RexAttention(#[from] crate::rex::attention::Error),
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[error(transparent)]
     RexPreset(#[from] crate::rex::presets::Error),

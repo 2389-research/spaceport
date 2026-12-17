@@ -32,6 +32,74 @@ pub(super) fn serve(
             target,
         } => incoming.respond(focus(&call.caller, session_id, block_id, target, cx)),
         RexOp::Doctor { device, probe } => explain(device.as_deref(), probe, incoming, watches, cx),
+        RexOp::Attention {
+            query,
+            target,
+            unread,
+            history,
+            snoozed,
+        } => incoming.respond(attention(query, target, unread, history, snoozed, cx)),
+        RexOp::Acknowledge { id } => incoming.respond(acknowledge(&id, cx)),
+        RexOp::Snooze { id, seconds } => incoming.respond(snooze(&id, seconds, cx)),
+    }
+}
+
+/// The attention inbox the app keeps on disk, so a finished, failed or blocked
+/// agent is still found after a restart. No device is contacted, and a launch
+/// without an inbox says Rex is off rather than answering an empty one.
+fn attention(
+    query: Option<String>,
+    target: Option<String>,
+    unread: bool,
+    history: bool,
+    snoozed: bool,
+    cx: &mut App,
+) -> Response {
+    if crate::rex::attention::Attention::of(cx).is_none() {
+        return Response::error(
+            ErrorCode::Unsupported,
+            "The Rex attention inbox is disabled",
+        );
+    }
+    let filter = crate::rex::attention::Filter {
+        query,
+        target,
+        unread,
+        history,
+        snoozed,
+    };
+    let listing = crate::rex::attention::Attention::listing(cx, &filter);
+    replied(listing, "The Rex attention inbox cannot be reported")
+}
+
+/// Settles one event as read. The answer names the event, and nothing about it
+/// reaches the agent.
+fn acknowledge(id: &str, cx: &mut App) -> Response {
+    let receipt = crate::rex::attention::Attention::acknowledge(cx, id);
+    settled(receipt)
+}
+
+/// Holds one event out of the inbox for `seconds`.
+fn snooze(id: &str, seconds: u64, cx: &mut App) -> Response {
+    let receipt = crate::rex::attention::Attention::snooze(cx, id, seconds);
+    settled(receipt)
+}
+
+fn settled(receipt: crate::rex::attention::Receipt) -> Response {
+    if receipt.item.is_none() {
+        return Response::error(ErrorCode::NotFound, "No Rex attention event has that ID");
+    }
+    replied(receipt, "The Rex attention event cannot be reported")
+}
+
+/// `reply` as a `rex` answer, or the failure that it could not be written.
+fn replied(reply: impl serde::Serialize, failed: &'static str) -> Response {
+    match serde_json::to_value(reply) {
+        Ok(reply) => Response::Rex { reply },
+        Err(error) => {
+            tracing::warn!(%error, "Rex attention reply");
+            Response::error(ErrorCode::Failed, failed)
+        }
     }
 }
 
