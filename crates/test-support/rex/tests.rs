@@ -80,3 +80,81 @@ fn a_scenario_names_the_platform_and_the_local_transport() {
     assert!(line.contains("no --version line"), "{line}");
     assert!(fixture.address().starts_with("unix:///"));
 }
+
+/// An executable inside the fixture's own root, for the probe to run.
+fn script(fixture: &RexFixture, name: &str, body: &str) -> PathBuf {
+    let path = fixture.dir.join(name);
+    fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+/// A child that stays up until a signal ends it, so a test owns its exit
+/// without waiting on a clock.
+fn spinning() -> Child {
+    let mut command = new_command(SHELL);
+    command
+        .args(["-c", "while :; do :; done"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    command.spawn().unwrap()
+}
+
+#[test]
+fn a_watch_reports_the_socket_a_server_serves() {
+    let fixture = RexFixture::new();
+    let _listening = std::os::unix::net::UnixListener::bind(fixture.socket()).unwrap();
+    let child = spinning();
+    let pid = child.id();
+    let socket = fixture.socket();
+    let (events, watched) = mpsc::channel();
+    let watcher = thread::spawn(move || watch(child, socket, events));
+    match watched.recv_timeout(STARTUP) {
+        Ok(Event::Ready) => {}
+        Ok(Event::Exited) => panic!("the server exited before it was stopped"),
+        Err(error) => panic!("no readiness notice within {}s: {error}", STARTUP.as_secs()),
+    }
+    signal(pid, nix::sys::signal::SIGKILL);
+    match watched.recv_timeout(STARTUP) {
+        Ok(Event::Exited) => {}
+        Ok(Event::Ready) => panic!("the watch reported readiness twice"),
+        Err(error) => panic!("no exit notice within {}s: {error}", STARTUP.as_secs()),
+    }
+    watcher.join().unwrap();
+}
+
+#[test]
+fn a_watch_reports_a_server_that_exits_before_it_serves() {
+    let fixture = RexFixture::new();
+    let mut command = new_command(SHELL);
+    command
+        .args(["-c", "exit 3"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let child = command.spawn().unwrap();
+    let socket = fixture.socket();
+    let (events, watched) = mpsc::channel();
+    let watcher = thread::spawn(move || watch(child, socket, events));
+    match watched.recv_timeout(STARTUP) {
+        Ok(Event::Exited) => {}
+        Ok(Event::Ready) => panic!("a server that bound no socket cannot be ready"),
+        Err(error) => panic!("no exit notice within {}s: {error}", STARTUP.as_secs()),
+    }
+    watcher.join().unwrap();
+}
+
+#[test]
+fn a_version_probe_reports_the_binarys_own_line() {
+    let fixture = RexFixture::new();
+    let probe = script(&fixture, "version.sh", "echo 'rex 9.9.9'\necho built today");
+    assert_eq!(fixture.binary_version(&probe), Some("rex 9.9.9".to_owned()));
+}
+
+#[test]
+fn a_version_probe_that_fails_reports_none() {
+    let fixture = RexFixture::new();
+    let probe = script(&fixture, "failing.sh", "exit 1");
+    assert_eq!(fixture.binary_version(&probe), None);
+}

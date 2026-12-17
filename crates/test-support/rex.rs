@@ -16,7 +16,10 @@ use std::{
     os::unix::fs::{DirBuilderExt, FileTypeExt, PermissionsExt},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc::{self, Receiver, Sender},
+    },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -29,10 +32,16 @@ pub const TMPDIR: &str = "SPACEPORT_REX_TEST_TMPDIR";
 
 static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(0);
 
+/// How often the watch of a server re-checks for the socket it waits on. The
+/// fixture's own wait is the channel receive; this cadence only shapes how soon
+/// a new server is noticed, and it runs on the watch's thread, never the test's.
+const READY: Duration = Duration::from_millis(20);
 const SHELL: &str = "/bin/sh";
 const STARTUP: Duration = Duration::from_secs(15);
 /// How long a stop waits for the server to exit on its own before a kill.
 const STOP: Duration = Duration::from_secs(5);
+/// How long a `--version` probe may hold before it is killed.
+const VERSION: Duration = Duration::from_secs(5);
 
 /// What one fixture run is, so an evidence block can record it.
 pub struct Scenario {
@@ -57,9 +66,67 @@ impl Scenario {
     }
 }
 
+/// What the watch of one server reports: a socket to connect to, or the exit of
+/// the server that was to serve it.
+enum Event {
+    Ready,
+    Exited,
+}
+
+/// A server this fixture started, beside the watch that reaps it.
+struct Running {
+    /// The notices the watcher posts: readiness first, then the exit.
+    events: Receiver<Event>,
+    /// The pid a stop signals; the watcher owns the `Child` itself.
+    pid: u32,
+    /// Reaps the server and posts its exit, so a stop never waits on the clock.
+    watcher: thread::JoinHandle<()>,
+}
+
+impl Running {
+    /// Stop only the child this fixture started.
+    ///
+    /// Termination first, then a wait on its exit, then a kill: the server may
+    /// hold children of its own (a session's shell), and a server that exits on
+    /// its own reaps them where a killed one leaves them. The kill is the
+    /// stuck-run escape, sized so a test fails rather than hangs.
+    fn stop(self) {
+        // The watcher reaps the server as soon as it exits, so a finished
+        // watcher means its pid may already name another process.
+        if !self.watcher.is_finished() {
+            // `std` has no terminate: the signal this sends is the convention
+            // for "please exit", which is what the stop means.
+            signal(self.pid, nix::sys::signal::SIGTERM);
+            if !self.exited() {
+                signal(self.pid, nix::sys::signal::SIGKILL);
+            }
+        }
+        // A killed server is reaped by the watcher too, so nothing outlives this.
+        let _ = self.watcher.join();
+    }
+
+    /// Blocks until the watch reports the exit, with `STOP` only bounding a
+    /// server that holds past the signal it was sent.
+    fn exited(&self) -> bool {
+        let deadline = Instant::now() + STOP;
+        loop {
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                return false;
+            };
+            match self.events.recv_timeout(left) {
+                Ok(Event::Exited) => return true,
+                // A readiness notice can lose the race to a stop, and the exit
+                // is still to come.
+                Ok(Event::Ready) => {}
+                Err(_) => return false,
+            }
+        }
+    }
+}
+
 // A fixture owner must stop and reap its child before the root is removed.
 pub struct RexFixture {
-    child: Option<Child>,
+    running: Option<Running>,
     /// The private root: configuration, state, home, temporary files and socket.
     pub dir: PathBuf,
     scenario: Scenario,
@@ -95,7 +162,7 @@ impl RexFixture {
         }
         File::create(dir.join("init.lua")).unwrap();
         let fixture = Self {
-            child: None,
+            running: None,
             dir,
             scenario: Scenario {
                 binary: None,
@@ -162,9 +229,10 @@ impl RexFixture {
     /// Start this fixture's server and wait until it serves the socket. A fresh
     /// fixture is asked not to restore a previous run's state.
     pub fn start(&mut self) {
-        assert!(self.child.is_none(), "the fixture is already running");
+        assert!(self.running.is_none(), "the fixture is already running");
         let binary = rex_binary();
-        self.scenario.binary = binary_version(&binary);
+        let version = self.binary_version(&binary);
+        self.scenario.binary = version;
         let child = self
             .command(&binary, "server.log")
             .args(["server", "run", "--listen"])
@@ -175,70 +243,93 @@ impl RexFixture {
             .arg(self.config())
             .spawn()
             .unwrap();
-        self.child = Some(child);
+        let pid = child.id();
+        let socket = self.socket();
+        let (events, watched) = mpsc::channel();
+        let watcher = thread::spawn(move || watch(child, socket, events));
+        self.running = Some(Running {
+            events: watched,
+            pid,
+            watcher,
+        });
         self.wait_for_listening();
     }
 
     /// Stop only the child this fixture started, and unlink the socket it owned.
-    ///
-    /// Termination first, then a bounded wait, then a kill: the server may hold
-    /// children of its own (a session's shell), and a server that exits on its
-    /// own reaps them where a killed one leaves them. The kill is the stuck-run
-    /// escape, sized so a test fails rather than hangs.
     pub fn stop(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            // `std` has no terminate: the signal this sends is the convention
-            // for "please exit", which is what the stop means.
-            #[cfg(unix)]
-            terminate(&child);
-            #[cfg(unix)]
-            let deadline = Instant::now() + STOP;
-            #[cfg(unix)]
-            while child.try_wait().is_ok_and(|waited| waited.is_none()) && Instant::now() < deadline
-            {
-                thread::sleep(STOP / 50);
-            }
-            let _ = child.kill();
-            let _ = child.wait();
+        if let Some(running) = self.running.take() {
+            running.stop();
         }
         // A killed server cannot unlink its socket, and the path is this
         // fixture's own inside its private root.
         let _ = fs::remove_file(self.socket());
     }
 
-    fn listening(&self) -> bool {
-        fs::symlink_metadata(self.socket()).is_ok_and(|meta| meta.file_type().is_socket())
-    }
-
-    fn wait_for_listening(&mut self) {
+    /// Waits for the server to serve its socket, completing on the watch's
+    /// notice: `STARTUP` only bounds a server that never serves it.
+    fn wait_for_listening(&self) {
         let log = self.dir.join("server.log");
+        let running = self.running.as_ref().unwrap();
         eprintln!(
             "isolated rex server pid={} dir={}",
-            self.child.as_ref().unwrap().id(),
+            running.pid,
             self.dir.display()
         );
-        let deadline = Instant::now() + STARTUP;
-        loop {
-            if self.listening() {
-                break;
-            }
-            let child = self.child.as_mut().unwrap();
-            assert!(
-                child.try_wait().unwrap().is_none(),
+        match running.events.recv_timeout(STARTUP) {
+            Ok(Event::Ready) => {}
+            Ok(Event::Exited) => panic!(
                 "the rex server exited during startup; inspect {}",
                 log.display()
-            );
-            assert!(
-                Instant::now() < deadline,
+            ),
+            Err(_) => panic!(
                 "the rex server served no socket within {}s; inspect {}",
                 STARTUP.as_secs(),
                 log.display()
-            );
-            thread::sleep(Duration::from_millis(20));
+            ),
         }
         // The client refuses a socket another principal can reach, so the
         // fixture restricts the socket it owns before any client connects.
         fs::set_permissions(self.socket(), fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
+    /// A copy of the binary's own version, as the evidence block records the
+    /// build.
+    ///
+    /// A probe that stalls holds a start before the fixture owns anything it
+    /// could stop, so the report goes to a file under this root and the probe
+    /// runs under `VERSION`, which only bounds a stuck binary.
+    fn binary_version(&self, binary: &Path) -> Option<String> {
+        let report = self.dir.join("version.log");
+        let mut child = new_command(binary)
+            .arg("--version")
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(File::create(&report).ok()?))
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        let pid = child.id();
+        let (exited, exit) = mpsc::channel();
+        let watcher = thread::spawn(move || {
+            let _ = exited.send(child.wait().is_ok_and(|status| status.success()));
+        });
+        let served = match exit.recv_timeout(VERSION) {
+            Ok(served) => served,
+            Err(_) => {
+                // A probe stuck past its bound is killed, which it cannot ignore.
+                if !watcher.is_finished() {
+                    signal(pid, nix::sys::signal::SIGKILL);
+                }
+                let _ = watcher.join();
+                return None;
+            }
+        };
+        let _ = watcher.join();
+        if !served {
+            return None;
+        }
+        first_line(&fs::read(&report).ok()?)
     }
 }
 
@@ -267,22 +358,6 @@ fn explicit_binary(value: Option<OsString>) -> PathBuf {
     binary
 }
 
-/// A copy of the binary's own version, as the evidence block records the build.
-fn binary_version(binary: &Path) -> Option<String> {
-    let output = new_command(binary)
-        .arg("--version")
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .stdin(Stdio::null())
-        .output()
-        .ok()?;
-    output
-        .status
-        .success()
-        .then_some(output.stdout.as_slice())
-        .and_then(first_line)
-}
-
 /// The first non-empty line of a version report.
 fn first_line(stdout: &[u8]) -> Option<String> {
     std::str::from_utf8(stdout)
@@ -293,12 +368,47 @@ fn first_line(stdout: &[u8]) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Asks `child` to exit, the way a stop means it.
+/// Whether `path` already names a socket a server bound there.
+fn is_socket(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_socket())
+}
+
+/// Watches one server for the fixture: waits for the socket it serves, then for
+/// the server to exit, and posts each on `events`.
+///
+/// A socket's appearance and a child's exit are both outside what `std` blocks
+/// on, so the readiness leg retries a cheap stat on this thread. What the test
+/// waits on is the receive on the channel, and `STARTUP` bounds only a server
+/// stuck before it serves.
+fn watch(mut child: Child, socket: PathBuf, events: Sender<Event>) {
+    let deadline = Instant::now() + STARTUP;
+    loop {
+        if is_socket(&socket) {
+            let _ = events.send(Event::Ready);
+            break;
+        }
+        // A server that exits before it serves is reported at once instead of at
+        // the deadline.
+        if child.try_wait().is_ok_and(|waited| waited.is_some()) {
+            let _ = events.send(Event::Exited);
+            return;
+        }
+        if Instant::now() >= deadline {
+            break;
+        }
+        thread::sleep(READY);
+    }
+    // A server past its deadline is still reaped, so a stop sees its exit.
+    let _ = child.wait();
+    let _ = events.send(Event::Exited);
+}
+
+/// Sends `signal` to the child this fixture started, by the pid it was given.
 #[cfg(unix)]
-fn terminate(child: &Child) {
+fn signal(pid: u32, signal: nix::sys::signal::Signal) {
     let _ = nix::sys::signal::kill(
-        nix::unistd::Pid::from_raw(child.id().try_into().unwrap_or(0)),
-        nix::sys::signal::SIGTERM,
+        nix::unistd::Pid::from_raw(pid.try_into().unwrap_or(0)),
+        signal,
     );
 }
 

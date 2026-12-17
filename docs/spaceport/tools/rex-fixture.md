@@ -27,9 +27,12 @@ socket outside its own private root. Contract:
 - Only the exact child the fixture started is killed and waited for, and the
   socket path it owns is unlinked. A fixture started with `--restore=false` keeps
   no state across a restart, which is what makes the restart scenario repeatable.
-- No test waits on a clock: startup polls with a bounded deadline that names the
-  log, and every other wait completes on a signal — a channel, a joined thread, a
-  socket error. Timeouts only fail a stuck run.
+- A test never waits on a clock. A watch of the server posts readiness and the
+  server's exit on one channel, and the starting test blocks on that channel; a
+  stop blocks on the same channel for the exit. Both deadlines (`STARTUP`,
+  `STOP`) only bound a stuck run, and a `--version` probe that stalls is bounded
+  and killed the same way. The watch's own retry of the cheap socket `stat` runs
+  on its thread, because a socket's appearance is not a signal `std` blocks on.
 - The fixture prints `platform=… transport=unix server=…` (the binary's own
   `--version` line when it prints one) and its private root, for the evidence
   block. The root is quoted as a pattern, never committed.
@@ -88,9 +91,11 @@ against an unsent click.
 cargo test --locked -p spaceport-rex-client --all-features --test rex_fixture
 ```
 
-Seven tests over the fixture itself, none of which starts a server: the binary
+Eleven tests over the fixture itself, none of which starts a server: the binary
 rule (missing, relative, directory, accepted), the private root and its removal
-on drop, the version-line parse, and the scenario metadata.
+on drop, the version-line parse, the scenario metadata, the readiness and exit
+notices a watch posts for a server that serves and one that exits first, and the
+bounded `--version` probe for a binary that prints a line and one that fails.
 
 ## Documented, not built in this slice
 
