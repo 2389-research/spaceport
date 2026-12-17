@@ -14,9 +14,9 @@ The A52 numbers reproduce: 629, 900 and 1036 ms in three trials for
 Herdr `0.9.5` (`/opt/homebrew/bin/herdr`, sha256
 `1eb937793c3414a15ee1952c4bc1c9dd0cb2bf5601ac594a4e0016ccd50f94e6`), macOS
 26.7.1 arm64. One private named session under `/tmp`, every command under
-`env -i` with only that fixture's `HOME`, `TMPDIR`, `HERDR_TEST_TMPDIR` and
-`XDG_*`. No Spaceport process ran: only the `herdr` binary and its private
-server were involved.
+`env -i` with only that fixture's `HOME`, `PATH`, `TMPDIR`,
+`HERDR_TEST_TMPDIR` and `XDG_*`. No Spaceport process ran: only the `herdr`
+binary and its private server were involved.
 
 The fixture is the A52 shape: workspace `w1`, two `--no-focus` tabs, each pane
 at an `-sh` prompt. The report targets `w1:p3`; a poll reads `pane get` every
@@ -31,18 +31,21 @@ at an `-sh` prompt. The report targets `w1:p3`; a poll reads `pane get` every
 | 3 | 1036 ms (8 polls) |
 
 A second probe held the fixture fixed and changed one condition at a time:
-`docs/investigations/report-agent-durability-1180.sh`. It reports
-`--state blocked`, then polls `pane get` for up to 4 s. The table is one run;
-the clear time varies with which detection pass sees the shell.
+`docs/investigations/report-agent-durability-1180.sh`, with its raw output in
+`report-agent-durability-1180.log`. It reports `--state blocked`, then runs
+`pane get` 40 times with at least 100 ms between calls; each call's own
+latency adds to that, so the loop is about 4 s nominally and longer on the
+wall clock. The table is one run; the clear time varies with which detection
+pass sees the shell.
 
 | Variant | Action | Result (one run) |
 | --- | --- | --- |
-| A | custom label `reviewer`, shell at prompt | cleared at 626 ms |
-| B | known label `claude`, shell at prompt | still `blocked` after 4 s |
-| C | custom label, `--agent-session-id S1` | cleared at 146 ms |
-| D | `report-agent-session` then `report-agent` | cleared at 985 ms |
-| E | custom label, foreground `sleep 300` | still `blocked` after 4 s |
-| F | variant E, then Ctrl-C back to the shell prompt | cleared at 26 ms |
+| A | custom label `reviewer`, shell at prompt | cleared at 630 ms |
+| B | known label `claude`, shell at prompt | still `blocked` after 40 polls (about 4 s nominal or longer) |
+| C | custom label, `--agent-session-id S1` | cleared at 382 ms |
+| D | `report-agent-session` then `report-agent` | cleared at 856 ms |
+| E | custom label after `sleep 300` is in front | still `blocked` after 40 polls (about 4 s nominal or longer) |
+| F | variant E, then Ctrl-C and the shell back in front | cleared at 507 ms |
 | G | custom label, then read after 1.5 s with no poll | `unknown` |
 
 Variant G rules out the poll itself. Variants C and D rule out session
