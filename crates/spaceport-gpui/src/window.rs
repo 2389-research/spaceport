@@ -140,6 +140,9 @@ pub(crate) struct SpaceportWindow {
     /// The runs of the panel the sidebar's own parts fill, as the ambient layer
     /// behind its rows last measured them.
     pub(crate) ambient_occupancy: spaceport_sidebar::ambient::Occupancy,
+    /// The ambient scene's own view, beside the sidebar's rows; see
+    /// `sidebar::AmbientView`.
+    pub(crate) ambient_view: Entity<sidebar::AmbientView>,
     /// A tab torn off another window, waiting for its host to be listed.
     pub(crate) arrival: Option<(tab_tear::TornTab, AnyWindowHandle)>,
     /// The picture and platform appearance `[backdrop]` asks for.

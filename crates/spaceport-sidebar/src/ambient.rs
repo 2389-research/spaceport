@@ -17,9 +17,9 @@
 //!
 //! The app drives the loop on the synced motion clock at [`AMBIENT_MAX_FPS`],
 //! so QA > Slow Animations slows it with every other motion and GPUI holds
-//! the first frame under reduced motion. Off by default; while a style is on,
-//! the sidebar's cached view rebuilds a frame per tick, which at sixty frames a
-//! second is the largest thing the scene costs.
+//! the first frame under reduced motion. Off by default; a style that is on
+//! draws in a view of its own under the sidebar's rows, so a tick repaints the
+//! scene and leaves the rows' cached view alone.
 
 pub mod alien;
 pub mod draw;
@@ -106,6 +106,12 @@ pub fn animation() -> Animation {
     Animation::new(duration(Duration::from_secs_f32(LOOP)))
         .repeat_synced()
         .with_max_fps(AMBIENT_MAX_FPS)
+}
+
+/// Whether `ambient` draws anything at all: one of the sidebar's own scenes or
+/// a ported study, and nothing when it is off.
+pub fn draws(ambient: Ambient) -> bool {
+    study::scene(ambient).is_some()
 }
 
 /// The scene behind the sidebar's rows, filling the panel it is given, or

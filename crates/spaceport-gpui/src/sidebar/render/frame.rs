@@ -55,7 +55,8 @@ impl SpaceportWindow {
         let theme = &self.theme;
         // The ambient layer draws against what this frame's parts reported on
         // the frame before, so the measurement opens before any of them are
-        // built.
+        // built. The layer itself is a view of its own beside this one, so a
+        // tick of its scene does not rebuild these rows.
         self.ambient_occupancy.begin();
         div()
             .id("sidebar")
@@ -74,19 +75,14 @@ impl SpaceportWindow {
             .text_size(px(font.size))
             .line_height(px(line_height(font)))
             .text_color(rgb(theme.foreground))
-            .bg(self.fill().panel(theme.sidebar_background()))
+            // The scene's view paints the panel's fill where a scene lies on
+            // it, since here the fill would paint over the scene; with no
+            // scene this panel is the fill, and the rows read on it.
+            .when(!self.ambient_layer_shown(), |sidebar| {
+                sidebar.bg(self.fill().panel(theme.sidebar_background()))
+            })
             .border_e(px(1.))
             .border_color(rgb(theme.active))
-            // Painted first, so every heading and row reads over it, and a
-            // canvas with no handlers, so the pointer never finds it.
-            .when_some(
-                spaceport_sidebar::ambient::layer(
-                    self.config.sidebar_style.ambient,
-                    spaceport_sidebar::ambient::Ink::of(theme),
-                    &self.ambient_occupancy,
-                ),
-                |sidebar, scene| sidebar.child(scene),
-            )
             // Zero flex bases keep long workspace lists from displacing agents.
             .child(
                 div()
