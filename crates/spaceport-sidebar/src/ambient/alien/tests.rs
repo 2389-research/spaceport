@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
 
-mod commands;
-mod layout;
+mod frame;
+mod gap;
 mod phase;
 
 /// The panels the review app checks every study in: the sidebar at its own

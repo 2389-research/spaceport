@@ -5,8 +5,8 @@
 //! it.
 
 use super::{
-    engine::{G, Ink, Sweep},
-    math::{TAU, arc_points, hash, pulse, ramp, sample},
+    draw::{G, Ink, Sweep, arc_points},
+    stage::{TAU, hash, pulse, ramp, sample},
 };
 
 /// Spare height at which the readouts start to show, and the height at which
@@ -18,7 +18,7 @@ const SPARE_FULL: f32 = 60.;
 /// Everything before a study's own figure: the cues at the panel's edges, the
 /// backlight, and the readouts, which fade in as the gap outgrows the study's
 /// span.
-pub(super) fn draw(g: &mut G) {
+pub(super) fn draw(g: &mut G<'_>) {
     cues(g);
     backlight(g);
     let spare = ((g.unit_h - g.stage.span) / 2.).max(0.);
@@ -31,7 +31,7 @@ pub(super) fn draw(g: &mut G) {
 /// Bars down both edges of the panel, outside the rows: they extend the usable
 /// area without putting an animated mark on text. The long bars are the muted
 /// ink and the short ones the primary, so each edge reads as a scale.
-fn cues(g: &mut G) {
+fn cues(g: &mut G<'_>) {
     let edge = g.unit_h * 0.5 - 10.;
     let (q, i, unit_w) = (g.q, g.i as f32, g.unit_w);
     for side in [-1., 1.] {
@@ -53,7 +53,7 @@ fn cues(g: &mut G) {
 /// Nested low-opacity rings and paired vanes keep the vector field continuous
 /// behind whatever figure the study draws. The two membrane studies are taller
 /// than they are round, so their backlight is squashed to match.
-fn backlight(g: &mut G) {
+fn backlight(g: &mut G<'_>) {
     let aspect = if g.i == 1 || g.i == 8 { 1.35 } else { 0.92 };
     for j in 0..6 {
         let ring = arc_points(0., 0., 103. - j as f32 * 12., 0., TAU, 48, aspect);
@@ -89,7 +89,7 @@ fn backlight(g: &mut G) {
 /// points between the figure and each edge, and a channel above and below the
 /// figure whose kind follows the study. `spare` is the local height left over
 /// beyond the study's span and `gain` how much of it may be used.
-fn readouts(g: &mut G, spare: f32, gain: f32) {
+fn readouts(g: &mut G<'_>, spare: f32, gain: f32) {
     let top = -g.unit_h / 2. + 19.;
     let base = g.unit_h / 2. - 19.;
     edge_rows(g, top, base, gain);
@@ -107,7 +107,7 @@ fn readouts(g: &mut G, spare: f32, gain: f32) {
 /// The glyph run, the bar run and the rule at each end of the panel: the
 /// readout that is always there once the gap outgrows the figure. `bright`
 /// draws the marks that carry data and `faint` the rules between them.
-fn edge_rows(g: &mut G, top: f32, base: f32, gain: f32) {
+fn edge_rows(g: &mut G<'_>, top: f32, base: f32, gain: f32) {
     let bright = 0.57 * gain;
     let faint = 0.25 * gain;
     let (q, i) = (g.q, g.i as i32);
@@ -152,7 +152,7 @@ fn edge_rows(g: &mut G, top: f32, base: f32, gain: f32) {
 /// The bus the figure feeds: three branches to each edge, the blocks they pass
 /// through, a rule of ticks across each branch, and the travelling node that
 /// follows the control.
-fn bus(g: &mut G, spare: f32, band: f32) {
+fn bus(g: &mut G<'_>, spare: f32, band: f32) {
     let reach = g.stage.span / 2.;
     let (q, m, h, i) = (g.q, g.m, g.unit_h, g.i as f32);
     let band_cycle = (g.i % 3) as f32 + 1.;
@@ -204,7 +204,7 @@ fn bus(g: &mut G, spare: f32, band: f32) {
 
 /// The channel above and the one below the figure. The study's place in the
 /// order decides which of four kinds each one draws, so the pair never repeats.
-fn channels(g: &mut G, top: f32, base: f32, spare: f32, narrow: f32, band: f32) {
+fn channels(g: &mut G<'_>, top: f32, base: f32, spare: f32, narrow: f32, band: f32) {
     let above = top + spare * 0.42;
     let below = base - spare * 0.39;
     for (s, v) in [above, below].into_iter().enumerate() {
@@ -218,7 +218,7 @@ fn channels(g: &mut G, top: f32, base: f32, spare: f32, narrow: f32, band: f32) 
 }
 
 /// Three waves over one baseline, with the ticks of the grid they sample.
-fn waves(g: &mut G, v: f32, narrow: f32, band: f32) {
+fn waves(g: &mut G<'_>, v: f32, narrow: f32, band: f32) {
     let (q, m) = (g.q, g.m);
     for k in 0..3 {
         let curve = sample(96, |f, _| {
@@ -237,7 +237,7 @@ fn waves(g: &mut G, v: f32, narrow: f32, band: f32) {
 }
 
 /// A histogram of bars whose own lengths carry the wave.
-fn bars(g: &mut G, v: f32, narrow: f32, band: f32) {
+fn bars(g: &mut G<'_>, v: f32, narrow: f32, band: f32) {
     let (q, m) = (g.q, g.m);
     for j in 0..46 {
         let p = j as f32 / 45.;
@@ -258,7 +258,7 @@ fn bars(g: &mut G, v: f32, narrow: f32, band: f32) {
 
 /// Five rings, each broken open at the control's angle and read by a glyph in
 /// its middle.
-fn rings(g: &mut G, v: f32, band: f32) {
+fn rings(g: &mut G<'_>, v: f32, band: f32) {
     let (q, m) = (g.q, g.m);
     for j in 0..5 {
         let x = (j as f32 - 2.) * 36.;
@@ -272,7 +272,7 @@ fn rings(g: &mut G, v: f32, band: f32) {
 }
 
 /// A lattice of blocks whose lengths the wave sets, like an unexplained readout.
-fn blocks(g: &mut G, v: f32, band: f32) {
+fn blocks(g: &mut G<'_>, v: f32, band: f32) {
     let (q, m) = (g.q, g.m);
     for j in 0..9 {
         for k in 0..4 {
@@ -287,7 +287,7 @@ fn blocks(g: &mut G, v: f32, band: f32) {
 
 /// The two tall runs of indexed points a generous gap earns, one above and one
 /// below the figure.
-fn points(g: &mut G, spare: f32) {
+fn points(g: &mut G<'_>, spare: f32) {
     let gain = 0.35 * ramp(125., 215., spare);
     let (q, span, i) = (g.q, g.stage.span, g.i as i32);
     for sign in [-1., 1.] {
