@@ -513,6 +513,24 @@ impl SpaceportWindow {
         Run::Done
     }
 
+    /// A row already at either end stays where it is: the command then asks
+    /// the daemon for nothing.
+    pub(super) fn command_move_workspace(
+        &mut self,
+        command: Command,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Run {
+        match self.move_selected_workspace(command) {
+            Ok(_) => Run::Done,
+            Err(refusal) => {
+                // The window showed why the move was not sent.
+                cx.notify();
+                Run::Refused(refusal)
+            }
+        }
+    }
+
     pub(super) fn command_reload_config(
         &mut self,
         _command: Command,

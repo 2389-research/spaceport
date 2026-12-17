@@ -289,6 +289,19 @@ impl Plan {
         self.units.iter().position(|unit| unit.contains(&index))
     }
 
+    /// The move one place up makes: the carried unit past the unit above it.
+    /// `None` at the top of the list, where a drag would put the row back
+    /// where it came from.
+    pub fn up(&self, workspaces: &[ClientShellWorkspace]) -> Option<MoveBlock> {
+        self.request(workspaces, self.dragged.checked_sub(1)?)
+    }
+
+    /// The move one place down makes: the carried unit past the unit below
+    /// it. `None` at the end of the list.
+    pub fn down(&self, workspaces: &[ClientShellWorkspace]) -> Option<MoveBlock> {
+        self.request(workspaces, self.dragged + 2)
+    }
+
     /// The move that dropping into `slot`, the gap before unit `slot`, makes.
     /// `None` for the two gaps around the carried unit, which move nothing.
     pub fn request(&self, workspaces: &[ClientShellWorkspace], slot: usize) -> Option<MoveBlock> {

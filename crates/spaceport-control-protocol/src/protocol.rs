@@ -8,6 +8,7 @@ pub mod hosts;
 pub mod settings;
 pub mod tabs;
 pub mod work;
+pub mod workspace;
 
 use serde::{Deserialize, Serialize};
 
@@ -47,7 +48,8 @@ use serde::{Deserialize, Serialize};
 /// 42: added the read-only `rex list` request and its reply.
 /// 43: focus an already attached Rex terminal by its native IDs.
 /// 44: added the `chat stop`, `chat resume`, and `chat clear-queue` requests.
-pub const PROTOCOL_VERSION: u32 = 44;
+/// 45: added the `workspace move` request.
+pub const PROTOCOL_VERSION: u32 = 45;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;
@@ -83,6 +85,8 @@ pub enum Request {
     Link(Call<LinkOp>),
     #[serde(rename = "chat")]
     Chat(Call<chat::ChatOp>),
+    #[serde(rename = "workspace")]
+    Workspace(Call<workspace::WorkspaceOp>),
 }
 
 /// Inspect the observation or focus an open pane. No endpoint or input can be supplied.
@@ -130,6 +134,7 @@ impl Request {
             Self::Events(call) => &call.caller,
             Self::Link(call) => &call.caller,
             Self::Chat(call) => &call.caller,
+            Self::Workspace(call) => &call.caller,
         }
     }
 
@@ -153,6 +158,7 @@ impl Request {
             | Self::Ui(_)
             | Self::Command(_)
             | Self::Work(_)
+            | Self::Workspace(_)
             | Self::Rex(_)
             | Self::Link(_) => 0,
         };

@@ -364,6 +364,22 @@ $ notes list extra
 error Unexpected { command: "notes", argument: "extra" }: notes: unexpected extra
 $ notes explode
 error UnknownCommand { family: "notes", command: "explode" }: Unknown notes command: explode
+$ workspace
+error InvalidValue("move"): Invalid move
+$ workspace move
+error InvalidValue("up|down"): Invalid up|down
+$ workspace move up
+json=false window=none {"method":"workspace","op":{"op":"move_up"}}
+$ workspace move down
+json=false window=none {"method":"workspace","op":{"op":"move_down"}}
+$ workspace move up --json --window 3
+json=true window=3 {"method":"workspace","op":{"op":"move_up"}}
+$ workspace move sideways
+error InvalidValue("up|down"): Invalid up|down
+$ workspace shift
+error UnknownCommand { family: "workspace", command: "shift" }: Unknown workspace command: shift
+$ workspace move up extra
+error Unexpected { command: "workspace", argument: "extra" }: workspace: unexpected extra
 $ worktree
 json=false window=none {"method":"work","op":{"op":"mute_status"}}
 $ worktree status

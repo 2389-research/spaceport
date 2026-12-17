@@ -5,7 +5,9 @@
 //! and sends the request over the selected endpoint.
 
 use crate::SpaceportWindow;
+use crate::controls::Command;
 use crate::i18n::fl;
+use crate::window::Refusal;
 use gpui::{Context, Pixels, Point};
 use spaceport_reorder::{LIFT_DELAY, LIFT_DISTANCE, SETTLE_TIMEOUT};
 use spaceport_sidebar::reorder::{Phase, Plan, Target, WorkspaceDrag};
@@ -85,6 +87,53 @@ impl SpaceportWindow {
         *gap = target(offset);
         cx.notify();
         true
+    }
+
+    /// Moves the selected workspace one row up or down its host's list, as
+    /// dropping its row one gap along does, and returns whether a reorder
+    /// went to the daemon: a row already at that end, or a list of one row,
+    /// stays where it is. The daemon owns the order, so the sidebar follows
+    /// the next snapshot as it does after a drag.
+    pub(crate) fn move_selected_workspace(&mut self, command: Command) -> Result<bool, Refusal> {
+        if !self.live.status.is_connected() {
+            return Err(Refusal::NotConnected);
+        }
+        let Some(snapshot) = &self.live.snapshot else {
+            return Err(Refusal::NotConnected);
+        };
+        let connection = &self.endpoints[self.selected_endpoint].connection;
+        let Some(handle) = &connection.handle else {
+            return Err(Refusal::NotConnected);
+        };
+        let workspaces = &snapshot.workspaces;
+        let Some(plan) = snapshot
+            .focused_workspace_id
+            .as_deref()
+            .and_then(|focused| Plan::new(workspaces, focused))
+        else {
+            return Ok(false);
+        };
+        let step = match command {
+            Command::MoveWorkspaceUp => plan.up(workspaces),
+            Command::MoveWorkspaceDown => plan.down(workspaces),
+            // Only these two name a direction; anything else moves nothing.
+            _ => None,
+        };
+        let Some(request) = step else {
+            return Ok(false);
+        };
+        let reorder = request.reorder(workspaces, self.live.supports_workspace_move);
+        let queued = handle.reorder_workspaces(&snapshot.boot_id, &reorder);
+        match queued {
+            Ok(_) => Ok(true),
+            Err(error) => {
+                self.notices.show(
+                    crate::notice::Cause::Command,
+                    fl!("sidebar-workspace-move-not-sent", error = error.to_string()),
+                );
+                Err(Refusal::QueueFailed)
+            }
+        }
     }
 
     /// Ends the drag on release, sending its move if it was lifted over a gap.

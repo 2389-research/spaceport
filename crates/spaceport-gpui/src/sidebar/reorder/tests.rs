@@ -2,6 +2,7 @@ use super::*;
 
 mod drag_phases;
 mod exclusive;
+mod moving;
 
 /// A second device with three workspaces, never connected.
 fn remote(id: &str) -> crate::endpoint::Endpoint {

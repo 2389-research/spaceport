@@ -438,7 +438,7 @@ pub(super) fn command(call: Call<CommandOp>, cx: &mut App) -> Response {
 
 /// What the window's refusal answers the control socket: the command did not
 /// run, so the answer says why instead of claiming it did.
-fn refused(name: &str, refusal: Refusal) -> Response {
+pub(super) fn refused(name: &str, refusal: Refusal) -> Response {
     let message = match refusal {
         Refusal::Fenced => {
             format!("{name} not sent: the window is still activating a terminal")
