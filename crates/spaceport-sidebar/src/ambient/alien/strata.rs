@@ -5,7 +5,7 @@
 //! gain of both together and the trace never reads as a signal of its own.
 
 use super::super::draw::{G, Ink};
-use super::{hash, pulse};
+use super::super::stage::{hash, pulse};
 
 /// The lattice the city stands on: rows across the field and columns along it.
 /// A cell further out than [`COLUMNS`] from the middle is left to the field's
