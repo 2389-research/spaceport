@@ -11,6 +11,7 @@ mod reconnect_focus;
 mod recovery_request;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod restart;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod startup;
 
 #[test]
