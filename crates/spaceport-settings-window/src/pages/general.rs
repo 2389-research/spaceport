@@ -14,6 +14,7 @@
 
 use crate::forms;
 use crate::inputs::{NumberPreview, number_value};
+use crate::look::SettingsLook;
 use crate::ui::{
     self, Dropdown, DropdownReport, Editing, Look, Number, NumberChange, Override, Unit,
 };
@@ -24,7 +25,7 @@ use spaceport_settings::fields::{CLIPBOARD_POSITIONS, DropdownField, NumberField
 use spaceport_settings::herdr_settings::Edit as SharedEdit;
 use spaceport_settings::notifications::{ClipboardToast, ClipboardToastSettings};
 use spaceport_settings::preferences::Preference;
-use spaceport_settings::{AppIcon, ChatLauncher, ChatLayoutMode, Feature, Features, Theme, chat};
+use spaceport_settings::{AppIcon, ChatLauncher, ChatLayoutMode, Feature, Features, chat};
 use std::rc::Rc;
 
 pub mod app_icon;
@@ -191,7 +192,7 @@ type OnReport = dyn Fn(Report, &mut Window, &mut App);
 /// them. `editing` is the window's text field for the chat width, while it is
 /// typed into.
 pub fn general(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     values: Values<'_>,
     editing: Option<Editing>,
     supplied: Supplied,
@@ -205,39 +206,39 @@ pub fn general(
         startup,
     } = supplied;
     let drawn = Drawn {
-        theme,
+        look,
         values: &values,
         on_report: &on_report,
     };
     div()
         .flex()
         .flex_col()
-        .child(interface_section(theme, language, app_icon_keys, &drawn))
-        .child(features_section(theme, &drawn))
+        .child(interface_section(look, language, app_icon_keys, &drawn))
+        .child(features_section(look, &drawn))
         .children(
             drawn
                 .available(Availability::AcpChats)
-                .then(|| chat_section(theme, editing, &drawn)),
+                .then(|| chat_section(look, editing, &drawn)),
         )
         .children(
             drawn
                 .available(Availability::AcpChats)
-                .then(|| chat_env_card(theme, chat_env, &drawn)),
+                .then(|| chat_env_card(look, chat_env, &drawn)),
         )
-        .child(clipboard_section(theme, &drawn))
-        .child(skill_section(theme, &drawn))
+        .child(clipboard_section(look, &drawn))
+        .child(skill_section(look, &drawn))
         .children(startup)
 }
 
-/// One render of the page's values, with the theme and the report they answer
+/// One render of the page's values, with the look it draws in and the report they answer
 /// through, so a section builder needs one argument.
 struct Drawn<'a> {
-    theme: &'a Theme,
+    look: SettingsLook<'a>,
     values: &'a Values<'a>,
     on_report: &'a Rc<OnReport>,
 }
 
-impl Drawn<'_> {
+impl<'a> Drawn<'a> {
     /// Whether the page draws the row needing `availability` right now.
     fn available(&self, availability: Availability) -> bool {
         let values = self.values;
@@ -263,9 +264,9 @@ impl Drawn<'_> {
         id: &'static str,
         checked: bool,
         edit: Preference,
-    ) -> ui::Row {
+    ) -> ui::Row<'a> {
         switch_row(
-            self.theme,
+            self.look,
             entry,
             id,
             checked,
@@ -280,7 +281,7 @@ impl Drawn<'_> {
 /// picker, the toggles that change what the window shows, and the switches
 /// that wait for restart.
 fn interface_section(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     language: AnyElement,
     app_icon_keys: app_icon::Keys,
     drawn: &Drawn<'_>,
@@ -288,11 +289,11 @@ fn interface_section(
     let values = drawn.values;
     let on_report = drawn.on_report.clone();
     div()
-        .child(ui::section(theme, &message(INTERFACE, &[]), None))
+        .child(ui::section(look, &message(INTERFACE, &[]), None))
         .child(language)
-        .child(ui::row(theme, &catalog::GENERAL_APP_ICON))
+        .child(ui::row(look, &catalog::GENERAL_APP_ICON))
         .child(app_icon::picker(
-            theme,
+            look,
             values.app_icon,
             values.enabled,
             app_icon_keys,
@@ -333,7 +334,7 @@ fn interface_section(
         .children(
             values
                 .restart_required
-                .then(|| restart_note(theme, "general-herdr-core-restart", RESTART)),
+                .then(|| restart_note(look, "general-herdr-core-restart", RESTART)),
         )
         .when(
             drawn.available(catalog::GENERAL_REX.availability),
@@ -348,31 +349,31 @@ fn interface_section(
                     .children(
                         values
                             .rex_restart_required
-                            .then(|| restart_note(theme, "general-rex-restart", REX_RESTART)),
+                            .then(|| restart_note(look, "general-rex-restart", REX_RESTART)),
                     )
             },
         )
 }
 
-fn restart_note(theme: &Theme, selector: &'static str, key: &'static str) -> Div {
+fn restart_note(look: SettingsLook<'_>, selector: &'static str, key: &'static str) -> Div {
     div()
         .debug_selector(move || selector.into())
-        .text_size(px(11.))
-        .text_color(rgb(theme.subtext()))
+        .text_size(look.text(11.))
+        .text_color(rgb(look.subtext()))
         .child(message(key, &[]))
 }
 
 /// The Features section: one row per `[features]` flag, generated from
 /// [`Feature::ALL`] so a flag added to the table gets its row on its own.
-fn features_section(theme: &Theme, drawn: &Drawn<'_>) -> Div {
+fn features_section(look: SettingsLook<'_>, drawn: &Drawn<'_>) -> Div {
     let flags = drawn.values.features;
     div()
-        .child(ui::section(theme, &message(FEATURES, &[]), None))
+        .child(ui::section(look, &message(FEATURES, &[]), None))
         .children(Feature::ALL.iter().map(|&feature| {
             let on = flags.enabled(feature);
             let entry = catalog::feature(feature);
             switch_row(
-                theme,
+                look,
                 &entry,
                 format!("{}-toggle", feature.setting_id()),
                 on,
@@ -385,7 +386,7 @@ fn features_section(theme: &Theme, drawn: &Drawn<'_>) -> Div {
 
 /// The chat rows: how chats draw, how wide their reading column is, where a
 /// tab strip offers them, and whether they glide.
-fn chat_section(theme: &Theme, editing: Option<Editing>, drawn: &Drawn<'_>) -> Div {
+fn chat_section(look: SettingsLook<'_>, editing: Option<Editing>, drawn: &Drawn<'_>) -> Div {
     let values = drawn.values;
     let chat = &values.chat;
     let enabled = values.enabled;
@@ -394,8 +395,8 @@ fn chat_section(theme: &Theme, editing: Option<Editing>, drawn: &Drawn<'_>) -> D
     let full = chat.max_width == 0;
     div()
         .child(
-            ui::row(theme, &catalog::GENERAL_CHAT_LAYOUT).control(ui::segmented(
-                theme,
+            ui::row(look, &catalog::GENERAL_CHAT_LAYOUT).control(ui::segmented(
+                look,
                 "general-chat-layout-control",
                 &choices(ChatLayoutMode::ALL, ChatLayoutMode::message),
                 Some(chat.layout),
@@ -406,7 +407,7 @@ fn chat_section(theme: &Theme, editing: Option<Editing>, drawn: &Drawn<'_>) -> D
             )),
         )
         .child(switch_row(
-            theme,
+            look,
             &catalog::GENERAL_CHAT_FULL_WIDTH,
             "general-chat-full-width-toggle",
             full,
@@ -420,8 +421,8 @@ fn chat_section(theme: &Theme, editing: Option<Editing>, drawn: &Drawn<'_>) -> D
         ))
         .when(values.features.acp_chats && !full, |rows| {
             rows.child(
-                ui::row(theme, &catalog::GENERAL_CHAT_WIDTH).control(ui::number(
-                    theme,
+                ui::row(look, &catalog::GENERAL_CHAT_WIDTH).control(ui::number(
+                    look,
                     Number {
                         id: width.selector(),
                         value: drawn_width,
@@ -437,8 +438,8 @@ fn chat_section(theme: &Theme, editing: Option<Editing>, drawn: &Drawn<'_>) -> D
             )
         })
         .child(
-            ui::row(theme, &catalog::GENERAL_CHAT_LAUNCHER).control(ui::segmented(
-                theme,
+            ui::row(look, &catalog::GENERAL_CHAT_LAUNCHER).control(ui::segmented(
+                look,
                 "general-chat-launcher-control",
                 &choices(ChatLauncher::ALL, ChatLauncher::message),
                 Some(chat.launcher),
@@ -459,10 +460,10 @@ fn chat_section(theme: &Theme, editing: Option<Editing>, drawn: &Drawn<'_>) -> D
 /// The `[chat.env]` card drawn around the field the window hands in: the note
 /// explaining it, why a refused text was refused, and the button that asks the
 /// window to apply the field's text.
-fn chat_env_card(theme: &Theme, chat_env: ChatEnv, drawn: &Drawn<'_>) -> Div {
+fn chat_env_card(look: SettingsLook<'_>, chat_env: ChatEnv, drawn: &Drawn<'_>) -> Div {
     let on_report = drawn.on_report.clone();
-    forms::control_card(theme, &message(CHAT_ENV, &[]))
-        .child(ui::note(theme, message(CHAT_ENV_NOTE, &[])))
+    forms::control_card(look, &message(CHAT_ENV, &[]))
+        .child(ui::note(look, message(CHAT_ENV_NOTE, &[])))
         .children(chat_env.field.map(|field| {
             div()
                 .debug_selector(|| "settings-chat-env".into())
@@ -470,7 +471,7 @@ fn chat_env_card(theme: &Theme, chat_env: ChatEnv, drawn: &Drawn<'_>) -> Div {
         }))
         .when(chat_env.invalid, |card| {
             card.child(
-                ui::note(theme, message(CHAT_ENV_INVALID, &[]))
+                ui::note(look, message(CHAT_ENV_INVALID, &[]))
                     .debug_selector(|| "settings-chat-env-invalid".into()),
             )
         })
@@ -480,7 +481,7 @@ fn chat_env_card(theme: &Theme, chat_env: ChatEnv, drawn: &Drawn<'_>) -> Div {
             // `settings-chat-env`, and the refused note keeps
             // `settings-chat-env-invalid` beside it.
             ui::button(
-                theme,
+                &look,
                 "general-chat-env-apply",
                 message(CHAT_ENV_APPLY, &[]),
                 chat_env.enabled,
@@ -493,17 +494,17 @@ fn chat_env_card(theme: &Theme, chat_env: ChatEnv, drawn: &Drawn<'_>) -> Div {
 
 /// The Clipboard section: Herdr's copy-on-select, then Spaceport's overrides
 /// of its toast.
-fn clipboard_section(theme: &Theme, drawn: &Drawn<'_>) -> Div {
+fn clipboard_section(look: SettingsLook<'_>, drawn: &Drawn<'_>) -> Div {
     let clipboard = &drawn.values.clipboard;
     let base = clipboard.herdr;
     div()
-        .child(ui::section(theme, &message(CLIPBOARD, &[]), None))
-        .child(copy_on_select(theme, clipboard, drawn.on_report))
+        .child(ui::section(look, &message(CLIPBOARD, &[]), None))
+        .child(copy_on_select(look, clipboard, drawn.on_report))
         .child(
-            ui::row(theme, &catalog::GENERAL_COPIED_TOAST)
+            ui::row(look, &catalog::GENERAL_COPIED_TOAST)
                 .tag(ui::Source::Spaceport)
                 .control(ui::override_dropdown(
-                    theme,
+                    look,
                     &Override::on_off(
                         DropdownField::ClipboardEnabled,
                         base.enabled,
@@ -514,10 +515,10 @@ fn clipboard_section(theme: &Theme, drawn: &Drawn<'_>) -> Div {
                 )),
         )
         .child(
-            ui::row(theme, &catalog::GENERAL_CLIPBOARD_POSITION)
+            ui::row(look, &catalog::GENERAL_CLIPBOARD_POSITION)
                 .tag(ui::Source::Spaceport)
                 .control(ui::override_dropdown(
-                    theme,
+                    look,
                     &Override::position(
                         DropdownField::ClipboardPosition,
                         &CLIPBOARD_POSITIONS,
@@ -532,7 +533,7 @@ fn clipboard_section(theme: &Theme, drawn: &Drawn<'_>) -> Div {
 
 /// The Browser skill section: one button that installs the managed skill or
 /// removes it.
-fn skill_section(theme: &Theme, drawn: &Drawn<'_>) -> Div {
+fn skill_section(look: SettingsLook<'_>, drawn: &Drawn<'_>) -> Div {
     let installed = drawn.values.skill_installed;
     let (control, id) = if installed {
         SKILL_REMOVE
@@ -541,14 +542,14 @@ fn skill_section(theme: &Theme, drawn: &Drawn<'_>) -> Div {
     };
     let on_report = drawn.on_report.clone();
     div()
-        .child(ui::section(theme, &message(SKILL, &[]), None))
+        .child(ui::section(look, &message(SKILL, &[]), None))
         .child(
-            ui::row(theme, &catalog::GENERAL_BROWSER_SKILL)
+            ui::row(look, &catalog::GENERAL_BROWSER_SKILL)
                 // Until it is installed the row reports that instead.
                 .when(!installed, |row| {
                     row.description(message(SKILL_MISSING, &[]))
                 })
-                .control(ui::button(theme, control, message(id, &[]), true).on_click(
+                .control(ui::button(&look, control, message(id, &[]), true).on_click(
                     move |_, window, cx| on_report(Report::Skill(!installed), window, cx),
                 )),
         )
@@ -556,17 +557,21 @@ fn skill_section(theme: &Theme, drawn: &Drawn<'_>) -> Div {
 
 /// Herdr's copy-on-select row, disabled with the reason the window gives
 /// while it cannot save Herdr's file.
-fn copy_on_select(theme: &Theme, clipboard: &Clipboard<'_>, on_report: &Rc<OnReport>) -> ui::Row {
+fn copy_on_select<'a>(
+    look: SettingsLook<'a>,
+    clipboard: &Clipboard<'_>,
+    on_report: &Rc<OnReport>,
+) -> ui::Row<'a> {
     let ready = clipboard.editable;
     let copy = clipboard.copy_on_select;
     let on_report = on_report.clone();
-    let row = ui::row(theme, &catalog::GENERAL_COPY_ON_SELECT).tag(ui::Source::Herdr);
+    let row = ui::row(look, &catalog::GENERAL_COPY_ON_SELECT).tag(ui::Source::Herdr);
     let row = match clipboard.gate {
         Some(reason) => row.disabled(reason),
         None => row,
     };
     row.switch(
-        ui::toggle(theme, "general-copy-on-select-toggle", copy, ready).when(ready, |toggle| {
+        ui::toggle(&look, "general-copy-on-select-toggle", copy, ready).when(ready, |toggle| {
             toggle.on_click(move |_, window, cx| {
                 on_report(Report::Shared(SharedEdit::CopyOnSelect(!copy)), window, cx)
             })
@@ -575,18 +580,18 @@ fn copy_on_select(theme: &Theme, clipboard: &Clipboard<'_>, on_report: &Rc<OnRep
 }
 
 /// A catalogued row with one switch that reports what flipping it asks for.
-fn switch_row(
-    theme: &Theme,
+fn switch_row<'a>(
+    look: SettingsLook<'a>,
     entry: &Entry,
     id: impl Into<SharedString>,
     checked: bool,
     enabled: bool,
     report: Report,
     on_report: &Rc<OnReport>,
-) -> ui::Row {
+) -> ui::Row<'a> {
     let on_report = on_report.clone();
-    ui::row(theme, entry).switch(
-        ui::toggle(theme, id, checked, enabled).when(enabled, |toggle| {
+    ui::row(look, entry).switch(
+        ui::toggle(&look, id, checked, enabled).when(enabled, |toggle| {
             toggle.on_click(move |_, window, cx| on_report(report.clone(), window, cx))
         }),
     )

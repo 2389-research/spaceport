@@ -3,11 +3,12 @@
 use super::{SettingsWindow, scrollbar};
 use crate::panel_resize::{PanelDrag, Side, handle};
 use gpui::{prelude::*, *};
+use spaceport_settings_window::look::SettingsLook;
 use spaceport_settings_window::navigation as nav;
 
 impl SettingsWindow {
     pub(super) fn navigation(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let theme = &self.theme;
+        let look = SettingsLook::new(&self.theme, self.config.ui.size);
         let width = px(self.navigation_width.width(self.viewport_width));
         let resize = handle(
             "settings-navigation-resize",
@@ -25,7 +26,7 @@ impl SettingsWindow {
         let probe = |_: usize| None;
         let view = cx.entity().downgrade();
         let column = nav::sections(
-            theme,
+            look,
             self.section,
             &self.navigation_scroll,
             probe,
@@ -35,7 +36,7 @@ impl SettingsWindow {
         );
         let sections = self.scroll_area(scrollbar::Pane::Sections, column, cx);
         nav::panel(
-            theme,
+            look,
             width,
             resize,
             self.nav_search.clone().into_any_element(),
@@ -80,7 +81,7 @@ impl SettingsWindow {
         let view = cx.entity().downgrade();
         let saving = view.clone();
         nav::footer(
-            &self.theme,
+            SettingsLook::new(&self.theme, self.config.ui.size),
             &status,
             self.busy(),
             move |_, _, cx| {

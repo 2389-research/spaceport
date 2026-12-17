@@ -96,7 +96,7 @@ impl SettingsWindow {
         };
         let view = cx.entity().downgrade();
         let rows = sidebar::sidebar(
-            page.theme,
+            page.look,
             values,
             |field| ui::editing(self.number_edit_for(field)),
             |host| {

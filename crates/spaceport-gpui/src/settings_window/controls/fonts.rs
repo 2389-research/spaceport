@@ -2,6 +2,7 @@
 // i18n: migrated
 use super::*;
 use crate::config::FontConfig;
+use spaceport_settings_window::look::SettingsLook;
 use spaceport_settings_window::pages::fonts::picker;
 
 /// Where a probed element was painted is `spaceport-settings-window`'s, so the
@@ -232,7 +233,7 @@ impl SettingsWindow {
         let view = cx.entity().downgrade();
         Some(
             picker::picker(
-                &self.theme,
+                SettingsLook::new(&self.theme, self.config.ui.size),
                 picker::Values {
                     families: self
                         .controls

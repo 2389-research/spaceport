@@ -15,7 +15,7 @@ impl SettingsWindow {
     ) -> Div {
         let view = cx.entity().downgrade();
         page::window(
-            page_state.theme,
+            page_state.look,
             self.backdrop_values(),
             page_state.config.terminal_padding,
             self.number_preview,

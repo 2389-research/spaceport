@@ -12,7 +12,7 @@ impl SettingsWindow {
     ) -> Div {
         let view = cx.entity().downgrade();
         spaceport_settings_window::pages::status_bar::status_bar(
-            page.theme,
+            page.look,
             page.config.status_bar,
             page.config.show_network_quality,
             move |edit, _, cx| {

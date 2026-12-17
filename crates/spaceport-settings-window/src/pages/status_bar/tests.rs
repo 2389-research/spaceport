@@ -2,7 +2,9 @@
 //! it changes, and a button the bar hides offers no style to pick.
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
+use spaceport_settings::Theme;
 use std::{cell::RefCell, rc::Rc};
 
 /// A page that records every preference its controls report.
@@ -15,9 +17,10 @@ struct Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let edits = self.edits.clone();
         div().size_full().child(status_bar(
-            &theme,
+            look,
             self.items,
             self.network_quality,
             move |edit, _, _| edits.borrow_mut().push(edit),

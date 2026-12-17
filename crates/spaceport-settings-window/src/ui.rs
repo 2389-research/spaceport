@@ -1,5 +1,6 @@
 //! Shared row and control builders for the Settings pages. Pure rendering:
-//! they take the theme and return elements; state and saves stay on the view.
+//! they take the look the window draws in and return elements; state and saves
+//! stay on the view.
 //!
 //! The row's layout is its own module: one path for a title, its description
 //! or disabled reason and the controls on its trailing edge, which a
@@ -12,8 +13,9 @@
 //! language the window shows. The one word it does not name is a catalogued
 //! row's title or description, which arrives as an id and is read through
 //! `message`.
+use crate::look::SettingsLook;
 use gpui::{prelude::*, *};
-use spaceport_settings::{Theme, corners};
+use spaceport_settings::corners;
 use spaceport_widgets::accessibility;
 use spaceport_widgets::direction::Logical;
 use std::rc::Rc;
@@ -45,7 +47,7 @@ pub use spaceport_widgets::controls::button;
 pub use spaceport_widgets::controls::switch_track as toggle;
 
 pub fn segmented<T: Copy + PartialEq + 'static>(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     id: &'static str,
     options: &[(T, impl Clone + Into<SharedString>)],
     selected: Option<T>,
@@ -61,7 +63,7 @@ pub fn segmented<T: Copy + PartialEq + 'static>(
         .map(|(value, label)| (*value, label.clone().into().into_any_element()))
         .collect();
     segments(
-        theme,
+        look,
         id,
         (options, names),
         selected,
@@ -76,7 +78,7 @@ pub fn segmented<T: Copy + PartialEq + 'static>(
 /// are dimmed and ignore clicks. Only tests build one now.
 #[cfg(test)]
 pub(crate) fn segmented_elements<T: Copy + PartialEq + 'static>(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     id: &'static str,
     options: Vec<(T, AnyElement)>,
     selected: Option<T>,
@@ -85,21 +87,13 @@ pub(crate) fn segmented_elements<T: Copy + PartialEq + 'static>(
     on_pick: impl Fn(T, &mut Window, &mut App) + 'static,
 ) -> Div {
     let names = vec![None; options.len()];
-    segments(
-        theme,
-        id,
-        (options, names),
-        selected,
-        enabled,
-        live,
-        on_pick,
-    )
+    segments(look, id, (options, names), selected, enabled, live, on_pick)
 }
 
 /// The strip itself: each segment a radio button, named by `names` where
 /// its element is more than plain text.
 fn segments<T: Copy + PartialEq + 'static>(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     id: &'static str,
     (options, names): (Vec<(T, AnyElement)>, Vec<Option<SharedString>>),
     selected: Option<T>,
@@ -114,8 +108,8 @@ fn segments<T: Copy + PartialEq + 'static>(
         .p(px(2.))
         .rounded(px(corners::CONTROL))
         .border_1()
-        .border_color(rgb(theme.active))
-        .bg(rgb(theme.surface))
+        .border_color(rgb(look.active))
+        .bg(rgb(look.surface))
         .when(!enabled, |strip| strip.opacity(0.5))
         .children(options.into_iter().zip(names).enumerate().map(
             |(index, ((value, label), name))| {
@@ -133,12 +127,8 @@ fn segments<T: Copy + PartialEq + 'static>(
                     .py(px(3.))
                     .rounded(px(corners::SMALL))
                     .whitespace_nowrap()
-                    .text_color(rgb(if on {
-                        theme.foreground
-                    } else {
-                        theme.subtext()
-                    }))
-                    .when(on, |seg| seg.bg(rgb(theme.active)))
+                    .text_color(rgb(if on { look.foreground } else { look.subtext() }))
+                    .when(on, |seg| seg.bg(rgb(look.active)))
                     .when(enabled && !segment_live, |seg| seg.opacity(0.5))
                     .when(segment_live, |seg| seg.cursor_pointer())
                     .when(segment_live && !on, move |seg| {

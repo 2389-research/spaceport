@@ -55,7 +55,7 @@ impl SettingsWindow {
             ready: self.controls_shared_ready(),
         };
         let view = cx.entity().downgrade();
-        tabs::tabs(page.theme, values, move |report, _, cx| {
+        tabs::tabs(page.look, values, move |report, _, cx| {
             let _ = view.update(cx, |this, cx| this.answer_tabs(report, cx));
         })
     }

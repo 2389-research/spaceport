@@ -78,7 +78,7 @@ impl SettingsWindow {
         page: &PageState<'_>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let theme = page.theme;
+        let theme = page.look;
         let state = self.launch_at_login.state;
         let on = state == Some(State::On);
         let ready = !self.launch_at_login.busy && matches!(state, Some(State::On | State::Off));
@@ -90,7 +90,7 @@ impl SettingsWindow {
             row
         };
         let toggle =
-            ui::toggle(theme, "general-launch-at-login-toggle", on, ready).when(ready, |toggle| {
+            ui::toggle(&theme, "general-launch-at-login-toggle", on, ready).when(ready, |toggle| {
                 toggle.on_click(
                     cx.listener(move |this, _, _, cx| this.refresh_launch_at_login(Some(!on), cx)),
                 )

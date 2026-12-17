@@ -56,7 +56,7 @@ impl SettingsWindow {
             shared: page.shared.map(|shared| shared.path.as_path()),
         };
         let view = cx.entity().downgrade();
-        configuration::configuration(page.theme, values, move |report, _, cx| {
+        configuration::configuration(page.look, values, move |report, _, cx| {
             let _ = view.update(cx, |this, cx| this.answer_configuration(report, cx));
         })
     }

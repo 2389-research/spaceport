@@ -2,6 +2,7 @@
 //! this window holds the scroll state they read.
 use super::SettingsWindow;
 use gpui::{prelude::*, *};
+use spaceport_settings_window::look::SettingsLook;
 pub(in crate::settings_window) use spaceport_settings_window::scrollbar::Pane;
 
 impl SettingsWindow {
@@ -33,7 +34,7 @@ impl SettingsWindow {
         let grabbing = view.clone();
         spaceport_settings_window::scrollbar::scroll_area(
             pane,
-            &self.theme,
+            SettingsLook::new(&self.theme, self.config.ui.size),
             self.pane_scroll(pane),
             content,
             move |pane, y, _, cx| {

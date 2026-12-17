@@ -3,7 +3,9 @@
 //! window's specimen follows the faces.
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
+use spaceport_settings::Theme;
 use std::{cell::RefCell, rc::Rc};
 
 /// Each face's family and the size the page is handed for it, in [`FACES`]
@@ -26,6 +28,7 @@ struct Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let reports = self.reports.clone();
         let editing = self.editing;
         let faces = std::array::from_fn(|index| Face {
@@ -33,7 +36,7 @@ impl Render for Harness {
             size: SHOWN[index].1,
         });
         div().size_full().p(px(20.)).child(fonts(
-            &theme,
+            look,
             Values {
                 active: FontFace::Terminal,
                 faces,
@@ -256,7 +259,7 @@ impl Render for SpecimenHarness {
             weight: spaceport_settings::Weight::NORMAL,
         };
         div().size_full().child(specimen(
-            &Theme::default(),
+            SettingsLook::new(&Theme::default(), BASE_UI_SIZE),
             Specimen {
                 face: self.face,
                 font,

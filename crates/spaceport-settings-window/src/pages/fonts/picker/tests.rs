@@ -3,8 +3,10 @@
 //! on its close button dismisses it.
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use crate::pages::fonts::FACES;
 use core::prelude::v1::test;
+use spaceport_settings::Theme;
 use std::{cell::RefCell, rc::Rc};
 
 /// Every report the picker made, in the order its controls made them.
@@ -21,7 +23,7 @@ impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let reports = self.reports.clone();
         div().size_full().child(picker(
-            &Theme::default(),
+            SettingsLook::new(&Theme::default(), BASE_UI_SIZE),
             Values {
                 families: self.families.clone(),
                 installed: 472,
