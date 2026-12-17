@@ -1,6 +1,6 @@
 // ABOUTME: Open a saved Rex device again, by hand or by the retry curve, and land it read-only.
 // ABOUTME: Keep the keys where the user put them and never replay an operation after a loss.
-use super::{Devices, Monitor};
+use super::{Devices, Monitor, Refusal};
 use crate::{SpaceportWindow, i18n::fl, rex::restore::Resume, window::Flash};
 use gpui::{prelude::*, *};
 
@@ -26,6 +26,10 @@ pub(super) enum Keys {
     /// and the control the user is in keeps the keyboard, however long the
     /// attempt took.
     Nobody,
+    /// The launch opened a device the user opted into. The pane the last quit
+    /// saved becomes the device's selection, and neither the surface nor the
+    /// keys move.
+    Startup,
 }
 
 impl SpaceportWindow {
@@ -122,6 +126,62 @@ impl SpaceportWindow {
         } else {
             self.show_rex_pane(shown.as_ref(), cx);
         }
+    }
+
+    /// Lands a device the launch connected by itself. The pane the last quit
+    /// saved becomes that device's own selection, and neither the surface nor
+    /// the keys move: the user opens the device the way they open any other.
+    /// A pane the device no longer has is named as gone, and one whose ID now
+    /// belongs to another terminal is not opened in its place.
+    pub(super) fn resume_rex_startup(
+        &mut self,
+        target: &str,
+        resumed: Resume,
+        cx: &mut Context<Self>,
+    ) {
+        match resumed {
+            Resume::Open { key, scroll } => {
+                let Some(monitor) = Monitor::find_mut(Some(target), cx) else {
+                    return;
+                };
+                if scroll > 0 {
+                    monitor.hold_restore_scroll(&key, scroll);
+                }
+                monitor.preselect(&key);
+            }
+            Resume::None => {}
+            Resume::Missing => self.show_flash(Flash::hint(fl!("sidebar-rex-restore-missing")), cx),
+            Resume::Replaced => {
+                self.show_flash(Flash::warning(fl!("sidebar-rex-restore-replaced")), cx)
+            }
+        }
+    }
+
+    /// Says why one device did not open. The picker keeps the words for its
+    /// own row; a device the launch opened by itself is also named in a
+    /// notice, because nothing has the picker open at startup.
+    pub(super) fn refuse_rex(
+        &mut self,
+        destination: &str,
+        label: &str,
+        keys: Keys,
+        refusal: Refusal,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(monitor) = Monitor::find_mut(Some(destination), cx) {
+            monitor.reconnect_error = Some(refusal.message.clone());
+            monitor.fail(refusal.failure);
+        }
+        cx.global_mut::<Devices>().error = Some(refusal.message);
+        if keys == Keys::Startup {
+            self.show_flash(
+                Flash::warning(fl!("add-device-rex-startup-failed", device = label)),
+                cx,
+            );
+        }
+        // A loss the app may settle by itself keeps the device on its own
+        // retry curve.
+        crate::rex::recovery::arm(Some(destination.to_owned()), cx);
     }
 
     /// Puts the pane the last quit saved back on screen, read-only: a restore

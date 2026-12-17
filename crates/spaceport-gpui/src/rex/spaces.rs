@@ -254,6 +254,37 @@ impl Monitor {
         self.take_surface(surface);
     }
 
+    /// Points this device at the pane a previous quit saved without claiming a
+    /// window or a keystroke. The device opens where it left when the user
+    /// asks for it, and the surface they are on keeps the keys until then.
+    pub(crate) fn preselect(&mut self, key: &Key) -> bool {
+        let Some(space) = self
+            .observation
+            .as_mut()
+            .and_then(|o| o.spaces.iter_mut().find(|s| s.id == key.0))
+        else {
+            return false;
+        };
+        if !space.select(key) {
+            return false;
+        }
+        self.selected = Some(space.id.clone());
+        true
+    }
+
+    /// The pane this device points at, whether or not a window shows it: what
+    /// a launch restores without giving the device a surface.
+    #[cfg(test)]
+    pub(crate) fn selected_pane(&self) -> Option<&Key> {
+        let space = self
+            .observation
+            .as_ref()?
+            .spaces
+            .iter()
+            .find(|space| Some(&space.id) == self.selected.as_ref())?;
+        space.key()
+    }
+
     pub(super) fn select(&mut self, key: &Key, surface: gpui::WindowId) -> bool {
         if self.health != Health::Live {
             return false;

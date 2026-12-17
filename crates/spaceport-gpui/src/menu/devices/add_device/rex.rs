@@ -14,11 +14,15 @@ use crate::{
 use gpui::{prelude::*, *};
 use spaceport_control_protocol::protocol::rex::Failure;
 use spaceport_rex_client::device::Target;
-use std::sync::{Arc, Weak};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Weak},
+};
 mod manage;
 #[cfg(all(target_os = "macos", feature = "integration-test"))]
 mod native;
 mod reopen;
+mod startup;
 #[cfg(test)]
 mod tests;
 
@@ -96,6 +100,8 @@ pub(crate) struct Devices {
     /// The layout the last quit saved, read once at startup. Each device's
     /// entry is checked against its own verified roster before it is opened.
     restore: Option<restore::Record>,
+    /// The automatic devices this launch still has to open, in catalog order.
+    startup: VecDeque<String>,
 }
 
 /// One request to open a device: what to open, the saved record it must still
@@ -260,18 +266,23 @@ impl Devices {
         cx.spawn(async move |cx| {
             let (hosts, restore) = load.await;
             cx.update(|cx| {
-                let devices = cx.global_mut::<Self>();
-                // A record a newer Spaceport wrote, or one the disk tore, is
-                // nothing to restore rather than a failure at startup.
-                devices.restore = restore.ok().flatten();
-                match hosts {
-                    Ok(hosts) => {
-                        for host in hosts {
-                            devices.remember(host)
+                {
+                    let devices = cx.global_mut::<Self>();
+                    // A record a newer Spaceport wrote, or one the disk tore, is
+                    // nothing to restore rather than a failure at startup.
+                    devices.restore = restore.ok().flatten();
+                    match hosts {
+                        Ok(hosts) => {
+                            for host in hosts {
+                                devices.remember(host)
+                            }
+                            devices.queue_startup();
                         }
+                        Err(_) => devices.error = Some(fl!("add-device-rex-load")),
                     }
-                    Err(_) => devices.error = Some(fl!("add-device-rex-load")),
                 }
+                // The catalog is what a launch's automatic devices come from.
+                Self::start_next(cx);
             });
         })
         .detach();
@@ -610,6 +621,7 @@ impl SpaceportWindow {
             .rex_pane_key(cx)
             .filter(|_| reconnecting && cx.global::<Monitor>().device.as_ref() == Some(&target));
         let destination = target.clone();
+        let name = label.clone();
         let app = cx.to_async();
         let job = cx.background_spawn(open_rex(target, label, saved, add, ticket.clone()));
         cx.spawn_in(window, async move |this, cx| {
@@ -644,47 +656,47 @@ impl SpaceportWindow {
                         let shown = this.rex_pane_key(cx);
                         let visible =
                             Monitor::find(Some(&destination), cx).is_some_and(Monitor::visible);
+                        ready.install(cx);
                         // Asked of the roster this connection just verified, so
                         // a device that answered before is not opened blind.
                         let resumed = cx
                             .try_global::<Devices>()
                             .map_or(Resume::None, |devices| devices.resume(&destination, cx));
-                        ready.install(cx);
-                        this.finish_rex_reconnect(
-                            Landing {
-                                keys,
-                                resumed,
-                                restore,
-                                shown,
-                            },
-                            add,
-                            visible,
-                            window,
-                            cx,
-                        );
+                        if keys == Keys::Startup {
+                            // The launch connects and selects; it never claims
+                            // a surface or a page someone else holds.
+                            this.resume_rex_startup(&destination, resumed, cx);
+                        } else {
+                            this.finish_rex_reconnect(
+                                Landing {
+                                    keys,
+                                    resumed,
+                                    restore,
+                                    shown,
+                                },
+                                add,
+                                visible,
+                                window,
+                                cx,
+                            );
+                        }
                     }
                     outcome => {
                         let refusal = outcome.err().unwrap_or_else(|| {
                             Refusal::new(Failure::Unreachable, fl!("add-device-rex-window"))
                         });
-                        let error = refusal.message;
                         if add && let Some(form) = &mut this.menu.device_setup {
                             form.step = Step::Form;
-                            form.error = Some(error);
+                            form.error = Some(refusal.message);
                             let focus = form.fields[0].read(cx).focus.clone();
                             window.focus(&focus, cx);
                         } else {
-                            if let Some(monitor) = Monitor::find_mut(Some(&destination), cx) {
-                                monitor.reconnect_error = Some(error.clone());
-                                monitor.fail(refusal.failure);
-                            }
-                            cx.global_mut::<Devices>().error = Some(error);
-                            // A loss the app may settle by itself keeps the
-                            // device on its own retry curve.
-                            crate::rex::recovery::arm(Some(destination.clone()), cx);
+                            this.refuse_rex(&destination, &name, keys, refusal, cx);
                         }
                     }
                 }
+                // One device does not hold up the next the launch opted into.
+                this.continue_rex_startup(window, cx);
                 cx.notify();
             });
         })
