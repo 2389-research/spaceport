@@ -94,9 +94,7 @@ fn descriptors(pid: u32) -> usize {
 
 #[cfg(target_os = "linux")]
 fn descriptors(pid: u32) -> usize {
-    std::fs::read_dir(format!("/proc/{pid}/fd"))
-        .unwrap()
-        .count()
+    fs::read_dir(format!("/proc/{pid}/fd")).unwrap().count()
 }
 
 /// The threads `ps -M` lists below its header line.
@@ -112,9 +110,7 @@ fn threads(pid: u32) -> usize {
 
 #[cfg(target_os = "linux")]
 fn threads(pid: u32) -> usize {
-    std::fs::read_dir(format!("/proc/{pid}/task"))
-        .unwrap()
-        .count()
+    fs::read_dir(format!("/proc/{pid}/task")).unwrap().count()
 }
 
 /// Reads the daemon's resident size and cumulative CPU time, then its open
