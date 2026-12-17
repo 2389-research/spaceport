@@ -38,7 +38,7 @@ The last column lists what to check at a new call site, not a claim that native 
 |---|---|---|---|---|---|
 | Bordered button | Shared | widgets | controls.rs | button | Use a stable ID and a translated label. A disabled button must do nothing when pressed. Log overrides the default padding and removes the border. |
 | Switch control | Shared | widgets | controls.rs | switch_track | Give the switch a name even when its label sits outside the track. Check that only the track activates it. |
-| Switch row | Shared | widgets | controls.rs | switch_row | Use one whole-row hit target. Never add a second handler on the mark. |
+| Switch row | Shared | widgets | controls.rs | switch_row | Pass the label's text size: the widget keeps none of its own. Use one whole-row hit target. Never add a second handler on the mark. |
 | Checkbox | Shared | widgets | toggles.rs | checkbox | Draw the mark for an independent choice. The tag picker still builds its own row. Check both states. |
 | Checkbox row | Shared | widgets | controls.rs | checkbox_row | Mark one independent choice. Name the row, append its label and click, and say whether it sits in a menu or a dialog. Check both states, the whole-row target and the announced checked value. |
 | Radio mark | Shared | widgets | toggles.rs | radio | Draw one choice in a group. The host enforces exclusivity and arrow navigation. |

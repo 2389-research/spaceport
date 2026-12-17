@@ -3,8 +3,20 @@
 use crate::look::SettingsLook;
 use crate::ui::section;
 use gpui::prelude::*;
-use gpui::{Div, div, px};
-pub use spaceport_widgets::controls::switch_row as control_switch;
+use gpui::{Div, SharedString, Stateful, div, px};
+use spaceport_widgets::controls::switch_row;
+
+/// The kit's labelled switch row, its label drawn at the body size the page's
+/// look draws, so a window set larger words it larger.
+pub fn control_switch(
+    look: SettingsLook<'_>,
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    checked: bool,
+    enabled: bool,
+) -> Stateful<Div> {
+    switch_row(&look, look.text(12.), id, label, checked, enabled)
+}
 
 /// A block of form content under a section heading; no card frame.
 pub fn control_card(look: SettingsLook<'_>, title: &str) -> Div {

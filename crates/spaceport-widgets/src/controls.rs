@@ -70,9 +70,11 @@ pub fn switch_track(
 
 /// A clickable row with `label` beside the switch; the whole row is the
 /// switch and the track inside only draws it. The caller adds `.on_click`
-/// when `enabled`.
+/// when `enabled`. `label_size` is the size the label is drawn at, a caller's
+/// UI size asked of the row: the widget knows nothing of a window's own.
 pub fn switch_row(
     theme: &Theme,
+    label_size: Pixels,
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
     checked: bool,
@@ -81,6 +83,7 @@ pub fn switch_row(
     let id = id.into();
     let toggle = format!("{id}-toggle");
     let label = label.into();
+    let label_id = format!("{id}-label");
     let row = div()
         .id(ElementId::Name(id.clone()))
         .debug_selector(move || id.to_string())
@@ -104,8 +107,9 @@ pub fn switch_row(
         .when(!enabled, |row| row.opacity(0.5))
         .child(
             div()
+                .debug_selector(move || label_id.clone())
                 .min_w_0()
-                .text_size(px(12.))
+                .text_size(label_size)
                 .font_weight(FontWeight::MEDIUM)
                 .child(label),
         )

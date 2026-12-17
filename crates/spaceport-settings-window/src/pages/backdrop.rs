@@ -647,7 +647,7 @@ fn switch(
     on_report: &Rc<OnReport>,
 ) -> Stateful<Div> {
     let on_report = on_report.clone();
-    forms::control_switch(&look, id, label, checked, true)
+    forms::control_switch(look, id, label, checked, true)
         .on_click(move |_, window, cx| on_report(report.clone(), window, cx))
 }
 
