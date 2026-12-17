@@ -7,8 +7,10 @@
 //! it shows becomes an AccessKit text run, read as a copy reads it: concealed
 //! cells as blanks, a wide grapheme once, and no trailing padding. Only rows on
 //! screen are exposed, so a selection reaching into scrollback reads its
-//! visible part. The text is built while GPUI prepaints, and only while an
-//! assistive client has activated accessibility.
+//! visible part. Without a selection the pane reports the terminal's cursor as
+//! its caret, so a listener knows where typing goes. The text is built while
+//! GPUI prepaints, and only while an assistive client has activated
+//! accessibility.
 
 use super::{
     InputTarget,
@@ -95,11 +97,15 @@ struct Caret {
     character: usize,
 }
 
-/// The exposed rows of one pane or popup, and the part of them selected.
+/// The exposed rows of one pane or popup, and the part of them selected, or
+/// where the terminal's cursor sits when nothing is.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Transcript {
     lines: Vec<Line>,
     selection: Option<(Caret, Caret)>,
+    /// Where the terminal draws its cursor, read as the caret so a listener
+    /// knows where typing goes. Unset while a selection is read in its place.
+    caret: Option<Caret>,
     /// The region's top-left corner, from the terminal canvas origin, and the
     /// size of a cell, in logical pixels.
     origin: (f32, f32),
@@ -143,9 +149,14 @@ impl Transcript {
             };
             Some((caret(first.0, first.1.start)?, caret(last.0, last.1.end)?))
         });
+        let caret = selection
+            .is_none()
+            .then(|| caret_at(frame, &region, &lines))
+            .flatten();
         Some(Self {
             lines,
             selection,
+            caret,
             origin: (
                 region.origin.0 + f32::from(region.columns.start) * cell_width,
                 region.origin.1,
@@ -156,9 +167,10 @@ impl Transcript {
     }
 
     /// Adds the rows as text runs under the terminal's node, and the selection
-    /// to that node. `origin` is the terminal canvas origin in logical pixels
-    /// and `scale` the window's scale factor: AccessKit bounds are in device
-    /// pixels from the window's top-left corner, like the terminal node's own.
+    /// or the caret to that node. `origin` is the terminal canvas origin in
+    /// logical pixels and `scale` the window's scale factor: AccessKit bounds
+    /// are in device pixels from the window's top-left corner, like the
+    /// terminal node's own.
     pub(crate) fn expose(&self, builder: &mut A11ySubtreeBuilder, origin: (f32, f32), scale: f32) {
         let ids: Vec<NodeId> = (0..self.lines.len())
             .map(|line| builder.synthetic_node_id(line))
@@ -215,8 +227,10 @@ impl Transcript {
         })
     }
 
+    /// The selection's two ends, or the caret's one end twice: a listener reads
+    /// an empty selection as the insertion point.
     fn text_selection(&self, ids: &[NodeId]) -> Option<TextSelection> {
-        let (anchor, focus) = self.selection?;
+        let (anchor, focus) = self.selection.or(self.caret.map(|caret| (caret, caret)))?;
         let position = |caret: Caret| TextPosition {
             node: ids[caret.line],
             character_index: caret.character,
@@ -226,6 +240,20 @@ impl Transcript {
             focus: position(focus),
         })
     }
+}
+
+/// Where the terminal draws its cursor among the exposed rows, read as the
+/// caret: a hidden cursor, or one outside what the pane shows, is no caret.
+fn caret_at(frame: &FrameData, region: &Region, lines: &[Line]) -> Option<Caret> {
+    let cursor = frame.cursor.as_ref().filter(|cursor| cursor.visible)?;
+    let line = lines.iter().position(|line| line.row == cursor.y)?;
+    if !region.columns.contains(&cursor.x) {
+        return None;
+    }
+    Some(Caret {
+        line,
+        character: lines[line].character(cursor.x - region.columns.start),
+    })
 }
 
 /// What the terminal shows without a selection: a popup covers the panes, and
