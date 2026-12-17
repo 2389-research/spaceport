@@ -104,6 +104,13 @@ pub(crate) struct Monitor {
 impl Global for Monitor {}
 
 pub(crate) struct Observation {
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-17: the doctor that reads facts is macOS/Linux only"
+        )
+    )]
     pub(crate) facts: RosterFacts,
     observed_at: u64,
     roster: Value,
@@ -112,6 +119,13 @@ pub(crate) struct Observation {
 }
 /// What the doctor reports about a verified roster: its version and counts,
 /// never a label or a cell.
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "linux")),
+    allow(
+        dead_code,
+        reason = "2026-12-17: the doctor that reads facts is macOS/Linux only"
+    )
+)]
 pub(crate) struct RosterFacts {
     pub(crate) api_revision: u32,
     pub(crate) blocks: usize,

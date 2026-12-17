@@ -2,6 +2,7 @@
 // ABOUTME: Explain one device from that state, and read it again only for a bounded probe.
 use super::*;
 use crate::control::protocol::{Call, RexOp};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use gpui::AppContext as _;
 
 pub(super) fn serve(
