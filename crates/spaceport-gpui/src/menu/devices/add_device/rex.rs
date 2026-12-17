@@ -552,7 +552,9 @@ impl SpaceportWindow {
             Some(fl!("add-device-rex-busy"))
         } else if connected.is_some_and(|m| add || m.stale_device().is_none()) {
             Some(fl!("add-device-rex-duplicate"))
-        } else if !single_window(cx) || Monitor::find(None, cx).is_some() {
+        } else if !single_window(cx)
+            || Monitor::find(None, cx).is_some_and(|m| !m.choosing_a_destination())
+        {
             Some(fl!("add-device-rex-window"))
         } else {
             None
@@ -568,6 +570,7 @@ impl SpaceportWindow {
         }
         let ticket = self.begin_rex(add, window, cx);
         if let Some(monitor) = Monitor::find_mut(Some(&target), cx) {
+            monitor.cancel_recovery();
             monitor.attempting();
         }
         self.connect_rex(target, label, saved, ticket, window, cx);

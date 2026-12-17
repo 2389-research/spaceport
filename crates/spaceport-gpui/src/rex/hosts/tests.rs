@@ -439,3 +439,16 @@ fn the_state_directory_holds_one_catalog_and_herdr_keeps_its_own() -> anyhow::Re
     assert_eq!(fs::read(&foreign)?, br#"{"devices":[{"id":"penso@box"}]}"#);
     Ok(())
 }
+
+#[test]
+fn automatic_connection_preference_is_not_a_server_identity() -> anyhow::Result<()> {
+    let mut saved = host("alex@lab", "Lab");
+    saved.automatic = true;
+    assert!(saved.same_device(&host("alex@lab", "Renamed")));
+    assert!(!saved.same_device(&host("other", "Lab")));
+    saved.verify(&serde_json::to_vec(&probe())?)?;
+    let mut other = probe();
+    other["host_id"] = json!("different");
+    assert!(saved.verify(&serde_json::to_vec(&other)?).is_err());
+    Ok(())
+}

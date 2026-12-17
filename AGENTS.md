@@ -78,6 +78,8 @@ a hook or widen an allowance to get past one.
   Set `SPACEPORT_REX_TEST_BLOCK` and `SPACEPORT_REX_TEST_SECOND` to the left and right block IDs.
   Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_input -- --ignored --exact`.
   This types into both shells through `src/rex/input.rs` and `src/menu/devices/add_device/rex/native/input.rs` across two launches.
+  It interrupts screen, observer and terminal channels separately on local and SSH fixtures.
+  The `rex::tests::recovery` suite checks placement, cancellation, interrupted typing and backoff in `src/rex/recovery.rs`.
   For unowned test panes, set `HERDR_TEST_LOCAL_CONTROLS_CAPTURE` to a private absolute directory.
   This records opening and live screens and checks both streams fit at both sizes in `core_terminals/view.rs`.
   Check real history and scroll offsets with the attachment tests in `control/attachment/tests/shared.rs`.

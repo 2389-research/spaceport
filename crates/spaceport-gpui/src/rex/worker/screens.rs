@@ -8,6 +8,7 @@ use std::sync::Arc;
 mod tests;
 
 type Target = (u64, Vec<Key>);
+type Export = Result<(Arc<Target>, Option<Samples>)>;
 
 #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
 fn open(pin: &Path) -> Result<Screens> {
@@ -69,7 +70,7 @@ fn collect(
 fn sample(
     mut client: Screens,
     requests: mpsc::Receiver<Arc<Target>>,
-    results: SyncSender<(Arc<Target>, Option<Samples>)>,
+    results: &SyncSender<Export>,
 ) -> Result<()> {
     loop {
         let target = match requests.recv_timeout(Duration::from_millis(250)) {
@@ -83,7 +84,7 @@ fn sample(
         let result = collect(&target, |key, revision| {
             client.read(&key.0, &key.1, revision)
         })?;
-        if results.send((target, result)).is_err() {
+        if results.send(Ok((target, result))).is_err() {
             break;
         }
     }
@@ -100,7 +101,8 @@ pub(super) fn install(pin: PathBuf, cx: &mut App) {
 
 pub(super) struct Channel {
     send: SyncSender<Arc<Target>>,
-    receive: mpsc::Receiver<(Arc<Target>, Option<Samples>)>,
+    receive: mpsc::Receiver<Export>,
+    guard: Option<spaceport_rex_client::ssh::Guard>,
 }
 
 impl Channel {
@@ -114,70 +116,132 @@ impl Channel {
         std::thread::Builder::new()
             .name("rex-screens".into())
             .spawn(move || {
-                if let Err(e) = connect().and_then(|client| sample(client, requests, results)) {
-                    tracing::warn!(reason=%e,"Rex screen channel ended");
+                if let Err(e) = connect().and_then(|client| sample(client, requests, &results)) {
+                    let _ = results.send(Err(e));
                 }
             })?;
-        Ok(Self { send, receive })
+        Ok(Self {
+            send,
+            receive,
+            guard: None,
+        })
+    }
+
+    fn reopen(target: &str, pin: &control::Pin, ticket: std::sync::Weak<()>) -> Result<Self> {
+        let (client, guard) = spaceport_rex_client::device::reopen_screens(target, pin, ticket)?;
+        let mut channel = Self::start(client)?;
+        channel.guard = Some(guard);
+        Ok(channel)
     }
 
     pub(super) fn install(self, host: Option<String>, cx: &mut App) {
         let device = host.clone();
-        let Self { send, receive } = self;
         let timer = cx.background_executor().clone();
         let task = cx.spawn(async move |cx| {
-            let mut pending: Option<Arc<Target>> = None;
+            use std::hash::{BuildHasher, RandomState};
+            let jitter = RandomState::new();
+            let owner = Arc::new(());
+            let mut stream = Ok(self);
+            let mut attempt = 0;
             loop {
-                timer.timer(Duration::from_millis(100)).await;
-                let keep = cx.update(|cx| {
-                    let Some(monitor) = Monitor::find(device.as_deref(), cx) else {
-                        return false;
-                    };
-                    if !matches!(monitor.health, Health::Connecting | Health::Live) {
-                        return false;
+                let result = match stream {
+                    Ok(channel) => channel.pump(device.as_deref(), &mut attempt, cx).await,
+                    Err(error) => Err(error),
+                };
+                let Err(error) = result else { return };
+                let pin = cx.update(|cx| {
+                    let monitor = Monitor::find_mut(device.as_deref(), cx)?;
+                    if monitor.health != Health::Live {
+                        return None;
                     }
-                    let target = monitor.preview_target(cx);
-                    if pending.as_deref() != target.as_ref() {
-                        pending = None;
+                    if device.is_none() || !error.retryable_transport() || monitor.pin.is_none() {
+                        failed(device.as_deref(), cx);
+                        return None;
                     }
-                    match receive.try_recv() {
-                        Ok((requested, result)) => {
-                            if pending
-                                .as_ref()
-                                .is_some_and(|request| Arc::ptr_eq(request, &requested))
-                                && let Some(monitor) = Monitor::find_mut(device.as_deref(), cx)
-                            {
-                                pending = None;
-                                monitor.screens = result.unwrap_or_else(|| Samples {
-                                    health: Some(Health::Connecting),
-                                    ..Samples::default()
-                                });
-                            }
-                        }
-                        Err(TryRecvError::Disconnected) => {
-                            failed(device.as_deref(), cx);
-                            return false;
-                        }
-                        Err(TryRecvError::Empty) => {}
-                    }
-                    if pending.is_none()
-                        && let Some(target) = target
-                    {
-                        let request = Arc::new(target);
-                        if send.try_send(request.clone()).is_ok() {
-                            pending = Some(request);
-                        }
-                    }
-                    true
+                    monitor.screens.health = Some(Health::Connecting);
+                    monitor.pin.clone()
                 });
-                if !keep {
-                    break;
-                }
+                let (Some(target), Some(pin)) = (device.clone(), pin) else {
+                    return;
+                };
+                timer
+                    .timer(recovery::delay(attempt, jitter.hash_one(attempt)))
+                    .await;
+                attempt = attempt.saturating_add(1);
+                let ticket = Arc::downgrade(&owner);
+                stream = timer
+                    .spawn(async move { Self::reopen(&target, &pin, ticket) })
+                    .await;
             }
         });
         if let Some(monitor) = Monitor::find_mut(host.as_deref(), cx) {
             monitor.screens.health = Some(Health::Connecting);
             monitor.tasks.push(task);
+        }
+    }
+
+    async fn pump(
+        self,
+        device: Option<&str>,
+        attempt: &mut u64,
+        cx: &mut gpui::AsyncApp,
+    ) -> Result<()> {
+        let Self {
+            send,
+            receive,
+            guard: _guard,
+        } = self;
+        let mut pending: Option<Arc<Target>> = None;
+        loop {
+            cx.background_executor()
+                .timer(Duration::from_millis(100))
+                .await;
+            let keep = cx.update(|cx| -> Result<bool> {
+                let Some(monitor) = Monitor::find(device, cx) else {
+                    return Ok(false);
+                };
+                if !matches!(monitor.health, Health::Connecting | Health::Live) {
+                    return Ok(false);
+                }
+                let target = monitor.preview_target(cx);
+                if pending.as_deref() != target.as_ref() {
+                    pending = None;
+                }
+                match receive.try_recv() {
+                    Ok(export) => {
+                        let (requested, result) = export?;
+                        *attempt = 0;
+                        if pending
+                            .as_ref()
+                            .is_some_and(|request| Arc::ptr_eq(request, &requested))
+                            && let Some(monitor) = Monitor::find_mut(device, cx)
+                        {
+                            pending = None;
+                            monitor.screens = result.unwrap_or_else(|| Samples {
+                                health: Some(Health::Connecting),
+                                ..Samples::default()
+                            });
+                        }
+                    }
+                    Err(TryRecvError::Disconnected) => {
+                        failed(device, cx);
+                        return Ok(false);
+                    }
+                    Err(TryRecvError::Empty) => {}
+                }
+                if pending.is_none()
+                    && let Some(target) = target
+                {
+                    let request = Arc::new(target);
+                    if send.try_send(request.clone()).is_ok() {
+                        pending = Some(request);
+                    }
+                }
+                Ok(true)
+            })?;
+            if !keep {
+                return Ok(());
+            }
         }
     }
 }

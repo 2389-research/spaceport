@@ -199,8 +199,7 @@ fn labelled_elsewhere(saved: &str, current: &str) -> bool {
 }
 
 impl Monitor {
-    /// Holds the history offset a restored pane comes back to until the user
-    /// opens that pane, which is the only moment an attachment can take it.
+    /// Keep the offset until the matching attachment shows its first live frame.
     pub(crate) fn hold_restore_scroll(&mut self, key: &Key, offset: u32) {
         self.restore_scroll = Some((key.clone(), offset));
     }

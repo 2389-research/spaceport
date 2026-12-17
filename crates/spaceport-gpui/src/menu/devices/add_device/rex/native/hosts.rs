@@ -50,6 +50,7 @@ pub(super) async fn exercise(
             .await
             .context("switching hosts")?;
     }
+    check_background_recovery(handle, cx, first, second).await?;
     let before = cx
         .update(|cx| {
             cx.global::<Monitor>()
@@ -93,7 +94,11 @@ pub(super) async fn exercise(
     handle.update(cx, |view, _, cx| view.disconnect_rex(second, cx))?;
     cx.update(Devices::finish_input).await;
     ensure!(
-        cx.update(|cx| Monitor::all(cx).is_empty() && cx.global::<Devices>().hosts.len() == 2),
+        cx.update(|cx| cx.global::<Monitor>().choosing_a_destination()
+            && cx.global::<Monitor>().input_view().is_none()
+            && Monitor::find(Some(first), cx).is_none()
+            && Monitor::find(Some(second), cx).is_none()
+            && cx.global::<Devices>().hosts.len() == 2),
         "lost saved devices"
     );
     // i18n: data
@@ -101,16 +106,70 @@ pub(super) async fn exercise(
     Ok(())
 }
 
+async fn check_background_recovery(
+    handle: Handle,
+    cx: &mut AsyncApp,
+    first: &str,
+    second: &str,
+) -> Result<()> {
+    let selected = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
+    cx.update(|cx| {
+        Monitor::find_mut(Some(first), cx)
+            .context("missing background device")?
+            .interrupt_device();
+        Ok::<_, anyhow::Error>(())
+    })?;
+    for expected in [crate::rex::Health::Stale, crate::rex::Health::Live] {
+        until(handle, cx, |cx| {
+            Monitor::find(Some(first), cx).is_some_and(|m| m.health == expected)
+        })
+        .await
+        .context("recovering the background device")?;
+        ensure!(
+            cx.update(|cx| live(cx, second)
+                && cx.global::<Monitor>().input_view().map(Entity::entity_id) == selected
+                && Monitor::find(Some(first), cx).is_some_and(|m| m.input_view().is_none())),
+            "background recovery took over the selected terminal"
+        );
+    }
+    Ok(())
+}
+
 async fn select_external_tab(handle: Handle, cx: &mut AsyncApp, before: &[Arc<str>]) -> Result<()> {
-    // The Mac fixture runs an explicit shell in an externally opened tab.
-    until(handle, cx, |cx| {
-        cx.global::<Monitor>()
+    // The sandbox blocks login. The probe checks its exit before opening Bash.
+    // Signal only after Spaceport selects the new workspace and observes the exit.
+    until_checked(handle, cx, |cx| {
+        use crate::rex::Health;
+        let monitor = cx.global::<Monitor>();
+        ensure!(monitor.health == Health::Live, "lost the local roster");
+        let Some(space) = monitor.space().filter(|s| !before.contains(&s.id)) else {
+            ensure!(
+                live(cx, monitor.device.as_deref().context("missing device")?),
+                "lost the initial shell"
+            );
+            return Ok(false);
+        };
+        ensure!(space.tabs.len() == 1, "unexpected initial tab count");
+        // Login can exit before attachment or send its last frame to an attached view.
+        Ok(monitor.input_health(cx) == Some(Health::Error)
+            || monitor.input_view().is_some_and(|v| v.read(cx).ended()))
+    })
+    .await
+    .context("observing the sandbox login exit")?;
+    println!("rex_fixture_workspace_ready");
+    until_checked(handle, cx, |cx| {
+        let monitor = cx.global::<Monitor>();
+        ensure!(
+            monitor.health == crate::rex::Health::Live,
+            "lost the local roster"
+        );
+        Ok(monitor
             .space()
-            .is_some_and(|s| !before.contains(&s.id) && s.tabs.len() == 2)
+            .is_some_and(|s| !before.contains(&s.id) && s.tabs.len() == 2))
     })
     .await
     .context("observing external tab")?;
-    handle.update(cx, |view, window, cx| -> Result<()> {
+    let key = handle.update(cx, |view, window, cx| -> Result<_> {
         let space = cx
             .global::<Monitor>()
             .space()
@@ -123,7 +182,17 @@ async fn select_external_tab(handle: Handle, cx: &mut AsyncApp, before: &[Arc<st
         );
         let key = space.tabs[1].key().clone();
         ensure!(view.select_rex_pane(&key, window, cx), "missing new shell");
-        Ok(())
+        Ok(key)
     })??;
-    Ok(())
+    until(handle, cx, |cx| {
+        crate::rex::report(cx).is_some_and(|report| {
+            let pane = &report["selected"];
+            pane["session_id"] == key.0.as_ref()
+                && pane["block_id"] == key.1.as_ref()
+                && pane["read_only"] == false
+                && pane["state"] == "live"
+        })
+    })
+    .await
+    .context("external shell did not accept input")
 }

@@ -259,3 +259,25 @@ fn read_pin(stream: &mut UnixStream, deadline: Instant) -> Result<(Vec<u8>, Pin)
     }
     Ok((pin.to_vec(), peer))
 }
+
+/// Reopen one passive stream without replacing the healthy observer.
+#[cfg(feature = "terminal")]
+pub(crate) fn screen(
+    target: &str,
+    expected: &Pin,
+    pending: Weak<()>,
+) -> Result<(UnixStream, Guard), Error> {
+    if !valid_target(target) {
+        return Err(Error::InvalidTarget);
+    }
+    if pending.strong_count() == 0 {
+        return Err(Error::SetupEnded);
+    }
+    let started = Instant::now();
+    let (mut stream, child) = spawn(command(target))?;
+    let guard = Guard::own(child, pending, started + AUTH_TIMEOUT)?;
+    if read_pin(&mut stream, started + SETUP_TIMEOUT)?.1 != *expected {
+        return Err(Error::Identity);
+    }
+    Ok((stream, guard))
+}

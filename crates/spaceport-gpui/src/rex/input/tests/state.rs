@@ -30,6 +30,8 @@ fn attached_split(
         panic!("invalid terminal ID")
     };
     monitor.activate(Active {
+        #[cfg(all(target_os = "macos", feature = "integration-test"))]
+        socket: Arc::default(),
         key: picked.clone(),
         window: "w1".into(),
         view: terminal_view(host, id, link, cx),
@@ -39,6 +41,24 @@ fn attached_split(
     });
     cx.set_global(monitor);
     (picked, mailbox)
+}
+
+#[gpui::test]
+fn a_failed_replacement_preserves_only_its_own_pending_scroll(cx: &mut gpui::TestAppContext) {
+    cx.add_window_view(|window, cx| {
+        let host = crate::sidebar::layout_tests::fixture_window(window, cx);
+        let (picked, mailbox) = attached_split(&host, cx);
+        mailbox.stop();
+        let other = ("s".into(), "different".into());
+        cx.global_mut::<Monitor>().hold_restore_scroll(&other, 12);
+        assert_eq!(cx.global::<Monitor>().recovery_scroll(cx), None);
+        cx.global_mut::<Monitor>().hold_restore_scroll(&picked, 40);
+        assert_eq!(
+            cx.global::<Monitor>().recovery_scroll(cx),
+            Some((picked, 40))
+        );
+        host
+    });
 }
 
 #[gpui::test]
@@ -52,7 +72,7 @@ fn a_program_that_ended_keeps_its_last_screen_on_view(cx: &mut gpui::TestAppCont
         view.update(cx, |view, cx| view.end_for_test(cx));
         // Its worker stops as it reports that exit.
         mailbox.stop();
-        poll(&host, cx);
+        poll(&host, window, cx);
         let monitor = cx.global::<Monitor>();
         assert!(monitor.input.view(&picked).is_some());
         assert!(monitor.input_view().is_some());
@@ -64,8 +84,9 @@ fn a_program_that_ended_keeps_its_last_screen_on_view(cx: &mut gpui::TestAppCont
             serde_json::json!(Health::Stale)
         );
         assert_eq!(report["selected"]["read_only"], serde_json::json!(true));
-        // A second tick has nothing left to change.
-        poll(&host, cx);
+        // An attempted key during a gap cannot discard a program's final screen.
+        cx.global_mut::<Monitor>().interrupt_resume();
+        poll(&host, window, cx);
         assert!(cx.global::<Monitor>().input_view().is_some());
         host
     });
@@ -77,7 +98,7 @@ fn a_stream_that_stopped_without_ending_hands_the_pane_back(cx: &mut gpui::TestA
         let host = crate::sidebar::layout_tests::fixture_window(window, cx);
         let (picked, mailbox) = attached_split(&host, cx);
         mailbox.stop();
-        poll(&host, cx);
+        poll(&host, window, cx);
         let monitor = cx.global::<Monitor>();
         assert!(monitor.input.view(&picked).is_none());
         assert!(monitor.input_view().is_none());

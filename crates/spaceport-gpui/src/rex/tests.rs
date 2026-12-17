@@ -8,6 +8,8 @@ use super::*;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod capabilities;
 mod mouse_gate;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod recovery;
 pub(crate) mod spaces;
 use serde_json::json;
 

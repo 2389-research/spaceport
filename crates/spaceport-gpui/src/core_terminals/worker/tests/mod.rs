@@ -179,3 +179,40 @@ fn visible_sibling_accepts_fit_but_never_keys_or_hidden_resizes() -> spaceport_b
     assert!(!link.send(size));
     Ok(())
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn publishing_an_exit_stops_the_mailbox_with_its_final_screen() {
+    let mailbox = Mailbox::default();
+    let exit = spaceport_backend::Exit { code: Some(0) };
+    mailbox.update(|screen| screen.apply(SurfaceUpdate::Ended(exit)));
+    assert!(mailbox.stopped());
+    assert_eq!(mailbox.take().and_then(|screen| screen.ended), Some(exit));
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn only_a_clean_rex_read_loss_can_resume() {
+    use spaceport_rex_client::Error;
+    let mailbox = Mailbox::default();
+    mailbox.record_read_failure(&Error::Identity);
+    assert!(mailbox.read_loss().is_none());
+    mailbox.pending_writes.store(1, Ordering::Release);
+    mailbox.record_read_failure(&Error::Disconnected);
+    assert!(mailbox.read_loss().is_none());
+    mailbox.finish_writes(1);
+    mailbox.record_read_failure(&Error::Disconnected);
+    assert!(mailbox.read_loss().is_some());
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn a_replacement_can_retry_a_failed_dial_but_not_a_closed_shell() {
+    use spaceport_rex_client::Error;
+    let mailbox = Mailbox::default();
+    mailbox.record_setup_failure(&Error::Disconnected);
+    mailbox.record_setup_failure(&Error::Identity);
+    assert!(mailbox.read_loss().is_none());
+    mailbox.record_setup_failure(&Error::Stream(std::io::ErrorKind::ConnectionReset.into()));
+    assert!(mailbox.read_loss().is_some());
+}

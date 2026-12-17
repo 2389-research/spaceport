@@ -148,6 +148,9 @@ impl EntityInputHandler for SpaceportWindow {
             return;
         }
         if Self::rex_visible(cx) {
+            if !text.is_empty() {
+                self.interrupt_rex_resume(cx);
+            }
             return;
         }
         if self.copy_mode_active() {

@@ -342,3 +342,32 @@ fn a_vanished_session_falls_back_to_the_catalog_pass() -> Result<()> {
     assert_eq!(frames[1], full_snapshot(vec![("a", 2), ("b", 1)])?);
     Ok(())
 }
+
+#[test]
+fn policy_closure_does_not_authorize_a_reconnect() -> Result<()> {
+    use tungstenite::protocol::{CloseFrame, frame::coding::CloseCode};
+    for (code, retry) in [(CloseCode::Policy, false), (CloseCode::Away, true)] {
+        let (mut control, mut peer) = paired()?;
+        peer.close(Some(CloseFrame {
+            code,
+            reason: "fixture".into(),
+        }))
+        .map_err(Error::from)?;
+        let Err(error) = control.text_until(None) else {
+            panic!("a close frame supplied application text");
+        };
+        assert_eq!(error.retryable_transport(), retry);
+    }
+    Ok(())
+}
+
+#[test]
+fn transport_loss_during_upgrade_is_retryable() -> Result<()> {
+    let (stream, peer) = UnixStream::pair()?;
+    drop(peer);
+    let Err(error) = Control::open_at(stream, "unix:///fixture") else {
+        panic!("closed peer opened a control connection");
+    };
+    assert!(error.retryable_transport());
+    Ok(())
+}

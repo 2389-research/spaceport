@@ -526,7 +526,7 @@ impl SpaceportWindow {
     #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 116 lines")]
     fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        crate::rex::input::poll(self, cx);
+        crate::rex::input::poll(self, window, cx);
         #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
         if cx.has_global::<crate::rex::desktop::Fixture>() {
             if let Some(pane) = &self.rex_terminal {

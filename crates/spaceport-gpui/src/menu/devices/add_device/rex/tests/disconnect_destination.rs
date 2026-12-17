@@ -151,6 +151,10 @@ fn a_remaining_device_waits_for_the_user_to_choose_it(cx: &mut TestAppContext) {
         // Choosing the other device is what gives it the keys.
         assert!(view.select_rex_device_space(Some("office"), "s", window, cx));
         assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("office"));
+        assert!(
+            Monitor::find(None, cx).is_none(),
+            "a placeholder became a device"
+        );
         assert_eq!(view.rex_space_id(cx), Some("s"));
         assert!(SpaceportWindow::rex_visible(cx));
     });
@@ -174,6 +178,10 @@ fn choosing_herdr_grants_the_shell_the_keys(cx: &mut TestAppContext) {
     });
     view.read_with(cx, |_, cx| {
         assert!(!SpaceportWindow::rex_visible(cx));
+        assert!(
+            Monitor::find(None, cx).is_none(),
+            "the placeholder blocks Add Device"
+        );
         let monitor = cx.try_global::<Monitor>().and_then(|m| m.device.clone());
         assert_eq!(monitor, None);
         assert!(

@@ -1,6 +1,6 @@
 // ABOUTME: Observe verified Rex devices and the Mac fixture on background threads.
 // ABOUTME: End the epoch on loss or backlog and shut down the socket on quit.
-use super::{Monitor, Observation, doctor::failure};
+use super::{Monitor, Observation, recovery};
 use gpui::App;
 #[cfg(any(target_os = "macos", test))]
 use spaceport_control_protocol::protocol::rex::Failure;
@@ -109,7 +109,7 @@ pub(super) fn receive_observations(receive: Feed, target: Option<String>, cx: &m
                         Err(error) => {
                             #[cfg(feature = "integration-test")]
                             eprintln!("Rex observer stopped: {error}");
-                            monitor.fail(failure(&error));
+                            recovery::lost(device.as_deref(), error, cx);
                         }
                     }
                 });

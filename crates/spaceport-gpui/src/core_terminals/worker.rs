@@ -51,6 +51,8 @@ pub(crate) struct Mailbox {
     parked: AtomicBool,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pending_writes: std::sync::atomic::AtomicUsize,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    read_loss: std::sync::OnceLock<(std::time::Instant, u64)>,
     screen: Mutex<Screen>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     sibling: AtomicBool,
@@ -58,6 +60,34 @@ pub(crate) struct Mailbox {
 }
 
 impl Mailbox {
+    // A disconnect during attach can mean that the program already exited.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn record_setup_failure(&self, error: &(dyn std::error::Error + 'static)) {
+        use spaceport_rex_client::Error;
+        if !matches!(error.downcast_ref::<Error>(), Some(Error::Disconnected)) {
+            self.record_read_failure(error);
+        }
+    }
+
+    // Never infer eligibility from a failed write.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn record_read_failure(&self, error: &(dyn std::error::Error + 'static)) {
+        if !self.writes_pending()
+            && error
+                .downcast_ref::<spaceport_rex_client::Error>()
+                .is_some_and(spaceport_rex_client::Error::retryable_transport)
+        {
+            use std::hash::{BuildHasher, RandomState};
+            let now = std::time::Instant::now();
+            let _ = self.read_loss.set((now, RandomState::new().hash_one(now)));
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn read_loss(&self) -> Option<(std::time::Instant, u64)> {
+        self.read_loss.get().copied()
+    }
+
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn stopped(&self) -> bool {
         self.stop.load(Ordering::Acquire)
@@ -98,8 +128,14 @@ impl Mailbox {
     }
 
     fn update(&self, change: impl FnOnce(&mut Screen)) {
-        change(&mut self.screen.lock().unwrap_or_else(PoisonError::into_inner));
+        let mut screen = self.screen.lock().unwrap_or_else(PoisonError::into_inner);
+        change(&mut screen);
         self.changed.store(true, Ordering::Release);
+        // Publish the final screen before a stopped worker can look like transport loss.
+        // Hold the lock until the view can also see that input has stopped.
+        if screen.ended.is_some() {
+            self.stop();
+        }
     }
 
     pub(crate) fn changed(&self) -> bool {
@@ -351,7 +387,11 @@ fn run<B: Backend>(
     };
     let mut terminal = match backend.attach(id, size, role) {
         Ok(terminal) => terminal,
-        Err(error) => return fail(&error),
+        Err(error) => {
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            mailbox.record_setup_failure(&error);
+            return fail(&error);
+        }
     };
     // Give the display a turn after every network write, even during sustained typing.
     let budget = if commands.writes == Writes::GroupText {
@@ -419,10 +459,6 @@ fn run<B: Backend>(
                 let ended = updates
                     .iter()
                     .any(|update| matches!(update, SurfaceUpdate::Ended(_)));
-                // Focus requests can arrive before the next UI tick takes the final screen.
-                if ended {
-                    mailbox.stop();
-                }
                 let scroll = terminal.scroll_metrics();
                 mailbox.update(|screen| {
                     screen.scroll = scroll;
@@ -434,7 +470,11 @@ fn run<B: Backend>(
                     return;
                 }
             }
-            Err(error) => return fail(&error),
+            Err(error) => {
+                #[cfg(any(target_os = "macos", target_os = "linux"))]
+                mailbox.record_read_failure(&error);
+                return fail(&error);
+            }
         }
     }
 }

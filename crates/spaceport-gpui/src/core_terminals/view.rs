@@ -411,7 +411,13 @@ impl CoreTerminalView {
     /// The user reads this as the pane's status in place of the prompt.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn holds_input(&self) -> bool {
-        self.input_held && self.ready_for_input()
+        self.line_interrupted() && self.ready_for_input()
+    }
+
+    /// A stopped worker cannot report readiness. Keep the line guard across that transition.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn line_interrupted(&self) -> bool {
+        self.input_held
     }
 
     /// Asks for a frame when the cursor's blink turns, on its own clock, so a
