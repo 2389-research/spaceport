@@ -22,10 +22,9 @@ use crate::{
     terminal_painter::{BlinkAsked, Ground, TerminalPainter},
 };
 use gpui::{prelude::*, *};
-use spaceport_backend::{
-    ClientKeyCode, ClientKeyKind, ClientMousePosition, ClientPaneInputEvent, FrameData, Size,
-    TerminalId,
-};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use spaceport_backend::{ClientKeyCode, ClientKeyKind};
+use spaceport_backend::{ClientMousePosition, ClientPaneInputEvent, FrameData, Size, TerminalId};
 use std::{cell::RefCell, ops::Range, rc::Rc, sync::Arc};
 
 /// How the window draws terminals, copied into each view and refreshed when
