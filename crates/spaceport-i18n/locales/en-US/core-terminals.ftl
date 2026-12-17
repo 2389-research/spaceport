@@ -20,6 +20,8 @@ core-terminals-state-working = working
 core-terminals-mirror-needs-pane = Click a Herdr 2 pane to mirror first
 # Shown on a watch-only view of a terminal another view types into.
 core-terminals-watching = Watching
+# Shown on a remote pane that dropped keys and waits for Ctrl-C.
+core-terminals-input-held = Input held · Press Ctrl-C to type
 core-terminals-menu-mirror = Mirror in New Tab
 # The sidebar's list of herdr-core panes, under the agents.
 core-terminals-sidebar = Herdr 2

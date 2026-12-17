@@ -34,7 +34,7 @@ pub(crate) fn pastes(
 impl CoreTerminalView {
     /// Sends the clipboard's text as a paste; false when it holds none or
     /// this view only watches.
-    pub(super) fn paste_clipboard(&self, cx: &App) -> bool {
+    pub(super) fn paste_clipboard(&mut self, cx: &App) -> bool {
         if self.observe {
             return false;
         }
