@@ -371,9 +371,10 @@ advertises and never from what another channel proved:
 | `history` | the same live attachment |
 | `create` | a live roster, plus Rex's own receipt for the session it makes |
 
-A roster is never proof that a key reaches a shell. `spaceport rex doctor` reports `input`,
-`resize` and `history` with `no_attachment` on a device it can only read, and the whole
-record is read when the report is made, so a reconnect or a new server instance recomputes it.
+An action names the first proof it lacks, so a device with no roster refuses every action
+with `no_roster`. A roster is never proof that a key reaches a shell either: `spaceport rex doctor`
+reports `input`, `resize` and `history` with `no_attachment` on a device it can only read, and the
+whole record is read when the report is made, so a reconnect or a new server instance recomputes it.
 A pane that loses its attachment stops taking keys; nothing queued is replayed to the next one.
 
 | Transport | Observe and screens | Input, resize and history | Create |

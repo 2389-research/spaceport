@@ -313,13 +313,29 @@ fn id_of(index: usize) -> String {
 /// sampled frame the screens, and only a live attachment carries typing,
 /// fitting and history. A roster never stands in for an attachment, which is
 /// what keeps a snapshot from implying that a key reaches a shell.
+///
+/// An action names the first proof it lacks: with no roster there is nothing
+/// to attach to, so that is what every action reports.
 fn abilities(
     standing: bool,
     roster: State,
     screens: Option<State>,
     input: Option<State>,
 ) -> Vec<Ability> {
-    let attached = input == Some(State::Live);
+    let terminal = if !standing {
+        Some(Refusal::NoRoster)
+    } else if input != Some(State::Live) {
+        Some(Refusal::NoAttachment)
+    } else {
+        None
+    };
+    let samples = if !standing {
+        Some(Refusal::NoRoster)
+    } else if screens != Some(State::Live) {
+        Some(Refusal::NoSample)
+    } else {
+        None
+    };
     // A stale roster stands, so reading it is offered and asking Rex for more
     // is not.
     let creation = match (roster, standing) {
@@ -329,16 +345,10 @@ fn abilities(
     };
     [
         (Action::Observe, (!standing).then_some(Refusal::NoRoster)),
-        (
-            Action::Screens,
-            (screens != Some(State::Live)).then_some(Refusal::NoSample),
-        ),
-        (Action::Input, (!attached).then_some(Refusal::NoAttachment)),
-        (Action::Resize, (!attached).then_some(Refusal::NoAttachment)),
-        (
-            Action::History,
-            (!attached).then_some(Refusal::NoAttachment),
-        ),
+        (Action::Screens, samples),
+        (Action::Input, terminal),
+        (Action::Resize, terminal),
+        (Action::History, terminal),
         (Action::Create, creation),
     ]
     .into_iter()

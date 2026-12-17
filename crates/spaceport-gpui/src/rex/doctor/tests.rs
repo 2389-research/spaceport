@@ -327,15 +327,16 @@ fn every_action_names_the_proof_it_needs() {
             (Action::Create, None),
         ]
     );
-    // An attachment on its own names no roster, so nothing else is offered.
+    // With no roster, every action names that first: there is nothing to
+    // attach to, whatever an attachment would carry.
     assert_eq!(
         refused(abilities(false, State::Connecting, None, Some(State::Live))),
         vec![
             (Action::Observe, Some(Refusal::NoRoster)),
-            (Action::Screens, Some(Refusal::NoSample)),
-            (Action::Input, None),
-            (Action::Resize, None),
-            (Action::History, None),
+            (Action::Screens, Some(Refusal::NoRoster)),
+            (Action::Input, Some(Refusal::NoRoster)),
+            (Action::Resize, Some(Refusal::NoRoster)),
+            (Action::History, Some(Refusal::NoRoster)),
             (Action::Create, Some(Refusal::NoRoster)),
         ]
     );

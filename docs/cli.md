@@ -376,10 +376,12 @@ a joined terminal, `resize` fitting its grid, `history` scrolling back in it,
 and `create` asking Rex for one session. Each action names its own proof:
 `no_roster` when no roster was verified, `stale_roster` when an earlier one
 stands and its channel ended, `no_sample` when no fresh pane sample arrived,
-and `no_attachment` when the shared input attachment is not live. A live
-roster is never evidence that a key reaches a shell, so a device can report
-`observe` and `create` and still refuse `input`, `resize` and `history` until
-a terminal is attached. The text prints the offered actions on a `can` line
+and `no_attachment` when the shared input attachment is not live. An action
+names the first proof it lacks, so a device with no roster at all refuses
+every action with `no_roster`: there is nothing to attach to. A live roster is
+never evidence that a key reaches a shell, so a device can report `observe`
+and `create` and still refuse `input`, `resize` and `history` until a terminal
+is attached. The text prints the offered actions on a `can` line
 and the refused ones, each with its reason, on a `refused` line; a device with
 nothing to offer has no `can` line. Abilities are read when the report is
 made, so a reconnect or a new server instance recomputes them.
