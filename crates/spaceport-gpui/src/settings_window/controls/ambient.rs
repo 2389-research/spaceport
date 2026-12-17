@@ -85,6 +85,7 @@ impl SettingsWindow {
         }
         let picker = self.controls.ambient.picker.as_ref()?;
         let query = self.controls.ambient.search.read(cx).text().to_owned();
+        let viewport_width = f32::from(window.viewport_size().width);
         let view = cx.entity().downgrade();
         Some(
             ambient::picker(
@@ -92,6 +93,7 @@ impl SettingsWindow {
                 ambient::Values {
                     current: self.config.sidebar_style.ambient,
                     items: picker.items(),
+                    navigation_width: self.navigation_width.width(viewport_width),
                     query: &query,
                     selected: picker.selected(),
                     viewport_height: f32::from(window.viewport_size().height),
@@ -135,7 +137,8 @@ impl SettingsWindow {
         {
             return;
         }
-        let columns = ambient::columns(f32::from(window.viewport_size().width));
+        let viewport_width = f32::from(window.viewport_size().width);
+        let columns = ambient::columns(viewport_width, self.navigation_width.width(viewport_width));
         let intent = self
             .controls
             .ambient

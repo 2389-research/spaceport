@@ -12,10 +12,15 @@ use std::{cell::RefCell, rc::Rc};
 /// Every report the picker made, in the order its controls made them.
 type Reports = Rc<RefCell<Vec<Report>>>;
 
+/// The width of the window the harness draws, and the width its nav rail takes.
+const WINDOW: f32 = 960.;
+const RAIL: f32 = 184.;
+
 struct Harness {
     reports: Reports,
     current: Ambient,
     items: Vec<Item>,
+    navigation_width: f32,
     query: String,
     selected: usize,
 }
@@ -29,6 +34,7 @@ impl Render for Harness {
             Values {
                 current: self.current,
                 items: &self.items,
+                navigation_width: self.navigation_width,
                 query: &self.query,
                 selected: self.selected,
                 viewport_height: 900.,
@@ -53,6 +59,18 @@ fn harness<'a>(
     query: &str,
     selected: usize,
 ) -> (Reports, &'a mut VisualTestContext) {
+    harness_beside(cx, items, query, selected, RAIL)
+}
+
+/// The gallery `harness` draws, beside a nav rail that takes
+/// `navigation_width` pixels of the window.
+fn harness_beside<'a>(
+    cx: &'a mut TestAppContext,
+    items: Vec<Item>,
+    query: &str,
+    selected: usize,
+    navigation_width: f32,
+) -> (Reports, &'a mut VisualTestContext) {
     let reports = Reports::default();
     let recorded = reports.clone();
     let query = query.to_owned();
@@ -60,12 +78,21 @@ fn harness<'a>(
         reports: recorded,
         current: Ambient::Wayfinder,
         items,
+        navigation_width,
         query,
         selected,
     });
-    cx.simulate_resize(size(px(960.), px(900.)));
+    cx.simulate_resize(size(px(WINDOW), px(900.)));
     draw(cx);
     (reports, cx)
+}
+
+/// The bounds of `style`'s tile, found by the selector the gallery names it.
+fn tile_bounds(cx: &mut VisualTestContext, style: Ambient) -> Bounds<Pixels> {
+    let selector: &'static str =
+        Box::leak(format!("settings-ambient-tile-{}", style.as_str()).into_boxed_str());
+    cx.debug_bounds(selector)
+        .unwrap_or_else(|| panic!("missing {selector}"))
 }
 
 fn draw(cx: &mut VisualTestContext) {
@@ -245,24 +272,63 @@ fn a_query_that_leaves_nothing_still_closes() {
 /// narrow for one still lays one.
 #[test]
 fn the_columns_are_the_tiles_a_window_fits() {
-    assert_eq!(columns(960.), 6);
+    assert_eq!(columns(960., RAIL), 6);
     assert_eq!(
-        columns(704. + NAV + INSET * 2. + PADDING * 2. + GRID_PAD * 2.),
+        columns(
+            704. + RAIL + INSET * 2. + PADDING * 2. + GRID_PAD * 2.,
+            RAIL
+        ),
         6
     );
-    assert_eq!(columns(700.), 4);
-    assert_eq!(columns(0.), 1);
-    assert_eq!(columns(f32::NAN), 1);
+    assert_eq!(columns(700., RAIL), 4);
+    assert_eq!(columns(0., RAIL), 1);
+    assert_eq!(columns(f32::NAN, RAIL), 1);
 }
 
-/// The line above the gallery counts what the query left of the thirty there
-/// are, or names the thirty while it is empty.
+/// A nav rail the user dragged wider leaves the grid less room, so a row holds
+/// fewer tiles than it did at the rail's first width.
+#[test]
+fn a_wider_rail_lays_fewer_tiles_on_a_row() {
+    assert_eq!(columns(960., RAIL), 6);
+    assert_eq!(columns(960., RAIL + TILE + GAP), 5);
+}
+
+/// The row the arrow keys step is the row the grid draws, beside the width the
+/// rail starts at and the wider one a drag leaves it.
+#[gpui::test]
+fn the_keys_step_the_rows_the_grid_draws(cx: &mut TestAppContext) {
+    for navigation_width in [RAIL, RAIL + TILE + GAP] {
+        let (_, cx) = harness_beside(cx, items(""), "", 0, navigation_width);
+        let panel = cx.debug_bounds("settings-ambient-picker").unwrap();
+        assert!(
+            (panel.left() - px(navigation_width + INSET)).abs() <= px(1.),
+            "{panel:?} starts beside the rail"
+        );
+        // The Alien Instruments group holds ten tiles, so the first row of it
+        // is a full one: the tiles drawn beside the first of them are the
+        // columns the arrow keys step.
+        let top = tile_bounds(cx, Ambient::ALL[CLASSIC]).top();
+        let drawn = Ambient::ALL
+            .iter()
+            .filter(|style| (tile_bounds(cx, **style).top() - top).abs() <= px(1.))
+            .count();
+        assert_eq!(
+            drawn,
+            columns(WINDOW, navigation_width),
+            "the keys step a row the grid drew beside a {navigation_width} wide rail"
+        );
+    }
+}
+
+/// The line above the gallery counts what the query left of the styles there
+/// are, or names every one of them while it is empty.
 #[test]
 fn the_count_names_what_the_query_left() {
     let counted_for = |query: &str| {
         counted(&Values {
             current: Ambient::Off,
             items: &items(query),
+            navigation_width: RAIL,
             query,
             selected: 0,
             viewport_height: 900.,
@@ -270,16 +336,24 @@ fn the_count_names_what_the_query_left() {
     };
     assert_eq!(
         counted_for(""),
-        fl!("settings-ambient-picker-count-all", total = 30)
+        fl!(
+            "settings-ambient-picker-count-all",
+            total = Ambient::ALL.len()
+        )
     );
     assert_eq!(
         counted_for("optics"),
-        fl!("settings-ambient-picker-count", shown = 4, total = 30)
+        fl!(
+            "settings-ambient-picker-count",
+            shown = EXO_FAMILY,
+            total = Ambient::ALL.len(),
+        )
     );
     assert_eq!(
         no_match(&Values {
             current: Ambient::Off,
             items: &items("hlarg"),
+            navigation_width: RAIL,
             query: "hlarg",
             selected: 0,
             viewport_height: 900.,

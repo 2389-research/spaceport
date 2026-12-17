@@ -21,9 +21,8 @@ use std::rc::Rc;
 
 /// The selector the row's control keeps, which the app's native checks click.
 const CONTROL: &str = "sidebar-ambient-control";
-/// The width the window's nav takes at the start of it, and the panel's own
-/// inset from the page's edges, which the grid's width comes from.
-const NAV: f32 = 184.;
+/// The panel's own inset from the page's edges, beside the width the window's
+/// nav takes and around its panel, which the grid's width comes from.
 const INSET: f32 = 20.;
 /// The panel's padding, and the padding the gallery keeps inside it.
 const PADDING: f32 = 16.;
@@ -239,11 +238,12 @@ fn stepped(index: usize, steps: isize, count: usize) -> usize {
     (index as isize + steps).rem_euclid(count as isize) as usize
 }
 
-/// How many tiles a window `width` pixels wide lays on one row: the count the
-/// arrow keys step a row at a time, which is the wrap the grid draws, since
-/// every tile is [`TILE`] wide with a [`GAP`] between two.
-pub fn columns(width: f32) -> usize {
-    let grid = width - NAV - INSET * 2. - PADDING * 2. - GRID_PAD * 2.;
+/// How many tiles a window `width` pixels wide, whose nav rail takes
+/// `navigation_width` of them, lays on one row: the count the arrow keys step a
+/// row at a time, which is the wrap the grid draws, since every tile is
+/// [`TILE`] wide with a [`GAP`] between two.
+pub fn columns(width: f32, navigation_width: f32) -> usize {
+    let grid = width - navigation_width - INSET * 2. - PADDING * 2. - GRID_PAD * 2.;
     if !(grid.is_finite() && grid > 0.) {
         return 1;
     }
@@ -363,6 +363,9 @@ pub struct Values<'a> {
     pub current: Ambient,
     /// What the gallery lists, in the order it draws it.
     pub items: &'a [Item],
+    /// The width the window's nav rail takes, which the panel starts beside
+    /// and the grid's width comes from.
+    pub navigation_width: f32,
     /// The query the window's field holds, which the count and the no-match
     /// line speak for.
     pub query: &'a str,
@@ -431,7 +434,7 @@ pub fn picker(
         .absolute()
         .top(px(36.))
         .bottom(px(36.))
-        .inset_s(px(NAV))
+        .inset_s(px(values.navigation_width))
         .inset_e(px(0.))
         .occlude()
         .bg(rgb(look.background).opacity(0.75))
