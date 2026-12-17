@@ -239,7 +239,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/tng8/A11-herdr1.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -886,7 +888,9 @@
       "legs": {
         "herdr1": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/tng8/A36-herdr1.md"
+          ]
         },
         "core": {
           "status": "not_run",
@@ -1211,7 +1215,14 @@
         "herdr1": {
           "status": "not_run",
           "evidence": [
-            "evidence/native-platform-results.md"
+            "evidence/native-platform-results.md",
+            "evidence/tng8/A11-herdr1.md",
+            "evidence/tng8/A21-herdr1.md",
+            "evidence/tng8/A35-herdr1.md",
+            "evidence/tng8/A36-herdr1.md",
+            "evidence/tng8/logs/W-windows-check-2025-summary.log",
+            "evidence/tng8/logs/W-windows-native-11-arm.log",
+            "evidence/tng8/logs/W-windows-native-2025.log"
           ]
         },
         "core": {

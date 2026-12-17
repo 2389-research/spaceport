@@ -213,10 +213,16 @@ HOME="$iso/home" XDG_CONFIG_HOME="$iso/config" XDG_STATE_HOME="$iso/state" \
 
 ### `W` — Windows desktop
 
-The repository has no Windows machine in this clone; the session runs on the
+There is no Windows machine in this clone; the session runs on the
 `windows-native` CI job (`windows-2025`, and `windows-11-arm` without
-`native_gui_live`). Locally the same commands work, with the two environment
-steps the job performs.
+`native_gui_live`). The job runs for any code-changing pull request and for a
+push to `main`, guarded by `github.repository == '2389-research/spaceport'` and
+the event — no actor name is required. Locally the same commands work, with the
+two environment steps the job performs.
+
+Run [50109061521](https://github.com/2389-research/spaceport/actions/runs/50109061521)
+(`0103c49283e`) is captured in `tng8/`: `A11-herdr1.md`, `A21-herdr1.md`,
+`A35-herdr1.md` and `A36-herdr1.md`, with the job logs under `tng8/logs/`.
 
 ```sh
 # W0  fixture acquisition (the CI job's own commands)
@@ -224,16 +230,16 @@ HERDR_TEST_BINARY="$(python scripts/install-herdr-windows.py "$TMP/herdr")"
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/set-display-resolution.ps1
 
 # W1  every native GUI fixture, a real daemon, serial
-cargo test --locked -p sheprd-gpui --features integration-test --test live_gui \
+cargo test --locked -p spaceport-gpui --features integration-test --test live_gui \
   -- --ignored --nocapture --test-threads=1 --skip native_gui_live   # ARM64 only
 
 # W2  UI Automation tree and Ctrl-F6 regions
-cargo test --locked -p sheprd-gpui --features integration-test \
+cargo test --locked -p spaceport-gpui --features integration-test \
   --test accessibility_windows \
   ui_automation_names_the_chrome_and_ctrl_f6_reaches_it -- --ignored --exact --nocapture
 
 # W3  release-mode budget (behind the WINDOWS_ENABLED repository variable)
-HERDR_PERF_P95_MS=100 cargo test --locked --release -p sheprd-gpui \
+HERDR_PERF_P95_MS=100 cargo test --locked --release -p spaceport-gpui \
   --features integration-test --test performance_gui \
   dense_terminal_sidebar_performance -- --ignored --nocapture --exact
 ```
@@ -374,7 +380,7 @@ sentence is what keeps a leg honest, as in
 | A15 core | No authenticated non-PTY duplex route in herdr-core (`f48r`, G-CHAT) | A Herdr-owned route plus an end-to-end fixture; until then the Core leg records `blocked` |
 | A26 core | G-FILE: no binary transfer route; `file.read` is UTF-8-only and `file.write`/`file.edit` follow symlinks with no overwrite precondition (`rnbn`) | A Core transfer contract with overwrite/cancel semantics |
 | A27 core | G-PORT: no Core forwarding method (`dgw9`) | A Core forwarding contract with owner and lifetime |
-| A21, A35, A36 on `W` | No Windows machine in this clone; `windows-native` runs only for PRs on `2389-research/spaceport`, and requires the `harperreed` actor for `push`/`dispatch` | One PR from the repository (not a fork) runs `windows-native`; `W3` additionally needs `WINDOWS_ENABLED=true` |
+| A11, A21, A35, A36 on `W` | The fixtures run on the `windows-native` CI job, so their log halves are captured (`tng8/A11-herdr1.md`, `A21`, `A35`, `A36`, run 50109061521). A hosted runner is ephemeral and unattended, so it cannot answer what a person sees: an IME composition, a delivered toast and its dismissal, the palette/shortcut/dialog four-path table, or a host renamed between two windows; `W3` still needs `WINDOWS_ENABLED=true` | One sitting at a physical Windows desktop for those manual halves, and the repository variable set for `W3` |
 | A11, A35, A36 on `L`, A21 on `L` | `native_application_menus` and the Wayland input-shutdown fixtures need a real Wayland/X11 desktop; no CI job runs them | A borrowed Linux desktop; `L1`/`L2` already run on CI |
 | All `M` rows | An unlocked macOS desktop; past attempts recorded `CGSSessionScreenIsLocked=Yes` (`t11-native-locked-desktop-attempt.md`) | One sitting at an unlocked desktop — `M2` still works while locked, so routing never blocks the session |
 | A14, A16, A17, A19, A54, A55 herdr1 halves | No automated fixture starts a real host-side agent; only the deterministic `acp_peer.py` exists | `P1+agent·A1`: a private Herdr 1 with one built-in agent on `PATH` |
@@ -395,5 +401,5 @@ documents:
 One Linux desktop with Xvfb adds A09 and the A03/A24 stopped-card evidence
 (`L1`, `L2`) — and CI already runs those two commands on the `ubuntu-24.04`
 all-features leg of every code-changing PR, so their logs are obtainable
-without owning the machine. Everything else needs either a
-Windows runner or an owner decision on the three Core contracts.
+without owning the machine. Everything else needs a person at a Windows or
+Linux desktop, or an owner decision on the three Core contracts.

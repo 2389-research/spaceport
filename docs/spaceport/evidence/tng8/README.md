@@ -101,6 +101,31 @@ and the new `A51-herdr1.md` is the session's Linux acceptance matrix. Raw
 receipts are under `_raw/session-l-20261217/`: text only — the PNG frames and
 `rejected-tabs.bin` stayed in the host's local evidence tree.
 
+## Session W (Windows, CI), 2026-12-17
+
+No Windows machine was needed: the fixtures already run on the `windows-native`
+CI job. Run [50109061521](https://github.com/2389-research/spaceport/actions/runs/50109061521),
+a `push` to `main` at `0103c49283e893f3659b98da0587829f872d6ccb`, ran the job on
+`blacksmith-4vcpu-windows-2025` and on GitHub's `windows-11-arm`; both jobs and
+the sibling `windows` check job passed, with the release-mode performance budget
+step skipped (`vars.WINDOWS_ENABLED` unset). The job installs Herdr `0.9.5`
+(`herdr-windows-x86_64.zip`, sha256 `d2c6c9c9…`) through
+`scripts/install-herdr-windows.py` and raises the desktop to 1920x1080.
+
+Records: `A11-herdr1.md` and `A36-herdr1.md` are new files; `A21-herdr1.md`
+and `A35-herdr1.md` gained a Windows section beside their existing one. Raw job
+logs are `logs/W-windows-native-2025.log`, `logs/W-windows-native-11-arm.log`
+and `logs/W-windows-check-2025-summary.log`, the last an excerpt of the
+workspace test job. Every Windows record says the same thing about the capture:
+it settles the fixtures, and settles nothing a person has to see — an IME
+composition, a delivered toast, a four-path command table, a host renamed under
+a dispatch — so no leg moves off `not_run`. The job uploads no artifacts, so
+this session has no screenshots. The `SIDEBAR native paint FAIL` lines in the
+log are the designed negative fixture
+(`native_sidebar_probe_failure_exits_without_aborting`), which asserts that
+message and exit code 1, as the [macOS record](../t13-macos-acceptance.md)
+explains.
+
 ## Running these sessions locally
 
 Three host steps were needed, and a future session on a fresh machine will need

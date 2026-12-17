@@ -1,0 +1,229 @@
+# Job log excerpt: ci.yml "Windows check (windows-2025, default)", job 154501265068
+# Run 50109061521 (push to main), commit 0103c49283e893f3659b98da0587829f872d6ccb,
+# 2026-12-17T17:05:42Z-17:12:32Z, conclusion success.
+# Source: gh api repos/2389-research/spaceport/actions/jobs/154501265068/logs
+#
+# An excerpt of that log, not the whole job: every test binary it ran ("Running ...")
+# with that binary's result line, then the spaceport-terminal suite in full, then the
+# tests the tng8 records name individually. The job ran one command, cargo test
+# --locked --workspace --no-fail-fast with default features, so each binary below was
+# built and run natively on windows-2025. Timestamps and ANSI colour codes are removed;
+# the kept lines are unedited. The job held 51 cli::tests::* lines: 39 in the
+# spaceport binary (the app CLI) and 12 in spaceport-acp.
+
+== every test binary in the job, with its result
+
+Running unittests src\lib.rs (target\debug\build\embed-resource/044a5a0718b80aa9\out\embed_resource-044a5a0718b80aa9.exe)
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\main.rs (target\debug\build\spaceport-acp/3308ec43c53ce1e8\out\sheprd_acp-3308ec43c53ce1e8.exe)
+  test result: ok. 693 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.62s
+Running tests\branding.rs (target\debug\build\spaceport-acp/963fb9cf09b63947\out\branding-963fb9cf09b63947.exe)
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+Running tests\headless_exit.rs (target\debug\build\spaceport-acp/7367cebe94cde225\out\headless_exit-7367cebe94cde225.exe)
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+Running unittests src\lib.rs (target\debug\build\spaceport-activation/c19e7185b7187c34\out\spaceport_activation-c19e7185b7187c34.exe)
+  test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-ago/85f7ad83de4042c4\out\spaceport_ago-85f7ad83de4042c4.exe)
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-backend/d1d4125ddd3c88ba\out\spaceport_backend-d1d4125ddd3c88ba.exe)
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-browser/ce231a130dc6441f\out\spaceport_browser-ce231a130dc6441f.exe)
+  test result: ok. 148 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+Running unittests src\lib.rs (target\debug\build\spaceport-chat-core/d52180fc98693aa2\out\spaceport_chat_core-d52180fc98693aa2.exe)
+  test result: ok. 340 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.87s
+Running unittests src\lib.rs (target\debug\build\spaceport-chat-protocol/b2e5b28d7cf9cd88\out\spaceport_chat_protocol-b2e5b28d7cf9cd88.exe)
+  test result: ok. 105 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
+Running unittests src\lib.rs (target\debug\build\spaceport-client/44e01ab7a0109193\out\spaceport_client-44e01ab7a0109193.exe)
+  test result: ok. 537 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 14.26s
+Running tests\live.rs (target\debug\build\spaceport-client/0478b97847c9c904\out\live-0478b97847c9c904.exe)
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-commands/b956eb02d5d65243\out\spaceport_commands-b956eb02d5d65243.exe)
+  test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-control-protocol/6c3eed87928aa00d\out\spaceport_control_protocol-6c3eed87928aa00d.exe)
+  test result: ok. 78 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.05s
+Running unittests src\lib.rs (target\debug\build\spaceport-core-client/b379187a7a61f3c0\out\spaceport_core_client-b379187a7a61f3c0.exe)
+  test result: ok. 93 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.79s
+Running unittests src\lib.rs (target\debug\build\spaceport-diagnostics/d0399aba454997e6\out\spaceport_diagnostics-d0399aba454997e6.exe)
+  test result: ok. 42 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.40s
+Running unittests src\lib.rs (target\debug\build\spaceport-endpoint/50ceaabb2419b0fe\out\spaceport_endpoint-50ceaabb2419b0fe.exe)
+  test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+Running unittests src\main.rs (target\debug\build\spaceport-gpui/a7f7ff530abeaf89\out\spaceport-a7f7ff530abeaf89.exe)
+  test result: ok. 4064 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 72.87s
+Running tests\accessibility_windows.rs (target\debug\build\spaceport-gpui/03811edad73c5c4c\out\accessibility_windows-03811edad73c5c4c.exe)
+  test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+Running tests\build_identity.rs (target\debug\build\spaceport-gpui/b59f9d32ca4ac07a\out\build_identity-b59f9d32ca4ac07a.exe)
+  test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.29s
+Running tests\cli.rs (target\debug\build\spaceport-gpui/5098efb6e4c80218\out\cli-5098efb6e4c80218.exe)
+  test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+Running tests\preview_identity.rs (target\debug\build\spaceport-gpui/d6dbd0ceffa8a256\out\preview_identity-d6dbd0ceffa8a256.exe)
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running tests\release_version.rs (target\debug\build\spaceport-gpui/86efe8456ea207f1\out\release_version-86efe8456ea207f1.exe)
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running tests\sparkle_lifecycle.rs (target\debug\build\spaceport-gpui/31e1e5590f51b323\out\sparkle_lifecycle-31e1e5590f51b323.exe)
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running tests\windows_exe.rs (target\debug\build\spaceport-gpui/faeb31a4f2629c43\out\windows_exe-faeb31a4f2629c43.exe)
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+Running unittests src\lib.rs (target\debug\build\spaceport-i18n/97ac131a4fd6b29a\out\spaceport_i18n-97ac131a4fd6b29a.exe)
+  test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+Running tests\locales.rs (target\debug\build\spaceport-i18n/8e254535e0c9ac88\out\locales-8e254535e0c9ac88.exe)
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+Running unittests src\lib.rs (target\debug\build\spaceport-icons/fb83c158f593c731\out\spaceport_icons-fb83c158f593c731.exe)
+  test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.43s
+Running unittests src\lib.rs (target\debug\build\spaceport-keymap/9ca2533dc0274047\out\spaceport_keymap-9ca2533dc0274047.exe)
+  test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+Running unittests src\lib.rs (target\debug\build\spaceport-launcher/bf18e0877df5983a\out\spaceport_launcher-bf18e0877df5983a.exe)
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\main.rs (target\debug\build\spaceport-launcher/49dd886e6f5eb4de\out\spaceport_launcher-49dd886e6f5eb4de.exe)
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running tests\windows_exe.rs (target\debug\build\spaceport-launcher/19292cfa0ada1972\out\windows_exe-19292cfa0ada1972.exe)
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-lenient/898249e3104b2563\out\spaceport_lenient-898249e3104b2563.exe)
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-live/663aa8babe9d3dc6\out\spaceport_live-663aa8babe9d3dc6.exe)
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-menu/cb2e12999937b27d\out\spaceport_menu-cb2e12999937b27d.exe)
+  test result: ok. 100 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+Running unittests src\lib.rs (target\debug\build\spaceport-motion/9797f3e31045229b\out\spaceport_motion-9797f3e31045229b.exe)
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-osc52/4f0ea4895073a1e7\out\spaceport_osc52-4f0ea4895073a1e7.exe)
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+Running unittests src\lib.rs (target\debug\build\spaceport-palette/847f78abd88f251b\out\spaceport_palette-847f78abd88f251b.exe)
+  test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+Running unittests src\lib.rs (target\debug\build\spaceport-panes/37cb17bd51be1b11\out\spaceport_panes-37cb17bd51be1b11.exe)
+  test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-protocol/b08413a93c342bae\out\spaceport_protocol-b08413a93c342bae.exe)
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+Running tests\clipboard.rs (target\debug\build\spaceport-protocol/16cb643dcd65371c\out\clipboard-16cb643dcd65371c.exe)
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.51s
+Running tests\compatibility.rs (target\debug\build\spaceport-protocol/a74e5e56325267f1\out\compatibility-a74e5e56325267f1.exe)
+  test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running tests\host_theme.rs (target\debug\build\spaceport-protocol/c3292efd0c5710c7\out\host_theme-c3292efd0c5710c7.exe)
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running tests\surface_encodings.rs (target\debug\build\spaceport-protocol/be41d500fa110395\out\surface_encodings-be41d500fa110395.exe)
+  test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+Running tests\surface_prefix.rs (target\debug\build\spaceport-protocol/36a870286fbda853\out\surface_prefix-36a870286fbda853.exe)
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-release-notes/1c34313f135b707e\out\spaceport_release_notes-1c34313f135b707e.exe)
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-remote/a9cee06af0f58948\out\spaceport_remote-a9cee06af0f58948.exe)
+  test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+Running unittests src\lib.rs (target\debug\build\spaceport-reorder/b2314751c4c85a51\out\spaceport_reorder-b2314751c4c85a51.exe)
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-rex-client/6235e0ac748c66ca\out\spaceport_rex_client-6235e0ac748c66ca.exe)
+  test result: ok. 78 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+Running tests\ssh.rs (target\debug\build\spaceport-rex-client/5177626714739d6a\out\ssh-5177626714739d6a.exe)
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-settings/fb44d8c1b9613407\out\spaceport_settings-fb44d8c1b9613407.exe)
+  test result: ok. 313 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+Running unittests src\lib.rs (target\debug\build\spaceport-settings-window/3a67ade9a89d8acb\out\spaceport_settings_window-3a67ade9a89d8acb.exe)
+  test result: ok. 187 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+Running unittests src\lib.rs (target\debug\build\spaceport-sidebar/d00ea9a47339a69f\out\spaceport_sidebar-d00ea9a47339a69f.exe)
+  test result: ok. 111 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+Running unittests src\lib.rs (target\debug\build\spaceport-sound/18e3df121fc8d381\out\spaceport_sound-18e3df121fc8d381.exe)
+  test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+Running unittests src\lib.rs (target\debug\build\spaceport-state-file/ee61f60c537d9638\out\spaceport_state_file-ee61f60c537d9638.exe)
+  test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+Running unittests src\lib.rs (target\debug\build\spaceport-terminal/b62b126db180900f\out\spaceport_terminal-b62b126db180900f.exe)
+  test result: ok. 80 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.91s
+Running unittests src\lib.rs (target\debug\build\spaceport-textfield/65304deeb5c4f62d\out\spaceport_textfield-65304deeb5c4f62d.exe)
+  test result: ok. 57 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+Running unittests src\lib.rs (target\debug\build\spaceport-truncate/4772a530f9fe0c3e\out\spaceport_truncate-4772a530f9fe0c3e.exe)
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running unittests src\lib.rs (target\debug\build\spaceport-web-url/f0d51906fe64ab6d\out\spaceport_web_url-f0d51906fe64ab6d.exe)
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+Running unittests src\lib.rs (target\debug\build\spaceport-widgets/fb14d149b59fc04e\out\spaceport_widgets-fb14d149b59fc04e.exe)
+  test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+Running unittests src\lib.rs (target\debug\build\spaceport-words/ed0cf2164e2076d1\out\spaceport_words-ed0cf2164e2076d1.exe)
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+== the spaceport-terminal suite in full (the H3 fixture: keys, kitty, mouse, paste)
+
+test input::tests::keys::control_letters_become_c0 ... ok
+test input::tests::keys::characters_with_alt_and_shift ... ok
+test input::tests::keys::editing_keys ... ok
+test input::tests::keys::cursor_keys_follow_application_cursor_mode ... ok
+test input::tests::keys::modifiers_use_xterm_parameters ... ok
+test input::tests::keys::function_keys ... ok
+test input::tests::keys::tilde_keys ... ok
+test input::tests::keys::releases_send_nothing_and_repeats_are_bounded ... ok
+test input::tests::keys::win32_input_mode_sends_records ... ok
+test input::tests::kitty::disambiguate_reports_ambiguous_keys_as_csi_u ... ok
+test input::tests::kitty::all_keys_as_escapes_covers_text ... ok
+test input::tests::kitty::event_types_report_repeats_and_releases ... ok
+test input::tests::mouse::nothing_is_reported_with_reporting_off ... ok
+test input::tests::mouse::reporting_level_filters_motion ... ok
+test input::tests::mouse::sgr_reports ... ok
+test input::tests::mouse::wheel_lines_repeat_reports ... ok
+test input::tests::mouse::utf8_reports_reach_further ... ok
+test input::tests::mouse::wheel_on_the_alternate_screen_sends_arrows ... ok
+test input::tests::mouse::x10_reports_and_their_bounds ... ok
+test input::tests::paste::bracketed_paste_wraps_and_cannot_be_ended_early ... ok
+test input::tests::paste::plain_paste_sends_returns_for_newlines ... ok
+test input::tests::text_commits_pass_through ... ok
+test input::tests::the_emulator_encodes_with_its_own_modes ... ok
+test tests::clear::clear_keeps_existing_blank_history ... ok
+test tests::clear::empty_clear_keeps_later_output_scrolled_in_the_same_feed ... ok
+test tests::clear::synchronized_empty_clear_waits_for_dispatch_and_keeps_later_output ... ok
+test tests::clear::clear_keeps_visible_text_and_decorated_spaces_in_history ... ok
+test tests::clear_metadata::clear_keeps_metadata_only_spaces_in_history ... ok
+test tests::core_snapshot::captured_core_stream_exposes_the_authored_output_at_its_runtime_size ... ok
+test tests::cursor::cursor_follows_output_and_moves ... ok
+test tests::cursor::cursor_scrolled_out_of_view_is_none ... ok
+test tests::cursor::cursor_shapes_are_decscusr_parameters ... ok
+test tests::cursor::hidden_cursor_is_not_visible ... ok
+test tests::damage::a_cursor_move_lists_the_rows_it_left_and_entered ... ok
+test tests::damage::alternate_screen_switches_are_full_damage ... ok
+test tests::damage::clearing_the_screen_is_full_damage ... ok
+test tests::damage::nothing_fed_means_no_rows ... ok
+test tests::damage::only_changed_rows_are_listed ... ok
+test tests::damage::patched_rows_rebuild_the_frame ... ok
+test tests::damage::resize_is_full_damage ... ok
+test tests::damage::resizing_to_the_same_size_is_not_damage ... ok
+test tests::damage::scrolling_the_view_is_full_damage ... ok
+test tests::damage::the_first_take_is_full ... ok
+test tests::events::bells_are_counted ... ok
+test tests::events::modes_follow_the_program ... ok
+test tests::events::queries_and_clipboard_requests_are_ignored ... ok
+test tests::events::setting_the_same_title_again_is_no_change ... ok
+test tests::events::synchronized_updates_wait_for_their_end ... ok
+test tests::events::title_changes_coalesce_to_the_latest ... ok
+test tests::fragmentation::byte_at_a_time_matches_feeding_whole ... ok
+test tests::core_startup::captured_core_startup_height_change_preserves_the_first_prompt ... ok
+test tests::clear::empty_clear_preserves_the_cursor_through_height_growth ... ok
+test tests::fragmentation::oversized_osc_strings_are_dropped_whole ... ok
+test tests::fragmentation::win32_input_mode_reads_parameter_lists_and_resets ... ok
+test tests::fragmentation::win32_input_mode_survives_a_split_sequence ... ok
+test tests::links::a_new_link_makes_the_damage_full ... ok
+test tests::links::hyperlinks_are_listed_once_and_indexed ... ok
+test tests::links::rows_reuse_the_full_frames_links ... ok
+test tests::scroll::history_is_bounded_by_the_scrollback_asked_for ... ok
+test tests::scroll::output_while_scrolled_keeps_the_view_on_its_lines ... ok
+test tests::fragmentation::garbage_never_panics ... ok
+test tests::scroll::scrolling_moves_the_view_and_clamps ... ok
+test tests::size::resizing_reflows_and_keeps_bounds ... ok
+test tests::size::size_errors_wrap_the_backends ... ok
+test tests::style::attributes_combine_and_reset ... ok
+test tests::style::dim_named_colors_become_the_normal_color_drawn_dim ... ok
+test tests::style::each_attribute_sets_its_modifier_bit ... ok
+test tests::style::indexed_colors_keep_their_index ... ok
+test tests::style::named_colors_are_palette_indices_plus_one ... ok
+test tests::style::rgb_colors_are_tagged_rgb ... ok
+test tests::style::unstyled_cells_use_the_default_colors ... ok
+test tests::text::a_wide_character_that_does_not_fit_wraps_leaving_a_blank ... ok
+test tests::text::combining_characters_join_their_base ... ok
+test tests::text::long_lines_wrap ... ok
+test tests::text::plain_text_lands_in_rows ... ok
+test tests::text::tabs_show_as_blanks ... ok
+test tests::text::wide_characters_skip_their_second_cell ... ok
+test tests::fragmentation::every_split_point_matches_feeding_whole ... ok
+test tests::scroll::scrollback_is_clamped ... ok
+test tests::core_snapshot::captured_core_stream_matches_at_every_fragment_boundary ... ok
+
+== tests named individually by the tng8 records
+
+test control::targets::tests::control_target_refuses_unrelated_daemon ... ok
+test window::system_notifications::handler::tests::protocol_toasts_require_the_current_executable_as_the_handler ... ok
+test window::system_notifications::tests::host_label_leads_the_place_line_only_when_given ... ok
+test window::system_notifications::toast::tests::a_click_opens_the_notification_link_and_text_stays_text ... ok
+test window::system_notifications::toast::tests::tags_fit_windows_limit_and_stay_stable ... ok
+test window::system_notifications::tests::qa_preview_posts_for_the_focused_pane_after_the_delay ... ok
