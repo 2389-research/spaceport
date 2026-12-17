@@ -52,7 +52,9 @@ use serde::{Deserialize, Serialize};
 /// 45: added the `workspace move` request.
 /// 46: added the read-only `briefing status` request and its reply, and the
 /// `briefing open` request beside it.
-pub const PROTOCOL_VERSION: u32 = 46;
+/// 47: added the `briefing mark` request and its reply, and the boundary a
+/// `briefing status` answer carries.
+pub const PROTOCOL_VERSION: u32 = 47;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;

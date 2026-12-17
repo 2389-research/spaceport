@@ -21,6 +21,13 @@ pub(super) fn receive(endpoint: &Endpoint, snapshot: ClientShellSnapshot) {
     );
 }
 
+/// Reads `snapshot` into `endpoint` and polls it, so the reading is in hand: a
+/// second reading, for a test that already has one and wants a newer one.
+pub(crate) fn reread(endpoint: &mut Endpoint, snapshot: ClientShellSnapshot) {
+    receive(endpoint, snapshot);
+    endpoint.poll(Instant::now());
+}
+
 /// An endpoint that has read `snapshot` into its Briefing roster, for a test
 /// that needs a reading without a daemon, a window or a connection.
 pub(crate) fn endpoint_with_reading(snapshot: ClientShellSnapshot) -> Endpoint {

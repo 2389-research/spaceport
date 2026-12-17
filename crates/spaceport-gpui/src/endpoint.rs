@@ -19,8 +19,8 @@ use std::{
     time::Instant,
 };
 
+mod briefing;
 mod briefing_open;
-mod briefing_status;
 mod catalog;
 mod config_reload;
 mod error;

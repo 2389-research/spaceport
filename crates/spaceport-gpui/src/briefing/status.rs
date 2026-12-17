@@ -65,7 +65,10 @@
 //!
 //! A command's caller holds a pane rather than a row's key, so it asks
 //! [`status_of_pane`], which resolves that pane against the reading in hand and
-//! then reports exactly what [`status_of`] reports for the row it names.
+//! then reports exactly what [`status_of`] reports for the row it names, with
+//! the boundary that answer was read as of ([`Report::through`]): the newest
+//! fact the record had kept, which is what `briefing mark` takes. Asking names
+//! it and moves nothing, so a mark stays the caller's own act.
 
 use super::{
     Roster,
@@ -74,11 +77,37 @@ use super::{
 };
 use spaceport_client::{
     briefing_attention::Failure,
+    briefing_history::Marker,
     briefing_status::{Refusal as StatusRefusal, Status},
 };
 
-/// The status of the session listed for Herdr pane `pane`, as this window's
-/// Briefing reading reports it, asked at `now_ms` on the caller's own clock.
+/// One session's status, with the boundary it was read as of.
+///
+/// The boundary is the newest fact the record had kept when the status was
+/// prepared ([`Detail::shown`](super::history::Detail::shown)), so a caller that
+/// marks through it reviews exactly the changes this status counted. A fact that
+/// arrives after it stays unread, and the status says so on the next asking.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Report {
+    status: Status,
+    through: Marker,
+}
+
+impl Report {
+    /// The status a caller asked for.
+    pub(crate) fn status(&self) -> &Status {
+        &self.status
+    }
+
+    /// The boundary this answer was read as of, which a mark may reach.
+    pub(crate) fn through(&self) -> Marker {
+        self.through
+    }
+}
+
+/// The status of the session listed for Herdr pane `pane`, with the boundary it
+/// was read as of, as this window's Briefing reading reports it, asked at
+/// `now_ms` on the caller's own clock.
 ///
 /// A caller outside this window names a pane because the rest of a row's key is
 /// its reading's to supply ([`Selection::of_pane`]); the answer is then
@@ -91,10 +120,10 @@ pub(crate) fn status_of_pane(
     pane: &str,
     records: &Records,
     now_ms: u64,
-) -> Result<Status, Refusal> {
+) -> Result<Report, Refusal> {
     reported(enabled, roster, records)?;
     let selection = Selection::of_pane(roster, pane).map_err(Refusal::of_selection)?;
-    status_of(enabled, roster, &selection, records, now_ms)
+    report(enabled, roster, &selection, records, now_ms)
 }
 
 /// The status of the session `selection` names, as this window's Briefing
@@ -115,6 +144,18 @@ pub(crate) fn status_of(
     records: &Records,
     now_ms: u64,
 ) -> Result<Status, Refusal> {
+    report(enabled, roster, selection, records, now_ms).map(|answer| answer.status)
+}
+
+/// [`status_of`] with the boundary it was read as of, which is what a caller
+/// outside the window is answered with.
+fn report(
+    enabled: bool,
+    roster: &Roster,
+    selection: &Selection,
+    records: &Records,
+    now_ms: u64,
+) -> Result<Report, Refusal> {
     let held = reported(enabled, roster, records)?;
     // Duplicate listings are omitted before selection. Their absence cannot
     // establish that a previously selected pane disappeared, which is why the
@@ -124,15 +165,22 @@ pub(crate) fn status_of(
     // snapshot carries no conversation or request, so this detail has no
     // failure to state.
     let detail = records.detail(row, Failure::Unreported);
-    Status::of(enabled, held, row.session(), detail.catchup(), now_ms).map_err(Refusal::of_status)
+    let status = Status::of(enabled, held, row.session(), detail.catchup(), now_ms)
+        .map_err(Refusal::of_status)?;
+    Ok(Report {
+        status,
+        through: detail.shown(),
+    })
 }
 
 /// The reading a status is reported against, or why there is none: Briefing on,
 /// a reading in hand, and the records kept from that same reading.
 ///
 /// Every status is narrowed against these three, so a caller that names a pane
-/// and one that names a selection are refused for the same reasons.
-fn reported<'a>(
+/// and one that names a selection are refused for the same reasons. A mark asks
+/// the same three before it reaches a record, so it is refused for the same
+/// reasons too.
+pub(super) fn reported<'a>(
     enabled: bool,
     roster: &'a Roster,
     records: &Records,
@@ -196,7 +244,7 @@ impl Refusal {
     /// names the session ([`Self::Stale`]) and a reading that names no single one
     /// of it ([`Self::Ambiguous`]). None of them is [`Self::Detached`], which is
     /// the records' doing rather than the selection's.
-    fn of_selection(refusal: selection::Refusal) -> Self {
+    pub(super) fn of_selection(refusal: selection::Refusal) -> Self {
         match refusal {
             selection::Refusal::Empty | selection::Refusal::Unavailable => Self::Absent,
             selection::Refusal::Missing | selection::Refusal::WrongHost => Self::Stale,

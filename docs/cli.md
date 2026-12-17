@@ -187,25 +187,43 @@ not take it either.
 ### Briefing
 
 Briefing reads the sessions a host's daemon lists and what each one asks of you.
-Its commands never start or write a terminal, and they mark nothing reviewed.
-`briefing open` is the one that touches a terminal at all, and it only focuses
-the exact pane the window's own reading names.
+Its own commands never start or write a terminal, and `status` marks nothing
+reviewed: only `mark` moves a review marker, and only to the boundary you were
+shown. `briefing open` is the one that touches a terminal at all, and it only
+focuses the exact pane the window's own reading names.
 
 | Command | What it does |
 | --- | --- |
 | `briefing status PANE` | What this window's Briefing reading says about the session listed for that Herdr pane of the host the window shows: its label, how long ago the reading was taken, how many kept changes arrived after your review marker, and which stretches of the interval are unknown. It carries no prompt, terminal cell, path or draft. Reading it keeps no record and marks nothing reviewed |
 | `briefing open PANE` | Open the terminal of the session listed for that same Herdr pane, by focusing that same pane. The host and daemon boot come from the window's reading, so the pane is the whole target. Nothing is spawned, no second terminal or session is created, and no input is sent |
+| `briefing mark PANE --through BOUNDARY` | Mark that session reviewed through the boundary a status answer printed, so exactly what that answer counted is read. It sends nothing, focuses nothing and opens no dialog |
 
-Both answer for the reading the window already holds, so neither asks a daemon,
-and a pane id names a session only inside one daemon boot on one host, so the
-window's own reading supplies the host and the boot. `briefing status` exits 8
-(`unsupported`) while Briefing is off (`spaceport config set agent_entry
-briefing` turns it on), 5 (`not_found`) when the window has not read the host it
-shows yet or its reading lists no such session, and 1 (`ambiguous`) when the
-reading lists the pane twice, because two readings of one session identify no
-single one of them. `--json` answers with the pane it asked about and those four
-facts: `label`, `unread`, `age_ms` (null when the clock reads earlier than the
-reading itself) and `gaps`.
+`briefing status` and `briefing open` answer for the reading the window already
+holds, so neither asks a daemon, and a pane id names a session only inside one
+daemon boot on one host, so the window's own reading supplies the host and the
+boot. `briefing status` exits 8 (`unsupported`) while Briefing is off
+(`spaceport config set agent_entry briefing` turns it on), 5 (`not_found`) when
+the window has not read the host it shows yet or its reading lists no such
+session, and 1 (`ambiguous`) when the reading lists the pane twice, because two
+readings of one session identify no single one of them. `--json` answers with
+the pane it asked about, the boundary it was read as of (`through`), and those
+four facts: `label`, `unread`, `age_ms` (null when the clock reads earlier than
+the reading itself) and `gaps`.
+
+`briefing mark` takes two things and needs both: the pane, and the `through` a
+status answer printed. The boundary is a position in the window's own record,
+not a time and not a count, so a change that arrives after the answer you read
+stays unread, and marking the same boundary twice moves nothing (it answers
+`unchanged`). A boundary is `RECORD:POSITION` text handed back exactly as it was
+printed. One from another window, another connection or an earlier run of
+Spaceport names no place in the record this window keeps, and one later than
+anything the window observed names a fact nobody has seen; both exit 1
+(`invalid_request`) and move nothing, so ask for a fresh `status` rather than
+adjusting the text. The other refusals are `status`'s: 8 `unsupported` while
+Briefing is off, 5 `not_found` for a pane or reading the window has not read,
+and 1 `ambiguous` for a pane the reading lists twice. `--json` answers with the
+pane, the boundary it reached, and `outcome`: `advanced`, `after_gap` (part of
+the interval it now covers was never observed) or `unchanged`.
 
 `briefing open` sends no focus request at all when it refuses: exits 5
 (`not_found`) when the window has not read the host it shows yet, when it shows
@@ -421,7 +439,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 46.
+instead, with no `op`. It reports the protocol version, currently 47.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.
