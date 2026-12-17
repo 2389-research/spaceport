@@ -1,0 +1,134 @@
+{
+  "api_revision": 31,
+  "expected": {
+    "sessions": [
+      {
+        "blocks": [
+          "b1"
+        ],
+        "revision": 7,
+        "session_id": "s1"
+      }
+    ]
+  },
+  "format": 1,
+  "frames": [
+    {
+      "direction": "out",
+      "text": "{\"type\":\"hello\",\"api_revision\":31,\"api_min_revision\":31,\"client\":{\"kind\":\"cli\",\"name\":\"spaceport-roster\"}}",
+      "at": "hello"
+    },
+    {
+      "direction": "in",
+      "text": "{\"type\":\"welcome\",\"protocol\":\"rex.control.v1\",\"api_revision\":31,\"limits\":{\"max_message_bytes\":4194304}}",
+      "at": "welcome"
+    },
+    {
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"1\",\"method\":\"server.status\",\"payload\":{}}",
+      "at": "status"
+    },
+    {
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"1\",\"seq\":0,\"payload\":{\"api_revision\":31,\"host_id\":\"host\",\"instance_id\":\"instance\",\"listeners\":[{\"admission\":\"peer_credentials\",\"endpoint\":\"unix:///run/user/1000/rex/server.sock\",\"primary\":true,\"transport\":\"unix\"}],\"tailscale\":null}}",
+      "at": "status-reply"
+    },
+    {
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"2\",\"method\":\"server.version\",\"payload\":{}}",
+      "at": "version"
+    },
+    {
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"2\",\"seq\":0,\"payload\":{\"api_revision\":31,\"rex_version\":\"1.0.1\"}}",
+      "at": "version-reply"
+    },
+    {
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"3\",\"method\":\"server.whoami\",\"payload\":{}}",
+      "at": "whoami"
+    },
+    {
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"3\",\"seq\":0,\"payload\":{\"account\":\"account\",\"principal\":{\"gid\":1000,\"kind\":\"peer\",\"transport\":\"unix\",\"uid\":1000}}}",
+      "at": "whoami-reply"
+    },
+    {
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"4\",\"method\":\"session.attach_all\",\"payload\":{\"event_scope\":\"all\"}}",
+      "at": "subscribe"
+    },
+    {
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"4\",\"seq\":0,\"payload\":{\"sessions\":[{\"session_id\":\"s1\"}]}}",
+      "at": "subscribe-reply"
+    },
+    {
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"5\",\"method\":\"session.view\",\"payload\":{\"session_id\":\"s1\"}}",
+      "at": "view"
+    },
+    {
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"5\",\"seq\":0,\"payload\":{\"session_id\":\"s1\",\"revision\":7,\"label\":\"\",\"active_window_id\":\"w1\",\"windows\":[{\"window_id\":\"w1\",\"label\":\"main\",\"focused_block_id\":\"b1\",\"layers\":[{\"layer_id\":\"l1\",\"bounds\":[0,0,1,1],\"layout\":{\"rect\":[0,0,1,1],\"block_id\":\"b1\"},\"blocks\":[{\"block_id\":\"b1\",\"creator_name\":\"com.superlogical.editor\"}]}]}]}}",
+      "at": "view-reply"
+    },
+    {
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"6\",\"method\":\"session.list_clients\",\"payload\":{\"session_id\":\"s1\"}}",
+      "at": "clients"
+    },
+    {
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"6\",\"seq\":0,\"payload\":{\"clients\":[]}}",
+      "at": "clients-reply"
+    },
+    {
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"7\",\"method\":\"session.list_blocks\",\"payload\":{\"session_id\":\"s1\"}}",
+      "at": "blocks"
+    },
+    {
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"7\",\"seq\":0,\"payload\":{\"blocks\":[{\"block_id\":\"b1\",\"creator_name\":\"com.superlogical.editor\",\"host_id\":null,\"label\":\"editor\",\"placement\":\"placed\",\"window_id\":\"w1\"}]}}",
+      "at": "blocks-reply"
+    },
+    {
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"8\",\"method\":\"session.view\",\"payload\":{\"session_id\":\"s1\"}}",
+      "at": "view-again"
+    },
+    {
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"8\",\"seq\":0,\"payload\":{\"session_id\":\"s1\",\"revision\":7,\"label\":\"\",\"active_window_id\":\"w1\",\"windows\":[{\"window_id\":\"w1\",\"label\":\"main\",\"focused_block_id\":\"b1\",\"layers\":[{\"layer_id\":\"l1\",\"bounds\":[0,0,1,1],\"layout\":{\"rect\":[0,0,1,1],\"block_id\":\"b1\"},\"blocks\":[{\"block_id\":\"b1\",\"creator_name\":\"com.superlogical.editor\"}]}]}]}}",
+      "at": "view-again-reply"
+    },
+    {
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"9\",\"method\":\"session.list\",\"payload\":{}}",
+      "at": "list"
+    },
+    {
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"9\",\"seq\":0,\"payload\":{\"sessions\":[{\"session_id\":\"s1\"}]}}",
+      "at": "list-reply"
+    }
+  ],
+  "name": "one-session",
+  "protocol": "rex.control.v1",
+  "target": {
+    "account": "account",
+    "api_revision": 31,
+    "endpoint": "unix:///run/user/1000/rex/server.sock",
+    "host_id": "host",
+    "instance_id": "instance",
+    "principal": {
+      "gid": 1000,
+      "kind": "peer",
+      "transport": "unix",
+      "uid": 1000
+    },
+    "rex_version": "1.0.1"
+  },
+  "transport": "unix"
+}

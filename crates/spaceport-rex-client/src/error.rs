@@ -20,6 +20,8 @@ pub enum Error {
     Malformed(#[from] serde_json::Error),
     #[error("missing Rex method {0}")]
     MissingMethod(&'static str),
+    #[error(transparent)]
+    Replay(#[from] crate::replay::Error),
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[error(transparent)]
     Ssh(#[from] crate::ssh::Error),

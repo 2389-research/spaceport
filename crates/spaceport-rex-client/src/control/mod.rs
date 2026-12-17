@@ -39,7 +39,7 @@ use tungstenite::{
     protocol::WebSocketConfig,
 };
 
-const PROTOCOL: &str = "rex.control.v1";
+pub(crate) const PROTOCOL: &str = "rex.control.v1";
 
 // A layout that changes under every read is not transport loss. Retry while the
 // connection stays healthy so the published roster and its streams survive.

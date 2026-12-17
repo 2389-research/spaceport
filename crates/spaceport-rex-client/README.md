@@ -215,6 +215,41 @@ The client checks peer identity, correlates replies and applies status by connec
 It periodically rereads the catalog to recover silent changes. It never reconnects automatically.
 See the [ordering rules and bounds](../../docs/spaceport/evidence/rex-r0.md#native-control).
 
+## Replay a recorded control exchange
+
+A capture is one control exchange recorded against a disposable server: every text frame in wire
+order, the identity the client verified before it, and the roster that server showed at the time.
+`src/replay/` serves those frames to the real control client over an in-memory stream, so a
+timing-dependent failure becomes a test that runs in milliseconds, in one thread, against no server.
+
+```bash
+cargo test --locked -p spaceport-rex-client --lib replay::
+```
+
+Every committed capture replays unbroken: the client publishes the roster the capture expected,
+writes each recorded request once, and stops. A plan then breaks one exchange at one named
+checkpoint. These seven faults are the failure modes the client has to survive:
+
+- `LossBeforeWrite` — the transport refuses the client's write, so the request never leaves.
+- `LossAfterWrite` — the write is accepted and lost; the reply never comes and the request stays fenced.
+- `Reorder` — two server frames arrive in the other order, which request correlation refuses.
+- `Truncate` — only the first bytes of a frame arrive before the stream ends.
+- `HalfOpen` — the stream stays open and silent, so the client ends its own epoch.
+- `LateReceipt` — the receipt arrives one turn late and is still unread when the epoch ends.
+- `Restart` — the connection ends at the checkpoint, and no reconnect follows.
+
+Nothing here waits for a clock or a thread: a step is either ready or the capture has nothing more
+to give. Every report carries the fault, the checkpoint and the seed it ran, so a failure names its
+own first divergence. Replaying a capture that carries a credential field, a recognized token prefix
+or private key material fails before the stream opens; `replay::sanitize` redacts the account, host,
+instance, user, uid, gid and home directory a capture records so it can be committed at all.
+Capture, sanitize, inspect and replay are library calls in `spaceport_rex_client::replay`; a
+`spaceport rex` subcommand for them is not shipped yet.
+
+See [`tests/fixtures/replay/README.md`](tests/fixtures/replay/README.md) to add a capture or commit a
+minimized regression. A replay is offline evidence about the client. Live, native and
+long-running evidence stays with the probes above and the [qualification limits](../../docs/spaceport/evidence/rex-r0.md).
+
 ## Watch changes
 
 Keep the same shell and identity file. Start one official CLI connection and stream complete reads to Rust.

@@ -14,7 +14,7 @@ mod layout;
 #[cfg(test)]
 mod tests;
 
-#[derive(Deserialize, PartialEq, serde::Serialize)]
+#[derive(Debug, Deserialize, PartialEq, serde::Serialize)]
 pub struct Pin {
     pub account: String,
     pub api_revision: u32,
