@@ -1,0 +1,121 @@
+# Reported agent state durability (#1180)
+
+## Status
+
+**Root cause found in Herdr 0.9.5; no Spaceport change.** A state sent with
+`herdr pane report-agent` is discarded when the pane's shell is at its prompt
+and the report uses an agent label Herdr does not know. Herdr treats such a
+report as a self-reported agent and clears it on the next shell-return pass.
+The A52 numbers reproduce: 629, 900 and 1036 ms in three trials for
+623, 869 and 975 ms when the finding was recorded.
+
+## Reproduction
+
+Herdr `0.9.5` (`/opt/homebrew/bin/herdr`, sha256
+`1eb937793c3414a15ee1952c4bc1c9dd0cb2bf5601ac594a4e0016ccd50f94e6`), macOS
+26.7.1 arm64. One private named session under `/tmp`, every command under
+`env -i` with only that fixture's `HOME`, `TMPDIR`, `HERDR_TEST_TMPDIR` and
+`XDG_*`. No Spaceport process ran: only the `herdr` binary and its private
+server were involved.
+
+The fixture is the A52 shape: workspace `w1`, two `--no-focus` tabs, each pane
+at an `-sh` prompt. The report targets `w1:p3`; a poll reads `pane get` every
+100 ms. Running the committed A52 harness
+(`docs/spaceport/evidence/tng8/logs/A52-report-agent-decay.sh` on branch
+`docs/1168-a52-operating-agent-journey` at `b0298f9cce`) produced:
+
+| Trial | State became `unknown` after |
+| --- | --- |
+| 1 | 629 ms (5 polls) |
+| 2 | 900 ms (7 polls) |
+| 3 | 1036 ms (8 polls) |
+
+A second probe held the fixture fixed and changed one condition at a time. It
+reported `--state blocked`, then polled `pane get` for up to 4 s:
+
+| Variant | Action | Result |
+| --- | --- | --- |
+| A | custom label `reviewer`, shell at prompt | cleared at 626 ms |
+| B | known label `claude`, shell at prompt | still `blocked` after 4 s |
+| C | custom label, `--agent-session-id S1` | cleared at 146 ms |
+| D | `report-agent-session` then `report-agent` | cleared at 985 ms |
+| E | custom label, foreground `sleep 300` | still `blocked` after 4 s |
+| F | variant E, then Ctrl-C back to the shell prompt | cleared at 26 ms |
+| G | custom label, then read after 1.5 s with no poll | `unknown` |
+
+Variant G rules out the poll itself. Variants C and D rule out session
+identity. Variant B shows the trigger is the label Herdr can parse, not the
+report mechanism. Variants E and F show the trigger is the shell returning to
+its prompt, not elapsed time.
+
+## Cause in Herdr 0.9.5
+
+Source read from the `v0.9.5` tag; nothing is vendored or patched in this
+repository.
+
+1. `pane.report_agent` stores the report as hook authority. Inside
+   `src/terminal/state.rs`, `self_reported_agent_active` returns true only when
+   `crate::detect::parse_agent_label(&authority.agent_label)` is `None` — that
+   is, when the label is not one of Herdr's built-in agents.
+2. The pane monitor calls `report_self_reported_agent_shell_return`
+   (`src/pane.rs`) for such a pane at most once per second
+   (`SELF_REPORTED_AGENT_SHELL_RECHECK`). It asks `pane_shell_is_idle`
+   (`src/detect/mod.rs`), which is true when the foreground process group is
+   the shell process itself (`available_pane_shell_from_job`,
+   `src/platform/mod.rs`).
+3. That sends `AppEvent::ReportedAgentShellReturned`
+   (`src/app/actions.rs`), and `clear_self_reported_agent`
+   (`src/terminal/state.rs`) clears the agent name, state and resume command.
+
+The first check can run immediately after the report, so the visible lifetime
+is anywhere from a few tens of milliseconds to just under a second, matching
+both the recorded 623–975 ms range and the earlier 34 ms observation. This is
+not an expiry: `pane report-agent` has no timeout and no TTL. `report_metadata`
+has `ttl_ms`, but that field belongs to display-only metadata (title, display
+name, state labels, tokens; `src/terminal/metadata.rs`) and cannot clear a
+state report.
+
+Herdr documents the same rule for agent authors: an agent that exits without
+releasing is cleared "once the pane is back at its idle shell prompt", as a
+safety net. A manual CLI report on a shell pane looks identical to that case,
+so the safety net removes it.
+
+## Why Spaceport is not the cause
+
+The only Spaceport writer of a pane lifecycle state is
+`crates/spaceport-acp/src/herdr.rs` (`pane.report_agent`, source `herdr-acp`,
+label `acp`). It runs inside the pane as the foreground program, so Herdr's
+`pane_shell_is_idle` check is false while the adapter runs; a report stays
+until the next activity, and `Reporter::close` releases the agent on exit. Its
+tests already pin the report and release sequence
+(`crates/spaceport-acp/src/herdr/tests.rs`,
+`.../tests/activity.rs`).
+
+The decay reported here needs no Spaceport process; the reproduction used none.
+Spaceport also must not keep a client-side attention ledger instead: activity
+dots come from the daemon's snapshot, never from a client-local one.
+
+## Proposal
+
+For Herdr, in order of preference:
+
+1. Let `pane.report_agent` opt out of process attribution, for example with a
+   `hold` flag or a `ttl_ms` field (both CLI and JSON API). A held report is
+   cleared by `pane.release_agent`, by its TTL, or by a newer report from the
+   same source. This is the case an operator or monitor needs: mark a pane as
+   needing attention when no agent process owns it.
+2. If Herdr keeps the current rule, document that `pane.report-agent` cannot
+   mark a shell pane and that a caller needs a foreground agent process. A52's
+   "reported attention" half would then need a fixture that runs a real agent
+   (or `sheprd-acp`) rather than a bare shell.
+
+Until one of those lands, A52's finding 4 stays a runtime limitation, not a
+Spaceport defect. Keep issue #1180 open and track the Herdr request separately.
+
+## What this does not prove
+
+One Herdr version, one platform, one fixture. The measurements are a single
+idle-machine run and are not a benchmark. Variant B persists only because
+`claude` is a built-in label; it is evidence of the trigger, not a workaround,
+because it would misname the agent. No Herdr behaviour on other versions, and
+no Spaceport change, is claimed.
