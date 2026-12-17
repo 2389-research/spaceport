@@ -9,8 +9,8 @@
 //! the `core.js` it was ported from.
 
 use super::super::{
-    draw::{G, Ink, Sweep, arc_points},
-    stage::{TAU, hash, pulse, ramp, sample},
+    draw::{G, Ink, Sweep, arc_trace},
+    stage::{TAU, hash, pulse, ramp},
 };
 
 /// Spare height at which the readouts start to show, and the height at which
@@ -68,8 +68,8 @@ fn cues(g: &mut G<'_>) {
 fn backlight(g: &mut G<'_>) {
     let aspect = if g.i == 1 || g.i == 8 { 1.35 } else { 0.92 };
     for j in 0..6 {
-        let ring = arc_points(0., 0., 103. - j as f32 * 12., 0., TAU, 48, aspect);
-        g.path(&ring, 0.014, 0., Ink::Primary);
+        let ring = arc_trace(0., 0., 103. - j as f32 * 12., 0., TAU, aspect);
+        g.trace(48, 0.014, 0., Ink::Primary, ring);
     }
     let (q, i, h) = (g.q, g.i as f32, g.unit_h);
     for side in [-1., 1.] {
@@ -181,14 +181,13 @@ fn channel(g: &mut G<'_>, v: f32, length: f32, kind: usize, depth: f32, signal: 
 fn waves(g: &mut G<'_>, v: f32, length: f32, depth: f32, signal: f32) {
     let q = g.q;
     for j in 0..4 {
-        let curve = sample(68, |f, _| {
+        let c = if j == 0 { Ink::Muted } else { Ink::Primary };
+        g.trace(68, depth * (0.52 - 0.09 * j as f32), 0.91, c, |f, _| {
             (
                 178. * f - 89.,
                 v + length * 0.68 * (TAU * f * (2. + j as f32) + signal).sin() * (f * 3. + q).cos(),
             )
         });
-        let c = if j == 0 { Ink::Muted } else { Ink::Primary };
-        g.path(&curve, depth * (0.52 - 0.09 * j as f32), 0.91, c);
     }
 }
 
