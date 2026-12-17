@@ -76,6 +76,16 @@ sidebar-agents-sort = Sort agents: { $sort }
 # A plugin's agents view, which names itself; $view is the plugin's name.
 sidebar-agents-view = Agents: { $view }
 
+# The Rex attention inbox, above the agent rows: its heading, how many events
+# nobody settled, and the two actions a row offers. The actions stay short to
+# fit the panel; their names for screen readers say the whole of it.
+sidebar-header-inbox = inbox
+sidebar-inbox-unread = { $count } unread
+sidebar-inbox-acknowledge = ack
+sidebar-inbox-acknowledge-label = Acknowledge { $event }
+sidebar-inbox-snooze = snooze 1h
+sidebar-inbox-snooze-label = Snooze { $event } for an hour
+
 # An agent's or workspace's status, as its row's state text shows it.
 # Lowercase in English, matching what the terminal client prints.
 sidebar-status-working = working
