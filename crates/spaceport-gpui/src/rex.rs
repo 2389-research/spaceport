@@ -46,6 +46,10 @@ enum View {
     Standalone,
     Herdr,
     Rex,
+    /// A shared window whose device was disconnected: the Rex surface stays
+    /// up with no destination, so no key reaches the Herdr shell behind it
+    /// until the user chooses one.
+    Choosing,
 }
 
 #[derive(Default)]
@@ -107,6 +111,10 @@ pub(crate) fn report(cx: &App) -> Option<Value> {
 
 fn observation_report(cx: &App) -> Option<Value> {
     let monitor = cx.try_global::<Monitor>()?;
+    // A window waiting for a destination reports no device, as one with none.
+    if monitor.choosing_a_destination() {
+        return None;
+    }
     let observation = monitor.observation.as_ref();
     let mut reply = json!({
         "state":monitor.health,
@@ -150,13 +158,30 @@ impl Monitor {
     }
 
     pub(crate) fn show_herdr(cx: &mut gpui::Context<crate::SpaceportWindow>) {
-        if cx.try_global::<Self>().is_some_and(|m| m.view == View::Rex) {
+        if cx
+            .try_global::<Self>()
+            .is_some_and(|m| matches!(m.view, View::Rex | View::Choosing))
+        {
             let monitor = cx.global_mut::<Self>();
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             monitor.park_input();
             monitor.view = View::Herdr;
             cx.notify();
         }
+    }
+
+    /// A shared window left without a device by an explicit disconnect. Its
+    /// Rex surface keeps the keyboard off the Herdr shell underneath until
+    /// the user chooses Herdr or another device.
+    pub(crate) fn choosing() -> Self {
+        Self {
+            view: View::Choosing,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn choosing_a_destination(&self) -> bool {
+        self.view == View::Choosing
     }
 
     pub(crate) fn samples_screens(&self) -> bool {

@@ -199,7 +199,7 @@ impl Devices {
         devices.background.clear();
         if cx
             .try_global::<Monitor>()
-            .is_some_and(|m| m.device.is_some())
+            .is_some_and(|m| m.device.is_some() || m.choosing_a_destination())
         {
             cx.remove_global::<Monitor>();
         }
@@ -286,8 +286,17 @@ impl SpaceportWindow {
     fn disconnect_rex(&mut self, target: &str, cx: &mut Context<Self>) {
         if cx.try_global::<Monitor>().and_then(|m| m.device.as_deref()) == Some(target) {
             self.clear_pending_input();
-            if let Some(next) = cx.global_mut::<Devices>().background.pop() {
-                // Remain on Herdr until an explicit selection grants input.
+            // A shared window that was showing the device keeps the Rex
+            // surface with nothing selected, so the next key cannot land in
+            // the Herdr shell it was covering. A window already on Herdr was
+            // given it by the user, and a Rex-only window has no shell behind
+            // it to fall into.
+            if cx
+                .try_global::<Monitor>()
+                .is_some_and(|m| !m.standalone() && m.visible())
+            {
+                cx.set_global(Monitor::choosing());
+            } else if let Some(next) = cx.global_mut::<Devices>().background.pop() {
                 cx.set_global(next);
             } else {
                 cx.remove_global::<Monitor>();

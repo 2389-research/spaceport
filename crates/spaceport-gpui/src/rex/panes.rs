@@ -73,6 +73,11 @@ impl Monitor {
         self.screens.revision == revision && self.screens.unavailable.contains(key)
     }
     pub(crate) fn status(&self) -> String {
+        // With no destination there is no connection state to name, only the
+        // choice the window is waiting for.
+        if self.choosing_a_destination() {
+            return fl!("sidebar-rex-choose");
+        }
         let state = if self.health == Health::Live {
             self.screens.health.unwrap_or(self.health)
         } else {

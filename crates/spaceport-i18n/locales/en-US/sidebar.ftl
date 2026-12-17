@@ -25,6 +25,9 @@ sidebar-rex-denied = Access denied
 sidebar-rex-failed = Connection failed
 sidebar-rex-connecting = Connecting…
 sidebar-rex-empty = No terminals
+# The Rex surface after its device was disconnected, until the user picks
+# where the keyboard should go.
+sidebar-rex-choose = Select a device or Herdr to type
 sidebar-rex-activate = Click to open terminal
 sidebar-rex-no-preview = Preview unavailable · Click to open terminal
 sidebar-rex-limit = Screen exceeds the preview limit
