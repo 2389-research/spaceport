@@ -499,7 +499,9 @@ fn rex_doctor_names_one_device_or_the_fleet_and_probes_only_when_asked() {
     );
     assert_eq!(
         parse(&["rex"]).unwrap_err(),
-        CliError::InvalidValue("list|agents|watch|focus|doctor|inspect|sanitize|replay|preset")
+        CliError::InvalidValue(
+            "list|agents|watch|attention|acknowledge|snooze|focus|doctor|inspect|sanitize|replay|preset"
+        )
     );
 }
 
