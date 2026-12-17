@@ -1,6 +1,7 @@
 // ABOUTME: Verify that live Rex panes use their existing stream for display.
 // ABOUTME: Keep passive exports available to siblings and after a stream stops.
 use super::*;
+mod refresh;
 
 #[gpui::test]
 fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
