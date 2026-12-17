@@ -29,7 +29,7 @@ impl std::fmt::Display for BuildError {
                 "SPACEPORT_MACOS_PREVIEW_VERSION and SPACEPORT_PRODUCTION_VERSION are mutually exclusive",
             ),
             Self::InvalidPreview => f.write_str("SPACEPORT_MACOS_PREVIEW_VERSION requires macOS and YYYYMMDD.COUNTER (no leading zeros)"),
-            Self::InvalidProduction => f.write_str("SPACEPORT_PRODUCTION_VERSION requires macOS and YYYYMMDD.COUNTER (no leading zeros)"),
+            Self::InvalidProduction => f.write_str("SPACEPORT_PRODUCTION_VERSION requires macOS or Linux and YYYYMMDD.COUNTER (no leading zeros)"),
             Self::InvalidPrNumber => {
                 f.write_str("HERDR_BUILD_PR_NUMBER must be empty or a positive decimal integer")
             }

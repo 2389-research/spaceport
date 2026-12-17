@@ -43,9 +43,16 @@ cache=$(ldconfig -p)
 for library in libvulkan.so.1 libwayland-client.so.0; do
     grep -q "^[[:space:]]*$library " <<<"$cache" || { echo "missing dlopen target $library" >&2; exit 1; }
 done
-test -f /usr/share/applications/spaceport.development.desktop
 test -f /usr/share/icons/hicolor/scalable/apps/spaceport.svg
 test -f /usr/share/licenses/spaceport/THIRD-PARTY-NOTICES.txt
+# The desktop entry is installed as `<app id>.desktop`, that id being the one
+# the executable reports, and its StartupWMClass has to name the same window
+# class. A package built with the development identity fails here.
+entries=(/usr/share/applications/*.desktop)
+test "${#entries[@]}" -eq 1 && test -f "${entries[0]}"
+test ! -e /usr/share/applications/spaceport.development.desktop
+id=$(basename "${entries[0]}" .desktop)
+grep -qx "StartupWMClass=$id" "${entries[0]}"
 '
 removed='
 for program in spaceport sheprd-acp; do test ! -e "/usr/bin/$program"; done

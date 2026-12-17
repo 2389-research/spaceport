@@ -10,6 +10,7 @@ install-nfpm.sh) writes each format from one generated configuration.
 """
 import argparse
 from datetime import datetime, timezone
+import importlib.util
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -22,9 +23,11 @@ MAINTAINER = "2389 Research, Inc. <spaceport@2389.ai>"
 ARCHES = {"x86_64-unknown-linux-gnu": "amd64", "aarch64-unknown-linux-gnu": "arm64"}
 # (nfpm packager, published extension)
 FORMATS = (("deb", "deb"), ("rpm", "rpm"), ("archlinux", "pkg.tar.zst"))
+# The desktop entry is installed under the app ID the packaged executable
+# reports, so `release_app_id` names it and this set holds everything else.
+DESKTOP_DIRECTORY = "share/applications/"
 TREE = {
     "bin/spaceport", "bin/sheprd-acp",
-    "share/applications/spaceport.development.desktop",
     "share/icons/hicolor/scalable/apps/spaceport.svg",
     *(f"share/licenses/spaceport/{name}" for name in (
         "LICENSE", "NOTICE", "LICENSE-octicons", "LICENSE-APACHE", "NOTICE.md",
@@ -62,6 +65,15 @@ def check_version(version):
     return datetime.strptime(version[:8], "%Y%m%d").replace(tzinfo=timezone.utc)
 
 
+def release_app_id(binary):
+    """The app ID the packaged executable reports, loaded from the packager."""
+    spec = importlib.util.spec_from_file_location(
+        "release_app_id", Path(__file__).with_name("release-app-id.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.release_app_id(binary)
+
+
 def extract(archive, prefix, destination):
     """Extract the package's regular files after validating its tree."""
     with tarfile.open(archive) as source:
@@ -80,21 +92,32 @@ def extract(archive, prefix, destination):
                 files[relative] = member
             elif not member.isdir():
                 raise ValueError(f"Archive entry is not a regular file or directory: {member.name}")
-        if set(files) != TREE:
+        if set(files) != TREE | desktop_entries(files):
             raise ValueError("Archive does not contain the expected Linux tree")
         source.extractall(destination, members=files.values(), filter="data")
     root = destination / prefix
-    return root
+    entry = f"{DESKTOP_DIRECTORY}{release_app_id(root / 'bin/spaceport')}.desktop"
+    if entry not in files:
+        raise ValueError(f"Archive does not install {entry}")
+    return root, TREE | {entry}
 
 
-def config(version, target, root, mtime):
+def desktop_entries(files):
+    """The desktop entries the archive installs, which is exactly one."""
+    entries = {name for name in files if name.startswith(DESKTOP_DIRECTORY)}
+    if len(entries) != 1:
+        raise ValueError(f"Archive installs {len(entries)} desktop entries, not one")
+    return entries
+
+
+def config(version, target, root, tree, mtime):
     contents = [{
         "src": str(root / relative),
         "dst": f"/usr/{relative}",
         "type": "file",
         "file_info": {"mode": 0o755 if relative.startswith("bin/") else 0o644,
                       "mtime": mtime, "owner": "root", "group": "root"},
-    } for relative in sorted(TREE)]
+    } for relative in sorted(tree)]
     return {
         "name": "spaceport",
         "arch": ARCHES[target],
@@ -135,8 +158,9 @@ def package(version, target, archive, output_dir, nfpm):
             raise ValueError(f"Output already exists: {output}")
     with tempfile.TemporaryDirectory(dir=output_dir, prefix=".spaceport-distro.") as temp:
         temp = Path(temp)
-        root = extract(archive, name, temp / "tree")
-        (temp / "nfpm.json").write_text(json.dumps(config(version, target, root, mtime), indent=2))
+        root, tree = extract(archive, name, temp / "tree")
+        (temp / "nfpm.json").write_text(
+            json.dumps(config(version, target, root, tree, mtime), indent=2))
         # Build every format before publishing any, so a failure leaves no partial set.
         built = []
         for (packager, extension), output in zip(FORMATS, outputs):

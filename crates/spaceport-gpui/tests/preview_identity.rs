@@ -1,4 +1,4 @@
-// ABOUTME: Verify the bounded signed macOS channels and unchanged development identity.
+// ABOUTME: Verify the release channels, and the development identity nothing releases with.
 // ABOUTME: Run pure build selection without GPUI or signing credentials.
 #[path = "../preview_identity.rs"]
 mod preview_identity;
@@ -7,7 +7,7 @@ use preview_identity::{Identity, Requested};
 const PREVIEW_VERSION: &str = "20261109.1";
 
 #[test]
-fn development_and_the_signed_channels_are_distinct() {
+fn development_and_the_release_channels_are_distinct() {
     assert_eq!(
         preview_identity::select(Requested::Development, "linux"),
         Some(Identity {
@@ -16,18 +16,45 @@ fn development_and_the_signed_channels_are_distinct() {
             version: "dev",
         })
     );
-    for (requested, channel) in [
-        (Requested::MacosPreview(PREVIEW_VERSION), "macos-preview"),
-        (Requested::Production(PREVIEW_VERSION), "production"),
+    for (requested, channel, target) in [
+        (
+            Requested::MacosPreview(PREVIEW_VERSION),
+            "macos-preview",
+            "macos",
+        ),
+        (
+            Requested::Production(PREVIEW_VERSION),
+            "production",
+            "macos",
+        ),
+        (
+            Requested::Production(PREVIEW_VERSION),
+            "production",
+            "linux",
+        ),
     ] {
         assert_eq!(
-            preview_identity::select(requested, "macos"),
+            preview_identity::select(requested, target),
             Some(Identity {
                 channel,
                 app_id: "ai.2389.spaceport",
                 version: PREVIEW_VERSION,
             })
         );
+    }
+}
+
+#[test]
+fn no_release_request_keeps_the_development_identity() {
+    for target in ["macos", "linux", "windows", ""] {
+        for requested in [
+            Requested::MacosPreview(PREVIEW_VERSION),
+            Requested::Production(PREVIEW_VERSION),
+        ] {
+            let app_id =
+                preview_identity::select(requested, target).map(|identity| identity.app_id);
+            assert_ne!(app_id, Some("spaceport.development"), "{target}");
+        }
     }
 }
 
@@ -43,11 +70,13 @@ fn every_target_without_a_version_is_a_development_build() {
 }
 
 #[test]
-fn signed_channels_reject_other_targets_and_malformed_versions() {
+fn the_macos_preview_and_production_channels_reject_other_targets_and_malformed_versions() {
     for target in ["linux", "windows", ""] {
         assert!(
             preview_identity::select(Requested::MacosPreview(PREVIEW_VERSION), target).is_none()
         );
+    }
+    for target in ["windows", ""] {
         assert!(preview_identity::select(Requested::Production(PREVIEW_VERSION), target).is_none());
     }
     for version in [
@@ -60,14 +89,16 @@ fn signed_channels_reject_other_targets_and_malformed_versions() {
         "20261109.1-rc1",
         "1.0.0",
     ] {
-        assert!(
-            preview_identity::select(Requested::MacosPreview(version), "macos").is_none(),
-            "{version:?}"
-        );
-        assert!(
-            preview_identity::select(Requested::Production(version), "macos").is_none(),
-            "{version:?}"
-        );
+        for target in ["macos", "linux"] {
+            assert!(
+                preview_identity::select(Requested::MacosPreview(version), target).is_none(),
+                "{version:?}"
+            );
+            assert!(
+                preview_identity::select(Requested::Production(version), target).is_none(),
+                "{version:?}"
+            );
+        }
     }
 }
 
