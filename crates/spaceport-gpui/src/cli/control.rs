@@ -17,7 +17,9 @@ mod workspace;
 use super::CliError;
 pub(crate) use super::args::Args;
 pub use crate::control::{Cursor, EventKind, FontSize, Size, Sound, Switch};
-pub(crate) use preset::{PresetCommand, PresetDirection, PresetDraft, PresetLayout};
+pub(crate) use preset::PresetCommand;
+#[cfg(test)]
+pub(crate) use preset::{PresetDirection, PresetDraft, PresetLayout};
 pub use rex::{ReplayPlan, RexReplayCommand};
 pub use settings::{
     CaffeineCommand, ConfigCommand, IntegrationsCommand, KeybindsCommand, LanguageCommand,
