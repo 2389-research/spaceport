@@ -161,8 +161,9 @@ impl SpaceportWindow {
     /// `ends` says which of the header's parts the strip carries, when it
     /// stands in for the header.
     ///
-    /// Closes a strip's tab as its close button does: a page at once and a
-    /// Herdr tab through its confirmation.
+    /// Closes a strip's tab as its close button does: a Herdr tab and a
+    /// herdr-core tab that drives its panes through its confirmation, and a
+    /// page at once.
     pub(crate) fn close_strip_tab(
         &mut self,
         pick: Pick,
@@ -171,7 +172,7 @@ impl SpaceportWindow {
     ) {
         match pick {
             Pick::Herdr(tab) => self.open_tab_close(&tab, window, cx),
-            Pick::Page(id) => self.close_browser_tab(id, window, cx),
+            Pick::Page(id) => self.close_tab(id, window, cx),
         }
     }
 

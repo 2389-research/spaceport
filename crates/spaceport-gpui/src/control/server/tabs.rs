@@ -233,6 +233,9 @@ fn close(caller: &Caller, id: u64, cx: &mut App) -> Response {
     Response::done(format!("Closed tab {id} ({})", tab.title))
 }
 
+/// Closes `tab` in its window as the control socket asks: at once, without the
+/// confirmation a click's close asks for first, because the command names the
+/// tab and its reply reports the close it made.
 fn close_in_window(
     view: &mut SpaceportWindow,
     tab: &Tab,
