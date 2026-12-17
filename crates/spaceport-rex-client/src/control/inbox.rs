@@ -109,6 +109,10 @@ impl Inbox {
                         Error::Invalid
                     } else if failure.code == "refused" || matches!(failure.status, 401 | 403) {
                         Error::Denied
+                    } else if failure.code == "method_not_found" {
+                        // The server is answering; it just does not serve this
+                        // method, which is a version difference, not a loss.
+                        Error::Unsupported
                     } else if matches!(
                         failure.code.as_str(),
                         "session_not_found" | "not_found" | "conflict"

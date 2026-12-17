@@ -293,6 +293,13 @@ impl SpaceportWindow {
         let (Ok(id), Ok(size)) = (TerminalId::new(key.1.as_ref()), Size::new(80, 24)) else {
             return;
         };
+        let restore_scroll = {
+            let monitor = cx.global_mut::<Monitor>();
+            match monitor.restore_scroll.as_ref() {
+                Some((saved, offset)) if saved == key => Some(*offset),
+                _ => None,
+            }
+        };
         let pending = Arc::new(());
         let Some(finished) = cx
             .global_mut::<crate::menu::devices::RexDevices>()
@@ -320,6 +327,13 @@ impl SpaceportWindow {
             return;
         };
         let mailbox = link.mailbox.clone();
+        // A restored pane comes back at the history offset the last quit
+        // recorded. The attachment clamps it to the history the server still
+        // holds, so an offset past the end lands at the oldest row.
+        if let Some(offset) = restore_scroll {
+            cx.global_mut::<Monitor>().restore_scroll = None;
+            link.send(worker::Command::ScrollTo(u64::from(offset)));
+        }
         let view = terminal_view(self, id, link, cx);
         view.update(cx, |view, _| {
             view.shared_grid = Some((self.config.terminal.size, self.terminal_theme().clone()))

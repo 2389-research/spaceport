@@ -16,6 +16,8 @@ pub(crate) mod hosts;
 mod navigation;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod presets;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) mod restore;
 pub(crate) use navigation::allows;
 mod spaces;
 pub(crate) use spaces::Space;
@@ -97,6 +99,9 @@ pub(crate) struct Monitor {
         )
     )]
     pub(crate) recovery: VecDeque<Recovery>,
+    /// Where a restored pane was scrolled to, held until it is attached again.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    restore_scroll: Option<(Key, u32)>,
     screens: panes::Samples,
     selected: Option<Arc<str>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]

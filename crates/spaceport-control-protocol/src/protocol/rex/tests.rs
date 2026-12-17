@@ -21,6 +21,7 @@ fn device(id: &str) -> Device {
         api_revision: Some(EXPECTED_API_REVISION),
         rex_version: Some(EXPECTED_SERVER_VERSION.into()),
         capability_gaps: Vec::new(),
+        abilities: Vec::new(),
         last_verified: Some(LastVerified {
             at: 1_700_000_000,
             age_seconds: 90,
@@ -163,4 +164,60 @@ fn every_reported_state_has_its_own_name() {
     .map(|failure| serde_json::to_string(&failure).unwrap())
     .collect();
     assert_eq!(failures.len(), 6);
+}
+
+#[test]
+fn every_action_and_refusal_has_its_own_name() {
+    let actions: std::collections::BTreeSet<String> = [
+        Action::Observe,
+        Action::Screens,
+        Action::Input,
+        Action::Resize,
+        Action::History,
+        Action::Create,
+    ]
+    .into_iter()
+    .map(|action| serde_json::to_string(&action).unwrap())
+    .collect();
+    assert_eq!(actions.len(), 6);
+    let refusals: std::collections::BTreeSet<String> = [
+        Refusal::NoRoster,
+        Refusal::StaleRoster,
+        Refusal::NoSample,
+        Refusal::NoAttachment,
+    ]
+    .into_iter()
+    .map(|refusal| serde_json::to_string(&refusal).unwrap())
+    .collect();
+    assert_eq!(refusals.len(), 4);
+}
+
+#[test]
+fn an_ability_without_a_refusal_carries_no_reason() {
+    let report = DoctorReport {
+        schema: DOCTOR_SCHEMA,
+        scope: Scope::Device,
+        verdict: Verdict::Healthy,
+        devices: vec![Device {
+            abilities: vec![
+                Ability {
+                    action: Action::Observe,
+                    refusal: None,
+                },
+                Ability {
+                    action: Action::Input,
+                    refusal: Some(Refusal::NoAttachment),
+                },
+            ],
+            ..device("d1")
+        }],
+        next_steps: Vec::new(),
+    };
+    let text = serde_json::to_string(&report).unwrap();
+    assert!(
+        text.contains(
+            r#""abilities":[{"action":"observe"},{"action":"input","refusal":"no_attachment"}]"#
+        ),
+        "{text}"
+    );
 }

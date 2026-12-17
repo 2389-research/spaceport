@@ -167,24 +167,25 @@ pub(super) fn doctor(report: &DoctorReport) -> crate::Result<Output> {
                 .collect();
             let _ = write!(text, "\n  gaps  {}", gaps.join(" "));
         }
+        let mut can = Vec::new();
+        let mut refused = Vec::new();
+        for ability in &device.abilities {
+            let action = action_of(ability.action);
+            match ability.refusal {
+                Some(refusal) => refused.push(format!("{action}: {}", refusal_of(refusal))),
+                None => can.push(action),
+            }
+        }
+        if !can.is_empty() {
+            let _ = write!(text, "\n  can  {}", can.join(" "));
+        }
+        if !refused.is_empty() {
+            let _ = write!(text, "\n  refused  {}", refused.join("  "));
+        }
         if let Some(failure) = device.failure {
             let _ = write!(text, "\n  failure  {}", failure_of(failure));
         }
-        if !device.recovery.is_empty() {
-            let records: Vec<String> = device
-                .recovery
-                .iter()
-                .map(|record| {
-                    let outcome = match record.outcome {
-                        RecoveryOutcome::Attempted => "attempted",
-                        RecoveryOutcome::Connected => "connected",
-                        RecoveryOutcome::Failed => "failed",
-                    };
-                    format!("{outcome} {} ago", age(now().saturating_sub(record.at)))
-                })
-                .collect();
-            let _ = write!(text, "\n  recovery  {}", records.join(", "));
-        }
+        recovery_lines(device, &mut text);
         if device.probe.ran {
             let result = device.probe.result.map_or("ran", probe);
             let _ = write!(text, "\n  probe  {result}");
@@ -207,6 +208,27 @@ pub(super) fn doctor(report: &DoctorReport) -> crate::Result<Output> {
         status,
         stderr: String::new(),
     })
+}
+
+/// What this device tried and how it ended, newest last, as ages a person
+/// reads at a glance.
+fn recovery_lines(device: &crate::control::protocol::rex::Device, text: &mut String) {
+    if device.recovery.is_empty() {
+        return;
+    }
+    let records: Vec<String> = device
+        .recovery
+        .iter()
+        .map(|record| {
+            let outcome = match record.outcome {
+                RecoveryOutcome::Attempted => "attempted",
+                RecoveryOutcome::Connected => "connected",
+                RecoveryOutcome::Failed => "failed",
+            };
+            format!("{outcome} {} ago", age(now().saturating_sub(record.at)))
+        })
+        .collect();
+    let _ = write!(text, "\n  recovery  {}", records.join(", "));
 }
 
 fn scope(report: &DoctorReport) -> &'static str {
@@ -263,6 +285,28 @@ fn gap_of(gap: crate::control::protocol::rex::Gap) -> &'static str {
         Gap::Roster => "roster",
         Gap::Screens => "screens",
         Gap::Input => "input",
+    }
+}
+
+fn action_of(action: crate::control::protocol::rex::Action) -> &'static str {
+    use crate::control::protocol::rex::Action;
+    match action {
+        Action::Observe => "observe",
+        Action::Screens => "screens",
+        Action::Input => "input",
+        Action::Resize => "resize",
+        Action::History => "history",
+        Action::Create => "create",
+    }
+}
+
+fn refusal_of(refusal: crate::control::protocol::rex::Refusal) -> &'static str {
+    use crate::control::protocol::rex::Refusal;
+    match refusal {
+        Refusal::NoRoster => "no_roster",
+        Refusal::StaleRoster => "stale_roster",
+        Refusal::NoSample => "no_sample",
+        Refusal::NoAttachment => "no_attachment",
     }
 }
 

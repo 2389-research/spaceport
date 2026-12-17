@@ -8,7 +8,9 @@ use crate::{
     rex::{
         Key, Monitor, Ready,
         hosts::{self, Host},
+        restore::{self, Resume},
     },
+    window::Flash,
 };
 use gpui::{prelude::*, *};
 use spaceport_control_protocol::protocol::rex::Failure;
@@ -85,7 +87,22 @@ pub(crate) struct Devices {
     error: Option<String>,
     hosts: Vec<Host>,
     input_workers: Vec<futures_channel::oneshot::Receiver<()>>,
+    /// Whether this run has already written the layout it leaves. A last
+    /// window that closes before the app quits saves it, and the quit that
+    /// follows must not write the empty state shutdown left in its place.
+    layout_saved: bool,
     pending: Option<Pending>,
+    /// The layout the last quit saved, read once at startup. Each device's
+    /// entry is checked against its own verified roster before it is opened.
+    restore: Option<restore::Record>,
+}
+
+/// What a verified reconnect lands on: the pane the window showed before it,
+/// the pane the request started from, and the layout the last quit saved.
+struct Landing {
+    resumed: Resume,
+    restore: Option<Key>,
+    shown: Option<Key>,
 }
 
 /// Why opening a device ended: the words the picker shows, and the class the
@@ -191,6 +208,14 @@ impl Devices {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn with_restore(record: restore::Record) -> Self {
+        Self {
+            restore: Some(record),
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn header(
         target: &str,
         cx: &App,
@@ -222,12 +247,15 @@ impl Devices {
             return;
         }
         cx.set_global(Self::default());
-        let load = cx.background_spawn(async { hosts::load() });
+        let load = cx.background_spawn(async { (hosts::load(), restore::load()) });
         cx.spawn(async move |cx| {
-            let result = load.await;
+            let (hosts, restore) = load.await;
             cx.update(|cx| {
                 let devices = cx.global_mut::<Self>();
-                match result {
+                // A record a newer Spaceport wrote, or one the disk tore, is
+                // nothing to restore rather than a failure at startup.
+                devices.restore = restore.ok().flatten();
+                match hosts {
                     Ok(hosts) => {
                         for host in hosts {
                             devices.remember(host)
@@ -261,16 +289,44 @@ impl Devices {
                 .iter()
                 .any(|w| w.downcast::<SpaceportWindow>().is_some())
             {
+                // Closing the last window ends the run's Rex state before the
+                // quit it asks for, so the layout is read while it is here.
+                Self::remember_layout(cx).detach();
                 Self::shutdown(cx);
             }
         })
         .detach();
         cx.on_app_quit(|cx| {
+            // The record is read from the monitors, so it is captured before
+            // shutdown drops them, and written while the app waits.
+            let save = Self::remember_layout(cx);
+            let input = Self::finish_input(cx);
             Self::shutdown(cx);
-            // GPUI bounds the wait for quit observers with its shutdown timeout.
-            Self::finish_input(cx)
+            async move {
+                input.await;
+                save.await;
+            }
         })
         .detach();
+    }
+
+    /// Writes the layout the next launch should open, once per run. Run on the
+    /// background executor: the atomic replace leaves the previous record
+    /// whole if the process is forced out mid-write, and neither a closing
+    /// window nor a quit waits on the disk.
+    fn remember_layout(cx: &mut App) -> Task<()> {
+        let record = (!cx.global_mut::<Self>().layout_saved).then(|| {
+            cx.global_mut::<Self>().layout_saved = true;
+            restore::capture(cx)
+        });
+        cx.background_spawn(async move {
+            let Some(record) = record else {
+                return;
+            };
+            if let Err(error) = restore::save(&record) {
+                tracing::info!(%error, "Rex layout not saved");
+            }
+        })
     }
 
     fn finish_input(cx: &mut App) -> impl Future<Output = ()> + use<> {
@@ -331,6 +387,21 @@ impl Devices {
         if !self.hosts.iter().any(|h| h.target == host.target) {
             self.hosts.push(host);
         }
+    }
+
+    /// What the saved layout and the roster this connection verified say about
+    /// the pane the device should open. Asked after the connect, before
+    /// anything is shown, so a reused ID is refused while nothing is on screen.
+    fn resume(&self, target: &str, cx: &App) -> Resume {
+        let Some(record) = &self.restore else {
+            return Resume::None;
+        };
+        let Some(observation) =
+            Monitor::find(Some(target), cx).and_then(|monitor| monitor.observation.as_ref())
+        else {
+            return Resume::None;
+        };
+        record.resume(target, observation)
     }
 }
 
@@ -569,8 +640,23 @@ impl SpaceportWindow {
                         let shown = this.rex_pane_key(cx);
                         let visible =
                             Monitor::find(Some(&destination), cx).is_some_and(Monitor::visible);
+                        // Asked of the roster this connection just verified, so
+                        // a device that answered before is not opened blind.
+                        let resumed = cx
+                            .try_global::<Devices>()
+                            .map_or(Resume::None, |devices| devices.resume(&destination, cx));
                         ready.install(cx);
-                        this.finish_rex_reconnect(shown, restore, add, visible, window, cx);
+                        this.finish_rex_reconnect(
+                            Landing {
+                                resumed,
+                                restore,
+                                shown,
+                            },
+                            add,
+                            visible,
+                            window,
+                            cx,
+                        );
                     }
                     outcome => {
                         let refusal = outcome.err().unwrap_or_else(|| {
@@ -604,13 +690,17 @@ impl SpaceportWindow {
     /// pane only comes back on screen.
     fn finish_rex_reconnect(
         &mut self,
-        shown: Option<Key>,
-        restore: Option<Key>,
+        landing: Landing,
         add: bool,
         visible: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Landing {
+            resumed,
+            restore,
+            shown,
+        } = landing;
         if add || self.menu.page == Some(super::Page::Devices) {
             self.dismiss_menu(window, cx);
         }
@@ -620,8 +710,34 @@ impl SpaceportWindow {
         if self.menu.page.is_none() {
             // Only the pane the request started from takes the keys back.
             self.restore_rex_pane(shown.as_ref(), restore == shown, window, cx);
+            // A launch that had no pane of its own opens the one the last quit
+            // saved, and says so when that pane cannot come back.
+            if shown.is_none() && !add {
+                self.resume_rex_layout(resumed, cx);
+            }
         } else {
             self.show_rex_pane(shown.as_ref(), cx);
+        }
+    }
+
+    /// Puts the pane the last quit saved back on screen, read-only: a restore
+    /// never attaches an input stream or replays a key, so typing starts when
+    /// the user opens the pane. A pane the device no longer has is named as
+    /// gone, and one whose ID now belongs to another terminal is not opened in
+    /// its place.
+    fn resume_rex_layout(&mut self, resumed: Resume, cx: &mut Context<Self>) {
+        match resumed {
+            Resume::Open { key, scroll } => {
+                if scroll > 0 {
+                    cx.global_mut::<Monitor>().hold_restore_scroll(&key, scroll);
+                }
+                self.show_rex_pane(Some(&key), cx);
+            }
+            Resume::None => {}
+            Resume::Missing => self.show_flash(Flash::hint(fl!("sidebar-rex-restore-missing")), cx),
+            Resume::Replaced => {
+                self.show_flash(Flash::warning(fl!("sidebar-rex-restore-replaced")), cx)
+            }
         }
     }
 

@@ -131,6 +131,14 @@ fn disappearing_targets_allow_a_rescan_but_missing_methods_do_not() {
         let result = Inbox::default().receive(&response.to_string(), "1");
         assert_eq!(matches!(result, Err(Fault::Moving)), moving);
     }
+    // A method the server does not serve is its own class: the server
+    // answered, so this build differs and the device is not unreachable.
+    let response = json!({"type":"response","id":"1","seq":1,
+        "error":{"status":404,"code":"method_not_found"}});
+    assert!(matches!(
+        Inbox::default().receive(&response.to_string(), "1"),
+        Err(Fault::Unsupported)
+    ));
 }
 
 #[test]

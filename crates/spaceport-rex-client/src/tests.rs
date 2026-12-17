@@ -3,6 +3,7 @@
 use super::*;
 
 mod api;
+mod compat;
 mod control;
 mod events;
 pub(crate) mod perf;
