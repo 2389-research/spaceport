@@ -52,9 +52,19 @@ const QUERY_LIMITS: ScriptLimits = ScriptLimits {
 
 /// The daemon a pane belongs to, as its `herdr` CLI addresses it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Daemon {
+pub enum Daemon {
     Default,
     Session(String),
+}
+
+impl std::fmt::Display for Daemon {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            // The CLI picks by the environment this process was given.
+            Self::Default => formatter.write_str("the Herdr session this environment names"),
+            Self::Session(name) => write!(formatter, "Herdr session {name:?}"),
+        }
+    }
 }
 
 impl Daemon {
@@ -104,7 +114,11 @@ impl Daemon {
             QUERY_LIMITS,
             cancelled,
         )
-        .map_err(Error::Query)?;
+        .map_err(|source| Error::Query {
+            daemon: self.clone(),
+            pane: pane.to_owned(),
+            source,
+        })?;
         serde_json::from_slice::<
             spaceport_remote::snapshot::Envelope<spaceport_remote::snapshot::ProcessInfoResult>,
         >(&output)

@@ -82,7 +82,8 @@ spaceport ui statusbar [on|off|toggle]
 spaceport ui font-size +|-|reset|POINTS
 spaceport ui panel workspaces|overview
 spaceport ui agent-idle [--pane ID]
-    Read the agent idle time observed by this window.
+    Read the agent idle time observed by this window. A pane no agent runs in
+    is answered as such.
     For this window and session; settings are changed with `config`.
 
 === tab ===
@@ -314,6 +315,8 @@ spaceport ports open PORT
 spaceport processes [--pane ID]
     The processes under a pane (default the caller's: HERDR_PANE_ID, else
     HC_TERMINAL_ID), with CPU and memory. Runs here; Spaceport need not run.
+    It asks the herdr CLI, which picks the daemon from this environment, so a
+    pane of another session needs HERDR_SESSION or a run from inside it.
 
 === config ===
 spaceport config [path]

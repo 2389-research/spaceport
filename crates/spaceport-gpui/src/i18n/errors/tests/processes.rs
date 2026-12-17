@@ -8,7 +8,11 @@ fn every_processes_variant_has_a_message() {
         Error::Busy,
         Error::Executable,
         Error::NoRoot,
-        Error::Query(spaceport_client::Error::ResponseType),
+        Error::Query {
+            daemon: crate::processes::Daemon::Session("work".into()),
+            pane: "w1:p3".into(),
+            source: spaceport_client::Error::ResponseType,
+        },
         Error::RootExited,
         Error::Stopped,
         Error::Worker(std::io::Error::other("disk on fire")),
