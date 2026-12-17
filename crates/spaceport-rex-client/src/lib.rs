@@ -13,6 +13,7 @@ mod events;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod local;
 mod object;
+pub mod replay;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod ssh;
 #[cfg(feature = "terminal")]
@@ -48,7 +49,7 @@ pub struct Roster {
     pub sessions: Vec<Session>,
 }
 
-#[derive(Deserialize, PartialEq, Serialize)]
+#[derive(Debug, Deserialize, PartialEq, Serialize)]
 pub struct Principal {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gid: Option<u32>,
