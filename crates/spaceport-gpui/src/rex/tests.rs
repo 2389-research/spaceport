@@ -9,6 +9,7 @@ use super::*;
 mod capabilities;
 mod mouse_gate;
 pub(crate) mod spaces;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod surface;
 use serde_json::json;
 

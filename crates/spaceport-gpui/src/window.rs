@@ -382,6 +382,13 @@ pub(crate) struct SpaceportWindow {
     pub(crate) wheel: WheelAccumulator,
     /// This window's own ID, so a device's Rex surface names the one window
     /// that draws it.
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-17: Rex surfaces exist on macOS and Linux only"
+        )
+    )]
     pub(crate) window_id: WindowId,
     /// A press on a workspace row that may lift it for reordering.
     pub(crate) workspace_drag: Option<sidebar::WorkspaceDrag>,
