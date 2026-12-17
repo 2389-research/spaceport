@@ -19,6 +19,7 @@
 
 pub mod alien;
 pub mod draw;
+pub mod exo;
 mod orbit;
 mod readouts;
 pub mod stage;
