@@ -56,6 +56,7 @@ mod navigation;
 mod partial_input;
 #[cfg(windows)]
 mod partial_input_windows;
+mod session_deadline;
 mod session_key;
 mod session_state;
 mod sleep;
@@ -230,6 +231,7 @@ fn test_client_paced(
             handle: ClientHandle {
                 inner: Arc::new(HandleInner {
                     commands,
+                    epoch: 0,
                     stop,
                     next_request: AtomicU64::new(1),
                     image_busy: Arc::new(AtomicBool::new(false)),

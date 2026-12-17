@@ -1,5 +1,6 @@
 use super::*;
 
+mod correlation;
 mod flush;
 mod targets;
 

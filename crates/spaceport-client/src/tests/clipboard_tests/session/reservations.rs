@@ -6,6 +6,7 @@ fn reservation_validation_busy_drop_and_queue_bounds() {
     let handle = ClientHandle {
         inner: Arc::new(HandleInner {
             commands,
+            epoch: 0,
             stop: Arc::new(AtomicBool::new(false)),
             next_request: AtomicU64::new(1),
             image_busy: Arc::new(AtomicBool::new(false)),
@@ -82,6 +83,7 @@ fn input_reservations_share_queue_bound_without_claiming_or_releasing_image_leas
     let handle = ClientHandle {
         inner: Arc::new(HandleInner {
             commands,
+            epoch: 0,
             stop: Arc::new(AtomicBool::new(false)),
             next_request: AtomicU64::new(1),
             image_busy: Arc::new(AtomicBool::new(false)),
@@ -234,6 +236,7 @@ fn finished_tracks_slot_drop_not_publication_or_cancellation() {
         let handle = ClientHandle {
             inner: Arc::new(HandleInner {
                 commands,
+                epoch: 0,
                 stop: Arc::new(AtomicBool::new(false)),
                 next_request: AtomicU64::new(1),
                 image_busy: Arc::new(AtomicBool::new(false)),

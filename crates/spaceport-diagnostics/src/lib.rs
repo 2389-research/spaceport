@@ -10,6 +10,12 @@
 //!
 //! Only events from the crates `init`'s [`Targets`] name are kept, so a
 //! dependency's own logging never fills the file.
+//!
+//! Every record also names the connection and command dispatch in progress when
+//! it was captured, from [`spaceport_client::correlation`]: one epoch per
+//! connection attempt, the daemon's own boot id as the backend-side join, and
+//! the id of the one API command being dispatched. A record captured with none
+//! of them omits the correlation.
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 pub mod crash;
@@ -18,6 +24,7 @@ mod error;
 pub use error::{Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use spaceport_client::correlation::{Connection, Correlation};
 use std::{
     cell::Cell,
     collections::VecDeque,
@@ -56,6 +63,11 @@ pub const TAIL_BYTES: u64 = 4 * 1024 * 1024;
 const READ_CHUNK: usize = 64 * 1024;
 /// Longer lines are not ours; skip them without buffering.
 const MAX_LINE: usize = 64 * 1024;
+/// Bounds for the correlation a record carries: ids, never prose. A truncated
+/// term still names its connection by epoch, and marks the record truncated.
+const MAX_ENDPOINT_BYTES: usize = 128;
+const MAX_BOOT_BYTES: usize = 128;
+const MAX_OPERATION_BYTES: usize = 64;
 static SINK: OnceLock<Sink> = OnceLock::new();
 thread_local! { static FORMATTING: Cell<bool> = const { Cell::new(false) }; }
 
@@ -72,6 +84,11 @@ pub struct Record {
     pub fields: Map<String, Value>,
     /// Leaf first, names only. Never retain raw span fields.
     pub spans: Vec<String>,
+    /// The connection the record came from and the client action it belongs
+    /// to, as the emitting thread or the app knew them at capture. Omitted
+    /// from the file when the record names neither.
+    #[serde(default, skip_serializing_if = "Correlation::is_empty")]
+    pub correlation: Correlation,
     pub truncated: bool,
 }
 
@@ -86,6 +103,18 @@ impl Record {
         }
         for (key, value) in &self.fields {
             let _ = write!(text, " {key}={value}");
+        }
+        if let Some(connection) = &self.correlation.connection {
+            if let Some(endpoint) = &connection.endpoint {
+                let _ = write!(text, " correlation.endpoint={endpoint}");
+            }
+            let _ = write!(text, " correlation.epoch={}", connection.epoch);
+            if let Some(boot) = &connection.boot {
+                let _ = write!(text, " correlation.boot={boot}");
+            }
+        }
+        if let Some(operation) = &self.correlation.operation {
+            let _ = write!(text, " correlation.operation={operation}");
         }
         if self.truncated {
             text.push_str(" [truncated]");
@@ -112,6 +141,7 @@ impl Record {
             message: message.into(),
             fields: Map::new(),
             spans: Vec::new(),
+            correlation: Correlation::default(),
             truncated: false,
         }
     }
@@ -482,6 +512,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Capture {
         let meta = event.metadata();
         let mut target = Bounded::new(256);
         let _ = target.write_str(meta.target());
+        let (correlation, correlation_truncated) = correlation_now();
         let mut record = Record {
             level: *meta.level(),
             timestamp,
@@ -490,7 +521,8 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Capture {
             message: String::new(),
             fields: Map::new(),
             spans: Vec::new(),
-            truncated: target.truncated,
+            correlation,
+            truncated: target.truncated || correlation_truncated,
         };
         if let Some(scope) = ctx.event_scope(event) {
             // Leaf first avoids allocating/reversing an arbitrarily deep scope.
@@ -567,6 +599,44 @@ impl fmt::Write for Bounded {
         }
         Ok(())
     }
+}
+
+/// A bounded copy of one correlation term, which may name a host or a daemon.
+fn bounded_term(value: &str, limit: usize, truncated: &mut bool) -> String {
+    let mut text = Bounded::new(limit);
+    let _ = text.write_str(value);
+    *truncated |= text.truncated;
+    text.text
+}
+
+/// What a record captured now names beyond its own fields: the connection the
+/// emitting thread or the app knows, and the client action in progress. Bounded
+/// like any other text that came from outside this process.
+fn correlation_now() -> (Correlation, bool) {
+    let current = spaceport_client::correlation::current();
+    let mut truncated = false;
+    let connection = current.connection.map(|connection| Connection {
+        endpoint: connection
+            .endpoint
+            .as_deref()
+            .map(|endpoint| bounded_term(endpoint, MAX_ENDPOINT_BYTES, &mut truncated)),
+        epoch: connection.epoch,
+        boot: connection
+            .boot
+            .as_deref()
+            .map(|boot| bounded_term(boot, MAX_BOOT_BYTES, &mut truncated)),
+    });
+    let operation = current
+        .operation
+        .as_deref()
+        .map(|operation| bounded_term(operation, MAX_OPERATION_BYTES, &mut truncated));
+    (
+        Correlation {
+            connection,
+            operation,
+        },
+        truncated,
+    )
 }
 
 struct Fields<'a> {

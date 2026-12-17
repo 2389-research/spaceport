@@ -24,6 +24,7 @@ mod compat;
 mod connect;
 #[cfg(unix)]
 mod control_dir;
+pub mod correlation;
 mod discovery;
 mod environment;
 mod error;
