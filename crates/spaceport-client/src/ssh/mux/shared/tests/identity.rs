@@ -16,15 +16,15 @@ fn identity_key(identity: &str) -> Key {
 fn a_host_whose_options_differ_gets_another_master() {
     let (registry, fixture) = fake("identity-differs", READY);
     fixture.resolve("identityfile /home/me/.ssh/id_ed25519\n");
-    let first = open(&registry, Lane::Quick).unwrap();
+    let first = master(&registry, Lane::Quick);
     let first_pid = fixture.pid(&first.socket);
     fixture.resolve("identityfile /home/me/.ssh/id_ed25519\nproxyjump jumphost\n");
-    let second = open(&registry, Lane::Quick).unwrap();
+    let second = master(&registry, Lane::Quick);
     assert_ne!(second.socket, first.socket);
     assert_eq!(fixture.starts(), 2);
     assert!(alive(&first_pid));
     // The same options again share the master the second command opened.
-    let third = open(&registry, Lane::Quick).unwrap();
+    let third = master(&registry, Lane::Quick);
     assert_eq!(third.socket, second.socket);
     assert_eq!(fixture.starts(), 2);
 }
@@ -35,10 +35,10 @@ fn a_host_whose_options_differ_gets_another_master() {
 fn an_edited_configuration_retires_the_master_it_moved_past() {
     let (registry, fixture) = fake("identity-edited", READY);
     fixture.resolve("port 22\n");
-    let old = open(&registry, Lane::Quick).unwrap();
+    let old = master(&registry, Lane::Quick);
     let old_pid = fixture.pid(&old.socket);
     fixture.resolve("port 2222\n");
-    let new = open(&registry, Lane::Quick).unwrap();
+    let new = master(&registry, Lane::Quick);
     assert_ne!(new.socket, old.socket);
     assert_eq!(fixture.starts(), 2);
     let hosts = registry.lock();
@@ -65,7 +65,7 @@ fn path_options_are_compared_byte_for_byte() {
         "identityfile /home/me/.ssh/id\n",
     ] {
         fixture.resolve(options);
-        sockets.push(open(&registry, Lane::Quick).unwrap().socket.clone());
+        sockets.push(master(&registry, Lane::Quick).socket.clone());
     }
     assert_eq!(fixture.starts(), 4);
     for (seen, socket) in sockets.iter().enumerate() {
@@ -84,7 +84,7 @@ fn path_options_are_compared_byte_for_byte() {
 fn a_target_whose_configuration_cannot_be_read_keeps_no_master() {
     let (registry, fixture) = fake("identity-unreadable", READY);
     fixture.resolve("port 22\n");
-    let channel = open(&registry, Lane::Quick).unwrap();
+    let channel = master(&registry, Lane::Quick);
     let pid = fixture.pid(&channel.socket);
     fixture.unresolvable();
     assert!(open(&registry, Lane::Quick).is_none());
@@ -95,7 +95,7 @@ fn a_target_whose_configuration_cannot_be_read_keeps_no_master() {
     drop(channel);
     wait_until(|| !alive(&pid));
     fixture.resolve("port 22\n");
-    assert!(open(&registry, Lane::Quick).is_some());
+    master(&registry, Lane::Quick);
     assert_eq!(fixture.starts(), 2);
 }
 

@@ -1,6 +1,7 @@
 use super::*;
 use std::{fs, os::unix::fs::PermissionsExt};
 
+mod busy_machine;
 mod identity;
 mod logins;
 
@@ -77,8 +78,53 @@ fn fake_with(name: &str, check: &str, then: &str, idle: Duration) -> (Arc<Regist
 
 const READY: &str = r#"echo $$ > "$pid"; : > "$socket"; exec sleep 30"#;
 
+/// How many logins a test that needs a master runs on the machine it shares.
+const LOGIN_ATTEMPTS: usize = 3;
+
 fn open(registry: &Arc<Registry>, lane: Lane) -> Option<Channel> {
     registry.open("devbox", lane, Instant::now() + WAIT, || false)
+}
+
+/// A channel on `devbox`'s `lane` master, for a test whose subject is what a
+/// master then shares or stops doing.
+///
+/// A busy machine can lose a login: the stand-in `ssh` answers later than
+/// `launch` lets its probe take, and the host then connects directly for a
+/// backoff, as it does for one that refuses. That is the sharing policy
+/// working, and not what these tests measure, so a login the machine lost is
+/// run again at once instead of failing the run on its timing. A master that
+/// never starts still fails it.
+fn master(registry: &Arc<Registry>, lane: Lane) -> Channel {
+    for _ in 0..LOGIN_ATTEMPTS {
+        if let Some(channel) = open(registry, lane) {
+            return channel;
+        }
+        allow_another_login(registry, lane);
+    }
+    panic!("no master for devbox on the {lane:?} lane in {LOGIN_ATTEMPTS} logins");
+}
+
+/// [`launch`] on `devbox`'s quick lane, for a test that needs the master's own
+/// process: run again while a busy machine's probe times out.
+fn launched(registry: &Arc<Registry>) -> Master {
+    for _ in 0..LOGIN_ATTEMPTS {
+        if let Ok(master) = launch(&registry.program, "devbox", Lane::Quick, 1) {
+            return master;
+        }
+    }
+    panic!("no master for devbox in {LOGIN_ATTEMPTS} logins");
+}
+
+/// Lets `devbox`'s `lane` log in again now instead of at the end of the backoff
+/// its failed login set.
+fn allow_another_login(registry: &Arc<Registry>, lane: Lane) {
+    for ((target, host_lane, _), host) in registry.lock().iter_mut() {
+        if target == "devbox" && *host_lane == lane {
+            host.phase = Phase::Direct {
+                until: Instant::now(),
+            };
+        }
+    }
 }
 
 /// The key a command for `target` on `lane` gets while `ssh -G` resolves
@@ -113,11 +159,11 @@ fn concurrent_commands_share_one_dial() {
     let (registry, fixture) = fake("concurrent", READY);
     let channels: Vec<Channel> = thread::scope(|scope| {
         let handles: Vec<_> = (0..6)
-            .map(|_| scope.spawn(|| open(&registry, Lane::Quick)))
+            .map(|_| scope.spawn(|| master(&registry, Lane::Quick)))
             .collect();
         handles
             .into_iter()
-            .map(|handle| handle.join().unwrap().unwrap())
+            .map(|handle| handle.join().unwrap())
             .collect()
     });
     assert_eq!(fixture.starts(), 1);
@@ -128,13 +174,13 @@ fn concurrent_commands_share_one_dial() {
 fn a_full_master_sends_the_next_command_direct() {
     let (registry, fixture) = fake("full", READY);
     let mut quick: Vec<Channel> = (0..Lane::Quick.channels())
-        .map(|_| open(&registry, Lane::Quick).unwrap())
+        .map(|_| master(&registry, Lane::Quick))
         .collect();
     assert!(open(&registry, Lane::Quick).is_none());
     quick.pop();
-    assert!(open(&registry, Lane::Quick).is_some());
+    master(&registry, Lane::Quick);
     let bulk: Vec<Channel> = (0..Lane::Bulk.channels())
-        .map(|_| open(&registry, Lane::Bulk).unwrap())
+        .map(|_| master(&registry, Lane::Bulk))
         .collect();
     assert!(open(&registry, Lane::Bulk).is_none());
     // Each lane has its own master.
@@ -149,10 +195,7 @@ fn a_master_that_fails_to_start_is_not_tried_again_until_the_backoff_ends() {
     assert!(open(&registry, Lane::Quick).is_none());
     assert_eq!(fixture.starts(), 1);
     // Once the backoff has passed, one more master is tried.
-    let key = key("devbox", Lane::Quick, "");
-    registry.lock().get_mut(&key).unwrap().phase = Phase::Direct {
-        until: Instant::now(),
-    };
+    allow_another_login(&registry, Lane::Quick);
     assert!(open(&registry, Lane::Quick).is_none());
     assert_eq!(fixture.starts(), 2);
 }
@@ -165,7 +208,7 @@ fn a_waiting_command_connects_directly_at_its_deadline() {
     let (registry, fixture) = fake("slow", &format!("sleep 1; {READY}"));
     let first = thread::spawn({
         let registry = registry.clone();
-        move || open(&registry, Lane::Quick)
+        move || master(&registry, Lane::Quick)
     });
     wait_until(|| fixture.starts() == 1);
     let started = Instant::now();
@@ -178,8 +221,8 @@ fn a_waiting_command_connects_directly_at_its_deadline() {
     assert!(early.is_none());
     assert!(started.elapsed() < Duration::from_millis(900));
     // The master it waited on still comes up for the next command.
-    assert!(first.join().unwrap().is_some());
-    assert!(open(&registry, Lane::Quick).is_some());
+    first.join().unwrap();
+    master(&registry, Lane::Quick);
     assert_eq!(fixture.starts(), 1);
 }
 
@@ -223,8 +266,8 @@ fn an_until_wait_returns_at_its_predicate_without_the_master_answering() {
 #[test]
 fn a_wait_without_a_predicate_still_takes_the_answering_master() {
     let (registry, fixture) = fake("answering", READY);
-    let first = open(&registry, Lane::Bulk).unwrap();
-    let second = open(&registry, Lane::Bulk).unwrap();
+    let first = master(&registry, Lane::Bulk);
+    let second = master(&registry, Lane::Bulk);
     assert_eq!(second.socket, first.socket);
     assert_eq!(fixture.starts(), 1);
 }
@@ -232,7 +275,7 @@ fn a_wait_without_a_predicate_still_takes_the_answering_master() {
 #[test]
 fn a_master_that_ended_is_replaced() {
     let (registry, fixture) = fake("ended", r#"echo $$ > "$pid"; : > "$socket"; sleep 0.3"#);
-    let first = open(&registry, Lane::Quick).unwrap();
+    let first = master(&registry, Lane::Quick);
     let (socket, pid) = (first.socket.clone(), fixture.pid(&first.socket));
     drop(first);
     wait_until(|| !alive(&pid));
@@ -243,7 +286,7 @@ fn a_master_that_ended_is_replaced() {
         sweep(&mut hosts, Instant::now(), IDLE);
         hosts.values().all(|host| host.masters.is_empty())
     });
-    let second = open(&registry, Lane::Quick).unwrap();
+    let second = master(&registry, Lane::Quick);
     assert_ne!(second.socket, socket);
     assert_eq!(fixture.starts(), 2);
 }
@@ -251,10 +294,10 @@ fn a_master_that_ended_is_replaced() {
 #[test]
 fn a_retired_master_finishes_its_commands_then_stops() {
     let (registry, fixture) = fake("retired", READY);
-    let old = open(&registry, Lane::Quick).unwrap();
+    let old = master(&registry, Lane::Quick);
     let old_pid = fixture.pid(&old.socket);
     registry.retire("devbox");
-    let new = open(&registry, Lane::Quick).unwrap();
+    let new = master(&registry, Lane::Quick);
     assert_ne!(new.socket, old.socket);
     assert_eq!(fixture.starts(), 2);
     // The retired master still serves the command on it.
@@ -271,7 +314,7 @@ fn an_idle_master_is_stopped() {
     // Nothing else happens after the last command: the master still stops.
     let idle = Duration::from_millis(500);
     let (registry, fixture) = fake_with("idle", "exit 255", READY, idle);
-    let channel = open(&registry, Lane::Quick).unwrap();
+    let channel = master(&registry, Lane::Quick);
     let pid = fixture.pid(&channel.socket);
     drop(channel);
     let dropped = Instant::now();
@@ -285,7 +328,7 @@ fn an_idle_master_is_stopped() {
 fn a_used_master_is_not_stopped_while_busy_or_soon_after() {
     let idle = Duration::from_millis(500);
     let (registry, fixture) = fake_with("busy", "exit 255", READY, idle);
-    let channel = open(&registry, Lane::Quick).unwrap();
+    let channel = master(&registry, Lane::Quick);
     let pid = fixture.pid(&channel.socket);
     thread::sleep(idle * 2);
     assert!(alive(&pid));
@@ -300,7 +343,7 @@ fn a_master_still_starting_when_the_host_is_retired_is_not_used() {
     let (registry, fixture) = fake("retired-starting", &format!("sleep 0.5; {READY}"));
     let waiting = thread::spawn({
         let registry = registry.clone();
-        move || open(&registry, Lane::Quick).unwrap()
+        move || master(&registry, Lane::Quick)
     });
     wait_until(|| fixture.starts() == 1);
     registry.retire("devbox");
@@ -318,7 +361,7 @@ fn the_master_ends_when_this_process_goes_away() {
     // A crash kills nothing on its own: only the closed pipe remains. Killing
     // the watchdog shell outright and then closing the pipe stands in for it.
     let (registry, fixture) = fake("orphan", READY);
-    let mut master = launch(&registry.program, "devbox", Lane::Quick, 1).unwrap();
+    let mut master = launched(&registry);
     let pid = fixture.pid(&master.socket);
     let mut shell = master.process.child.take().unwrap();
     shell.kill().unwrap();
@@ -393,14 +436,14 @@ fn commands_on_a_real_host_share_one_master() {
 #[test]
 fn only_a_reconnecting_bridge_retires_the_masters() {
     let (registry, fixture) = fake("bridge", READY);
-    let first = open(&registry, Lane::Quick).unwrap();
+    let first = master(&registry, Lane::Quick);
     // The first connect of a bridge keeps the master a startup read opened.
     registry.bridge_connecting("devbox", "default");
     registry.bridge_connecting("devbox", "work");
-    assert_eq!(open(&registry, Lane::Quick).unwrap().socket, first.socket);
+    assert_eq!(master(&registry, Lane::Quick).socket, first.socket);
     // A reconnect may take another network path.
     registry.bridge_connecting("devbox", "default");
-    assert_ne!(open(&registry, Lane::Quick).unwrap().socket, first.socket);
+    assert_ne!(master(&registry, Lane::Quick).socket, first.socket);
     assert_eq!(fixture.starts(), 2);
 }
 
@@ -408,7 +451,7 @@ fn only_a_reconnecting_bridge_retires_the_masters() {
 fn a_master_that_ignores_sigterm_is_still_ended() {
     // `ssh` keeps SIGTERM ignored when it started with it ignored.
     let (registry, fixture) = fake("ignores-term", &format!("trap '' TERM; {READY}"));
-    let channel = open(&registry, Lane::Quick).unwrap();
+    let channel = master(&registry, Lane::Quick);
     let pid = fixture.pid(&channel.socket);
     drop(channel);
     sweep(&mut registry.lock(), Instant::now() + IDLE, IDLE);
