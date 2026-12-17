@@ -26,6 +26,7 @@ core-workspace-actions = Core group actions
 core-workspace-member-add = Add terminal to Core group
 core-workspace-member-added = Added { $terminal } to { $group }. Its name opens the terminal.
 core-workspace-member-available = Add a terminal from this Core
+core-workspace-member-open = Open { $terminal }
 core-workspace-member-remove = Remove terminal from Core group
 core-workspace-member-unavailable = unavailable
 core-workspace-members-more = { $count } more terminal references
