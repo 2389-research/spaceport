@@ -1,6 +1,7 @@
 // ABOUTME: Checks the app name as a desktop sidebar narrows and widens.
 // ABOUTME: Covers native and configured rows while keeping the pane identifiable.
 use super::*;
+use std::collections::BTreeMap;
 
 #[gpui::test]
 fn narrow_rows_replace_the_app_name_with_its_icon(cx: &mut gpui::TestAppContext) {
@@ -64,14 +65,11 @@ fn terminal_row_spacing_mirrors_in_right_to_left_layouts(cx: &mut gpui::TestAppC
     crate::i18n::show(&spaceport_i18n::Locale::FALLBACK);
 }
 
-fn check_terminal_row(cx: &mut gpui::TestAppContext, right_to_left: bool) {
-    let gap = |first: Bounds<Pixels>, second: Bounds<Pixels>| {
-        if right_to_left {
-            first.left() - second.right()
-        } else {
-            second.left() - first.right()
-        }
-    };
+/// One terminal row titled `Review queue` in the folder `sidebar`, on a host
+/// named `Relay`.
+fn terminal_row_view(
+    cx: &mut gpui::TestAppContext,
+) -> (Entity<SpaceportWindow>, &mut gpui::VisualTestContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = fixture_window(window, cx);
         let mut listing = snapshot(1);
@@ -96,6 +94,28 @@ fn check_terminal_row(cx: &mut gpui::TestAppContext, right_to_left: bool) {
         view
     });
     cx.simulate_resize(size(px(800.), px(700.)));
+    (view, cx)
+}
+
+/// Whether a painted text reads as `label`. A right-to-left run carries the
+/// marks that keep its glyphs in order, so compare the text they wrap.
+fn paints(text: &BTreeMap<String, (Bounds<Pixels>, String, Pixels)>, label: &str) -> bool {
+    text.keys().any(|word| {
+        word.chars()
+            .filter(|c| !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+            .eq(label.chars())
+    })
+}
+
+fn check_terminal_row(cx: &mut gpui::TestAppContext, right_to_left: bool) {
+    let gap = |first: Bounds<Pixels>, second: Bounds<Pixels>| {
+        if right_to_left {
+            first.left() - second.right()
+        } else {
+            second.left() - first.right()
+        }
+    };
+    let (view, cx) = terminal_row_view(cx);
     for mode in crate::config::LayoutMode::ALL {
         for width in [232., 160., 320.] {
             view.update(cx, |view, cx| {
@@ -107,10 +127,13 @@ fn check_terminal_row(cx: &mut gpui::TestAppContext, right_to_left: bool) {
                 cx.default_global::<TextProbes>().0.clear();
                 full_draw(window, cx).clear(cx);
                 let text = &cx.global::<TextProbes>().0;
-                for label in ["Review queue", "sidebar", "Relay"] {
+                // The fixture agent works, so its row names that word at every
+                // width, beside whatever else the line can still hold.
+                for label in ["Review queue", "sidebar", "Relay", "working"] {
                     assert!(
-                        text.contains_key(label),
-                        "{mode:?} {width}: missing {label}"
+                        paints(text, label),
+                        "{mode:?} {width}: missing {label} in {:?}",
+                        text.keys()
                     );
                 }
                 assert!(!text.contains_key("wAB:pX"));

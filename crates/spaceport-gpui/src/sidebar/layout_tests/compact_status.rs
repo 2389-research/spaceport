@@ -172,26 +172,43 @@ fn an_idle_heading_supplies_the_word_the_built_in_row_leaves_out(cx: &mut gpui::
         view
     });
     cx.simulate_resize(size(px(800.), px(700.)));
-    for mode in modes() {
+    // The heading says the word, so the row leaves it out whether the
+    // integration named this status or left it to the app's own word.
+    for label in [None, Some("⏳ 3 subagents (worker)")] {
         view.update(cx, |view, cx| {
-            view.config.layout.mode = mode;
-            view.config.show_agents = true;
-            view.config.agents_placement = crate::config::AgentsPlacement::Panel;
-            view.sidebar_width = Some(320.);
+            if let Some(snapshot) = view.live.snapshot.as_mut() {
+                let agent = &mut Arc::make_mut(snapshot).agents[0];
+                agent.state_labels = label
+                    .map(|label| vec![("idle".to_owned(), label.to_owned())])
+                    .unwrap_or_default();
+            }
             cx.notify();
         });
-        cx.update(|window, cx| {
-            cx.default_global::<TextProbes>().0.clear();
-            full_draw(window, cx).clear(cx);
-            let painted = painted_words(cx);
-            assert!(
-                !painted.iter().any(|word| word == "idle"),
-                "{mode:?}: {painted:?}"
-            );
-            assert!(
-                painted.iter().any(|word| word == "15m"),
-                "{mode:?}: {painted:?}"
-            );
-        });
+        for mode in modes() {
+            view.update(cx, |view, cx| {
+                view.config.layout.mode = mode;
+                view.config.show_agents = true;
+                view.config.agents_placement = crate::config::AgentsPlacement::Panel;
+                view.sidebar_width = Some(320.);
+                cx.notify();
+            });
+            cx.update(|window, cx| {
+                cx.default_global::<TextProbes>().0.clear();
+                full_draw(window, cx).clear(cx);
+                let painted = painted_words(cx);
+                assert!(
+                    !painted.iter().any(|word| word == "idle"),
+                    "{label:?} {mode:?}: {painted:?}"
+                );
+                assert!(
+                    !painted.iter().any(|word| word.contains("subagents")),
+                    "{label:?} {mode:?}: {painted:?}"
+                );
+                assert!(
+                    painted.iter().any(|word| word == "15m"),
+                    "{label:?} {mode:?}: {painted:?}"
+                );
+            });
+        }
     }
 }
