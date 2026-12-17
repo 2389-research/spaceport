@@ -1,0 +1,61 @@
+{
+  "started_utc": "2026-12-17T19:31:23Z",
+  "argv": [
+    "/Users/clint/code/spaceport/target/debug/sheprd-acp",
+    "claude"
+  ],
+  "sandbox": "/tmp/claude-journey/macos-run1",
+  "fixture": "/tmp/claude-journey/macos-run1/work/journey-note.txt",
+  "fixture_bytes": 45,
+  "environment": {
+    "HOME": "/tmp/claude-journey/macos-run1/home",
+    "TMPDIR": "/tmp/claude-journey/macos-run1/tmp"
+  },
+  "steps": [
+    {
+      "name": "01-launch",
+      "expect": "Claude ready",
+      "states": [
+        "working",
+        "idle"
+      ],
+      "result": "pass",
+      "observed": "the in-pane chat drew Claude's ready state"
+    },
+    {
+      "name": "02-send-with-attachment",
+      "expect": "Failed after",
+      "states": [
+        "working",
+        "idle"
+      ],
+      "result": "pass",
+      "observed": "the prompt and one attachment were sent; claude refused for sign-in"
+    },
+    {
+      "name": "03-second-prompt",
+      "expect": "queued:",
+      "states": [],
+      "result": "pass",
+      "observed": "a follow-up was queued behind the held prompt"
+    },
+    {
+      "name": "04-escape",
+      "expect": "Esc cancel",
+      "states": [],
+      "result": "pass",
+      "observed": "Esc cancelled the queued follow-up: its line is gone from the screen"
+    },
+    {
+      "name": "05-quit",
+      "expect": "Ctrl+D",
+      "states": [
+        "clear"
+      ],
+      "result": "pass",
+      "observed": "Ctrl+D ended the program with status 0"
+    }
+  ],
+  "exit_status": 0,
+  "finished_utc": "2026-12-17T19:31:30Z"
+}
