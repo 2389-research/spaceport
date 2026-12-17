@@ -73,12 +73,15 @@ Two independent control connections over paired Unix streams, no server and no
 clock. One thread keeps one connection's stream full of event frames — it waits
 for room on the socket, not a timeout — while the main thread issues a roster
 read on the other connection. That read is provably in flight during the flood:
-its server end answers only after the flood has passed its first frames. It
-asserts the flooded connection refuses at the local queue bound (`RETENTION`
-event bodies, refused on the next) having accepted its events in order up to
-that bound, that the quiet read completes on its own first correlated reply with
-no event retained and no sequence consumed, and that the server wrote past the
-bound, so the bound — not the end of the script — stopped the reader.
+the writer holds mid-stream until the read has landed, so the flood cannot have
+ended first, and its server end answers only after the flood has passed its
+first frames. A write that outlives its bound for room fails the test rather
+than passing as a socket that closed. It asserts the flooded connection refuses
+at the local queue bound (`RETENTION` event bodies, refused on the next) having
+accepted its events in order up to that bound, that the quiet read completes on
+its own first correlated reply with no event retained and no sequence consumed,
+and that the server wrote past the bound, so the bound — not the end of the
+script — stopped the reader.
 
 Input on the second connection, and paint under the same flood, are not in this
 scenario: they belong to the terminal attachment, and the existing
