@@ -35,6 +35,16 @@ impl Tab {
     pub(crate) fn current(&self) -> &Pane {
         &self.panes[self.selected]
     }
+    fn holds(&self, key: &Key) -> bool {
+        self.panes.iter().any(|pane| &pane.key == key)
+    }
+    fn show_pane(&mut self, key: &Key) -> bool {
+        let Some(index) = self.panes.iter().position(|pane| &pane.key == key) else {
+            return false;
+        };
+        self.selected = index;
+        true
+    }
 }
 
 impl Space {
@@ -102,14 +112,47 @@ impl Space {
 
     pub(super) fn select(&mut self, key: &Key) -> bool {
         for (index, tab) in self.tabs.iter_mut().enumerate() {
-            if let Some(pane) = tab.panes.iter().position(|p| p.key == *key) {
+            if tab.show_pane(key) {
                 self.selected = index;
-                tab.selected = pane;
                 return true;
             }
         }
         false
     }
+
+    /// Keep the pane the user picked in every tab, and the tab they were
+    /// looking at, from the roster this one replaces. A block that moved to
+    /// another window or left the session is not the remembered one, so its
+    /// window keeps the server's focus instead of handing it to a neighbour.
+    pub(super) fn restore(&mut self, previous: &Space) {
+        let remembered: Vec<(usize, Key)> = previous
+            .tabs
+            .iter()
+            .filter_map(|old| self.same_tab(old).map(|index| (index, old.key().clone())))
+            .collect();
+        for (index, key) in remembered {
+            self.tabs[index].show_pane(&key);
+        }
+        if let Some(old) = previous.tab() {
+            let kept = self.same_tab(old).or_else(|| match old.id {
+                // The block left its window, but the window still holds splits.
+                Some(_) => self.tabs.iter().position(|tab| tab.id == old.id),
+                None => None,
+            });
+            if let Some(index) = kept {
+                self.selected = index;
+            }
+        }
+    }
+
+    /// A detached block keeps a window-less tab of its own, so its remembered
+    /// block tells those tabs apart where a window ID cannot.
+    fn same_tab(&self, old: &Tab) -> Option<usize> {
+        self.tabs
+            .iter()
+            .position(|tab| tab.id == old.id && tab.holds(old.key()))
+    }
+
     pub(crate) fn tab(&self) -> Option<&Tab> {
         self.tabs.get(self.selected)
     }

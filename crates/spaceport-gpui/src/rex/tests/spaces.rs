@@ -98,7 +98,7 @@ pub(crate) fn rex_device() -> Monitor {
     monitor
 }
 
-pub(in crate::rex) fn workspace_sample() -> Observation {
+pub(in crate::rex) fn workspace_roster() -> spaceport_rex_client::Roster {
     let mut roster: spaceport_rex_client::Roster = serde_json::from_value(sample().roster).unwrap();
     let space = &mut roster.sessions[0];
     space.label = "FixtureAlpha".into();
@@ -125,7 +125,11 @@ pub(in crate::rex) fn workspace_sample() -> Observation {
     other.blocks.truncate(1);
     other.blocks[0].block_id = "d".into();
     roster.sessions.push(other);
-    Observation::prepare(&roster).unwrap()
+    roster
+}
+
+pub(in crate::rex) fn workspace_sample() -> Observation {
+    Observation::prepare(&workspace_roster()).unwrap()
 }
 
 #[test]
@@ -359,5 +363,163 @@ fn observers_follow_the_connection_when_the_foreground_changes(cx: &mut gpui::Te
             lab.observation.as_ref().unwrap().spaces[0].label,
             "updated lab"
         );
+    });
+}
+
+#[test]
+fn a_refresh_keeps_every_tab_on_the_split_it_was_left_on() {
+    let mut monitor = Monitor::default();
+    monitor.publish(workspace_sample());
+    // Pick the split the server does not focus, then step back to the first tab.
+    assert!(monitor.select(&("s".into(), "c".into())));
+    assert!(monitor.select(&("s".into(), "a".into())));
+    let mut roster = workspace_roster();
+    let session = &mut roster.sessions[0];
+    // A remote client focuses a third split and puts the other window first.
+    let mut extra: spaceport_rex_client::Block =
+        serde_json::from_value(serde_json::to_value(&session.blocks[2]).unwrap()).unwrap();
+    extra.block_id = "e".into();
+    session.blocks.push(extra);
+    for block in &mut session.blocks {
+        let Some(placement) = &mut block.placement else {
+            continue;
+        };
+        placement.focused = block.block_id == "e";
+        placement.window_index = usize::from(block.window_id.as_deref() == Some("w0"));
+    }
+    monitor.publish(Observation::prepare(&roster).unwrap());
+    let space = monitor.space().unwrap();
+    assert_eq!(space.tabs.len(), 2);
+    assert_eq!(space.tabs[0].id.as_deref(), Some("w1"));
+    assert_eq!(space.tabs[0].key(), &("s".into(), "c".into()));
+    assert_eq!(space.tabs[1].key(), &("s".into(), "a".into()));
+    // The window the user was looking at stays in front.
+    assert_eq!(space.key(), Some(&("s".into(), "a".into())));
+    // Stepping to the reordered tab lands on the picked split, not the focused one.
+    assert!(monitor.select(&("s".into(), "c".into())));
+    assert_eq!(
+        monitor.space().unwrap().key(),
+        Some(&("s".into(), "c".into()))
+    );
+}
+
+#[test]
+fn a_removed_block_leaves_its_window_to_the_server_focus() {
+    let mut monitor = Monitor::default();
+    monitor.publish(workspace_sample());
+    assert!(monitor.select(&("s".into(), "c".into())));
+    assert!(monitor.select(&("s".into(), "a".into())));
+    let mut roster = workspace_roster();
+    roster.sessions[0]
+        .blocks
+        .retain(|block| block.block_id != "c");
+    monitor.publish(Observation::prepare(&roster).unwrap());
+    let space = monitor.space().unwrap();
+    // The window that lost the block shows the server's focus, and the window
+    // the user was looking at still holds its own split.
+    assert_eq!(space.tabs[1].key(), &("s".into(), "b".into()));
+    assert_eq!(space.key(), Some(&("s".into(), "a".into())));
+    assert!(monitor.select(&("s".into(), "b".into())));
+    assert_eq!(
+        monitor.space().unwrap().key(),
+        Some(&("s".into(), "b".into()))
+    );
+}
+
+#[test]
+fn a_moved_block_is_not_picked_up_by_its_new_window() {
+    let mut monitor = Monitor::default();
+    monitor.publish(workspace_sample());
+    assert!(monitor.select(&("s".into(), "c".into())));
+    assert!(monitor.select(&("s".into(), "a".into())));
+    let mut roster = workspace_roster();
+    let session = &mut roster.sessions[0];
+    let moved = session
+        .blocks
+        .iter_mut()
+        .find(|block| block.block_id == "c")
+        .unwrap();
+    moved.window_id = Some("w0".into());
+    if let Some(placement) = &mut moved.placement {
+        placement.focused = false;
+        placement.window_index = 0;
+        placement.window_label = "Tab 0".into();
+    }
+    monitor.publish(Observation::prepare(&roster).unwrap());
+    let space = monitor.space().unwrap();
+    // The window that lost the split keeps the server's focus, and the window
+    // it arrived in does not claim the user picked it there.
+    assert_eq!(space.tabs[0].panes.len(), 2);
+    assert_eq!(space.tabs[0].key(), &("s".into(), "a".into()));
+    assert_eq!(space.tabs[1].key(), &("s".into(), "b".into()));
+    assert_eq!(space.key(), Some(&("s".into(), "a".into())));
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn colliding_native_ids_keep_each_device_split(cx: &mut gpui::TestAppContext) {
+    cx.update(|cx| {
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        for target in ["lab", "office"] {
+            let mut monitor = Monitor::alongside_herdr();
+            monitor.device = Some(target.into());
+            monitor.publish(workspace_sample());
+            monitor.register(cx);
+        }
+        let select = |cx: &mut App, target: &str, blocks: [&str; 2]| {
+            let Some(monitor) = Monitor::find_mut(Some(target), cx) else {
+                panic!("missing device {target}")
+            };
+            for block in blocks {
+                assert!(monitor.select(&("s".into(), block.into())));
+            }
+        };
+        // The same session, window and block IDs on both hosts.
+        select(cx, "lab", ["c", "a"]);
+        select(cx, "office", ["b", "b"]);
+        for target in ["lab", "office"] {
+            let Some(monitor) = Monitor::find_mut(Some(target), cx) else {
+                panic!("missing device {target}")
+            };
+            monitor.publish(workspace_sample());
+        }
+        let split = |cx: &App, target: &str, tab: usize| -> Option<Key> {
+            let space = Monitor::find(Some(target), cx)?
+                .observation
+                .as_ref()?
+                .spaces
+                .first()?;
+            Some(space.tabs.get(tab)?.key().clone())
+        };
+        // Both hosts name the same split "c", and only the lab picked it.
+        assert_eq!(split(cx, "lab", 0), Some(("s".into(), "a".into())));
+        assert_eq!(split(cx, "lab", 1), Some(("s".into(), "c".into())));
+        assert_eq!(split(cx, "office", 1), Some(("s".into(), "b".into())));
+    });
+}
+
+#[gpui::test]
+fn mouse_and_keyboard_return_to_a_tabs_split_after_a_refresh(cx: &mut gpui::TestAppContext) {
+    let (host, cx) = cx.add_window_view(|window, cx| {
+        let mut monitor = Monitor::default();
+        monitor.publish(workspace_sample());
+        assert!(monitor.select(&("s".into(), "c".into())));
+        assert!(monitor.select(&("s".into(), "a".into())));
+        cx.set_global(monitor);
+        crate::sidebar::layout_tests::fixture_window(window, cx)
+    });
+    cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(780.)));
+    cx.update(|_, cx| cx.global_mut::<Monitor>().publish(workspace_sample()));
+    let tab = cx.debug_bounds("rex-tab-1").unwrap();
+    cx.simulate_click(tab.center(), gpui::Modifiers::default());
+    let selected = |cx: &App| cx.global::<Monitor>().space().and_then(Space::key).cloned();
+    cx.update(|_, cx| assert_eq!(selected(cx), Some(("s".into(), "c".into()))));
+    cx.update(|window, cx| {
+        host.update(cx, |view, cx| {
+            assert!(view.step_tab(crate::controls::Command::NextTab, window, cx));
+            assert_eq!(view.rex_pane_key(cx), Some(("s".into(), "a".into())));
+            assert!(view.step_tab(crate::controls::Command::NextTab, window, cx));
+            assert_eq!(view.rex_pane_key(cx), Some(("s".into(), "c".into())));
+        })
     });
 }

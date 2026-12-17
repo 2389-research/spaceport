@@ -168,13 +168,8 @@ impl Monitor {
         }
         if let Some(old) = &self.observation {
             for space in &mut observation.spaces {
-                if let Some(key) = old
-                    .spaces
-                    .iter()
-                    .find(|s| s.id == space.id)
-                    .and_then(Space::key)
-                {
-                    space.select(key);
+                if let Some(previous) = old.spaces.iter().find(|s| s.id == space.id) {
+                    space.restore(previous);
                 }
             }
         }
