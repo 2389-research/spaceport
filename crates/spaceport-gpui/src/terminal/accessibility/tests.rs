@@ -118,6 +118,24 @@ fn selected(transcript: &Transcript) -> String {
     all[offset(start)..offset(end)].to_owned()
 }
 
+/// Puts the terminal's cursor at column `x`, row `y` of the surface frame.
+fn put_cursor(surface: &mut PaneSurfaceFrame, x: u16, y: u16, visible: bool) {
+    surface.frame.cursor = Some(spaceport_client::protocol::CursorState {
+        x,
+        y,
+        visible,
+        shape: 0,
+    });
+}
+
+/// The caret the transcript reports, as the ends a listener resolves: an empty
+/// selection is the insertion point.
+fn caret(transcript: &Transcript) -> Option<(usize, usize)> {
+    let ends = transcript.text_selection(&[NodeId(1), NodeId(2), NodeId(3)])?;
+    assert_eq!(ends.anchor, ends.focus, "a caret selects nothing");
+    Some((ends.anchor.node.0 as usize, ends.anchor.character_index))
+}
+
 #[test]
 fn without_a_selection_the_focused_pane_reads_without_padding() {
     let s = surface(&["ab   right", "  c  x"]);
@@ -146,6 +164,91 @@ fn a_selection_is_read_from_its_own_pane_and_matches_the_copy() {
     let transcript = read(&s, Some(&selection));
     assert_eq!(text(&transcript), "right\nother");
     assert_eq!(selected(&transcript), "igh");
+}
+
+/// A pane that draws no selection still reports where typing goes: the
+/// terminal's cursor, read as a caret between two characters of its row.
+#[test]
+fn without_a_selection_the_cursor_is_the_caret() {
+    let mut s = surface(&["ab", "cd"]);
+    put_cursor(&mut s, 1, 1, true);
+    let transcript = read(&s, None);
+    assert_eq!(transcript.selection, None);
+    assert_eq!(
+        transcript.caret,
+        Some(Caret {
+            line: 1,
+            character: 1
+        })
+    );
+    // Node `1` is the second exposed row, one character into it.
+    assert_eq!(caret(&transcript), Some((2, 1)));
+}
+
+/// A cursor in the pane's trailing padding reads at the end of the text it
+/// follows, which is where the next character typed lands.
+#[test]
+fn a_cursor_past_the_text_is_the_caret_after_it() {
+    let mut s = surface(&["ab"]);
+    put_cursor(&mut s, 4, 0, true);
+    let transcript = read(&s, None);
+    assert_eq!(text(&transcript), "ab");
+    assert_eq!(
+        transcript.caret,
+        Some(Caret {
+            line: 0,
+            character: 2
+        })
+    );
+}
+
+/// The caret follows the pane being read: the focused one without a
+/// selection, in the columns its region starts at.
+#[test]
+fn the_caret_is_read_in_the_focused_pane() {
+    let mut s = surface(&["ab   xy"]);
+    s.panes[0].focused = false;
+    s.panes[1].focused = true;
+    put_cursor(&mut s, 6, 0, true);
+    let transcript = read(&s, None);
+    assert_eq!(text(&transcript), "xy");
+    assert_eq!(
+        transcript.caret,
+        Some(Caret {
+            line: 0,
+            character: 1
+        })
+    );
+}
+
+/// A cursor another pane drew, or the program hid, is no caret for this one.
+#[test]
+fn a_hidden_or_unshown_cursor_is_no_caret() {
+    let mut s = surface(&["ab", "cd"]);
+    put_cursor(&mut s, 1, 0, false);
+    assert_eq!(read(&s, None).caret, None, "a hidden cursor marks nothing");
+
+    let mut s = surface(&["ab"]);
+    // Column 8 of the surface is the right pane's, not the read pane's.
+    put_cursor(&mut s, 8, 0, true);
+    assert_eq!(read(&s, None).caret, None, "another pane's cursor");
+
+    let mut s = surface(&["ab", "cd"]);
+    // Row 2 is past the rows the frames hold.
+    put_cursor(&mut s, 1, 2, true);
+    assert_eq!(read(&s, None).caret, None, "a row no run covers");
+}
+
+/// A selection is what a listener reads while one is drawn: the caret would
+/// hide the part of it that was chosen.
+#[test]
+fn a_selection_is_read_instead_of_the_caret() {
+    let mut s = surface(&["abcd right", "efgh other"]);
+    put_cursor(&mut s, 3, 0, true);
+    let selection = drag(&s, (1., 1.), (49., 1.));
+    let transcript = read(&s, Some(&selection));
+    assert_eq!(transcript.caret, None);
+    assert_eq!(selected(&transcript), "abcd");
 }
 
 #[test]

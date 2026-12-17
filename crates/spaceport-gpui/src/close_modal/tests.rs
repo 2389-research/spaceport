@@ -9,6 +9,7 @@ mod interrupts;
 mod labels;
 mod pane_name;
 mod pane_option;
+mod roles;
 
 #[gpui::test]
 fn skipping_tab_confirmation_keeps_connection_checks_and_pane_prompt(cx: &mut TestAppContext) {
