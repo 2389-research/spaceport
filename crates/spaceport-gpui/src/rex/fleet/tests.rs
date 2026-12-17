@@ -7,6 +7,7 @@
 use super::*;
 use crate::rex::Observation;
 use serde_json::json;
+use spaceport_control_protocol::protocol::rex::Failure;
 
 /// One session whose blocks the caller chooses, as the app receives them.
 fn roster(blocks: Value) -> Observation {
@@ -127,7 +128,7 @@ fn a_silent_terminal_is_unknown_and_never_idle() {
 #[test]
 fn a_lost_connection_stales_the_device_and_keeps_its_rows() {
     let mut monitor = device("lab", blocked());
-    monitor.fail(false);
+    monitor.fail(Failure::Unreachable);
     let fleet = Fleet::of([&monitor]);
     let [device] = fleet.devices.as_slice() else {
         panic!("expected one device");

@@ -44,7 +44,7 @@ fn losing_sample_stream_does_not_disable_live_workspace_selection(cx: &mut gpui:
         assert!(monitor.screens.health == Some(Health::Error));
         assert!(monitor.select(&("s".into(), "b".into())));
         assert!(monitor.health == Health::Live);
-        monitor.fail(false);
+        monitor.fail(Failure::Unreachable);
         assert!(!monitor.select(&("s".into(), "a".into())));
     })
 }

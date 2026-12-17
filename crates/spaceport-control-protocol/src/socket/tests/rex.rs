@@ -66,3 +66,25 @@ fn focus_needs_both_native_ids_and_cannot_send_input() {
         assert!(request(op).is_err());
     }
 }
+
+#[test]
+fn doctor_names_one_saved_device_and_refuses_an_endpoint() {
+    let request = |op: &str| {
+        serde_json::from_str::<Request>(&format!(r#"{{"method":"rex","caller":{{}},"op":{op}}}"#))
+    };
+    // Reading the state the app holds waits for nothing; a probe waits.
+    assert_eq!(request(r#"{"op":"doctor"}"#).unwrap().wait_seconds(), 0);
+    assert_eq!(
+        request(r#"{"op":"doctor","probe":true}"#)
+            .unwrap()
+            .wait_seconds(),
+        crate::protocol::rex::DOCTOR_PROBE_WAIT_SECONDS
+    );
+    for op in [
+        r#"{"op":"doctor","endpoint":"unix:///run/user/501/rex.sock"}"#,
+        r#"{"op":"doctor","device":"d1","input":"ls"}"#,
+        r#"{"op":"doctor","device":7}"#,
+    ] {
+        assert!(request(op).is_err(), "{op}");
+    }
+}

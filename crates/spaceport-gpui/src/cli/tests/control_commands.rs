@@ -1,8 +1,8 @@
 use super::*;
 use crate::device_tags::{MAX_TAG_CHARS, MAX_TAGS};
 use control::{
-    AppOp, BriefingOp, ConfigCommand, ControlCommand, FontSize, HostOp, Invocation, Size, Switch,
-    TabOp, UiOp, WaitFor, WindowOp, WorkOp, WorkspaceOp,
+    AppOp, BriefingOp, ConfigCommand, ControlCommand, FontSize, HostOp, Invocation, RexOp, Size,
+    Switch, TabOp, UiOp, WaitFor, WindowOp, WorkOp, WorkspaceOp,
 };
 
 fn parse(args: &[&str]) -> Result<Invocation, CliError> {
@@ -458,5 +458,46 @@ fn workspace_move_names_its_direction() {
             command: "workspace",
             argument: "extra".into(),
         }
+    );
+}
+
+#[test]
+fn rex_doctor_names_one_device_or_the_fleet_and_probes_only_when_asked() {
+    assert_eq!(
+        command(&["rex", "doctor"]),
+        ControlCommand::Rex(RexOp::Doctor {
+            device: None,
+            probe: false,
+        })
+    );
+    assert_eq!(
+        command(&["rex", "doctor", "--device", "d2", "--probe", "--json"]),
+        ControlCommand::Rex(RexOp::Doctor {
+            device: Some("d2".into()),
+            probe: true,
+        })
+    );
+    // A saved address may be typed here; only the report keeps it out.
+    assert_eq!(
+        command(&["rex", "doctor", "--device", "unix:///run/user/501/rex.sock"]),
+        ControlCommand::Rex(RexOp::Doctor {
+            device: Some("unix:///run/user/501/rex.sock".into()),
+            probe: false,
+        })
+    );
+    assert_eq!(
+        parse(&["rex", "doctor", "extra"]).unwrap_err(),
+        CliError::Unexpected {
+            command: "rex",
+            argument: "extra".into(),
+        }
+    );
+    assert_eq!(
+        parse(&["rex", "doctor", "--device"]).unwrap_err(),
+        CliError::MissingValue("--device")
+    );
+    assert_eq!(
+        parse(&["rex"]).unwrap_err(),
+        CliError::InvalidValue("list|agents|focus|doctor")
     );
 }

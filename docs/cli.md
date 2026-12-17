@@ -333,6 +333,47 @@ status at all. `QUERY` keeps the agents whose host, session, block, name, label,
 kind, reason or state contains it, and a device whose target matches keeps all
 its agents.
 
+`spaceport rex doctor [--device DEVICE] [--probe]` explains why a Rex pane is
+stale or a device will not connect. It reads the state the running app already
+holds, so it never opens a device by itself. `--device` names one device by its
+report ID (`d1`), its saved label, or its saved address; without it every saved
+device and every connected one is explained. `--probe` adds one bounded read of
+the devices that are not connected now: the app opens each in turn, checks the
+saved identity, reads one complete roster and closes, all within 25 seconds.
+A probe never starts a daemon, joins a session, changes trust or sends input,
+and a device that is already connected is not opened again.
+
+The report is one device or the fleet, a verdict, and the next steps:
+`healthy` when every device is live and lacks nothing, `degraded` when nothing
+failed but a device is not connected, `failed` when at least one device failed
+(a mixed fleet is a failure that names the healthy devices too), and `unknown`
+when there is nothing to explain. Each device states its `id`, its saved
+`label` (null when the saved label is the address itself or reads like one),
+its `transport` (`local`, `ssh` or `tailscale`), its `state` and `failure`.
+
+The six failures stay apart: `unreachable` (the transport never reached a
+server), `authorization_denied` (the server answered and refused this caller),
+`changed_identity` (the server, account or instance is not the one saved for
+it), `incompatible_api` (another api revision, server version or method set),
+`stale_roster` (the connection ended with an earlier roster standing, so panes
+show the last verified state) and `terminal_only` (the roster is live and the
+screen or input channel failed, so the pane is what is stale). A device also
+reports its `api_revision` and `rex_version` (this client speaks 31 and
+`1.0.1`), its `capability_gaps` (`roster`, `screens`, `input`), the
+`last_verified` roster time and its `age_seconds`, its `latency_ms` (a probe's
+whole opening, absent without one), each channel's `state`, and at most eight
+`recovery` records, newest last. `next_steps` are the app's own sentences, and
+they name a device by report ID only.
+
+Nothing in a report quotes the device: no address, path, account, host or
+instance ID, session label or terminal cell appears, only kinds, counts and
+durations. `--json` carries the same report with `"schema": 1`, which changes
+only when a field's shape or meaning does. Exit 0 answers a healthy or degraded
+read (including a single device that is merely disconnected), 1 means at least
+one device failed, so a mixed or partial answer is a failure a script must
+handle, 4 means there is nothing to explain, 5 means `--device` matched no
+saved device, 7 means a probe could not be answered in time, and 8 means Rex
+is off. A probe that runs out of its bound answers with what it read.
 `spaceport rex focus SESSION_ID BLOCK_ID` selects a workspace, tab and pane in the target window.
 Pass both exact IDs from the same entry in the roster. The command never attaches, sends text or retries.
 If two devices share both IDs, name one with `--target TARGET`, using the `target`
@@ -469,7 +510,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 48.
+instead, with no `op`. It reports the protocol version, currently 49.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.

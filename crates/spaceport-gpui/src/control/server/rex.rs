@@ -1,17 +1,24 @@
 // ABOUTME: Report the app's cached Rex roster and current selection without connecting.
-// ABOUTME: Focus only a live, already attached pane in the caller's window.
+// ABOUTME: Explain one device from that state, and read it again only for a bounded probe.
 use super::*;
 use crate::control::protocol::{Call, RexOp};
+use gpui::AppContext as _;
 
-pub(super) fn serve(call: Call<RexOp>, cx: &mut App) -> Response {
+pub(super) fn serve(
+    call: Call<RexOp>,
+    incoming: socket::Incoming,
+    watches: &mut Watches,
+    cx: &mut App,
+) {
     match call.op {
-        RexOp::List {} => list(cx),
-        RexOp::Agents {} => agents(cx),
+        RexOp::List {} => incoming.respond(list(cx)),
+        RexOp::Agents {} => incoming.respond(agents(cx)),
         RexOp::Focus {
             session_id,
             block_id,
             target,
-        } => focus(&call.caller, session_id, block_id, target, cx),
+        } => incoming.respond(focus(&call.caller, session_id, block_id, target, cx)),
+        RexOp::Doctor { device, probe } => explain(device.as_deref(), probe, incoming, watches, cx),
     }
 }
 
@@ -128,4 +135,130 @@ fn list(_cx: &mut App) -> Response {
         return Response::Rex { reply };
     }
     Response::error(ErrorCode::Unsupported, "Rex observation is disabled")
+}
+
+/// `rex doctor`: the report from state the app holds, plus one bounded read of
+/// every device that is not connected now when the caller asks for one.
+fn explain(
+    device: Option<&str>,
+    probe: bool,
+    incoming: socket::Incoming,
+    watches: &mut Watches,
+    cx: &mut App,
+) {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        explain_here(device, probe, incoming, watches, cx);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = (device, probe, watches, cx);
+        incoming.respond(Response::error(
+            ErrorCode::Unsupported,
+            "Rex observation is disabled",
+        ));
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn explain_here(
+    device: Option<&str>,
+    probe: bool,
+    incoming: socket::Incoming,
+    watches: &mut Watches,
+    cx: &mut App,
+) {
+    use crate::control::protocol::rex::DOCTOR_PROBE_WAIT_SECONDS;
+    use crate::rex::doctor::{self, Answer};
+    use std::{
+        sync::{Arc, Mutex},
+        time::{Duration, Instant},
+    };
+
+    if !crate::rex::informed(cx) {
+        return incoming.respond(Response::error(
+            ErrorCode::Unsupported,
+            "Rex observation is disabled",
+        ));
+    }
+    let doctor = match doctor::diagnose(device, cx) {
+        Answer::Report(doctor) => doctor,
+        Answer::Unknown => {
+            return incoming.respond(not_found(
+                "No saved Rex device matches that name; `spaceport rex doctor` lists them",
+            ));
+        }
+    };
+    if !probe || doctor.jobs().is_empty() {
+        return incoming.respond(Response::RexDoctor {
+            reply: doctor.finish(),
+        });
+    }
+    let jobs = doctor.jobs().to_vec();
+    let progress = Arc::new(Mutex::new(Progress::default()));
+    // Dropping this owner cancels a setup still opening; the watchdog closes
+    // both channels of one that already opened.
+    let cancel = Arc::new(());
+    let pending = Arc::downgrade(&cancel);
+    let shared = progress.clone();
+    cx.background_spawn(async move {
+        for job in jobs {
+            if pending.strong_count() == 0 {
+                break;
+            }
+            let outcome = doctor::probe(&job, pending.clone());
+            if let Ok(mut progress) = shared.lock() {
+                progress.record(job.index, outcome);
+            }
+        }
+        if let Ok(mut progress) = shared.lock() {
+            progress.finished = true;
+        }
+    })
+    .detach();
+    let deadline = Instant::now() + Duration::from_secs(DOCTOR_PROBE_WAIT_SECONDS);
+    let mut report = Some(doctor);
+    watches.add(
+        incoming,
+        Duration::from_secs(DOCTOR_PROBE_WAIT_SECONDS + 5),
+        move |_cx| {
+            let _alive = &cancel;
+            // A probe task holds this only long enough to push one finding.
+            let reached = {
+                let mut progress = progress.try_lock().ok()?;
+                if !progress.finished && Instant::now() < deadline {
+                    return None;
+                }
+                std::mem::take(&mut progress.results)
+            };
+            let mut doctor = report.take()?;
+            for (index, outcome) in reached {
+                doctor.record(index, outcome);
+            }
+            doctor.timeout();
+            Some(Response::RexDoctor {
+                reply: doctor.finish(),
+            })
+        },
+        Response::error(
+            ErrorCode::Timeout,
+            "The Rex probe could not be answered in time",
+        ),
+        cx,
+    );
+}
+
+/// The probe tasks write here; the parked request reads it on its own tick.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[derive(Default)]
+struct Progress {
+    finished: bool,
+    results: Vec<(usize, crate::rex::doctor::ProbeOutcome)>,
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+impl Progress {
+    fn record(&mut self, index: usize, outcome: crate::rex::doctor::ProbeOutcome) {
+        self.results.push((index, outcome));
+    }
 }

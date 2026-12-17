@@ -1,0 +1,166 @@
+//! The doctor's wire form: one operation, one reply, and a shape a script can
+//! rely on.
+#![allow(clippy::unwrap_used)]
+use super::*;
+use crate::protocol::{Call, Caller, ErrorCode, Request, Response};
+
+fn call(op: RexOp) -> Call<RexOp> {
+    Call {
+        caller: Caller::default(),
+        op,
+    }
+}
+
+fn device(id: &str) -> Device {
+    Device {
+        id: id.into(),
+        label: Some("Lab".into()),
+        transport: Some(Transport::Ssh),
+        state: State::Stale,
+        failure: Some(Failure::StaleRoster),
+        api_revision: Some(EXPECTED_API_REVISION),
+        rex_version: Some(EXPECTED_SERVER_VERSION.into()),
+        capability_gaps: Vec::new(),
+        last_verified: Some(LastVerified {
+            at: 1_700_000_000,
+            age_seconds: 90,
+        }),
+        latency_ms: None,
+        probe: Probe {
+            ran: false,
+            result: None,
+        },
+        channels: Channels {
+            roster: State::Stale,
+            screens: None,
+            input: None,
+        },
+        recovery: vec![Recovery {
+            at: 1_700_000_000,
+            outcome: RecoveryOutcome::Connected,
+            failure: None,
+        }],
+        sessions: Some(2),
+        blocks: Some(3),
+    }
+}
+
+#[test]
+fn a_doctor_request_names_one_device_or_none() {
+    assert_eq!(
+        serde_json::to_string(&Request::Rex(call(RexOp::Doctor {
+            device: None,
+            probe: false,
+        })))
+        .unwrap(),
+        r#"{"method":"rex","caller":{"pane_id":null,"workspace_id":null,"daemon_socket":null},"op":{"op":"doctor","device":null,"probe":false}}"#
+    );
+    let named: Request = serde_json::from_str(
+        r#"{"method":"rex","caller":{},"op":{"op":"doctor","device":"d2","probe":true}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        named,
+        Request::Rex(call(RexOp::Doctor {
+            device: Some("d2".into()),
+            probe: true,
+        }))
+    );
+    // Every field is a word the app parses; an unknown one is refused.
+    assert!(
+        serde_json::from_str::<Request>(
+            r#"{"method":"rex","caller":{},"op":{"op":"doctor","endpoint":"unix:///x"}}"#
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn only_a_probe_waits() {
+    assert_eq!(
+        Request::Rex(call(RexOp::Doctor {
+            device: None,
+            probe: true,
+        }))
+        .wait_seconds(),
+        DOCTOR_PROBE_WAIT_SECONDS
+    );
+    for op in [
+        RexOp::List {},
+        RexOp::Agents {},
+        RexOp::Doctor {
+            device: Some("d1".into()),
+            probe: false,
+        },
+        RexOp::Focus {
+            session_id: "s".into(),
+            block_id: "b".into(),
+            target: None,
+        },
+    ] {
+        assert_eq!(Request::Rex(call(op)).wait_seconds(), 0);
+    }
+}
+
+#[test]
+fn a_report_round_trips_and_names_no_address() {
+    let report = DoctorReport {
+        schema: DOCTOR_SCHEMA,
+        scope: Scope::Fleet,
+        verdict: Verdict::Failed,
+        devices: vec![device("d1")],
+        next_steps: vec!["Reconnect the device from Devices".into()],
+    };
+    let text = serde_json::to_string(&Response::RexDoctor {
+        reply: report.clone(),
+    })
+    .unwrap();
+    assert!(text.starts_with(r#"{"status":"rex_doctor","reply":"#));
+    assert_eq!(
+        serde_json::from_str::<Response>(&text).unwrap(),
+        Response::RexDoctor { reply: report }
+    );
+    for private in ["unix:///", "ssh://", "ts.net", "/home/", "@"] {
+        assert!(!text.contains(private), "{private} in {text}");
+    }
+}
+
+#[test]
+fn a_refusal_keeps_its_own_message() {
+    let refused = Response::error(ErrorCode::NotFound, "No Rex device is named d9");
+    assert_eq!(
+        serde_json::to_string(&refused).unwrap(),
+        r#"{"status":"error","code":"not_found","message":"No Rex device is named d9"}"#
+    );
+}
+
+#[test]
+fn every_reported_state_has_its_own_name() {
+    let names = [
+        serde_json::to_string(&State::Live).unwrap(),
+        serde_json::to_string(&State::Connecting).unwrap(),
+        serde_json::to_string(&State::Stale).unwrap(),
+        serde_json::to_string(&State::Denied).unwrap(),
+        serde_json::to_string(&State::Error).unwrap(),
+        serde_json::to_string(&State::Disconnected).unwrap(),
+        serde_json::to_string(&Verdict::Healthy).unwrap(),
+        serde_json::to_string(&Verdict::Degraded).unwrap(),
+        serde_json::to_string(&Verdict::Failed).unwrap(),
+        serde_json::to_string(&Verdict::Unknown).unwrap(),
+    ];
+    let unique: std::collections::BTreeSet<&String> = names.iter().collect();
+    assert_eq!(unique.len(), names.len(), "{names:?}");
+    // The six failures stay six diagnoses a reader can tell apart.
+    let failures: std::collections::BTreeSet<String> = [
+        Failure::Unreachable,
+        Failure::AuthorizationDenied,
+        Failure::ChangedIdentity,
+        Failure::IncompatibleApi,
+        Failure::StaleRoster,
+        Failure::TerminalOnly,
+    ]
+    .into_iter()
+    .map(|failure| serde_json::to_string(&failure).unwrap())
+    .collect();
+    assert_eq!(failures.len(), 6);
+}

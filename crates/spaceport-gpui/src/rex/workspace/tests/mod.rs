@@ -8,6 +8,7 @@ use crate::{
         tests::spaces::{rex_device, workspace_sample},
     },
 };
+use spaceport_control_protocol::protocol::rex::Failure;
 
 mod refusals;
 mod search_focus;
@@ -75,7 +76,7 @@ fn only_one_request_can_own_the_active_device() {
     let Some(next) = monitor.reserve_workspace(None) else {
         panic!("expected live device")
     };
-    monitor.fail(false);
+    monitor.fail(Failure::Unreachable);
     assert!(next.ticket.upgrade().is_none());
     assert!(monitor.reserve_workspace(None).is_none());
     monitor.publish(workspace_sample());

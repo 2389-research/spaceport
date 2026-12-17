@@ -94,6 +94,19 @@ impl Input {
         }
     }
 
+    /// The attachment's state, and nothing before one is opened.
+    pub(super) fn health(&self, cx: &App) -> Option<Health> {
+        match self {
+            Self::Off => None,
+            Self::Failed => Some(Health::Error),
+            Self::Attached(active) if active.mailbox.stopped() => Some(Health::Stale),
+            Self::Attached(active) => Some(match active.view.read(cx).live_frame() {
+                Some(_) => Health::Live,
+                None => Health::Connecting,
+            }),
+        }
+    }
+
     pub(super) fn describe(&self, report: &mut serde_json::Value, cx: &App) {
         let Some(pane) = report.get_mut("selected").filter(|v| v.is_object()) else {
             return;
@@ -123,6 +136,11 @@ impl Input {
 pub(crate) const OPEN_PANES: usize = 4;
 
 impl Monitor {
+    /// The shared input channel's state, when this device holds one.
+    pub(crate) fn input_health(&self, cx: &App) -> Option<Health> {
+        self.input.health(cx)
+    }
+
     fn activate(&mut self, active: Active) {
         for pane in &self.parked {
             if pane.key.0 == active.key.0 && pane.window == active.window {
