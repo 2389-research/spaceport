@@ -176,6 +176,13 @@ impl Catalog {
         self.initialized
     }
 
+    /// Load the saved devices on the next poll instead of after the usual
+    /// wait. An edit whose outcome is unknown asks for this: the list itself
+    /// is what says whether the edit landed.
+    pub fn reload(&mut self) {
+        self.next_poll = Instant::now();
+    }
+
     /// Take a load's answer: the first one restores the stored selection, and
     /// a later one cancels it once the entry it names is gone.
     pub fn accept(&mut self, update: &CatalogUpdate) {

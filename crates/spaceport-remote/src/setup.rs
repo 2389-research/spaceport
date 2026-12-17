@@ -81,7 +81,8 @@ pub fn remove(executable: &OsStr, id: &str) -> Result<()> {
         tracing::warn!(category = "device_remove", "Invalid profile ID");
         return Err(Error::NoProfile);
     }
-    let (status, _, stderr) = run_cli(executable, &["machine", "remove", id], REMOVE_TIMEOUT)?;
+    let (status, _, stderr) = run_cli(executable, &["machine", "remove", id], REMOVE_TIMEOUT)
+        .map_err(|error| timeout(error, Error::RemoveTimeout))?;
     if status.success() {
         return Ok(());
     }
@@ -102,7 +103,8 @@ pub fn rename(executable: &OsStr, id: &str, label: &str) -> Result<()> {
         executable,
         &["machine", "rename", id, &format!("--label={label}")],
         REMOVE_TIMEOUT,
-    )?;
+    )
+    .map_err(|error| timeout(error, Error::RenameTimeout))?;
     if status.success() {
         return Ok(());
     }
@@ -110,6 +112,15 @@ pub fn rename(executable: &OsStr, id: &str, label: &str) -> Result<()> {
         status,
         detail: last_line(&stderr),
     })
+}
+
+/// A missed deadline is one command's own unknown outcome, not the setup
+/// timeout: whether the CLI finished the edit stays unknown.
+fn timeout(error: Error, unknown: Error) -> Error {
+    match error {
+        Error::SetupTimeout => unknown,
+        error => error,
+    }
 }
 
 /// Herdr caps device labels at this many bytes.

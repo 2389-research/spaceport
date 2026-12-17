@@ -283,29 +283,44 @@ impl SpaceportWindow {
         cx.spawn_in(window, async move |this, cx| {
             let result = background.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                // The menu may have closed or moved to another device meanwhile.
-                let Some(host) = this
-                    .menu
-                    .host
-                    .as_mut()
-                    .filter(|host| host.id == id && host.rename.writing())
-                else {
-                    return;
-                };
-                host.rename.written();
-                match result {
-                    Ok(()) => this.dismiss_menu(window, cx),
-                    Err(error) => {
-                        host.error = Some(error.to_string());
-                        if let Some(input) = &host.input {
-                            window.focus(&input.read(cx).focus.clone(), cx);
-                        }
-                        cx.notify();
-                    }
-                }
+                this.device_renamed(&id, result, window, cx)
             });
         })
         .detach();
+        cx.notify();
+    }
+
+    /// Applies a rename's result to the page that asked for it. A menu that
+    /// closed or moved to another device meanwhile drops it.
+    fn device_renamed(
+        &mut self,
+        id: &str,
+        result: crate::Result<()>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(host) = self
+            .menu
+            .host
+            .as_mut()
+            .filter(|host| host.id == id && host.rename.writing())
+        else {
+            return;
+        };
+        host.rename.written();
+        let Err(error) = result else {
+            self.dismiss_menu(window, cx);
+            return;
+        };
+        // A missed deadline may still have renamed the device: read the list
+        // again and say the outcome is unknown rather than failed.
+        if unknown_outcome(&error) {
+            self.catalog.reload();
+        }
+        host.error = Some(error.to_string());
+        if let Some(input) = &host.input {
+            window.focus(&input.read(cx).focus.clone(), cx);
+        }
         cx.notify();
     }
 
@@ -378,6 +393,11 @@ impl SpaceportWindow {
                 id,
                 "Device removed; waiting for the catalog to drop it"
             ),
+            Err(error) if unknown_outcome(error) => tracing::warn!(
+                category = "device_remove",
+                id,
+                "Device removal timed out; the catalog decides"
+            ),
             Err(_) => tracing::warn!(category = "device_remove", id, "Device removal failed"),
         }
         // On success the catalog watcher drops the device, and a filter or
@@ -385,13 +405,23 @@ impl SpaceportWindow {
         // keeps pulsing until then; `prune_device_removals` clears the mark.
         if let Err(error) = result {
             self.menu.removing_devices.remove(id);
+            let timed_out = unknown_outcome(&error);
+            if timed_out {
+                // The CLI missed its deadline: read the list again rather
+                // than report a failure the device may not have.
+                self.catalog.reload();
+            }
             self.notices.show(
                 crate::notice::Cause::Command,
-                fl!(
-                    "host-menu-remove-failed",
-                    device = label,
-                    error = error.to_string(),
-                ),
+                if timed_out {
+                    error.to_string()
+                } else {
+                    fl!(
+                        "host-menu-remove-failed",
+                        device = label,
+                        error = error.to_string(),
+                    )
+                },
             );
         }
         cx.notify();
@@ -673,6 +703,16 @@ fn rename(saved: &Saved, label: &str) -> crate::Result<()> {
             Ok(())
         }
     }
+}
+
+/// Whether `error` is a deadline the device CLI missed, so whether the edit
+/// landed is unknown rather than failed.
+fn unknown_outcome(error: &crate::Error) -> bool {
+    matches!(
+        error,
+        crate::Error::Remote(spaceport_remote::Error::Setup(setup_error))
+            if setup_error.outcome_unknown()
+    )
 }
 
 /// What removal does, as the confirmation says it: an SSH device leaves its

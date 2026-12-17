@@ -13,6 +13,16 @@ fn host(id: &str, enabled: bool) -> SavedHost {
     }
 }
 
+/// An edit whose outcome is unknown asks for a load now, not after the
+/// usual wait, so the saved devices themselves answer it.
+#[test]
+fn a_reload_reads_the_saved_devices_on_the_next_poll() {
+    let mut catalog = Catalog::new(&ConnectTarget::Local);
+    catalog.next_poll = Instant::now() + Duration::from_secs(2);
+    catalog.reload();
+    assert!(catalog.next_poll <= Instant::now());
+}
+
 #[test]
 fn explicit_socket_never_reads_shared_catalog() {
     let mut catalog = Catalog::new(&ConnectTarget::Socket("/unused.sock".into()));
