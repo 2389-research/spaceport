@@ -1,9 +1,13 @@
 [package]
 description            = "The daemon's release notes as bounded, display-safe lines with inline spans and http(s)-only links"
+documentation          = "https://docs.rs/spaceport-release-notes"
 edition.workspace      = true
+keywords               = ["markdown", "release-notes", "parsing", "text"]
 license.workspace      = true
 name                   = "spaceport-release-notes"
 publish.workspace      = true
+readme                 = "README.md"
+repository             = "https://github.com/2389-research/spaceport"
 rust-version.workspace = true
 version.workspace      = true
 
