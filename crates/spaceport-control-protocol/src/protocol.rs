@@ -54,7 +54,9 @@ use serde::{Deserialize, Serialize};
 /// `briefing open` request beside it.
 /// 47: added the `briefing mark` request and its reply, and the boundary a
 /// `briefing status` answer carries.
-pub const PROTOCOL_VERSION: u32 = 47;
+/// 48: added the read-only `rex agents` request and its reply, and let
+/// `rex focus` name the device that owns a session and block ID.
+pub const PROTOCOL_VERSION: u32 = 48;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;
@@ -96,14 +98,20 @@ pub enum Request {
     Workspace(Call<workspace::WorkspaceOp>),
 }
 
-/// Inspect the observation or focus an open pane. No endpoint or input can be supplied.
+/// Inspect the observation, supervise every connected device's agents, or focus
+/// an open pane. No endpoint or input can be supplied.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RexOp {
     List {},
+    Agents {},
     Focus {
         session_id: String,
         block_id: String,
+        /// The device that owns those IDs, as `list` reports it. Absent, one
+        /// device must own them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<String>,
     },
 }
 

@@ -11,9 +11,18 @@ fn rex_list_refuses_disabled_observation_and_unknown_windows(cx: &mut gpui::Test
         let focus = call(RexOp::Focus {
             session_id: "s".into(),
             block_id: "b".into(),
+            target: None,
         });
         assert!(matches!(
             super::super::rex::serve(focus, cx),
+            Response::Error {
+                code: ErrorCode::Unsupported,
+                ..
+            }
+        ));
+        // A window with no Rex surface has no agents to supervise.
+        assert!(matches!(
+            super::super::rex::serve(call(RexOp::Agents {}), cx),
             Response::Error {
                 code: ErrorCode::Unsupported,
                 ..

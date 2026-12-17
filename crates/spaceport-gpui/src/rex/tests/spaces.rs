@@ -331,6 +331,34 @@ fn passive_focus_refuses_ambiguous_native_ids_and_tracks_the_sole_host(
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[gpui::test]
+fn a_named_device_selects_its_own_copy_of_a_shared_id(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    view.update_in(cx, |view, window, cx| {
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        for target in ["lab", "office"] {
+            let mut monitor = Monitor::alongside_herdr();
+            monitor.device = Some(target.into());
+            monitor.publish(sample());
+            monitor.screens.health = Some(Health::Live);
+            monitor.register(cx);
+        }
+        let key = ("s".into(), "a".into());
+        // Two hosts name the same block, so only a named device can pick one.
+        assert!(!view.preview_unique_rex_pane(&key, window, cx));
+        assert!(view.preview_rex_device_pane("lab", &key, window, cx));
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
+        assert_eq!(view.rex_pane_key(cx).as_ref(), Some(&key));
+        // A device that is not connected, or holds no such block, picks nothing.
+        assert!(!view.preview_rex_device_pane("studio", &key, window, cx));
+        let missing = ("s".into(), "z".into());
+        assert!(!view.preview_rex_device_pane("office", &missing, window, cx));
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
+        assert!(cx.global::<Monitor>().input_view().is_none());
+    });
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
 fn observers_follow_the_connection_when_the_foreground_changes(cx: &mut gpui::TestAppContext) {
     let (lab, lab_feed) = worker::feed();
     let (office, office_feed) = worker::feed();

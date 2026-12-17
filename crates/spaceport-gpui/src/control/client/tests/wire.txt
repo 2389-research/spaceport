@@ -228,8 +228,16 @@ $ rex list
 json=false window=none {"method":"rex","op":{"op":"list"}}
 $ rex list --json --window 4
 json=true window=4 {"method":"rex","op":{"op":"list"}}
+$ rex agents
+json=false window=none {"method":"rex","op":{"op":"agents"}}
+$ rex agents lab --json
+json=true window=none {"method":"rex","op":{"op":"agents"}}
 $ rex focus s b --json --window 4
 json=true window=4 {"method":"rex","op":{"op":"focus","session_id":"s","block_id":"b"}}
+$ rex focus s b --target lab
+json=false window=none {"method":"rex","op":{"op":"focus","session_id":"s","block_id":"b","target":"lab"}}
+$ rex focus s b --target
+error MissingValue("--target"): --target requires a value
 $ rex focus s
 error MissingArgument { command: "rex", what: "BLOCK_ID" }: rex requires BLOCK_ID
 $ rex attach
