@@ -4,6 +4,7 @@
 // i18n: migrated
 use super::*;
 use crate::search_input::{Changed, SearchInput};
+use spaceport_settings::Ambient;
 use spaceport_settings_window::look::SettingsLook;
 use spaceport_settings_window::pages::sidebar::ambient;
 
@@ -37,8 +38,21 @@ impl AmbientChooser {
     }
 
     /// Whether the gallery is over the window.
-    pub(in crate::settings_window) fn open(&self) -> bool {
+    pub(in crate::settings_window) fn is_open(&self) -> bool {
         self.picker.is_some()
+    }
+
+    /// Opens the gallery on `current`, with an empty field.
+    ///
+    /// A clear of a field that held a query is a change the window hears about
+    /// after this returns, and the gallery ignores a query that lists what it
+    /// already lists: the picker installed here lists every style, so that
+    /// change leaves the keys on `current` instead of dropping them to the
+    /// first tile.
+    pub(super) fn open(&mut self, current: Ambient, cx: &mut Context<SettingsWindow>) {
+        self.picker = None;
+        self.search.update(cx, |input, cx| input.clear(cx));
+        self.picker = Some(ambient::Picker::new(current));
     }
 }
 
@@ -51,11 +65,7 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) {
         let current = self.config.sidebar_style.ambient;
-        self.controls.ambient.picker = Some(ambient::Picker::new(current));
-        self.controls
-            .ambient
-            .search
-            .update(cx, |input, cx| input.clear(cx));
+        self.controls.ambient.open(current, cx);
         let focus = self.controls.ambient.search.read(cx).focus.clone();
         window.focus(&focus, cx);
         cx.notify();
@@ -106,7 +116,7 @@ impl SettingsWindow {
                     });
                 },
             )
-            .on_key_down(cx.listener(Self::ambient_picker_key)),
+            .capture_key_down(cx.listener(Self::ambient_picker_key)),
         )
     }
 
@@ -124,6 +134,12 @@ impl SettingsWindow {
     }
 
     /// Steps, picks or closes the ambient gallery on the keys it takes.
+    ///
+    /// The gallery listens in the capture phase, because the field holding its
+    /// query takes plain Left, Right, Home and End as caret moves and stops
+    /// them there: captured first, those keys step the tiles instead, as the
+    /// picker's own keys table has them, and every other key still reaches the
+    /// field to filter with.
     fn ambient_picker_key(
         &mut self,
         event: &KeyDownEvent,

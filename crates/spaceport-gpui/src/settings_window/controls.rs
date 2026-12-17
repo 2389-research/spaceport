@@ -84,10 +84,13 @@ impl Controls {
             this.body_scroll.set_offset(Point::default());
             cx.notify();
         });
+        // Its effect — the field the gallery filters with, and the window's
+        // subscription to it — runs before the literal, like every initializer.
+        let ambient = ambient::AmbientChooser::new(cx);
         Self {
             #[cfg(test)]
             preference_io: None,
-            ambient: ambient::AmbientChooser::new(cx),
+            ambient,
             integration_search,
             _integration_changed: integration_changed,
             app_icon_focus: cx.focus_handle(),

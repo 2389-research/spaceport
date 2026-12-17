@@ -74,7 +74,7 @@ impl SettingsWindow {
             agent_idle_icon: page.config.agent_idle_icon,
             agents_placement: page.config.agents_placement,
             ambient: page.config.sidebar_style.ambient,
-            ambient_open: self.controls.ambient.open(),
+            ambient_open: self.controls.ambient.is_open(),
             device_footer: page.config.sidebar_style.device_footer,
             hosts: &hosts,
             layout: page.config.layout.mode,

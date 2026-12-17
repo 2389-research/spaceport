@@ -10,6 +10,12 @@
 //! The window owns the open picker — the field its query is typed into, what
 //! that query left and where its keys are — as it owns a dropdown. This module
 //! draws them and reports the pick or the dismissal the window answers with.
+//!
+//! Typing in the field filters the gallery, so the field keeps the keyboard for
+//! the gallery's whole life; the keys that move and pick are the ones the field
+//! leaves alone (Enter, Escape) and the ones the window takes from it in the
+//! capture phase (the arrows, Home and End), which is why [`Picker::key`] is
+//! handed those and nothing else.
 
 use crate::look::SettingsLook;
 use crate::ui;
@@ -256,6 +262,10 @@ pub fn columns(width: f32) -> usize {
 pub struct Picker {
     /// What the gallery lists, in the order it draws it.
     items: Vec<Item>,
+    /// The query `items` answers, case-folded and trimmed. A field cleared as
+    /// the picker opens reports the empty query it already answers, and that
+    /// report must not move the keys the open put on the scene in force.
+    query: String,
     /// The tile index the keys are on, counted among the tiles it lists.
     selected: usize,
     scroll: ScrollHandle,
@@ -270,6 +280,7 @@ impl Picker {
             .unwrap_or(0);
         let picker = Self {
             items,
+            query: String::new(),
             selected,
             scroll: ScrollHandle::new(),
         };
@@ -293,17 +304,30 @@ impl Picker {
     }
 
     /// Narrows the gallery to the styles `text` matches, putting the keys back
-    /// on the first of them.
+    /// on the first of them. Text that lists what the gallery already lists
+    /// changes nothing, so a refilter of the same query leaves the keys alone.
     pub fn query(&mut self, text: &str) {
-        self.items = items(text);
+        let query = text.trim().to_lowercase();
+        if query == self.query {
+            return;
+        }
+        self.items = items(&query);
+        self.query = query;
         self.selected = 0;
         self.scroll.scroll_to_item(0);
     }
 
-    /// What `event` asks the window to do: step by one tile or by `columns`,
-    /// pick the tile the keys are on, or close the picker. Nothing when the key
-    /// is not the gallery's.
+    /// What `event` asks the window to do: Up and Down step by `columns`,
+    /// Left and Right by one tile, Home and End to either end, Enter picks the
+    /// tile the keys are on and Escape closes the picker. Nothing when the key
+    /// is not the gallery's, which is every key the search field types with.
     pub fn key(&mut self, event: &KeyDownEvent, columns: usize) -> Option<Intent> {
+        // A plain key alone: with a modifier it is the field's own editing, as
+        // Cmd-Left takes the caret to the start of the query.
+        let modifiers = event.keystroke.modifiers;
+        if modifiers.shift || modifiers.control || modifiers.alt || modifiers.platform {
+            return None;
+        }
         let count = tiles(&self.items);
         let key = event.keystroke.key.as_str();
         if count == 0 {
@@ -419,7 +443,9 @@ pub fn control(
 }
 
 /// The ambient picker over the page: a panel that lists the styles the
-/// window's field filtered, and a click outside it that closes it.
+/// window's field filtered, and a click outside it that closes it. The window
+/// listens on it in the capture phase, so the keys [`Picker::key`] takes reach
+/// it before the field they are pressed in would keep them.
 pub fn picker(
     look: SettingsLook<'_>,
     values: Values<'_>,

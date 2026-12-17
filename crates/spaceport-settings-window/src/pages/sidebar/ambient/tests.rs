@@ -215,7 +215,7 @@ fn the_keys_step_and_wrap_by_the_columns() {
 #[test]
 fn enter_picks_the_tile_the_keys_are_on_and_escape_dismisses() {
     let mut picker = Picker::new(Ambient::Strata);
-    assert_eq!(picker.selected(), 13);
+    assert_eq!(picker.selected(), place(Ambient::Strata));
     assert_eq!(
         picker.key(&key("enter"), 6),
         Some(Intent::Pick(Ambient::Strata))
@@ -228,6 +228,42 @@ fn enter_picks_the_tile_the_keys_are_on_and_escape_dismisses() {
     assert_eq!(picker.key(&key("escape"), 6), Some(Intent::Dismiss));
     // A key the gallery does not use asks for nothing.
     assert_eq!(picker.key(&key("tab"), 6), None);
+}
+
+/// A query the gallery already lists changes nothing, so the field's own clear
+/// as the picker opens cannot move the keys off the scene in force.
+#[test]
+fn a_query_already_listed_leaves_the_keys_alone() {
+    let mut picker = Picker::new(Ambient::Vigil);
+    let opened = picker.selected();
+    assert_eq!(opened, place(Ambient::Vigil));
+    picker.query("");
+    assert_eq!(
+        picker.selected(),
+        opened,
+        "the empty query is the one it has"
+    );
+    picker.query("   ");
+    assert_eq!(picker.selected(), opened, "space alone is still empty");
+    picker.query("optics");
+    assert_eq!(picker.selected(), 0, "a new query starts at the first tile");
+    picker.key(&key("right"), 6);
+    let moved = picker.selected();
+    assert_eq!(moved, 1);
+    picker.query("OPTICS");
+    assert_eq!(picker.selected(), moved, "the same query in another case");
+}
+
+/// A key with a modifier is the field's own editing, never the gallery's.
+#[test]
+fn a_modified_key_is_left_to_the_field() {
+    let mut picker = Picker::new(Ambient::Off);
+    picker.key(&key("right"), 6);
+    let moved = picker.selected();
+    for modified in ["shift-left", "cmd-left", "ctrl-home", "alt-end"] {
+        assert_eq!(picker.key(&key(modified), 6), None, "{modified}");
+    }
+    assert_eq!(picker.selected(), moved, "no modified key moved the keys");
 }
 
 /// A query that leaves nothing keeps only Escape.
@@ -270,11 +306,18 @@ fn the_count_names_what_the_query_left() {
     };
     assert_eq!(
         counted_for(""),
-        fl!("settings-ambient-picker-count-all", total = 30)
+        fl!(
+            "settings-ambient-picker-count-all",
+            total = Ambient::ALL.len()
+        )
     );
     assert_eq!(
         counted_for("optics"),
-        fl!("settings-ambient-picker-count", shown = 4, total = 30)
+        fl!(
+            "settings-ambient-picker-count",
+            shown = EXO_FAMILY,
+            total = Ambient::ALL.len()
+        )
     );
     assert_eq!(
         no_match(&Values {
