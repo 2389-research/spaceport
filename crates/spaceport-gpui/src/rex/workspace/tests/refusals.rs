@@ -84,7 +84,7 @@ fn a_full_worker_pool_refuses_without_reserving(cx: &mut gpui::TestAppContext) {
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
     let setup = cx.cx.update(fill_pool);
-    assert!(setup.len() >= crate::rex::input::OPEN_PANES + 2);
+    assert!(setup.len() >= crate::rex::budget::INPUT_WORKERS);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             assert_eq!(

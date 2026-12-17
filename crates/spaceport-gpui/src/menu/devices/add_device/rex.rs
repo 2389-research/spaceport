@@ -274,7 +274,7 @@ impl Devices {
         self.input_workers
             .retain_mut(|done| matches!(done.try_recv(), Ok(None)));
         // Allow two evicted workers to finish detaching off the UI thread.
-        if self.input_workers.len() >= crate::rex::input::OPEN_PANES + 2 {
+        if self.input_workers.len() >= crate::rex::budget::INPUT_WORKERS {
             return None;
         }
         let (finished, done) = futures_channel::oneshot::channel();

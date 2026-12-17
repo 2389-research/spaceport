@@ -299,8 +299,12 @@ joins a session or requests a refresh. Rex is off by default. A disabled
 observer returns `unsupported` (exit 8).
 
 `spaceport rex list --json` reports `state` (`disconnected`, `connecting`, `live`, `stale`,
-`denied` or `error`), `observed_at` (Unix seconds) and `roster`. The time
+`denied` or `error`), `observed_at` (Unix seconds), `overloaded` and `roster`. The time
 and roster may be null. Check for `live` before treating data as current.
+`overloaded` is true while a device published more complete rosters than the
+window took, past its budget of skipped rosters between two takes: the newest
+roster still stands, so this names an intake that is behind and never a stale
+cell.
 The roster includes sessions, blocks and terminal status records. Detached
 blocks have no window or layer ID. Spaceport refuses oversized reports
 instead of returning a partial roster.

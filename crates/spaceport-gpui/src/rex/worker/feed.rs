@@ -1,31 +1,41 @@
 // ABOUTME: Hand off the latest complete Rex roster even when the Mac pauses UI ticks.
 // ABOUTME: Preserve every wire event in the observer and deliver terminal failures to the window.
 use super::*;
-use std::sync::{Arc, Mutex, TryLockError};
+use std::sync::{
+    Arc, Mutex, TryLockError,
+    atomic::{AtomicUsize, Ordering},
+};
 
 type Latest = Arc<Mutex<Option<Result<Observation>>>>;
+/// Complete rosters the publisher replaced before the window took one.
+type Superseded = Arc<AtomicUsize>;
 
 pub(in crate::rex) struct Publisher {
     latest: Latest,
     signal: SyncSender<()>,
+    superseded: Superseded,
 }
 
 pub(in crate::rex) struct Feed {
     latest: Latest,
     signal: mpsc::Receiver<()>,
+    superseded: Superseded,
 }
 
 pub(in crate::rex) fn feed() -> (Publisher, Feed) {
     let latest = Latest::default();
-    let (send, receive) = mpsc::sync_channel(1);
+    let superseded = Superseded::default();
+    let (send, receive) = mpsc::sync_channel(crate::rex::budget::QUEUED_ROSTERS);
     (
         Publisher {
             latest: latest.clone(),
             signal: send,
+            superseded: superseded.clone(),
         },
         Feed {
             latest,
             signal: receive,
+            superseded,
         },
     )
 }
@@ -38,6 +48,11 @@ impl Publisher {
             .lock()
             .map_err(|_| Error::Disconnected)?
             .replace(result);
+        // A roster the window never took is coalesced, not lost: this device
+        // held more complete rosters than the window had room to take.
+        if matches!(old, Some(Ok(_))) {
+            self.superseded.fetch_add(1, Ordering::Relaxed);
+        }
         drop(old);
         match self.signal.try_send(()) {
             Ok(()) | Err(mpsc::TrySendError::Full(())) => Ok(()),
@@ -67,5 +82,12 @@ impl Feed {
         let disconnected = matches!(self.signal.try_recv(), Err(TryRecvError::Disconnected));
         slot.take()
             .or_else(|| disconnected.then_some(Err(Error::Disconnected)))
+    }
+
+    /// How many complete rosters the publisher replaced since the last take,
+    /// which is the depth this device was behind by, and resets it. Coalescing
+    /// is the window taking the newest roster rather than a growing backlog.
+    pub(in crate::rex) fn superseded(&self) -> usize {
+        self.superseded.swap(0, Ordering::Relaxed)
     }
 }

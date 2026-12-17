@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use spaceport_control_protocol::protocol::rex::RecoveryOutcome;
 use spaceport_control_protocol::protocol::rex::{Failure, MAX_RECOVERY, Recovery};
 use spaceport_rex_client::State;
+pub(crate) mod budget;
 mod connections;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod doctor;
@@ -64,6 +65,9 @@ enum View {
 
 #[derive(Default)]
 pub(crate) struct Monitor {
+    /// Complete rosters this device published while the window held one it had
+    /// not taken yet: what its intake was behind by at the last take.
+    coalesced: usize,
     pub(crate) collapsed: bool,
     pub(crate) device: Option<String>,
     /// The one diagnosis that stopped this device, cleared by the next
@@ -192,6 +196,7 @@ fn observation_report(cx: &App) -> Option<Value> {
     let mut reply = json!({
         "state":monitor.health,
         "observed_at":observation.map(|o|o.observed_at),
+        "overloaded":monitor.overloaded(),
         "roster":observation.map(|o|&o.roster)
     });
     if let Some(health) = monitor.screens.health {
