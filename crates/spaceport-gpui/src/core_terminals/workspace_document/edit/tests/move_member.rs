@@ -9,7 +9,7 @@ fn grouping() -> VersionedDocument {
     let mut document = Document::read(serde_json::Value::Null).unwrap();
     document.create(id(1), "One").unwrap();
     document.create(id(2), "Two").unwrap();
-    document.add_member(id(1), "core-a", "t1").unwrap();
+    document.add_member(id(1), "core-a", "t1", None).unwrap();
     VersionedDocument {
         version: 3,
         value: document,
@@ -23,6 +23,7 @@ fn move_edit(from: u128, to: u128) -> Edit {
         to: id(to),
         core_id: "core-a".into(),
         terminal_id: "t1".into(),
+        machine_id: None,
     }
 }
 
@@ -103,6 +104,7 @@ fn single_position_edits() -> [Edit; 6] {
             id: id(1),
             core_id: "core-a".into(),
             terminal_id: "t7".into(),
+            machine_id: None,
         },
         Edit::Archive {
             id: id(1),
@@ -166,7 +168,7 @@ fn a_move_needs_the_member_in_its_source_group() {
 #[test]
 fn a_move_refuses_a_group_that_already_holds_it() {
     let mut base = grouping();
-    base.value.add_member(id(2), "core-a", "t1").unwrap();
+    base.value.add_member(id(2), "core-a", "t1", None).unwrap();
     let mut peer = Peer::default();
     let result = peer.apply(&base, &base, 0, &move_edit(1, 2));
     assert!(matches!(
@@ -267,7 +269,10 @@ fn an_added_terminal_in_either_group_refuses_the_move() {
     let base = grouping();
     for changed in [id(1), id(2)] {
         let mut latest = base.clone();
-        latest.value.add_member(changed, "core-a", "t9").unwrap();
+        latest
+            .value
+            .add_member(changed, "core-a", "t9", None)
+            .unwrap();
         let mut peer = Peer::default();
         let result = peer.apply(&base, &latest, 1, &move_edit(1, 2));
         assert!(
@@ -283,7 +288,10 @@ fn a_same_terminal_moved_by_another_window_refuses_the_move() {
     let mut latest = base.clone();
     latest.value.create(id(3), "Three").unwrap();
     latest.value.remove_member(id(1), "core-a", "t1").unwrap();
-    latest.value.add_member(id(3), "core-a", "t1").unwrap();
+    latest
+        .value
+        .add_member(id(3), "core-a", "t1", None)
+        .unwrap();
     let mut peer = Peer::default();
     let result = peer.apply(&base, &latest, 1, &move_edit(1, 2));
     assert!(matches!(result, Err(Error::Changed(changed)) if changed == id(1)));

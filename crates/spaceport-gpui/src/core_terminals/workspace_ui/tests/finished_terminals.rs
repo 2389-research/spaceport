@@ -109,7 +109,14 @@ fn a_stale_click_cannot_add_a_finished_terminal(cx: &mut gpui::TestAppContext) {
         view.update(cx, |view, cx| {
             view.core_terminals.hub.set_backend_for_test(backend);
             view.clear_flash(false);
-            view.toggle_core_workspace_member(GROUP, HUB.to_owned(), FINISHED.to_owned(), true, cx);
+            view.toggle_core_workspace_member(
+                GROUP,
+                HUB.to_owned(),
+                FINISHED.to_owned(),
+                None,
+                true,
+                cx,
+            );
         });
     });
     // The guard refuses it: nothing is queued for the document, and the

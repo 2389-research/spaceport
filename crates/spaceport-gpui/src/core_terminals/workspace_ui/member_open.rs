@@ -3,8 +3,8 @@
 //! says why, since a click that changes nothing on screen leaves a reader
 //! guessing whether the member is gone, unobserved, or off a dropped Core.
 
-use super::super::{Mismatch, observation};
-use super::Access;
+use super::super::{Mismatch, observation, workspace_document::TerminalRef};
+use super::{Access, member_address};
 use crate::{
     SpaceportWindow,
     browser::{Location, Store},
@@ -43,16 +43,22 @@ impl SpaceportWindow {
             self.show_member_stale(terminal_id, cx);
             return;
         };
-        if !document.value.workspaces().iter().any(|workspace| {
-            workspace.id == group
-                && workspace
+        let member = document
+            .value
+            .workspaces()
+            .iter()
+            .find(|workspace| workspace.id == group)
+            .and_then(|workspace| {
+                workspace
                     .members
                     .iter()
-                    .any(|member| member.core_id == core_id && member.terminal_id == terminal_id)
-        }) {
-            self.show_member_stale(terminal_id, cx);
+                    .find(|member| member.core_id == core_id && member.terminal_id == terminal_id)
+            })
+            .cloned();
+        let Some(address) = self.core_member_address(member.as_ref(), terminal_id, cx) else {
             return;
-        }
+        };
+        let terminal_id = address.as_str();
         let observed = cx
             .try_global::<observation::Observation>()
             .is_some_and(|observation| observation.projection().observes(core_id, terminal_id));
@@ -109,6 +115,36 @@ impl SpaceportWindow {
                 crate::browser::tab_open_failure(cx, fl!("core-terminals-too-many-tabs")),
                 cx,
             );
+        }
+    }
+
+    /// The address Core spells now for the member the click named, or `None`
+    /// with the refusal said: the group no longer lists it, or the machine it
+    /// kept an id for is not one this Core reports.
+    fn core_member_address(
+        &mut self,
+        member: Option<&TerminalRef>,
+        terminal_id: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let Some(member) = member else {
+            self.show_member_stale(terminal_id, cx);
+            return None;
+        };
+        match member_address::resolve(member, crate::core_terminals::machine_catalog(cx)) {
+            member_address::MemberAddress::Current(address) => Some(address),
+            member_address::MemberAddress::MachineGone => {
+                // Opening by the stored name could reach another machine that
+                // took it, so the member fails closed instead.
+                self.show_flash(
+                    Flash::warning(fl!(
+                        "core-workspace-member-machine-gone",
+                        terminal = terminal_id
+                    )),
+                    cx,
+                );
+                None
+            }
         }
     }
 

@@ -221,27 +221,33 @@ impl SpaceportWindow {
             .filter(|observation| observation.projection().fresh())
             .map(|observation| observation.projection().terminals())
             .unwrap_or_default();
+        let machines = crate::core_terminals::machine_catalog(cx);
         let mut rows = div().flex().flex_col().pl_3();
         for member in workspace.members.iter().take(50) {
             let core_id = member.core_id.clone();
             let terminal_id = member.terminal_id.clone();
-            let live = if local_core == Some(core_id.as_str()) {
-                terminals
-                    .iter()
-                    .find(|info| info.id.as_str() == terminal_id)
-            } else {
-                None
+            // A machine's name can be reassigned, so the row follows the
+            // member's terminal by the address Core spells for it now.
+            let address = match member_address::resolve(member, machines) {
+                member_address::MemberAddress::Current(address) => Some(address),
+                member_address::MemberAddress::MachineGone => None,
+            };
+            let live = match (&address, local_core) {
+                (Some(address), Some(core)) if core == core_id.as_str() => {
+                    terminals.iter().find(|info| info.id.as_str() == address)
+                }
+                _ => None,
             };
             let available = live.is_some();
+            let shown = address.unwrap_or_else(|| terminal_id.clone());
             let label = match live {
-                Some(info) => terminal_label(info, &terminal_id),
+                Some(info) => terminal_label(info, &shown),
                 // A machine's address already names the Core that lists it.
-                None if terminal_id.contains('/') => format!(
-                    "{terminal_id} ({})",
-                    fl!("core-workspace-member-unavailable")
-                ),
+                None if shown.contains('/') => {
+                    format!("{shown} ({})", fl!("core-workspace-member-unavailable"))
+                }
                 None => format!(
-                    "{core_id}/{terminal_id} ({})",
+                    "{core_id}/{shown} ({})",
                     fl!("core-workspace-member-unavailable")
                 ),
             };
@@ -305,10 +311,13 @@ impl SpaceportWindow {
                             .px_2()
                             .child("−")
                             .on_click(cx.listener(move |this, _, _, cx| {
+                                // A removal names the stored address, so it
+                                // needs no machine to be found by.
                                 this.toggle_core_workspace_member(
                                     group,
                                     remove_core.clone(),
                                     remove_terminal.clone(),
+                                    None,
                                     false,
                                     cx,
                                 );
@@ -328,10 +337,13 @@ impl SpaceportWindow {
                     // it, so only one that still runs can join a group. A
                     // terminal on a machine this Core added joins by the
                     // machine-qualified address Core reported for it.
-                    info.state.live()
-                        && !workspace.members.iter().any(|member| {
-                            member.core_id == local_core && member.terminal_id == info.id.as_str()
-                        })
+                    if !info.state.live() {
+                        return false;
+                    }
+                    let machine_id = member_address::permanent_id(info.id.as_str(), machines);
+                    !workspace.members.iter().any(|member| {
+                        member.same_terminal(local_core, machine_id.as_deref(), info.id.as_str())
+                    })
                 })
                 .take(50)
                 .collect();
@@ -350,6 +362,7 @@ impl SpaceportWindow {
             for info in available {
                 let core_id = local_core.to_owned();
                 let terminal_id = info.id.to_string();
+                let machine_id = member_address::permanent_id(&terminal_id, machines);
                 let add_selector = format!("core-member-add-{group}-{core_id}-{terminal_id}");
                 let label = terminal_label(info, info.id.as_str());
                 rows = rows.child(
@@ -380,6 +393,7 @@ impl SpaceportWindow {
                                         group,
                                         core_id.clone(),
                                         terminal_id.clone(),
+                                        machine_id.clone(),
                                         true,
                                         cx,
                                     );

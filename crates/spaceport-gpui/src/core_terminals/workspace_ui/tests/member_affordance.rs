@@ -111,7 +111,7 @@ fn adding_a_member_carries_the_notice_its_write_confirms(cx: &mut TestAppContext
     let _peer = cx.update(|_, cx| {
         let peer = hold_group(&view, cx, &[MEMBER]);
         view.update(cx, |view, cx| {
-            view.toggle_core_workspace_member(GROUP, HUB.into(), LOOSE.into(), true, cx);
+            view.toggle_core_workspace_member(GROUP, HUB.into(), LOOSE.into(), None, true, cx);
             let pending = view
                 .core_terminals
                 .workspace_ui

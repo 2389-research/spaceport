@@ -16,6 +16,9 @@ pub(in crate::core_terminals) enum Edit {
         id: Uuid,
         core_id: String,
         terminal_id: String,
+        /// The permanent id of the machine `terminal_id` names, when Core's
+        /// catalog reported one.
+        machine_id: Option<String>,
     },
     Archive {
         id: Uuid,
@@ -35,6 +38,9 @@ pub(in crate::core_terminals) enum Edit {
         to: Uuid,
         core_id: String,
         terminal_id: String,
+        /// The member's permanent machine id, carried so the move does not
+        /// drop the identity the ref kept.
+        machine_id: Option<String>,
     },
     RemoveMember {
         id: Uuid,
@@ -99,7 +105,8 @@ impl Edit {
                 id,
                 core_id,
                 terminal_id,
-            } => document.add_member(*id, core_id, terminal_id),
+                machine_id,
+            } => document.add_member(*id, core_id, terminal_id, machine_id.as_deref()),
             Self::Create { id, label } => document.create(*id, label),
             Self::Rename { id, label } => document.rename(*id, label),
             Self::Archive { id, archived } => document.archive(*id, *archived),
@@ -109,12 +116,13 @@ impl Edit {
                 to,
                 core_id,
                 terminal_id,
+                machine_id,
             } => {
                 // Remove first, so a fence that broke at the source reports the
                 // member the user named as missing there, rather than as a
                 // duplicate at the destination they also named.
                 document.remove_member(*from, core_id, terminal_id)?;
-                document.add_member(*to, core_id, terminal_id)
+                document.add_member(*to, core_id, terminal_id, machine_id.as_deref())
             }
             Self::RemoveMember {
                 id,
