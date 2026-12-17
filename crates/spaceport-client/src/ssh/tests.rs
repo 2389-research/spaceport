@@ -8,7 +8,9 @@ mod host_key_outcome;
 mod incompatible;
 #[cfg(unix)]
 mod mise;
-#[cfg(unix)]
+// These readers hold a pipe open from a helper process and check the hold
+// with the crate's process probe, which covers macOS and Linux.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod output_deadline;
 mod probe_failure;
 mod shared_wait;
