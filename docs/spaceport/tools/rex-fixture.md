@@ -1,0 +1,115 @@
+# Rex fixture scenarios — #1053
+
+**One isolated `rex` server per test, and one documented command per scenario.**
+`crates/test-support/rex.rs` is the foundation; `crates/spaceport-rex-client/tests/rex_fixture.rs`
+and the crate's `control::tests::flood` topic are the first two scenarios built on
+it. Nothing here starts a Herdr daemon, reads a personal configuration, or names a
+socket outside its own private root. Contract:
+[Rex contract](../docs/09-rex-contract.md) · index of every scenario:
+[failure harness](../evidence/rex-failure-harness.md).
+
+## What a fixture is
+
+- A private root under the platform temporary directory (or
+  `SPACEPORT_REX_TEST_TMPDIR`), created `0700`, holding `init.lua`, `state/`,
+  `home/`, `tmp/`, the XDG tree, `server.log` and one `server.sock`. It is removed
+  when the fixture drops. The root is canonicalized first, because the client
+  compares the endpoint the server reports with the path it was handed, and a
+  symlinked parent (`/var` on macOS) would never match.
+- One real `rex` server, named by `SPACEPORT_REX_TEST_BINARY` exactly as the
+  Herdr harness names `HERDR_TEST_BINARY`: an absolute executable, or the test
+  panics before starting anything.
+  `rex server run --listen <socket> --state-dir <root>/state --restore=false --no-fs --config <root>/init.lua`
+  under a cleared environment (`HOME`, `CFFIXED_USER_HOME`, `TMPDIR`, `XDG_*`,
+  `REX_AUTOSTART=0`, `REX_CONFIG`, a fixed `PATH`), as the probes run it.
+- The socket it owns is restricted to its owner after it appears, because the
+  client refuses a socket another principal can reach.
+- Only the exact child the fixture started is killed and waited for, and the
+  socket path it owns is unlinked. A fixture started with `--restore=false` keeps
+  no state across a restart, which is what makes the restart scenario repeatable.
+- No test waits on a clock: startup polls with a bounded deadline that names the
+  log, and every other wait completes on a signal — a channel, a joined thread, a
+  socket error. Timeouts only fail a stuck run.
+- The fixture prints `platform=… transport=unix server=…` (the binary's own
+  `--version` line when it prints one) and its private root, for the evidence
+  block. The root is quoted as a pattern, never committed.
+
+## `fixture-restart-reconcile` — live
+
+```sh
+SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex \
+  cargo test --locked -p spaceport-rex-client --all-features --test rex_fixture -- \
+  --exact --ignored restarting_the_fixture_reconciles_the_sessions_it_holds --nocapture
+```
+
+Starts one fixture, observes an empty roster, creates one session over a fresh
+client-verified connection and observes it listed once with its one block. It
+then holds a third observation open, stops the server under it, and asserts:
+
+- the open observation ends in an error after exactly one published frame — the
+  epoch ends at the restart instead of reconnecting, replaying or duplicating;
+- the restarted server, asked not to restore, holds no session, so a fresh
+  observation publishes nothing the client kept before the restart;
+- one creation against the restarted server yields exactly one new session, and
+  two separate connections agree on that roster, so convergence is checked
+  against the server and not against the client's own memory.
+
+`--restore=true` (the same state directory, sessions resurrected after the
+restart) is **not built here**: it needs a real binary to confirm what the server
+restores for a session whose shell is gone. Until then this scenario covers the
+no-replay and no-duplicate half of the acceptance box and reports
+`sessions_after_restart=` so the evidence records what the server held.
+
+## `flood-quiet-peer` — deterministic
+
+```sh
+cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::flood::a_flooded_connection_cannot_delay_another_connections_read -- --exact
+```
+
+Two independent control connections over paired Unix streams, no server and no
+clock. One thread keeps one connection's stream full of event frames — it waits
+for room on the socket, not a timeout — while the main thread issues a roster
+read on the other connection. That read is provably in flight during the flood:
+its server end answers only after the flood has passed its first frames. It
+asserts the flooded connection refuses at the local queue bound (`RETENTION`
+event bodies, refused on the next) having accepted its events in order up to
+that bound, that the quiet read completes on its own first correlated reply with
+no event retained and no sequence consumed, and that the server wrote past the
+bound, so the bound — not the end of the script — stopped the reader.
+
+Input on the second connection, and paint under the same flood, are not in this
+scenario: they belong to the terminal attachment, and the existing
+`data-flood-bound` (`control::attachment::tests::`) covers a full output batch
+against an unsent click.
+
+## The fixture foundation — deterministic
+
+```sh
+cargo test --locked -p spaceport-rex-client --all-features --test rex_fixture
+```
+
+Seven tests over the fixture itself, none of which starts a server: the binary
+rule (missing, relative, directory, accepted), the private root and its removal
+on drop, the version-line parse, and the scenario metadata.
+
+## Documented, not built in this slice
+
+These need a physical event, a second device or a second host. The command is the
+shape that would produce the evidence; none runs here.
+
+- Cut one channel while another is shared: `bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --terminal`
+  (`ssh-channel-cut`, `pane-taken-by-second-client`).
+- Cut an SSH forward or change its host key: `bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/rex [user@]verified-test-host /run/user/UID/rex/server.sock`
+  (`ssh-tunnel-loss`, `host-key-changed`).
+- Switch networks mid-watch, or sleep the machine overnight: no fixture can supply
+  either event; `network-switch` and `overnight-sleep` stay `not_run`.
+- Paint and worker counts under a flood: `bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --app`
+  (`observation-under-flood`, `native-paint-latency`).
+
+## Next slice
+
+- A `--restore=true` restart variant, once a real binary confirms the state file.
+- A second client on one fixture session, to prove a removal revokes input against
+  a live server instead of a scripted one.
+- The fixture as the parent of the SSH probe's local target, so one command covers
+  both transports with the same isolation contract.

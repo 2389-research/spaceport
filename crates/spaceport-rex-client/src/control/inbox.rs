@@ -16,6 +16,9 @@ pub(crate) enum Outcome {
     Unchanged,
 }
 
+/// Most event bodies one reply may retain before the queue is refused.
+pub(super) const RETENTION: usize = 256;
+
 #[derive(Default)]
 pub(crate) struct Inbox {
     bytes: usize,
@@ -67,14 +70,14 @@ impl Inbox {
                 if kind.name == "event_dropped" {
                     return Err(Error::Sequence);
                 }
-                // A screen read can cross more than 256 events without storing
-                // any. Bound that work per reply as well as the retained queue.
+                // A screen read can cross more than RETENTION events without
+                // storing any. Bound that work per reply as well as the queue.
                 let bytes = if self.discarded.is_some() {
                     text.len()
                 } else {
                     body.get().len()
                 };
-                if self.events.len() >= 256
+                if self.events.len() >= RETENTION
                     || self.discarded == Some(1024)
                     || self.bytes + bytes > MAX_ROSTER_BYTES
                 {
@@ -218,5 +221,19 @@ impl Inbox {
     fn retain(&mut self, pending: impl Iterator<Item = (u64, Box<RawValue>)>) {
         self.events = pending.collect();
         self.bytes = self.events.iter().map(|(_, raw)| raw.get().len()).sum();
+    }
+}
+
+// The retained depth is only read by the flood topic, which needs the terminal
+// attachment compiled in.
+#[cfg(all(
+    test,
+    any(target_os = "macos", target_os = "linux"),
+    feature = "terminal"
+))]
+impl Inbox {
+    /// How many event bodies this connection still holds.
+    pub(crate) fn depth(&self) -> usize {
+        self.events.len()
     }
 }
