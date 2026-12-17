@@ -13,7 +13,7 @@ use crate::{
 #[cfg(all(feature = "integration-test", target_os = "macos"))]
 use gpui::ParentElement;
 use gpui::{Context, Div, IntoElement, Window};
-use spaceport_settings::SidebarStyle;
+use spaceport_settings::{Ambient, SidebarStyle};
 use spaceport_settings_window::pages::sidebar::{self, Host, Report, SpacingNumber, Values};
 use spaceport_settings_window::ui::HostColorChange;
 
@@ -74,6 +74,7 @@ impl SettingsWindow {
             agent_idle_icon: page.config.agent_idle_icon,
             agents_placement: page.config.agents_placement,
             ambient: page.config.sidebar_style.ambient,
+            ambient_open: self.controls.ambient.open(),
             device_footer: page.config.sidebar_style.device_footer,
             hosts: &hosts,
             layout: page.config.layout.mode,
@@ -120,7 +121,7 @@ impl SettingsWindow {
     fn answer_sidebar(&mut self, report: Report, window: &mut Window, cx: &mut Context<Self>) {
         match report {
             Report::ActivityBar(on) => self.commit_style(cx, |style| style.activity_bar = on),
-            Report::Ambient(ambient) => self.commit_style(cx, |style| style.ambient = ambient),
+            Report::AmbientOpen => self.open_ambient_picker(window, cx),
             Report::DeviceFooter(footer) => {
                 self.commit_style(cx, |style| style.device_footer = footer)
             }
@@ -143,6 +144,15 @@ impl SettingsWindow {
             Report::TypeColor(host) => self.begin_hex_edit(&host, window, cx),
             Report::TypeNumber(field, value) => self.begin_number_edit(field, value, window, cx),
         }
+    }
+
+    /// Sets the ambient scene behind the sidebar rows and commits the draft.
+    pub(in crate::settings_window) fn set_ambient(
+        &mut self,
+        ambient: Ambient,
+        cx: &mut Context<Self>,
+    ) {
+        self.commit_style(cx, |style| style.ambient = ambient);
     }
 
     /// Applies one change to the sidebar's style and commits the draft.

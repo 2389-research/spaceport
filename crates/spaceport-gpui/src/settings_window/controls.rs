@@ -2,6 +2,7 @@
 // ABOUTME: Connects native controls to Settings state and persistence.
 //! Prepared controls for the standalone window; persistence belongs to its serial save path.
 // i18n: migrated
+pub(super) mod ambient;
 pub(super) mod app_icon;
 pub(super) mod backdrop;
 pub(super) mod chat_env;
@@ -27,6 +28,9 @@ use std::collections::HashMap;
 pub(super) struct Controls {
     #[cfg(test)]
     pub(in crate::settings_window) preference_io: Option<preferences::PreferenceIo>,
+    /// The ambient gallery the Sidebar page opens, and the field that filters
+    /// it.
+    pub(in crate::settings_window) ambient: ambient::AmbientChooser,
     search: Entity<SearchInput>,
     integration_search: Entity<SearchInput>,
     _integration_changed: Subscription,
@@ -83,6 +87,7 @@ impl Controls {
         Self {
             #[cfg(test)]
             preference_io: None,
+            ambient: ambient::AmbientChooser::new(cx),
             integration_search,
             _integration_changed: integration_changed,
             app_icon_focus: cx.focus_handle(),
@@ -208,6 +213,9 @@ impl SettingsWindow {
             input.set_appearance(self.config.ui.clone(), self.theme.clone(), cx);
         });
         self.controls.search.update(cx, |input, cx| {
+            input.set_appearance(self.config.ui.clone(), self.theme.clone(), cx);
+        });
+        self.controls.ambient.search.update(cx, |input, cx| {
             input.set_appearance(self.config.ui.clone(), self.theme.clone(), cx);
         });
         self.nav_search.update(cx, |input, cx| {
