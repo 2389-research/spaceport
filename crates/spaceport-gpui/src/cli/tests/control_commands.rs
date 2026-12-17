@@ -499,7 +499,7 @@ fn rex_doctor_names_one_device_or_the_fleet_and_probes_only_when_asked() {
     );
     assert_eq!(
         parse(&["rex"]).unwrap_err(),
-        CliError::InvalidValue("list|agents|watch|focus|doctor|inspect|sanitize|replay")
+        CliError::InvalidValue("list|agents|watch|focus|doctor|inspect|sanitize|replay|preset")
     );
 }
 
@@ -657,6 +657,122 @@ fn rex_watch_resumes_from_a_cursor_and_refuses_one_it_cannot_read() {
                 command: "rex",
                 argument: "extra".into(),
             },
+        ),
+    ] {
+        assert_eq!(parse(args).unwrap_err(), error, "{args:?}");
+    }
+}
+
+#[test]
+fn rex_preset_commands_keep_each_agent_argument_apart() {
+    use control::{PresetCommand, PresetDirection, PresetDraft, PresetLayout};
+
+    assert_eq!(
+        command(&["rex", "preset"]),
+        ControlCommand::RexPreset(PresetCommand::List)
+    );
+    assert_eq!(
+        command(&["rex", "preset", "show", "spaceport"]),
+        ControlCommand::RexPreset(PresetCommand::Show {
+            name: "spaceport".into()
+        })
+    );
+    assert_eq!(
+        command(&[
+            "rex",
+            "preset",
+            "add",
+            "spaceport",
+            "--device",
+            "Lab",
+            "--directory",
+            "/Users/alex/My Project",
+            "--agent",
+            "claude",
+            "--arg",
+            "--model",
+            "--arg",
+            "opus 4",
+            "--env",
+            "RUST_LOG",
+            "--env",
+            "SPACEPORT_ENV",
+            "--layout",
+            "columns",
+            "--panes",
+            "2",
+        ]),
+        ControlCommand::RexPreset(PresetCommand::Add(PresetDraft {
+            agent: Some("claude".into()),
+            arguments: vec!["--model".into(), "opus 4".into()],
+            device: "Lab".into(),
+            directory: Some("/Users/alex/My Project".into()),
+            environment: vec!["RUST_LOG".into(), "SPACEPORT_ENV".into()],
+            layout: PresetLayout::Split {
+                direction: PresetDirection::Columns,
+                panes: 2,
+            },
+            name: "spaceport".into(),
+        }))
+    );
+    // `edit` replaces the whole record, so an omitted layout is the default.
+    assert_eq!(
+        command(&["rex", "preset", "edit", "docs", "--device", "alex@lab"]),
+        ControlCommand::RexPreset(PresetCommand::Edit(PresetDraft {
+            agent: None,
+            arguments: Vec::new(),
+            device: "alex@lab".into(),
+            directory: None,
+            environment: Vec::new(),
+            layout: PresetLayout::Single,
+            name: "docs".into(),
+        }))
+    );
+    assert_eq!(
+        command(&["rex", "preset", "remove", "docs"]),
+        ControlCommand::RexPreset(PresetCommand::Remove {
+            name: "docs".into()
+        })
+    );
+    assert_eq!(
+        command(&["rex", "preset", "validate", "docs"]),
+        ControlCommand::RexPreset(PresetCommand::Validate {
+            name: "docs".into()
+        })
+    );
+}
+
+#[test]
+fn rex_preset_layout_options_refuse_a_mismatch() {
+    for (args, error) in [
+        (
+            &[
+                "rex", "preset", "add", "x", "--device", "Lab", "--layout", "single", "--panes",
+                "2",
+            ][..],
+            CliError::InvalidValue("--panes"),
+        ),
+        (
+            &[
+                "rex", "preset", "add", "x", "--device", "Lab", "--layout", "columns",
+            ],
+            CliError::MissingValue("--panes"),
+        ),
+        (
+            &[
+                "rex", "preset", "add", "x", "--device", "Lab", "--panes", "2",
+            ],
+            CliError::MissingValue("--layout"),
+        ),
+        (
+            &[
+                "rex", "preset", "add", "x", "--device", "Lab", "--layout", "grid", "--panes", "2",
+            ],
+            CliError::InvalidValue("--layout"),
+        ),
+        (
+            &["rex", "preset", "add", "x"],
+            CliError::MissingValue("--device"),
         ),
     ] {
         assert_eq!(parse(args).unwrap_err(), error, "{args:?}");

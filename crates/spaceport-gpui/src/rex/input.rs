@@ -64,7 +64,18 @@ pub(super) struct Active {
     window: Arc<str>,
     mailbox: Arc<worker::Mailbox>,
     pub(crate) view: Entity<CoreTerminalView>,
+    /// The stream ended after its program exited. Its worker stops, so the
+    /// pane takes no keys, but the last screen stays on view.
+    ended: bool,
     _pending: Arc<()>,
+}
+
+impl Active {
+    /// Whether this attachment still has a screen to draw: a live stream, or
+    /// the last screen of one whose program ended.
+    fn shown(&self) -> bool {
+        self.ended || !self.mailbox.stopped()
+    }
 }
 
 impl Drop for Active {
@@ -87,48 +98,58 @@ impl Input {
     }
     pub(super) fn view(&self, key: &Key) -> Option<&Entity<CoreTerminalView>> {
         match self {
-            Self::Attached(active) if &active.key == key && !active.mailbox.stopped() => {
-                Some(&active.view)
-            }
+            Self::Attached(active) if &active.key == key && active.shown() => Some(&active.view),
             _ => None,
         }
     }
 
+    /// The selected pane's state and whether its keys would reach the shell.
+    /// Nothing before an attachment is opened.
+    fn pane(&self, cx: &App) -> Option<(Health, bool)> {
+        let (live, held) = match self {
+            Self::Off => return None,
+            Self::Failed => return Some((Health::Error, true)),
+            Self::Attached(active) if active.mailbox.stopped() => {
+                return Some((Health::Stale, true));
+            }
+            Self::Attached(active) => {
+                let view = active.view.read(cx);
+                (view.live_frame().is_some(), view.holds_input())
+            }
+        };
+        Some(attached_state(live, held))
+    }
+
     /// The attachment's state, and nothing before one is opened.
     pub(super) fn health(&self, cx: &App) -> Option<Health> {
-        match self {
-            Self::Off => None,
-            Self::Failed => Some(Health::Error),
-            Self::Attached(active) if active.mailbox.stopped() => Some(Health::Stale),
-            Self::Attached(active) => Some(match active.view.read(cx).live_frame() {
-                Some(_) => Health::Live,
-                None => Health::Connecting,
-            }),
-        }
+        Some(self.pane(cx)?.0)
     }
 
     pub(super) fn describe(&self, report: &mut serde_json::Value, cx: &App) {
         let Some(pane) = report.get_mut("selected").filter(|v| v.is_object()) else {
             return;
         };
-        let state = match self {
-            Self::Off => return,
-            Self::Failed => Health::Error,
-            Self::Attached(active) if active.mailbox.stopped() => Health::Stale,
-            Self::Attached(active) => {
-                let view = active.view.read(cx);
-                if let Some(frame) = view.live_frame() {
-                    // Held typing means the shell's line is not the user's yet.
-                    pane["read_only"] = (!view.holds_input()).into();
-                    pane["columns"] = frame.width.into();
-                    pane["rows"] = frame.height.into();
-                    Health::Live
-                } else {
-                    Health::Connecting
-                }
-            }
+        let Some((state, read_only)) = self.pane(cx) else {
+            return;
         };
+        pane["read_only"] = read_only.into();
+        if let Self::Attached(active) = self
+            && let Some(frame) = active.view.read(cx).live_frame()
+        {
+            pane["columns"] = frame.width.into();
+            pane["rows"] = frame.height.into();
+        }
         pane["state"] = serde_json::json!(state);
+    }
+}
+
+/// A pane of a running attachment: live once its stream painted a frame, and
+/// read only until then and while it holds a line back for Ctrl-C.
+fn attached_state(live: bool, held: bool) -> (Health, bool) {
+    if !live {
+        (Health::Connecting, true)
+    } else {
+        (Health::Live, held)
     }
 }
 
@@ -187,7 +208,7 @@ impl Monitor {
 
     pub(crate) fn input_view(&self) -> Option<&Entity<CoreTerminalView>> {
         match &self.input {
-            Input::Attached(active) if !active.mailbox.stopped() => Some(&active.view),
+            Input::Attached(active) if active.shown() => Some(&active.view),
             _ => None,
         }
     }
@@ -344,6 +365,7 @@ impl SpaceportWindow {
             window: window_id,
             mailbox,
             view,
+            ended: false,
             _pending: pending,
         });
         cx.notify();
@@ -376,8 +398,26 @@ pub(crate) fn poll(host: &SpaceportWindow, cx: &mut Context<SpaceportWindow>) {
         return;
     };
     if active.mailbox.stopped() {
+        if active.ended {
+            return;
+        }
+        // A worker prepares its last screen before it stops. Take that screen
+        // once, so a program that exited keeps its output on view instead of
+        // blanking the pane.
+        let view = active.view.clone();
+        view.update(cx, |view, cx| view.poll(cx));
+        if view.read(cx).changed() {
+            return;
+        }
+        let ended = view.read(cx).ended();
         let monitor = cx.global_mut::<Monitor>();
-        monitor.input = Input::Failed;
+        if ended {
+            if let Input::Attached(active) = &mut monitor.input {
+                active.ended = true;
+            }
+        } else {
+            monitor.input = Input::Failed;
+        }
         monitor.park_siblings();
         cx.notify();
         return;

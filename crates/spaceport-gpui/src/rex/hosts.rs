@@ -16,7 +16,7 @@ const MAX_BYTES: u64 = 256 * 1024;
 const MAX_ID_BYTES: usize = 256;
 
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
+pub enum Error {
     #[error("This Rex target or label already belongs to another saved device")]
     Conflict,
     #[error("The Rex host or account changed")]

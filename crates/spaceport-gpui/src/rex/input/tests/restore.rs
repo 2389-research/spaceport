@@ -33,6 +33,7 @@ fn an_attached_pane_saves_the_history_offset_it_was_scrolled_to(cx: &mut gpui::T
             mailbox,
             view,
             _pending: Arc::new(()),
+            ended: false,
         });
         cx.set_global(monitor);
         let mut expected = saved("lab");

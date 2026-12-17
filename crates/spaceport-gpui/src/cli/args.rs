@@ -96,6 +96,17 @@ impl Args {
         Ok(values)
     }
 
+    /// Every `--flag VALUE`, for a flag that may repeat. The value is taken as
+    /// it stands, so an argument that begins with `-` (`--model`) survives.
+    pub(crate) fn values(&mut self, flag: &'static str) -> Result<Vec<OsString>, CliError> {
+        let mut values = Vec::new();
+        while let Some(at) = self.rest.iter().position(|arg| arg == flag) {
+            let _ = self.rest.remove(at);
+            values.push(self.rest.remove(at).ok_or(CliError::MissingValue(flag))?);
+        }
+        Ok(values)
+    }
+
     pub(crate) fn text_option(&mut self, flag: &'static str) -> Result<Option<String>, CliError> {
         self.option(flag)?.map(utf8).transpose()
     }
@@ -230,6 +241,24 @@ mod tests {
         assert_eq!(words.words().unwrap().as_deref(), Some("fix the bug"));
         // A lone dash is a value, as for stdin.
         assert_eq!(args(&["-"]).required_text("x").unwrap(), "-");
+    }
+
+    #[test]
+    fn argument_values_may_begin_with_a_flag() {
+        let mut parsed = args(&["--arg", "--model", "--arg", "opus", "id"]);
+        let arguments = parsed
+            .values("--arg")
+            .unwrap()
+            .into_iter()
+            .map(utf8)
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(arguments, ["--model", "opus"]);
+        assert_eq!(parsed.required_text("ID").unwrap(), "id");
+        assert_eq!(
+            args(&["--arg"]).values("--arg").unwrap_err(),
+            CliError::MissingValue("--arg")
+        );
     }
 
     #[test]

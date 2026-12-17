@@ -128,6 +128,8 @@ impl Localize for Error {
                 error = source.localize()
             ),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
+            Self::RexPreset(error) => error.localize(),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             Self::RexWorkspace(error) => error.localize(),
             Self::ScreenshotImage => fl!("error-screenshot-image"),
             Self::ScreenshotWrite { path: file, source } => fl!(

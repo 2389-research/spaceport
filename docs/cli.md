@@ -278,6 +278,22 @@ A reply that never arrives is read back from the device, and a read that shows e
 one workspace the app did not list before is that creation. When the read cannot settle
 it, the window warns rather than asking again, so check the list first.
 
+`spaceport rex preset` saves named project workspaces on this machine, in the
+private `rex-presets.json` beside the saved device catalog. A preset binds a
+saved Rex device by its label or its saved target, an absolute project
+directory, an agent, the agent's separate arguments, environment variable
+names (never their values), and a single or split pane layout. `add` and
+`edit` take the whole record, so an omitted option clears that field; both
+check every field before the atomic write, and a refusal leaves the previous
+file exactly as it was. `list` prints what is saved. `show NAME` resolves the
+binding to the saved device's label and prints each step as supported or not;
+it counts agent arguments rather than quoting them. `validate NAME` exits 1
+with every reason when this client cannot launch the preset now: a stale or
+ambiguous device, an invalid field, or a step Rex revision 31 cannot create (a
+project directory, a started agent, arguments, environment references or a
+split layout). `remove NAME` deletes only that record. No preset command needs
+Spaceport running, and no preset is written to the log.
+
 `rex list` reads the running app's last Rex observation. It never starts Rex,
 joins a session or requests a refresh. Rex is off by default. A disabled
 observer returns `unsupported` (exit 8).
@@ -303,6 +319,8 @@ Use `host select ID` to return to a connected Herdr host.
 
 Saved connections and the `--spaces` preview add `read_only`, `window_id`, `panes` and the sampled grid's `columns` and `rows`.
 For a saved device, `read_only` turns false when the selected terminal receives its first live frame.
+It turns true again while that pane holds a line back until Ctrl-C, and after its stream ends,
+which keeps the last screen on view.
 With device setup enabled, `devices` lists each saved label, target, connection state and session count when known.
 The top-level `target` identifies the device that owns the reported roster. The app never reconnects on a list request.
 The response excludes terminal contents.
