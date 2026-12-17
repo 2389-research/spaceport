@@ -95,18 +95,22 @@ impl DeviceFooter {
     }
 }
 
-/// The ambient animation drawn behind the sidebar's rows. Off unless asked
-/// for, so the sidebar paints exactly as it did without it.
+/// The ambient animation drawn behind the sidebar's rows, filling the whole
+/// panel rather than only the rows. Off unless asked for, so the sidebar paints
+/// exactly as it did without it.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ambient {
     #[default]
     Off,
-    /// Stars drifting down the panel, each twinkling at its own pace.
+    /// A nebula wash over the panel with stars of every size drifting through
+    /// it, glints among them and one shooting star a loop.
     Starfield,
-    /// A warp grid receding to the panel's top, with a plasma band scanning it.
+    /// A woven mesh of flowing lines spanning the panel, with motes streaming
+    /// up through it.
     Warp,
-    /// Concentric orbits swept by a riding light and its fading trail.
+    /// Rings centred on the panel that reach past its corners, with comets,
+    /// particles and a wedge of light turning over it.
     Orbit,
 }
 

@@ -1,13 +1,21 @@
 //! The optional ambient scene behind the sidebar rows: absent when off, drawn
-//! across the whole panel when on, invisible to the screen reader and the
-//! pointer, and asking for frames only while motion is allowed.
+//! across the whole panel when on, bright enough to read without covering the
+//! rows, invisible to the screen reader and the pointer, and asking for frames
+//! only while motion is allowed.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::sidebar::SidebarView;
 use crate::sidebar::layout_tests::{fixture_window, full_draw, run_frames};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
-use spaceport_settings::Ambient;
+use spaceport_settings::{Ambient, Theme};
+use spaceport_sidebar::ambient::{FAINT_CEILING, FLOOR, Ink, marks};
 use std::time::Duration;
+
+/// The bands the panel is cut into to check a scene covers all of it.
+const BANDS: usize = 8;
+/// What `t` the scene is read at: the loop's start, its quarters, and a point
+/// inside the shooting star's flight.
+const INTO: [f32; 4] = [0., 3., 6., 9.];
 
 /// A window whose sidebar draws `ambient`, resized to a comfortable panel.
 fn window_with(
@@ -86,6 +94,61 @@ fn the_scene_re_renders_the_sidebar_as_the_clock_runs_unless_motion_is_reduced(
             } else {
                 assert_eq!(after, before, "{style:?} reduced={reduced}");
             }
+        }
+    }
+}
+
+#[gpui::test]
+fn the_scene_fills_the_panel_past_the_rows_and_reads_above_the_old_wash(cx: &mut TestAppContext) {
+    let ink = Ink::of(&Theme::default());
+    for style in Ambient::ALL
+        .iter()
+        .copied()
+        .filter(|style| *style != Ambient::Off)
+    {
+        let (_, cx) = window_with(style, cx);
+        cx.update(|window, cx| full_draw(window, cx).clear(cx));
+        let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
+        let rows = cx
+            .debug_bounds("spaces-scroll")
+            .expect("the fixture lists workspaces");
+        let (width, height) = (
+            f32::from(sidebar.size.width),
+            f32::from(sidebar.size.height),
+        );
+        let rows_foot = f32::from(rows.bottom() - sidebar.top());
+        for into in INTO {
+            let frame = marks(style, width, height, into, &ink);
+            // The scene's own shapes, not just the glow under them, reach every
+            // band of the panel.
+            let shown = frame
+                .iter()
+                .filter(|mark| mark.alpha > FLOOR + 0.02)
+                .collect::<Vec<_>>();
+            let band = height / BANDS as f32;
+            for index in 0..BANDS {
+                let (top, foot) = (index as f32 * band, (index + 1) as f32 * band);
+                assert!(
+                    shown
+                        .iter()
+                        .any(|mark| mark.y < foot && mark.y + mark.h > top),
+                    "{style:?} left {top}..{foot} of {height} bare at {into}"
+                );
+            }
+            let foot = shown.iter().map(|mark| mark.y + mark.h).fold(0., f32::max);
+            assert!(
+                foot >= height - 2.,
+                "{style:?} stopped at {foot} of {height}"
+            );
+            assert!(
+                frame.iter().any(|mark| mark.y > rows_foot),
+                "{style:?} left the space under the rows bare"
+            );
+            let brightest = frame.iter().map(|mark| mark.alpha).fold(0., f32::max);
+            assert!(
+                brightest > FAINT_CEILING + 0.14,
+                "{style:?} reads no brighter than the old wash: {brightest}"
+            );
         }
     }
 }
