@@ -43,6 +43,14 @@ fn rex_reports_connection_state_without_a_roster() {
 }
 
 #[test]
+fn rex_text_names_an_intake_that_is_behind() {
+    let report = json!({"state":"live","observed_at":42,"overloaded":true,"roster":null});
+    let output = rex::output(report.clone()).unwrap();
+    assert_eq!(output.text, "Rex live  observed 42  overloaded");
+    assert_eq!(output.json, report);
+}
+
+#[test]
 fn rex_device_list_identifies_the_roster_and_other_connections() {
     let report = json!({
         "target": "lab",

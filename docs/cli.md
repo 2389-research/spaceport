@@ -304,7 +304,8 @@ and roster may be null. Check for `live` before treating data as current.
 `overloaded` is true while a device published more complete rosters than the
 window took, past its budget of skipped rosters between two takes: the newest
 roster still stands, so this names an intake that is behind and never a stale
-cell.
+cell. The text read says `overloaded` after the observation time when it is
+set.
 The roster includes sessions, blocks and terminal status records. Detached
 blocks have no window or layer ID. Spaceport refuses oversized reports
 instead of returning a partial roster.
