@@ -4,6 +4,7 @@
 //! text, painted with the window's terminal painter. One per tab showing it;
 //! any number may show the same terminal, as observers.
 
+mod accessibility;
 pub(super) mod keys;
 mod paint;
 pub(super) mod paste;
@@ -600,6 +601,34 @@ impl Focusable for CoreTerminalView {
 }
 
 impl CoreTerminalView {
+    /// What an assistive client reads of this pane: the rows it shows, with the
+    /// cursor as the caret or the selection while one is drawn. `None` while no
+    /// client listens, or before the pane is laid out.
+    fn accessible_transcript(&self, window: &Window) -> Option<accessibility::Transcript> {
+        if !window.is_a11y_active() {
+            return None;
+        }
+        let bounds = self.bounds?;
+        let (origin, content) = self.cell_layout(bounds);
+        if !content.is_finite() || content <= 0. {
+            return None;
+        }
+        let cell = (
+            self.look.cell_width * content,
+            self.look.cell_height * content,
+        );
+        // A row the pane clips is not shown, so only the ones that fit read.
+        let rows = (f32::from(bounds.size.height) / cell.1) as u16;
+        accessibility::Transcript::read(
+            self.screen.frame.as_deref()?,
+            self.selection.as_ref(),
+            rows,
+            cell,
+            (f32::from(origin.x), f32::from(origin.y)),
+            self.pane.is_none_or(|pane| pane.veil.is_none()),
+        )
+    }
+
     fn terminal_canvas(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let entity = cx.entity();
         let fitting = entity.clone();
@@ -649,6 +678,7 @@ impl Render for CoreTerminalView {
         let pane = self.pane;
         let background = self.look.background;
         let status = self.status();
+        let transcript = self.accessible_transcript(window);
         let body = div()
             .relative()
             .flex_1()
@@ -687,11 +717,15 @@ impl Render for CoreTerminalView {
             .id(SharedString::from(format!("core-terminal-{}", self.id)))
             .key_context("CoreTerminal")
             .track_focus(&self.focus)
-            // A listener hears the pane as the window's own terminal is named,
-            // and no more: no value insertion and no cells in the tree, so a
+            // A listener hears the pane as the window's own terminal is named.
+            // Its visible rows are the value a copy and its cursor read, so a
             // watcher of a terminal it cannot write stays read-only.
             .role(Role::Terminal)
             .aria_label(fl!("window-input-terminal"))
+            .when_some(transcript, |root, transcript| {
+                let scale = window.scale_factor();
+                root.a11y_synthetic_children(move |builder| transcript.expose(builder, scale))
+            })
             .flex()
             .flex_1()
             .min_h_0()

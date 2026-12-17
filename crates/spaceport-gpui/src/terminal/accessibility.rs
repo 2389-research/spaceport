@@ -1,6 +1,8 @@
 //! The terminal text that assistive technology reads: screen readers, and
 //! selection tools that ask the focused element for its selected text
-//! (`AXSelectedText` on macOS) instead of the clipboard.
+//! (`AXSelectedText` on macOS) instead of the clipboard. The cell reading here
+//! serves both terminal families: a Herdr pane's region of the surface, and a
+//! Core pane's own frame (`core_terminals::view::accessibility`).
 //!
 //! One pane or popup is exposed at a time: the one holding a selection, or,
 //! without one, the popup covering the panes, else the focused pane. Each row
@@ -21,6 +23,7 @@ use gpui::{
     accesskit::{Node, NodeId, Rect, Role, TextDirection, TextPosition, TextSelection},
 };
 use spaceport_client::protocol::{FrameData, PaneSurfaceFrame};
+use std::ops::Range;
 
 /// AccessKit measures each character in one byte of UTF-8 length. Terminal
 /// content is untrusted and a cell's grapheme may be longer than that, so such
@@ -29,28 +32,28 @@ const OVERLONG: &str = "\u{fffd}";
 
 /// The cells of one painted row that read as text.
 #[derive(Debug, PartialEq)]
-struct Line {
+pub(crate) struct Line {
     /// The grid row the line paints on.
-    row: u16,
+    pub(crate) row: u16,
     text: String,
     /// The UTF-8 length of each character, one per grapheme.
     lengths: Vec<u8>,
-    /// Each character's first column, counted from the region's first column,
-    /// and the columns it covers.
+    /// Each character's first column, counted from the row's first read
+    /// column, and the columns it covers.
     cells: Vec<(u16, u16)>,
 }
 
 impl Line {
-    /// Reads `row` of `frame` within the region's columns. `None` when the
-    /// frame no longer holds the row.
-    fn read(frame: &FrameData, region: &Region, row: u16) -> Option<Self> {
-        if row >= frame.height || region.columns.end > frame.width {
+    /// Reads `row` of `frame` within `columns`. `None` when the frame no longer
+    /// holds the row.
+    pub(crate) fn read(frame: &FrameData, row: u16, columns: Range<u16>) -> Option<Self> {
+        if row >= frame.height || columns.end > frame.width {
             return None;
         }
         let offset = usize::from(row) * usize::from(frame.width);
-        let cells = frame.cells.get(
-            offset + usize::from(region.columns.start)..offset + usize::from(region.columns.end),
-        )?;
+        let cells = frame
+            .cells
+            .get(offset + usize::from(columns.start)..offset + usize::from(columns.end))?;
         let mut line = Self {
             row,
             text: String::new(),
@@ -68,7 +71,7 @@ impl Line {
             };
             line.text.push_str(symbol);
             line.lengths.push(length);
-            // Both fit: the region's columns are `u16`.
+            // Both fit: a row's columns are `u16`.
             line.cells.push((column as u16, span as u16));
             if !symbol.trim_end().is_empty() {
                 kept = line.lengths.len();
@@ -85,16 +88,16 @@ impl Line {
     /// grapheme counts as before an edge that cuts through it, as a copy
     /// starting on its continuation leaves it out and one ending there keeps
     /// it.
-    fn character(&self, column: u16) -> usize {
+    pub(crate) fn character(&self, column: u16) -> usize {
         self.cells.partition_point(|&(start, _)| start < column)
     }
 }
 
 /// A position between two characters of the exposed text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Caret {
-    line: usize,
-    character: usize,
+pub(crate) struct Caret {
+    pub(crate) line: usize,
+    pub(crate) character: usize,
 }
 
 /// The exposed rows of one pane or popup, and the part of them selected, or
@@ -136,7 +139,7 @@ impl Transcript {
         let lines = region
             .rows
             .clone()
-            .map(|row| Line::read(frame, &region, row))
+            .map(|row| Line::read(frame, row, region.columns.clone()))
             .collect::<Option<Vec<_>>>()?;
         let selection = selection.and_then(|selection| {
             let mut rows = selection.rows(surface, cell_width, cell_height);
@@ -175,10 +178,15 @@ impl Transcript {
         let ids: Vec<NodeId> = (0..self.lines.len())
             .map(|line| builder.synthetic_node_id(line))
             .collect();
-        for (&id, node) in ids.iter().zip(self.runs(origin, scale)) {
+        let origin = (origin.0 + self.origin.0, origin.1 + self.origin.1);
+        for (&id, node) in ids
+            .iter()
+            .zip(runs(&self.lines, origin, self.width, self.cell, scale))
+        {
             builder.push_child(id, node);
         }
-        if let Some(selection) = self.text_selection(&ids) {
+        let ends = self.selection.or(self.caret.map(|caret| (caret, caret)));
+        if let Some(selection) = text_selection(&ids, ends) {
             builder.parent_node().set_text_selection(selection);
         }
     }
@@ -194,63 +202,89 @@ impl Transcript {
             .find(|text| !text.is_empty())
     }
 
-    /// One text run per row. Every row but the last ends with the line break
-    /// a copy puts between rows.
+    /// One text run per row, from the terminal canvas origin in logical pixels.
+    #[cfg(test)]
     fn runs(&self, origin: (f32, f32), scale: f32) -> impl Iterator<Item = Node> + '_ {
-        let (cell_width, cell_height) = self.cell;
-        let last = self.lines.len().saturating_sub(1);
-        self.lines.iter().enumerate().map(move |(index, line)| {
-            let x = (origin.0 + self.origin.0) * scale;
-            let y = (origin.1 + self.origin.1 + f32::from(line.row) * cell_height) * scale;
-            let mut node = Node::new(Role::TextRun);
-            node.set_bounds(Rect {
-                x0: f64::from(x),
-                y0: f64::from(y),
-                x1: f64::from(x + self.width * scale),
-                y1: f64::from(y + cell_height * scale),
-            });
-            node.set_text_direction(TextDirection::LeftToRight);
-            let mut text = line.text.clone();
-            let mut lengths = line.lengths.clone();
-            let mut positions: Vec<f32> = line
-                .cells
-                .iter()
-                .map(|&(column, _)| f32::from(column) * cell_width * scale)
-                .collect();
-            let mut widths: Vec<f32> = line
-                .cells
-                .iter()
-                .map(|&(_, span)| f32::from(span) * cell_width * scale)
-                .collect();
-            if index < last {
-                // The break sits where the row's text ends and paints nothing.
-                let end = line.cells.last().map_or(0, |&(column, span)| column + span);
-                text.push('\n');
-                lengths.push(1);
-                positions.push(f32::from(end) * cell_width * scale);
-                widths.push(0.);
-            }
-            node.set_value(text);
-            node.set_character_lengths(lengths);
-            node.set_character_positions(positions);
-            node.set_character_widths(widths);
-            node
-        })
+        let origin = (origin.0 + self.origin.0, origin.1 + self.origin.1);
+        runs(&self.lines, origin, self.width, self.cell, scale)
     }
 
-    /// The selection's two ends, or the caret's one end twice: a listener reads
-    /// an empty selection as the insertion point.
+    /// The selection's two ends, or the caret's one end twice.
+    #[cfg(test)]
     fn text_selection(&self, ids: &[NodeId]) -> Option<TextSelection> {
-        let (anchor, focus) = self.selection.or(self.caret.map(|caret| (caret, caret)))?;
-        let position = |caret: Caret| TextPosition {
-            node: ids[caret.line],
-            character_index: caret.character,
-        };
-        Some(TextSelection {
-            anchor: position(anchor),
-            focus: position(focus),
-        })
+        let ends = self.selection.or(self.caret.map(|caret| (caret, caret)));
+        text_selection(ids, ends)
     }
+}
+
+/// One text run per row of `lines`, from `origin` in logical pixels, one row
+/// `cell` apart and `width` wide. Every row but the last ends with the line
+/// break a copy puts between rows.
+pub(crate) fn runs<'a>(
+    lines: &'a [Line],
+    origin: (f32, f32),
+    width: f32,
+    cell: (f32, f32),
+    scale: f32,
+) -> impl Iterator<Item = Node> + 'a {
+    let (cell_width, cell_height) = cell;
+    let last = lines.len().saturating_sub(1);
+    lines.iter().enumerate().map(move |(index, line)| {
+        let x = origin.0 * scale;
+        let y = (origin.1 + f32::from(line.row) * cell_height) * scale;
+        let mut node = Node::new(Role::TextRun);
+        node.set_bounds(Rect {
+            x0: f64::from(x),
+            y0: f64::from(y),
+            x1: f64::from(x + width * scale),
+            y1: f64::from(y + cell_height * scale),
+        });
+        node.set_text_direction(TextDirection::LeftToRight);
+        let mut text = line.text.clone();
+        let mut lengths = line.lengths.clone();
+        let mut positions: Vec<f32> = line
+            .cells
+            .iter()
+            .map(|&(column, _)| f32::from(column) * cell_width * scale)
+            .collect();
+        let mut widths: Vec<f32> = line
+            .cells
+            .iter()
+            .map(|&(_, span)| f32::from(span) * cell_width * scale)
+            .collect();
+        if index < last {
+            // The break sits where the row's text ends and paints nothing.
+            let end = line.cells.last().map_or(0, |&(column, span)| column + span);
+            text.push('\n');
+            lengths.push(1);
+            positions.push(f32::from(end) * cell_width * scale);
+            widths.push(0.);
+        }
+        node.set_value(text);
+        node.set_character_lengths(lengths);
+        node.set_character_positions(positions);
+        node.set_character_widths(widths);
+        node
+    })
+}
+
+/// The selection's two ends, or the caret's one end twice, across the text
+/// runs `ids`: a listener reads an empty selection as the insertion point.
+pub(crate) fn text_selection(
+    ids: &[NodeId],
+    ends: Option<(Caret, Caret)>,
+) -> Option<TextSelection> {
+    let (anchor, focus) = ends?;
+    let position = |caret: Caret| {
+        Some(TextPosition {
+            node: *ids.get(caret.line)?,
+            character_index: caret.character,
+        })
+    };
+    Some(TextSelection {
+        anchor: position(anchor)?,
+        focus: position(focus)?,
+    })
 }
 
 /// Where the terminal draws its cursor among the exposed rows, read as the
