@@ -30,6 +30,7 @@ mod list;
 mod order;
 pub(crate) mod origin;
 mod polling;
+mod status;
 mod visit;
 #[allow(
     dead_code,
@@ -211,28 +212,6 @@ impl Endpoint {
     /// The stored lifecycle, independent of a window's older worker projection.
     pub(crate) fn phase(&self) -> Phase {
         self.host.phase()
-    }
-
-    /// The endpoint's state as `herdr-gpui` commands report it, in English.
-    /// A detached host that still knows why it cannot connect names that
-    /// reason after `detached`, as its picker row does.
-    pub fn status(&self) -> String {
-        let phase = self.phase();
-        match self.host.detached_reason() {
-            Some(reason) => format!("{}: {}", phase.status(), reason.status()),
-            None => phase.status().to_owned(),
-        }
-    }
-
-    /// The endpoint's state as the device picker shows it.
-    pub fn status_label(&self) -> String {
-        match self.host.detached_reason() {
-            Some(reason) => fl!(
-                "endpoint-status-detached-because",
-                reason = fl!("endpoint-status", state = reason.as_str())
-            ),
-            None => fl!("endpoint-status", state = self.phase().as_str()),
-        }
     }
 
     /// This host as the sidebar's row and rail renderers read it. They take
