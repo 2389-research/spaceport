@@ -35,7 +35,7 @@ fn a_path_over_the_socket_address_limit_names_the_limit() {
     assert_eq!(
         error.to_string(),
         format!(
-            "the socket path is {} bytes; Unix socket addresses hold at most {} bytes",
+            "the socket path is {} bytes; Unix socket addresses hold at most {} bytes including the trailing NUL",
             path.as_os_str().len(),
             spaceport_client::private_endpoint::SOCKET_PATH_LIMIT
         )

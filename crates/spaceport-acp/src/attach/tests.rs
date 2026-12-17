@@ -261,7 +261,7 @@ fn a_path_over_the_socket_address_limit_names_the_limit() {
     assert_eq!(
         text,
         format!(
-            "could not listen for Spaceport at {}: the socket path is {} bytes; Unix socket addresses hold at most {} bytes",
+            "could not listen for Spaceport at {}: the socket path is {} bytes; Unix socket addresses hold at most {} bytes including the trailing NUL",
             address.display(),
             address.as_os_str().len(),
             spaceport_client::private_endpoint::SOCKET_PATH_LIMIT

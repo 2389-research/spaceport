@@ -42,7 +42,7 @@ pub fn check_socket_path(address: &Path) -> io::Result<()> {
     Err(io::Error::new(
         io::ErrorKind::InvalidInput,
         format!(
-            "the socket path is {length} bytes; Unix socket addresses hold at most {SOCKET_PATH_LIMIT} bytes"
+            "the socket path is {length} bytes; Unix socket addresses hold at most {SOCKET_PATH_LIMIT} bytes including the trailing NUL"
         ),
     ))
 }
@@ -76,6 +76,7 @@ impl Connection {
     /// Connects to `address`. A socket connects at once or not at all, so
     /// `timeout` only bounds a pipe on Windows.
     pub fn connect(address: &Path, _timeout: Duration) -> io::Result<Self> {
+        check_socket_path(address)?;
         Ok(Self(UnixStream::connect(address)?))
     }
 
