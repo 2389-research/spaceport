@@ -5,6 +5,16 @@
 Read at `origin/main` `5587c243c2` against `origin/docs/behavior-spec`
 `2d3a8ae965` on 2026-12-17 for #964.
 
+## Correction (2026-12-17, #1156)
+
+The first version of this audit listed CONN-046's doc statement as undecided.
+It was already written. `crates/spaceport-gpui/README.md:93-103`, landed in
+`5748b7d486` on 2026-12-15, says that only macOS watches network changes, and
+that the two clocks recover connections after a sleep on macOS and Linux, run
+the same check on Windows, and leave unverified whether a Windows sleep makes
+that gap. The audit looked for that statement in `docs/` and missed the crate
+README. The row is built, and #1156 closed on this record.
+
 ## Method
 
 The spec's own status cannot answer "is it built": `behavior-spec.csv` still
@@ -27,12 +37,13 @@ looked for the built behavior and its regression test at the cited seam on
 | settings | 6 | built | #1089: `settings_window/tests/invalid_draft_close.rs`, `ui/number/tests.rs`, `settings_window/tests/accessibility.rs` |
 | i18n | 3 | built | `pane_menu/tests/moves.rs` (`pane_move::Error::localize`), `jump_list.rs` (`fl!("devices-jump-list-show")`), `integrations.rs` (`Localize`) |
 | app-lifecycle | 7 | built | #993 and #994: `app/tests.rs::only_a_plain_launch_hands_off_to_the_running_app`, `app/tests/window_targets.rs`, `launch_at_login/macos/tests.rs`, `motion` cursor blink |
-| docs-and-spec | 10 | 9 built, 1 missing | #1099 plus the earlier text; CONN-046's doc statement has no home |
+| docs-and-spec | 10 | built | #1099 plus the earlier text; CONN-046's doc statement is in `crates/spaceport-gpui/README.md` (Correction) |
 | native-checks | 1 | not run | #966 is open |
 
-So 80 of 81 rows have their target behavior on `main`. The CSV still shows
-77 `Spec'd`, 2 `Verified` and 2 `Blocked` of those rows, and 78 still name a
-`defects` entry the decisions told us to clear.
+So 80 of 81 rows had their target behavior on `main` when this audit read it,
+and the shortfall, CONN-046's doc statement, is documented too (Correction).
+The CSV still shows 77 `Spec'd`, 2 `Verified` and 2 `Blocked` of those rows,
+and 78 still name a `defects` entry the decisions told us to clear.
 
 ## Gaps, ranked
 
@@ -56,16 +67,11 @@ So 80 of 81 rows have their target behavior on `main`. The CSV still shows
    runs". They are built and covered headless, but no issue asks for the
    native pass; the open tng8 sessions (#969, #972, #978, #981) run the
    acceptance plan's A-rows, not these.
-5. **CONN-046's doc statement (small, undecided).** The decision kept the
-   behavior and said "the docs say network-change reconnects are macOS only,
-   and Linux and Windows reconnect after sleep". `endpoint/src/wake.rs` says
-   the macOS half in a module comment; no reader-facing doc says either half,
-   and no file was named for it. This needs a decision on where such a
-   statement belongs before it can be written.
 
 ## Not gaps
 
 The 12 rows decided "keep as is" with "No action", the 6 resolved before the
-decisions, and the 4 keep-as-is rows whose text was already present (CHAT-040
+decisions, and the 5 keep-as-is rows whose text was already present (CHAT-040
 in `acp/src/herdr.rs` and `docs/rich-chat.md`, SET-034 in `docs/i18n.md`,
-CHAT-050 in `core_pane.rs`) need no work beyond the CSV edit in gap 1.
+CHAT-050 in `core_pane.rs`, CONN-046 in `crates/spaceport-gpui/README.md`) need
+no work beyond the CSV edit in gap 1.
