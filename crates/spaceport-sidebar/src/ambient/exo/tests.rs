@@ -167,6 +167,22 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
 }
 
 #[test]
+fn every_animate_stage_keeps_twelve_pixels_off_its_bands() {
+    for (i, w, h, bands) in cases() {
+        let stage = frame(i, w, h, 0., &bands, 0.5, false).stage;
+        if !stage.animate {
+            continue;
+        }
+        for (lo, hi) in &bands {
+            assert!(
+                stage.bottom <= lo - 12. || stage.top >= hi + 12.,
+                "{i} {w}x{h} {bands:?} gave {stage:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn every_sampled_frame_keeps_the_shared_contract() {
     for (i, w, h, bands) in cases() {
         for k in (0..96).step_by(12) {
