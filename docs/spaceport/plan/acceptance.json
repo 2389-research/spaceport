@@ -59,7 +59,8 @@
           "status": "not_run",
           "evidence": [
             "evidence/tng8/A03-herdr1.md",
-            "evidence/tng8/logs/L3-desktop-niri-wayland.log"
+            "evidence/tng8/logs/L3-desktop-niri-wayland.log",
+            "evidence/tng8/logs/L1-L2-fedora44-xvfb-20261217.log"
           ]
         },
         "core": {
@@ -196,7 +197,8 @@
             "evidence/t03-core-join-without-legacy-endpoint.md",
             "evidence/t03-zero-endpoint-tick.md",
             "evidence/t03-core-window-constructor.md",
-            "evidence/t03-core-cli-window-target.md"
+            "evidence/t03-core-cli-window-target.md",
+            "evidence/tng8/logs/L1-L2-fedora44-xvfb-20261217.log"
           ]
         },
         "core": {
@@ -454,7 +456,8 @@
           "evidence": [
             "evidence/tng8/A21-herdr1.md",
             "evidence/tng8/logs/L3-desktop-niri-wayland.log",
-            "evidence/t13-macos-acceptance.md"
+            "evidence/t13-macos-acceptance.md",
+            "evidence/tng8/logs/L3-desktop-niri-wayland-20261217.log"
           ]
         },
         "core": {
@@ -478,7 +481,8 @@
           "evidence": [
             "evidence/tng8/A22-herdr1.md",
             "evidence/t13-macos-acceptance.md",
-            "evidence/t13-native-window-close-rerun-20261208.md"
+            "evidence/t13-native-window-close-rerun-20261208.md",
+            "evidence/tng8/logs/L1-L2-fedora44-xvfb-20261217.log"
           ]
         },
         "core": {
@@ -528,7 +532,9 @@
             "evidence/t03-core-cli-window-target.md",
             "evidence/tng8/A24-herdr1.md",
             "evidence/tng8/logs/L3-desktop-niri-wayland.log",
-            "evidence/t13-macos-acceptance.md"
+            "evidence/t13-macos-acceptance.md",
+            "evidence/tng8/logs/L1-L2-fedora44-xvfb-20261217.log",
+            "evidence/tng8/logs/L3-desktop-niri-wayland-20261217.log"
           ]
         },
         "core": {
@@ -1227,7 +1233,12 @@
         "herdr1": {
           "status": "not_run",
           "evidence": [
-            "evidence/native-platform-results.md"
+            "evidence/native-platform-results.md",
+            "evidence/tng8/A51-herdr1.md",
+            "evidence/tng8/logs/L1-L2-fedora44-xvfb-20261217.log",
+            "evidence/tng8/logs/L3-desktop-niri-wayland-20261217.log",
+            "evidence/tng8/logs/L4-package-saved-state-xvfb-20261217.log",
+            "evidence/tng8/logs/L5-sweep-desktop-niri-wayland-20261217.log"
           ]
         },
         "core": {
@@ -1277,7 +1288,8 @@
           "evidence": [
             "evidence/t03-remote-document-route.md",
             "evidence/t03-remote-document-reader.md",
-            "evidence/tng8/A53-herdr1.md"
+            "evidence/tng8/A53-herdr1.md",
+            "evidence/tng8/logs/L1-L2-fedora44-xvfb-20261217.log"
           ]
         },
         "core": {

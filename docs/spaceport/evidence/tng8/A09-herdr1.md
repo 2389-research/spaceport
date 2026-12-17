@@ -31,3 +31,37 @@ Xvfb and they do not affect the verdict.
 - The user's real desktop session, a real compositor, or a GPU-accelerated
   window.
 - The other Linux rows (`L` owns A03, A21, A24, A53 too) and the `core` leg.
+
+## 2026-12-17 — rerun at `b663b6f463`
+
+`L·L1` ran again at that revision on `tinyboi` (Fedora 44, owned Xvfb, Herdr
+`0.9.5` digest-verified): `native_saved_state_recovery` **1 passed, 0 failed**
+in 26.04 s in 73-file evidence, with `complete.txt`, the five phase sha256
+receipts (`seed`, `before-c`, `after-a/b/c`), `repair-{640,900}.png` and their
+OCR reads, `rejected-tabs.bin`, `backup.json`, `herdr-events.txt`,
+`cleanup.txt` — [L1-L2 log](logs/L1-L2-fedora44-xvfb-20261217.log). The text
+receipts are committed under
+[`_raw/session-l-20261217/saved-state/`](_raw/session-l-20261217/saved-state/);
+the PNG frames and `rejected-tabs.bin` stayed in the host's local tree.
+
+One detail of those dumps is easy to misread. The injected corruption is a
+duplicated `id` key in one group's `pick` of `before-c-editor-groups.json`
+(`{"kind":"page","id":300,"id":3}`), so two JSON readers can disagree on which
+tab the group names; `after-c-editor-groups.json` is byte-identical because
+the app refused to rewrite the file. `backup.json` is a different rejection:
+it names the rejected `browser-tabs.json` (renamed `.rejected-i0SdmO`, sha256
+equal to `seed-browser-tabs.json`). Neither dump should be read as the other.
+
+Everything this row's pass rule asks of `L·L1` held: the fixture passed,
+`complete.txt` exists, each launch's receipts list only the surviving
+references, the startup trap (`started`) stayed absent so no phase started a
+runtime of its own, and the corrupted layout was rejected with the files
+unchanged afterwards.
+
+The status is still `not_run`, for two reasons this record states rather than
+decides. The sheet keeps partial attestations `not_run`, and the earlier
+section above named a Wayland run as a precondition; no Wayland run of this
+fixture is possible while its capture and input are X11-only (#427). If the
+plan owner accepts X11-only capture for this row — its Fixture column names
+`L·L1` alone — `herdr1` can be marked `passed` on this record without another
+run.

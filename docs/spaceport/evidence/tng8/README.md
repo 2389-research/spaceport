@@ -67,6 +67,28 @@ the one that had asked a question. Record `A52-herdr1.md` carries the cost table
 and the four findings; `logs/A52-core-probe.log` records what the same client
 answers for herdr-core terminals, which is not a Core journey.
 
+## Session L (Linux desktop), 2026-12-17
+
+`b663b6f463` (origin/main tip) on `tinyboi`: Fedora 44 Workstation, kernel
+7.3.7-200.fc44.x86_64, x86_64. Two Xvfb fixtures owned their own cookie-protected
+display; four fixtures ran on the owner's niri 26.04 Wayland session. Herdr
+`0.9.5` `herdr-linux-x86_64`, digest-verified by each fixture.
+
+| Step | Command | Result | Log |
+| --- | --- | --- | --- |
+| L1 | `native_saved_state_recovery` | 1 passed, 26.04 s; `complete.txt` | `logs/L1-L2-fedora44-xvfb-20261217.log` |
+| L2 | `native_local_shutdown_and_reconnect` | 1 passed, 47.69 s; `complete.txt`, 32,490 ms hold | same |
+| L3 | `native_application_menus`, `native_input_shutdown_terminal`, `native_notifications`, `native_gui_live` | 4 passed — the menus fixture's first pass under niri | `logs/L3-desktop-niri-wayland-20261217.log` |
+| L4 | `native_saved_state_recovery` through `SPACEPORT_TEST_GUI=/usr/bin/spaceport` | 1 passed, 21.54 s; the installed `spaceport-20261217.1-1` RPM's own binary | `logs/L4-package-saved-state-xvfb-20261217.log` |
+| L5 | the full `live_gui` sweep on the Wayland desktop | 13 passed, 1 failed (`native_sidebar`, host-font class) | `logs/L5-sweep-desktop-niri-wayland-20261217.log` |
+| L5b | `native_sidebar` alone with `--exact` | 1 failed, same `child glyphs clipped` message | `logs/L5b-native-sidebar-standalone-niri-20261217.log` |
+
+Records: `A03-herdr1.md`, `A09-herdr1.md`, `A21-herdr1.md`, `A22-herdr1.md`,
+`A24-herdr1.md`, `A53-herdr1.md` each carry the rerun and the halves still owed,
+and the new `A51-herdr1.md` is the session's Linux acceptance matrix. Raw
+receipts are under `_raw/session-l-20261217/`: text only — the PNG frames and
+`rejected-tabs.bin` stayed in the host's local evidence tree.
+
 ## Running these sessions locally
 
 Three host steps were needed, and a future session on a fresh machine will need

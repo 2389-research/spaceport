@@ -1,0 +1,92 @@
+# Session L Xvfb runs, 2026-12-17 — Fedora 44 `tinyboi`
+
+Repeat of the two Linux rows the sheet's session L names, at `b663b6f463`
+(origin/main tip, tree clean). Host: Fedora 44 Workstation, kernel
+7.3.7-200.fc44.x86_64, x86_64. Runtime: Herdr `0.9.5` `herdr-linux-x86_64`,
+30,285,672 bytes, sha256
+`14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d`, selected
+through `HERDR_TEST_BINARY` and digest-verified by each fixture before start.
+Fixtures owned their own cookie-protected Xvfb display; the operator's niri
+session was not touched.
+
+Environment for every run below:
+`CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 HERDR_TEST_TMPDIR=/tmp`,
+`DISPLAY`/`WAYLAND_DISPLAY` unset, `--all-features`, serial.
+
+## L1 `saved_state::recovery::native_saved_state_recovery`
+
+```sh
+SPACEPORT_SAVED_STATE_EVIDENCE=$HOME/spaceport-evidence-20261217/saved-state \
+cargo test --locked -p spaceport-gpui --all-features --test live_gui \
+  saved_state::recovery::native_saved_state_recovery -- \
+  --ignored --exact --nocapture --test-threads=1
+```
+
+```
+    Finished `test` profile [unoptimized] target(s) in 2.01s
+     Running tests/live_gui.rs (target/debug/build/spaceport-gpui/d17f2837ae1a412b/out/live_gui-d17f2837ae1a412b)
+
+running 1 test
+test saved_state::recovery::native_saved_state_recovery ... isolated daemon pid=290182 dir=/tmp/h46d44-11cc8d3a-0
+gui.log (last 40 lines, at most 600 chars each):
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+MESA: info: vulkan: No DRI3 support detected - required for presentation
+Note: you can probably enable DRI3 in your Xorg config
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 26.04s
+
+```
+
+Evidence tree (`$HOME/spaceport-evidence-20261217/saved-state`, 73 files):
+`complete.txt` present; `seed`/`before-c`/`after-a`/`after-b`/`after-c` sha256
+receipts; `repair-{640,900}.png` plus their `-text.txt` OCR reads;
+`rejected-tabs.bin`; `backup.json`; `herdr-welcome.json`; `herdr-events.txt`;
+`cleanup.txt`; `herdr.sha256`; `xvfb.log`; `spaceport.jsonl`. The fixture also
+asserted the startup trap (`started`) was absent after all three GUIs.
+Committed under `_raw/session-l-20261217/saved-state/` are the text receipts —
+the JSON, sha256, OCR text, `cleanup.txt`, `xvfb.log` and `spaceport.jsonl`;
+the PNG frames and `rejected-tabs.bin` stayed in the host's local tree.
+
+## L2 `shutdown::native_local_shutdown_and_reconnect`
+
+```sh
+SPACEPORT_SHUTDOWN_EVIDENCE=$HOME/spaceport-evidence-20261217/shutdown \
+cargo test --locked -p spaceport-gpui --all-features --test live_gui \
+  shutdown::native_local_shutdown_and_reconnect -- \
+  --ignored --exact --nocapture --test-threads=1
+```
+
+```
+    Finished `test` profile [unoptimized] target(s) in 1.44s
+     Running tests/live_gui.rs (target/debug/build/spaceport-gpui/d17f2837ae1a412b/out/live_gui-d17f2837ae1a412b)
+
+running 1 test
+test shutdown::native_local_shutdown_and_reconnect ... isolated daemon pid=291640 dir=/tmp/h4730a-2cf7986-0
+isolated daemon pid=292856 dir=/tmp/h4730a-2cf7986-0
+gui.log (last 40 lines, at most 600 chars each):
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+MESA: info: vulkan: No DRI3 support detected - required for presentation
+Note: you can probably enable DRI3 in your Xorg config
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 47.69s
+
+```
+
+Evidence tree (`$HOME/spaceport-evidence-20261217/shutdown`, 40 files):
+`complete.txt` present; `hold.txt` reads `32490 ms without a startup attempt`
+(the full 32 s retry ceiling with the fake `herdr` on `PATH` never called);
+`stopped-{640,900}.json` + `-text.txt`/`.png` captures of the stopped card,
+`first-welcome.json`/`second-welcome.json`, `first-events.txt`,
+`second-events.txt`, `start-button-click.txt`, `start-button.png`,
+`herdr.sha256`, `xvfb.log`, `spaceport.jsonl`, `start-button.tsv`. This
+fixture writes no `cleanup.txt`; its trap-absent check is a final assertion in
+the passing test. The PNGs stayed in the host's local tree; the rest is
+committed under `_raw/session-l-20261217/shutdown/`.
+
+Both runs show the expected unaccelerated-render warnings under Xvfb
+(`MESA-EGL: DRI3 error`, `vulkan: No DRI3 support detected`), as CI's
+ubuntu-24.04 runs do.

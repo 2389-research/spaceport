@@ -1,0 +1,1 @@
+All three GUIs reaped. Herdr survived GUI C, received TERM, and exited. Startup trap empty. Xvfb reaped. Sandbox removed.

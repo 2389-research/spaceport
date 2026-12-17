@@ -1,0 +1,2 @@
+ServerShutdown Some("server is shutting down")
+Disconnected server is shutting down
