@@ -109,31 +109,6 @@ fn log_fields_and_words_that_look_like_credentials_are_replaced() {
             "{\"a\":\"b\",\"password\":\"[redacted]\"}",
         ),
         ("B=--password='x'", "B=--password='[redacted]'"),
-        // The word's first pair arms the same continuation for every quote
-        // form: a single-quoted or escaped-quote value left open here holds
-        // the words after it, so no tail of the secret prints.
-        (
-            "WARN x password='ab cd'",
-            "WARN x password=[redacted] [redacted]",
-        ),
-        (
-            "WARN x cookie=\"say \\\"hi\\\" there\"",
-            "WARN x cookie=[redacted] [redacted] [redacted]",
-        ),
-        // An escaped quote inside the value is part of the value, not its
-        // closer, and a lone quote opens nothing: neither prints a tail.
-        (
-            "WARN x --password=\"ab\\\"cd ef\"",
-            "WARN x --password=[redacted] [redacted]",
-        ),
-        (
-            "WARN x password=\" hunter2\"",
-            "WARN x password=[redacted] [redacted]",
-        ),
-        (
-            "detail=\"{\\\"password\\\":\\\"say \\\\\\\"hi\\\\\\\" there\\\"}\"",
-            "detail=\"{\\\"password\\\":\\\"[redacted] [redacted] [redacted]",
-        ),
         (
             "path /Users/someone/code/a-very-long-directory-name-with-digits-0123456789",
             "path ~/code/a-very-long-directory-name-with-digits-0123456789",
@@ -206,6 +181,10 @@ fn seeded_secrets_in_quoted_log_records_do_not_reach_the_bundle() {
         "passphrase".into(),
         serde_json::Value::String("{\"password\":\"seedquoted \\\"seedsaid\\\" seedtail\"}".into()),
     );
+    // A first-pair single-quoted value with a space inside it: the opening
+    // quote arms the continuation, so neither word of the secret survives.
+    let mut with_single = Record::fixture(Level::WARN, "single quoted password='seedone seedtwo'");
+    with_single.target = "spaceport_acp::session".into();
     std::fs::write(&previous, "").unwrap();
     for record in [
         &field,
@@ -214,6 +193,7 @@ fn seeded_secrets_in_quoted_log_records_do_not_reach_the_bundle() {
         &with_space,
         &with_quote,
         &with_both,
+        &with_single,
     ] {
         let line = serde_json::to_string(record).unwrap();
         let mut text = std::fs::read_to_string(&current).unwrap_or_default();
@@ -240,6 +220,8 @@ fn seeded_secrets_in_quoted_log_records_do_not_reach_the_bundle() {
         "seedquoted",
         "seedsaid",
         "seedtail",
+        "seedone",
+        "seedtwo",
     ] {
         assert!(!bundle.contains(fragment), "{fragment} reached:\n{bundle}");
     }
@@ -276,4 +258,50 @@ fn overrides_are_summarized_and_never_quoted() {
     }
     // A parser error would quote the file, so none is shown.
     assert_eq!(summary("token = \"oops"), "(does not parse as TOML)\n");
+}
+
+/// A quoted secret value holds the words after it until its own unescaped
+/// closer: every opening quote form arms the continuation, and a value with no
+/// opening quote ends at its own word — pinned so the accepted leak stays
+/// visible.
+#[test]
+fn quoted_secret_values_redact_to_the_end_of_the_line() {
+    let redactor = redactor();
+    for (text, expected) in [
+        // The word's first pair arms the same continuation for every quote
+        // form: a single-quoted or escaped-quote value left open here holds
+        // the words after it, so no tail of the secret prints.
+        (
+            "WARN x password='ab cd'",
+            "WARN x password=[redacted] [redacted]",
+        ),
+        (
+            "WARN x cookie=\"say \\\"hi\\\" there\"",
+            "WARN x cookie=[redacted] [redacted] [redacted]",
+        ),
+        // An escaped quote inside the value is part of the value, not its
+        // closer, and a lone quote opens nothing: neither prints a tail.
+        (
+            "WARN x --password=\"ab\\\"cd ef\"",
+            "WARN x --password=[redacted] [redacted]",
+        ),
+        (
+            "WARN x password=\" hunter2\"",
+            "WARN x password=[redacted] [redacted]",
+        ),
+        // A bare value ends at its own word: a secret with no opening quote
+        // keeps its tail, by design (the same rule that keeps `later` in
+        // `password: hunter2 later`). Pinned here so the accepted leak stays
+        // visible.
+        (
+            "WARN x password=say \\\"hi\\\" there",
+            "WARN x password=[redacted] \\\"hi\\\" there",
+        ),
+        (
+            "detail=\"{\\\"password\\\":\\\"say \\\\\\\"hi\\\\\\\" there\\\"}\"",
+            "detail=\"{\\\"password\\\":\\\"[redacted] [redacted] [redacted]",
+        ),
+    ] {
+        assert_eq!(redactor.redact(text), expected, "{text}");
+    }
 }
