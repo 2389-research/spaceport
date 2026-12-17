@@ -1,9 +1,9 @@
 use super::*;
 use crate::Ambient;
 
-/// Every style with the spelling the file uses for it, in the order the
-/// settings window shows them: off, the four scenes the sidebar has always
-/// drawn, the alien instruments, then the Exo Array.
+/// Every style with the spelling the file uses for it, in the handoff's
+/// display order: off, the four scenes the sidebar has always drawn, the ten
+/// Alien Instruments studies, then the sixteen Exo Array studies.
 const SPELLINGS: [(&str, Ambient); 30] = [
     ("off", Ambient::Off),
     ("starfield", Ambient::Starfield),
@@ -94,7 +94,7 @@ fn every_style_is_named_by_a_message_in_english() {
 }
 
 #[test]
-fn ambient_styles_are_named_in_the_order_settings_shows_them() {
+fn ambient_styles_are_named_in_display_order() {
     assert_eq!(
         Ambient::ALL
             .iter()

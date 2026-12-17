@@ -196,9 +196,9 @@ pub enum Ambient {
 }
 
 impl Ambient {
-    /// Every style, in the order the settings window shows them: off, the four
-    /// scenes the sidebar has always drawn, then the alien instruments and the
-    /// Exo Array.
+    /// Every style, in the handoff's display order: off, the four scenes the
+    /// sidebar has always drawn, then the ten Alien Instruments studies and
+    /// the sixteen Exo Array studies.
     pub const ALL: &[Self] = &[
         Self::Off,
         Self::Starfield,
