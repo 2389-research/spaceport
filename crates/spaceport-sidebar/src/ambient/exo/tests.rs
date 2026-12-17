@@ -202,3 +202,59 @@ fn the_whole_review_matrix_keeps_the_shared_contract() {
         }
     }
 }
+
+/// A panel the study has full room in shows something bright: a figure drawn at
+/// full strength is meant to read at a glance, not as one more wash.
+#[test]
+fn a_full_strength_frame_shows_something_bright() {
+    for (i, w, h, bands) in cases() {
+        for k in (0..96).step_by(8) {
+            let drawn = frame(i, w, h, k as f32 / 8., &bands, 0.5, false);
+            if drawn.stage.strength < 1. {
+                continue;
+            }
+            let bright = drawn
+                .draws
+                .iter()
+                .map(|draw| match draw {
+                    Draw::Quad { alpha, .. } | Draw::Path { alpha, .. } => *alpha,
+                })
+                .fold(0., f32::max);
+            assert!(bright > 0.4, "{i} {w}x{h} {bands:?} k={k}: {bright}");
+        }
+    }
+}
+
+/// A frame is a bounded number of draws, even in the largest panel the handoff
+/// checks: the panel is rebuilt every tick, so a study whose draw count grew
+/// with the panel would cost frames.
+#[test]
+fn a_frame_stays_within_the_handoffs_draw_count() {
+    for (i, w, h, bands) in cases() {
+        let ceiling = if w >= 400. { 6000 } else { 3000 };
+        for k in (0..96).step_by(8) {
+            let drawn = frame(i, w, h, k as f32 / 8., &bands, 0.5, false);
+            assert!(
+                drawn.draws.len() < ceiling,
+                "{i} {w}x{h} {bands:?} at {k}: {} draws",
+                drawn.draws.len()
+            );
+        }
+    }
+}
+
+/// An index past the Exo Array's span table is not a study: the stage lays out
+/// at the first span rather than panicking on a caller's arithmetic, and a frame
+/// asks for such a stage before it guards the study itself.
+#[test]
+fn an_index_past_the_span_table_lays_out_at_the_first_one() {
+    let first = frame(0, 232., 640., 3., &[], 0.5, false).stage;
+    for i in [studies().count(), studies().count() + 1, 64] {
+        let past = frame(i, 232., 640., 3., &[], 0.5, false);
+        assert_eq!(past.stage.span, first.span, "{i}");
+        assert_eq!(past.stage.scale, first.scale, "{i}");
+        assert_eq!(past.stage.room, first.room, "{i}");
+        assert!(past.stage.animate, "{i}");
+        assert!(past.draws.len() > 1, "{i}");
+    }
+}

@@ -8,18 +8,14 @@
 //! share — the edge cues, the backlight and the readouts that fill the room the
 //! figure does not use — is [`readouts`](super::readouts)'s.
 
-use super::{
-    draw::{Draw, Frame, G, Ink},
-    readouts,
-    stage::{self},
-};
+use super::{draw::G, readouts, stage};
 
+/// The frame a caller paints, its shapes, and the stage they are laid out in.
+/// The helpers the studies draw with stay in [`draw`](super::draw) and
+/// [`stage`](super::stage), where the studies read them beside their originals.
 pub use super::{
-    draw::{Clip, Sweep, arc_points, polar},
-    stage::{
-        FULL_ROOM, QUIET_ROOM, Stage, StageKind, WIDE_RATIO, clamp, fract, hash, phase, pulse,
-        ramp, sample,
-    },
+    draw::{Clip, Draw, Frame, Ink},
+    stage::{Stage, StageKind},
 };
 
 /// The study at each index, in the review app's order: Phase Lock, Xenotype,
@@ -61,7 +57,8 @@ pub fn frame(
     if off || w <= 0. || h <= 0. {
         return Frame { stage, draws };
     }
-    // Off has already returned, so the stage is the animating one.
+    // Off and empty panels have already returned, so the stage is the animating
+    // one.
     draws.push(Draw::Quad {
         x: 0.,
         y: 0.,

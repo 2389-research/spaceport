@@ -170,3 +170,48 @@ fn the_control_changes_the_frame() {
         assert_ne!(low, high, "{i}");
     }
 }
+
+/// A panel the study has full room in shows something bright: a figure drawn at
+/// full strength is meant to read at a glance, not as one more wash. A study
+/// still to be ported draws the shared readouts alone, which stay under the bar
+/// in a crowded gap, so the check follows `INSTRUMENTS`.
+#[test]
+fn a_full_strength_frame_shows_something_bright() {
+    for (i, w, h, bands) in cases() {
+        if INSTRUMENTS[i].is_none() {
+            continue;
+        }
+        for k in (0..96).step_by(8) {
+            let drawn = frame(i, w, h, k as f32 / 8., &bands, 0.5, false);
+            if drawn.stage.strength < 1. {
+                continue;
+            }
+            let bright = drawn
+                .draws
+                .iter()
+                .map(|draw| match draw {
+                    Draw::Quad { alpha, .. } | Draw::Path { alpha, .. } => *alpha,
+                })
+                .fold(0., f32::max);
+            assert!(bright > 0.4, "{i} {w}x{h} {bands:?} k={k}: {bright}");
+        }
+    }
+}
+
+/// A frame is a bounded number of draws, even in the largest panel the review
+/// app checks: the panel is rebuilt every tick, so a study whose draw count grew
+/// with the panel would cost frames.
+#[test]
+fn a_frame_stays_within_the_review_apps_draw_count() {
+    for (i, w, h, bands) in cases() {
+        let ceiling = if w >= 400. { 6000 } else { 3000 };
+        for k in (0..96).step_by(8) {
+            let drawn = frame(i, w, h, k as f32 / 8., &bands, 0.5, false);
+            assert!(
+                drawn.draws.len() < ceiling,
+                "{i} {w}x{h} {bands:?} at {k}: {} draws",
+                drawn.draws.len()
+            );
+        }
+    }
+}

@@ -9,17 +9,14 @@
 //! room the figure does not use — is [`readouts`]'s, the Exo Array's own
 //! preamble rather than the alien instruments'.
 
-use super::{
-    draw::{Draw, Frame, G, Ink},
-    stage,
-};
+use super::{draw::G, stage};
 
+/// The frame a caller paints, its shapes, and the stage they are laid out in.
+/// The helpers the studies draw with stay in [`draw`](super::draw) and
+/// [`stage`](super::stage), where the studies read them beside their originals.
 pub use super::{
-    draw::{Clip, Sweep, arc_points, polar},
-    stage::{
-        FULL_ROOM, QUIET_ROOM, Stage, StageKind, WIDE_RATIO, clamp, fract, hash, phase, pulse,
-        ramp, sample,
-    },
+    draw::{Clip, Draw, Frame, Ink},
+    stage::{Stage, StageKind},
 };
 
 mod bridge;
@@ -87,12 +84,15 @@ pub fn frame(
     control: f32,
     off: bool,
 ) -> Frame {
-    let stage = stage::stage_span(SPANS[i], w, h, bands, off);
+    // An index past the table is not a study: it lays out at the first one's
+    // span rather than panicking on a caller's arithmetic.
+    let stage = stage::stage_span(SPANS.get(i).copied().unwrap_or(SPANS[0]), w, h, bands, off);
     let mut draws = Vec::new();
     if off || w <= 0. || h <= 0. {
         return Frame { stage, draws };
     }
-    // Off has already returned, so the stage is the animating one.
+    // Off and empty panels have already returned, so the stage is the animating
+    // one.
     draws.push(Draw::Quad {
         x: 0.,
         y: 0.,

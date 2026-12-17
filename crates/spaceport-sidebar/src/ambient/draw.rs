@@ -4,12 +4,13 @@
 //! A [`Frame`] is a stage and an ordered list of [`Draw`]s. The first draw is
 //! always the floor over the whole panel; every draw after it is cut to the
 //! frame's [`Clip`], so nothing a study draws can reach the rows. Positions are
-//! laid out in the stage's local units and converted to window pixels here,
-//! once, as each draw is made; nothing downstream moves a point.
+//! laid out in the stage's local units and converted to the panel's pixels
+//! here, once, as each draw is made; nothing downstream moves a point, and the
+//! painter only adds the panel's own origin.
 
 use super::stage::{Stage, TAU, phase, sample};
 
-/// The least a stroke is drawn at, in window pixels: a hairline that survives a
+/// The least a stroke is drawn at, in panel pixels: a hairline that survives a
 /// cramped panel, whatever the scale.
 const HAIRLINE: f32 = 0.42;
 
@@ -32,7 +33,7 @@ pub enum Ink {
     Muted,
 }
 
-/// One shape a study draws, in window pixels, in the order the painter draws
+/// One shape a study draws, in panel pixels, in the order the painter draws
 /// it. A path with no width is a fill, which closes its points; with a width it
 /// is a round-joined stroke.
 #[derive(Clone, Debug, PartialEq)]
@@ -56,7 +57,7 @@ pub enum Draw {
     },
 }
 
-/// The rectangle a frame's draws after the floor are cut to, in window pixels:
+/// The rectangle a frame's draws after the floor are cut to, in panel pixels:
 /// `paint.js`'s clip, which is the gap the stage found.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Clip {
@@ -94,7 +95,7 @@ impl Frame {
 ///
 /// Positions are local, measured from the middle of the gap, so a study's
 /// figure does not depend on where the sidebar's rows left the room. Each call
-/// converts its points to window pixels as it pushes its draw, and drops what
+/// converts its points to panel pixels as it pushes its draw, and drops what
 /// cannot show rather than folding it against an edge.
 pub struct G<'a> {
     /// Where the study sits in the review app's order.
@@ -110,7 +111,7 @@ pub struct G<'a> {
     /// The gap's height in local units.
     pub unit_h: f32,
     pub stage: Stage,
-    /// The panel's width in window pixels, which a rect is clipped against.
+    /// The panel's width in panel pixels, which a rect is clipped against.
     w: f32,
     out: &'a mut Vec<Draw>,
 }

@@ -5,7 +5,10 @@
 //! A stage is a pure function of the panel's size and the bands in it, so a
 //! test can pin the geometry rather than the pixels, and the app can derive the
 //! same frame again on reveal without restarting anything. Nothing here reads
-//! the clock: [`phase`] takes the loop's seconds as an argument.
+//! the clock: [`phase`] takes the loop's seconds as an argument. The height a
+//! family's studies are composed for is the caller's: [`stage`] reads the alien
+//! ten's table here, and [`stage_span`] takes the span of the family it lays
+//! out.
 
 /// Pixels kept clear on each side of an occupied band, so no mark of a study
 /// touches a row's text.
@@ -74,7 +77,7 @@ pub enum StageKind {
 /// scales into it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stage {
-    /// The top of the gap, in window pixels from the panel's top edge.
+    /// The top of the gap, in panel pixels from the panel's top edge.
     pub top: f32,
     /// The bottom of the gap, in the same pixels.
     pub bottom: f32,
@@ -86,7 +89,7 @@ pub struct Stage {
     pub strength: f32,
     /// Which layout the room admits.
     pub kind: StageKind,
-    /// Window pixels per local unit of a study's own coordinates.
+    /// Panel pixels per local unit of a study's own coordinates.
     pub scale: f32,
     /// The height the study is composed for, in local pixels.
     pub span: f32,
@@ -99,20 +102,27 @@ pub struct Stage {
 }
 
 /// The gap the sidebar's occupied `bands` leave in a `w` by `h` panel, and how
-/// study `i` fills it. `bands` are the occupied runs as `(top, bottom)` pairs,
-/// in panel order from the top down; `off` asks for the stage an off ambient
-/// layer would have, whose kind is [`StageKind::Off`] and which never animates.
+/// the alien study `i` fills it: `i` indexes [`SPANS`], the heights the alien
+/// ten are composed for. A family with a table of its own — the Exo Array's
+/// sixteen — asks [`stage_span`] for the same gap with its own span.
+///
+/// `bands` are the occupied runs as `(top, bottom)` pairs, in panel order from
+/// the top down; `off` asks for the stage an off ambient layer would have,
+/// whose kind is [`StageKind::Off`] and which never animates.
 ///
 /// The gap is the largest run between bands, each side held `PROTECT` pixels
 /// clear of them and clipped to the panel, and a near tie goes to the later
 /// run.
 pub fn stage(i: usize, w: f32, h: f32, bands: &[(f32, f32)], off: bool) -> Stage {
-    stage_span(SPANS[i], w, h, bands, off)
+    // An index past the table is not a study: it lays out at the first one's
+    // span rather than panicking on a caller's arithmetic.
+    stage_span(SPANS.get(i).copied().unwrap_or(SPANS[0]), w, h, bands, off)
 }
 
-/// The same gap for a study composed at `span` local pixels' height, whatever
-/// family it belongs to: the rule is the panel's, not a study's, so the Exo
-/// Array's sixteen instruments lay out exactly as the alien ten do.
+/// The same gap for a study composed at a `span` of local pixels' height,
+/// whatever family it belongs to: the rule is the panel's, not a study's, so
+/// the Exo Array's sixteen instruments lay out exactly as the alien ten do.
+/// The span comes from the caller's own family's table.
 ///
 /// `bands` and `off` mean what they do for [`stage`].
 pub(super) fn stage_span(span: f32, w: f32, h: f32, bands: &[(f32, f32)], off: bool) -> Stage {

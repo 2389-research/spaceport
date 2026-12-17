@@ -8,10 +8,9 @@
 //! solid.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Sweep, polar},
     stage::{TAU, hash, ramp, sample},
 };
-use super::polar;
 use core::f32::consts::PI;
 
 /// The sphere's radius in local pixels: the routes are plotted on it, and the

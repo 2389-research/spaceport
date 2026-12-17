@@ -8,10 +8,9 @@
 //! one, and the comb below measures what each line leaves.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Sweep, polar},
     stage::{TAU, hash, ramp, sample},
 };
-use super::polar;
 
 /// The disc's radius, and the transit's: the crescent is what the smaller one
 /// takes out of the larger.

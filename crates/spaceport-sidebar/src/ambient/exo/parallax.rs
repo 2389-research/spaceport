@@ -6,10 +6,9 @@
 //! corridor aside, and the near frames stay almost stationary as it does.
 
 use super::super::{
-    draw::{G, Ink},
+    draw::{G, Ink, polar},
     stage::{TAU, fract, ramp, sample},
 };
-use super::polar;
 use core::f32::consts::PI;
 
 /// How far the corridor's far end is drawn from its middle, in local pixels.

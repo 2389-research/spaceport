@@ -1,4 +1,5 @@
 use super::*;
+use crate::ambient::stage::QUIET_ROOM;
 
 /// The stage study `i` gets in a `w` by `h` panel over `bands`, as the app
 /// asks for it: never off.

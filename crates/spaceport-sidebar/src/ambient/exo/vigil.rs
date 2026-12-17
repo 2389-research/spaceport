@@ -6,10 +6,9 @@
 //! with it. The striations either side are the field the eye is sampling.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Sweep, polar},
     stage::{TAU, hash, sample},
 };
-use super::polar;
 use core::f32::consts::PI;
 
 /// The radial fibers of the iris, and the steps each one is drawn in.
