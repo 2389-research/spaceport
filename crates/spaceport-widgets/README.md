@@ -62,7 +62,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Overlay | Specialized | menu | chrome/overlay.rs | overlay | Place a menu over its host. Check clicks outside the panel. |
 | Device picker | Specialized | menu | picker.rs | reveal | Reveal a selected ordinal. Check collapsed groups and keyboard changes while expanding. |
 | Rename form | Specialized | menu | form.rs | rename | Prepare a rename dialog. Recheck target identity before mutation. |
-| Settings row | Specialized | settings-window | ui.rs | row | Use a settings entry for the row. Check long localized titles and overrides. |
+| Settings row | Specialized | settings-window | ui/entry.rs | row | Use a settings entry for the row. Check long localized titles and overrides. |
 | Numeric field | Specialized | settings-window | ui/number.rs | parse_number | Parse within the supplied range. Test malformed input and both limits. |
 | Dropdown | Specialized | settings-window | ui/popover.rs | Dropdown | Keep open state and focus together. Test Escape, commit and restored focus. |
 | Color swatches | Specialized | settings-window | ui/swatches.rs | swatch_row | Choose a host color. Check invalid hex and non-color selection cues. |

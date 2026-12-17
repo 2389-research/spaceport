@@ -2,7 +2,7 @@
 use crate::i18n::fl;
 use crate::{
     Error, Result, SpaceportWindow,
-    browser::{Store, TabId},
+    browser::{Pick, Store, TabId},
     config::{Config, preferences::Preference},
     controls::{self, Command},
     core_terminals::{self, panes::PaneOwner},
@@ -27,6 +27,9 @@ pub(super) struct CloseConfirmation {
     label: String,
     /// The agents closing it would interrupt, as the dialog names them.
     interrupts: Option<String>,
+    /// How many panes a herdr-core tab's close ends, which its note states;
+    /// none for a target that closes one pane or a Herdr tab.
+    ends_panes: Option<usize>,
     confirm_selected: bool,
     /// Set once the user confirms. Dismissing then hands the keys to the pane
     /// the close removes, which passes them to what the removal leaves;
@@ -38,7 +41,7 @@ pub(super) struct CloseConfirmation {
 }
 
 /// What a close confirmation closes: a Herdr tab or pane by the ids its
-/// daemon knows, or a herdr-core pane this window lays out itself.
+/// daemon knows, or a herdr-core pane or tab this window lays out itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum CloseTarget {
     Herdr(HerdrClose),
@@ -47,6 +50,11 @@ enum CloseTarget {
         owner: Option<String>,
         tab: TabId,
         terminal: TerminalId,
+    },
+    /// A whole herdr-core tab, closed at once: its store ends the terminal of
+    /// every pane it drives.
+    CoreTab {
+        tab: TabId,
     },
 }
 
@@ -174,6 +182,45 @@ impl CloseConfirmation {
                 tab,
                 terminal: terminal.clone(),
             },
+            ends_panes: None,
+            confirm_selected: false,
+            confirming: false,
+            do_not_ask_again: false,
+            error: None,
+        })
+    }
+
+    /// The herdr-core tab `tab`, or none when it drives no terminal: a mirror
+    /// only watches, so closing it ends nothing to ask about. Its name is the
+    /// one its strip draws, and the panes it ends are named as a pane's dialog
+    /// names the one it closes.
+    fn capture_core_tab(window: &SpaceportWindow, tab: TabId, cx: &App) -> Option<Self> {
+        let (panes, observe) = core_terminals::layout(tab, cx)?;
+        if observe {
+            return None;
+        }
+        let held = cx.try_global::<Store>()?.get(tab)?;
+        let label = caption(Some(&crate::browser::drawn_label(held)))
+            .unwrap_or_else(|| fl!("close-modal-untitled-pane"));
+        let busy: Vec<(String, AgentStatus)> = panes
+            .terminals()
+            .into_iter()
+            .map(|terminal| window.core_pane_label(PaneOwner::Tab(tab), terminal, cx))
+            .filter(|(_, status)| matches!(status, AgentStatus::Working | AgentStatus::Blocked))
+            .collect();
+        let interrupts = match busy.as_slice() {
+            [] => None,
+            [(name, status)] => Some(match status {
+                AgentStatus::Blocked => fl!("close-modal-agent-waiting", agent = name.clone()),
+                _ => fl!("close-modal-agent-working", agent = name.clone()),
+            }),
+            names => Some(fl!("close-modal-agents-busy", count = names.len())),
+        };
+        Some(Self {
+            interrupts,
+            label,
+            target: CloseTarget::CoreTab { tab },
+            ends_panes: Some(panes.len()),
             confirm_selected: false,
             confirming: false,
             do_not_ask_again: false,
@@ -187,6 +234,7 @@ impl CloseConfirmation {
             interrupts: herdr.interrupted(snapshot),
             label,
             target: CloseTarget::Herdr(herdr),
+            ends_panes: None,
             confirm_selected: false,
             confirming: false,
             do_not_ask_again: false,
@@ -204,7 +252,38 @@ impl CloseConfirmation {
     pub(super) fn core_pane(&self) -> Option<(TabId, &TerminalId)> {
         match &self.target {
             CloseTarget::Core { tab, terminal, .. } => Some((*tab, terminal)),
-            CloseTarget::Herdr(_) => None,
+            CloseTarget::Herdr(_) | CloseTarget::CoreTab { .. } => None,
+        }
+    }
+
+    /// The herdr-core tab this dialog closes whole, even if its view has since
+    /// changed.
+    pub(super) fn core_tab(&self) -> Option<TabId> {
+        match &self.target {
+            CloseTarget::CoreTab { tab } => Some(*tab),
+            CloseTarget::Herdr(_) | CloseTarget::Core { .. } => None,
+        }
+    }
+
+    /// What the dialog says confirming ends, in this window's words.
+    pub(super) fn note(&self) -> String {
+        match &self.target {
+            CloseTarget::Herdr(herdr) if herdr.pane.is_some() => fl!("close-modal-pane-note"),
+            CloseTarget::Herdr(_) => fl!("close-modal-tab-note"),
+            // A herdr-core pane closes here; only its Core ends its terminal.
+            CloseTarget::Core { .. } => fl!("close-modal-core-pane-note"),
+            CloseTarget::CoreTab { .. } => fl!(
+                "close-modal-core-tab-note",
+                count = self.ends_panes.unwrap_or_default()
+            ),
+        }
+    }
+
+    /// Whether this dialog closes `pick`, so a run of closes waits on it.
+    fn targets(&self, pick: &Pick) -> bool {
+        match pick {
+            Pick::Herdr(tab) => self.herdr_tab() == Some(tab.as_str()),
+            Pick::Page(id) => self.core_tab() == Some(*id),
         }
     }
 
@@ -212,7 +291,7 @@ impl CloseConfirmation {
     fn herdr(&self) -> Option<&HerdrClose> {
         match &self.target {
             CloseTarget::Herdr(herdr) => Some(herdr),
-            CloseTarget::Core { .. } => None,
+            CloseTarget::Core { .. } | CloseTarget::CoreTab { .. } => None,
         }
     }
 
@@ -222,13 +301,14 @@ impl CloseConfirmation {
         match &self.target {
             CloseTarget::Herdr(herdr) => herdr.pane.is_some(),
             CloseTarget::Core { .. } => true,
+            CloseTarget::CoreTab { .. } => false,
         }
     }
 
-    /// Whether this closes a herdr-core pane, which the window closes itself
-    /// and whose terminal only its Core can end.
-    fn closes_core_pane(&self) -> bool {
-        matches!(&self.target, CloseTarget::Core { .. })
+    /// Whether this closes a herdr-core tab whole, which ends the terminal of
+    /// every pane it drives.
+    fn closes_core_tab(&self) -> bool {
+        matches!(&self.target, CloseTarget::CoreTab { .. })
     }
 
     /// The Herdr tab this closes whole, for a run that closes several of them
@@ -390,6 +470,18 @@ impl SpaceportWindow {
         self.show_close(close, window, cx);
     }
 
+    /// Closes the browser tab `id` as every tab-level close does — the tab
+    /// strip's own button, a tab or group menu's Close, and a run of closes: a
+    /// herdr-core tab that drives its panes asks first, once for the whole tab,
+    /// since closing it ends each pane's terminal. A mirror only watches, so it
+    /// asks nothing, and a page or a Herdr tab closes as it always has.
+    pub(crate) fn close_tab(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        match CloseConfirmation::capture_core_tab(self, id, cx) {
+            Some(close) => self.show_close(Some(close), window, cx),
+            None => self.close_browser_tab(id, window, cx),
+        }
+    }
+
     fn show_close(
         &mut self,
         close: Option<CloseConfirmation>,
@@ -415,7 +507,10 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let immediate = if close.closes_pane() {
+        // A close that ends terminals asks as a pane's does, once for whatever
+        // goes; only a Herdr tab, whose panes the daemon owns, asks by whether
+        // an agent is mid-task.
+        let immediate = if close.closes_pane() || close.closes_core_tab() {
             !self.config.confirm_close_pane
         } else {
             !self.config.confirm_close_tab
@@ -481,6 +576,9 @@ impl SpaceportWindow {
             } => self
                 .send_core_close(*tab, terminal, owner.as_deref(), window, cx)
                 .map(|end| end == core_terminals::CloseEnd::Ended),
+            CloseTarget::CoreTab { tab } => {
+                self.send_core_tab_close(*tab, window, cx).map(|()| true)
+            }
         };
         match sent {
             Ok(sent) => {
@@ -567,6 +665,24 @@ impl SpaceportWindow {
             .ok_or(Error::StaleCloseTarget)
     }
 
+    /// Closes the herdr-core tab the dialog asked about, if it still drives
+    /// its panes: the store ends each pane's terminal as the close takes the
+    /// tab out. The dialog leaves first, as a pane's does, so the keys go to
+    /// what the close leaves behind.
+    fn send_core_tab_close(
+        &mut self,
+        tab: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        if !core_terminals::layout(tab, cx).is_some_and(|(_, observe)| !observe) {
+            return Err(Error::StaleCloseTarget);
+        }
+        self.dismiss_menu(window, cx);
+        self.close_browser_tab(tab, window, cx);
+        Ok(())
+    }
+
     pub(super) fn close_confirmation_key(
         &mut self,
         event: &KeyDownEvent,
@@ -617,21 +733,15 @@ impl SpaceportWindow {
         };
         let theme = &self.theme;
         let (title, note, confirm) = if close.closes_pane() {
-            // A herdr-core pane closes here; only its Core ends its terminal.
-            let note = if close.closes_core_pane() {
-                fl!("close-modal-core-pane-note")
-            } else {
-                fl!("close-modal-pane-note")
-            };
             (
                 fl!("close-modal-pane-title"),
-                note,
+                close.note(),
                 fl!("close-modal-close-pane"),
             )
         } else {
             (
                 fl!("close-modal-tab-title"),
-                fl!("close-modal-tab-note"),
+                close.note(),
                 fl!("close-modal-close-tab"),
             )
         };

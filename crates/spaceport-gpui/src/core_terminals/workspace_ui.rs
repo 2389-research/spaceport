@@ -436,7 +436,7 @@ impl SpaceportWindow {
                             .find(|info| info.id.as_str() == terminal_id.as_str())
                             .is_some_and(|info| info.state.live())
                 });
-            if !local || terminal_id.contains('/') || !observed {
+            if !local || !observed {
                 self.show_flash(Flash::warning(fl!("core-workspace-stale")), cx);
                 return;
             }
@@ -508,7 +508,7 @@ impl SpaceportWindow {
         let observed = cx
             .try_global::<observation::Observation>()
             .is_some_and(|observation| observation.projection().observes(core_id, terminal_id));
-        if !observed || terminal_id.contains('/') {
+        if !observed {
             return;
         }
         let Ok(terminal) = TerminalId::new(terminal_id.to_owned()) else {

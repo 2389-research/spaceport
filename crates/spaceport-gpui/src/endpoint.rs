@@ -339,7 +339,7 @@ impl Endpoint {
             Action::Retire { target } => {
                 self.retire_transport();
                 *self.host.live_mut() = LiveState::default();
-                self.connection = ConnectionBridge::new(target);
+                self.connection = ConnectionBridge::new(target).named(&self.id);
                 self.recovery = None;
             }
         }
@@ -440,9 +440,9 @@ impl Endpoint {
         let briefing = crate::briefing::Roster::new(target.clone(), generation);
         let briefing_owner = Arc::new(());
         Self {
+            connection: ConnectionBridge::new(target).named(&id),
             id,
             label,
-            connection: ConnectionBridge::new(target),
             briefing,
             briefing_owner,
             briefing_records: Default::default(),

@@ -8,6 +8,7 @@ use spaceport_sidebar::device_scope::DeviceScope;
 mod briefing;
 mod catalog_link;
 mod clipboard_writes;
+mod correlation;
 mod en_xa;
 mod follow_focus;
 mod list;

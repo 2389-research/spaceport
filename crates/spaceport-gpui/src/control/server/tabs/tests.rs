@@ -13,6 +13,7 @@ use std::{path::Path, sync::Arc};
 mod close_once;
 mod core_flag;
 mod saved_tabs;
+mod socket_close;
 mod windows;
 
 #[test]

@@ -7,8 +7,9 @@ use std::{collections::VecDeque, time::Instant};
 pub struct CloseRun {
     pub workspace: (Scope, String),
     pub rest: VecDeque<Pick>,
-    /// The Herdr tab whose close is being decided, or answered by the daemon.
-    pub current: Option<String>,
-    /// When its close went to the daemon.
+    /// The tab whose close is being decided: a Herdr tab the daemon answers,
+    /// or an app tab this window asks about before it closes it.
+    pub current: Option<Pick>,
+    /// When a Herdr tab's close went to the daemon.
     pub sent: Option<Instant>,
 }

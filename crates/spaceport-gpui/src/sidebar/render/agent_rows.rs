@@ -193,20 +193,13 @@ impl SpaceportWindow {
         let state = state_label(agent, &status);
         let idle_age = self.agent_idle_age(self.live_of(index), agent, now);
         let generic = state.eq_ignore_ascii_case(&status);
-        let heading_names_state = matches!(section, Some(AgentSection::Idle(_))) && generic;
-        let show_status = self
-            .config
-            .sidebar_layout
-            .agents
-            .shows_status_text(agent.agent.as_deref());
+        let idle_heading = matches!(section, Some(AgentSection::Idle(_)));
+        let heading_names_state = idle_heading && generic;
         let spoken_state: std::borrow::Cow<'_, str> = match idle_age.as_ref() {
             Some(age) => std::borrow::Cow::Owned(format!("{state} · {age}")),
             None => std::borrow::Cow::Borrowed(state.as_ref()),
         };
         let badge_age = idle_age.as_deref().filter(|_| tokens::has_age_slot(&lines));
-        let visible_status = (!heading_names_state
-            && (show_status || (idle_age.is_some() && (section.is_some() || !generic))))
-            .then_some(state.as_ref());
         if heading_names_state {
             tokens::omit_idle_status(&mut lines, badge_age.is_some());
         }
@@ -232,12 +225,26 @@ impl SpaceportWindow {
             ) {
             row_cx.icon_only_agent = true;
             let host = &self.endpoints[index].label;
+            // The built-in terminal row names the status in Spaceport's own
+            // word; its `state_labels` entry stays with the configured rows, the
+            // trailing column of a row without terminal metadata, and the
+            // spoken name. An Idle heading already says the word, whether or not
+            // the integration's label for that status says something else.
+            let word = (!idle_heading).then_some(status.as_str());
             (
-                row.lines(name, host, visible_status),
+                row.lines(name, host, word),
                 row.spoken(name, host, &spoken_state),
                 None,
             )
         } else {
+            let show_status = self
+                .config
+                .sidebar_layout
+                .agents
+                .shows_status_text(agent.agent.as_deref());
+            let visible_status = (!heading_names_state
+                && (show_status || (idle_age.is_some() && (section.is_some() || !generic))))
+                .then_some(state.as_ref());
             let spoken = crate::sidebar::accessibility::agent_name(
                 name,
                 pane.as_deref(),

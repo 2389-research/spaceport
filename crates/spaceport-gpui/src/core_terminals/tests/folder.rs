@@ -244,3 +244,22 @@ fn a_spawn_that_names_its_own_folder_keeps_it(cx: &mut TestAppContext) {
         })
     });
 }
+
+#[gpui::test]
+fn a_spawn_on_another_machine_keeps_no_folder_from_this_computer(cx: &mut TestAppContext) {
+    let (view, key) = shown_core_group(cx);
+    cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            let (scope, workspace) = key.parts();
+            let purpose = Purpose::Tab { scope, workspace };
+            // The pane the group shows is in `/work/repo` on this computer,
+            // and that path names nothing on `box`.
+            let mut spawn = Spawn {
+                machine: Some("box".into()),
+                ..Spawn::default()
+            };
+            view.give_core_folder(&purpose, &mut spawn, cx);
+            assert_eq!(spawn.cwd, None);
+        })
+    });
+}

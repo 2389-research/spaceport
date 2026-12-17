@@ -161,8 +161,9 @@ impl SpaceportWindow {
     /// `ends` says which of the header's parts the strip carries, when it
     /// stands in for the header.
     ///
-    /// Closes a strip's tab as its close button does: a page at once and a
-    /// Herdr tab through its confirmation.
+    /// Closes a strip's tab as its close button does: a Herdr tab and a
+    /// herdr-core tab that drives its panes through its confirmation, and a
+    /// page at once.
     pub(crate) fn close_strip_tab(
         &mut self,
         pick: Pick,
@@ -171,7 +172,7 @@ impl SpaceportWindow {
     ) {
         match pick {
             Pick::Herdr(tab) => self.open_tab_close(&tab, window, cx),
-            Pick::Page(id) => self.close_browser_tab(id, window, cx),
+            Pick::Page(id) => self.close_tab(id, window, cx),
         }
     }
 
@@ -326,9 +327,35 @@ impl SpaceportWindow {
             }))
     }
 
+    /// A stand-in's way out: the button under its note, named as `name` in
+    /// `slot`'s selectors.
+    fn stand_in_button(
+        &self,
+        slot: Slot,
+        name: &'static str,
+        label: String,
+        cx: &mut Context<Self>,
+        action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> Stateful<Div> {
+        div()
+            .id(SharedString::from(slot.selector(name)))
+            .debug_selector(move || slot.selector(name))
+            .px(px(10.))
+            .py(px(5.))
+            .rounded(px(crate::config::corners::CONTROL))
+            .border_1()
+            .border_color(rgb(self.theme.active))
+            .text_color(rgb(self.theme.foreground))
+            .cursor_pointer()
+            .hover(|s| s.bg(rgb(self.theme.active)))
+            .child(label)
+            .on_click(cx.listener(move |this, _, window, cx| action(this, window, cx)))
+    }
+
     /// Stands in for a tab the group's connection has not reached yet, or
     /// for nothing: a group without tabs says how to open one. Pressing the
-    /// group, as the button invites, gives it the window's connection.
+    /// group, as the button invites, gives it the window's connection. A
+    /// Core group with no tabs says what it holds and starts its first.
     pub(super) fn render_stand_in(
         &self,
         slot: Slot,
@@ -336,6 +363,11 @@ impl SpaceportWindow {
         keyboard: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let no_tabs = matches!(shown, Shown::Empty) && self.group_tabs(slot.id, cx).is_empty();
+        let split = self.is_split();
+        // A Core group holds Core terminals only, so one with none says so
+        // rather than only that there is nothing to show.
+        let core_empty = no_tabs && !split && self.selected_core_group().is_some();
         let (title, note): (SharedString, String) = match shown {
             Shown::Elsewhere(tab) => {
                 let label = self
@@ -355,9 +387,13 @@ impl SpaceportWindow {
             // A terminal group whose connection has not shown its tab yet.
             Shown::Terminal => ("".into(), fl!("tab-strip-opening")),
             // What a group without tabs says, where its tab would show.
-            Shown::Empty if self.is_split() && self.group_tabs(slot.id, cx).is_empty() => (
+            Shown::Empty if no_tabs && split => (
                 fl!("tab-strip-no-tabs").into(),
                 fl!("tab-strip-no-tabs-hint"),
+            ),
+            Shown::Empty if core_empty => (
+                fl!("tab-strip-core-group-empty").into(),
+                fl!("tab-strip-core-group-empty-hint"),
             ),
             Shown::Page(_) | Shown::Empty => ("".into(), fl!("tab-strip-nothing")),
         };
@@ -402,23 +438,22 @@ impl SpaceportWindow {
                     }),
             )
             .when(elsewhere, |stand_in| {
-                stand_in.child(
-                    div()
-                        .id(SharedString::from(slot.selector("show-here")))
-                        .debug_selector(move || slot.selector("show-here"))
-                        .px(px(10.))
-                        .py(px(5.))
-                        .rounded(px(crate::config::corners::CONTROL))
-                        .border_1()
-                        .border_color(rgb(self.theme.active))
-                        .text_color(rgb(self.theme.foreground))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(rgb(self.theme.active)))
-                        .child(fl!("tab-strip-show-here"))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.activate_group(slot.id, window, cx);
-                        })),
-                )
+                stand_in.child(self.stand_in_button(
+                    slot,
+                    "show-here",
+                    fl!("tab-strip-show-here"),
+                    cx,
+                    move |this, window, cx| this.activate_group(slot.id, window, cx),
+                ))
+            })
+            .when(core_empty, |stand_in| {
+                stand_in.child(self.stand_in_button(
+                    slot,
+                    "new-core-terminal",
+                    fl!("commands-new-core-terminal"),
+                    cx,
+                    |this, window, cx| this.new_core_terminal(window, cx),
+                ))
             })
             .into_any_element()
     }

@@ -1,6 +1,7 @@
 //! The window's periodic endpoint work: draining each connection, activating
-//! the selected surface, and probing sessions.
-use super::{LOCAL, Redraw};
+//! the selected surface, probing sessions, and naming the connection the
+//! diagnostic log stamps on records captured outside a connection's own thread.
+use super::{Endpoint, LOCAL, Redraw};
 use crate::{
     SpaceportWindow,
     i18n::{Localize, fl},
@@ -35,6 +36,26 @@ fn awaiting_surface(activation: &crate::state::activation::Fence) -> bool {
         crate::state::activation::Fence::Sent { .. }
             | crate::state::activation::Fence::Acknowledged { .. }
     )
+}
+
+impl Endpoint {
+    /// The connection this endpoint's records name, as the log stamps them:
+    /// `None` until the endpoint's first attempt, and no daemon boot until that
+    /// attempt's handshake names one. A detached or lost link keeps the epoch of
+    /// the attempt that ended; a retired connection is replaced with one that
+    /// names nothing until it dials.
+    pub(crate) fn correlation(&self) -> Option<spaceport_client::correlation::Connection> {
+        Some(spaceport_client::correlation::Connection {
+            endpoint: Some(self.id.clone()),
+            epoch: self.connection.epoch?,
+            boot: self
+                .host
+                .live()
+                .snapshot
+                .as_ref()
+                .map(|snapshot| snapshot.boot_id.clone()),
+        })
+    }
 }
 
 impl SpaceportWindow {
@@ -84,8 +105,10 @@ impl SpaceportWindow {
 
     pub(crate) fn poll_endpoints(&mut self, cx: &mut Context<Self>) {
         // A Core-only view has no legacy endpoint to poll. Its Core link is
-        // handled later in the window tick.
+        // handled later in the window tick, and no connection is left to name
+        // the records captured in the meantime.
         if self.endpoints.is_empty() {
+            spaceport_client::correlation::publish(None);
             return;
         }
         self.poll_connection_setup(cx);
@@ -295,6 +318,11 @@ impl SpaceportWindow {
         } else {
             self.presentation.resume();
         }
+        // Records captured anywhere but a connection's own thread name the
+        // connection the window has selected; see `spaceport_client::correlation`.
+        spaceport_client::correlation::publish(
+            self.endpoints[self.selected_endpoint].correlation(),
+        );
     }
 
     /// Renews the activation an endpoint that is down or still handshaking

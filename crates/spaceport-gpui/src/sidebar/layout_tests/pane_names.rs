@@ -255,19 +255,10 @@ fn a_name_that_repeats_the_agent_is_painted_once_in_every_layout(cx: &mut gpui::
 #[gpui::test]
 fn long_pane_titles_have_their_own_line(cx: &mut gpui::TestAppContext) {
     let pane = "api-service-with-a-deliberately-long-pane-name";
-    let status = "s".repeat(60);
+    let status = "working";
     let mut snapshot = crowded(1, |_| Some(pane.into()));
     snapshot.workspaces[0].label = "w".repeat(60);
-    let agent = &mut snapshot.agents[0];
-    let key = crate::sidebar::agents::status_text(agent.agent_status).to_owned();
-    agent.state_labels.push((key, status.clone()));
     let (view, cx) = window(cx, snapshot);
-    view.update(cx, |view, _| {
-        view.config.sidebar_layout.agents.rows =
-            vec![vec![spaceport_settings::sidebar::ConfiguredToken::plain(
-                crate::config::AgentToken::StateText,
-            )]];
-    });
     for mode in [LayoutMode::Minimal, LayoutMode::Orca, LayoutMode::Superset] {
         for width in [NARROWEST, 200., SIDEBAR] {
             show(&view, mode, width, cx);
@@ -276,10 +267,10 @@ fn long_pane_titles_have_their_own_line(cx: &mut gpui::TestAppContext) {
             let (bounds, _, _) = probes
                 .get(pane)
                 .unwrap_or_else(|| panic!("{mode:?} {width}: no pane name in {probes:?}"));
-            assert!(
-                bounds.bottom() <= probes[&status].0.top(),
-                "{mode:?} {width}"
-            );
+            let (status, _, _) = probes
+                .get(status)
+                .unwrap_or_else(|| panic!("{mode:?} {width}: no status word in {probes:?}"));
+            assert!(bounds.bottom() <= status.top(), "{mode:?} {width}");
             assert!(bounds.size.width > px(0.), "{mode:?} {width}: pane hidden");
         }
     }
@@ -305,6 +296,12 @@ fn the_written_status_stays_beside_long_pane_and_place_labels(cx: &mut gpui::Tes
     for mode in [LayoutMode::Minimal, LayoutMode::Orca, LayoutMode::Superset] {
         for width in [NARROWEST, 200., SIDEBAR] {
             show(&view, mode, width, cx);
+            // A long status name reaches a row through the daemon's own
+            // `state_text`; the built-in row names the status in its own word.
+            view.update(cx, |view, cx| {
+                view.config.usage.inline = true;
+                cx.notify();
+            });
             let probes = probes(cx);
             let (bounds, rendered, _) = probes
                 .get("working")

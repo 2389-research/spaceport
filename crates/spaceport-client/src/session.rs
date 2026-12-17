@@ -9,7 +9,7 @@ mod barrier;
 pub(crate) use barrier::Barrier;
 
 use crate::{
-    Error, Result, clipboard,
+    Error, Result, clipboard, correlation,
     event::{ClientEvent, deliver},
     frame::FrameReader,
     handle::Command,
@@ -167,13 +167,21 @@ impl Session {
         self.snapshot.is_none().then(|| self.started + TIMEOUT)
     }
 
-    /// A pipelined activation keeps its own deadline beside the focus request.
-    fn request_deadline(&self) -> Option<Instant> {
+    /// The request whose deadline comes first: the focus request, or the
+    /// pipelined activation waiting beside it. `None` while the connection waits
+    /// on neither.
+    pub(crate) fn timed_out(&self) -> Option<&Pending> {
         self.pending
             .iter()
             .chain(self.barrier.iter().map(|b| &b.pending))
-            .map(|p| p.started + COMMAND_TIMEOUT)
-            .min()
+            .min_by_key(|pending| pending.started)
+    }
+
+    /// The earliest request deadline, which a pipelined activation keeps beside
+    /// the focus request.
+    fn request_deadline(&self) -> Option<Instant> {
+        self.timed_out()
+            .map(|pending| pending.started + COMMAND_TIMEOUT)
     }
 
     /// The earliest instant `check_timeouts` fails the connection.
@@ -191,6 +199,9 @@ impl Session {
             return Err(Error::HandshakeTimeout);
         }
         if self.request_deadline().is_some_and(|due| now >= due) {
+            let _operation = self
+                .timed_out()
+                .map(|pending| correlation::operation(pending.id.as_str()));
             tracing::warn!(category = "request", "client timeout; request not replayed");
             return Err(Error::RequestTimeout);
         }
@@ -448,6 +459,10 @@ pub(crate) fn run_connection(
                 break;
             }
             if let Some(reason) = session.rejection_reason(&command) {
+                let _operation = command
+                    .request
+                    .as_ref()
+                    .map(|request| correlation::operation(request.id.as_str()));
                 tracing::debug!(category = "session_policy", "command rejected");
                 deliver(
                     tx,
@@ -518,6 +533,7 @@ pub(crate) fn run_connection(
             }
             stream.write_all(&command.bytes)?;
             if let Some(request) = command.request {
+                let _operation = correlation::operation(request.id.as_str());
                 tracing::trace!(category = "api", "request sent");
                 let pending = Pending {
                     id: request.id,
@@ -690,6 +706,8 @@ impl Session {
                 }
                 let next = Arc::new(next);
                 if snapshot.is_none() {
+                    // The attempt now has the daemon boot its records name.
+                    correlation::set_boot(&next.boot_id);
                     tracing::debug!("initial snapshot ready");
                 }
                 let revision_changed = snapshot
