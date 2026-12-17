@@ -28,6 +28,8 @@ fn a_refresh_keeps_input_on_the_picked_split(cx: &mut gpui::TestAppContext) {
         };
         let view = terminal_view(&host, id, link, cx);
         monitor.activate(Active {
+            #[cfg(all(target_os = "macos", feature = "integration-test"))]
+            socket: Arc::default(),
             key: picked.clone(),
             window: "w1".into(),
             mailbox,

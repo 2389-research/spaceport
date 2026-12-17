@@ -117,10 +117,11 @@ fn upgrade<S: Read + Write>(
     let (socket, response) =
         client_with_config(request, stream, Some(config)).map_err(|e| match e {
             tungstenite::HandshakeError::Failure(tungstenite::Error::Http(reply))
-                if reply.status() == 403 =>
+                if matches!(reply.status().as_u16(), 401 | 403) =>
             {
                 Error::Denied
             }
+            tungstenite::HandshakeError::Failure(e @ tungstenite::Error::Io(_)) => Error::from(e),
             _ => Error::Handshake,
         })?;
     if response
@@ -199,7 +200,7 @@ impl<S: Read + Write> Control<S> {
                 Message::Text(t) => return Ok(t),
                 Message::Ping(_) => self.socket.flush().map_err(Error::from)?,
                 Message::Pong(_) => {}
-                Message::Close(_) => return Err(crate::Error::Disconnected),
+                Message::Close(frame) => return Err(closed(frame)),
                 _ => return Err(Error::Invalid.into()),
             }
         }
@@ -327,4 +328,15 @@ fn moving_backoff(moves: usize) -> Duration {
     MOVING_BACKOFF
         .saturating_mul(1 << moves.min(4))
         .min(MOVING_BACKOFF_CAP)
+}
+fn closed(frame: Option<tungstenite::protocol::CloseFrame>) -> crate::Error {
+    use tungstenite::protocol::frame::coding::CloseCode;
+    match frame.map(|frame| frame.code) {
+        None
+        | Some(CloseCode::Normal | CloseCode::Away | CloseCode::Restart | CloseCode::Again) => {
+            crate::Error::Disconnected
+        }
+        Some(CloseCode::Policy) => Error::Denied.into(),
+        Some(_) => Error::Invalid.into(),
+    }
 }

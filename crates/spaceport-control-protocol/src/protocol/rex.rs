@@ -29,6 +29,8 @@ pub const DOCTOR_PROBE_WAIT_SECONDS: u64 = 25;
 /// The most recovery records one device reports. Older ones are dropped, so a
 /// long-running window cannot grow its answer without bound.
 pub const MAX_RECOVERY: usize = 8;
+/// Bumped with [`Receipt`] when a reported outcome changes shape or meaning.
+pub const RECEIPT_SCHEMA: u32 = 1;
 
 /// Inspect the observation, supervise every connected device's agents, watch
 /// them change, focus an open pane, or explain a device.
@@ -100,6 +102,10 @@ pub enum RexOp {
         id: String,
         seconds: u64,
     },
+    /// What became of the last New Workspace this app asked a device for: the
+    /// outcome a person read in the window, and the step that follows it.
+    /// Nothing is sent to a device to answer.
+    Receipt {},
 }
 
 impl RexOp {
@@ -115,7 +121,8 @@ impl RexOp {
             | Self::Doctor { probe: false, .. }
             | Self::Attention { .. }
             | Self::Acknowledge { .. }
-            | Self::Snooze { .. } => 0,
+            | Self::Snooze { .. }
+            | Self::Receipt {} => 0,
         }
     }
 }
@@ -370,6 +377,53 @@ pub struct DoctorReport {
     pub verdict: Verdict,
     pub devices: Vec<Device>,
     pub next_steps: Vec<String>,
+}
+
+/// What became of one mutation the app asked a device for. Each state is one
+/// thing a person can act on, so a caller never has to read a message to tell
+/// them apart: a refusal here, a request that never left, a server's refusal,
+/// a confirmed result, work that appeared without proof of it, and an answer
+/// that was lost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    /// This app run asked for nothing.
+    None,
+    /// The window refused to ask, so nothing left it.
+    Refused,
+    /// The request was recorded and never left the window: the connection or
+    /// the saved identity failed before it could be sent.
+    Undispatched,
+    /// The device answered and refused it.
+    Rejected,
+    /// The device confirmed it, and the IDs name what it made.
+    Created,
+    /// One workspace the app had not listed appeared, and nothing proves it is
+    /// this request's. It is named so a person reviews it before asking again.
+    Partial,
+    /// The reply was lost and one read of the device could not settle it.
+    NeedsReview,
+    /// The request is out and has not answered yet.
+    InFlight,
+}
+
+/// One mutation's receipt: what became of it, the workspace it names, and the
+/// step that follows. Nothing here carries a device address, a saved label or a
+/// terminal cell.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Receipt {
+    pub schema: u32,
+    pub outcome: Outcome,
+    /// The workspace a creation confirmed, or the one that appeared without
+    /// proof of it. Absent for every other outcome.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    /// The terminal a confirmed creation holds. Absent for every other
+    /// outcome.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block_id: Option<String>,
+    /// What to do next, in the app's own words.
+    pub next: String,
 }
 
 #[cfg(test)]

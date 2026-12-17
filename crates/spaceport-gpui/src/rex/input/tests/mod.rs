@@ -43,6 +43,8 @@ fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
             panic!("invalid terminal ID")
         };
         monitor.activate(Active {
+            #[cfg(all(target_os = "macos", feature = "integration-test"))]
+            socket: Arc::default(),
             key: key.clone(),
             window: "w1".into(),
             mailbox: mailbox.clone(),
@@ -102,6 +104,8 @@ fn changing_devices_parks_the_original_stream_and_revokes_workspace_creation(
         let lab = cx.global_mut::<Monitor>();
         assert!(lab.select(&key, surface()));
         lab.activate(Active {
+            #[cfg(all(target_os = "macos", feature = "integration-test"))]
+            socket: Arc::default(),
             key: key.clone(),
             window: "w1".into(),
             mailbox: mailbox.clone(),

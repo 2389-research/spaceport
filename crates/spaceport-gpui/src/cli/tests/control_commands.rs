@@ -500,8 +500,28 @@ fn rex_doctor_names_one_device_or_the_fleet_and_probes_only_when_asked() {
     assert_eq!(
         parse(&["rex"]).unwrap_err(),
         CliError::InvalidValue(
-            "list|agents|watch|attention|acknowledge|snooze|focus|doctor|inspect|sanitize|replay|preset|devices"
+            "list|agents|watch|attention|acknowledge|snooze|focus|receipt|doctor|inspect|sanitize|replay|preset|devices"
         )
+    );
+}
+
+#[test]
+fn rex_receipt_asks_for_the_last_workspace_outcome_and_nothing_else() {
+    assert_eq!(
+        command(&["rex", "receipt"]),
+        ControlCommand::Rex(RexOp::Receipt {})
+    );
+    assert_eq!(
+        command(&["rex", "receipt", "--json", "--window", "7"]),
+        ControlCommand::Rex(RexOp::Receipt {})
+    );
+    // A receipt names no session: only the app's own record answers it.
+    assert_eq!(
+        parse(&["rex", "receipt", "s1"]).unwrap_err(),
+        CliError::Unexpected {
+            command: "rex",
+            argument: "s1".into(),
+        }
     );
 }
 

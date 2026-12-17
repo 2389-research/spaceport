@@ -78,6 +78,9 @@ a hook or widen an allowance to get past one.
   Set `SPACEPORT_REX_TEST_BLOCK` and `SPACEPORT_REX_TEST_SECOND` to the left and right block IDs.
   Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_input -- --ignored --exact`.
   This types into both shells through `src/rex/input.rs` and `src/menu/devices/add_device/rex/native/input.rs` across two launches.
+  It cuts the passive screen and terminal streams separately on local and SSH fixtures.
+  Dropping the device guard also checks joint loss of the observer and its screen connection.
+  The `rex::tests::recovery` suite checks placement, cancellation, interrupted typing and backoff in `src/rex/recovery.rs`.
   For unowned test panes, set `HERDR_TEST_LOCAL_CONTROLS_CAPTURE` to a private absolute directory.
   This records opening and live screens and checks both streams fit at both sizes in `core_terminals/view.rs`.
   Check real history and scroll offsets with the attachment tests in `control/attachment/tests/shared.rs`.
@@ -226,6 +229,9 @@ When a feature adds something an agent could ask the running app for, add a
 
 ## Mockups and artifacts
 
+- On the work artifact host, use the Spaceport team collection and the
+  `spaceport-crew` board. Dana Hexter uses `dana-hexter.<short-hostname>`.
+  The project nickname for Doctor Biz is Space Cadet.
 - Before building a visible UI change, publish an interactive mockup as an artifact.
   Copy fixes and small spacing or color adjustments can skip the mockup.
   New or moved controls, new states, and changes to layout or navigation need one.

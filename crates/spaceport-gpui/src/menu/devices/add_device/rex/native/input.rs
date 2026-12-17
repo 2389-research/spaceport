@@ -9,6 +9,9 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     let operand = u64::from(std::process::id()) + 1_000_000;
     check_opening(handle, cx).await?;
     type_and_verify(handle, cx, &left, operand).await?;
+    if std::env::var("SPACEPORT_REX_TEST_STEP")? == "add" {
+        check_screen_recovery(handle, cx).await?;
+    }
     let initial = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
     let (target, point) = with_root(handle, cx, |_, window, cx| {
         draw(window, cx);
@@ -27,6 +30,8 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
             point(viewport.width * 0.85, viewport.height * 0.5),
         ))
     })?;
+    // A pending write or resize deliberately makes this stream ineligible for parking.
+    until(handle, cx, |cx| cx.global::<Monitor>().can_resume_input(cx)).await?;
     target.click(point.x.to_f64(), point.y.to_f64())?;
     drop(target);
     type_and_verify(handle, cx, &right, operand + 100_000).await?;
@@ -79,26 +84,127 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
         Ok(())
     })??;
     type_and_verify(handle, cx, &left, operand + 200_000).await?;
-    // Cut the real SSH connection after the first launch. Explicit recovery
-    // must show a new worker for the same IDs before any more keys.
     if std::env::var("SPACEPORT_REX_TEST_STEP")? == "add" {
-        cx.update(|cx| cx.global_mut::<Monitor>().interrupt_device());
-        until(handle, cx, |cx| {
-            cx.global::<Monitor>().stale_device().is_some()
-        })
-        .await?;
-        handle.update(cx, |view, window, cx| view.reconnect_rex(window, cx))?;
-        until(handle, cx, |cx| {
-            cx.global::<Monitor>().stale_device().is_none()
-        })
-        .await?;
-        let recovered = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
-        ensure!(
-            recovered.is_some() && recovered != initial,
-            "missing replacement worker"
-        );
-        type_and_verify(handle, cx, &left, operand + 300_000).await?;
+        check_recovery(handle, cx, &left, operand).await?;
     }
+    Ok(())
+}
+
+// Cut each connection independently. Both replacements must type without another click.
+async fn check_recovery(handle: Handle, cx: &mut AsyncApp, left: &str, operand: u64) -> Result<()> {
+    let initial = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
+    until(handle, cx, |cx| cx.global::<Monitor>().can_resume_input(cx)).await?;
+    let cut = Instant::now();
+    cx.update(|cx| cx.global_mut::<Monitor>().interrupt_device());
+    until(handle, cx, |cx| {
+        cx.global::<Monitor>().stale_device().is_some()
+    })
+    .await?;
+    ensure!(
+        cx.update(|cx| cx.global::<Monitor>().input_view().is_none()),
+        "stale pane accepts input"
+    );
+    until(handle, cx, |cx| {
+        cx.global::<Monitor>().stale_device().is_none()
+    })
+    .await?;
+    let recovered = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
+    ensure!(
+        recovered.is_some() && recovered != initial,
+        "missing replacement worker"
+    );
+    type_and_verify(handle, cx, left, operand + 300_000).await?;
+    eprintln!(
+        "rex_recovery_observer_to_result_ms={}",
+        cut.elapsed().as_millis()
+    );
+    // Now cut only the data channel. The same roster must stay live.
+    until(handle, cx, |cx| cx.global::<Monitor>().can_resume_input(cx)).await?;
+    let socket = cx.update(|cx| cx.global::<Monitor>().terminal_socket());
+    if let Some(socket) = socket {
+        let cut = Instant::now();
+        cx.background_spawn(async move {
+            // Closing both local halves makes macOS reject SO_RCVTIMEO with EINVAL.
+            // Close the read half to deliver the same EOF as a peer disconnect.
+            socket
+                .get()
+                .context("terminal has no data channel")?
+                .shutdown(std::net::Shutdown::Read)?;
+            Ok::<_, anyhow::Error>(())
+        })
+        .await?;
+        until(handle, cx, |cx| {
+            let monitor = cx.global::<Monitor>();
+            monitor
+                .input_view()
+                .is_some_and(|v| Some(v.entity_id()) != recovered)
+        })
+        .await
+        .context("data stream did not recover")?;
+        type_and_verify(handle, cx, left, operand + 400_000).await?;
+        eprintln!(
+            "rex_recovery_data_to_result_ms={}",
+            cut.elapsed().as_millis()
+        );
+    } else {
+        ensure!(
+            !std::env::var("SPACEPORT_REX_TEST_HOST")?.starts_with("unix://"),
+            "missing test socket"
+        );
+    }
+    Ok(())
+}
+
+async fn check_screen_recovery(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
+    let Some(socket) = cx.update(|cx| cx.global_mut::<Monitor>().screen_socket.take()) else {
+        ensure!(
+            std::env::var("SPACEPORT_REX_TEST_HOST")?.starts_with("https://"),
+            "missing screen socket"
+        );
+        return Ok(());
+    };
+    let initial = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
+    until(handle, cx, |cx| {
+        cx.global::<Monitor>().screens_health() == Some(crate::rex::Health::Live)
+    })
+    .await?;
+    let cut = Instant::now();
+    cx.background_spawn(async move { socket.shutdown(std::net::Shutdown::Read) })
+        .await?;
+    until(handle, cx, |cx| {
+        let monitor = cx.global::<Monitor>();
+        monitor.screens_health() != Some(crate::rex::Health::Live)
+    })
+    .await
+    .context("screen loss went unnoticed")?;
+    ensure!(
+        cx.update(|cx| cx.global::<Monitor>().screens_health())
+            == Some(crate::rex::Health::Connecting),
+        "screen loss stopped recovery"
+    );
+    until(handle, cx, |cx| {
+        let monitor = cx.global::<Monitor>();
+        monitor.screens_health() == Some(crate::rex::Health::Live)
+            && monitor.space().is_some_and(|space| {
+                space.tab().is_some_and(|tab| {
+                    tab.panes.iter().any(|pane| {
+                        &pane.key != tab.key()
+                            && monitor.screen(&pane.key, space.revision).is_some()
+                    })
+                })
+            })
+    })
+    .await
+    .context("sibling screen did not recover")?;
+    ensure!(
+        cx.update(|cx| {
+            let monitor = cx.global::<Monitor>();
+            monitor.stale_device().is_none()
+                && monitor.input_view().map(Entity::entity_id) == initial
+        }),
+        "screen recovery replaced the interactive shell"
+    );
+    eprintln!("rex_recovery_screen_ms={}", cut.elapsed().as_millis());
     Ok(())
 }
 

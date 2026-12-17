@@ -110,6 +110,7 @@ impl Schedule {
         if disposition.retries() {
             self.retry_at = Some(at + scattered(device, base_retry_delay(self.attempts)));
         } else {
+            self.retry_at = None;
             self.review = Some(failure);
         }
         disposition
@@ -149,7 +150,7 @@ impl Schedule {
         true
     }
 
-    fn disarm(&mut self) {
+    pub(super) fn disarm(&mut self) {
         self.armed = false;
     }
 }
@@ -246,15 +247,96 @@ fn reconnect(device: Option<&str>, cx: &mut App) -> bool {
     let Some(target) = device else {
         return false;
     };
+    if !RexDevices::saved(cx)
+        .iter()
+        .any(|host| host.target == target)
+    {
+        return false;
+    }
     cx.windows()
         .into_iter()
-        .filter_map(|handle| handle.downcast::<crate::SpaceportWindow>())
-        .next()
+        .find_map(|handle| handle.downcast::<crate::SpaceportWindow>())
         .is_some_and(|handle| {
+            // A busy picker or another device opening defers this attempt.
+            // A successful start hands responsibility to the opening task.
             handle
-                .update(cx, |view, window, cx| view.recover_rex(target, window, cx))
+                .update(cx, |view, window, cx| !view.recover_rex(target, window, cx))
                 .unwrap_or(false)
         })
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+impl Monitor {
+    /// A failed SSH login can close the pipe without telling us why.
+    /// Keep the actual diagnosis, but require a person to retry it.
+    pub(crate) fn require_review(&mut self) {
+        self.resume_input = false;
+        self.retry.retry_at = None;
+        self.retry.review = self.failure;
+    }
+
+    pub(super) fn same_pane(
+        &self,
+        fresh: &super::Observation,
+        identity: &spaceport_rex_client::control::Pin,
+    ) -> bool {
+        let Some(tab) = self.space().and_then(|space| space.tab()) else {
+            return false;
+        };
+        let key = tab.key();
+        self.pin.as_deref() == Some(identity)
+            && tab.id.is_some()
+            && fresh.spaces.iter().any(|space| {
+                space.id == key.0
+                    && space.tabs.iter().any(|next| {
+                        next.id == tab.id
+                            && next
+                                .panes
+                                .iter()
+                                .any(|pane| pane.supported && &pane.key == key)
+                    })
+            })
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(super) fn lost(target: Option<&str>, error: spaceport_rex_client::Error, cx: &mut App) {
+    let Some(old) = Monitor::find(target, cx) else {
+        return;
+    };
+    let eligible = error.retryable_transport() && old.can_resume_input(cx);
+    let owner = old.input.focus(cx);
+    let scroll = old.recovery_scroll(cx);
+    // Only the window that held the active terminal may resume its keyboard.
+    let resume = owner.is_some_and(|owner| {
+        cx.windows()
+            .into_iter()
+            .filter_map(|w| w.downcast::<crate::SpaceportWindow>())
+            .any(|handle| {
+                handle
+                    .update(cx, |view, window, cx| {
+                        if view.menu.page.is_some() || !owner.is_focused(window) {
+                            return false;
+                        }
+                        window.focus(&view.focus, cx);
+                        true
+                    })
+                    .unwrap_or(false)
+            })
+    });
+    if let Some(monitor) = Monitor::find_mut(target, cx) {
+        monitor.restore_scroll = scroll;
+        monitor.resume_input = eligible && resume;
+        monitor.fail(super::doctor::failure(&error));
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(super) fn delay(attempt: u64, jitter: u64) -> Duration {
+    let base = base_retry_delay(attempt.min(8) as u32);
+    let quarter = base / 4;
+    (base - quarter + Duration::from_millis(jitter % (base.as_millis() as u64 / 2)))
+        .min(MAX_RETRY_DELAY)
 }
 
 #[cfg(test)]

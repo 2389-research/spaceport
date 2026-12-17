@@ -23,6 +23,12 @@ Return typed failures for missing methods, incompatible builds, denied access, l
 Keep event handling off UI threads. Bound frames, handoff buffers and write batches.
 On loss or overflow, invalidate the epoch and input immediately. Then follow the [recovery rule](11-rex-runtime-interfaces.md#8-recovery-and-reconnect):
 the app opens an unchanged device again by itself, and only a person reconnects one whose identity, authorization or version changed.
+Leave the standalone probes and explicit watches under caller control.
+Stop on changed trust, denied access, incompatible replies or ambiguous SSH login failure.
+For a restarted instance, verify the saved host and account again. Require a fresh selection before typing.
+Only restore typing on the same instance, session, window and block after a fresh frame.
+Keep newer focus. If typing or paste crosses a gap, prevent Return from submitting an incomplete line.
+Recover a passive export independently. Never let it authorize terminal input.
 Reverify identity and capabilities before replacing the entire projection. Never replay input or retry uncertain mutations.
 
 ## Observation

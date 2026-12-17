@@ -11,6 +11,8 @@ pub(crate) struct Ready {
     identity: control::Pin,
     initial: Observation,
     receive: Feed,
+    #[cfg(all(target_os = "macos", feature = "integration-test"))]
+    screen_socket: Option<UnixStream>,
     screens: screens::Channel,
 }
 
@@ -39,6 +41,11 @@ impl Ready {
             Host::new(target, label, &pin).map_err(|_| Error::Identity)?
         };
         let identity = control::Pin::decode(&pin)?;
+        #[cfg(all(target_os = "macos", feature = "integration-test"))]
+        let screen_socket = match &screens {
+            spaceport_rex_client::device::Channel::Unix(socket) => Some(socket.try_clone()?),
+            _ => None,
+        };
         let screens = screens::Channel::start(control::Screens::open(screens, &pin)?)?;
         let (send, receive) = feed();
         std::thread::Builder::new()
@@ -57,6 +64,8 @@ impl Ready {
             identity,
             initial,
             receive,
+            #[cfg(all(target_os = "macos", feature = "integration-test"))]
+            screen_socket,
             screens,
         })
     }
@@ -65,11 +74,30 @@ impl Ready {
         hosts::save(&self.host)
     }
 
+    pub(crate) fn may_resume(&self, old: &Monitor) -> bool {
+        old.resume_input && old.same_pane(&self.initial, &self.identity)
+    }
+
     pub(crate) fn install(self, cx: &mut App) {
         let mut monitor = Monitor::alongside_herdr();
         monitor.guard = Some(self.guard);
+        #[cfg(all(target_os = "macos", feature = "integration-test"))]
+        {
+            monitor.screen_socket = self.screen_socket;
+        }
         let target = Some(self.host.target);
         monitor.device = target.clone();
+        if let Some(old) = Monitor::find_mut(target.as_deref(), cx) {
+            monitor.collapsed = old.collapsed;
+            monitor.recovery = std::mem::take(&mut old.recovery);
+            if old.same_pane(&self.initial, &self.identity) {
+                monitor.restore_scroll = old.restore_scroll.take();
+            }
+            if old.pin.as_deref() == Some(&self.identity) {
+                monitor.selected = old.selected.take();
+                monitor.observation = old.observation.take();
+            }
+        }
         monitor.pin = Some(self.identity.into());
         monitor.publish(self.initial);
         // The roster this device was verified with is read into the inbox at

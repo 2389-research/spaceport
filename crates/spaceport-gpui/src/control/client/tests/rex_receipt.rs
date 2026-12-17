@@ -1,0 +1,116 @@
+// ABOUTME: Check the receipt text names the outcome, the workspace it holds and the next step.
+// ABOUTME: Keep a lost reply from printing as a creation, and pass the record through as JSON.
+use super::*;
+use crate::control::protocol::rex::{Outcome, RECEIPT_SCHEMA};
+use serde_json::{Value, json};
+
+fn record(outcome: Outcome, session: Option<&str>, block: Option<&str>, next: &str) -> Value {
+    let mut record = json!({"schema": RECEIPT_SCHEMA, "outcome": outcome, "next": next});
+    if let Some(session) = session {
+        record["session_id"] = json!(session);
+    }
+    if let Some(block) = block {
+        record["block_id"] = json!(block);
+    }
+    record
+}
+
+#[test]
+fn a_creation_names_its_workspace_and_terminal() {
+    let reply = record(
+        Outcome::Created,
+        Some("s1"),
+        Some("b1"),
+        "Open it in the sidebar, or select it with `spaceport rex focus`.",
+    );
+    let output = rex::receipt_output(reply.clone()).unwrap();
+    assert_eq!(
+        output.text,
+        "Rex receipt  created\n  workspace  s1\n  terminal  b1\n  next  Open it in the sidebar, or select it with `spaceport rex focus`."
+    );
+    assert_eq!(output.status, 0);
+    assert_eq!(output.json, reply);
+}
+
+#[test]
+fn a_lost_reply_prints_no_workspace_and_the_step_that_follows() {
+    let reply = json!({
+        "schema": RECEIPT_SCHEMA,
+        "outcome": "needs_review",
+        "next": "Read `spaceport rex list` before asking again; the request may still be running."
+    });
+    let output = rex::receipt_output(reply.clone()).unwrap();
+    assert_eq!(
+        output.text,
+        "Rex receipt  needs_review\n  next  Read `spaceport rex list` before asking again; the request may still be running."
+    );
+    // The read succeeded even though the request did not settle.
+    assert_eq!(output.status, 0);
+    assert_eq!(output.json, reply);
+}
+
+#[test]
+fn partial_work_is_reported_as_partial_with_the_workspace_that_appeared() {
+    let reply = record(
+        Outcome::Partial,
+        Some("u"),
+        None,
+        "Open that workspace in `spaceport rex list` before asking again.",
+    );
+    let output = rex::receipt_output(reply.clone()).unwrap();
+    assert!(
+        output
+            .text
+            .starts_with("Rex receipt  partial\n  workspace  u\n")
+    );
+    assert!(!output.text.contains("terminal"), "{}", output.text);
+    assert_eq!(output.json, reply);
+}
+
+#[test]
+fn every_outcome_prints_its_own_word() {
+    let words: Vec<String> = [
+        Outcome::None,
+        Outcome::Refused,
+        Outcome::Undispatched,
+        Outcome::Rejected,
+        Outcome::Created,
+        Outcome::Partial,
+        Outcome::NeedsReview,
+        Outcome::InFlight,
+    ]
+    .into_iter()
+    .map(|outcome| {
+        let reply = record(outcome, None, None, "Wait for the app to settle it.");
+        let output = rex::receipt_output(reply).unwrap();
+        output
+            .text
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .trim_start_matches("Rex receipt  ")
+            .to_owned()
+    })
+    .collect();
+    let unique: std::collections::BTreeSet<&String> = words.iter().collect();
+    assert_eq!(unique.len(), words.len(), "{words:?}");
+}
+
+#[test]
+fn a_receipt_keeps_hostile_text_out_of_the_terminal() {
+    let reply = record(
+        Outcome::Refused,
+        None,
+        None,
+        "Connect\u{1b}[31m a Rex device\nin Devices.",
+    );
+    let output = rex::receipt_output(reply).unwrap();
+    assert!(!output.text.contains('\u{1b}'), "{:?}", output.text);
+    assert!(!output.text.contains("devices\n"), "{:?}", output.text);
+}
+
+#[test]
+fn an_answer_that_is_not_a_receipt_is_refused() {
+    assert!(rex::receipt_output(json!({"outcome": "created"})).is_err());
+    assert!(rex::receipt_output(json!({"schema": 1, "outcome": "nope", "next": "x"})).is_err());
+}

@@ -228,6 +228,14 @@ spaceport rex snooze ID SECONDS
 spaceport rex focus SESSION_ID BLOCK_ID [--target TARGET]
     Select an existing pane locally in the Rex workspace preview. TARGET names
     the device that owns both IDs, for hosts that share them.
+spaceport rex receipt
+    What became of the last New Workspace this app asked a device for: created,
+    partial, rejected, refused, undispatched, needs_review, in_flight or none,
+    the workspace it names, and the step that follows it. A lost reply is never
+    reported as a creation: partial names a workspace that appeared without
+    proof of the request, and needs_review says the request may still be
+    running. Every outcome exits 0, because the receipt is what the app
+    recorded and not a verdict on the caller.
 spaceport rex doctor [--device DEVICE] [--probe]
     Explain one device, or every saved one, from the state the app holds.
     DEVICE is a device ID (d1), a saved label, or its saved address.

@@ -378,7 +378,7 @@ Each one needs a decision before implementation, and none is decided here.
 1. **Reviewer (D76).** The owner names the reviewer; this sketch is not approved
    until then. The review should cover §5 (what the relay could substitute),
    §6 (freshness), §8 (revocation semantics and the honest limit) and §9
-   (per-platform storage). Harper Reed authored epic #337 and is the natural
+   (per-platform storage). The author of epic #337 is a natural
    first reader; a second reviewer with a cryptographic or an Apple-platform
    background would cover what one reader tends to miss. Neither is assigned.
 2. **Primitive set and crates.** HPKE (RFC 9180) psk mode with
