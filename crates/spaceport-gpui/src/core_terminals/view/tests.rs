@@ -8,6 +8,7 @@ use std::prelude::v1::test;
 mod accessibility;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod held_input;
+mod refused_resize;
 
 #[gpui::test]
 fn a_full_worker_retries_focus_and_size_after_room_returns(cx: &mut TestAppContext) {

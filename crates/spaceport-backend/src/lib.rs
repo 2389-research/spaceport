@@ -17,8 +17,8 @@ pub use spaceport_protocol::{
     PaneSurfacePatchRow, PaneSurfaceScrollMetrics,
 };
 pub use terminal::{
-    Change, Exit, Foreground, KeyReporting, MAX_CELLS, MAX_SIDE, MAX_TERMINAL_ID, Role, RunState,
-    Size, Spawn, SurfaceUpdate, TerminalId, TerminalInfo,
+    Change, Exit, Foreground, KeyReporting, MAX_CELLS, MAX_SIDE, MAX_TERMINAL_ID, Refusal, Role,
+    RunState, Size, Spawn, SurfaceUpdate, TerminalId, TerminalInfo,
 };
 pub use wheel::{WheelGrid, WheelHit};
 
@@ -54,6 +54,13 @@ pub trait Terminal: Send {
     }
 
     fn resize(&mut self, size: Size) -> Result<(), Self::Error>;
+
+    /// Why `resize` failed while the attachment stayed alive, when the
+    /// backend can tell that from transport loss. Answer only for a reply
+    /// the host sent: any other error ends the worker as before.
+    fn resize_refused(&self, _error: &Self::Error) -> Option<Refusal> {
+        None
+    }
 
     fn focus(&mut self, focused: bool) -> Result<(), Self::Error>;
 

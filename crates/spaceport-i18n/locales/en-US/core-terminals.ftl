@@ -22,6 +22,10 @@ core-terminals-mirror-needs-pane = Click a Herdr 2 pane to mirror first
 core-terminals-watching = Watching
 # Shown on a remote pane that dropped keys and waits for Ctrl-C.
 core-terminals-input-held = Input held · Press Ctrl-C to type
+# Shown on a pane whose host turned the size down. It stays attached, so the
+# keys it does take still arrive.
+core-terminals-resize-unsupported = This host cannot resize this pane · typing still works
+core-terminals-resize-denied = This host refused to resize this pane · typing still works
 core-terminals-menu-mirror = Mirror in New Tab
 # The sidebar's list of herdr-core panes, under the agents.
 core-terminals-sidebar = Herdr 2
