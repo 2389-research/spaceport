@@ -84,3 +84,16 @@ fn a_connected_host_has_no_reason_to_give() {
     assert_eq!(host.phase(), Phase::Online);
     assert_eq!(host.detached_reason(), None);
 }
+
+/// An explicit stop is what a detach answers, so it is not a reason the
+/// detached link keeps, even though the link machine carries it there.
+#[test]
+fn a_stopped_daemon_is_not_a_reason_a_detached_host_keeps() {
+    let mut host = Host::new("host", true);
+    host.enter(Transition::Fixture(Link::Detached {
+        retry_at: Instant::now(),
+        why: Some(Failure::Stopped { reason: None }),
+    }));
+    assert!(host.detached());
+    assert_eq!(host.detached_reason(), None);
+}
