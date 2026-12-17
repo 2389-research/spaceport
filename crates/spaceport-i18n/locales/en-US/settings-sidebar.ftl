@@ -19,6 +19,38 @@ settings-sidebar-ambient-off = Off
 settings-sidebar-ambient-starfield = Starfield
 settings-sidebar-ambient-warp = Warp grid
 settings-sidebar-ambient-orbit = Orbit sweep
+
+## Ambient instrument studies: the ten invented displays.
+
+settings-sidebar-ambient-lock = Phase Lock
+settings-sidebar-ambient-xenotype = Xenotype
+settings-sidebar-ambient-fold = Fold Engine
+settings-sidebar-ambient-rosetta = Rosetta
+settings-sidebar-ambient-intercept = Intercept
+settings-sidebar-ambient-flux = Flux Stack
+settings-sidebar-ambient-sideband = Sideband
+settings-sidebar-ambient-hypercage = Hypercage
+settings-sidebar-ambient-mind = Mind Map
+settings-sidebar-ambient-strata = Strata
+
+## Ambient instrument studies: the sixteen Exo Array displays.
+
+settings-sidebar-ambient-wayfinder = Wayfinder
+settings-sidebar-ambient-vigil = Vigil
+settings-sidebar-ambient-occultation = Occultation
+settings-sidebar-ambient-parallax = Parallax
+settings-sidebar-ambient-facsimile = Facsimile
+settings-sidebar-ambient-splice = Splice
+settings-sidebar-ambient-colony = Colony
+settings-sidebar-ambient-peristalsis = Peristalsis
+settings-sidebar-ambient-switchyard = Switchyard
+settings-sidebar-ambient-lexicon = Lexicon
+settings-sidebar-ambient-cymatics = Cymatics
+settings-sidebar-ambient-hive = Vector Hive
+settings-sidebar-ambient-shipwright = Shipwright
+settings-sidebar-ambient-bridge = Flux Bridge
+settings-sidebar-ambient-knot = Knot Lab
+settings-sidebar-ambient-cleavage = Cleavage
 settings-sidebar-placement-panel = Own section
 settings-sidebar-placement-nested = Under workspaces
 

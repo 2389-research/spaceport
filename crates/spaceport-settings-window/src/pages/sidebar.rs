@@ -37,12 +37,13 @@ const SELECTS: [(SelectMode, &str); 3] = [
     (SelectMode::Group, "settings-sidebar-select-group"),
     (SelectMode::GroupDim, "settings-sidebar-select-group-dim"),
 ];
-/// Each ambient style, with the message naming it.
-const AMBIENTS: [(Ambient, &str); 4] = [
-    (Ambient::Off, "settings-sidebar-ambient-off"),
-    (Ambient::Starfield, "settings-sidebar-ambient-starfield"),
-    (Ambient::Warp, "settings-sidebar-ambient-warp"),
-    (Ambient::Orbit, "settings-sidebar-ambient-orbit"),
+/// The styles the ambient control offers: the four scenes the sidebar paints.
+/// Each one is named by [`Ambient::message`].
+const AMBIENTS: [Ambient; 4] = [
+    Ambient::Off,
+    Ambient::Starfield,
+    Ambient::Warp,
+    Ambient::Orbit,
 ];
 /// Each way the device footer is drawn, with the message naming it.
 const FOOTERS: [(DeviceFooter, &str); 3] = [
@@ -307,12 +308,13 @@ impl<'a> Drawn<'a> {
         ]
     }
 
-    /// The ambient scene's segmented control, reporting the style picked.
+    /// The ambient scene's control: a segment per style, reporting the one
+    /// picked.
     fn ambient_row(&self, entry: &Entry) -> ui::Row<'a> {
         self.segmented_row(
             entry,
             "sidebar-ambient-control",
-            &choices(&AMBIENTS),
+            &AMBIENTS.map(|style| (style, message(style.message(), &[]))),
             self.values.ambient,
             self.values.ready,
             Report::Ambient,

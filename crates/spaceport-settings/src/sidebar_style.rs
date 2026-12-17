@@ -232,6 +232,42 @@ impl Ambient {
         Self::Cleavage,
     ];
 
+    /// The message naming this style in the settings window.
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::Off => "settings-sidebar-ambient-off",
+            Self::Starfield => "settings-sidebar-ambient-starfield",
+            Self::Warp => "settings-sidebar-ambient-warp",
+            Self::Orbit => "settings-sidebar-ambient-orbit",
+            Self::Lock => "settings-sidebar-ambient-lock",
+            Self::Xenotype => "settings-sidebar-ambient-xenotype",
+            Self::Fold => "settings-sidebar-ambient-fold",
+            Self::Rosetta => "settings-sidebar-ambient-rosetta",
+            Self::Intercept => "settings-sidebar-ambient-intercept",
+            Self::Flux => "settings-sidebar-ambient-flux",
+            Self::Sideband => "settings-sidebar-ambient-sideband",
+            Self::Hypercage => "settings-sidebar-ambient-hypercage",
+            Self::Mind => "settings-sidebar-ambient-mind",
+            Self::Strata => "settings-sidebar-ambient-strata",
+            Self::Wayfinder => "settings-sidebar-ambient-wayfinder",
+            Self::Vigil => "settings-sidebar-ambient-vigil",
+            Self::Occultation => "settings-sidebar-ambient-occultation",
+            Self::Parallax => "settings-sidebar-ambient-parallax",
+            Self::Facsimile => "settings-sidebar-ambient-facsimile",
+            Self::Splice => "settings-sidebar-ambient-splice",
+            Self::Colony => "settings-sidebar-ambient-colony",
+            Self::Peristalsis => "settings-sidebar-ambient-peristalsis",
+            Self::Switchyard => "settings-sidebar-ambient-switchyard",
+            Self::Lexicon => "settings-sidebar-ambient-lexicon",
+            Self::Cymatics => "settings-sidebar-ambient-cymatics",
+            Self::Hive => "settings-sidebar-ambient-hive",
+            Self::Shipwright => "settings-sidebar-ambient-shipwright",
+            Self::Bridge => "settings-sidebar-ambient-bridge",
+            Self::Knot => "settings-sidebar-ambient-knot",
+            Self::Cleavage => "settings-sidebar-ambient-cleavage",
+        }
+    }
+
     /// The config spelling, which deserializing reads back.
     pub fn as_str(self) -> &'static str {
         match self {

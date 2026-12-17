@@ -77,6 +77,23 @@ fn malformed_ambient_values_are_refused() -> anyhow::Result<()> {
 }
 
 #[test]
+fn every_style_is_named_by_a_message_in_english() {
+    for style in Ambient::ALL {
+        let message = style.message();
+        assert_eq!(
+            message,
+            format!("settings-sidebar-ambient-{}", style.as_str()),
+            "{style:?}"
+        );
+        assert_eq!(
+            spaceport_i18n::takes(message),
+            Some(&[] as &[&str]),
+            "{style:?} names no message"
+        );
+    }
+}
+
+#[test]
 fn ambient_styles_are_named_in_the_order_settings_shows_them() {
     assert_eq!(
         Ambient::ALL
