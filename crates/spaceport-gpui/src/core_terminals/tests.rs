@@ -2,6 +2,8 @@
 // ABOUTME: Shares the isolated scripted Core fixture across lifecycle tests.
 mod chats;
 #[cfg(unix)]
+mod cmd_w_ask;
+#[cfg(unix)]
 mod ending;
 #[cfg(unix)]
 mod fallback_loss;
