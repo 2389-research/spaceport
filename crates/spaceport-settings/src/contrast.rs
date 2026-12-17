@@ -55,14 +55,17 @@ impl Contrast {
     }
 }
 
+/// Whether the system asks for more contrast on its own, whatever the config
+/// says: a Windows contrast theme, read from the system parameters. Other
+/// platforms raise no such setting here yet.
 #[cfg(windows)]
-fn system_high_contrast() -> bool {
+pub fn system_high_contrast() -> bool {
     windows::high_contrast()
 }
 
 /// No system-wide high contrast setting is read here yet.
 #[cfg(not(windows))]
-fn system_high_contrast() -> bool {
+pub fn system_high_contrast() -> bool {
     false
 }
 
