@@ -238,9 +238,13 @@ impl Candidate<'_> {
 
     fn device(&self, index: usize, now: u64, cx: &App) -> Device {
         let monitor = self.monitor;
-        let roster = monitor.map_or(State::Disconnected, |m| state_of(m.health));
-        let screens = monitor.and_then(|m| m.screens_health()).map(state_of);
-        let input = monitor.and_then(|m| m.input_health(cx)).map(state_of);
+        let proof = proof(monitor, cx);
+        let Proof {
+            roster,
+            screens,
+            input,
+            ..
+        } = proof;
         let observed = monitor.and_then(|m| m.observation.as_ref());
         let mut failure = monitor.and_then(|m| m.failure);
         if failure.is_none()
@@ -268,7 +272,7 @@ impl Candidate<'_> {
             api_revision: observed.map(|o| o.facts.api_revision),
             rex_version: observed.map(|o| o.facts.rex_version.clone()),
             capability_gaps: gaps,
-            abilities: abilities(observed.is_some(), roster, screens, input),
+            abilities: abilities(proof),
             last_verified: observed.map(|o| LastVerified {
                 at: o.observed_at,
                 age_seconds: now.saturating_sub(o.observed_at),
@@ -308,6 +312,39 @@ fn id_of(index: usize) -> String {
     format!("d{}", index + 1)
 }
 
+/// What one device's channels prove now, which is all an ability is granted
+/// by. The doctor's report and a device's own panel read it from the same
+/// place, so the two cannot disagree about a device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Proof {
+    /// Whether a roster is standing: a verified one, live or not.
+    pub(crate) standing: bool,
+    /// The roster channel's own state.
+    pub(crate) roster: State,
+    /// The screen exporter's state, absent when this device samples no pane.
+    pub(crate) screens: Option<State>,
+    /// The shared input attachment's state, absent when the device holds none.
+    pub(crate) input: Option<State>,
+}
+
+/// One saved device's proof, from the monitor it holds now and what each
+/// channel reports. A device this app run never opened has no monitor, and
+/// nothing is proved about it.
+pub(crate) fn proof(monitor: Option<&Monitor>, cx: &App) -> Proof {
+    Proof {
+        standing: monitor.and_then(|m| m.observation.as_ref()).is_some(),
+        roster: monitor.map_or(State::Disconnected, |m| state_of(m.health)),
+        screens: monitor.and_then(|m| m.screens_health()).map(state_of),
+        input: monitor.and_then(|m| m.input_health(cx)).map(state_of),
+    }
+}
+
+/// Every action with the proof it needs now, for one device: what the
+/// device's own panel lists, and what `rex doctor` reports.
+pub(crate) fn abilities_of(monitor: Option<&Monitor>, cx: &App) -> Vec<Ability> {
+    abilities(proof(monitor, cx))
+}
+
 /// Every action with the proof it needs now. Each names its own proof: a
 /// verified roster carries observation, a live roster carries creation, a
 /// sampled frame the screens, and only a live attachment carries typing,
@@ -316,12 +353,13 @@ fn id_of(index: usize) -> String {
 ///
 /// An action names the first proof it lacks: with no roster there is nothing
 /// to attach to, so that is what every action reports.
-fn abilities(
-    standing: bool,
-    roster: State,
-    screens: Option<State>,
-    input: Option<State>,
-) -> Vec<Ability> {
+fn abilities(proof: Proof) -> Vec<Ability> {
+    let Proof {
+        standing,
+        roster,
+        screens,
+        input,
+    } = proof;
     let terminal = if !standing {
         Some(Refusal::NoRoster)
     } else if input != Some(State::Live) {

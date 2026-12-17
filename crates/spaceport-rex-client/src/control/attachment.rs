@@ -581,6 +581,9 @@ fn refusal(error: &crate::Error) -> Option<Refusal> {
     match error {
         crate::Error::Control(Error::Unsupported) => Some(Refusal::Unsupported),
         crate::Error::Control(Error::Denied) => Some(Refusal::Denied),
+        // Answered with a status this client reads by no name: the reply
+        // proves the channel is alive, so only the size failed.
+        crate::Error::Control(Error::Refused(_)) => Some(Refusal::Denied),
         _ => None,
     }
 }

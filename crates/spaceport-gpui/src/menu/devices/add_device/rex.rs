@@ -18,6 +18,7 @@ use std::{
     collections::VecDeque,
     sync::{Arc, Weak},
 };
+mod abilities;
 mod manage;
 #[cfg(all(target_os = "macos", feature = "integration-test"))]
 mod native;
