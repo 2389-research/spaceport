@@ -3,6 +3,13 @@ use std::{fs, os::unix::fs::symlink, path::PathBuf};
 
 const CLIENT: &str = r#"{"endpoint_protocol_generation":1,"endpoint_capabilities":["surface_interest","presentation_effects_fence","health_check"],"remote_bridge_idle_timeout":true}"#;
 
+/// Where a fixture that never reported counts as stuck. These fixtures spawn
+/// several shells each, and a loaded machine only delays them, so every wait
+/// here ends on what a fixture reports — its script's `herdr-probe:done` line,
+/// its child's exit, or the bytes it echoes back — and this bound, the budget
+/// the app itself gives a probe, fails only a run that is stuck.
+const FAILSAFE: Duration = PROBE_TIMEOUT;
+
 struct Host {
     root: tempfile::TempDir,
     home: PathBuf,
@@ -94,7 +101,7 @@ esac
     }
 
     fn probe(&self, command: &mut Command) -> HostProbe {
-        let (status, output) = run(command, Duration::from_secs(5), || false).unwrap();
+        let (status, output) = run(command, FAILSAFE, || false).unwrap();
         assert!(status.success());
         assert!(!self.home.join("hook-ran").exists());
         classify_probe(&output).unwrap()
@@ -115,7 +122,7 @@ fn mise_installs_are_found_without_shell_activation_or_shims() {
             assert_eq!(host.probe(&mut probe), HostProbe::Running);
             let (status, sessions) = run(
                 &mut host.command(&crate::sessions::session_list_script()),
-                Duration::from_secs(5),
+                FAILSAFE,
                 || false,
             )
             .unwrap();
@@ -171,6 +178,33 @@ fn bridge(command: Command, stop: &AtomicBool) -> Result<Connected> {
     connected.map_err(|closed| Error::Refused(closed.failure).into())
 }
 
+/// The bridge's answer to the `hello` a test wrote just before. Those bytes
+/// are the signal that the bridge is up, so a read that came back quiet reads
+/// again, and only a bridge that never answers reaches [`FAILSAFE`].
+fn echo(stream: &mut Stream) -> Vec<u8> {
+    const ANSWER: &[u8] = b"hello\n";
+    let deadline = Instant::now() + FAILSAFE;
+    stream.set_read_timeout(Some(POLL)).unwrap();
+    let mut response = Vec::new();
+    while response.len() < ANSWER.len() {
+        assert!(Instant::now() < deadline, "the bridge never answered");
+        let mut buffer = [0; ANSWER.len()];
+        match stream.read(&mut buffer) {
+            Ok(0) => panic!("the bridge closed before answering"),
+            Ok(read) => response.extend_from_slice(&buffer[..read]),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                ) => {}
+            Err(error) => panic!("the bridge did not answer: {error}"),
+        }
+    }
+    response
+}
+
 #[test]
 fn bridge_skips_incompatible_install_then_uses_mise_with_quoted_session() {
     let host = Host::new();
@@ -185,12 +219,7 @@ fn bridge_skips_incompatible_install_then_uses_mise_with_quoted_session() {
         mut stream, child, ..
     } = bridge(command, &AtomicBool::new(false)).unwrap();
     stream.write_all(b"hello\n").unwrap();
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
-    let mut response = [0; 6];
-    stream.read_exact(&mut response).unwrap();
-    assert_eq!(&response, b"hello\n");
+    assert_eq!(echo(&mut stream), b"hello\n".as_slice());
     drop(child);
     assert!(!host.home.join("hook-ran").exists());
 }
@@ -211,12 +240,7 @@ fn path_install_keeps_precedence_over_mise() {
     )
     .unwrap();
     stream.write_all(b"hello\n").unwrap();
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
-    let mut response = [0; 6];
-    stream.read_exact(&mut response).unwrap();
-    assert_eq!(&response, b"hello\n");
+    assert_eq!(echo(&mut stream), b"hello\n".as_slice());
     drop(child);
     assert!(!host.home.join("mise-ran").exists());
 }
