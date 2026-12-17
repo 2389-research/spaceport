@@ -126,6 +126,16 @@ fn build_script_emits_the_channel_of_each_identity() {
             signed,
             "20261201.1",
         ),
+        // Linux packages carry the production identity; they update through
+        // their distribution's own tooling rather than a feed.
+        (
+            "linux",
+            None,
+            Some("20261202.1"),
+            "production",
+            signed,
+            "20261202.1",
+        ),
     ] {
         let output = run(target, preview, production);
         assert!(
@@ -144,10 +154,12 @@ fn build_script_emits_the_channel_of_each_identity() {
         assert_eq!(emitted("SPACEPORT_APP_ID"), [id], "{target}");
         assert_eq!(emitted("SPACEPORT_APP_VERSION"), [shown], "{target}");
     }
-    // A signed version is refused off macOS, so no channel is emitted for it.
+    // The macOS preview and every Windows release build keep the development
+    // identity, so no channel is emitted for them.
     for refused in [
         run("linux", Some("20261109.1"), None),
-        run("linux", None, Some("20261201.1")),
+        run("windows", Some("20261109.1"), None),
+        run("windows", None, Some("20261201.1")),
     ] {
         assert!(!refused.status.success());
         assert!(!String::from_utf8_lossy(&refused.stdout).contains("SPACEPORT_BUILD_CHANNEL"));

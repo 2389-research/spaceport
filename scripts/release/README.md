@@ -273,15 +273,18 @@ inherited upstream feed, production release or daemon installation.
 Signed builds use `SPACEPORT_MACOS_PREVIEW_VERSION` (the preview channel) or
 `SPACEPORT_PRODUCTION_VERSION` (the production channel), one at a time, and
 report `ai.2389.spaceport` in `Spaceport.app`. The compile-time selector rejects
-other target operating systems, malformed versions and both variables at once.
-The app ID files beside `crates/spaceport-gpui/build.rs` are the source for
-compiled and bundle identities; a final newline is allowed. Ordinary `just bundle`
-builds retain `spaceport.development`. The general `HERDR_RELEASE_VERSION`
-refusal remains in force, so no production release is built from that route. The
-app reads its build channel (`development`, `macos-preview` or `production`) from
-one compiled constant and derives everything else from it. Signed builds share one
-app identity, so the channel - never the bundle ID - decides which feed is
-followed. Signing grants no provider credential reads or automatic skill install.
+malformed versions, both variables at once, a preview for any target but macOS,
+and a production build for any target but macOS or Linux. The app ID files beside
+`crates/spaceport-gpui/build.rs` are the source for compiled and bundle
+identities; a final newline is allowed. Ordinary `just bundle` and Nix builds
+retain `spaceport.development`, and the [Linux packages](#spaceport-linux-packages)
+build the production channel. The general `HERDR_RELEASE_VERSION` refusal remains
+in force, so no production release is built from that route. The app reads its
+build channel (`development`, `macos-preview` or `production`) from one compiled
+constant and derives everything else from it. Release builds share one app
+identity, so the channel - never the app ID - decides which feed is followed, and
+a Linux package follows none: it updates through its distribution. Signing grants
+no provider credential reads or automatic skill install.
 The existing three-line `--build-info` output remains unchanged.
 
 ### Android APK on preview releases
@@ -312,9 +315,19 @@ re-proves the tag, its commit and main ancestry, `preview-history.py
 reserved, and `check-ci.py` requires full CI on the exact main commit before any
 build starts. The package name is `spaceport`; every format installs the same
 files under `/usr` — `/usr/bin/spaceport`, `/usr/bin/sheprd-acp` beside it, the
-desktop entry as `spaceport.development.desktop`, the hicolor icon, and the
-license set under `share/licenses/spaceport/` — with no legacy binary aliases.
-The declared floor is GLIBC 2.39, the build runner's version.
+desktop entry as `ai.2389.spaceport.desktop`, the hicolor icon, and the license
+set under `share/licenses/spaceport/` — with no legacy binary aliases. The
+declared floor is GLIBC 2.39, the build runner's version.
+
+These are release builds: the workflow compiles them with
+`SPACEPORT_PRODUCTION_VERSION`, so the executable reports the release app ID and
+version rather than the development identity. `package-linux.sh` reads that
+identity out of the executable's build record and installs the desktop entry
+under it, rewriting `StartupWMClass` to match, so the entry, the window's
+Wayland/X11 class and the desktop file name cannot disagree. It refuses a
+development build, and `package-linux-distro.py` refuses an archive whose desktop
+entry is not named for the executable's identity, so no `.deb`, `.rpm` or Arch
+package can carry `spaceport.development`.
 
 Each package is qualified before publication: `smoke-linux-packages.sh` installs
 it in pinned `ubuntu:24.04`, `debian:trixie`, Fedora and `archlinux` images,
@@ -340,10 +353,12 @@ leaves the old manifest untouched on failure. Packages are unsigned previews: pr
 There is no in-app Linux updater; packages update through each distro's own
 tooling.
 
-Run the packaging steps locally against an already-built binary:
+Run the packaging steps locally against an already-built binary. The build has to
+be the release identity the packages carry, so it is refused otherwise:
 
 ```sh
-cargo build --locked --release -p spaceport-gpui -p spaceport-acp
+SPACEPORT_PRODUCTION_VERSION=VERSION \
+  cargo build --locked --release -p spaceport-gpui -p spaceport-acp
 cargo install cargo-about --version 0.9.2 --locked --features cli
 python3 scripts/release/generate-notices.py /tmp/notices.txt
 bash scripts/release/package-linux.sh VERSION x86_64-unknown-linux-gnu \
@@ -645,14 +660,17 @@ restoring signing needs a signing job, not a code change here.
   that one keeps its AppId, directory, shortcuts and startup entry. The installer
   registers neither inherited `sheprd://` nor `herdr-gpui://` scheme, and
   `CloseApplications` stops only the executables it replaces.
-- Linux packaging installs `scripts/release/spaceport.desktop` as
-  `spaceport.development.desktop` under `share/applications` and the icon as
-  `share/icons/hicolor/scalable/apps/spaceport.svg`, both by Nix
-  (`flake.nix`) and by the [Linux packages](#spaceport-linux-packages);
-  `Icon=spaceport`, `Categories=Development;` and
-  `StartupWMClass` naming the app ID the window reports. The chat helper remains
-  `sheprd-acp`. The packages' name is `spaceport`; they install `/usr/bin/spaceport`
-  and `/usr/bin/sheprd-acp` and ship no legacy aliases.
+- Linux packaging installs `scripts/release/spaceport.desktop` under
+  `share/applications` and the icon as
+  `share/icons/hicolor/scalable/apps/spaceport.svg`. The entry is named after the
+  app ID the installed build reports, `<app id>.desktop`, and its
+  `StartupWMClass` names that same ID: the Nix flake (`flake.nix`) installs a
+  development build as `spaceport.development.desktop`, and the
+  [Linux packages](#spaceport-linux-packages) install the release identity,
+  `ai.2389.spaceport.desktop`. `Icon=spaceport` and `Categories=Development;` are
+  the same in both. The chat helper remains `sheprd-acp`. The packages' name is
+  `spaceport`; they install `/usr/bin/spaceport` and `/usr/bin/sheprd-acp` and
+  ship no legacy aliases.
 - `site/install.ps1` is still the inherited Sheprd installer, for a different
   product than these packages, so the two no longer share a directory, a
   shortcut or an AppUserModelID.

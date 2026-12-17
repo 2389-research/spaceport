@@ -9,8 +9,8 @@ pub(crate) const WINDOW_TITLE: &str = spaceport_client::APP_NAME;
 /// The external runtime that owns daemon announcements and release notes.
 pub(crate) const HERDR_NAME: &str = "Herdr"; // i18n: data
 
-// Development has its own identity. Signed macOS preview and stable builds
-// share `ai.2389.spaceport`, so the compiled channel selects the Sparkle feed.
+// Development has its own identity. The preview and production channels share
+// `ai.2389.spaceport`, so the compiled channel selects the Sparkle feed.
 pub(crate) const APP_ID: &str = env!("SPACEPORT_APP_ID");
 // Keep the inherited release route closed until Spaceport's identity is configured.
 const _: () = assert!(
@@ -19,15 +19,16 @@ const _: () = assert!(
 );
 
 /// What kind of build this is, decided once by the build script's
-/// `preview_identity::select`. Code that behaves differently in a signed
-/// release asks this, never the app ID or version strings.
+/// `preview_identity::select`. Code that behaves differently in a release build
+/// asks this, never the app ID or version strings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Channel {
     /// An ordinary local or worktree build.
     Development,
     /// The signed macOS preview route.
     MacosPreview,
-    /// The stable macOS Sparkle channel (`production`).
+    /// The production channel: the stable macOS Sparkle feed, and the Linux
+    /// packages, which update through their distribution's own tooling.
     Production,
 }
 
@@ -73,8 +74,9 @@ pub(crate) const CHANNEL: Channel = match Channel::parse(env!("SPACEPORT_BUILD_C
 /// Signed releases carry an explicit version; ordinary local builds say dev.
 pub(crate) const APP_VERSION: &str = env!("SPACEPORT_APP_VERSION");
 
-// Wayland app ID and X11 WM_CLASS. Linux desktop metadata uses the development
-// identity; production packaging remains blocked.
+// Wayland app ID and X11 WM_CLASS, from the same compiled identity: Linux
+// packages carry the release ID and an ordinary build carries the development
+// one.
 pub(crate) const LINUX_APP_ID: &str = APP_ID;
 
 // Even tab cells, as on herdr.dev, so short labels do not collapse to a sliver.

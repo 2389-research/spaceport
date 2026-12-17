@@ -282,7 +282,8 @@ class CommandLine(unittest.TestCase):
         sandbox = Sandbox(self)
         for platform, files in {
             "darwin": ["Contents/Info.plist", "Contents/MacOS/spaceport", "Contents/MacOS/sheprd-acp"],
-            "linux": ["bin/spaceport", "bin/sheprd-acp", "share/applications/spaceport.development.desktop",
+            "linux": ["bin/spaceport", "bin/sheprd-acp",
+                      f"share/applications/{ISOLATION.release_app_id()}.desktop",
                       "share/icons/hicolor/scalable/apps/spaceport.svg"],
         }.items():
             with self.subTest(platform=platform), patch.object(ISOLATION.sys, "platform", platform):
