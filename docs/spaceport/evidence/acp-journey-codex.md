@@ -58,9 +58,9 @@ Rosetta for an invalid code signature (`EXC_CRASH`, `SIGKILL (Code Signature
 Invalid)`, `Taskgated Invalid Signature`, recorded at
 `/Users/clint/Library/Logs/DiagnosticReports/codex-2026-12-17-133050.ips`), and
 that file is no longer inside the package: `~/.Trash/codex` held it at that
-minute. So neither macOS slice runs here. No other `codex` is installed: `which -a codex` names only the
-Homebrew shim, and the mise Node install, the npm global prefix and `~/.cargo/bin`
-hold none.
+minute. So neither macOS slice runs here. No other `codex` is installed:
+`which -a codex` names only the Homebrew shim, and the mise Node install, the
+npm global prefix and `~/.cargo/bin` hold none.
 
 Installing or repairing an agent CLI is out of scope for this issue, so the run
 below records the failure instead of changing the machine. `sheprd-acp agents`
@@ -152,9 +152,9 @@ failed; `signed_out` over all agents 13 passed, 0 failed (including
 | Complete the turn | blocked | needs a model reply | none |
 | Close the UI without killing the runtime | not_run | no Spaceport window was opened in this run, so no window close happened. The program was ended with `Ctrl+D` and exited 0 | [05-quit.screen.txt](acp-journey-codex/logs/primary/05-quit.screen.txt) |
 
-The queue rules behind the two `passed` rows are pinned by tests, not by this
-screen alone: a start failure leaves prompts queued rather than replaying them,
-and `Cancel` drops a held queue
+The two `passed` rows rest on those screens. The queue rules they exercise are
+pinned separately, without a clock or a socket: a held queue is not replayed and
+`Cancel` drops it
 (`session/tests/queue_hold.rs::a_signed_out_agent_holds_the_queue_instead_of_advancing_it`,
 `queue_hold::cancel_still_drops_a_held_queue_and_lets_prompts_through`), and the
 refused-turn path the bridge would use is
