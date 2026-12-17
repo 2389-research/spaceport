@@ -130,3 +130,48 @@ fn preset_commands_save_preview_and_remove_without_the_app() {
         "{empty:?}"
     );
 }
+
+#[test]
+fn a_saved_device_binding_resolves_without_connecting() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let state = tempfile::Builder::new()
+        .prefix("spcli-presets-device")
+        .tempdir()
+        .unwrap();
+    std::fs::create_dir(state.path().join("home")).unwrap();
+    let root = state.path().join("spaceport");
+    std::fs::create_dir(&root).unwrap();
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let hosts = root.join("rex-hosts.json");
+    std::fs::write(
+        &hosts,
+        r#"[{"account":"alex","host_id":"machine","label":"Lab","target":"alex@lab","uid":1000,"gid":10}]"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&hosts, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+    let added = isolated(
+        &["rex", "preset", "add", "spaceport", "--device", "Lab"],
+        state.path(),
+    );
+    assert_eq!(added.status.code(), Some(0), "{added:?}");
+
+    // Resolution reads the saved catalog only: the device may be offline.
+    let shown = isolated(
+        &["rex", "preset", "show", "spaceport", "--json"],
+        state.path(),
+    );
+    assert_eq!(shown.status.code(), Some(0), "{shown:?}");
+    let preview = json(&shown);
+    assert_eq!(preview["device"], "Lab", "{preview}");
+    assert_eq!(preview["problems"], serde_json::json!([]), "{preview}");
+
+    let validated = isolated(&["rex", "preset", "validate", "spaceport"], state.path());
+    assert_eq!(validated.status.code(), Some(0), "{validated:?}");
+    assert!(
+        String::from_utf8_lossy(&validated.stdout)
+            .contains("asks only for steps this client supports"),
+        "{validated:?}"
+    );
+}

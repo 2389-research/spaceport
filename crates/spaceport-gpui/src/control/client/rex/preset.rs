@@ -97,9 +97,9 @@ fn remove(name: &str) -> crate::Result<Output> {
 
 fn validate(name: &str) -> crate::Result<Output> {
     let preview = presets::resolve(name)?;
-    if preview.launchable() {
+    if preview.every_step_supported() {
         return Ok(Output::message(format!(
-            "{name} can launch every step it asks for"
+            "{name} asks only for steps this client supports; nothing was launched"
         )));
     }
     let reasons = preview
@@ -162,7 +162,7 @@ fn text(preview: &Preview) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     text.push_str(&format!("\nsteps  {steps}"));
-    if preview.launchable() {
+    if preview.every_step_supported() {
         text.push_str("\nEvery requested step is supported");
     } else {
         for problem in &preview.problems {

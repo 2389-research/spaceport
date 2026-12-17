@@ -54,7 +54,7 @@ fn a_preset_round_trips_and_keeps_argument_boundaries() -> anyhow::Result<()> {
 fn a_shell_preset_resolves_to_one_supported_step() {
     let preview = preset("spaceport").preview(&devices());
     assert_eq!(preview.device.as_deref(), Some("Lab"));
-    assert!(preview.launchable(), "{:?}", preview.problems);
+    assert!(preview.every_step_supported(), "{:?}", preview.problems);
     assert_eq!(preview.steps.len(), 1);
     assert_eq!(preview.steps[0].name, "workspace");
     assert!(preview.steps[0].supported);
@@ -66,7 +66,7 @@ fn a_target_binding_resolves_without_printing_the_target() {
     saved.device = "alex@lab".into();
     let preview = saved.preview(&devices());
     assert_eq!(preview.device.as_deref(), Some("Lab"));
-    assert!(preview.launchable());
+    assert!(preview.every_step_supported());
 }
 
 #[test]
@@ -113,7 +113,7 @@ fn every_step_rex_cannot_create_now_is_named() {
         panes: 3,
     };
     let preview = saved.preview(&devices());
-    assert!(!preview.launchable());
+    assert!(!preview.every_step_supported());
     let steps: Vec<&str> = preview.steps.iter().map(|step| step.name).collect();
     assert_eq!(
         steps,

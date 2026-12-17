@@ -208,8 +208,9 @@ pub(crate) struct Preview {
 }
 
 impl Preview {
-    /// Whether every requested step is one this client can create now.
-    pub(crate) fn launchable(&self) -> bool {
+    /// Whether every requested step is one this client could create now. It
+    /// says nothing about a launch: creating from a preset is separate work.
+    pub(crate) fn every_step_supported(&self) -> bool {
         self.problems.is_empty()
     }
 }

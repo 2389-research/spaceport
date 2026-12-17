@@ -50,7 +50,7 @@ fn a_preview_names_the_destination_and_every_unsupported_step() {
 }
 
 #[test]
-fn a_launchable_preview_says_so_and_a_stale_one_names_the_binding() {
+fn a_supported_preview_says_so_and_a_stale_one_names_the_binding() {
     let mut ready = preview();
     ready.problems.clear();
     ready.steps.truncate(1);
