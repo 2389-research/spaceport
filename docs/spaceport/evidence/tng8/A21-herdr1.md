@@ -19,3 +19,17 @@ A21's pass rule also covers real delivered notifications against a desktop
 notification daemon and the user's dismissal flow; this run verified the app's
 own notification surfaces and policy paths, not the D-Bus delivery leg. The
 `core` leg has not run.
+
+## 2026-12-17 — the same fixture at `b663b6f463`
+
+`native_notifications` ran alone on the owner's niri 26.04 Wayland session:
+**1 passed, 0 failed** in 4.97 s, `NOTIFICATIONS native PASS: all four offline
+previews drawn at narrow/wide sizes; disabled/delayed policy bypass and inert
+offline command verified` — [L3 log](logs/L3-desktop-niri-wayland-20261217.log).
+It also passed inside the full 14-fixture sweep
+([L5](logs/L5-sweep-desktop-niri-wayland-20261217.log)).
+
+Still owed, unchanged: a heard notification and a dismissal pass against the
+session's notification service (this host's niri session does own
+`org.freedesktop.Notifications`, so only a person is missing), the Windows run
+and the `core` leg. The leg stays `not_run`.

@@ -42,3 +42,19 @@ A53's pass rule's Core half (`P2·P2-a`, `P2·P2-e` — the restarted *hub*
 reporting `missed`, the document re-read through the unchanged machine ID)
 belongs to the `core` leg, which has not run. This record covers only the
 saved-state half on the Herdr 1 leg.
+
+## 2026-12-17 — the saved-state receipts at `b663b6f463`
+
+`native_saved_state_recovery` ran again on `tinyboi` (Fedora 44, owned Xvfb):
+**1 passed, 0 failed** in 26.04 s, with the same receipt set
+([L1-L2 log](logs/L1-L2-fedora44-xvfb-20261217.log), files under
+[`_raw/session-l-20261217/saved-state/`](_raw/session-l-20261217/saved-state/)).
+It re-tests the same three claims as the earlier run, all of which held again:
+three GUI launches against one continuously observed daemon each restoring the
+fresh authoritative list (`a-restored`, `b-restored`, `c-restored`), GUI B's
+tab close persisted and delivered to GUI C (`after-b` → `c-restored`), and the
+corrupted layout refused with `after-c` matching `before-c`.
+
+The `core` half of A53's rule (`P2·P2-a`, `P2·P2-e`) still has no Linux
+record: no herdr-core binary was available on this host. The leg stays
+`not_run`.

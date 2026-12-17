@@ -1,0 +1,49 @@
+Menu
+
+ox
+
++
+
+WORKSPACES
+
+(INITIAL SHELL>
+
+8
+
+Workspaces
+
+a
+
+3
+
+Herdr stopped
+
+new
+
+menu
+
+Herdr was stopped. Start it again when you're
+
+ready.
+
+Agents
+
+priority
+
+Start Herdr
+
+lo agents
+
+8
+
+‘AD ALL Devices
+
+on
+
+oO Om...
+
+® Short.
+
+© Report i
+
+dev

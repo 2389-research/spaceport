@@ -41,3 +41,20 @@ leaves no `started` file and the window holds 'Herdr stopped' for the full retry
 ceiling before the start button reconnects" (`L·L2`) and the quit/restart
 survival step (`M·M6`). Neither ran here: no window was opened and no fake
 `herdr` was staged. The leg stays `not_run`.
+
+## 2026-12-17 — the `L·L2` half, run
+
+`L·L2` ran at `b663b6f463` on `tinyboi` (Fedora 44, owned Xvfb, Herdr `0.9.5`
+digest-verified): `shutdown::native_local_shutdown_and_reconnect`
+**1 passed, 0 failed** in 47.69 s —
+[L1-L2 log](logs/L1-L2-fedora44-xvfb-20261217.log). The fixture staged a fake
+`herdr` on `PATH` that appends to a `started` trap and exits 1; after the owned
+daemon went away the window held "Herdr stopped" for **32,490 ms** (the full
+32 s retry ceiling, `hold.txt`), painted the stopped card at 640 and 900
+(OCR-verified), and its start button reconnected to a second daemon with a
+different boot id. `complete.txt` is present and the trap file was absent at
+the end.
+
+The leg still does not move: A03's row also names the macOS quit/restart step
+(`M·M6`), which has not run. Receipts for this run are under
+[`_raw/session-l-20261217/shutdown/`](_raw/session-l-20261217/shutdown/).

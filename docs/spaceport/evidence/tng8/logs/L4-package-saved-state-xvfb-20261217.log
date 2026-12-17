@@ -1,0 +1,52 @@
+# L4 installed-package run, 2026-12-17 — the shipped RPM binary on Xvfb
+
+The native saved-state fixture driven through the installed package's own
+binary, the way `.github/workflows/linux-preview.yml` qualifies a Linux
+preview (`SPACEPORT_TEST_GUI`). Host and display as the other Xvfb runs at
+`b663b6f463`; the fixture source is that revision, while the bytes under test
+are the installed package:
+
+| Field | Value |
+| --- | --- |
+| Package | `spaceport-20261217.1-1.x86_64`, built 2026-12-16 18:00 by build host `spaceport-release`, installed 2026-12-17 09:00:21, `Signature : (none)` (unsigned preview) |
+| Files it owns | `/usr/bin/spaceport`, `/usr/bin/sheprd-acp`, `/usr/share/applications/spaceport.development.desktop`, `/usr/share/icons/hicolor/scalable/apps/spaceport.svg`, five files under `/usr/share/licenses/spaceport/`; no systemd user units |
+| Binary under test | `/usr/bin/spaceport`, sha256 `bf274091e36ced0c3e783ec5eecb939d8f923cfbf952c5814c86ea1c5dcf59a0` |
+| Runtime | digest-verified Herdr `0.9.5` `herdr-linux-x86_64` in a private sandbox |
+
+The RPM does not record the commit it was built from, so this run qualifies
+those package bytes and not the branch revision above them.
+
+```sh
+SPACEPORT_TEST_GUI=/usr/bin/spaceport \
+SPACEPORT_SAVED_STATE_EVIDENCE=$HOME/spaceport-evidence-20261217/saved-state-package \
+cargo test --locked -p spaceport-gpui --all-features --test live_gui \
+  saved_state::recovery::native_saved_state_recovery -- \
+  --ignored --exact --nocapture --test-threads=1
+```
+
+```
+    Finished `test` profile [unoptimized] target(s) in 1.42s
+     Running tests/live_gui.rs (target/debug/build/spaceport-gpui/d17f2837ae1a412b/out/live_gui-d17f2837ae1a412b)
+
+running 1 test
+test saved_state::recovery::native_saved_state_recovery ... isolated daemon pid=308228 dir=/tmp/h4b3d9-4a70f85-0
+gui.log (last 40 lines, at most 600 chars each):
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+MESA: info: vulkan: No DRI3 support detected - required for presentation
+Note: you can probably enable DRI3 in your Xorg config
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 21.54s
+
+```
+
+Evidence tree (`$HOME/spaceport-evidence-20261217/saved-state-package`,
+73 files): `complete.txt` present, the five phase sha256 receipts,
+`repair-{640,900}.png` and their OCR reads, `rejected-tabs.bin`,
+`backup.json`, `herdr-events.txt`, `cleanup.txt`, `herdr.sha256`.
+
+So the installed package's binary attached to a private daemon, restored its
+saved view across three GUI launches, refused the corrupted layout while
+painting the repair guidance, never started a runtime of its own (the startup
+trap stayed empty) and exited its own processes.

@@ -1,0 +1,305 @@
+# L5 full live_gui sweep, 2026-12-17 — niri 26.04 Wayland on `tinyboi`
+
+`just test-gui`'s command, at `b663b6f463` with `--features integration-test`,
+serial, on the owner's niri session (same environment as
+[L3](L3-desktop-niri-wayland-20261217.log)), with fresh saved-state and
+shutdown evidence directories. 14 fixtures ran: **13 passed, 1 failed**
+(`native_sidebar`), 236.69 s.
+
+The earlier desktop run at `29e9d3b05f` was 8 passed, 6 failed. Every failure
+triaged then except `native_sidebar` is green here: `native_local_controls`
+and the font-probe tolerances (#428), `chat_start`'s tiling geometry (#429)
+and `native_application_menus` (#430) all passed, and the two stale-evidence
+reruns passed inside the sweep.
+
+`native_sidebar` fails reproducibly on this host (2 of 2 runs, and again alone
+with `--exact`): `SIDEBAR native paint FAIL: native paint probe
+"sidebar-child": child glyphs clipped: sidebar-child`. The host's default
+sans-serif is `Adwaita Sans` (`fc-match sans-serif`), text scale 1.0 — a
+host-font metric class of failure like #428, but with a different symptom
+(clipped label rather than a glyph-advance delta). It is recorded as observed,
+not classified: nothing here shows whether the probe's box or the fallback face
+is wrong. The symbol cascade is skipped on this host because no Nerd Font is
+installed.
+
+```
+    Finished `test` profile [unoptimized] target(s) in 2.57s
+     Running tests/live_gui.rs (target/debug/build/spaceport-gpui/4e32ca3f7138061f/out/live_gui-4e32ca3f7138061f)
+
+running 14 tests
+test chat_start::native_chat_start_errors ... CHAT START native case locale=en-US theme=dark width=480 error=disconnected text=⁨Spaceport⁩ is not connected
+CHAT START native case locale=en-US theme=dark width=480 error=missing text=⁨sheprd-acp⁩ was not found beside ⁨Spaceport⁩ or on PATH
+CHAT START native case locale=en-US theme=dark width=480 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp⁩
+CHAT START native case locale=en-US theme=dark width=900 error=disconnected text=⁨Spaceport⁩ is not connected
+CHAT START native case locale=en-US theme=dark width=900 error=missing text=⁨sheprd-acp⁩ was not found beside ⁨Spaceport⁩ or on PATH
+CHAT START native case locale=en-US theme=dark width=900 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp⁩
+CHAT START native case locale=en-US theme=light width=480 error=disconnected text=⁨Spaceport⁩ is not connected
+CHAT START native case locale=en-US theme=light width=480 error=missing text=⁨sheprd-acp⁩ was not found beside ⁨Spaceport⁩ or on PATH
+CHAT START native case locale=en-US theme=light width=480 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp⁩
+CHAT START native case locale=en-US theme=light width=900 error=disconnected text=⁨Spaceport⁩ is not connected
+CHAT START native case locale=en-US theme=light width=900 error=missing text=⁨sheprd-acp⁩ was not found beside ⁨Spaceport⁩ or on PATH
+CHAT START native case locale=en-US theme=light width=900 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp⁩
+CHAT START native case locale=en-XA theme=dark width=480 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+CHAT START native case locale=en-XA theme=dark width=480 error=missing text=[⁨sheprd-acp⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+CHAT START native case locale=en-XA theme=dark width=480 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp⁩]
+CHAT START native case locale=en-XA theme=dark width=900 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+CHAT START native case locale=en-XA theme=dark width=900 error=missing text=[⁨sheprd-acp⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+CHAT START native case locale=en-XA theme=dark width=900 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp⁩]
+CHAT START native case locale=en-XA theme=light width=480 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+CHAT START native case locale=en-XA theme=light width=480 error=missing text=[⁨sheprd-acp⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+CHAT START native case locale=en-XA theme=light width=480 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp⁩]
+CHAT START native case locale=en-XA theme=light width=900 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+CHAT START native case locale=en-XA theme=light width=900 error=missing text=[⁨sheprd-acp⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+CHAT START native case locale=en-XA theme=light width=900 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp⁩]
+CHAT START native case locale=en-XB theme=dark width=480 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+CHAT START native case locale=en-XB theme=dark width=480 error=missing text=⁨sheprd-acp⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+CHAT START native case locale=en-XB theme=dark width=480 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp⁩
+CHAT START native case locale=en-XB theme=dark width=900 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+CHAT START native case locale=en-XB theme=dark width=900 error=missing text=⁨sheprd-acp⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+CHAT START native case locale=en-XB theme=dark width=900 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp⁩
+CHAT START native case locale=en-XB theme=light width=480 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+CHAT START native case locale=en-XB theme=light width=480 error=missing text=⁨sheprd-acp⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+CHAT START native case locale=en-XB theme=light width=480 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp⁩
+CHAT START native case locale=en-XB theme=light width=900 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+CHAT START native case locale=en-XB theme=light width=900 error=missing text=⁨sheprd-acp⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+CHAT START native case locale=en-XB theme=light width=900 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp⁩
+CHAT START native PASS: 36 flashes; focus preserved
+
+gui.log (last 40 lines, at most 600 chars each):
+CHAT START native case locale=en-US theme=dark width=480 error=disconnected text=⁨Spaceport⁩ is not connected
+CHAT START native case locale=en-US theme=dark width=480 error=missing text=⁨sheprd-acp⁩ was not found beside ⁨Spaceport⁩ or on PATH
+CHAT START native case locale=en-US theme=dark width=480 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp⁩
+CHAT START native case locale=en-US theme=dark width=900 error=disconnected text=⁨Spaceport⁩ is not connected
+CHAT START native case locale=en-US theme=dark width=900 error=missing text=⁨sheprd-acp⁩ was not found beside ⁨Spaceport⁩ or on PATH
+CHAT START native case locale=en-US theme=dark width=900 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp⁩
+CHAT START native case locale=en-US theme=light width=480 error=disconnected text=⁨Spaceport⁩ is not connected
+CHAT START native case locale=en-US theme=light width=480 error=missing text=⁨sheprd-acp⁩ was not found beside ⁨Spaceport⁩ or on PATH
+CHAT START native case locale=en-US theme=light width=480 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp⁩
+CHAT START native case locale=en-US theme=light width=900 error=disconnected text=⁨Spaceport⁩ is not connected
+CHAT START native case locale=en-US theme=light width=900 error=missing text=⁨sheprd-acp⁩ was not found beside ⁨Spaceport⁩ or on PATH
+CHAT START native case locale=en-US theme=light width=900 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp⁩
+CHAT START native case locale=en-XA theme=dark width=480 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+CHAT START native case locale=en-XA theme=dark width=480 error=missing text=[⁨sheprd-acp⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+CHAT START native case locale=en-XA theme=dark width=480 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp⁩]
+CHAT START native case locale=en-XA theme=dark width=900 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+CHAT START native case locale=en-XA theme=dark width=900 error=missing text=[⁨sheprd-acp⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+CHAT START native case locale=en-XA theme=dark width=900 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp⁩]
+CHAT START native case locale=en-XA theme=light width=480 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+CHAT START native case locale=en-XA theme=light width=480 error=missing text=[⁨sheprd-acp⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+CHAT START native case locale=en-XA theme=light width=480 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp⁩]
+CHAT START native case locale=en-XA theme=light width=900 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+CHAT START native case locale=en-XA theme=light width=900 error=missing text=[⁨sheprd-acp⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+CHAT START native case locale=en-XA theme=light width=900 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp⁩]
+CHAT START native case locale=en-XB theme=dark width=480 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+CHAT START native case locale=en-XB theme=dark width=480 error=missing text=⁨sheprd-acp⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+CHAT START native case locale=en-XB theme=dark width=480 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp⁩
+CHAT START native case locale=en-XB theme=dark width=900 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+CHAT START native case locale=en-XB theme=dark width=900 error=missing text=⁨sheprd-acp⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+CHAT START native case locale=en-XB theme=dark width=900 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp⁩
+CHAT START native case locale=en-XB theme=light width=480 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+CHAT START native case locale=en-XB theme=light width=480 error=missing text=⁨sheprd-acp⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+CHAT START native case locale=en-XB theme=light width=480 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp⁩
+CHAT START native case locale=en-XB theme=light width=900 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+CHAT START native case locale=en-XB theme=light width=900 error=missing text=⁨sheprd-acp⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+CHAT START native case locale=en-XB theme=light width=900 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp⁩
+CHAT START native PASS: 36 flashes; focus preserved
+ok
+test native_application_menus ... APPLICATION MENUS native PASS: menu bar geometry, native clicks and keyboard reachability at two widths
+
+gui.log (last 40 lines, at most 600 chars each):
+APPLICATION MENUS native PASS: menu bar geometry, native clicks and keyboard reachability at two widths
+ok
+test native_gui_live ... isolated daemon pid=314750 dir=/tmp/h4c6d6-1130af8b-2
+GUI exited successfully; isolated daemon is still alive; cleaning up only owned children
+gui.log (last 40 lines, at most 600 chars each):
+GUI step 0 (initial painted surface) verified; waiting for Cmd-T new tab
+GUI step 1 (Cmd-T new tab) verified; waiting for Cmd-D right split
+GUI step 2 (Cmd-D right split) verified; waiting for Cmd-Shift-D below split
+GUI step 3 (Cmd-Shift-D below split) verified; waiting for previous tab
+GUI step 4 (previous tab) verified; waiting for next tab
+GUI step 5 (next tab) verified; waiting for Cmd-Shift-N workspace
+GUI step 6 (Cmd-Shift-N workspace) verified; waiting for workspace navigation
+GUI space switch verified: blank_frames=0 retained_paints=0 gap_observed_ms=151 observation_poll_ms=100
+GUI step 7 (workspace navigation) verified; waiting for return to full-width tab
+GUI step 8 (return to full-width tab) verified; waiting for text commit + Enter output
+GUI shell output verified (not command echo): HERDR_GUI_314771_OK
+GUI step 9 (text commit + Enter output) verified; waiting for native resize
+GUI native resize verified: ClientSurfaceSize { cols: 52, rows: 40 } -> ClientSurfaceSize { cols: 86, rows: 28 }
+GUI step 10 (native resize) verified; waiting for reconnect persisted state
+GUI step 11 (reconnect persisted state) verified; waiting for input after reconnect
+GUI input pipeline verified: frames=16 focus=true active=true probe=InputProbe { actions: 7, keys: 66, text: 64, compositions_discarded: 0 }
+GUI fresh input after reconnect verified: HERDR_GUI_314771_OK_RECONNECTED
+GUI step 12 (input after reconnect) verified; waiting for external workspace pushed to idle GUI
+GUI external workspace push verified: id=w3 revision=1 -> 2 command_to_observed_ms=107 response_to_observed_ms=76 bound_ms=3000 observation_poll_ms=100 unchanged_connection=true unchanged_focus=true no_refresh=true
+GUI second window verified: boot=314750-1797534175647533701 windows=2 first_space=w1 second_space=w2 second_panes=1 separate_inbox=true
+GUI integration PASS: same boot=314750-1797534175647533701, 3 workspaces / 4 tabs, persisted shell output after reconnect, external workspace pushed to idle GUI, second window on its own space
+daemon.log (last 40 lines, at most 600 chars each):
+herdr server running; you can use any herdr CLI command in another terminal.
+api socket: /tmp/h4c6d6-1130af8b-2/a.sock
+client socket: /tmp/h4c6d6-1130af8b-2/a-client.sock
+logs: /tmp/h4c6d6-1130af8b-2/config/herdr/herdr-server.log
+did you mean to open the Herdr TUI? run `herdr`; you do not need `herdr server`.
+config/herdr/herdr-server.log (last 40 lines, at most 600 chars each):
+2026-12-17T19:02:59.854745Z  INFO herdr::logging: spawning pane terminal event="pane.spawn.start" subsystem="pane" outcome="started" pane_id=4 rows=18 cols=23 scrollback_limit_bytes=10000000
+2026-12-17T19:02:59.858234Z  INFO herdr::logging: pane child spawned event="pane.spawned" subsystem="pane" outcome="ok" pane_id=4 pid=314999
+2026-12-17T19:02:59.861306Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T19:03:00.014927Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:03:00.015151Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:03:00.171179Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T19:03:00.171320Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T19:03:00.348474Z  INFO herdr::logging: spawning pane terminal event="pane.spawn.start" subsystem="pane" outcome="started" pane_id=5 rows=40 cols=51 scrollback_limit_bytes=10000000
+2026-12-17T19:03:00.356527Z  INFO herdr::logging: pane child spawned event="pane.spawned" subsystem="pane" outcome="ok" pane_id=5 pid=315023
+2026-12-17T19:03:00.357729Z  INFO herdr::logging: workspace created event="workspace.create" subsystem="workspace" outcome="ok" workspace_id="w2" pane_id=5
+2026-12-17T19:03:00.357760Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w2"
+2026-12-17T19:03:00.357777Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w2" tab_id="w2:t1"
+2026-12-17T19:03:00.531170Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w1"
+2026-12-17T19:03:00.531211Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T19:03:00.531439Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w1"
+2026-12-17T19:03:00.531457Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T19:03:00.722142Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:03:00.722286Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:03:01.631763Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:03:01.745671Z  INFO herdr::server::headless: client disconnected client_id=1
+2026-12-17T19:03:01.997604Z  INFO herdr::server::headless: client connected client_id=2 cols=86 rows=28 cell_width_px=8 cell_height_px=20 surface_active=true render_encoding=SemanticFrame
+2026-12-17T19:03:02.012640Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:03:02.987050Z  INFO herdr::server::headless: client connected client_id=3 cols=86 rows=28 cell_width_px=8 cell_height_px=20 surface_active=true render_encoding=SemanticFrame
+2026-12-17T19:03:02.999822Z  INFO herdr::logging: spawning pane terminal event="pane.spawn.start" subsystem="pane" outcome="started" pane_id=6 rows=28 cols=85 scrollback_limit_bytes=10000000
+2026-12-17T19:03:03.003441Z  INFO herdr::logging: pane child spawned event="pane.spawned" subsystem="pane" outcome="ok" pane_id=6 pid=315056
+2026-12-17T19:03:03.004071Z  INFO herdr::logging: workspace created event="workspace.create" subsystem="workspace" outcome="ok" workspace_id="w3" pane_id=6
+2026-12-17T19:03:03.004099Z  INFO herdr::logging: workspace renamed event="workspace.rename" subsystem="workspace" outcome="ok" workspace_id="w3"
+2026-12-17T19:03:04.829179Z  INFO herdr::server::headless: client connected client_id=4 cols=80 rows=24 cell_width_px=0 cell_height_px=0 surface_active=true render_encoding=SemanticFrame
+2026-12-17T19:03:04.955196Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:03:05.266916Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:03:05.512057Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w2"
+2026-12-17T19:03:05.512107Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w2" tab_id="w2:t1"
+2026-12-17T19:03:05.512198Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w2"
+2026-12-17T19:03:05.512221Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w2" tab_id="w2:t1"
+2026-12-17T19:03:05.580393Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w1"
+2026-12-17T19:03:05.580435Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:03:05.580536Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:03:05.771427Z  INFO herdr::server::headless: client disconnected client_id=3
+2026-12-17T19:03:05.793137Z  INFO herdr::server::headless: client disconnected client_id=2
+2026-12-17T19:03:05.795855Z  INFO herdr::server::headless: client disconnected client_id=4
+ok
+test native_input_shutdown_dialog ... INPUT shutdown ready: dialog
+
+gui.log (last 40 lines, at most 600 chars each):
+INPUT shutdown ready: dialog
+ok
+test native_input_shutdown_search ... INPUT shutdown ready: search
+
+gui.log (last 40 lines, at most 600 chars each):
+INPUT shutdown ready: search
+ok
+test native_input_shutdown_terminal ... INPUT shutdown ready: terminal
+
+gui.log (last 40 lines, at most 600 chars each):
+INPUT shutdown ready: terminal
+ok
+test native_local_controls ... ABOUT native PASS: Spaceport and upstream attribution glyphs, narrow layouts and focus
+LOCAL CONTROLS native PASS: local actions, popup isolation and focus at two sizes
+
+gui.log (last 40 lines, at most 600 chars each):
+ABOUT native PASS: Spaceport and upstream attribution glyphs, narrow layouts and focus
+LOCAL CONTROLS native PASS: local actions, popup isolation and focus at two sizes
+ABOUT native PASS: Spaceport and upstream attribution glyphs, narrow layouts and focus
+LOCAL CONTROLS native PASS: local actions, popup isolation and focus at two sizes
+
+gui.log (last 40 lines, at most 600 chars each):
+ABOUT native PASS: Spaceport and upstream attribution glyphs, narrow layouts and focus
+LOCAL CONTROLS native PASS: local actions, popup isolation and focus at two sizes
+ok
+test native_notifications ... NOTIFICATIONS native PASS: all four offline previews drawn at narrow/wide sizes; disabled/delayed policy bypass and inert offline command verified
+
+gui.log (last 40 lines, at most 600 chars each):
+NOTIFICATIONS native PASS: all four offline previews drawn at narrow/wide sizes; disabled/delayed policy bypass and inert offline command verified
+ok
+test native_shared_settings_fallback ... SHARED SETTINGS native PASS: one unreadable value kept its default beside a value that still applied
+
+gui.log (last 40 lines, at most 600 chars each):
+SHARED SETTINGS native PASS: one unreadable value kept its default beside a value that still applied
+ok
+test native_sidebar ... SIDEBAR native paint FAIL: native paint probe "sidebar-child": child glyphs clipped: sidebar-child
+SIDEBAR native symbol cascade: symbol cascade skipped (no Nerd Font installed)
+SIDEBAR native bidi: isolation marks take no room; Hebrew in visual order; en-XB "semeht 838 fo 838"
+SIDEBAR native glyphs FAIL: native paint probe "sidebar-child": child glyphs clipped: sidebar-child
+
+gui.log (last 40 lines, at most 600 chars each):
+SIDEBAR native paint FAIL: native paint probe "sidebar-child": child glyphs clipped: sidebar-child
+SIDEBAR native symbol cascade: symbol cascade skipped (no Nerd Font installed)
+SIDEBAR native bidi: isolation marks take no room; Hebrew in visual order; en-XB "semeht 838 fo 838"
+SIDEBAR native glyphs FAIL: native paint probe "sidebar-child": child glyphs clipped: sidebar-child
+
+thread 'native_sidebar' (317869) panicked at crates/spaceport-gpui/tests/live_gui.rs:474:5:
+native sidebar failed: exit status: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test native_sidebar_probe_failure_exits_without_aborting ... SIDEBAR native paint FAIL: native paint probe "sidebar-child": child label width: actual 126.666664px, expected 179px
+SIDEBAR native symbol cascade: symbol cascade skipped (no Nerd Font installed)
+SIDEBAR native bidi: isolation marks take no room; Hebrew in visual order; en-XB "semeht 838 fo 838"
+SIDEBAR native glyphs FAIL: native paint probe "sidebar-child": child label width: actual 126.666664px, expected 179px
+
+gui.log (last 40 lines, at most 600 chars each):
+SIDEBAR native paint FAIL: native paint probe "sidebar-child": child label width: actual 126.666664px, expected 179px
+SIDEBAR native symbol cascade: symbol cascade skipped (no Nerd Font installed)
+SIDEBAR native bidi: isolation marks take no room; Hebrew in visual order; en-XB "semeht 838 fo 838"
+SIDEBAR native glyphs FAIL: native paint probe "sidebar-child": child label width: actual 126.666664px, expected 179px
+ok
+test preview_branding::native_preview_branding ... RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":220.0,"y":137.3333282470703,"width":493.3333435058594,"height":590.6666870117188}}
+RICH CHAT READY case=conversation theme=dark width=714 height=892 hold_ms=0
+RICH CHAT native fixture PASS
+
+gui.log (last 40 lines, at most 600 chars each):
+RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":220.0,"y":137.3333282470703,"width":493.3333435058594,"height":590.6666870117188}}
+RICH CHAT READY case=conversation theme=dark width=714 height=892 hold_ms=0
+RICH CHAT native fixture PASS
+RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":160.0,"y":137.3333282470703,"width":544.0,"height":590.6666870117188}}
+RICH CHAT READY case=conversation theme=dark width=714 height=892 hold_ms=0
+RICH CHAT native fixture PASS
+
+gui.log (last 40 lines, at most 600 chars each):
+RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":160.0,"y":137.3333282470703,"width":544.0,"height":590.6666870117188}}
+RICH CHAT READY case=conversation theme=dark width=714 height=892 hold_ms=0
+RICH CHAT native fixture PASS
+RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":220.0,"y":137.3333282470703,"width":1049.3333740234375,"height":550.6666870117188}}
+RICH CHAT READY case=conversation theme=light width=1280 height=860 hold_ms=0
+RICH CHAT native fixture PASS
+
+gui.log (last 40 lines, at most 600 chars each):
+RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":220.0,"y":137.3333282470703,"width":1049.3333740234375,"height":550.6666870117188}}
+RICH CHAT READY case=conversation theme=light width=1280 height=860 hold_ms=0
+RICH CHAT native fixture PASS
+RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":160.0,"y":137.3333282470703,"width":480.6666564941406,"height":550.6666870117188}}
+RICH CHAT READY case=conversation theme=light width=650 height=860 hold_ms=0
+RICH CHAT native fixture PASS
+
+gui.log (last 40 lines, at most 600 chars each):
+RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":160.0,"y":137.3333282470703,"width":480.6666564941406,"height":550.6666870117188}}
+RICH CHAT READY case=conversation theme=light width=650 height=860 hold_ms=0
+RICH CHAT native fixture PASS
+ok
+test saved_state::recovery::native_saved_state_recovery ... isolated daemon pid=319204 dir=/tmp/h4c6d6-6b3a833-10
+gui.log (last 40 lines, at most 600 chars each):
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+MESA: info: vulkan: No DRI3 support detected - required for presentation
+Note: you can probably enable DRI3 in your Xorg config
+ok
+test shutdown::native_local_shutdown_and_reconnect ... isolated daemon pid=320596 dir=/tmp/h4c6d6-168e4bde-11
+isolated daemon pid=321833 dir=/tmp/h4c6d6-168e4bde-11
+gui.log (last 40 lines, at most 600 chars each):
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+MESA: info: vulkan: No DRI3 support detected - required for presentation
+Note: you can probably enable DRI3 in your Xorg config
+ok
+
+failures:
+
+failures:
+    native_sidebar
+
+test result: FAILED. 13 passed; 1 failed; 0 ignored; 0 measured; 24 filtered out; finished in 236.69s
+
+error: test failed, to rerun pass `-p spaceport-gpui --test live_gui`
+```
