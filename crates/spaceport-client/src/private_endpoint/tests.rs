@@ -136,6 +136,26 @@ fn a_second_listener_cannot_take_the_address() {
 
 #[cfg(unix)]
 #[test]
+fn a_path_over_the_socket_address_limit_names_the_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut path = dir.path().to_owned();
+    while path.as_os_str().len() <= SOCKET_PATH_LIMIT {
+        path.push("long-component");
+    }
+    path.push("p.sock");
+    let error = Listener::bind(&path).err().unwrap();
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "the socket path is {} bytes; Unix socket addresses hold at most {SOCKET_PATH_LIMIT} bytes",
+            path.as_os_str().len()
+        )
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn the_socket_and_its_directory_are_private() {
     use std::os::unix::fs::PermissionsExt;
     let address = address();

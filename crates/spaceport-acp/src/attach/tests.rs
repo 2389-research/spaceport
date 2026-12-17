@@ -244,3 +244,27 @@ fn a_frame_that_is_no_command_still_ends_the_connection() {
         Frame::Invalid
     ));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_path_over_the_socket_address_limit_names_the_limit() {
+    let id = EndpointId::random();
+    let dir = tempfile::tempdir().unwrap();
+    let mut root = dir.path().to_owned();
+    while root.as_os_str().len() <= spaceport_client::private_endpoint::SOCKET_PATH_LIMIT {
+        root.push("long-component");
+    }
+    let address = spaceport_chat_protocol::endpoint_path(&root, &id);
+    let (inputs, _receiver) = bounded(1);
+    let error = Server::listen(&address, inputs).err().unwrap();
+    let text = format!("{:#}", anyhow::Error::from(error));
+    assert_eq!(
+        text,
+        format!(
+            "could not listen for Spaceport at {}: the socket path is {} bytes; Unix socket addresses hold at most {} bytes",
+            address.display(),
+            address.as_os_str().len(),
+            spaceport_client::private_endpoint::SOCKET_PATH_LIMIT
+        )
+    );
+}
