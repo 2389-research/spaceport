@@ -5,7 +5,7 @@ How long ago something happened, in the largest whole unit that fits: `Now`,
 
 The crate names the unit and its count. It writes no words, because the app
 holds the messages and shows them in the reader's language. A clock that moved
-back saturates, so a time in the future reads as now.
+back reads as now rather than in the future, so callers saturate.
 
 ```rust
 use spaceport_ago::{Elapsed, elapsed};

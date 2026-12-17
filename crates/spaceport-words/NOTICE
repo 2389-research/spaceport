@@ -1,1 +1,133 @@
-../../NOTICE
+Spaceport
+Copyright 2026 2389 Research, Inc.
+
+Spaceport modifications are developed by 2389 Research, Inc. and licensed
+under the Apache License, Version 2.0. Original upstream notices follow.
+
+Sheprd
+Copyright 2026 Fabien Penso
+
+This product includes software developed as part of the Sheprd project (formerly Herdr UI),
+licensed under the Apache License, Version 2.0. The full license text is in
+LICENSE at the root of this repository.
+
+Portions of crates/spaceport-protocol are adapted from Herdr
+(https://github.com/herdrdev/herdr), also licensed under Apache-2.0. The
+adapted files, the upstream revision they came from, and the modifications
+made to them are recorded in crates/spaceport-protocol/NOTICE.md. No upstream
+NOTICE file was present at the revision used.
+
+The native GitHub integration's Arbor references and attribution are recorded
+in crates/spaceport-gpui/GITHUB-NOTICE.md.
+
+The shared settings schema, defaults, theme palettes, and status indicators in
+crates/spaceport-gpui/src/herdr_settings.rs, src/herdr_settings/, and src/sidebar/agents.rs
+are adapted from Herdr (https://github.com/herdrdev/herdr), Apache-2.0,
+revision 8ac9542757292f7a8d42a2d532bc6a8a33c7ffce: src/config/{model,sound,theme}.rs,
+src/app/{state,mod}.rs, and src/client/shell.rs. Adaptations include native RGB
+palette projection, bounded parsing, conflict-aware atomic persistence, and
+GPUI indicator rendering. No upstream NOTICE file was present at that revision.
+
+The notification policy and bundled audio assets adapted or copied from Herdr
+are attributed in crates/spaceport-sound/SOUND-NOTICE.md (Apache-2.0).
+Specifically, assets/sounds/done.mp3 and assets/sounds/request.mp3 are unmodified
+copies from https://github.com/herdrdev/herdr at revision
+8ac9542757292f7a8d42a2d532bc6a8a33c7ffce. The sound configuration, notification
+validation/timing policy, and system-player selection are adapted from that
+revision, with bounded workers, native focus, and cancellation added. No upstream
+NOTICE or separate audio license was present; the root Apache-2.0 license applies.
+
+Spaceport's nebula rocket artwork in design/spaceport-icon/rocket-nebula.png
+was generated and edited with OpenAI imagegen from an earlier Twemoji rocket
+(U+1F680) concept. Its derived application icons, platform catalogs, installer
+artwork and social cards preserve that provenance. Twemoji is Copyright
+Twitter, Inc. and contributors, CC BY 4.0:
+https://github.com/jdecked/twemoji/blob/b6b55fef1e8636b540a6d016a4729ca8cdf2e60b/assets/svg/1f680.svg
+https://creativecommons.org/licenses/by/4.0/
+The adaptations include sculpted rocket styling, a nebula background, platform
+cropping and a berry rim for development builds. assets/icons/LICENSE-twemoji contains the license;
+assets/icons/README.md records generation. Historical cream paw artwork remains
+original Sheprd artwork, licensed under Apache-2.0.
+
+The current saucer in design/spaceport-icon/ufo-nebula.png was generated with
+OpenAI imagegen by replacing the rocket in that nebula artwork. Current icons,
+platform catalogs, installer artwork and social cards derive from the saucer master.
+The earlier artwork and its Twemoji provenance remain preserved above.
+
+Historical screenshots and earlier artwork may show the former ram icon,
+adapted from Herdr's Apache-2.0 logo:
+https://github.com/herdrdev/herdr/blob/HEAD/assets/logo.svg
+That adaptation placed the ram and terminal prompt on an ivory tile, with
+modified scaling, placement, and flat graphite coloring. This attribution
+continues to apply to those historical depictions, not to the original paw.
+
+The built-in theme files in assets/themes/ are unmodified copies from
+iTerm2-Color-Schemes (https://github.com/mbadolato/iTerm2-Color-Schemes),
+Copyright (c) 2011 to Present Mark Badolato, MIT License; each theme's
+copyright belongs to its author. crates/spaceport-gpui/THEMES-NOTICE.md has the
+revision and the full license text.
+
+The icons assets/icons/error.svg and pass.svg are Codicons,
+Copyright (c) Microsoft Corporation, from
+https://github.com/microsoft/vscode-codicons at revision
+6b53088f5c55bce7107fb579765364f59cd4ad5d, unchanged, and licensed under
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/legalcode);
+assets/icons/LICENSE-codicons has the details. Visual Studio Code is a
+trademark of Microsoft Corporation, which does not make or endorse this app.
+
+The sidebar agent icons in assets/icons named agent-pi.svg, agent-claude.svg,
+agent-codex.svg (OpenAI mark), agent-gemini.svg, agent-cursor.svg,
+agent-devin.svg, agent-agy.svg (Antigravity), agent-cline.svg,
+agent-mastracode.svg (Mastra), agent-opencode.svg, agent-copilot.svg,
+agent-kimi.svg, agent-kiro.svg, agent-amp.svg, agent-grok.svg,
+agent-hermes.svg (Hermes Agent), agent-kilo.svg (Kilo Code),
+agent-qodercli.svg (Qoder), agent-qwen.svg, and agent-muse.svg (Meta mark)
+are from
+https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg/icons
+(the agents added later at revision 79b551cf26aab9ea4ac701fb807160950a5b860f,
+and agent-muse.svg at revision bcdb7c82792a854c2967f7328e11a30205ea584d);
+assets/icons/README.md lists the source file for each.
+SVG wrappers were simplified and dimensions set to 24px; paths are unchanged.
+Brand marks identify their respective products and remain their owners' trademarks.
+The lettermarks agent-omp.svg, agent-droid.svg, agent-letta.svg, and
+agent-maki.svg are original artwork, not those products' logos.
+
+The colored Lobe Icons in assets/icons/brand/ come from revision
+05260484d9f4de68f90cc87a634ae68fa4043efd. The Kimi and Qoder files
+contain only their colored detail. assets/icons/README.md lists the sources.
+
+assets/icons/brand/omp.svg comes from the oh-my-pi repository:
+https://github.com/can1357/oh-my-pi/tree/eded751bee10cedac1df7ace6616b8d2cf121a8a
+assets/icons/brand/maki.png comes from the Maki repository:
+https://github.com/tontinton/maki/tree/57b0a869aefc5afb81a9642cbdf33831b209f410
+
+MIT License
+
+Lobe Icons:
+Copyright (c) 2023 LobeHub
+
+oh-my-pi:
+Copyright (c) 2025 Mario Zechner
+Copyright (c) 2025-2026 Can Bölük
+Copyright (c) 2026 Stencil Labs, Inc.
+
+Maki:
+Copyright (c) 2026 Tony Solomonik
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
