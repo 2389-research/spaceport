@@ -146,7 +146,7 @@ fn snooze(_id: &str, _seconds: u64, _cx: &mut App) -> Response {
 /// What became of the last New Workspace this app asked a device for, and the
 /// step that follows it. Nothing is sent to a device to answer, and a request
 /// still out is reported as out rather than as the outcome before it.
-#[cfg(any(target_os = "macos", target_os = "linux", test))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn receipt(cx: &mut App) -> Response {
     let Some(monitor) = cx.try_global::<crate::rex::Monitor>() else {
         return Response::error(ErrorCode::Unsupported, "Rex observation is disabled");
@@ -158,7 +158,7 @@ fn receipt(cx: &mut App) -> Response {
 }
 
 /// Windows has no Rex surface, so no workspace was ever asked for.
-#[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn receipt(_cx: &mut App) -> Response {
     Response::error(ErrorCode::Unsupported, "Rex observation is disabled")
 }
