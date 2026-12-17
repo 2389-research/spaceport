@@ -62,7 +62,10 @@ impl View {
         self.input.read(cx).text().to_owned()
     }
 
-    #[cfg(all(feature = "integration-test", target_os = "macos"))]
+    #[cfg(all(
+        feature = "integration-test",
+        any(target_os = "macos", target_os = "linux")
+    ))]
     pub(crate) fn fixture_mark_composition(&self, window: &mut Window, cx: &mut App) -> bool {
         self.input.update(cx, |input, cx| {
             input.replace_and_mark_text_in_range(None, "観🚀", Some(1..3), window, cx);
@@ -72,7 +75,10 @@ impl View {
         })
     }
 
-    #[cfg(all(feature = "integration-test", target_os = "macos"))]
+    #[cfg(all(
+        feature = "integration-test",
+        any(target_os = "macos", target_os = "linux")
+    ))]
     pub(crate) fn fixture_composition_bounds(
         &self,
         window: &mut Window,
@@ -88,7 +94,10 @@ impl View {
         })
     }
 
-    #[cfg(all(feature = "integration-test", target_os = "macos"))]
+    #[cfg(all(
+        feature = "integration-test",
+        any(target_os = "macos", target_os = "linux")
+    ))]
     pub(crate) fn fixture_commit_composition(&self, window: &mut Window, cx: &mut App) -> bool {
         self.input.update(cx, |input, cx| {
             input.replace_text_in_range(None, "観測🛸", window, cx);
@@ -377,7 +386,10 @@ impl View {
                     .hover(|style| style.bg(rgb(theme.active)))
             })
             .when(!enabled, |button| button.opacity(0.45));
-        #[cfg(all(feature = "integration-test", target_os = "macos"))]
+        #[cfg(all(
+        feature = "integration-test",
+        any(target_os = "macos", target_os = "linux")
+    ))]
         let button = crate::smoke::ask_provider::control(id.into(), button);
         button
     }
@@ -487,7 +499,10 @@ impl View {
                             .child(fl!("ask-observed", time = at)),
                     )
                     .map(|button| {
-                        #[cfg(all(feature = "integration-test", target_os = "macos"))]
+                        #[cfg(all(
+        feature = "integration-test",
+        any(target_os = "macos", target_os = "linux")
+    ))]
                         let button = crate::smoke::ask_provider::control(
                             format!("ask-source-target-{}", source.target.0),
                             button,
@@ -752,7 +767,10 @@ impl Render for View {
                             )),
                     ),
             );
-        #[cfg(all(feature = "integration-test", target_os = "macos"))]
+        #[cfg(all(
+        feature = "integration-test",
+        any(target_os = "macos", target_os = "linux")
+    ))]
         let composer = crate::smoke::ask_provider::control(
             "ask-provider-composer".into(),
             composer.id("ask-provider-composer"),

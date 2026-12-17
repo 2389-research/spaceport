@@ -440,7 +440,10 @@ pub(crate) fn status(cx: &App) -> Option<sheprd_control_protocol::protocol::app:
     })
 }
 
-#[cfg(all(feature = "integration-test", target_os = "macos"))]
+#[cfg(all(
+    feature = "integration-test",
+    any(target_os = "macos", target_os = "linux")
+))]
 pub(crate) fn fixture_transcript(cx: &App) -> Option<Transcript> {
     Some(
         cx.try_global::<Shared>()?

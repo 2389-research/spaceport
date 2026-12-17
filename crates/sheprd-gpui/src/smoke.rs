@@ -73,7 +73,7 @@ mod local_controls;
 #[path = "smoke_ask.rs"]
 mod ask_fixture;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[path = "smoke_ask_provider.rs"]
 pub(crate) mod ask_provider;
 
@@ -258,7 +258,7 @@ fn create_external_workspace(
 }
 
 pub fn start(handle: WindowHandle<SheprdWindow>, cx: &mut App) {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     if ask_provider::enabled() {
         ask_provider::start(handle, cx);
         return;
@@ -698,7 +698,7 @@ async fn second_window(first: WindowHandle<SheprdWindow>, cx: &mut AsyncApp) -> 
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn key(name: &str, window: &mut Window, cx: &mut App) -> Result<()> {
     if !window.dispatch_keystroke(crate::keymap::parse_keystroke(name)?, cx) {
         bail!("unhandled CJK fixture key {name}");
@@ -785,17 +785,27 @@ fn type_text(
 }
 
 fn has_output(frame: &FrameData, marker: &str) -> bool {
-    frame.width > 0
-        && frame.cells.chunks(usize::from(frame.width)).any(|row| {
+    if frame.width == 0 {
+        return false;
+    }
+    // A marker wider than the terminal wraps onto the next row. Join the
+    // painted rows after dropping the daemon's trailing scrollbar cells and
+    // padding, so the same marker matches at any window width or cell metric.
+    frame
+        .cells
+        .chunks(usize::from(frame.width))
+        .map(|row| {
             row.iter()
                 .map(|cell| cell.symbol.as_str())
                 .collect::<String>()
                 // The daemon paints a scrollbar after the terminal's last column
                 // once this fixture has produced more than a screen of output.
                 .trim_end_matches(['▕', '▐'])
-                .trim()
-                == marker
+                .trim_end()
+                .to_owned()
         })
+        .collect::<String>()
+        .contains(marker)
 }
 
 /// The frame's non-blank rows, bounded for a failure message.

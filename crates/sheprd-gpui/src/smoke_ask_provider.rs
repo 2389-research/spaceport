@@ -1,7 +1,30 @@
 // ABOUTME: Qualifies native Ask input, real observation tools and exact source navigation.
 // ABOUTME: Requires explicit real-provider opt-in and uses only the harness's private daemon.
 use super::*;
+#[cfg(target_os = "macos")]
 use crate::sidebar::native_tests::{HostArrows, Target, host_arrow};
+#[cfg(target_os = "linux")]
+mod linux {
+    // GPUI paints real bounds in the Linux fixture too; only the click delivery differs.
+    #[derive(Default)]
+    pub(crate) struct HostArrows(pub std::collections::BTreeMap<String, gpui::Bounds<gpui::Pixels>>);
+    impl gpui::Global for HostArrows {}
+    pub(crate) fn host_arrow(id: String) -> impl gpui::IntoElement {
+        use gpui::Styled;
+        gpui::canvas(
+            |_, _, _| (),
+            move |bounds, _, _, cx| {
+                cx.default_global::<HostArrows>()
+                    .0
+                    .insert(id.clone(), bounds);
+            },
+        )
+        .absolute()
+        .size_full()
+    }
+}
+#[cfg(target_os = "linux")]
+use linux::{HostArrows, host_arrow};
 use sheprd_chat_protocol::{EntryKind, ToolContent, ToolStatus, Transcript};
 use sheprd_control_protocol::protocol::observation::{ExcerptKind, Reply as Observation};
 
@@ -63,6 +86,19 @@ async fn until<T>(
             return Ok(value);
         }
         if Instant::now() >= deadline {
+            if let Ok(Some(text)) = inspect(handle, cx, |view, _, cx| {
+                let view = view.read(cx);
+                let Some(surface) = view.live.surface.as_ref() else { return Ok(Some(String::from("<no surface>"))); };
+                let rows: Vec<String> = surface
+                    .frame
+                    .cells
+                    .chunks(usize::from(surface.frame.width))
+                    .map(|row| row.iter().map(|c| c.symbol.as_str()).collect::<String>())
+                    .collect();
+                Ok(Some(rows.join("\n")))
+            }) {
+                eprintln!("screen at {label} timeout:\n{text}");
+            }
             bail!("native provider fixture timed out: {label}");
         }
         cx.background_executor()
@@ -145,21 +181,56 @@ async fn tab_from_ask(
 }
 
 async fn click(handle: WindowHandle<SheprdWindow>, cx: &mut AsyncApp, id: &str) -> Result<()> {
-    let (target, point) = inspect(handle, cx, |_, window, cx| {
-        let point = cx
+    let point = inspect(handle, cx, |_, _, cx| {
+        Ok(cx
             .try_global::<HostArrows>()
             .and_then(|bounds| bounds.0.get(id))
             .context("native Ask control was not painted")?
-            .center();
-        Ok((Target::acquire(window)?, point))
+            .center())
     })?;
-    eprintln!(
-        "ASK provider native CLICK: {id} x={} y={} key_window={}",
-        point.x.to_f64(),
-        point.y.to_f64(),
-        target.is_key()
-    );
-    target.click(point.x.to_f64(), point.y.to_f64())?;
+    #[cfg(target_os = "macos")]
+    {
+        let target = inspect(handle, cx, |_, window, _| Ok(Target::acquire(window)?))?;
+        eprintln!(
+            "ASK provider native CLICK: {id} x={} y={} key_window={}",
+            point.x.to_f64(),
+            point.y.to_f64(),
+            target.is_key()
+        );
+        target.click(point.x.to_f64(), point.y.to_f64())?;
+    }
+    // Linux delivers the click through GPUI's own event dispatch on the real
+    // window, as the application-menus fixture does; it does not claim
+    // compositor-level input.
+    #[cfg(target_os = "linux")]
+    {
+        eprintln!(
+            "ASK provider native CLICK: {id} x={} y={} dispatch=gpui",
+            point.x.to_f64(),
+            point.y.to_f64()
+        );
+        AnyWindowHandle::from(handle).update(cx, |_, window, cx| {
+            window.dispatch_event(
+                PlatformInput::MouseDown(MouseDownEvent {
+                    position: point,
+                    button: MouseButton::Left,
+                    modifiers: Modifiers::none(),
+                    click_count: 1,
+                    first_mouse: false,
+                }),
+                cx,
+            );
+            window.dispatch_event(
+                PlatformInput::MouseUp(MouseUpEvent {
+                    position: point,
+                    button: MouseButton::Left,
+                    modifiers: Modifiers::none(),
+                    click_count: 1,
+                }),
+                cx,
+            );
+        })?;
+    }
     Ok(())
 }
 
@@ -234,6 +305,10 @@ async fn verify(handle: WindowHandle<SheprdWindow>, cx: &mut AsyncApp) -> Result
     let marker = format!("NATIVE_RESULT={value}");
     inspect(handle, cx, |view, window, cx| {
         window.focus(&view.read(cx).focus.clone(), cx);
+        // A paint after focusing is what installs the terminal's input handler
+        // for this focus; the keystrokes below need it before they dispatch.
+        window.refresh();
+        window.draw(cx).clear(cx);
         text(
             &format!("printf '\\nNATIVE_RESULT=%s\\n' '{value}'"),
             window,
@@ -405,7 +480,7 @@ async fn verify(handle: WindowHandle<SheprdWindow>, cx: &mut AsyncApp) -> Result
                 if !sheprd_chat_protocol::ask::TOOLS.contains(&tool.title.as_str()) {bail!("unexpected executable tool");}
                 if tool.title=="spaceport_list_sessions" && tool.status==ToolStatus::Completed {listed=true;}
                 for content in &tool.content {
-                    if let ToolContent::Text{text} =content && let Ok(Observation::Excerpt{source,kind:ExcerptKind::Terminal,text,observed_at_ms,..})=serde_json::from_str::<Observation>(text) && text.contains(&marker) && observed_at_ms>0 {target=Some(source.target);}
+                    if let ToolContent::Text{text} =content && let Ok(Observation::Excerpt{source,kind:ExcerptKind::Terminal,text,observed_at_ms,..})=serde_json::from_str::<Observation>(text) && text.replace('\n', "").contains(&marker) && observed_at_ms>0 {target=Some(source.target);}
                 }
             }
         }

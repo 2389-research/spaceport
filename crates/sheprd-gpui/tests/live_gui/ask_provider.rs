@@ -177,6 +177,19 @@ fn native_ask_provider_end_to_end() {
             "PATH",
             format!("{}:/usr/bin:/bin:/usr/sbin:/sbin", tools.display()),
         );
+    // The sandbox clears the environment. Pi still needs the provider key the
+    // harness already holds: forward the explicit provider variables without
+    // writing any credential to disk.
+    for name in [
+        "ANTHROPIC_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "GEMINI_API_KEY",
+        "OPENAI_API_KEY",
+    ] {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
     if let Some(root) = std::env::var_os("HERDR_TEST_ASK_PROVIDER_CAPTURE") {
         assert!(Path::new(&root).is_absolute());
         fs::create_dir_all(&root).unwrap();

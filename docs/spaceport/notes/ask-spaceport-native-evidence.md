@@ -220,3 +220,49 @@ The artifact regression first failed because a GUI PASS marker produced overall 
 The final artifact and opt-in guard filter passes two tests; the paid test remains ignored.
 These checks made no provider calls.
 Logs are `native-provider-verdict-{red,green}.log` and `native-provider-artifact-{red,green}.log` under `target/ask-spaceport/`.
+
+## Linux real-provider qualification
+
+Verified December 17, 2026 on a Wayland Linux desktop (`tinyboi`, q9dd).
+The opt-in fixture `ask_provider::native_ask_provider_end_to_end` passed for the first time on a
+platform other than macOS, and closed the exact source-chip click and Back acceptance step.
+
+- The restricted profile accepts only Pi 1.5.2 (`pi --version` must match exactly), and this machine
+  had 1.10.0 installed. A private 1.5.2 tree was staged under `/tmp` for the run.
+- The machine's agent directory is configured for `lunaroute`, which is not a Pi-core provider: it
+  comes from `@lunaroute/pi-extension`, and the restricted profile's `--no-extensions` disables it.
+  Pi then answers `No API key found for the selected model`. That matches the design guard against
+  a profile that relies on an unqualified provider extension.
+- The passing run used a test-only agent directory selecting a builtin provider (`anthropic`) and
+  forwarded the harness's existing provider key environment variable into the sandbox. Nothing was
+  written to disk and no user setting changed.
+- The fixture now un-gates for Linux: the Ask view and provider fixture compile there, and a Linux
+  click backend dispatches `MouseDown`/`MouseUp` through GPUI `PlatformInput` on the real window.
+- `has_output` and the observation excerpt marker check join wrapped rows, because the Linux window
+  is narrower and the marker soft-wraps.
+- The terminal input handler is installed by a paint after focusing, so the fixture repaints before
+  typing.
+- Fixture mode now reads its sandbox startup config when the real-provider Ask fixture runs, so the
+  written `chat.ask_enabled = true` takes effect.
+
+Evidence, from the passing run:
+
+| Check | Result |
+| --- | --- |
+| Precheck | `ASK provider native PRECHECK PASS` — staged Ask, workspace and tab navigation before submission |
+| Pi selection | `ASK provider native CLICK: ask-choose-pi` through GPUI dispatch |
+| One question | one user row, `one_question=true`, `observed_marker=true` |
+| Observation | `spaceport_list_sessions` and `spaceport_read_terminal` completed; the answer quoted the exact random marker |
+| Source | exact target cited, `source_target=237dc59b-211a-4c29-8dad-afb5fc60d619` |
+| Navigation | `ASK provider native CLICK: ask-source-target-237dc59b-…` opened the exact pane `w1:p1` (not `w1:p2`) |
+| Back | the Panel returned to Ask with no second user row |
+| Cleanup | owned helper released, private daemon survived app quit |
+
+Not proved by this run:
+
+- Linux click delivery is GPUI event dispatch on the real window, not compositor-delivered input.
+  It follows the existing application-menus fixture.
+- Native image captures could not be written: the Linux GPUI platform does not implement
+  `render_to_image`. The fixture was run without a capture root.
+- Manual OS IME behavior remains unrun.
+- Full workspace and platform CI remain unrun.

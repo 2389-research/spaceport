@@ -379,9 +379,15 @@ pub(crate) fn run() -> std::process::ExitCode {
     }
     #[cfg(feature = "integration-test")]
     let integration_test = mode == LaunchMode::Integration;
-    #[cfg(all(feature = "integration-test", target_os = "macos"))]
+    #[cfg(all(
+        feature = "integration-test",
+        any(target_os = "macos", target_os = "linux")
+    ))]
     let ask_provider_fixture = integration_test && smoke::ask_provider::enabled();
-    #[cfg(not(all(feature = "integration-test", target_os = "macos")))]
+    #[cfg(not(all(
+        feature = "integration-test",
+        any(target_os = "macos", target_os = "linux")
+    )))]
     let ask_provider_fixture = false;
     #[cfg(feature = "integration-test")]
     let sidebar_test = mode == LaunchMode::Sidebar;
@@ -413,7 +419,9 @@ pub(crate) fn run() -> std::process::ExitCode {
     }
     // Only read first-frame settings here. Migration, defaults refresh, and font
     // discovery run after opening; CLI and fixtures skip personal settings.
-    let appearance = if mode == LaunchMode::Normal {
+    // The real-provider Ask fixture reads its own sandbox config file, never
+    // personal settings: its sandbox sets XDG_CONFIG_HOME before launch.
+    let appearance = if mode == LaunchMode::Normal || ask_provider_fixture {
         // Before anything resolves a config path or the daemon's socket.
         crate::login_env::adopt_config_home();
         let started = std::time::Instant::now();

@@ -26,7 +26,7 @@ struct Isolated {
 
 #[path = "live_gui/ask.rs"]
 mod ask;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[path = "live_gui/ask_provider.rs"]
 mod ask_provider;
 #[path = "live_gui/chat_start.rs"]
