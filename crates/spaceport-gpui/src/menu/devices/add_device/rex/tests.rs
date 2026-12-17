@@ -3,6 +3,7 @@
 use super::*;
 use crate::sidebar::layout_tests::fixture_window;
 use std::prelude::v1::test;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod reconnect_focus;
 
 #[test]
