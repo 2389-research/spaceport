@@ -12,6 +12,7 @@ use spaceport_client::{
     Client, ClientEvent, ConnectOptions, ConnectTarget, Method, connect,
     protocol::{
         ClientKeyCode, ClientKeyKind, ClientPaneInputEvent, ClientShellSnapshot, ClientSurfaceSize,
+        PaneSurfaceFrame,
     },
 };
 use std::{
@@ -29,6 +30,25 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 mod observer;
 #[path = "live/plugins.rs"]
 mod plugins;
+#[path = "live/resources.rs"]
+mod resources;
+
+/// How often [`poll_until`] re-reads its probe.
+const POLL: Duration = Duration::from_millis(20);
+
+/// Re-reads `probe` every [`POLL`] until it answers, failing at `deadline`.
+/// A measurement of a process has no event to wait on: the process's own
+/// counts are the signal, and a released pane's thread is reaped seconds
+/// later, so reading once would count a reap still coming as retention.
+fn poll_until<T>(what: &str, deadline: Instant, mut probe: impl FnMut() -> Option<T>) -> T {
+    loop {
+        if let Some(answer) = probe() {
+            return answer;
+        }
+        assert!(Instant::now() < deadline, "waiting for {what}");
+        thread::sleep(POLL);
+    }
+}
 
 /// Verify the CLI contract used by the picker against an explicitly selected
 /// installation. Every command has the sandbox's cleared, private environment.
@@ -156,6 +176,7 @@ impl Daemon {
 struct Session {
     client: Client,
     snapshot: Option<Arc<ClientShellSnapshot>>,
+    surface: Option<Arc<PaneSurfaceFrame>>,
 }
 
 impl Session {
@@ -167,6 +188,7 @@ impl Session {
             )
             .unwrap(),
             snapshot: None,
+            surface: None,
         };
         session.until("stable welcome", |event| {
             if let ClientEvent::Connected(welcome) = event {
@@ -217,6 +239,7 @@ impl Session {
                     assert_eq!(surface.boot_id, snapshot.boot_id);
                     assert_eq!(surface.projection_revision, snapshot.revision);
                     surface.frame.validate().unwrap();
+                    self.surface = Some(surface.clone());
                 }
                 _ => {}
             }
@@ -228,22 +251,29 @@ impl Session {
     }
 
     fn response(&mut self, id: String) -> Value {
-        let mut result = None;
+        let response = self.response_value(id);
+        assert!(response.get("error").is_none(), "{response}");
+        response["result"].clone()
+    }
+
+    /// The whole response envelope for `id`, error included, for a caller that
+    /// must tell a refusal apart from a failure.
+    fn response_value(&mut self, id: String) -> Value {
+        let mut response = None;
         self.until("API response", |event| {
             if let ClientEvent::Response {
                 request_id,
-                response,
+                response: value,
             } = event
             {
                 assert_eq!(*request_id, id);
-                assert!(response.get("error").is_none(), "{response}");
-                result = Some(response["result"].clone());
+                response = Some(value.clone());
                 true
             } else {
                 false
             }
         });
-        result.unwrap()
+        response.unwrap()
     }
 
     fn focused(&mut self, workspace: &str, tab: &str) {
