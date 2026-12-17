@@ -202,9 +202,10 @@ pub fn separator(previous: &ResolvedToken, _current: &ResolvedToken) -> &'static
 
 /// Glyph budget for each token of a row that must fit `available` glyphs,
 /// or `None` for a token dropped entirely. Fixed-width icons always stay.
-/// When even one glyph per text token does not
-/// fit, text tokens are dropped from the left until the rest fit, then the
-/// survivors grow a glyph at a time in turn.
+/// When even one glyph per text token does not fit, the status word yields
+/// first, because it repeats the status mark and must not push out the tokens
+/// that name the agent's place. The other text tokens then drop from the left
+/// until the rest fit, and the survivors grow a glyph at a time in turn.
 pub fn budgets(
     row: &[ResolvedToken],
     fixed_width: impl Fn(&TokenKind) -> usize,
@@ -230,13 +231,15 @@ pub fn budgets(
     };
     let mut active = vec![true; row.len()];
     if minimum(&active) > available {
+        let is_status =
+            |index: usize| matches!(row[index].kind, TokenKind::Text(_, TextRole::Status));
         for (index, width) in flexible.iter().enumerate() {
             if *width > 0 {
                 active[index] = false;
             }
         }
         for index in (0..row.len()).rev() {
-            if flexible[index] == 0 {
+            if flexible[index] == 0 || is_status(index) {
                 continue;
             }
             active[index] = true;
