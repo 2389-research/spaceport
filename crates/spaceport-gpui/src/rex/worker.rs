@@ -2,7 +2,7 @@
 // ABOUTME: End the epoch on loss or backlog and shut down the socket on quit.
 use super::{Monitor, Observation, recovery};
 use gpui::App;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 use spaceport_control_protocol::protocol::rex::Failure;
 #[cfg(target_os = "macos")]
 use spaceport_rex_client::MAX_ROSTER_BYTES;
