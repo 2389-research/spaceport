@@ -237,6 +237,48 @@ and the window follows the snapshot that answers; `--json` answers with the
 `pane_id` it asked its host to focus. There is no `send`: this command never
 types into the terminal it opens.
 
+### Observed sessions
+
+`observe` reads the sessions this app has already read from its hosts and
+answers from that reading: it connects nothing, focuses nothing, types nothing
+and changes nothing. It says which sessions exist and what their daemons report
+about them, never what their terminals contain: for that, `herdr pane read`
+still owns the scrollback.
+
+A session is a pane of a connected host. Each row answers with an opaque
+`target`, the window it came from, the host and its label, the daemon boot and
+snapshot revision it was read as of, the pane, the workspace and tab labels the
+snapshot lists for it, the agent the daemon reports in that pane as the sidebar
+names it, and that agent's status in the daemon's own words: `idle`, `working`,
+`blocked`, `done` or `unknown`. It carries no prompt, terminal cell, path or
+draft.
+
+| Command | What it does |
+| --- | --- |
+| `observe sessions [--status STATUS] [--limit N] [--offset N]` | One page of the sessions every open window's hosts list, ordered by window, then host, then the snapshot's own pane order. `--status` keeps only rows the daemon reported that status for, so `--status blocked` is the agents waiting on a person. A page holds at most 64 rows; `--json` answers with `sessions`, `total`, `next` and `coverage` |
+| `observe show TARGET` | The one session a target from that page names |
+
+`coverage` is one row per host the app looked at, whether or not it offered a
+session: its `window`, its `host` (null when the window showed no Herdr 1 host),
+how many of its sessions the filter kept, and `unread` saying why it offered
+none: `disabled` for a host you turned off, `no_snapshot` for one the app has
+not read yet, and `no_host` for a window showing no Herdr 1 host at all, such
+as one holding only the app's own Core group. A short page therefore never reads
+as "nothing is running"; a host the app could not read is named as such, on the
+page and in the text output.
+
+A target is this app run's own word for one row, sixteen hexadecimal characters
+digested from the window, the host, the daemon boot and the pane. Nothing else
+resolves it, so a target from an earlier run of Spaceport, from another window,
+or from before that host's daemon restarted names no session: `observe show`
+exits 5 (`not_found`) and says to ask for a page again. A page of no rows, an
+offset past one million, and text that is not a target are refused as
+`invalid_request` (exit 1), and two rows that share one target as `ambiguous`
+(exit 1); none of them walks a window to answer. The command line refuses the
+first two as bad arguments (exit 2) before it sends anything. A page that
+matches nothing is still an answer (`total` 0) rather than an error, and
+`--window ID` narrows the walk to that one window.
+
 ### Rex
 
 On macOS or Linux, turn on **Settings → General → Use Rex** and restart Spaceport.
@@ -709,7 +751,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 53.
+instead, with no `op`. It reports the protocol version, currently 54.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.

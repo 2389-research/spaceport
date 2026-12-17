@@ -20,6 +20,7 @@ for what only Spaceport shows or keeps.
 | To | Run |
 | --- | --- |
 | Read the idle age Spaceport observed for this pane | `spaceport ui agent-idle --json` |
+| List the sessions Spaceport has read across every window and connected host, read-only, and name which agents are waiting on a person | `spaceport observe sessions --status blocked --json` |
 | Keep a note on this worktree (repository and branch) | `spaceport notes set waiting on CI` |
 | Silence this worktree's notifications | `spaceport worktree mute` |
 | Silence a whole host's notifications | `spaceport host mute studio` |

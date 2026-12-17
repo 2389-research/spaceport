@@ -10,6 +10,7 @@ spaceport COMMAND ... [--json] [--window ID]
   workspace     Move the selected workspace up or down its sidebar list
   chat          Native views of sheprd-acp chats: start, list, show, or act on one
   briefing      One session the window lists: its status, opening it, or marking what was read
+  observe       The sessions this app has read, read-only, and one of them by its target
   notes         Notes kept on worktrees
   worktree      Mute or unmute the caller's worktree
   host          List the window's hosts, show one, or mute one
@@ -155,6 +156,23 @@ spaceport briefing mark PANE --through BOUNDARY
     interval twice moves nothing. A BOUNDARY from another window, connection
     or app run, or later than anything this window observed, is refused and
     moves nothing.
+
+=== observe ===
+spaceport observe sessions [--status STATUS] [--limit N] [--offset N]
+    The sessions this app has read across every window and every connected
+    host: each one's opaque target, its host, its workspace and tab, the agent
+    the daemon reports in that pane, and that agent's status. One page holds at
+    most 64 rows; a host the app could not read, and a window showing no Herdr
+    1 host, say so instead of leaving it out. Nothing is connected, focused,
+    typed into or changed, and an empty page states which hosts it could not
+    read.
+    STATUS keeps only rows whose daemon reported it: idle, working, blocked,
+    done or unknown.
+spaceport observe show TARGET
+    One session, by the target a page printed. A target is this app run's own
+    word for one row, so one from an earlier run, another window or before a
+    daemon restarted names no session and exits 5. Nothing is read from the
+    host again: the answer is the row the app already holds.
 
 === notes ===
 spaceport notes [list]

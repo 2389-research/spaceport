@@ -8,6 +8,7 @@ mod chat;
 mod events;
 mod hosts;
 mod links;
+mod observe;
 mod rex;
 mod settings;
 mod tabs;
@@ -302,6 +303,7 @@ fn serve(incoming: socket::Incoming, state: &mut State, cx: &mut App) {
         Request::Link(call) => incoming.respond(links::serve(call, cx)),
         Request::Chat(call) => chat::serve(call, incoming, &mut state.watches, cx),
         Request::Briefing(call) => briefing::serve(call, incoming, &mut state.watches, cx),
+        Request::Observe(call) => observe::serve(call, incoming, &mut state.watches, cx),
     }
 }
 

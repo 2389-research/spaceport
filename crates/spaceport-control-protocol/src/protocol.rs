@@ -6,6 +6,7 @@ pub mod briefing;
 pub mod chat;
 pub mod events;
 pub mod hosts;
+pub mod observe;
 pub mod rex;
 pub mod settings;
 pub mod tabs;
@@ -65,7 +66,9 @@ use serde::{Deserialize, Serialize};
 /// 52: added the `rex attention` request, and the `rex acknowledge` and
 /// `rex snooze` requests beside it.
 /// 53: added the read-only `rex receipt` request and its reply.
-pub const PROTOCOL_VERSION: u32 = 53;
+/// 54: added the read-only `observe sessions` request and its reply, and the
+/// `observe show` request beside it.
+pub const PROTOCOL_VERSION: u32 = 54;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;
@@ -103,6 +106,8 @@ pub enum Request {
     Chat(Call<chat::ChatOp>),
     #[serde(rename = "briefing")]
     Briefing(Call<briefing::BriefingOp>),
+    #[serde(rename = "observe")]
+    Observe(Call<observe::ObserveOp>),
     #[serde(rename = "workspace")]
     Workspace(Call<workspace::WorkspaceOp>),
 }
@@ -142,6 +147,7 @@ impl Request {
             Self::Link(call) => &call.caller,
             Self::Chat(call) => &call.caller,
             Self::Briefing(call) => &call.caller,
+            Self::Observe(call) => &call.caller,
             Self::Workspace(call) => &call.caller,
         }
     }
@@ -169,6 +175,7 @@ impl Request {
             | Self::Work(_)
             | Self::Workspace(_)
             | Self::Briefing(_)
+            | Self::Observe(_)
             | Self::Link(_) => 0,
         };
         wait.min(MAX_WAIT_SECONDS)
@@ -257,6 +264,9 @@ pub enum Response {
     },
     Briefing {
         reply: briefing::Reply,
+    },
+    Observe {
+        reply: observe::Reply,
     },
     Error {
         code: ErrorCode,

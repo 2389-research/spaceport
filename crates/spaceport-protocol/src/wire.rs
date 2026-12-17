@@ -294,6 +294,20 @@ pub enum AgentStatus {
     Done,
     Unknown,
 }
+impl AgentStatus {
+    /// The word the wire writes for this status, which is also what a person
+    /// reading a command's text output sees: the daemon's own claim, spelled
+    /// once here so no caller keeps its own copy.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Working => "working",
+            Self::Blocked => "blocked",
+            Self::Done => "done",
+            Self::Unknown => "unknown",
+        }
+    }
+}
 fn deserialize_client_shell_agent_status<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<AgentStatus, D::Error> {
