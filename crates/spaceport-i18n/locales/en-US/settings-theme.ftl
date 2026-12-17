@@ -13,6 +13,8 @@ settings-theme-mode-hint = Light, dark, or follow the system. Pick a theme below
 settings-theme-side-hint = Which side of the pair the themes below change. Light: { $light } · Dark: { $dark }
 # Shown for the theme value that uses Herdr's own theme.
 settings-theme-follow-herdr = Follow Herdr
+# Stands in for the contrast row's description while the system sets the level.
+settings-theme-contrast-from-system = Windows sets this while a contrast theme is on.
 settings-theme-library-all = All
 settings-theme-library-ghostty = Ghostty
 settings-theme-library-herdr = Herdr

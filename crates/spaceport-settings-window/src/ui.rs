@@ -34,6 +34,7 @@ pub use number::{
 };
 pub use popover::{Dropdown, DropdownReport, Override, VALUE_MARK, dropdown, override_dropdown};
 pub use source::Source;
+pub use spaceport_settings::fields::Steps;
 pub use swatches::{HostColorChange, parse_hex_input, swatch_row};
 
 /// The height a settings row keeps, so rows with and without a control line up.

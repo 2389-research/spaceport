@@ -248,7 +248,8 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) {
         self.controls.active_face = face;
-        if self.persistence.quitting() || !FONT_SIZE_RANGE.contains(&size) || size.fract() != 0. {
+        // A size may hold a fraction of a pixel; the band is what it keeps.
+        if self.persistence.quitting() || !FONT_SIZE_RANGE.contains(&size) {
             return;
         }
         if self.controls.size(face, &self.config) == size {

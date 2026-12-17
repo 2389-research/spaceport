@@ -552,8 +552,13 @@ impl SettingsWindow {
         if self.persistence.closing() {
             return false;
         }
-        if !self.finish_number_edit(true, cx) || !self.finish_hex_edit(true, cx) {
-            return false;
+        // A draft that does not parse is dropped rather than written, so
+        // closing keeps the saved value instead of refusing to close.
+        if !self.finish_number_edit(true, cx) {
+            self.finish_number_edit(false, cx);
+        }
+        if !self.finish_hex_edit(true, cx) {
+            self.finish_hex_edit(false, cx);
         }
         self.dropdown = None;
         if !self.theme_dirty()

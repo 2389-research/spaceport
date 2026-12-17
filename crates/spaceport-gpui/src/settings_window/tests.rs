@@ -8,6 +8,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+mod accessibility;
 mod activity_bar_windows;
 mod app_icon;
 mod appearance_messages;
@@ -15,6 +16,7 @@ mod catalog_rows;
 mod config_watch;
 mod dropdown_save_gate;
 mod en_xa;
+mod invalid_draft_close;
 mod language_picker;
 mod language_reload;
 #[cfg(windows)]
@@ -36,6 +38,7 @@ mod search;
 #[cfg(unix)]
 mod shared_save_queue;
 mod sidebar_drafts;
+mod size_fractions;
 mod source_snapshot;
 mod stale_contrast;
 mod tab_layout;

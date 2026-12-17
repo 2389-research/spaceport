@@ -8,6 +8,16 @@ pub(in crate::settings_window) use spaceport_settings::catalog::*;
 
 use crate::i18n;
 
+/// Entries search opens that are not rows: a section heading, the set cards
+/// under one, and the search box, which their pages draw as a title or a
+/// control rather than a row group.
+#[cfg(test)]
+pub(in crate::settings_window) const ANCHORS: &[&str] = &[
+    "indicators-sets",
+    "integrations-search",
+    "sidebar-host-colours",
+];
+
 /// Indices into [`CATALOG`] of the entries whose title, description or page
 /// name contains `query`, ignoring case, in catalog order: each entry matched
 /// in this window's language and in English.

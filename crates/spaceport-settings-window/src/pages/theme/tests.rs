@@ -44,13 +44,14 @@ impl Render for Harness {
 /// listed, and no file behind the saved theme.
 fn values() -> Values<'static> {
     Values {
+        contrast_from_system: false,
         drafted_theme: "Nord",
         editing_light: false,
-        is_light: false,
         follows_herdr: false,
         high_contrast: false,
-        sources: Sources::ALL,
+        is_light: false,
         open_file: None,
+        sources: Sources::ALL,
     }
 }
 
@@ -181,6 +182,68 @@ fn the_follow_switch_reports_the_state_it_moves_to(cx: &mut TestAppContext) {
         matches!(reported(&reports), Some(Report::Follow(false))),
         "no longer following Herdr's own theme"
     );
+}
+
+/// The last frame's accessibility tree, drawn with accessibility on.
+fn drawn_tree(cx: &mut VisualTestContext) -> String {
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    cx.update(|window, _| window.debug_a11y_tree_json())
+        .unwrap_or_else(|| panic!("accessibility was not activated"))
+}
+
+/// The node of `tree` a screen reader hears as the switch named `label`.
+fn switch_node<'a>(tree: &'a str, label: &str) -> &'a str {
+    let wanted = format!("\"label\": \"{label}\"");
+    tree.split("\"accesskit_id\": \"")
+        .skip(1)
+        .find(|node| node.contains("\"role\": \"Switch\"") && node.contains(wanted.as_str()))
+        .unwrap_or_else(|| panic!("no switch named {label}"))
+}
+
+/// While the system's own contrast theme forces High, the switch shows it and
+/// cannot change it, and the row says the system sets it.
+#[gpui::test]
+fn a_system_contrast_theme_draws_high_on_a_switch_that_cannot_change_it(cx: &mut TestAppContext) {
+    let (reports, cx) = harness(
+        cx,
+        Values {
+            contrast_from_system: true,
+            high_contrast: true,
+            ..values()
+        },
+    );
+    let title = message(catalog::THEME_CONTRAST.title, &[]);
+    cx.simulate_accessibility_activation();
+    let tree = drawn_tree(cx);
+    let switch = switch_node(&tree, &title);
+    assert!(
+        switch.contains("\"toggled\": \"True\""),
+        "the switch shows High: {switch}"
+    );
+    assert!(
+        cx.debug_bounds("theme-contrast-reason").is_some(),
+        "the row says the system sets it"
+    );
+    assert!(
+        cx.debug_bounds("theme-contrast-description").is_none(),
+        "the reason replaces the description"
+    );
+    click(cx, "theme-contrast-toggle");
+    assert!(
+        reports.borrow().is_empty(),
+        "the switch cannot change it: {:?}",
+        reports.borrow()
+    );
+}
+
+/// Without a system contrast theme the switch is the one that writes.
+#[gpui::test]
+fn a_system_setting_does_not_disable_the_contrast_switch_otherwise(cx: &mut TestAppContext) {
+    let (_, cx) = harness(cx, values());
+    assert!(cx.debug_bounds("theme-contrast-reason").is_none());
 }
 
 /// The contrast switch reports the contrast it switches to, in both directions.

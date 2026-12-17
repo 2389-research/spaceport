@@ -28,14 +28,6 @@ const DESCRIPTION_OVERRIDES: &[&str] = &[
     "config-shared",
 ];
 
-/// Entries search opens that are not rows: a heading, the cards and a search
-/// box, which show their title but no description.
-const ANCHORS: &[&str] = &[
-    "indicators-sets",
-    "integrations-search",
-    "sidebar-host-colours",
-];
-
 /// Puts the window in the state where each page renders every row this
 /// platform has.
 fn show_every_row(view: &mut SettingsWindow, cx: &mut App) {
@@ -131,7 +123,8 @@ fn pages_draw_the_text_search_indexes() {
                 }
                 // A disabled row shows why in place of its description.
                 let disabled = cx.debug_bounds(selector(format!("{id}-reason"))).is_some();
-                if disabled || DESCRIPTION_OVERRIDES.contains(&id) || ANCHORS.contains(&id) {
+                if disabled || DESCRIPTION_OVERRIDES.contains(&id) || catalog::ANCHORS.contains(&id)
+                {
                     continue;
                 }
                 let drawn = cx

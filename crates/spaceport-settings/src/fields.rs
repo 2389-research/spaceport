@@ -12,6 +12,15 @@ use crate::sidebar_style::SidebarOverrides;
 use spaceport_client::protocol::ToastHerdrPosition;
 use std::ops::RangeInclusive;
 
+/// Whether a number field's setting holds whole numbers or a fraction of one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Steps {
+    /// A count the setting stores as an integer, so only ASCII digits parse.
+    Whole,
+    /// A length the setting stores as `f32`, so `13.5` parses.
+    Fractional,
+}
+
 /// Every number field the pages show; the selector is the control's id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NumberField {
@@ -46,6 +55,15 @@ impl NumberField {
             Self::ToastDelay => 0.0..=3600.0,
             Self::SoundVolume => 0.0..=f32::from(SoundConfig::MAX_VOLUME),
             Self::TerminalPadding(..) => 0.0..=MAX_PADDING,
+        }
+    }
+
+    /// What the field accepts, from the type its setting is stored as: a
+    /// count is a `u16`, while a size or a spacing is an `f32`.
+    pub fn steps(self) -> Steps {
+        match self {
+            Self::ChatMaxWidth | Self::ToastDelay | Self::SoundVolume => Steps::Whole,
+            Self::FontSize(_) | Self::Spacing(_) | Self::TerminalPadding(..) => Steps::Fractional,
         }
     }
 }

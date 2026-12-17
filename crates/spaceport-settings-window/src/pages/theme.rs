@@ -38,12 +38,16 @@ const LIBRARY_HERDR: &str = "settings-theme-library-herdr";
 /// The button that opens the saved theme when it is a file.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 const OPEN_FILE: &str = "settings-theme-open-file";
+/// What the contrast row says while the system's own contrast theme decides
+/// the level.
+const CONTRAST_FROM_SYSTEM: &str = "settings-theme-contrast-from-system";
 
 /// Every id this module names without arguments, so a test can check each is a
 /// message. The open-file button's is named only where that button is drawn;
 /// the pair's description names its own arguments, checked with them.
 #[cfg(test)]
 pub(crate) const MESSAGE_IDS: &[&str] = &[
+    CONTRAST_FROM_SYSTEM,
     DARK,
     FOLLOW_HERDR_NAME,
     LIBRARY_ALL,
@@ -119,6 +123,9 @@ pub enum Report {
 /// The values one render of the Theme page draws.
 #[derive(Clone)]
 pub struct Values<'a> {
+    /// Whether the system's own contrast theme forces the high level, so the
+    /// switch shows it and cannot change it.
+    pub contrast_from_system: bool,
     /// The theme value the next choice builds on: an unsaved draft, else the
     /// saved one.
     pub drafted_theme: &'a str,
@@ -127,7 +134,7 @@ pub struct Values<'a> {
     /// Whether Herdr names the theme in both appearances, so the switch speaks
     /// for the whole setting.
     pub follows_herdr: bool,
-    /// Whether the contrast in effect is the high one.
+    /// Whether the contrast in effect is the high one, the system's included.
     pub high_contrast: bool,
     /// Whether the theme in effect is light, so the strip marks Light.
     pub is_light: bool,
@@ -305,7 +312,15 @@ fn contrast_row(drawn: &Drawn<'_>) -> ui::Row {
     let theme = drawn.theme;
     let high = drawn.values.high_contrast;
     let on_report = drawn.on_report.clone();
-    ui::row(theme, &catalog::THEME_CONTRAST).switch(
+    let row = ui::row(theme, &catalog::THEME_CONTRAST);
+    // The system's contrast theme wins over the saved setting: the switch
+    // shows the level it gives and has no click to turn it off.
+    if drawn.values.contrast_from_system {
+        return row
+            .disabled(message(CONTRAST_FROM_SYSTEM, &[]))
+            .switch(ui::toggle(theme, "theme-contrast-toggle", high, false));
+    }
+    row.switch(
         ui::toggle(theme, "theme-contrast-toggle", high, true).on_click(move |_, window, cx| {
             let contrast = if high {
                 Contrast::Standard

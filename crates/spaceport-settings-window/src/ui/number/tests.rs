@@ -8,25 +8,51 @@ use std::{
 };
 
 #[test]
-fn parse_number_accepts_integers_inside_the_band_only() {
+fn parse_number_accepts_whole_numbers_inside_the_band_only() {
     let band = 0.0..=48.0;
-    assert_eq!(parse_number(" 14 ", &band), Some(14.));
-    assert_eq!(parse_number("0", &band), Some(0.));
-    assert_eq!(parse_number("48", &band), Some(48.));
-    assert_eq!(parse_number("49", &band), None);
-    assert_eq!(parse_number("-1", &band), None);
-    assert_eq!(parse_number("1.5", &band), None);
-    assert_eq!(parse_number("", &band), None);
-    assert_eq!(parse_number("abc", &band), None);
+    assert_eq!(parse_number(" 14 ", &band, Steps::Whole), Some(14.));
+    assert_eq!(parse_number("0", &band, Steps::Whole), Some(0.));
+    assert_eq!(parse_number("48", &band, Steps::Whole), Some(48.));
+    assert_eq!(parse_number("49", &band, Steps::Whole), None);
+    assert_eq!(parse_number("-1", &band, Steps::Whole), None);
+    assert_eq!(parse_number("1.5", &band, Steps::Whole), None);
+    assert_eq!(parse_number("", &band, Steps::Whole), None);
+    assert_eq!(parse_number("abc", &band, Steps::Whole), None);
+}
+
+/// A field whose setting holds a fraction parses a decimal, and refuses
+/// anything that is not one number the same way.
+#[test]
+fn parse_number_accepts_a_decimal_inside_a_fractional_band() {
+    let band = 0.0..=48.0;
+    assert_eq!(parse_number("13.5", &band, Steps::Fractional), Some(13.5));
+    assert_eq!(parse_number(" 8 ", &band, Steps::Fractional), Some(8.));
+    assert_eq!(parse_number("47.75", &band, Steps::Fractional), Some(47.75));
+    // A dot at either end leaves the digits beside it.
+    assert_eq!(parse_number("13.", &band, Steps::Fractional), Some(13.));
+    assert_eq!(parse_number(".5", &band, Steps::Fractional), Some(0.5));
+    // Digits and one dot, in the band: a sign, a second dot, a grouping or a
+    // unit is not a number the field holds.
+    for text in [
+        "", " ", ".", "13.5.1", "48.5", "-1.5", "+1.5", "1,5", "13px", "1e2",
+    ] {
+        assert_eq!(
+            parse_number(text, &band, Steps::Fractional),
+            None,
+            "{text:?}"
+        );
+    }
 }
 
 #[test]
-fn seed_text_shows_the_whole_number_to_type_over() {
+fn seed_text_shows_the_number_the_field_holds() {
     assert_eq!(seed_text(13.), "13");
     assert_eq!(seed_text(0.), "0");
     assert_eq!(seed_text(48.), "48");
-    // A fractional stored value is shown, and written, as its whole part.
-    assert_eq!(seed_text(13.7), "13");
+    // A setting that holds a fraction shows it, so opening the field again
+    // writes back the value it opened on.
+    assert_eq!(seed_text(13.5), "13.5");
+    assert_eq!(seed_text(8.25), "8.25");
 }
 
 #[test]
@@ -34,14 +60,33 @@ fn finish_typed_commits_one_whole_number_inside_the_band() {
     let band = 0.0..=48.0;
     for (text, expected) in [("14", 14.), (" 14 ", 14.), ("0", 0.), ("48", 48.)] {
         assert_eq!(
-            finish_typed(text, false, true, &band),
+            finish_typed(text, false, true, &band, Steps::Whole),
             NumberFinish::Commit(expected),
             "{text:?}"
         );
     }
     for text in ["", "   ", "49", "65536", "-1", "1.5", "abc", "2 4", "+24"] {
         assert_eq!(
-            finish_typed(text, false, true, &band),
+            finish_typed(text, false, true, &band, Steps::Whole),
+            NumberFinish::Invalid,
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn finish_typed_commits_a_decimal_a_fractional_band_holds() {
+    let band = 8.0..=48.0;
+    for (text, expected) in [("13.5", 13.5), ("8", 8.), (" 47.75 ", 47.75)] {
+        assert_eq!(
+            finish_typed(text, false, true, &band, Steps::Fractional),
+            NumberFinish::Commit(expected),
+            "{text:?}"
+        );
+    }
+    for text in ["", "7.5", "48.5", "1.5.1", "13.5px"] {
+        assert_eq!(
+            finish_typed(text, false, true, &band, Steps::Fractional),
             NumberFinish::Invalid,
             "{text:?}"
         );
@@ -53,16 +98,16 @@ fn finish_typed_carries_a_pasted_line_no_further_than_one_number() {
     let band = 0.0..=48.0;
     // A pasted line can bring the padding of the line it came from.
     assert_eq!(
-        finish_typed(" 24\n", false, true, &band),
+        finish_typed(" 24\n", false, true, &band, Steps::Whole),
         NumberFinish::Commit(24.)
     );
     // Two lines are two numbers, and this field holds one.
     assert_eq!(
-        finish_typed("24\n48", false, true, &band),
+        finish_typed("24\n48", false, true, &band, Steps::Whole),
         NumberFinish::Invalid
     );
     assert_eq!(
-        finish_typed("24px", false, true, &band),
+        finish_typed("24px", false, true, &band, Steps::Whole),
         NumberFinish::Invalid
     );
 }
@@ -70,20 +115,23 @@ fn finish_typed_carries_a_pasted_line_no_further_than_one_number() {
 #[test]
 fn finish_typed_waits_for_an_input_method_and_escape_reads_nothing() {
     let band = 0.0..=48.0;
-    assert_eq!(finish_typed("", true, true, &band), NumberFinish::Composing);
     assert_eq!(
-        finish_typed("二十四", true, true, &band),
+        finish_typed("", true, true, &band, Steps::Whole),
+        NumberFinish::Composing
+    );
+    assert_eq!(
+        finish_typed("二十四", true, true, &band, Steps::Whole),
         NumberFinish::Composing
     );
     // Escape drops the text, whatever it holds and whether or not it composes.
     for text in ["", "abc", "99", "24"] {
         assert_eq!(
-            finish_typed(text, false, false, &band),
+            finish_typed(text, false, false, &band, Steps::Whole),
             NumberFinish::Revert,
             "{text:?}"
         );
         assert_eq!(
-            finish_typed(text, true, false, &band),
+            finish_typed(text, true, false, &band, Steps::Whole),
             NumberFinish::Revert,
             "{text:?}"
         );

@@ -5,7 +5,7 @@
 use super::{PageState, SettingsWindow};
 use crate::{
     config::{Config, FOLLOW_HERDR, ThemeName},
-    contrast::{Contrast, luminance},
+    contrast::{Contrast, luminance, system_high_contrast},
     settings_window::themes::{Choice, Scope},
 };
 use gpui::{prelude::*, *};
@@ -30,7 +30,8 @@ impl SettingsWindow {
             follows_herdr: [true, false]
                 .into_iter()
                 .all(|light| ThemeName::follows_herdr(&page_state.config.theme, light)),
-            high_contrast: page_state.config.contrast == Contrast::High,
+            high_contrast: page_state.config.contrast.or_system() == Contrast::High,
+            contrast_from_system: system_high_contrast(),
             sources: self.themes.sources,
             open_file: page::theme_file(self.edited_theme()),
         };

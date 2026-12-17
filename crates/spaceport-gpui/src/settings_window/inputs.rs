@@ -113,8 +113,9 @@ impl SettingsWindow {
             return true;
         };
         let range = edit.field.range();
+        let steps = edit.field.steps();
         let composing = edit.input.read(cx).is_composing();
-        let finished = ui::finish_typed(edit.input.read(cx).text(), composing, save, &range);
+        let finished = ui::finish_typed(edit.input.read(cx).text(), composing, save, &range, steps);
         if finished == ui::NumberFinish::Invalid {
             edit.invalid = true;
             cx.notify();
