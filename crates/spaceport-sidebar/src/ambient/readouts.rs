@@ -5,8 +5,8 @@
 //! it.
 
 use super::{
-    draw::{G, Ink, Sweep, arc_points},
-    stage::{TAU, hash, pulse, ramp, sample},
+    draw::{G, Ink, Sweep, arc_trace},
+    stage::{TAU, hash, pulse, ramp},
 };
 
 /// Spare height at which the readouts start to show, and the height at which
@@ -56,8 +56,8 @@ fn cues(g: &mut G<'_>) {
 fn backlight(g: &mut G<'_>) {
     let aspect = if g.i == 1 || g.i == 8 { 1.35 } else { 0.92 };
     for j in 0..6 {
-        let ring = arc_points(0., 0., 103. - j as f32 * 12., 0., TAU, 48, aspect);
-        g.path(&ring, 0.014, 0., Ink::Primary);
+        let ring = arc_trace(0., 0., 103. - j as f32 * 12., 0., TAU, aspect);
+        g.trace(48, 0.014, 0., Ink::Primary, ring);
     }
     let (q, i, h) = (g.q, g.i as f32, g.unit_h);
     for side in [-1., 1.] {
@@ -221,14 +221,13 @@ fn channels(g: &mut G<'_>, top: f32, base: f32, spare: f32, narrow: f32, band: f
 fn waves(g: &mut G<'_>, v: f32, narrow: f32, band: f32) {
     let (q, m) = (g.q, g.m);
     for k in 0..3 {
-        let curve = sample(96, |f, _| {
+        let c = if k % 2 == 0 { Ink::Primary } else { Ink::Muted };
+        g.trace(96, band * (0.57 - 0.14 * k as f32), 1., c, |f, _| {
             let swell = (0.28 + 0.72 * pulse((f - 0.5) * 4.)) * narrow;
             let wave = 11. * (f * TAU * (3. + k as f32) + q * (k as f32 + 1.) + m).sin()
                 + 6. * (f * 14. - q).cos();
             (f * 180. - 90., v + swell * wave)
         });
-        let c = if k % 2 == 0 { Ink::Primary } else { Ink::Muted };
-        g.path(&curve, band * (0.57 - 0.14 * k as f32), 1., c);
     }
     for j in -4..=4 {
         let x = 21. * j as f32;
