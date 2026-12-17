@@ -464,6 +464,18 @@ fn every_failure_has_one_class() {
             Failure::ChangedIdentity,
         ),
         (Error::Incompatible(30), Failure::IncompatibleApi),
+        (
+            Error::Ssh(spaceport_rex_client::ssh::Error::InvalidPin(Box::new(
+                Error::Version,
+            ))),
+            Failure::IncompatibleApi,
+        ),
+        (
+            Error::Ssh(spaceport_rex_client::ssh::Error::InvalidPin(Box::new(
+                Error::Incompatible(30),
+            ))),
+            Failure::IncompatibleApi,
+        ),
         (Error::Version, Failure::IncompatibleApi),
         (
             Error::MissingMethod("session.list"),

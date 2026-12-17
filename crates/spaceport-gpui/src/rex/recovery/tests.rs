@@ -178,7 +178,7 @@ fn a_quick_failure_can_arm_the_next_attempt() {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[gpui::test]
-fn a_busy_picker_keeps_the_retry_alive(cx: &mut gpui::TestAppContext) {
+fn a_second_window_defers_the_retry_instead_of_cancelling_it(cx: &mut gpui::TestAppContext) {
     use crate::{rex::restore::tests::host, sidebar::layout_tests::fixture_window};
     cx.add_window(fixture_window);
     cx.add_window(fixture_window);

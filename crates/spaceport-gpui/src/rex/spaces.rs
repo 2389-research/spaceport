@@ -508,11 +508,7 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         self.restore_rex_pane(key, true, window, cx);
-        // A second read loss before the first frame still belongs to this recovery.
-        let monitor = cx.global_mut::<Monitor>();
-        if monitor.input_view().is_some() {
-            monitor.terminal_attempt = 1;
-        }
+        cx.global_mut::<Monitor>().mark_replacement(key);
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]

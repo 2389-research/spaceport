@@ -213,6 +213,13 @@ impl Monitor {
         (offset > 0).then(|| (active.key.clone(), offset))
     }
 
+    pub(super) fn mark_replacement(&mut self, key: Option<&Key>) {
+        // The worker may already have stopped before the UI gets its next turn.
+        if matches!(&self.input, Input::Attached(active) if Some(&active.key) == key) {
+            self.terminal_attempt = 1;
+        }
+    }
+
     pub(crate) fn can_resume_input(&self, cx: &App) -> bool {
         let Input::Attached(active) = &self.input else {
             return false;
@@ -221,7 +228,8 @@ impl Monitor {
         (!active.mailbox.stopped() || active.mailbox.read_loss().is_some())
             && !active.mailbox.writes_pending()
             && !view.line_interrupted()
-            && (view.live_frame().is_some() || self.terminal_attempt > 0)
+            && !view.ended()
+            && (view.received_frame() || self.terminal_attempt > 0)
             && self
                 .space()
                 .and_then(|space| space.tab())
@@ -502,11 +510,15 @@ pub(crate) fn poll(host: &SpaceportWindow, window: &mut Window, cx: &mut Context
             {
                 return;
             }
-            if monitor.health == Health::Live
-                && host.menu.page.is_none()
-                && (host.rex_can_focus(window, cx)
-                    || active.view.read(cx).focus_handle().is_focused(window))
-            {
+            if monitor.health == Health::Live {
+                // Wait for the owning window. An explicit interruption or
+                // navigation revokes the attachment while we wait.
+                if host.menu.page.is_some()
+                    || !(host.rex_can_focus(window, cx)
+                        || active.view.read(cx).focus_handle().is_focused(window))
+                {
+                    return;
+                }
                 let key = active.key.clone();
                 let scroll = monitor.recovery_scroll(cx);
                 let monitor = cx.global_mut::<Monitor>();

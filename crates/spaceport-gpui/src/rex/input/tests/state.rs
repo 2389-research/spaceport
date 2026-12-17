@@ -93,6 +93,26 @@ fn a_program_that_ended_keeps_its_last_screen_on_view(cx: &mut gpui::TestAppCont
 }
 
 #[gpui::test]
+fn a_clean_read_loss_waits_for_the_menu_without_giving_it_the_terminal(
+    cx: &mut gpui::TestAppContext,
+) {
+    cx.add_window_view(|window, cx| {
+        let mut host = crate::sidebar::layout_tests::fixture_window(window, cx);
+        let (key, mailbox) = attached_split(&host, cx);
+        mailbox.expired_read_for_test();
+        assert!(!cx.global::<Monitor>().can_resume_input(cx));
+        cx.global_mut::<Monitor>().mark_replacement(Some(&key));
+        host.menu.page = Some(crate::menu::Page::Devices);
+        assert!(cx.global::<Monitor>().can_resume_input(cx));
+        poll(&host, window, cx);
+        assert!(cx.global::<Monitor>().can_resume_input(cx));
+        cx.global_mut::<Monitor>().interrupt_resume();
+        assert!(!cx.global::<Monitor>().can_resume_input(cx));
+        host
+    });
+}
+
+#[gpui::test]
 fn another_window_cannot_consume_the_owners_stream_loss(cx: &mut gpui::TestAppContext) {
     let owner = cx.add_window(crate::sidebar::layout_tests::fixture_window);
     let other = cx.add_window(crate::sidebar::layout_tests::fixture_window);

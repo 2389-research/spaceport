@@ -149,18 +149,7 @@ impl Channel {
                     Err(error) => Err(error),
                 };
                 let Err(error) = result else { return };
-                let pin = cx.update(|cx| {
-                    let monitor = Monitor::find_mut(device.as_deref(), cx)?;
-                    if monitor.health != Health::Live {
-                        return None;
-                    }
-                    if device.is_none() || !error.retryable_transport() || monitor.pin.is_none() {
-                        failed(device.as_deref(), cx);
-                        return None;
-                    }
-                    monitor.screens.health = Some(Health::Connecting);
-                    monitor.pin.clone()
-                });
+                let pin = cx.update(|cx| interrupted(device.as_deref(), &error, cx));
                 let (Some(target), Some(pin)) = (device.clone(), pin) else {
                     return;
                 };
@@ -244,6 +233,23 @@ impl Channel {
             }
         }
     }
+}
+
+fn interrupted(device: Option<&str>, error: &Error, cx: &mut App) -> Option<Arc<control::Pin>> {
+    let monitor = Monitor::find_mut(device, cx)?;
+    if monitor.health != Health::Live
+        || device.is_none()
+        || !error.retryable_transport()
+        || monitor.pin.is_none()
+    {
+        failed(device, cx);
+        return None;
+    }
+    monitor.screens = Samples {
+        health: Some(Health::Connecting),
+        ..Samples::default()
+    };
+    monitor.pin.clone()
 }
 
 fn failed(device: Option<&str>, cx: &mut App) {

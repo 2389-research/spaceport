@@ -159,7 +159,8 @@ if [[ ${2:-} == --devices ]]; then
         rex_device::native_rex_hosts -- --ignored --exact --nocapture
     ) | while IFS= read -r line; do
       printf '%s\n' "$line"
-      [[ $line == rex_fixture_workspace_ready ]] || continue
+      # Serial libtest writes the test name before the first stdout line.
+      [[ $line == rex_fixture_workspace_ready || $line == 'test rex_device::native_rex_hosts ... rex_fixture_workspace_ready' ]] || continue
       # Read the private server once after selection. No idle observer must survive SSH setup.
       test ! -e external.json
       "$reader" --native "$sock" <identity.json >workspace.json

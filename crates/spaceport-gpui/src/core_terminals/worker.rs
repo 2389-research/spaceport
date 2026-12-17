@@ -123,6 +123,13 @@ impl Mailbox {
         self.parked.store(false, Ordering::Release);
     }
 
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+    pub(crate) fn expired_read_for_test(&self) {
+        let lost = std::time::Instant::now() - Duration::from_secs(40);
+        assert!(self.read_loss.set((lost, 0)).is_ok());
+        self.stop();
+    }
+
     pub(crate) fn stop(&self) {
         self.stop.store(true, Ordering::Release);
     }
