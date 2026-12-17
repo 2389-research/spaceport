@@ -41,3 +41,14 @@ path, including one live CLI route; the palette, the shortcut and the dialog
 were never opened, and no refusal was compared between the CLI and a dialog.
 The leg stays `not_run` until the `M·M8`/`W·W1` cross-check records the
 four-path table.
+
+## Linux native menu fixture (L·L3 rerun, 2026-12-17)
+
+`native_application_menus` passed on the developer desktop `tinyboi` (niri
+26.04 Wayland, Herdr 0.9.5) at 1200 px and 360 px, with the three
+`native_input_shutdown_*` fixtures — see
+[`logs/L4-niri-wayland-desktop-20261217.log`](logs/L4-niri-wayland-desktop-20261217.log).
+The fixture had to draw the frames it measures (`dc760223c`); #430's cover fix
+in `render_application_menu` was present. This covers the native menu bar's
+click and keyboard reachability on Linux; it does not produce the four-path
+table the row asks for, so the leg stays `not_run`.

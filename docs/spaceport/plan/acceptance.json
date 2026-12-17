@@ -456,8 +456,9 @@
           "evidence": [
             "evidence/tng8/A21-herdr1.md",
             "evidence/tng8/logs/L3-desktop-niri-wayland.log",
-            "evidence/t13-macos-acceptance.md",
-            "evidence/tng8/logs/L3-desktop-niri-wayland-20261217.log"
+            "evidence/tng8/logs/L3-desktop-niri-wayland-20261217.log",
+            "evidence/tng8/logs/L4-niri-wayland-desktop-20261217.log",
+            "evidence/t13-macos-acceptance.md"
           ]
         },
         "core": {
@@ -864,7 +865,8 @@
         "herdr1": {
           "status": "not_run",
           "evidence": [
-            "evidence/tng8/A35-herdr1.md"
+            "evidence/tng8/A35-herdr1.md",
+            "evidence/tng8/logs/L4-niri-wayland-desktop-20261217.log"
           ]
         },
         "core": {

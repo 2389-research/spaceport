@@ -33,3 +33,20 @@ Still owed, unchanged: a heard notification and a dismissal pass against the
 session's notification service (this host's niri session does own
 `org.freedesktop.Notifications`, so only a person is missing), the Windows run
 and the `core` leg. The leg stays `not_run`.
+
+## D-Bus delivery leg (2026-12-17)
+
+See [`logs/L4-niri-wayland-desktop-20261217.log`](logs/L4-niri-wayland-desktop-20261217.log).
+An isolated Herdr 0.9.5 daemon and a Spaceport app attached over `--socket`,
+with `[ui.toast] delivery = "system"` in the app's view settings (local
+`notifications.enabled` default `false`), posted one
+`org.freedesktop.Notifications.Notify` per spaced `herdr notification show` on
+the real session bus: `app_name "Spaceport"`, the sent title and body, the
+`default` action. None was posted while the host was muted
+(`spaceport host mute local`), one after unmute, and none after
+`spaceport app quit`. Two shows under ~0.5 s apart produced one Notify.
+
+Still not proved: a workspace- or tab-scoped mute of a `NeedsAttention` or
+`Finished` notice (those need a detected agent in a pane; the custom notice
+carries no workspace or pane — a device mute does hold it back and is what the
+table tests), and the `core` leg.
