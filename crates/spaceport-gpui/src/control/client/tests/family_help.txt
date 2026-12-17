@@ -215,6 +215,31 @@ spaceport rex doctor [--device DEVICE] [--probe]
     Exits 1 when any device failed, 0 otherwise, 4 with nothing to explain,
     5 for an unknown DEVICE, 7 when a probe could not be answered in time,
     8 when Rex is off. A probe that runs out answers with what it read.
+spaceport rex preset list [--json]
+    The saved project presets: name, saved device and layout.
+spaceport rex preset show NAME [--json]
+    The destination NAME resolves to, every step it asks for, and which steps
+    this client can create now. A stale device, an ambiguous binding or an
+    unsupported step is reported but does not stop the preview.
+spaceport rex preset add NAME --device DEVICE [options]
+spaceport rex preset edit NAME --device DEVICE [options]
+    Save a preset, or replace every field of an existing one by the same name.
+    DEVICE is a saved Rex label or its saved target. Options:
+    --directory DIR     an absolute project directory on the device
+    --agent AGENT       the agent to start, a name or path
+    --arg VALUE         one agent argument, repeated; VALUE may begin with a
+                        dash, as --model does, and is kept separate
+    --env NAME          an environment variable the device reads, repeated;
+                        never a value
+    --layout MODE       single (the default), columns or rows
+    --panes N           panes for a split layout, 2 to 8
+spaceport rex preset remove NAME
+    Delete only NAME; other presets and their order stay as they are.
+spaceport rex preset validate NAME
+    Refuse NAME when it cannot be launched now: a stale or ambiguous device,
+    an invalid field, or a step Rex revision 31 does not create. Exits 1 with
+    every reason.
+No preset command needs Spaceport running, and no command logs a preset.
 spaceport rex inspect FILE
     What a recorded control fixture holds: its protocol, API revision,
     transport, target, frames, requests and checkpoints. No app needed.
