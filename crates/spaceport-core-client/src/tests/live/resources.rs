@@ -12,9 +12,10 @@ const CYCLES: usize = 96;
 /// the way the app reconnects after the Core restarts.
 const RECONNECTS: usize = 12;
 
-/// Subscriptions held at once, the client's whole in-flight call budget
-/// (`MAX_IN_FLIGHT` in `connection.rs`), so the peak is the ceiling itself.
-const BUDGET: usize = 64;
+/// Subscriptions held at once. The same count as the client's `MAX_IN_FLIGHT`
+/// (`connection.rs`), but not the same resource: a stream leaves `pending` once
+/// its answer arrives, so held routes never fill that budget.
+const STREAMS: usize = 64;
 
 /// Descriptors and threads the private Core may hold above its baseline once
 /// every round released. A round that leaked its socket, attachment or
@@ -70,6 +71,13 @@ fn descriptors(pid: u32) -> usize {
         .stderr(Stdio::null())
         .output()
         .unwrap();
+    // `lsof` exits non-zero when it cannot read the pid; without this an exited
+    // or unreadable Core would be measured as holding no descriptor.
+    assert!(
+        output.status.success(),
+        "lsof could not read pid {pid}: {}",
+        output.status
+    );
     String::from_utf8_lossy(&output.stdout)
         .lines()
         .filter(|line| line.starts_with('f'))
@@ -282,7 +290,7 @@ fn a_private_core_returns_to_baseline_across_reconnects() {
 
 #[test]
 #[ignore = "needs HERDR_CORE_TEST_BINARY"]
-fn a_private_core_carries_the_whole_subscription_budget() {
+fn a_private_core_holds_sixty_four_subscription_streams() {
     let fixture = Fixture::start();
     let core = fixture.core();
     // One subscription before the baseline, for the same reason as one round.
@@ -290,7 +298,7 @@ fn a_private_core_carries_the_whole_subscription_budget() {
 
     let baseline = fixture.sample();
     let started = Instant::now();
-    let subscriptions: Vec<_> = (0..BUDGET).map(|_| core.subscribe().unwrap()).collect();
+    let subscriptions: Vec<_> = (0..STREAMS).map(|_| core.subscribe().unwrap()).collect();
     let full = fixture.sample();
     for subscription in &subscriptions {
         assert_eq!(subscription.terminals.len(), 1);
@@ -300,7 +308,7 @@ fn a_private_core_carries_the_whole_subscription_budget() {
     let elapsed = started.elapsed();
 
     settle(
-        &format!("{BUDGET} subscriptions open at once, then released"),
+        &format!("{STREAMS} subscriptions open at once, then released"),
         baseline,
         baseline.peak(full),
         final_sample,
