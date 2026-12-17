@@ -10,7 +10,9 @@
 //! window without notifying it (`SpaceportWindow::redraw_terminal`). Moving
 //! marks, the status marks and the activity bar's busy pulse, draw in the
 //! window's mark layer (`mark_layer`), so their frames do not invalidate it
-//! either.
+//! either. The optional ambient scene behind the rows is the one exception:
+//! while a style is on, its loop rebuilds this cached view at
+//! [`spaceport_motion::AMBIENT_MAX_FPS`]; off by default, it costs nothing.
 //!
 //! The rows still come from `SpaceportWindow::render_sidebar`, so their listeners
 //! and state stay where they were.

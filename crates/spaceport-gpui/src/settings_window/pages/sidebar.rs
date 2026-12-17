@@ -73,6 +73,7 @@ impl SettingsWindow {
             activity_bar: page.config.sidebar_style.activity_bar,
             agent_idle_icon: page.config.agent_idle_icon,
             agents_placement: page.config.agents_placement,
+            ambient: page.config.sidebar_style.ambient,
             device_footer: page.config.sidebar_style.device_footer,
             hosts: &hosts,
             layout: page.config.layout.mode,
@@ -119,6 +120,7 @@ impl SettingsWindow {
     fn answer_sidebar(&mut self, report: Report, window: &mut Window, cx: &mut Context<Self>) {
         match report {
             Report::ActivityBar(on) => self.commit_style(cx, |style| style.activity_bar = on),
+            Report::Ambient(ambient) => self.commit_style(cx, |style| style.ambient = ambient),
             Report::DeviceFooter(footer) => {
                 self.commit_style(cx, |style| style.device_footer = footer)
             }

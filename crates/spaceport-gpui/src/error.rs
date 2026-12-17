@@ -166,6 +166,9 @@ pub enum Error {
         #[source]
         source: spaceport_client::Error,
     },
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[error(transparent)]
+    RexWorkspace(#[from] crate::rex::workspace::Error),
     #[error("The page's picture could not be turned into a PNG")]
     ScreenshotImage,
     #[error("Could not write the screenshot to {}: {source}", path.display())]

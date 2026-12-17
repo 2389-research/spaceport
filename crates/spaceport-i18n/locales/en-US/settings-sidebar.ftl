@@ -15,6 +15,10 @@ settings-sidebar-select-group-dim = Group, dim others
 settings-sidebar-footer-always = Always
 settings-sidebar-footer-auto = Auto
 settings-sidebar-footer-never = Never
+settings-sidebar-ambient-off = Off
+settings-sidebar-ambient-starfield = Starfield
+settings-sidebar-ambient-warp = Warp grid
+settings-sidebar-ambient-orbit = Orbit sweep
 settings-sidebar-placement-panel = Own section
 settings-sidebar-placement-nested = Under workspaces
 

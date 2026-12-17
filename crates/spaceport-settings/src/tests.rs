@@ -23,6 +23,7 @@ mod agent_idle_age;
 mod agent_skill;
 mod agents_header;
 mod agents_placement;
+mod ambient;
 mod app_icon;
 mod appearance;
 mod backdrop;

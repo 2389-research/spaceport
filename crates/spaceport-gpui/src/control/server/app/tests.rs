@@ -11,6 +11,8 @@ mod core_window;
 mod core_window_new;
 mod new_window;
 mod refusal;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod rex_workspace;
 mod window_size;
 mod workspaces;
 
@@ -21,10 +23,21 @@ fn call<T>(op: T) -> Call<T> {
     }
 }
 
+fn run(name: &str, cx: &mut App) -> Response {
+    command(call(CommandOp::Run { name: name.into() }), cx)
+}
+
 fn code(response: &Response) -> Option<ErrorCode> {
     match response {
         Response::Error { code, .. } => Some(*code),
         _ => None,
+    }
+}
+
+fn message(response: &Response) -> &str {
+    match response {
+        Response::Error { message, .. } | Response::Done { message } => message,
+        other => panic!("expected an answer with a message, got {other:?}"),
     }
 }
 

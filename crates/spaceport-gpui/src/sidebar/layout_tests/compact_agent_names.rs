@@ -127,27 +127,33 @@ fn check_terminal_row(cx: &mut gpui::TestAppContext, right_to_left: bool) {
                 cx.default_global::<TextProbes>().0.clear();
                 full_draw(window, cx).clear(cx);
                 let text = &cx.global::<TextProbes>().0;
-                // The fixture agent works, so its row names that word at every
-                // width, beside whatever else the line can still hold.
-                for label in ["Review queue", "sidebar", "Relay", "working"] {
+                // The fixture agent works, so its row names that word beside
+                // whatever else the line can still hold; at the narrowest
+                // sidebar `tokens::budgets` drops the status word first, so it
+                // is only required where the row has room for it.
+                for label in ["Review queue", "sidebar", "Relay"] {
                     assert!(
                         paints(text, label),
                         "{mode:?} {width}: missing {label} in {:?}",
                         text.keys()
                     );
                 }
-                assert!(!text.contains_key("wAB:pX"));
-                assert!(!text.contains_key("#X"));
-                // The row's status word takes the last slot of row 2, and
-                // `tokens::budgets` gives up text tokens from the left, so the
-                // narrowest sidebar trades the tab number for the word.
                 if width > 160. {
                     assert!(
-                        text.contains_key("#2"),
-                        "{mode:?} {width}: missing #2 in {:?}",
+                        paints(text, "working"),
+                        "{mode:?} {width}: missing working in {:?}",
                         text.keys()
                     );
                 }
+                assert!(!text.contains_key("wAB:pX"));
+                assert!(!text.contains_key("#X"));
+                // The tab number survives the narrowest sidebar: the status
+                // word yields before the tokens that name the agent's place.
+                assert!(
+                    text.contains_key("#2"),
+                    "{mode:?} {width}: missing #2 in {:?}",
+                    text.keys()
+                );
                 let directory = text["sidebar"].0;
                 let host = text["Relay"].0;
                 let title = text["Review queue"].0;
