@@ -265,6 +265,58 @@ fn a_restored_legacy_driver_attaches_only_panes_owned_by_this_core(cx: &mut Test
     cx.quit();
 }
 
+#[gpui::test]
+fn a_machine_qualified_member_ends_on_its_hub_under_its_own_address(cx: &mut TestAppContext) {
+    let (window, key) = window_on(cx);
+    let now = Instant::now();
+    let local = TerminalId::new("t7").unwrap();
+    let qualified = TerminalId::new("box/t7").unwrap();
+    let local_tab = open(&key, Panes::single(local.clone()), false, cx);
+    let remote = open(&key, Panes::single(qualified.clone()), false, cx);
+    let (backend, mut peer) = scripted_core::connect(HUB);
+    window
+        .update(cx, |view, _, cx| {
+            view.core_terminals.hub.set_backend_for_test(backend);
+            Store::update(cx, |store| store.close(remote));
+        })
+        .unwrap();
+    assert_eq!(dispatch(cx, window, now), 1);
+    let get = scripted_core::request(&mut peer);
+    assert_eq!(get["method"], "terminal.get");
+    assert_eq!(get["params"]["terminal"], "box/t7");
+    scripted_core::answer(&mut peer, &get, json!({"address":"box/t7","state":"live"}));
+    let kill = scripted_core::request(&mut peer);
+    assert_eq!(kill["method"], "terminal.kill");
+    assert_eq!(kill["params"]["terminal"], "box/t7");
+    scripted_core::answer(
+        &mut peer,
+        &kill,
+        json!({"address":"box/t7","state":"finished"}),
+    );
+    poll_until_complete(cx, now);
+    assert!(!cx.update(|cx| cx.global::<Store>().has_ending()));
+    // The group's own terminal of the same local ID is another terminal, and
+    // still running.
+    assert!(cx.update(|cx| cx.global::<Store>().get(local_tab).is_some()));
+    window
+        .update(cx, |_, _, cx| {
+            Store::update(cx, |store| store.close(local_tab))
+        })
+        .unwrap();
+    assert_eq!(dispatch(cx, window, now), 1);
+    let get = scripted_core::request(&mut peer);
+    assert_eq!(get["method"], "terminal.get");
+    assert_eq!(get["params"]["terminal"], "t7");
+    scripted_core::answer(&mut peer, &get, json!({"address":"t7","state":"live"}));
+    let kill = scripted_core::request(&mut peer);
+    assert_eq!(kill["method"], "terminal.kill");
+    assert_eq!(kill["params"]["terminal"], "t7");
+    scripted_core::answer(&mut peer, &kill, json!({"address":"t7","state":"finished"}));
+    poll_until_complete(cx, now);
+    assert!(!cx.update(|cx| cx.global::<Store>().has_ending()));
+    cx.quit();
+}
+
 fn pending(
     cx: &mut TestAppContext,
 ) -> (

@@ -59,7 +59,9 @@ impl SpaceportWindow {
 
     /// The Core that ran one pane of `tab`, read while the tab still holds it:
     /// the store keeps that proof only as long as the tree names the terminal.
-    /// `None` for a mirror, an unproven pane and a Core of another machine.
+    /// A machine's own terminal is proven here too, under the address that
+    /// names it. `None` for a mirror, an unproven pane and another machine's
+    /// group.
     pub(in crate::core_terminals) fn core_pane_end(
         &self,
         tab: TabId,

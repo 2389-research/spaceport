@@ -25,6 +25,8 @@ impl LegacyOwner {
     pub(super) fn valid(&self, tabs: &[Tab]) -> bool {
         let mut matching = tabs.iter().filter(|tab| tab.id == self.tab);
         valid_core_id(&self.core)
+            // A Herdr 1 pane ID is the whole ID. Only a Core address names a
+            // machine, and a group keeps that owner itself.
             && !self.terminal.as_str().contains('/')
             && matching.next().is_some_and(|tab| {
                 matches!(tab.scope, Scope::Legacy(_)) && drives(tab, &self.terminal)
@@ -37,11 +39,27 @@ fn drives(tab: &Tab, terminal: &TerminalId) -> bool {
     matches!(&tab.location, Some(Location::CoreTerminal { panes, observe: false, .. }) if panes.contains(terminal))
 }
 
+/// The local ID part of a Core terminal address: `t7` here and `t7` of
+/// `box/t7` on a machine this Core added. At most one slash, both sides
+/// present; None for every other shape.
+fn local_id(address: &str) -> Option<&str> {
+    match address.split_once('/') {
+        None => Some(address),
+        Some((machine, local)) if !machine.is_empty() && !local.is_empty() => {
+            (!local.contains('/')).then_some(local)
+        }
+        Some(_) => None,
+    }
+}
+
 // A deliberately narrow candidate filter, not a parser for every Core
-// selector. The worker must still verify the actual address on this Core.
-fn local_candidate(terminal: &TerminalId) -> bool {
-    terminal.as_str().strip_prefix('t').is_some_and(|n| {
-        !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit()) && n.parse::<u64>().is_ok()
+// selector, on a local ID or the machine-qualified address that holds one.
+// The worker must still verify the actual address on this Core.
+fn candidate_address(terminal: &TerminalId) -> bool {
+    local_id(terminal.as_str()).is_some_and(|local| {
+        local.strip_prefix('t').is_some_and(|n| {
+            !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit()) && n.parse::<u64>().is_ok()
+        })
     })
 }
 
@@ -114,10 +132,12 @@ impl Ending {
 }
 
 fn owner<'a>(owners: &'a [LegacyOwner], tab: &'a Tab, terminal: &TerminalId) -> Option<&'a str> {
-    if !drives(tab, terminal) || terminal.as_str().contains('/') {
+    if !drives(tab, terminal) {
         return None;
     }
     match &tab.scope {
+        // The Core that shows the group lists every terminal it holds, a
+        // machine's own under its machine-qualified address.
         Scope::Core(scope)
             if scope.machine_id.is_none() && tab.scope.valid_workspace(&tab.workspace_id) =>
         {
@@ -218,7 +238,7 @@ impl Store {
 
     /// The Core whose end closing `tab` queues for `terminal`, if any.
     fn queued_end_core<'a>(&'a self, tab: &'a Tab, terminal: &TerminalId) -> Option<&'a str> {
-        if !local_candidate(terminal) {
+        if !candidate_address(terminal) {
             return None;
         }
         let core = owner(&self.legacy_owners, tab, terminal)?;

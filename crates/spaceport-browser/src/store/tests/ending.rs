@@ -16,15 +16,69 @@ fn unproven_or_machine_scoped_ownership_never_authorizes_an_ending() {
     let legacy = store
         .open(Scope::endpoint("hub-a"), "w", terminal("t2"), None)
         .unwrap();
-    let qualified = store
-        .open_core(&group("hub-a"), terminal("host/t3"))
-        .unwrap();
     let mut restored =
         Store::restored_for_test(&serde_json::to_vec(&store.saved()).unwrap()).unwrap();
-    for tab in [remote, legacy, qualified] {
+    for tab in [remote, legacy] {
         restored.close(tab).unwrap();
         assert!(!restored.has_ending());
     }
+}
+
+#[test]
+fn a_machine_qualified_member_ends_on_the_core_that_lists_it() {
+    let mut store = Store::default();
+    let now = Instant::now();
+    let local = TerminalId::new("t7").unwrap();
+    let qualified = TerminalId::new("box/t7").unwrap();
+    let local_tab = store.open_core(&group("hub-a"), terminal("t7")).unwrap();
+    let remote = store
+        .open_core(&group("hub-a"), terminal("box/t7"))
+        .unwrap();
+    assert_eq!(store.terminal_core(remote, &qualified), Some("hub-a"));
+    assert_eq!(store.terminal_core(local_tab, &local), Some("hub-a"));
+    store.close(remote).unwrap();
+    let (ended, done) = store.claim_ending("hub-a", now).unwrap();
+    // The address the Core listed, not the local ID the other tab holds.
+    assert_eq!(ended, qualified);
+    done.confirm();
+    store.poll_endings(now);
+    assert!(!store.has_ending());
+    assert!(store.get(local_tab).is_some());
+    store.close(local_tab).unwrap();
+    let (ended, _) = store.claim_ending("hub-a", now).unwrap();
+    assert_eq!(ended, local);
+}
+
+#[test]
+fn a_machine_qualified_member_keeps_running_while_another_tab_drives_it() {
+    let mut store = Store::default();
+    let first = store
+        .open_core(&group("hub-a"), terminal("box/t7"))
+        .unwrap();
+    let second = store
+        .open_core(&group("hub-a"), terminal("box/t7"))
+        .unwrap();
+    let qualified = TerminalId::new("box/t7").unwrap();
+    assert!(!store.will_queue_end(store.get(first).unwrap(), &qualified));
+    store.close(second).unwrap();
+    assert!(!store.has_ending());
+    // The tab that still drives it owns the one end left to queue.
+    assert!(store.will_queue_end(store.get(first).unwrap(), &qualified));
+    store.close(first).unwrap();
+    let (ended, _) = store.claim_ending("hub-a", Instant::now()).unwrap();
+    assert_eq!(ended, qualified);
+}
+
+#[test]
+fn a_herdr_one_tab_never_claims_a_machine_qualified_address() {
+    let mut store = Store::default();
+    let qualified = TerminalId::new("box/t7").unwrap();
+    let tab = store
+        .open_spawned(Scope::endpoint("local"), "w", &qualified, "hub-a")
+        .unwrap();
+    assert_eq!(store.terminal_core(tab, &qualified), None);
+    store.close(tab).unwrap();
+    assert!(!store.has_ending());
 }
 
 fn close(store: &mut Store, core: &str, name: &str) {
@@ -183,7 +237,7 @@ fn ambiguous_or_stale_saved_proof_preserves_the_tab_without_end_permission() {
 }
 
 #[test]
-fn names_and_noncanonical_local_selectors_never_enter_the_queue() {
+fn names_and_noncanonical_selectors_never_enter_the_queue() {
     for selector in [
         "build",
         "t",
@@ -192,8 +246,15 @@ fn names_and_noncanonical_local_selectors_never_enter_the_queue() {
         "t+1",
         "t1 ",
         "t１",
-        "box/t1",
         "t18446744073709551616",
+        // A machine's name needs a terminal of its own on the right.
+        "/t1",
+        "box/",
+        "box/t0",
+        "box/t+1",
+        "box/t1/",
+        "box/lab/t1",
+        "box/t18446744073709551616",
     ] {
         let mut store = Store::default();
         close(&mut store, "hub-a", selector);

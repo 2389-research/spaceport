@@ -241,6 +241,38 @@ fn a_pane_end_sends_one_kill_and_never_retries_it() {
 }
 
 #[gpui::test]
+fn a_machine_qualified_pane_ends_on_the_hub_that_lists_it(cx: &mut TestAppContext) {
+    let (window, key) = window_on(cx);
+    let mut panes = Panes::single(id("t7"));
+    panes.split(&id("t7"), Axis::Row, id("box/t7")).unwrap();
+    let tab = open(&key, panes, false, cx);
+    shown(&window, tab, cx);
+    let _peer = joined(&window, cx);
+    let calls = capture_dispatches(|| {
+        window
+            .update(cx, |view, window, cx| {
+                assert!(
+                    view.close_core_pane(tab, &id("box/t7"), window, cx)
+                        .is_some()
+                );
+            })
+            .unwrap();
+    });
+    // The machine's terminal ends under the address that names it, on the one
+    // Core that lists it; the local terminal of the same local ID stays.
+    assert_eq!(calls, [(HUB.to_owned(), id("box/t7"))]);
+    cx.update(|cx| {
+        let store = cx.global::<Store>();
+        let Some(Location::CoreTerminal { panes, .. }) = &store.get(tab).unwrap().location else {
+            panic!("a Core terminal tab");
+        };
+        assert!(panes.contains(&id("t7")));
+        assert!(!panes.contains(&id("box/t7")));
+        assert!(!store.has_ending(), "a pane close leaves nothing to retry");
+    });
+}
+
+#[gpui::test]
 fn keyboard_and_menu_dispatch_only_for_a_driving_pane_on_the_joined_core(cx: &mut TestAppContext) {
     for close in [Close::Keyboard, Close::Menu] {
         for observe in [false, true] {
