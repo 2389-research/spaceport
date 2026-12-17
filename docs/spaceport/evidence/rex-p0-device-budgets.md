@@ -2,7 +2,8 @@
 
 **One Rex device can no longer take the room another device needs: the streams
 several devices share now have a per-device and a together budget, the busiest
-device gives one up first, and a device whose intake falls behind says so.**
+device gives one up first, and a device whose intake falls behind says so in
+`rex list`.**
 The live half of [#1063](https://github.com/2389-research/spaceport/issues/1063)
 — flood one host while measuring a quiet peer's key-to-paint, roster lag and
 queue depth — is `not_run` below with its reason, so no number here describes a
@@ -74,13 +75,16 @@ streams, and drops the oldest, which stops it parking while its tab is left.
 | Profile | default `test` profile; no `--release` run |
 | Rex server | none. No server, socket, tunnel or native window was started |
 | Transport | none: every check below is in-process |
-| Control protocol | 51, unchanged: no request or reply shape was added |
+| Control protocol | 51, unchanged: no request or method was added. The `rex list` reply
+carries one more field, `overloaded`, which a reader that does not know it ignores |
 
 ## Commands and results
 
 | Command | Result |
 | --- | --- |
 | `cargo test --locked -p spaceport-gpui --bin spaceport -- rex::budget:: rex::input::tests::parking rex::worker::tests::` | passed: 9 tests |
+| `cargo test --locked -p spaceport-gpui --bin spaceport -- control::client::tests::rex_lines` | passed: 9 tests |
+| `cargo test --locked -p spaceport-gpui --bin spaceport -- core_terminals::` | passed: 328 tests, 9 ignored |
 | `cargo test --locked -p spaceport-gpui --bin spaceport -- rex:: menu::devices:: sidebar::layout_tests::rex:: control::client::tests:: control::server::tests::` | passed: 286 tests |
 | `cargo clippy --locked -p spaceport-gpui --bin spaceport --all-targets -- -D warnings` | passed |
 | `cargo clippy --locked -p spaceport-gpui --bin spaceport --features integration-test --all-targets -- -D warnings` | passed |
@@ -102,6 +106,7 @@ What the tests pin:
 | `rex::input::tests::parking::a_device_parks_only_its_newest_streams` | a device keeps two parked streams and the oldest is dropped and stopped |
 | `rex::worker::tests::a_superseded_roster_is_counted_until_the_next_take` | a replaced roster is counted, and a take clears the count |
 | `rex::tests::a_device_whose_intake_is_behind_reports_itself_overloaded` | `rex list --json` carries `overloaded` and keeps `state` live |
+| `control::client::tests::rex_lines::rex_text_names_an_intake_that_is_behind` | the text read says `overloaded` when the flag is set |
 
 ## Not measured
 
@@ -112,7 +117,7 @@ What the tests pin:
 | Disconnect and reconnect the noisy peer repeatedly, then assert resources return to bounds and the quiet peer stays usable | `not_run` | Same fixture. What repetition would show is process memory and descriptors over time, and the test process is not the client. The bounded pools above are pinned by tests instead. |
 | Key-to-paint, CPU, RSS, descriptors, worker threads, queue depth | `not_run` | Process measures of a running client against a live server. [#1071](https://github.com/2389-research/spaceport/issues/1071) records the same boundaries for its own baselines. |
 | 100 agents / 10 servers, soak and week return ([#1054](https://github.com/2389-research/spaceport/issues/1054)) | `not_run` | Optional opt-in automation; #1063 keeps it optional, and none was built. |
-| A visible overload state in the sidebar | `not_run` | This slice exposes overload in `rex list --json`. A visible badge is a UI change that needs a mockup, and it is left to the follow-up that owns the sidebar state. |
+| A visible overload state in the sidebar | `not_run` | This slice exposes overload in the `rex list` text and `--json` reads. A visible badge is a UI change that needs a mockup, and it is left to the follow-up that owns the sidebar state. |
 
 No private data was read, so nothing is redacted here.
 
@@ -126,6 +131,10 @@ No private data was read, so nothing is redacted here.
 - The aggregate pool counts devices, not their trees: fifty saved devices still
   mean fifty observer threads. Bounding device count is the catalog's, not this
   pool's.
+- `overloaded` is additive in the `rex list` reply, and the control protocol
+  stays 51 because no request or method changed. Revision 51 was bumped for a
+  report field (the doctor's abilities), so a project that keeps that rule for
+  replies should bump once the in-flight 52 and 53 land.
 - `overloaded` describes one interval between two takes. A device that floods
   and then stops reports false again on its next take, which is deliberate: the
   flag names current pressure, not history. `recovery` in the doctor's report
