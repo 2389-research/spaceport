@@ -67,6 +67,15 @@ impl SpaceportWindow {
             .bg(self.fill().panel(theme.sidebar_background()))
             .border_e(px(1.))
             .border_color(rgb(theme.active))
+            // Painted first, so every heading and row reads over it, and a
+            // canvas with no handlers, so the pointer never finds it.
+            .when_some(
+                spaceport_sidebar::ambient::layer(
+                    self.config.sidebar_style.ambient,
+                    spaceport_sidebar::ambient::Ink::of(theme),
+                ),
+                |sidebar, scene| sidebar.child(scene),
+            )
             // Zero flex bases keep long workspace lists from displacing agents.
             .child(
                 div()

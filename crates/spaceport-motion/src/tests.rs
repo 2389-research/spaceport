@@ -52,3 +52,10 @@ fn a_toggle_opens_closes_and_starts_still() {
     let shown = panel.shown(mid);
     assert!(shown > 0.9, "{shown}");
 }
+
+/// The ambient scene turns slower than a status mark: it rebuilds the whole
+/// sidebar per frame, so it stays the cheapest things the window animates.
+#[test]
+fn the_ambient_scene_turns_slower_than_a_mark() {
+    const { assert!(AMBIENT_MAX_FPS > 0. && AMBIENT_MAX_FPS < MARK_MAX_FPS) };
+}

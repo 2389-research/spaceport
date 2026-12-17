@@ -367,6 +367,24 @@ rows! {
             "[sidebar]\nactivity_bar = false\n", Tail("\n[sidebar]\nactivity_bar = false\n"),
             |c| !c.sidebar_style.activity_bar;
     }
+    SidebarAmbient {
+        Preference::SidebarAmbient(Ambient::Off) =>
+            "[sidebar]\nambient = \"off\"\n",
+            Tail("\n[sidebar]\nambient = \"off\"\n"),
+            |c| c.sidebar_style.ambient == Ambient::Off;
+        Preference::SidebarAmbient(Ambient::Starfield) =>
+            "[sidebar]\nambient = \"starfield\"\n",
+            Tail("\n[sidebar]\nambient = \"starfield\"\n"),
+            |c| c.sidebar_style.ambient == Ambient::Starfield;
+        Preference::SidebarAmbient(Ambient::Warp) =>
+            "[sidebar]\nambient = \"warp\"\n",
+            Tail("\n[sidebar]\nambient = \"warp\"\n"),
+            |c| c.sidebar_style.ambient == Ambient::Warp;
+        Preference::SidebarAmbient(Ambient::Orbit) =>
+            "[sidebar]\nambient = \"orbit\"\n",
+            Tail("\n[sidebar]\nambient = \"orbit\"\n"),
+            |c| c.sidebar_style.ambient == Ambient::Orbit;
+    }
     SidebarDeviceFooter {
         Preference::SidebarDeviceFooter(DeviceFooter::Always) =>
             "[sidebar]\ndevice_footer = \"always\"\n",

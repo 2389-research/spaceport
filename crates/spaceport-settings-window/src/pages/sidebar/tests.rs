@@ -103,6 +103,7 @@ fn values() -> Values<'static> {
         activity_bar: true,
         agent_idle_icon: AgentIdleIcon::default(),
         agents_placement: AgentsPlacement::Panel,
+        ambient: Ambient::Off,
         device_footer: DeviceFooter::Always,
         hosts: hosts(),
         layout: LayoutMode::default(),
@@ -203,6 +204,7 @@ fn every_row_the_page_draws_is_a_catalogued_row(cx: &mut TestAppContext) {
         &catalog::SIDEBAR_REPOSITORY_ICONS,
         &catalog::SIDEBAR_DEVICE_ICONS,
         &catalog::SIDEBAR_SHOW_CORE_GROUPS,
+        &catalog::SIDEBAR_AMBIENT,
         &catalog::SIDEBAR_INDENT,
         &catalog::SIDEBAR_ROW_PADDING,
         &catalog::SIDEBAR_ROW_GAP,
@@ -245,6 +247,25 @@ fn each_device_footer_reports_the_one_it_picks(cx: &mut TestAppContext) {
             assert!(
                 matches!(made, Some(Report::DeviceFooter(picked)) if picked == *footer),
                 "{footer:?} reported {made:?}"
+            );
+        }
+    }
+}
+
+/// Each ambient style reports the one it picks, and the one in force reports
+/// nothing.
+#[gpui::test]
+fn each_ambient_style_reports_the_one_it_picks(cx: &mut TestAppContext) {
+    let (reports, cx) = harness(cx, values());
+    for (index, (ambient, _)) in AMBIENTS.iter().enumerate() {
+        click_named(cx, format!("sidebar-ambient-control-{index}"));
+        let made = reported(&reports);
+        if *ambient == values().ambient {
+            assert!(made.is_none(), "{ambient:?} saved the style in force");
+        } else {
+            assert!(
+                matches!(made, Some(Report::Ambient(picked)) if picked == *ambient),
+                "{ambient:?} reported {made:?}"
             );
         }
     }
@@ -581,6 +602,7 @@ fn every_id_the_page_names_is_a_message() {
         .iter()
         .copied()
         .chain(SELECTS.iter().map(|(_, id)| *id))
+        .chain(AMBIENTS.iter().map(|(_, id)| *id))
         .chain(FOOTERS.iter().map(|(_, id)| *id))
         .chain(PLACEMENTS.iter().map(|(_, id)| *id))
         .chain(QUIET.iter().map(|(_, id)| *id))

@@ -6,7 +6,7 @@ use crate::{
     ClipboardToastPosition, Config, Error, Feature, LOCAL_CONFIG, NotificationConfig, Result,
     SelectMode, SidebarOverrides, Sides, SoundConfig, StatusIcons, TabLayoutMode, chat,
     edit::{NewTable, set, table_at},
-    sidebar_style::DeviceFooter,
+    sidebar_style::{Ambient, DeviceFooter},
     status_bar,
     toml_value::spelled,
 };
@@ -83,6 +83,8 @@ pub enum Preference {
     SidebarSelect(SelectMode),
     /// `[sidebar] activity_bar`: whether the icon column leads the window.
     SidebarActivityBar(bool),
+    /// `[sidebar] ambient`: the ambient animation behind the sidebar rows.
+    SidebarAmbient(Ambient),
     /// `[sidebar] device_footer`: when the sidebar draws its device footer.
     SidebarDeviceFooter(DeviceFooter),
     /// `None` removes the host's colour.
@@ -237,6 +239,9 @@ impl Config {
                 }
                 Preference::SidebarActivityBar(value) => {
                     (Some("sidebar"), "activity_bar", Some(value.into()))
+                }
+                Preference::SidebarAmbient(ambient) => {
+                    (Some("sidebar"), "ambient", Some(spelled(ambient)?))
                 }
                 Preference::SidebarDeviceFooter(footer) => {
                     (Some("sidebar"), "device_footer", Some(spelled(footer)?))

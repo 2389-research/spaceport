@@ -8,7 +8,8 @@
 //! in a right-to-left language, the rows the daemon's configured tokens resolve
 //! to, the props its status marks are drawn with, the status sets drawn rather
 //! than loaded from assets, the note and mute marks at a row's trailing edge,
-//! the colour wash a host lays over its rows, the local state it draws from —
+//! the colour wash a host lays over its rows, the optional ambient scene behind
+//! them, the local state it draws from —
 //! the notes on checkouts and the tags on devices — and the painters: the two
 //! lines of a row, its status slot, and the four layouts plus the mode that
 //! picks one, all the way down to the element a word is.
@@ -23,10 +24,11 @@
 //! trunk, tick and icons a row's leading edge draws, the rows the daemon's
 //! configured tokens resolve to, the props its status marks are drawn with, the
 //! status sets drawn rather than loaded from assets, the note and mute marks at
-//! a row's trailing edge, the colour wash a host lays over its rows, the local
-//! state it draws from — the notes on checkouts and the tags on devices — and
-//! the interaction it answers: the two drags that reorder workspaces and
-//! devices, what a resting pointer is claiming, the colour and the grouping a
+//! a row's trailing edge, the colour wash a host lays over its rows, the optional
+//! ambient scene behind them, the local state it draws from — the notes on
+//! checkouts and the tags on devices — and the interaction it answers: the two
+//! drags that reorder workspaces and devices, what a resting pointer is
+//! claiming, the colour and the grouping a
 //! tag brings, and how far the sidebar slides.
 //! No window: the app owns every message, the copy every window reads, and the
 //! file it saves them in, decides which side a row's leading edge is on, paints
@@ -38,6 +40,7 @@ mod error;
 pub use error::{Error, Result};
 
 pub mod agents;
+pub mod ambient;
 pub mod animated;
 pub mod cell;
 pub mod device_drag;
