@@ -31,14 +31,16 @@ pub struct ClientHandle {
 }
 pub(crate) struct HandleInner {
     pub(crate) commands: CommandSender,
-    pub(crate) stop: Arc<AtomicBool>,
-    pub(crate) next_request: AtomicU64,
+    /// The connection epoch of this handle's attempt; see [`ClientHandle::epoch`].
+    pub(crate) epoch: u64,
     pub(crate) image_busy: Arc<AtomicBool>,
     /// The theme this connection last queued in full. Queued, not acknowledged:
     /// it only spares the daemon repeats and lets later changes go as diffs.
     pub(crate) last_queued_theme: Mutex<Option<HostTheme>>,
     /// Asks the worker to ping an SSH link now; see `check_liveness`.
     pub(crate) liveness: Arc<Request>,
+    pub(crate) next_request: AtomicU64,
+    pub(crate) stop: Arc<AtomicBool>,
     pub(crate) transport_lost: Arc<AtomicBool>,
 }
 impl Drop for HandleInner {
@@ -155,6 +157,14 @@ impl ClientHandle {
         self.inner.stop.store(true, Ordering::Release);
         self.inner.commands.wake();
     }
+
+    /// The connection epoch of this handle's attempt: one number for each
+    /// attempt the process starts, so a log record can name the attempt it
+    /// belongs to after a reconnect. See [`crate::correlation`].
+    pub fn epoch(&self) -> u64 {
+        self.inner.epoch
+    }
+
     /// Have an SSH connection prove it is still alive: ping the host now and
     /// fail the connection if it stays silent past the deadline `suspicion`
     /// sets, rather than waiting for the routine check of a quiet link. Use it

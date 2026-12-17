@@ -60,6 +60,7 @@ fn bounded_command_queue_and_outbound_limit_are_explicit() {
     let handle = ClientHandle {
         inner: Arc::new(HandleInner {
             commands,
+            epoch: 0,
             stop: Arc::new(AtomicBool::new(false)),
             next_request: AtomicU64::new(1),
             image_busy: Arc::new(AtomicBool::new(false)),

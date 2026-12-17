@@ -6,6 +6,7 @@ fn only_pane_input_captures_its_explicit_destination_before_queueing() {
     let handle = ClientHandle {
         inner: Arc::new(HandleInner {
             commands,
+            epoch: 0,
             stop: Arc::new(AtomicBool::new(false)),
             next_request: AtomicU64::new(1),
             image_busy: Arc::new(AtomicBool::new(false)),

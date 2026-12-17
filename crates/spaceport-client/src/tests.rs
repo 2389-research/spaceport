@@ -230,6 +230,7 @@ fn test_client_paced(
             handle: ClientHandle {
                 inner: Arc::new(HandleInner {
                     commands,
+                    epoch: 0,
                     stop,
                     next_request: AtomicU64::new(1),
                     image_busy: Arc::new(AtomicBool::new(false)),

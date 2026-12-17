@@ -2,7 +2,7 @@
 //! the caller's thread; failures arrive as events rather than as a return value.
 
 use crate::{
-    ConnectTarget, Error, Result, catalog,
+    ConnectTarget, Error, Result, catalog, correlation,
     discovery::session_socket,
     event::{ClientEvent, deliver},
     handle::{Client, ClientHandle, HandleInner},
@@ -212,6 +212,28 @@ fn report_host_keys(
     deliver(tx, ClientEvent::HostKeysUnverified, stop)
 }
 
+/// The handle a just-spawned worker is driven by, and the attempt it names.
+fn client_handle(
+    commands: queue::CommandSender,
+    stop: Arc<AtomicBool>,
+    epoch: u64,
+    liveness: Arc<Request>,
+    transport_lost: Arc<AtomicBool>,
+) -> ClientHandle {
+    ClientHandle {
+        inner: Arc::new(HandleInner {
+            commands,
+            epoch,
+            image_busy: Arc::new(AtomicBool::new(false)),
+            last_queued_theme: Default::default(),
+            liveness,
+            next_request: AtomicU64::new(1),
+            stop,
+            transport_lost,
+        }),
+    }
+}
+
 fn spawn_connection<G>(
     options: ConnectOptions,
     surface_active: bool,
@@ -227,6 +249,7 @@ fn spawn_connection<G>(
     let worker_liveness = liveness.clone();
     let transport_lost = Arc::new(AtomicBool::new(false));
     let worker_transport_lost = transport_lost.clone();
+    let epoch = correlation::next_epoch();
     #[cfg_attr(
         target_os = "linux",
         allow(
@@ -248,6 +271,7 @@ fn spawn_connection<G>(
             let worker_stop = &disconnect.stop;
             let span = tracing::info_span!("connection", transport);
             let _entered = span.enter();
+            let _correlation = correlation::enter(correlation::Connection::attempt(epoch));
             tracing::info!(transport, "connection starting");
             let result = (|| {
                 let (stream, _guard, host_keys) = open(worker_stop)?;
@@ -305,17 +329,7 @@ fn spawn_connection<G>(
             }
         })?;
     Ok(Client {
-        handle: ClientHandle {
-            inner: Arc::new(HandleInner {
-                commands,
-                stop,
-                next_request: AtomicU64::new(1),
-                image_busy: Arc::new(AtomicBool::new(false)),
-                last_queued_theme: Default::default(),
-                liveness,
-                transport_lost,
-            }),
-        },
+        handle: client_handle(commands, stop, epoch, liveness, transport_lost),
         events,
     })
 }

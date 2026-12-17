@@ -98,6 +98,12 @@ pub(crate) struct ConnectionBridge {
     // The last age evidence delivered to the UI survives a reset when the reader owns the old lock.
     idle_target: ConnectTarget,
     delivered_idle: std::cell::RefCell<spaceport_client::agent_idle::IdleTracker>,
+    /// The endpoint this bridge connects, as the log names this connection's
+    /// records; [`Self::named`] sets it, and a trade keeps the other side's.
+    endpoint: Option<String>,
+    /// The connection epoch of the last attempt this bridge started, which a
+    /// detach keeps so its records still name the attempt that ended.
+    pub(crate) epoch: Option<u64>,
     pub handle: Option<ClientHandle>,
     pub inbox: Arc<Mutex<LiveState>>,
     pub drained: Arc<AtomicBool>,
@@ -207,6 +213,8 @@ impl ConnectionBridge {
             idle_target: target.clone(),
             delivered_idle: Default::default(),
             target,
+            endpoint: None,
+            epoch: None,
             handle: None,
             sound_cancel: state.sound_connection_cancel.clone(),
             inbox: Arc::new(Mutex::new(state)),
@@ -216,6 +224,12 @@ impl ConnectionBridge {
             retired: Mutex::default(),
             scrollback: Arc::default(),
         }
+    }
+
+    /// A bridge whose records name `endpoint`, which only the window knows.
+    pub fn named(mut self, endpoint: &str) -> Self {
+        self.endpoint = Some(endpoint.to_owned());
+        self
     }
 
     fn reset(&mut self, status: ConnectionStatus, active: bool) {
@@ -345,14 +359,24 @@ impl ConnectionBridge {
             .map_err(crate::Error::from)
             .and_then(|client| {
                 let handle = client.handle.clone();
+                let epoch = handle.epoch();
                 self.handle = Some(client.handle);
+                self.epoch = Some(epoch);
                 let inbox = self.inbox.clone();
                 let drained = self.drained.clone();
                 let integrations = self.integrations.clone();
                 let links = self.links.clone();
                 let scrollback = self.scrollback.clone();
+                // This connection's records name its own attempt, not whichever
+                // connection the window has selected.
+                let terms = spaceport_client::correlation::Connection {
+                    endpoint: self.endpoint.clone(),
+                    epoch,
+                    boot: None,
+                };
                 // Drain ordered events even while GPUI is busy; retain only coherent state.
                 spawn(Box::new(move || {
+                    let _correlation = spaceport_client::correlation::enter(terms);
                     let reader = reader::Reader {
                         drained,
                         handle,
@@ -368,6 +392,8 @@ impl ConnectionBridge {
                 .map_err(crate::Error::from)
             });
         if let Err(error) = result {
+            // No worker started, so the last attempt is not this one.
+            self.epoch = None;
             tracing::warn!(
                 category = "bridge_startup",
                 "Connection bridge startup failed"
