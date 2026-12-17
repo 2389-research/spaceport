@@ -2,6 +2,7 @@
 use super::*;
 
 mod branding;
+mod copy;
 
 #[test]
 fn the_skill_is_marked_and_names_this_executable() {

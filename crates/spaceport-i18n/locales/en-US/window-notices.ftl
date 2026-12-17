@@ -13,16 +13,17 @@ window-notices-move-tabs-needs-newer = Moving tabs needs a newer Herdr daemon.
 
 # The agent skill: installed where one agent looks ($path), or where
 # several do ($count places).
-window-notices-skill-installed-at = Installed the browser skill at { $path }
+window-notices-skill-installed-at = Installed the agent skill at { $path }
 window-notices-skill-installed-places =
     { $count ->
-        [one] Installed the browser skill in { $count } place
-       *[other] Installed the browser skill in { $count } places
+        [one] Installed the agent skill in { $count } place
+       *[other] Installed the agent skill in { $count } places
     }
-# The one-time offer to install the agent skills.
-window-notices-skill-offer-title = Let agents show you pages?
-window-notices-skill-offer-body = Agents in your panes can open pages and HTML drafts in browser tabs here and read the notes you pin on them. The skill teaches them how.
-window-notices-skill-offer-detail = Install writes spaceport/SKILL.md into ~/.claude/skills and ~/.agents/skills, whichever exist, and keeps it up to date. A skill of that name you wrote yourself is left alone. Remove it any time in Settings.
+# The one-time offer to install the agent skill. Every command it names is one
+# the skill's own table teaches.
+window-notices-skill-offer-title = Let agents use Spaceport's commands?
+window-notices-skill-offer-body = Agents in your panes can keep a note on a worktree, read host load, see the idle age Spaceport observed, start a chat, and work with windows, tabs and settings. For a web address or a file, they share it for you to open. The skill teaches them the commands.
+window-notices-skill-offer-detail = Install writes spaceport/SKILL.md into ~/.claude/skills and ~/.agents/skills, whichever exist. A production release keeps it current, and a skill of that name you wrote yourself is left alone. Remove it any time in Settings.
 window-notices-skill-offer-install = Install
 window-notices-skill-offer-decline = Not now
 
