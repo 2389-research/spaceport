@@ -96,6 +96,8 @@ mod hub_target;
 #[cfg(unix)]
 mod live;
 #[cfg(unix)]
+mod machine_member;
+#[cfg(unix)]
 mod member_affordance;
 mod remote_selection;
 

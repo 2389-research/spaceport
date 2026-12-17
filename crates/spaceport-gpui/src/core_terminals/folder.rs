@@ -20,9 +20,10 @@ impl SpaceportWindow {
     /// Gives `spawn` the folder of the workspace `purpose` opens it in, unless
     /// the spawn already names one. A split keeps the folder of the pane it
     /// splits, which the queue reads from that Core's own report, so only a
-    /// new tab takes its workspace's.
+    /// new tab takes its workspace's. A terminal on another machine this Core
+    /// added keeps no folder from this computer: its paths name nothing there.
     pub(super) fn give_core_folder(&self, purpose: &Purpose, spawn: &mut Spawn, cx: &App) {
-        if spawn.cwd.is_some() {
+        if spawn.cwd.is_some() || spawn.machine.is_some() {
             return;
         }
         let Purpose::Tab { scope, workspace } = purpose else {
