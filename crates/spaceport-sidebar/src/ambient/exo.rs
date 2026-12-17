@@ -22,7 +22,11 @@ pub use super::{
     },
 };
 
+mod bridge;
+mod cleavage;
+mod knot;
 mod readouts;
+mod shipwright;
 
 /// The height each instrument is composed for, in local pixels, in the
 /// handoff's order — Wayfinder, Vigil, Occultation, Parallax, Facsimile,
@@ -36,22 +40,22 @@ const SPANS: [f32; 16] = [
 /// The study at each index, in the handoff's order. A study still to be ported
 /// holds `None`, and its frame is then the shared readouts alone.
 const INSTRUMENTS: [Option<fn(&mut G)>; 16] = [
-    None, // Wayfinder
-    None, // Vigil
-    None, // Occultation
-    None, // Parallax
-    None, // Facsimile
-    None, // Splice
-    None, // Colony
-    None, // Peristalsis
-    None, // Switchyard
-    None, // Lexicon
-    None, // Cymatics
-    None, // Vector Hive
-    None, // Shipwright
-    None, // Flux Bridge
-    None, // Knot Lab
-    None, // Cleavage
+    None,                   // Wayfinder
+    None,                   // Vigil
+    None,                   // Occultation
+    None,                   // Parallax
+    None,                   // Facsimile
+    None,                   // Splice
+    None,                   // Colony
+    None,                   // Peristalsis
+    None,                   // Switchyard
+    None,                   // Lexicon
+    None,                   // Cymatics
+    None,                   // Vector Hive
+    Some(shipwright::plot), // Shipwright
+    Some(bridge::plot),     // Flux Bridge
+    Some(knot::plot),       // Knot Lab
+    Some(cleavage::plot),   // Cleavage
 ];
 
 /// Every draw study `i` makes in a `w` by `h` panel, `seconds` into the loop,
