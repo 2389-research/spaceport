@@ -391,6 +391,10 @@ pub(crate) struct SpaceportWindow {
 pub(crate) struct SurfaceSignal;
 
 impl SpaceportWindow {
+    /// Whether a Rex surface draws over this window's Herdr panes. The
+    /// keyboard returns at this check, and so does every pointer, wheel, drop
+    /// or link path that would otherwise reach the covered pane or its
+    /// endpoint: the Rex view's own elements take those events.
     pub(crate) fn rex_visible(_cx: &App) -> bool {
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         return _cx

@@ -236,6 +236,9 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if Self::rex_visible(cx) {
+            return false;
+        }
         // A press over the panes is use even when the frame is not ready or
         // the pane ignores the mouse.
         self.note_input();
@@ -374,6 +377,9 @@ impl SpaceportWindow {
 
     pub(crate) fn terminal_mouse_hover(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
         // Hover belongs to the hit-tested element, unlike an owned drag.
+        if Self::rex_visible(cx) {
+            return;
+        }
         if event.pressed_button.is_none()
             && !cx.has_active_drag()
             && !event.modifiers.shift
@@ -489,6 +495,7 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         if !self.config.focus_follows_mouse
+            || Self::rex_visible(cx)
             || !window.is_window_active()
             || !self.focus.is_focused(window)
             || !self.input_ready()
@@ -541,7 +548,7 @@ impl SpaceportWindow {
         event: &MouseDownEvent,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.menu.page.is_some() || !self.input_ready() {
+        if self.menu.page.is_some() || !self.input_ready() || Self::rex_visible(cx) {
             return false;
         }
         let (Some(surface), Some(snapshot)) = (self.live.surface.as_deref(), &self.live.snapshot)
@@ -710,6 +717,9 @@ impl SpaceportWindow {
         event: &MouseDownEvent,
         cx: &mut Context<Self>,
     ) -> bool {
+        if Self::rex_visible(cx) {
+            return false;
+        }
         let Some(split) = self.split_at(event.position).cloned() else {
             return false;
         };

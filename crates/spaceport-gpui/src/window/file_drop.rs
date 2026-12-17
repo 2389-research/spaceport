@@ -31,6 +31,9 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if Self::rex_visible(cx) {
+            return;
+        }
         // GPUI translates the platform Submit position into window mouse state
         // before invoking on_drop; the payload itself carries no coordinates.
         let position = window.mouse_position();

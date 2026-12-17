@@ -262,6 +262,9 @@ impl SpaceportWindow {
         modifiers: Modifiers,
         cx: &mut Context<Self>,
     ) {
+        if Self::rex_visible(cx) {
+            return;
+        }
         self.links.pointer = Some((position, modifiers));
         let mut examined = false;
         let local = spaceport_keymap::secondary(&modifiers)
