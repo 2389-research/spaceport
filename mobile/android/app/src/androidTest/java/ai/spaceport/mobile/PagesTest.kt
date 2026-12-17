@@ -50,6 +50,53 @@ class PagesTest : LiveMobileUi() {
         }
     }
 
+    @Test fun settingsSavesTheBriefingEntryChoiceAndReadsItAfterRecreation() {
+        val preferences = TerminalPreferences(context)
+        preferences.textSize = 17
+        preferences.keys = TerminalKeys.standard
+        preferences.pressReturn = false
+        // Another build's word is what an unreadable choice looks like on the first launch.
+        check(stored().edit().putString("visitEntry", "terminal").commit())
+        launchAtHome().use { app ->
+            after("Settings", { click("Settings") }, { label("Open agents in Briefing") != null })
+            assertFalse("A word this build cannot read shows existing navigation", briefingSwitchOn())
+            // Reading the fallback leaves the other build's word where it is.
+            assertEquals("terminal", stored().getString("visitEntry", null))
+            after("Briefing on", { click("Open agents in Briefing") }, { preferences.visitEntry == VisitEntry.BRIEFING })
+            assertTrue("The switch shows the word it saved", briefingSwitchOn())
+            assertEquals("briefing", stored().getString("visitEntry", null))
+            // The switch writes its one word: every other saved setting keeps its value.
+            assertEquals(17, preferences.textSize)
+            assertEquals(TerminalKeys.standard, preferences.keys)
+            assertFalse(preferences.pressReturn)
+            assertEquals(
+                setOf("textSize", "toolbarKeys", "composeReturn", "visitEntry"),
+                stored().all.keys,
+            )
+            // A recreated activity reads the saved word, as a restart would.
+            app.recreate()
+            instrumentation.waitForIdleSync()
+            assertTrue("Settings is still the page and reads the saved word", briefingSwitchOn())
+            after("Briefing off", { click("Open agents in Briefing") }, { preferences.visitEntry == VisitEntry.EXISTING })
+            assertEquals("existing", stored().getString("visitEntry", null))
+            assertFalse("Turning it off shows existing navigation", briefingSwitchOn())
+        }
+    }
+
+    /**
+     * The Settings switch's checked state; the switch must be on the page to ask.
+     *
+     * `isChecked` reads the two states this app writes. API 36 supersedes it with a three-state
+     * value that the older devices this suite runs on do not publish.
+     */
+    @Suppress("DEPRECATION") // 2026-12-17, API 36: the three-state replacement needs a newer device.
+    private fun briefingSwitchOn(): Boolean =
+        requireNotNull(node { it.text?.toString() == "Open agents in Briefing" }) {
+            "Settings must draw the Open agents in Briefing switch"
+        }.isChecked
+
+    private fun stored() = context.getSharedPreferences("terminal", 0)
+
     @Test fun hostDetailRenamesSessionsAndForgetsTheTrustedKey() {
         val store = HostStore(context)
         store.replace(emptyList(), listOf(first, second))

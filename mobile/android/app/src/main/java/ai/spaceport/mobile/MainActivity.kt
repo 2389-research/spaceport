@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity(), Pages {
     private var foreground = false
     private var updateHomeRefresh: (() -> Unit)? = null
     private lateinit var rosterRefresh: HomeRosterRefresh
+    private lateinit var preferences: TerminalPreferences
     private var install: KeyInstallScreen? = null
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = Runnable { if (page == "home" && !isFinishing) showHome() }
@@ -73,6 +74,7 @@ class MainActivity : ComponentActivity(), Pages {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         phone = ViewModelProvider(this)[RetainedPhone::class.java]
+        preferences = TerminalPreferences(this)
         rosterRefresh = HomeRosterRefresh(phone.hosts, phone.catalog, phone.sessions, phone.work) {
             if (foreground && page == "home" && phone.selected == null) updateHomeRefresh?.invoke()
         }
@@ -218,6 +220,21 @@ class MainActivity : ComponentActivity(), Pages {
         if (c.phase != ConnectionPhase.Connected) return
         val view = c.view?.takeIf { it.bootId.isNotEmpty() && !it.disconnected } ?: return
         phone.catalog.observe(host, view)
+    }
+
+    /**
+     * Opens the agent a person tapped on Home.
+     *
+     * A row tap is the one visit the saved Briefing entry choice answers for. No Android screen
+     * presents an agent's Briefing yet (#754 builds the roster, #760 the detail), so a Briefing
+     * choice opens the terminal this row has always opened: the rollout's fallback for a build
+     * without the surface. Reading the choice decides this visit only, so no session ends,
+     * reconnects, focuses, replays input or drops a draft, and a terminal already on screen keeps
+     * what it shows. An explicit Terminal destination — Resume terminal, a shortcut, the widget, a
+     * saved session row or Workspaces — names its own destination and never comes through here.
+     */
+    private fun visit(row: AgentRow) {
+        if (preferences.visitEntry.opensTerminalFromHomeRow()) open(row.host, row)
     }
 
     /** Opens [host], asking first when that open would retire a retained session's unsent draft. */
@@ -399,7 +416,7 @@ class MainActivity : ComponentActivity(), Pages {
                     row.headline,
                     details.joinToString(" · "),
                     row.status,
-                    { open(row.host, row) },
+                    { visit(row) },
                     { marks(row) },
                     brand = row,
                     swiped = { towardEnd -> swiped(row, towardEnd) },

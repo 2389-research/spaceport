@@ -1,5 +1,5 @@
 // ABOUTME: Stages two retained sessions and one unsent draft from real Android views with no SSH.
-// ABOUTME: Pins Home's retained label, Compose's destination and Disconnect's own question.
+// ABOUTME: Pins Home's retained label, Compose's destination, Back's question and Disconnect's own.
 package ai.spaceport.mobile
 
 import android.app.Activity
@@ -561,6 +561,50 @@ class RetainedDraftSceneTest : LiveMobileUi() {
                 // A failed assertion must not leave the question over the next test's activity.
                 settled { app.onActivity { asked?.dismiss() } }
             }
+        }
+    }
+
+    /**
+     * Back after the activity is recreated asks before it discards the unsent draft, and the
+     * default answer keeps it. The saved Briefing entry choice has no part in this: it changes
+     * where the next Home row tap goes and never what Back asks or which draft a session keeps.
+     */
+    @Test fun backAfterRecreationAsksBeforeDiscardingTheUnsentDraft() {
+        val preferences = TerminalPreferences(instrumentation.targetContext)
+        preferences.visitEntry = VisitEntry.BRIEFING
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { app ->
+                lateinit var phone: RetainedPhone
+                settled {
+                    app.onActivity { activity ->
+                        phone = ViewModelProvider(activity)[RetainedPhone::class.java]
+                        val retained = SessionController(activity)
+                        phone.sessions[RETAINED] = retained
+                        retained.draft.present(TARGET, DESTINATION)
+                        retained.draft.note = DRAFT_TEXT
+                        phone.selected = RETAINED
+                    }
+                }
+                // A rotation recreates the activity; the session and its draft are the ViewModel's.
+                app.recreate()
+                instrumentation.waitForIdleSync()
+                app.onActivity { assertEquals("The session survives recreation", RETAINED, phone.selected) }
+                after(
+                    "Back's question",
+                    { app.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() } },
+                    { label(HomeCloseLeave.TITLE) != null },
+                )
+                assertNotNull("Back must ask before it discards the draft", label(HomeCloseLeave.TITLE))
+                assertNotNull("The default answer must be offered", actionable(HomeCloseLeave.CANCEL))
+                after("Back's default answer", { click(HomeCloseLeave.CANCEL) }, { label(HomeCloseLeave.TITLE) == null })
+                app.onActivity {
+                    assertEquals("Cancel keeps the unsent text", DRAFT_TEXT, phone.sessions.getValue(RETAINED).draft.note)
+                    assertEquals("Cancel keeps the session it was typed for", DESTINATION, phone.sessions.getValue(RETAINED).draft.label)
+                    assertEquals("Cancel stays on the session instead of leaving", RETAINED, phone.selected)
+                }
+            }
+        } finally {
+            preferences.visitEntry = VisitEntry.EXISTING
         }
     }
 
