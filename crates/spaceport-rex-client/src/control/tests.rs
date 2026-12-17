@@ -3,6 +3,7 @@
 use super::*;
 mod attachment;
 mod deadline;
+mod refresh;
 mod session;
 mod settle;
 #[cfg(target_os = "macos")]

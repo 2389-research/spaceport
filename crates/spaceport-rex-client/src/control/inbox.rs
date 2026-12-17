@@ -1,5 +1,5 @@
 // ABOUTME: Correlate one request and retain interleaved events in connection order.
-// ABOUTME: Replay status above each reply's own boundary, and refetch changed layouts.
+// ABOUTME: Replay status above each reply's own boundary, and name each changed layout.
 use super::Error;
 use crate::{MAX_ROSTER_BYTES, Object, Roster, events};
 use serde::Deserialize;
@@ -9,8 +9,11 @@ use std::collections::HashMap;
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
     Changed,
-    Unchanged,
+    /// Only this session's view changed. Re-read it instead of the whole catalog.
+    Rescan(String),
+    /// Creation, removal or reordering needs a whole catalog pass.
     Refresh,
+    Unchanged,
 }
 
 #[derive(Default)]
@@ -143,7 +146,8 @@ impl Inbox {
     ) -> crate::Result<Outcome> {
         self.bytes = 0;
         let mut changed = false;
-        for (seq, raw) in self.events.drain(..) {
+        let mut pending = std::mem::take(&mut self.events).into_iter();
+        while let Some((seq, raw)) = pending.next() {
             if seq <= start {
                 continue;
             }
@@ -163,14 +167,17 @@ impl Inbox {
                 let revision = inner["payload"]["revision"]
                     .as_u64()
                     .ok_or(Error::Invalid)?;
-                if roster
-                    .sessions
-                    .iter()
-                    .any(|s| s.session_id == id && s.revision >= revision)
-                {
-                    continue;
+                match roster.sessions.iter().find(|s| s.session_id == id) {
+                    // A view at or below the revision we hold carries nothing new.
+                    Some(session) if session.revision >= revision => continue,
+                    // A re-read covers one session, so keep the events behind it.
+                    Some(_) => {
+                        self.retain(pending);
+                        return Ok(Outcome::Rescan(id.to_owned()));
+                    }
+                    // A session the catalog never named needs the catalog pass.
+                    None => return Ok(Outcome::Refresh),
                 }
-                return Ok(Outcome::Refresh);
             }
             if inner["type"] != "block_event" {
                 return Ok(Outcome::Refresh);
@@ -200,5 +207,12 @@ impl Inbox {
         } else {
             Outcome::Unchanged
         })
+    }
+
+    // Keep the events after a targeted re-read, in connection order. Only a whole
+    // catalog pass covers them, so a re-read of one session must not drop them.
+    fn retain(&mut self, pending: impl Iterator<Item = (u64, Box<RawValue>)>) {
+        self.events = pending.collect();
+        self.bytes = self.events.iter().map(|(_, raw)| raw.get().len()).sum();
     }
 }

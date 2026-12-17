@@ -157,6 +157,14 @@ struct Scan {
     marks: HashMap<String, u64>,
 }
 
+/// What one targeted re-read of a session found.
+pub(super) enum Rescanned {
+    Changed,
+    /// The read could not settle for this session alone. Fall back to the catalog.
+    Refresh,
+    Unchanged,
+}
+
 impl Scan {
     fn read<T: DeserializeOwned>(&mut self, reply: Reply) -> Result<T> {
         self.bytes += reply.body.get().len();
@@ -280,6 +288,50 @@ impl<S: Read + Write> Control<S> {
             }
         }
         Err(Error::Moving.into())
+    }
+
+    // Re-read only the session whose view changed and keep its catalog position.
+    // A layout that keeps moving, or a session the server no longer holds, needs
+    // the catalog pass that owns creation, removal and ordering.
+    pub(super) fn rescan(
+        &mut self,
+        roster: &mut Roster,
+        session: &str,
+        marks: &mut HashMap<String, u64>,
+    ) -> Result<Rescanned> {
+        let Some(index) = roster.sessions.iter().position(|s| s.session_id == session) else {
+            return Ok(Rescanned::Refresh);
+        };
+        let mut scan = Scan::default();
+        let next = match self.session(session.to_owned(), &mut scan) {
+            Err(crate::Error::Control(Error::Moving)) => return Ok(Rescanned::Refresh),
+            result => result?,
+        };
+        next.validate()?;
+        let previous = &roster.sessions[index];
+        // A session can return under its old ID but never behind a revision this
+        // roster already published.
+        if next.revision < previous.revision {
+            return Err(crate::Error::StaleView);
+        }
+        let changed = *previous != next;
+        // Retire the marks of blocks this session dropped, then adopt the reply
+        // boundaries read above so later status events still apply in order.
+        for block in &previous.blocks {
+            marks.remove(&block.block_id);
+        }
+        for (block, seq) in scan.marks {
+            if marks.insert(block, seq).is_some() {
+                return Err(crate::Error::Identity);
+            }
+        }
+        roster.sessions[index] = next;
+        roster.validate()?;
+        Ok(if changed {
+            Rescanned::Changed
+        } else {
+            Rescanned::Unchanged
+        })
     }
 
     #[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
