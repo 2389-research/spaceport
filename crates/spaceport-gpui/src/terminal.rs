@@ -1,4 +1,4 @@
-mod accessibility;
+pub(crate) mod accessibility;
 mod links;
 mod metrics;
 mod selection;

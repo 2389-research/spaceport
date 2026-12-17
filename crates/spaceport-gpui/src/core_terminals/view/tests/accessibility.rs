@@ -1,5 +1,5 @@
 // ABOUTME: Checks the pane's accessibility node: a Terminal role, one name for a screen reader, and no editing.
-// ABOUTME: Keeps the observer's frame in the tree out, as the window keeps a transcript unexposed.
+// ABOUTME: Keeps the pane's visible rows and cursor in the tree as a transcript a listener reads.
 use super::*;
 use gpui::{
     Context, Entity, IntoElement, ParentElement as _, Render, Styled as _, VisualTestContext,
@@ -80,6 +80,16 @@ fn announced<'a>(tree: &'a str, label: &str) -> &'a str {
     found[0]
 }
 
+/// The one node a listener reads as `text`, which a row carries as its value.
+fn read_as<'a>(tree: &'a str, text: &str) -> &'a str {
+    let value = format!("\"value\": \"{text}\"");
+    let found = nodes(tree)
+        .filter(|node| node.contains(&value))
+        .collect::<Vec<_>>();
+    assert_eq!(found.len(), 1, "{value} is read {} times", found.len());
+    found[0]
+}
+
 /// The actions the tree offers on one node.
 fn actions(node: &str) -> Vec<&str> {
     let Some(list) = node
@@ -92,7 +102,7 @@ fn actions(node: &str) -> Vec<&str> {
     list.split('"').skip(1).step_by(2).collect()
 }
 
-/// Text the panes below put in their frames: the tree must not carry it.
+/// Text the panes below put in their frames.
 const OUTPUT: &str = "quiet-output-marker";
 
 /// Gives `pane` a frame with one row of `OUTPUT`, as a shell's echo would.
@@ -121,7 +131,7 @@ fn show_output(pane: &Entity<CoreTerminalView>, cx: &mut VisualTestContext) {
 
 /// A pane offers focus and nothing that edits: its role is the Terminal the
 /// window's own pane uses, without the insertion action that makes a value
-/// settable. What it shows stays out of the tree.
+/// settable. What it shows reads as its rows, under that node.
 #[gpui::test]
 fn a_pane_is_one_named_terminal_that_offers_no_editing(cx: &mut TestAppContext) {
     assert_terminal_accessibility(cx, false);
@@ -154,9 +164,14 @@ fn assert_terminal_accessibility(cx: &mut TestAppContext, observe: bool) {
             "{editing} would let a listener edit a terminal it cannot write: {terminal}"
         );
     }
+    let row = read_as(&tree, OUTPUT);
     assert!(
-        !tree.contains(OUTPUT),
-        "the frame's cells stay out of the tree: {tree}"
+        row.contains("\"role\": \"TextRun\""),
+        "the pane's row is a text run: {row}"
+    );
+    assert!(
+        terminal.contains("\"children\": ["),
+        "the pane owns the rows read under it: {terminal}"
     );
 }
 
@@ -165,4 +180,35 @@ fn assert_terminal_accessibility(cx: &mut TestAppContext, observe: bool) {
 #[gpui::test]
 fn a_watching_pane_reads_the_same_and_offers_no_editing(cx: &mut TestAppContext) {
     assert_terminal_accessibility(cx, true);
+}
+
+/// A pane nobody is reading builds no transcript, even with rows to show: a
+/// listener is what makes the rows, and activating accessibility brings them.
+#[gpui::test]
+fn a_pane_reads_nothing_for_a_client_that_is_not_listening(cx: &mut TestAppContext) {
+    let (_fixture, pane, cx) = pane_window(cx, false);
+    show_output(&pane, cx);
+    // Laid out, so the pane has bounds to read its rows from.
+    cx.update(|window, cx| {
+        crate::sidebar::layout_tests::full_draw(window, cx).clear(cx);
+    });
+    let unread = transcript(&pane, cx);
+    assert!(unread.is_none(), "no client is listening");
+
+    cx.simulate_accessibility_activation();
+    cx.update(|window, cx| {
+        crate::sidebar::layout_tests::full_draw(window, cx).clear(cx);
+    });
+    assert!(
+        transcript(&pane, cx).is_some(),
+        "a listening client reads the rows"
+    );
+}
+
+/// What the pane lends a listener, as the window's last frame left it.
+fn transcript(
+    pane: &Entity<CoreTerminalView>,
+    cx: &mut VisualTestContext,
+) -> Option<super::super::accessibility::Transcript> {
+    cx.update(|window, cx| pane.read(cx).accessible_transcript(window))
 }
