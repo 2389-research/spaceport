@@ -4,9 +4,11 @@ This development branch builds one `spaceport` GUI and CLI executable. The
 [Spaceport task graph](spaceport/plan/tasks.json) tracks routes that still
 need work.
 
-`spaceport` is also a command line for the running app. Herdr's own
-`herdr` CLI drives the daemon: workspaces, terminal tabs, panes, agents,
-worktrees, and notifications. `spaceport COMMAND` covers what only this
+`spaceport` is also a command line for the running app. Each runtime's own
+CLI drives its panes. Herdr 1's `herdr` CLI drives that daemon's workspaces,
+terminal tabs, panes, agents, worktrees, and notifications, and herdr-core's
+`hc` CLI drives its Core terminals (`hc ls`, `hc read`, `hc send`).
+`spaceport COMMAND` covers what only this
 app knows or draws: its windows, its own tabs (Devices and Core
 terminals), the activity bar's sections, worktree notes, forwarded
 ports, and its settings.

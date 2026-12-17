@@ -12,9 +12,11 @@ Mermaid, and the fixed `herdr-ui` control catalog.
 
 ## More of Spaceport from the command line
 
-The same executable drives the rest of Spaceport's own features. Herdr's own
-`herdr` CLI still owns workspaces, terminal tabs, panes, agents, and
-scrollback (`herdr pane read`): use `herdr` for those, and the commands below
+The same executable drives the rest of Spaceport's own features. Each
+runtime's own CLI owns its panes. Herdr's `herdr` CLI runs Herdr 1
+workspaces, terminal tabs, panes, agents, and scrollback (`herdr pane read`),
+and herdr-core's `hc` CLI runs herdr-core (Core) terminals (`hc ls`,
+`hc read`, `hc send`). Use those for a pane's runtime, and the commands below
 for what only Spaceport shows or keeps.
 
 | To | Run |

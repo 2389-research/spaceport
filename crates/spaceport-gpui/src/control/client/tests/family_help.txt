@@ -34,6 +34,11 @@ spaceport COMMAND ... [--json] [--window ID]
 
 Run `spaceport COMMAND --help` for one command's usage.
 
+Panes belong to their runtime's own CLI, not to these commands: `herdr` for a
+Herdr 1 workspace, tab, pane, agent or scrollback (`herdr pane read`), and
+`hc`, the herdr-core runtime CLI, for a herdr-core (Core) terminal (`hc ls`,
+`hc read`, `hc send`).
+
 Every command accepts --json, printing one JSON document (`events --follow`
 and `rex watch` write one object per line instead), and --window ID, acting in
 that window
@@ -88,7 +93,8 @@ spaceport ui agent-idle [--pane ID]
 === tab ===
 spaceport tab [list]
     The app's own tabs: pages, Devices, Core terminals.
-    Terminal tabs belong to Herdr: use `herdr tab`.
+    A tab's terminal belongs to its runtime's own CLI: `hc` for a herdr-core
+    (Core) terminal, `herdr` for a Herdr 1 one (`herdr tab`).
 spaceport tab focus|close ID
     Show a tab, switching to its workspace, or close it.
 
