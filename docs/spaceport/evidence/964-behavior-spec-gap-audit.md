@@ -55,8 +55,7 @@ So 80 of 81 rows have their target behavior on `main`. The CSV still shows
    plan says SYS-053, SYS-054, SYS-056 and SET-060 "stay unverified until one
    runs". They are built and covered headless, but no issue asks for the
    native pass; the open tng8 sessions (#969, #972, #978, #981) run the
-   acceptance plan's A-rows, not these. TERM-003 wants the same look at
-   reduced motion.
+   acceptance plan's A-rows, not these.
 5. **CONN-046's doc statement (small, undecided).** The decision kept the
    behavior and said "the docs say network-change reconnects are macOS only,
    and Linux and Windows reconnect after sleep". `endpoint/src/wake.rs` says
