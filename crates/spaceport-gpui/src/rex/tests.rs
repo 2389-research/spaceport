@@ -5,6 +5,7 @@
     reason = "2026-12-13: fixture setup and assertions must fail on unexpected errors"
 )]
 use super::*;
+mod actions;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod capabilities;
 mod mouse_gate;

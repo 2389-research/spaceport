@@ -127,9 +127,9 @@ Changing this preference never stops Core or its terminals.
 | `ui workspaces [on\|off\|toggle]` | Expand or collapse the workspace list for this window and session. The Devices layout returns exit 8. |
 | `ui panel workspaces\|overview` | Show an activity bar section: Workspaces with the sidebar expanded, or Overview of what needs you on every host. Exits 8 when the activity bar is off (`[sidebar] activity_bar = false`) |
 | `ui agent-idle [--pane ID]` | Read this app’s idle estimate for a pane in the targeted workspace. Defaults to the caller’s pane, then the focused pane. JSON includes seconds and a lower-bound flag. Exits 4 when the app has no usable age. |
-| `workspace move up\|down` | Move the selected workspace one row up or down its sidebar list, as dragging its row does, carrying a worktree group with it. Herdr's CLI has no reorder: the daemon owns the order and the sidebar follows it, so a row already at that end stays where it is. `run move_workspace_up` asks the same |
+| `workspace move up\|down` | Move the selected workspace one row up or down its sidebar list, as dragging its row does, carrying a worktree group with it. Herdr's CLI has no reorder: the daemon owns the order and the sidebar follows it, so a row already at that end stays where it is. `run move_workspace_up` asks the same. With Rex showing it exits 8: Rex lists its own workspaces and this app has verified no request that reorders them |
 | `run check-for-updates` | Open Sparkle’s native update check in an installed signed macOS build, preview or production; development, worktree and other-platform builds refuse it |
-| `run COMMAND` | Any app command by its `[keybindings]` name, as the palette runs it; an unknown name exits 5. A command that needs the daemon and reaches none exits 1 with the reason, such as no connected host, no focused target for that command in the snapshot, a window still activating a terminal, or an outgoing queue that would not take the request. With Rex showing, `new_workspace` exits 1 with the reason when the device is stale, when a request is already in flight, or when the window's setup pool is full, and answers a dispatched request with what was asked for rather than a workspace that exists |
+| `run COMMAND` | Any app command by its `[keybindings]` name, as the palette runs it; an unknown name exits 5. A command that needs the daemon and reaches none exits 1 with the reason, such as no connected host, no focused target for that command in the snapshot, a window still activating a terminal, or an outgoing queue that would not take the request. With Rex showing, `new_workspace` exits 1 with the reason when the device is stale, when a request is already in flight, or when the window's setup pool is full, and answers a dispatched request with what was asked for rather than a workspace that exists. Any other workspace, tab or pane action Rex cannot run exits 8 with the sentence a person would read, which names the command and the need this app has not met; `next_pane`, `previous_pane` and the four `focus_*` directions step the selected pane here and answer that they ran |
 | `commands` | The names `run` accepts (no app needed) |
 
 When a Core presentation group is selected, `window list` reports its exact
@@ -266,6 +266,19 @@ Use **Disconnect** to leave the server running. Use **Connect** to return, inclu
 Add another Rex host in the same window. Each target keeps its own connection and workspace list.
 When another client opens a workspace, tab or split, Spaceport updates that device and keeps your selection.
 Choose a Rex workspace, then use **New Workspace** to open a shell on that host.
+A Rex workspace runs the commands it can prove. Steps through the sidebar's
+workspaces, tabs and agents work as they do on Herdr, and so do the chrome and
+the palettes. Pane focus is this window's: `focus_left`, `focus_right`,
+`focus_up`, `focus_down`, `next_pane` and `previous_pane` move the selection
+inside the tab Rex laid out, by the rectangles Rex reported, and the pane
+they land on takes keystrokes as a click does. Rex keeps the layout and the
+server's focus, so nothing is asked of it. Every other workspace, tab and
+pane action (splitting, renaming, moving, closing, zooming, resizing, and
+new tabs) is refused with a sentence saying so, in a flash when a key asks
+and as the reason a `run` exits 8 with. `last_pane` is refused too: this
+window keeps no pane history for a Rex device. So is anything that belongs to
+another backend, such as `detach`, `reconnect` or `new_core_terminal`: a Rex
+workspace never falls through to a Herdr host behind it.
 For an empty host, select its empty row first. If creation times out, check the list before trying again.
 Switching back to Herdr keeps Rex connected. Disconnect all Rex hosts before opening another main window.
 Spaceport stores Rex targets separately from Herdr 1. Disabling Rex preserves those records.

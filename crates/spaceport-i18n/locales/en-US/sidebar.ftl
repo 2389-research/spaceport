@@ -19,6 +19,11 @@ sidebar-rex-workspace-busy = Rex is busy. Try again after the terminals connect.
 sidebar-rex-workspace-missing = Rex created the workspace. Reconnect to refresh the list.
 sidebar-rex-workspace-refused = Rex declined the workspace request.
 sidebar-rex-workspace-unknown = Couldn’t confirm creation. Check the Rex workspace list before trying again.
+# A key asked a Rex workspace for something this app has never verified Rex
+# doing. The name is the catalog's, so it reads as the palette's row does.
+sidebar-rex-action-unverified = { $command } is not available in a Rex workspace. Rex owns the layout and its panes, and this app has verified no Rex request that changes them.
+sidebar-rex-action-history = { $command } is not available in a Rex workspace. This window keeps no pane history for a Rex device.
+sidebar-rex-action-elsewhere = { $command } is not available in a Rex workspace. It belongs to another backend or another view.
 sidebar-rex-live = Live
 sidebar-rex-stale = Stale
 sidebar-rex-lost = Connection lost

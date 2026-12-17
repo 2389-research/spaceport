@@ -413,12 +413,16 @@ pub(super) fn command(call: Call<CommandOp>, cx: &mut App) -> Response {
         ),
         command => in_free_window(&call.caller, cx, |view, window, cx| {
             // A Rex surface holds the window's keys, so only the commands it
-            // leaves room for reach the pane behind it.
+            // leaves room for reach the pane behind it. A caller reads what a
+            // refused command would have done and the need this client has not
+            // met, so a script learns the reason, not just a no.
             #[cfg(any(target_os = "macos", target_os = "linux", test))]
-            if view.rex_visible(cx) && !crate::rex::allows(command) {
+            if view.rex_visible(cx)
+                && let crate::rex::Route::Refused(reason) = crate::rex::route(command)
+            {
                 return Response::error(
                     ErrorCode::Unsupported,
-                    crate::i18n::fl!("sidebar-rex-title"),
+                    reason.message(crate::i18n::command_english(info)),
                 );
             }
             let name = crate::i18n::command_english(info);

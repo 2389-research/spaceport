@@ -16,10 +16,12 @@ pub(super) fn serve(call: Call<WorkspaceOp>, cx: &mut App) -> Response {
     in_free_window(&call.caller, cx, |view, _window, cx| {
         // A Rex device lists its own workspaces, which the daemon cannot reorder.
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        if view.rex_visible(cx) && !crate::rex::allows(command) {
+        if view.rex_visible(cx)
+            && let crate::rex::Route::Refused(reason) = crate::rex::route(command)
+        {
             return Response::error(
                 crate::control::protocol::ErrorCode::Unsupported,
-                crate::i18n::fl!("sidebar-rex-title"),
+                reason.message(name.to_owned()),
             );
         }
         let queued = view.move_selected_workspace(command);
