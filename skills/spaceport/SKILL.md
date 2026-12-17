@@ -27,6 +27,7 @@ for what only Spaceport shows or keeps.
 | Inspect the optional Rex roster without joining a session. Check for `state` equal to `live` first | `spaceport rex list --json` |
 | Select a local Rex pane in the Mac workspace or interactive preview using both roster IDs | `spaceport rex focus SESSION_ID BLOCK_ID` |
 | Collapse or expand the sidebar’s workspace list | `spaceport ui workspaces off` or `spaceport ui workspaces on` |
+| Move a workspace one row up or down its sidebar list, as dragging its row does | `spaceport workspace move up` or `spaceport workspace move down` |
 | Open a dev server in your system browser, forwarding a remote port to this machine first | `spaceport ports open 3000`. It waits up to 20 seconds for the tunnel or forward before it answers |
 | See the processes under a pane, with CPU and memory | `spaceport processes` |
 | Start a chat with another agent in a new tab, shown as a native chat view | `spaceport chat new claude`, then `spaceport chat` for its status |

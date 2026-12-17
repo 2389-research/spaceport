@@ -100,7 +100,7 @@ window-input-cleanup-failed-body = No path was pasted. Temporary files may remai
 
 ## Other gestures
 
-# What a screen reader hears: a bell the terminal rang, announced instead of
+# What a screen reader hears: a bell the terminal rang, announced as well as
 # rung when `[features] announce_output` is on.
 window-input-announce-bell = Terminal bell
 
