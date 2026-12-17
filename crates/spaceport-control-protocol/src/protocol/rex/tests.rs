@@ -151,6 +151,7 @@ fn only_a_probe_waits() {
             id: "a".into(),
             seconds: 60,
         },
+        RexOp::Receipt {},
     ] {
         assert_eq!(Request::Rex(call(op)).wait_seconds(), 0);
     }
@@ -272,5 +273,59 @@ fn an_ability_without_a_refusal_carries_no_reason() {
             r#""abilities":[{"action":"observe"},{"action":"input","refusal":"no_attachment"}]"#
         ),
         "{text}"
+    );
+}
+
+#[test]
+fn a_receipt_request_names_nothing_and_every_outcome_has_its_own_word() {
+    assert_eq!(
+        serde_json::to_string(&Request::Rex(call(RexOp::Receipt {}))).unwrap(),
+        r#"{"method":"rex","caller":{"pane_id":null,"workspace_id":null,"daemon_socket":null},"op":{"op":"receipt"}}"#
+    );
+    let outcomes: std::collections::BTreeSet<String> = [
+        Outcome::None,
+        Outcome::Refused,
+        Outcome::Undispatched,
+        Outcome::Rejected,
+        Outcome::Created,
+        Outcome::Partial,
+        Outcome::NeedsReview,
+        Outcome::InFlight,
+    ]
+    .into_iter()
+    .map(|outcome| serde_json::to_string(&outcome).unwrap())
+    .collect();
+    assert_eq!(outcomes.len(), 8);
+}
+
+#[test]
+fn a_receipt_names_what_it_created_and_nothing_else_does() {
+    let created = Receipt {
+        schema: RECEIPT_SCHEMA,
+        outcome: Outcome::Created,
+        session_id: Some("s1".into()),
+        block_id: Some("b1".into()),
+        next: "Open it from the list.".into(),
+    };
+    assert_eq!(
+        serde_json::to_string(&created).unwrap(),
+        r#"{"schema":1,"outcome":"created","session_id":"s1","block_id":"b1","next":"Open it from the list."}"#
+    );
+    // An answer without a workspace carries no ID fields at all, so a reader
+    // cannot mistake an older receipt for a creation.
+    let unknown = Receipt {
+        schema: RECEIPT_SCHEMA,
+        outcome: Outcome::NeedsReview,
+        session_id: None,
+        block_id: None,
+        next: "Read `spaceport rex list` before asking again.".into(),
+    };
+    assert_eq!(
+        serde_json::to_string(&unknown).unwrap(),
+        r#"{"schema":1,"outcome":"needs_review","next":"Read `spaceport rex list` before asking again."}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<Receipt>(&serde_json::to_string(&created).unwrap()).unwrap(),
+        created
     );
 }

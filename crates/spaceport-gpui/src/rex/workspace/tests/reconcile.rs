@@ -117,11 +117,16 @@ fn two_new_workspaces_settle_nothing() {
 }
 
 #[test]
-fn a_new_workspace_without_one_terminal_to_open_settles_nothing() {
+fn a_new_workspace_without_one_terminal_to_open_is_named_instead_of_confirmed() {
     let intent = recorded(&["s", "t"]);
+    // The workspace is real, so it is named for review: nothing in it proves
+    // it is this request's, and a second request would make another.
     for blocks in [0, 2] {
         assert!(
-            matches!(intent.settle(&roster_with("u", blocks)), Settled::Unsettled),
+            matches!(
+                intent.settle(&roster_with("u", blocks)),
+                Settled::Unconfirmed(session) if session.as_ref() == "u"
+            ),
             "{blocks} terminals were taken as one creation"
         );
     }

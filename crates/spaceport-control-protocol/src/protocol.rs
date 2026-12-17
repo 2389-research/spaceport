@@ -64,7 +64,8 @@ use serde::{Deserialize, Serialize};
 /// action names the proof it lacks.
 /// 52: added the `rex attention` request, and the `rex acknowledge` and
 /// `rex snooze` requests beside it.
-pub const PROTOCOL_VERSION: u32 = 52;
+/// 53: added the read-only `rex receipt` request and its reply.
+pub const PROTOCOL_VERSION: u32 = 53;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;

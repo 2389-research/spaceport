@@ -10,6 +10,7 @@ mod family_help;
 mod rex_agents;
 mod rex_attention;
 mod rex_lines;
+mod rex_receipt;
 mod tab_help;
 mod theme_fallback;
 mod transport;

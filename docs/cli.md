@@ -542,6 +542,19 @@ the fleet reported; without it the command refuses rather than guess.
 For saved connections and `--spaces`, selection stays local. It never changes focus on the server or enables input.
 The metadata-only preview refuses focus. If the pane disconnects, choose another live pane explicitly.
 
+`spaceport rex receipt` reports what became of the last New Workspace this app
+asked a device for, and the step that follows it. The outcome is one of
+`created`, `partial`, `rejected`, `refused`, `undispatched`, `needs_review`,
+`in_flight` or `none`, and `--json` reports `{"schema": 1, "outcome": ...,
+"session_id": ..., "block_id": ..., "next": ...}`. Only a
+confirmed creation or a workspace that appeared without proof of the request
+carries `session_id`; only a creation carries `block_id`. `partial` names a
+workspace the app did not list before the request, which nothing proves came
+from it, and `needs_review` says a lost reply may still be running: read
+`rex list` before asking again. Every outcome exits 0, because the receipt is
+what the app recorded and not a verdict on the caller. It reads the app's own
+record, so it never opens a device.
+
 `spaceport rex inspect FILE` prints what a recorded control fixture holds, without
 replaying it: its name, protocol, API revision, transport, target endpoint, frame
 count, request methods and named checkpoints. `--json` reports the same fields.
@@ -696,7 +709,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 52.
+instead, with no `op`. It reports the protocol version, currently 53.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.

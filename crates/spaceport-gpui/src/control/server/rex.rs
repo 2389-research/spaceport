@@ -1,4 +1,4 @@
-// ABOUTME: Report the app's cached Rex roster and current selection without connecting.
+// ABOUTME: Report the app's cached Rex roster, current selection and last receipt, without connecting.
 // ABOUTME: Explain one device from that state, and read it again only for a bounded probe.
 // ABOUTME: Park a watch reader until the fleet it names has changed.
 use super::{Watches, socket, *};
@@ -41,6 +41,7 @@ pub(super) fn serve(
         } => incoming.respond(attention(query, target, unread, history, snoozed, cx)),
         RexOp::Acknowledge { id } => incoming.respond(acknowledge(&id, cx)),
         RexOp::Snooze { id, seconds } => incoming.respond(snooze(&id, seconds, cx)),
+        RexOp::Receipt {} => incoming.respond(receipt(cx)),
     }
 }
 
@@ -140,6 +141,26 @@ fn snooze(_id: &str, _seconds: u64, _cx: &mut App) -> Response {
         ErrorCode::Unsupported,
         "The Rex attention inbox is disabled",
     )
+}
+
+/// What became of the last New Workspace this app asked a device for, and the
+/// step that follows it. Nothing is sent to a device to answer, and a request
+/// still out is reported as out rather than as the outcome before it.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn receipt(cx: &mut App) -> Response {
+    let Some(monitor) = cx.try_global::<crate::rex::Monitor>() else {
+        return Response::error(ErrorCode::Unsupported, "Rex observation is disabled");
+    };
+    replied(
+        monitor.workspace_receipt(),
+        "The Rex receipt cannot be reported",
+    )
+}
+
+/// Windows has no Rex surface, so no workspace was ever asked for.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn receipt(_cx: &mut App) -> Response {
+    Response::error(ErrorCode::Unsupported, "Rex observation is disabled")
 }
 
 /// Every connected device's agents in one answer, without any roster or

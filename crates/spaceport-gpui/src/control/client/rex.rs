@@ -69,7 +69,10 @@ pub(super) mod watch {
 }
 
 use super::{Context, Output, exit, unexpected};
-use crate::control::protocol::rex::{DoctorReport, Failure, ProbeResult, RecoveryOutcome, Verdict};
+use crate::control::protocol::rex::Receipt as Record;
+use crate::control::protocol::rex::{
+    DoctorReport, Failure, Outcome, ProbeResult, RecoveryOutcome, Verdict,
+};
 use crate::control::protocol::{Request, Response, RexOp};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 use crate::rex::attention::{Document as AttentionDocument, Receipt};
@@ -101,6 +104,11 @@ struct Report {
 }
 
 pub(super) fn run(context: &Context, op: RexOp) -> crate::Result<Output> {
+    // A receipt answers with the record the window kept, not with a roster, so
+    // it is read as its own document.
+    if let RexOp::Receipt {} = op {
+        return receipt(context);
+    }
     // The attention inbox answers with its own document, and settling an
     // event with the one it changed. Windows has no inbox, so the app refuses
     // those verbs before any reply comes back.
@@ -143,6 +151,50 @@ pub(super) fn agents(context: &Context, _query: Option<String>) -> crate::Result
     match context.call(Request::Rex, RexOp::Agents {})? {
         Response::Done { message } => Ok(Output::message(message)),
         response => Err(unexpected(response)),
+    }
+}
+
+/// `rex receipt`: what became of the last New Workspace this app asked a
+/// device for, in the app's words, and the record itself as JSON.
+fn receipt(context: &Context) -> crate::Result<Output> {
+    match context.call(Request::Rex, RexOp::Receipt {})? {
+        Response::Rex { reply } => receipt_output(reply),
+        Response::Done { message } => Ok(Output::message(message)),
+        response => Err(unexpected(response)),
+    }
+}
+
+/// The receipt as a person reads it: the outcome, the workspace it names and
+/// the step that follows. Every outcome is a successful read, because the
+/// receipt is what this app recorded and not a verdict on the caller.
+pub(super) fn receipt_output(json: Value) -> crate::Result<Output> {
+    let record = Record::deserialize(&json).map_err(crate::control::Error::Json)?;
+    let mut text = format!("Rex receipt  {}", outcome(record.outcome));
+    if let Some(session) = &record.session_id {
+        let _ = write!(text, "\n  workspace  {}", field(session));
+    }
+    if let Some(block) = &record.block_id {
+        let _ = write!(text, "\n  terminal  {}", field(block));
+    }
+    let _ = write!(text, "\n  next  {}", field(&record.next));
+    Ok(Output {
+        text,
+        json,
+        status: 0,
+        stderr: String::new(),
+    })
+}
+
+fn outcome(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::None => "none",
+        Outcome::Refused => "refused",
+        Outcome::Undispatched => "undispatched",
+        Outcome::Rejected => "rejected",
+        Outcome::Created => "created",
+        Outcome::Partial => "partial",
+        Outcome::NeedsReview => "needs_review",
+        Outcome::InFlight => "in_flight",
     }
 }
 
