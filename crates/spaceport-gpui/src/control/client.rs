@@ -20,6 +20,8 @@ use super::{
 };
 use super::{socket, socket_path};
 use crate::cli::control::{ControlCommand, Invocation};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use crate::rex::hosts as rex_hosts;
 use serde::Serialize;
 use std::{io::IsTerminal as _, process::ExitCode};
 
@@ -284,6 +286,18 @@ pub(crate) fn status(error: &crate::Error) -> u8 {
             ErrorCode::Unsupported => exit::UNSUPPORTED,
             ErrorCode::InvalidRequest | ErrorCode::Ambiguous | ErrorCode::Failed => exit::REFUSED,
         },
+        // A saved device the caller named is either there or not, and a name
+        // that stands for one label and another device's address names two:
+        // neither is the change itself being refused.
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        crate::Error::RexHosts(rex_hosts::Error::Missing | rex_hosts::Error::Ambiguous) => {
+            exit::NOT_FOUND
+        }
+        // A name or record the catalog's own rules refuse before it writes.
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        crate::Error::RexHosts(rex_hosts::Error::Invalid | rex_hosts::Error::Label(_)) => {
+            exit::USAGE
+        }
         // A capture that carries a secret is one this command line refuses;
         // one it cannot read or cannot fault is a file or argument it cannot use.
         crate::Error::Replay(spaceport_rex_client::replay::Error::Private(_)) => exit::REFUSED,
@@ -433,6 +447,7 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
             rex::watch::run(after, wait, jsonl || context.json, &context)
         }
         ControlCommand::RexPreset(command) => rex::run_preset(command, &context),
+        ControlCommand::RexDevices(command) => rex::run_devices(command, &context),
         ControlCommand::RexReplay(command) => local::rex_replay(command),
         ControlCommand::Ports(command) => hosts::ports(command, &context),
         ControlCommand::Processes { pane } => local::processes(pane.as_deref()),

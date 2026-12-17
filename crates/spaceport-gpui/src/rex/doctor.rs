@@ -366,7 +366,7 @@ fn state_of(health: Health) -> State {
     }
 }
 
-fn transport_of(target: &str) -> Option<Transport> {
+pub(crate) fn transport_of(target: &str) -> Option<Transport> {
     use spaceport_rex_client::device::Target;
     Some(match Target::parse(target)? {
         Target::Local(_) => Transport::Local,

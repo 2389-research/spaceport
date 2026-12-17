@@ -9,6 +9,7 @@ mod hosts;
 mod plain;
 mod preset;
 mod rex;
+mod rex_devices;
 mod settings;
 mod tabs;
 mod work;
@@ -21,6 +22,7 @@ pub(crate) use preset::PresetCommand;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(crate) use preset::{PresetDirection, PresetDraft, PresetLayout};
 pub use rex::{ReplayPlan, RexReplayCommand};
+pub(crate) use rex_devices::RexDevicesCommand;
 pub use settings::{
     CaffeineCommand, ConfigCommand, IntegrationsCommand, KeybindsCommand, LanguageCommand,
     SoundCommand, ThemeCommand,
@@ -74,6 +76,8 @@ pub enum ControlCommand {
     Rex(RexOp),
     /// `rex preset`: the named project workspaces saved on this machine.
     RexPreset(PresetCommand),
+    /// `rex devices`: the saved Rex devices, read and changed from their file.
+    RexDevices(RexDevicesCommand),
     /// `rex agents`: every connected device's agents, as one supervision list.
     RexAgents(Option<String>),
     /// `rex watch`: those rows as they change, one line per change.

@@ -1,6 +1,26 @@
 // ABOUTME: Read the running app's last Rex observation without contacting Rex.
 // ABOUTME: Show block placement and attention, and every device's agents for supervision.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(super) mod devices;
+pub(crate) use devices::run as run_devices;
+
+/// Windows has no Rex surface, so the saved device catalog is refused before
+/// a read.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub(super) mod devices {
+    use super::super::{Context, Output};
+    use crate::{cli::control::RexDevicesCommand, control::ErrorCode};
+
+    pub(crate) fn run(_command: RexDevicesCommand, _context: &Context) -> crate::Result<Output> {
+        Err(crate::control::Error::Rejected {
+            code: ErrorCode::Unsupported,
+            message: "Saved Rex devices need macOS or Linux".into(),
+        }
+        .into())
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(super) mod preset;
 pub(crate) use preset::run as run_preset;
 

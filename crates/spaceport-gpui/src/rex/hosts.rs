@@ -17,6 +17,8 @@ const MAX_ID_BYTES: usize = 256;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("More than one saved Rex device answers to that name; use its address")]
+    Ambiguous,
     #[error("This Rex target or label already belongs to another saved device")]
     Conflict,
     #[error("The Rex host or account changed")]
@@ -89,6 +91,29 @@ impl Host {
         };
         host.validate()?;
         Ok(host)
+    }
+
+    /// The account the address was verified against, which a rename never
+    /// changes: the label is a name and this is what the record is about.
+    pub(crate) fn account(&self) -> &str {
+        &self.account
+    }
+
+    pub(crate) fn gid(&self) -> Option<u32> {
+        self.gid
+    }
+
+    /// The server's own ID, from the verification the device was saved from.
+    pub(crate) fn host_id(&self) -> &str {
+        &self.host_id
+    }
+
+    pub(crate) fn uid(&self) -> Option<u32> {
+        self.uid
+    }
+
+    pub(crate) fn user_id(&self) -> Option<&str> {
+        self.user_id.as_deref()
     }
 
     pub(crate) fn verify(&self, pin: &[u8]) -> Result<(), Error> {
@@ -175,6 +200,25 @@ pub(crate) fn load() -> Result<Vec<Host>, Error> {
 /// Run on the background executor after verifying the connection.
 pub(crate) fn save(host: &Host) -> Result<(), Error> {
     save_in(&directory()?, host)
+}
+
+/// Run on the background executor. The saved device a command line named by
+/// its label or its address. A name that answers to one device's label and
+/// another's address is refused rather than guessed, because the two are
+/// different devices.
+pub(crate) fn resolve(device: &str) -> Result<Host, Error> {
+    resolve_in(&load()?, device)
+}
+
+fn resolve_in(hosts: &[Host], device: &str) -> Result<Host, Error> {
+    let mut matches = hosts
+        .iter()
+        .filter(|host| host.label == device || host.target == device);
+    let found = matches.next().ok_or(Error::Missing)?;
+    if matches.next().is_some() {
+        return Err(Error::Ambiguous);
+    }
+    Ok(found.clone())
 }
 
 /// One change to a saved device, applied under the catalog's lock so it reads
@@ -329,11 +373,23 @@ fn update_in(dir: &Path, mutation: Mutation) -> Result<Vec<Host>, Error> {
     let lock = fs::File::open(dir)?;
     lock.lock()?;
     let mut hosts = read_hosts(dir)?;
+    // The device this change is about, and whether the change removes it.
+    let forgets = matches!(&mutation, Mutation::Forget { .. });
+    let forgotten = mutation.target().to_owned();
     // Every refusal above and in `apply` happens before this write, so a
     // duplicate label, a missing device or an unreadable catalog leaves the
     // previous configuration exactly as it was.
     mutation.apply(&mut hosts)?;
     spaceport_state_file::write(&dir.join(FILE), &hosts)?;
+    if forgets {
+        // The catalog no longer names the device, so the layout a quit left
+        // for it can open nowhere. The change above already stands and this
+        // record is only read back for a saved device, so a layout that cannot
+        // be rewritten is reported rather than undoing a saved forget.
+        if let Err(error) = super::restore::forget_in(dir, &forgotten) {
+            tracing::info!(%error, "Rex restore layout not pruned");
+        }
+    }
     Ok(hosts)
 }
 

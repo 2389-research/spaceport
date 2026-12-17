@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use spaceport_control_protocol::protocol::rex::Failure;
 use std::os::unix::fs::PermissionsExt;
 
+mod forget;
+
 fn probe() -> Value {
     json!({
         "account": "alex", "api_revision": 31, "host_id": "machine",
