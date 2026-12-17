@@ -2,6 +2,7 @@
 use super::*;
 use crate::control::protocol::ErrorCode;
 
+mod closed_tab;
 mod online_target;
 
 /// A caller in workspace `workspace` of the fixture window's daemon.
