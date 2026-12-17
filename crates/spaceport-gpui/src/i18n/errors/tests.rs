@@ -22,6 +22,8 @@ mod overview;
 mod pane_move;
 mod port_forward;
 mod processes;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod rex_preset;
 mod root;
 mod wsl_drop;
 

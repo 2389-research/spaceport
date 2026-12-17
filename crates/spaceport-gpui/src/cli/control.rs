@@ -7,6 +7,7 @@ mod briefing;
 mod chat;
 mod hosts;
 mod plain;
+mod preset;
 mod rex;
 mod settings;
 mod tabs;
@@ -16,6 +17,7 @@ mod workspace;
 use super::CliError;
 pub(crate) use super::args::Args;
 pub use crate::control::{Cursor, EventKind, FontSize, Size, Sound, Switch};
+pub(crate) use preset::{PresetCommand, PresetDirection, PresetDraft, PresetLayout};
 pub use rex::{ReplayPlan, RexReplayCommand};
 pub use settings::{
     CaffeineCommand, ConfigCommand, IntegrationsCommand, KeybindsCommand, LanguageCommand,
@@ -68,6 +70,8 @@ pub enum ControlCommand {
     Host(HostOp),
     Workspace(WorkspaceOp),
     Rex(RexOp),
+    /// `rex preset`: the named project workspaces saved on this machine.
+    RexPreset(PresetCommand),
     /// `rex agents`: every connected device's agents, as one supervision list.
     RexAgents(Option<String>),
     /// `rex watch`: those rows as they change, one line per change.

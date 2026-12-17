@@ -182,6 +182,9 @@ pub enum Error {
     },
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[error(transparent)]
+    RexPreset(#[from] crate::rex::presets::Error),
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[error(transparent)]
     RexWorkspace(#[from] crate::rex::workspace::Error),
     #[error("The page's picture could not be turned into a PNG")]
     ScreenshotImage,

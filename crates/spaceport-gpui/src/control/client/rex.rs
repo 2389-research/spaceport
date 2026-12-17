@@ -1,5 +1,24 @@
 // ABOUTME: Read the running app's last Rex observation without contacting Rex.
 // ABOUTME: Show block placement and attention, and every device's agents for supervision.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(super) mod preset;
+pub(crate) use preset::run as run_preset;
+
+/// Windows has no Rex surface, so preset files are refused before a read.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub(super) mod preset {
+    use super::super::{Context, Output};
+    use crate::{cli::control::PresetCommand, control::ErrorCode};
+
+    pub(crate) fn run(_command: PresetCommand, _context: &Context) -> crate::Result<Output> {
+        Err(crate::control::Error::Rejected {
+            code: ErrorCode::Unsupported,
+            message: "Rex project presets need macOS or Linux".into(),
+        }
+        .into())
+    }
+}
+
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(super) mod watch;
 
