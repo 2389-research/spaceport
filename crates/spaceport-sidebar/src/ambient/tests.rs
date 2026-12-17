@@ -41,12 +41,9 @@ fn brightest(style: Ambient, t: f32) -> f32 {
 
 #[test]
 fn off_draws_nothing_and_every_style_draws_a_complete_bounded_frame() {
-    for style in Ambient::ALL
-        .iter()
-        .filter(|style| **style == Ambient::Off || styles().any(|scene| scene == **style))
-    {
-        let marks = marks(*style, SIZE.0, SIZE.1, 0., &INK);
-        if *style == Ambient::Off {
+    for style in std::iter::once(Ambient::Off).chain(styles()) {
+        let marks = marks(style, SIZE.0, SIZE.1, 0., &INK);
+        if style == Ambient::Off {
             assert!(marks.is_empty(), "off drew {} marks", marks.len());
             continue;
         }
