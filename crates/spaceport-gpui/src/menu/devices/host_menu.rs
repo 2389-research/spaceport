@@ -4,7 +4,7 @@
 //! distribution's only offers its removal (see `wsl`). Local is always
 //! present, so it offers only its grouping and mute, and an explicit socket is
 //! not in the catalog.
-use crate::i18n::fl;
+use crate::i18n::{Localize, fl};
 use crate::{
     SpaceportWindow,
     config::{Config, KeybindingSource},
@@ -417,7 +417,7 @@ impl SpaceportWindow {
             );
             self.catalog.reload();
             self.notices
-                .show(crate::notice::Cause::Command, error.to_string());
+                .show(crate::notice::Cause::Command, error.localize());
             return;
         }
         tracing::warn!(category = "device_remove", id, "Device removal failed");
