@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     SpaceportWindow,
-    browser::{Scope, Store},
+    browser::{CoreGroupKey, Scope, Store},
     core_terminals::{
         self, Purpose,
         spawning::{Spawned, Spawning},
@@ -317,11 +317,54 @@ fn a_machine_qualified_member_ends_on_its_hub_under_its_own_address(cx: &mut Tes
     cx.quit();
 }
 
+#[gpui::test]
+fn a_machine_scoped_groups_tab_ends_under_the_machines_name(cx: &mut TestAppContext) {
+    let (window, key) = window_on(cx);
+    let now = Instant::now();
+    let local = TerminalId::new("t7").unwrap();
+    let machine = CoreGroupKey::new(
+        key.hub_core_id(),
+        Some("box"),
+        key.document_name(),
+        key.group_id(),
+    )
+    .unwrap();
+    // The group on this Core holds a terminal of the same local ID.
+    let here = open(&key, Panes::single(local.clone()), false, cx);
+    let there = open(&machine, Panes::single(local.clone()), false, cx);
+    let (backend, mut peer) = scripted_core::connect(HUB);
+    window
+        .update(cx, |view, _, cx| {
+            view.core_terminals.hub.set_backend_for_test(backend);
+            Store::update(cx, |store| store.close(there));
+        })
+        .unwrap();
+    assert_eq!(dispatch(cx, window, now), 1);
+    let get = scripted_core::request(&mut peer);
+    assert_eq!(get["method"], "terminal.get");
+    // The machine-scoped group's `t7` is that machine's terminal, which Core
+    // lists under the machine's name.
+    assert_eq!(get["params"]["terminal"], "box/t7");
+    scripted_core::answer(&mut peer, &get, json!({"address":"box/t7","state":"live"}));
+    let kill = scripted_core::request(&mut peer);
+    assert_eq!(kill["method"], "terminal.kill");
+    assert_eq!(kill["params"]["terminal"], "box/t7");
+    scripted_core::answer(
+        &mut peer,
+        &kill,
+        json!({"address":"box/t7","state":"finished"}),
+    );
+    poll_until_complete(cx, now);
+    assert!(!cx.update(|cx| cx.global::<Store>().has_ending()));
+    assert!(cx.update(|cx| cx.global::<Store>().get(here).is_some()));
+    cx.quit();
+}
+
 fn pending(
     cx: &mut TestAppContext,
 ) -> (
     WindowHandle<SpaceportWindow>,
-    crate::browser::CoreGroupKey,
+    CoreGroupKey,
     std::os::unix::net::UnixStream,
 ) {
     let (window, key) = window_on(cx);

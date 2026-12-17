@@ -7,21 +7,110 @@ fn group(core: &str) -> CoreGroupKey {
     CoreGroupKey::new(core, None, "spaceport", Uuid::from_u128(71)).unwrap()
 }
 
+fn machine_group(core: &str, machine: &str) -> CoreGroupKey {
+    CoreGroupKey::new(core, Some(machine), "spaceport", Uuid::from_u128(71)).unwrap()
+}
+
 #[test]
-fn unproven_or_machine_scoped_ownership_never_authorizes_an_ending() {
+fn unproven_ownership_never_authorizes_an_ending() {
     let mut store = Store::default();
-    let machine =
-        CoreGroupKey::new("hub-a", Some("elsewhere"), "spaceport", Uuid::from_u128(71)).unwrap();
-    let remote = store.open_core(&machine, terminal("t1")).unwrap();
     let legacy = store
         .open(Scope::endpoint("hub-a"), "w", terminal("t2"), None)
         .unwrap();
     let mut restored =
         Store::restored_for_test(&serde_json::to_vec(&store.saved()).unwrap()).unwrap();
-    for tab in [remote, legacy] {
-        restored.close(tab).unwrap();
-        assert!(!restored.has_ending());
+    restored.close(legacy).unwrap();
+    assert!(!restored.has_ending());
+}
+
+#[test]
+fn a_machine_scoped_group_ends_its_own_terminal_under_the_machines_name() {
+    let mut store = Store::default();
+    let now = Instant::now();
+    let local = TerminalId::new("t7").unwrap();
+    let qualified = TerminalId::new("box/t7").unwrap();
+    // The same local ID in a group on this Core is this Core's own terminal.
+    let here = store.open_core(&group("hub-a"), terminal("t7")).unwrap();
+    let there = store
+        .open_core(&machine_group("hub-a", "box"), terminal("t7"))
+        .unwrap();
+    assert_eq!(store.terminal_core(there, &local), Some("hub-a"));
+    assert_eq!(
+        store.terminal_end(there, &local),
+        Some(("hub-a", qualified.clone()))
+    );
+    store.close(there).unwrap();
+    let (ended, done) = store.claim_ending("hub-a", now).unwrap();
+    assert_eq!(ended, qualified);
+    done.confirm();
+    store.poll_endings(now);
+    assert!(!store.has_ending());
+    assert!(store.get(here).is_some());
+    store.close(here).unwrap();
+    let (ended, _) = store.claim_ending("hub-a", now).unwrap();
+    assert_eq!(ended, local);
+}
+
+#[test]
+fn a_machine_scoped_group_ends_one_member_however_the_tab_spells_it() {
+    let mut store = Store::default();
+    let now = Instant::now();
+    let qualified = TerminalId::new("box/t7").unwrap();
+    let local = TerminalId::new("t7").unwrap();
+    let spelled = store
+        .open_core(&machine_group("hub-a", "box"), terminal("t7"))
+        .unwrap();
+    let named = store
+        .open_core(&machine_group("hub-a", "box"), terminal("box/t7"))
+        .unwrap();
+    // Both tabs drive the one terminal Core lists as `box/t7`.
+    assert!(!store.will_queue_end(store.get(spelled).unwrap(), &local));
+    store.close(named).unwrap();
+    assert!(!store.has_ending());
+    assert!(store.will_queue_end(store.get(spelled).unwrap(), &local));
+    store.close(spelled).unwrap();
+    let (ended, _) = store.claim_ending("hub-a", now).unwrap();
+    assert_eq!(ended, qualified);
+}
+
+#[test]
+fn a_machine_scoped_group_ends_nothing_it_cannot_spell() {
+    for (machine, pane) in [
+        // A pane Core spells with another machine is not this group's terminal.
+        ("box", "lab/t7"),
+        // Shapes Core could not resolve as one machine's terminal.
+        ("box", "/t7"),
+        ("box", "t7/"),
+        ("bo/x", "t7"),
+    ] {
+        let mut store = Store::default();
+        let at = TerminalId::new(pane).unwrap();
+        let tab = store
+            .open_core(&machine_group("hub-a", machine), terminal(pane))
+            .unwrap();
+        assert_eq!(store.terminal_core(tab, &at), None, "{machine} {pane}");
+        assert_eq!(store.terminal_end(tab, &at), None, "{machine} {pane}");
+        store.close(tab).unwrap();
+        assert!(!store.has_ending(), "{machine} {pane}");
     }
+}
+
+#[test]
+fn a_reopened_machine_scoped_driver_withdraws_its_own_lookup() {
+    let mut store = Store::default();
+    let now = Instant::now();
+    let tab = store
+        .open_core(&machine_group("hub-a", "box"), terminal("t7"))
+        .unwrap();
+    store.close(tab).unwrap();
+    let (_, attempt) = store.claim_ending("hub-a", now).unwrap();
+    store
+        .open_core(&machine_group("hub-a", "box"), terminal("t7"))
+        .unwrap();
+    assert!(!attempt.dispatch());
+    drop(attempt);
+    store.poll_endings(now);
+    assert!(!store.has_ending());
 }
 
 #[test]
@@ -79,6 +168,31 @@ fn a_herdr_one_tab_never_claims_a_machine_qualified_address() {
     assert_eq!(store.terminal_core(tab, &qualified), None);
     store.close(tab).unwrap();
     assert!(!store.has_ending());
+}
+
+#[test]
+fn a_move_out_of_a_machine_scoped_group_is_refused() {
+    let mut store = Store::default();
+    let local = TerminalId::new("t7").unwrap();
+    let mut panes = Panes::single(local.clone());
+    panes
+        .split(&local, Axis::Row, TerminalId::new("t8").unwrap())
+        .unwrap();
+    let from = store
+        .open_core(
+            &machine_group("hub-a", "box"),
+            Some(Location::CoreTerminal {
+                panes,
+                observe: false,
+                name: None,
+            }),
+        )
+        .unwrap();
+    let to = store.open_core(&group("hub-a"), terminal("t9")).unwrap();
+    let before = serde_json::to_vec(&store.saved()).unwrap();
+    // The target group would spell the pane as its own `t7`.
+    assert!(!store.move_terminal(from, &local, to));
+    assert_eq!(serde_json::to_vec(&store.saved()).unwrap(), before);
 }
 
 fn close(store: &mut Store, core: &str, name: &str) {
