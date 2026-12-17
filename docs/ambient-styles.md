@@ -46,7 +46,10 @@ that appears move the gap without changing any row count.
 ## The 30 styles
 
 The four the sidebar has always offered, then the twenty-six the handoff
-ported. The spelling is what the config file takes.
+ported. The spelling is what the config file takes, and the groups are the
+three the picker groups them by.
+
+### Classic
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
