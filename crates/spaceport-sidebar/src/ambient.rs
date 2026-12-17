@@ -17,9 +17,9 @@
 //!
 //! The app drives the loop on the synced motion clock at [`AMBIENT_MAX_FPS`],
 //! so QA > Slow Animations slows it with every other motion and GPUI holds
-//! the first frame under zero progress, which is the frame reduced motion shows.
-//! Off by default; while a style is on, the sidebar's cached view rebuilds a
-//! frame per tick.
+//! the first frame under reduced motion. Off by default; while a style is on,
+//! the sidebar's cached view rebuilds a frame per tick, which at sixty frames a
+//! second is the largest thing the scene costs.
 
 pub mod alien;
 pub mod draw;

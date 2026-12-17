@@ -84,7 +84,7 @@ Both stage elements read one `Animation` in `crate::motion`'s terms:
   canvas and the marquee share the app's phase-locked clock and the scene
   repeats without a seam. Under QA > Slow Animations `duration` stretches the
   loop tenfold, so the scene slows like every other motion.
-- `.with_max_fps(30)`, so it re-renders at most 30 times a second instead of
+- `.with_max_fps(60)`, so it re-renders at most 60 times a second instead of
   burning every frame the window draws.
 - Nothing reads a wall clock. Under reduced motion GPUI holds a repeating
   animation on its first frame and schedules nothing, so the scene becomes a
