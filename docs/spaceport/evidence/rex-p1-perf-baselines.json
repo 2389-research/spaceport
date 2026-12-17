@@ -25,70 +25,164 @@
     }
   },
   "fixtures": {
-    "pane_grid": { "cols": 200, "rows": 50, "cells": 10000 },
+    "pane_grid": {
+      "cols": 200,
+      "rows": 50,
+      "cells": 10000
+    },
     "snapshot_frame_bytes": 11250,
     "reconnect_frame_bytes": 417386,
     "reconnect_history_rows": 2000,
-    "live_batch_bytes": 80,
-    "live_batches": 64,
-    "roster": { "sessions": 10, "blocks_per_session": 5, "reply_bytes": 5286 },
-    "session_view": { "windows": 1, "layers": 1, "panes": 40, "reply_bytes": 8737 }
+    "roster": {
+      "sessions": 10,
+      "blocks_per_session": 5,
+      "reply_bytes": 5286
+    },
+    "session_view": {
+      "windows": 1,
+      "layers": 1,
+      "panes": 40,
+      "reply_bytes": 8737
+    },
+    "live_batch": {
+      "bytes": 80,
+      "batches": 64,
+      "scrolls": true,
+      "note": "each batch ends with a newline on the bottom row, so all 64 damaged the whole frame"
+    }
   },
   "cells": [
     {
       "path": "first paint",
       "unit": "us",
       "samples": 64,
-      "p50": 478.2,
-      "p95": 502.4,
-      "max": 524.9,
-      "p50_range": [476.5, 485.1],
-      "p95_range": [502.4, 536.0],
-      "test_profile": { "p50_range": [5747.1, 5835.8], "p95_range": [5925.7, 7928.4] }
+      "p50": 480.3,
+      "p95": 489.2,
+      "max": 516.4,
+      "p50_range": [
+        480.3,
+        481.9
+      ],
+      "p95_range": [
+        489.2,
+        518.3
+      ],
+      "test_profile": {
+        "p50_range": [
+          5643.3,
+          5727.9
+        ],
+        "p95_range": [
+          5775.0,
+          5810.8
+        ]
+      }
     },
     {
       "path": "live paint per batch",
       "unit": "us",
       "samples": 64,
-      "p50": 305.2,
-      "p95": 320.4,
-      "max": 1010.3,
-      "p50_range": [294.8, 305.2],
-      "p95_range": [313.3, 342.1],
-      "test_profile": { "p50_range": [4362.9, 4485.0], "p95_range": [4511.5, 6765.0] }
+      "p50": 213.3,
+      "p95": 226.9,
+      "max": 307.7,
+      "p50_range": [
+        213.2,
+        213.4
+      ],
+      "p95_range": [
+        222.9,
+        244.3
+      ],
+      "test_profile": {
+        "p50_range": [
+          4115.4,
+          4191.3
+        ],
+        "p95_range": [
+          4199.4,
+          4261.8
+        ]
+      },
+      "full_frames": 64
     },
     {
       "path": "reconnect recovery",
       "unit": "us",
       "samples": 16,
-      "p50": 6642.5,
-      "p95": 6837.0,
-      "max": 6837.0,
-      "p50_range": [6626.8, 6718.5],
-      "p95_range": [6696.5, 6850.5],
-      "test_profile": { "p50_range": [56151.2, 56738.2], "p95_range": [57030.8, 71295.4] }
+      "p50": 6485.8,
+      "p95": 6724.6,
+      "max": 6724.6,
+      "p50_range": [
+        6485.8,
+        6742.0
+      ],
+      "p95_range": [
+        6724.6,
+        11616.0
+      ],
+      "test_profile": {
+        "p50_range": [
+          54920.2,
+          56111.9
+        ],
+        "p95_range": [
+          55917.3,
+          68884.5
+        ]
+      },
+      "note": "at n=16 the p95 is the maximum sample"
     },
     {
       "path": "roster decode",
       "unit": "us",
       "samples": 64,
-      "p50": 26.7,
-      "p95": 31.0,
-      "max": 37.9,
-      "p50_range": [26.7, 27.2],
-      "p95_range": [31.0, 38.0],
-      "test_profile": { "p50_range": [171.2, 176.6], "p95_range": [177.5, 180.5] }
+      "p50": 27.0,
+      "p95": 27.7,
+      "max": 33.6,
+      "p50_range": [
+        26.7,
+        27.8
+      ],
+      "p95_range": [
+        27.7,
+        36.0
+      ],
+      "test_profile": {
+        "p50_range": [
+          166.4,
+          175.0
+        ],
+        "p95_range": [
+          169.8,
+          362.7
+        ]
+      }
     },
     {
       "path": "pane projection",
       "unit": "us",
       "samples": 64,
-      "p50": 29.4,
-      "p95": 32.5,
-      "max": 48.8,
-      "p50_range": [29.2, 29.5],
-      "p95_range": [32.1, 32.5],
-      "test_profile": { "p50_range": [247.2, 250.0], "p95_range": [255.8, 266.2] }
+      "p50": 28.7,
+      "p95": 38.8,
+      "max": 50.7,
+      "p50_range": [
+        28.4,
+        29.3
+      ],
+      "p95_range": [
+        30.5,
+        38.8
+      ],
+      "test_profile": {
+        "p50_range": [
+          240.9,
+          249.1
+        ],
+        "p95_range": [
+          248.8,
+          293.1
+        ]
+      }
     }
   ],
   "excluded_runs": [
@@ -96,7 +190,6 @@
       "reason": "other builds shared the machine",
       "cells": {
         "first paint p95": 661.7,
-        "live paint p95": 915.0,
         "reconnect recovery p95": 16682.8,
         "pane projection p95": 95.2
       }
@@ -113,25 +206,85 @@
       "pane projection": "SPACEPORT_REX_PERF_PROJECTION_US"
     },
     "gate_checked": {
-      "detected": "SPACEPORT_REX_PERF_LIVE_PAINT_US=100 failed: a live batch costs 330.7 us at p95, over the 100.0 us budget",
+      "detected": "SPACEPORT_REX_PERF_LIVE_PAINT_US=100 failed: a live batch costs 220.7 us at p95, over the 100.0 us budget",
       "passed": "SPACEPORT_REX_PERF_FIRST_PAINT_US=2000 SPACEPORT_REX_PERF_RECOVERY_US=20000 SPACEPORT_REX_PERF_LIVE_PAINT_US=2000 SPACEPORT_REX_PERF_ROSTER_US=200 SPACEPORT_REX_PERF_PROJECTION_US=400 passed five tests"
     }
   },
   "not_measured": [
-    { "cell": "key-to-paint", "status": "not_run", "reason": "keystroke half is the attachment's socket pair and the pixel half is the GPUI layer" },
-    { "cell": "first paint to pixel", "status": "not_run", "reason": "needs the native window; no Rex pane fixture exists in the native benchmark" },
-    { "cell": "idle and busy CPU", "status": "not_run", "reason": "process measure with a live server; no server was started" },
-    { "cell": "resident memory", "status": "not_run", "reason": "process measure of a running client" },
-    { "cell": "descriptor count", "status": "not_run", "reason": "process measure of a running client" },
-    { "cell": "worker threads", "status": "not_run", "reason": "process measure of a running client" },
-    { "cell": "queue depth", "status": "not_run", "reason": "bounded queues are pinned by tests; usage needs a live server" },
-    { "cell": "roster traffic rate", "status": "not_run", "reason": "needs a live server to sample; one reply's bytes and decode cost are recorded" },
-    { "cell": "slow consumer", "status": "not_run", "reason": "needs two live clients on one server" },
-    { "cell": "quiet peer during a flood", "status": "not_run", "reason": "issue #1063 scenario; needs a live server with two clients" },
-    { "cell": "reconnect against a real server", "status": "not_run", "reason": "transport half lives in the live GUI suite and the macOS probe" },
-    { "cell": "resource leak under repetition", "status": "not_run", "reason": "a leak shows in a process's memory and descriptors over time" },
-    { "cell": "100 agents / 10 servers", "status": "not_run", "reason": "issue #1054 opt-in fleet automation; not built" },
-    { "cell": "72-hour soak", "status": "not_run", "reason": "issue #1054 opt-in automation; not built" },
-    { "cell": "week return", "status": "not_run", "reason": "issue #1054 opt-in automation; not built" }
+    {
+      "cell": "key-to-paint",
+      "status": "not_run",
+      "reason": "keystroke half is the attachment's socket pair and the pixel half is the GPUI layer"
+    },
+    {
+      "cell": "first paint to pixel",
+      "status": "not_run",
+      "reason": "needs the native window; no Rex pane fixture exists in the native benchmark"
+    },
+    {
+      "cell": "idle and busy CPU",
+      "status": "not_run",
+      "reason": "process measure with a live server; no server was started"
+    },
+    {
+      "cell": "resident memory",
+      "status": "not_run",
+      "reason": "process measure of a running client"
+    },
+    {
+      "cell": "descriptor count",
+      "status": "not_run",
+      "reason": "process measure of a running client"
+    },
+    {
+      "cell": "worker threads",
+      "status": "not_run",
+      "reason": "process measure of a running client"
+    },
+    {
+      "cell": "queue depth",
+      "status": "not_run",
+      "reason": "bounded queues are pinned by tests; usage needs a live server"
+    },
+    {
+      "cell": "roster traffic rate",
+      "status": "not_run",
+      "reason": "needs a live server to sample; one reply's bytes and decode cost are recorded"
+    },
+    {
+      "cell": "slow consumer",
+      "status": "not_run",
+      "reason": "needs two live clients on one server"
+    },
+    {
+      "cell": "quiet peer during a flood",
+      "status": "not_run",
+      "reason": "issue #1063 scenario; needs a live server with two clients"
+    },
+    {
+      "cell": "reconnect against a real server",
+      "status": "not_run",
+      "reason": "transport half lives in the live GUI suite and the macOS probe"
+    },
+    {
+      "cell": "resource leak under repetition",
+      "status": "not_run",
+      "reason": "a leak shows in a process's memory and descriptors over time"
+    },
+    {
+      "cell": "100 agents / 10 servers",
+      "status": "not_run",
+      "reason": "issue #1054 opt-in fleet automation; not built"
+    },
+    {
+      "cell": "72-hour soak",
+      "status": "not_run",
+      "reason": "issue #1054 opt-in automation; not built"
+    },
+    {
+      "cell": "week return",
+      "status": "not_run",
+      "reason": "issue #1054 opt-in automation; not built"
+    }
   ]
 }

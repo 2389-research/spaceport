@@ -190,6 +190,11 @@ fn reconnect_recovery_is_measured() -> Result<()> {
 
 /// The busy path: what one live batch of shell output costs to decode and paint
 /// while the pane keeps up with it.
+///
+/// The batch ends with a newline on the bottom row, so the pane scrolls and the
+/// damage is the whole visible frame. That is the ordinary case for a shell that
+/// is printing; a batch that only rewrites its own row damages less and is not
+/// measured here.
 #[test]
 fn live_paint_per_batch_is_measured() -> Result<()> {
     let mut stream = Stream::new(NONCE)?;
@@ -200,22 +205,30 @@ fn live_paint_per_batch_is_measured() -> Result<()> {
         matches!(term.take_damage(), Damage::Full(_)),
         "a restored pane paints whole first"
     );
+    // One warm-up batch, so no sample pays for a first allocation.
+    stream.feed(CHUNK)?;
+    stream.emulator().ok_or(Error::Invalid)?.take_damage();
     let mut live = Samples::new("live paint", CHUNKS);
     let mut rows = 0;
+    let mut full = 0;
     for _ in 0..CHUNKS {
         let start = Instant::now();
         stream.feed(CHUNK)?;
-        match stream.emulator().ok_or(Error::Invalid)?.take_damage() {
-            Damage::Rows { rows: painted, .. } => rows += painted.len(),
-            Damage::Full(painted) => rows += painted.cells.len() / usize::from(COLS),
-        }
+        let damaged = stream.emulator().ok_or(Error::Invalid)?.take_damage();
         live.push(start.elapsed());
+        match damaged {
+            Damage::Rows { rows: painted, .. } => rows += painted.len(),
+            Damage::Full(painted) => {
+                full += 1;
+                rows += painted.cells.len() / usize::from(COLS);
+            }
+        }
     }
     stream.finish()?;
     assert!(rows > 0, "the batches changed no rows");
     let p95 = live.report();
     eprintln!(
-        "PERF rex live batches={CHUNKS} rows={rows} bytes={}",
+        "PERF rex live batches={CHUNKS} rows={rows} full={full} bytes={}",
         CHUNK.len()
     );
     let Some(budget) = budget_micros("SPACEPORT_REX_PERF_LIVE_PAINT_US") else {
