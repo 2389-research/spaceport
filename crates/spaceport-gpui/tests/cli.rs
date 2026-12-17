@@ -4,6 +4,7 @@
 #[cfg(target_os = "macos")]
 #[path = "cli/clipboard.rs"]
 mod clipboard;
+#[cfg(unix)]
 #[path = "cli/devices.rs"]
 mod devices;
 #[path = "cli/draining.rs"]
