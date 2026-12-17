@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ABOUTME: Sign and notarize an explicitly built Spaceport macOS preview.
+# ABOUTME: Sign and notarize an explicitly built Spaceport macOS bundle.
 # ABOUTME: Retain submission receipts and isolate temporary signing credentials.
 # Disable tracing before reading credentials, including when invoked with bash -x.
 set +x
@@ -10,14 +10,17 @@ set -euo pipefail
 set -E
 trap 'printf "sign-macos.sh: failed at line %d\n" "$LINENO" >&2' ERR
 source "$(dirname -- "$0")/common.sh"
-[[ $# -ge 3 && $# -le 5 ]] || fail 'Usage: bash sign-macos.sh VERSION UNSIGNED_APP OUTPUT_DIR [arm64|universal] [installed|import]'
+[[ $# -ge 3 && $# -le 6 ]] || fail 'Usage: bash sign-macos.sh VERSION UNSIGNED_APP OUTPUT_DIR [arm64|universal] [installed|import] [macos-preview|production]'
 version_check "$1"
 [[ $(uname -s) == Darwin ]] || fail 'macOS required'
 [[ -d $2 && -d $3 ]] || fail 'App and existing output directory required'
 architecture=${4:-universal}
 mode=${5:-import}
+channel=${6:-macos-preview}
 case $architecture in arm64) expected_archs=arm64 ;; universal) expected_archs='x86_64 arm64' ;; *) fail 'Architecture must be arm64 or universal' ;; esac
 [[ $mode == installed || $mode == import ]] || fail 'Signing mode must be installed or import'
+# The channel's artifact kind is the table's, not a second spelling here.
+kind=$(channel_kind "$channel")
 command -v jq >/dev/null || fail 'jq required'
 out=$(cd -- "$3" && pwd)/Spaceport-$1-$architecture-apple-darwin.dmg
 new_output "$out"
@@ -33,7 +36,7 @@ app_id=$(cat "$release_root/crates/spaceport-gpui/macos-preview-app-id")
 [[ $(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist") == "$app_id" ]] || fail 'App signing identity mismatch'
 [[ $(plutil -extract CFBundleName raw "$app/Contents/Info.plist") == Spaceport ]] || fail 'App name mismatch'
 profile=$(plutil -extract SpaceportBuildProfile raw "$app/Contents/Info.plist")
-python3 "$release_root/scripts/release/preview-identity.py" "$1" "$profile" "$app/Contents/MacOS/spaceport"
+python3 "$release_root/scripts/release/preview-identity.py" "$1" "$profile" "$app/Contents/MacOS/spaceport" "$channel"
 helpers=(sheprd-acp)
 shopt -s nullglob dotglob
 entries=("$app/Contents/MacOS/"*)
@@ -47,7 +50,7 @@ for executable in spaceport "${helpers[@]}"; do
     archs=$(lipo -archs "$app/Contents/MacOS/$executable")
     [[ $archs == "$expected_archs" || ( $architecture == universal && $archs == 'arm64 x86_64' ) ]] || fail 'App architecture mismatch'
 done
-python3 "$release_root/scripts/release/sparkle_framework.py" validate-unsigned-bundle "$app" --channel macos-preview --architecture "$architecture"
+python3 "$release_root/scripts/release/sparkle_framework.py" validate-unsigned-bundle "$app" --channel "$channel" --architecture "$architecture"
 team=HD9NM9NSMK
 # The local installed certificate may be selected by its unambiguous public SHA1.
 [[ ${MACOS_SIGNING_IDENTITY:-} == 'Developer ID Application: 2389 Research, Inc (HD9NM9NSMK)' || ${MACOS_SIGNING_IDENTITY:-} == FF599C9C778C879ECB7DC8AEF258890A1268F7E6 ]] || fail 'Wrong Developer ID identity or Team'
@@ -137,7 +140,7 @@ mkdir "$tmp/image"
 app=$tmp/image/Spaceport.app
 ditto "$2" "$app"
 # Sign known Sparkle code inside out, before the app; never discover signing targets.
-python3 "$release_root/scripts/release/sparkle_framework.py" sign "$app" --channel macos-preview --architecture "$architecture" -- "${sign_options[@]}"
+python3 "$release_root/scripts/release/sparkle_framework.py" sign "$app" --channel "$channel" --architecture "$architecture" -- "${sign_options[@]}"
 # Nested chat helpers need no app entitlements and are signed before the app.
 for executable in "${helpers[@]}"; do
     codesign "${sign_options[@]}" --options runtime --timestamp "$app/Contents/MacOS/$executable"
@@ -214,6 +217,7 @@ mv -n "$tmp/Spaceport.dmg" "$out"
 [[ ! -e $tmp/Spaceport.dmg ]] || fail "Could not promote output: $out"
 jq -n --arg artifact "$(basename -- "$out")" --arg sha256 "$(shasum -a 256 "$out" | cut -d ' ' -f 1)" \
     --arg app_id "$app_id" --arg version "$1" --arg profile "$profile" --arg architecture "$architecture" \
-    --arg team_id "$team" '{artifact: $artifact, sha256: $sha256, app_id: $app_id, version: $version, profile: $profile, architecture: $architecture, team_id: $team_id, kind: "signed-macos-preview"}' > "$out.json"
+    --arg team_id "$team" --arg channel "$channel" --arg kind "$kind" \
+    '{artifact: $artifact, sha256: $sha256, app_id: $app_id, version: $version, profile: $profile, architecture: $architecture, team_id: $team_id, channel: $channel, kind: $kind}' > "$out.json"
 complete=1
 printf '%s\n' "$out"

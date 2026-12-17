@@ -29,9 +29,16 @@ class BuildMacosTests(unittest.TestCase):
             shutil.copyfile(SCRIPTS / name, scripts / name)
         sdk_fixture(scripts, self.root / "sdk")
         (scripts / "package-macos.sh").write_text(
-            'set -eu\n[[ ! -e sourced && $# == 6 && -s $5 ]]\n'
-            'printf "package\\n" >> calls\nmkdir "$4/Spaceport.app"\n'
-            '[[ ${FAIL_PACKAGE:-0} == 0 ]]\n'
+            '#!/bin/bash\nset -eu\n'
+            'deny() { printf "package fixture: %s\\n" "$*" >&2; exit 1; }\n'
+            '[[ $# == 7 ]] || deny "argument count $#"\n'
+            '[[ $6 == release ]] || deny "profile $6"\n'
+            '[[ $7 == ${CHANNEL_EXPECTED:-macos-preview} ]] || deny "channel $7"\n'
+            '[[ -s $5 ]] || deny "empty notices"\n'
+            '[[ ! -e sourced ]] || deny "sourced credential file"\n'
+            'printf "package\\n" >> calls\n'
+            'mkdir "$4/Spaceport.app"\n'
+            '[[ ${FAIL_PACKAGE:-0} == 0 ]] || deny "requested package failure"\n'
         )
         (scripts / "generate-notices.py").write_text(
             'import os, pathlib, sys\n'
@@ -43,17 +50,23 @@ class BuildMacosTests(unittest.TestCase):
         tools = self.root / "tools"
         tools.mkdir()
         for name, body in {
-            "uname": 'if [[ $1 == -m ]]; then printf "arm64\\n"; else printf "Darwin\\n"; fi',
+            "uname": 'case $1 in -m) printf "arm64\\n" ;; *) printf "Darwin\\n" ;; esac',
             "lipo": 'printf "arm64 x86_64\\n"',
+            # Every fixture reports why it refused: bash 3.2 does not end a script
+            # on a failing [[ ]], so an assertion needs its own exit.
             "cargo": '\n'.join([
                 'set -eu',
-                *(f'[[ ${{{name}+present}} != present ]]' for name in SECRETS),
-                '[[ $MACOSX_DEPLOYMENT_TARGET == 14.2 ]]',
-                '[[ $CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP == none ]]',
-                '[[ $SPACEPORT_MACOS_PREVIEW_VERSION == 20260920.3 ]]',
-                '[[ ! -e sourced ]]',
+                'deny() { printf "cargo fixture: %s\\n" "$*" >&2; exit 1; }',
+                *(f'[[ -z ${{{name}+x}} ]] || deny "inherited {name}"' for name in SECRETS),
+                '[[ $MACOSX_DEPLOYMENT_TARGET == 14.2 ]] || deny "deployment target"',
+                '[[ $CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP == none ]] || deny "strip override"',
+                '[[ ${SPACEPORT_MACOS_PREVIEW_VERSION:-}${SPACEPORT_PRODUCTION_VERSION:-} == 20260920.3 ]]'
+                ' || deny "version variable"',
+                '[[ ${SPACEPORT_MACOS_PREVIEW_VERSION:+macos-preview}${SPACEPORT_PRODUCTION_VERSION:+production}'
+                ' == ${CHANNEL_EXPECTED:-macos-preview} ]] || deny "channel"',
+                '[[ ! -e sourced ]] || deny "sourced credential file"',
                 'printf "%s\\n" "$*" >> calls',
-                '[[ ${FAIL_BUILD:-0} == 0 ]]',
+                '[[ ${FAIL_BUILD:-0} == 0 ]] || deny "requested build failure"',
             ]),
         }.items():
             tool = tools / name
@@ -68,19 +81,24 @@ class BuildMacosTests(unittest.TestCase):
         scripts = self.root / "scripts/release"
         (scripts / "smoke-cli.py").write_text('import sys\n')
         (scripts / "sign-macos.sh").write_text(
-            'set -eu\n[[ $1 == 20260920.3 && $2 == "$3/Spaceport.app" && $4 == universal && $5 == installed ]]\n'
+            '#!/bin/bash\nset -eu\n'
+            'deny() { printf "sign fixture: %s\\n" "$*" >&2; exit 1; }\n'
+            '[[ $1 == 20260920.3 && $2 == "$3/Spaceport.app" && $4 == universal && $5 == installed ]]'
+            ' || deny "arguments"\n'
+            '[[ $6 == ${CHANNEL_EXPECTED:-macos-preview} ]] || deny "channel $6"\n'
             'printf "sign\\n" >> calls\nprintf "sign diagnostic\\n"\n'
             '[[ ${MISSING_DMG:-0} == 0 ]] || exit 0\n'
             'printf "mock dmg" > "$3/Spaceport-$1-universal-apple-darwin.dmg"\n'
-            '[[ ${FAIL_SIGN:-0} == 0 ]] || exit 1\n'
+            '[[ ${FAIL_SIGN:-0} == 0 ]] || deny "requested signing failure"\n'
             'if [[ ${LATE_OUTPUT:-0} == 1 ]]; then\n'
             'mkdir target/distribution/20260920.3-release-universal\n'
             'printf preserve > target/distribution/20260920.3-release-universal/existing\nfi\n'
         )
 
-    def run_build(self, version="20260920.3", success=False):
+    def run_build(self, version="20260920.3", success=False, channel="macos-preview"):
         result = subprocess.run(
-            ["/bin/bash", str(self.root / "scripts/release/build-macos.sh"), version, "release", "universal", "installed"],
+            ["/bin/bash", str(self.root / "scripts/release/build-macos.sh"), version, "release", "universal",
+             "installed", channel],
             env=self.env, capture_output=True, text=True, timeout=10,
         )
         self.assertEqual(result.returncode == 0, success, result.stderr)
@@ -107,6 +125,20 @@ class BuildMacosTests(unittest.TestCase):
         self.config()
         self.env['HERDR_RELEASE_VERSION'] = '20260920.3'
         self.assertIn('remains blocked', self.run_build())
+        self.assertFalse((self.root / 'calls').exists())
+
+    def test_each_signed_channel_carries_its_own_version_variable(self):
+        for channel in ("macos-preview", "production"):
+            with self.subTest(channel=channel):
+                self.config()
+                self.env["CHANNEL_EXPECTED"] = channel
+                self.run_build(success=True, channel=channel)
+                shutil.rmtree(self.root / "target/distribution/20260920.3-release-universal")
+                (self.root / "calls").unlink()
+
+    def test_an_unpublished_channel_is_refused_before_building(self):
+        self.config()
+        self.assertIn('Channel must be', self.run_build(channel="stable"))
         self.assertFalse((self.root / 'calls').exists())
 
     def test_build_retry_order_and_existing_output(self):

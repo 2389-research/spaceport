@@ -202,7 +202,7 @@ class ReleaseTests(unittest.TestCase):
                 intel.write_bytes(record)
                 result = self.run_script("package-macos.sh", "20260920.3", arm, intel, self.work,
                                          self.notices, success=False)
-                self.assertIn("Preview binary", result.stderr)
+                self.assertIn("Signed binary", result.stderr)
                 self.assertFalse((self.work / "Spaceport.app").exists())
 
     def test_assembly_requires_each_companion_beside_each_binary(self):
