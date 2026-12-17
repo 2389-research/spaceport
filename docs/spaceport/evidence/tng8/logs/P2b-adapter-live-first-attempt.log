@@ -1,0 +1,25 @@
+first attempt, failed on the operator path, not the product: SHEPRD_ACP_TEST_BINARY="$PWD/target/release/sheprd-acp" named the worktree target, not CARGO_TARGET_DIR, so no test body ran
+CARGO_TARGET_DIR=/Users/clint/code/spaceport/target HERDR_CORE_TEST_BINARY=/Users/clint/.local/bin/herdr-core SHEPRD_ACP_TEST_BINARY="$PWD/target/release/sheprd-acp" HERDR_TEST_TMPDIR=/tmp cargo test --locked -p spaceport-core-client --features adapter-live-test --lib acp -- --ignored --nocapture
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running unittests src/lib.rs (/Users/clint/code/spaceport/target/debug/build/spaceport-core-client/2df29f88aad8ac90/out/spaceport_core_client-2df29f88aad8ac90)
+
+running 2 tests
+
+thread 'tests::live::acp::detach::a_core_owned_adapter_survives_all_clients_detaching' (300127450) panicked at crates/spaceport-core-client/src/tests/live/acp/detach.rs:15:5:
+assertion failed: adapter_binary.is_absolute() && adapter_binary.is_file()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'tests::live::acp::a_core_owned_adapter_shares_one_permission_result' (300127449) panicked at crates/spaceport-core-client/src/tests/live/acp.rs:64:5:
+assertion failed: adapter_binary.is_absolute() && adapter_binary.is_file()
+test tests::live::acp::detach::a_core_owned_adapter_survives_all_clients_detaching ... FAILED
+test tests::live::acp::a_core_owned_adapter_shares_one_permission_result ... FAILED
+
+failures:
+
+failures:
+    tests::live::acp::a_core_owned_adapter_shares_one_permission_result
+    tests::live::acp::detach::a_core_owned_adapter_survives_all_clients_detaching
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 124 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p spaceport-core-client --lib`

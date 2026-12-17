@@ -1,0 +1,61 @@
+CARGO_TARGET_DIR=/Users/clint/code/spaceport/target HERDR_CORE_TEST_BINARY=/Users/clint/.local/bin/herdr-core HERDR_TEST_TMPDIR=/tmp cargo test --locked -p spaceport-gpui --bin spaceport core_terminals::workspace_document::edit::tests::live -- --ignored --nocapture
+   Compiling spaceport-i18n v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-i18n)
+   Compiling spaceport-lenient v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-lenient)
+   Compiling embed-resource v3.0.11 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/embed-resource)
+   Compiling spaceport-motion v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-motion)
+   Compiling gpui v0.3.0
+   Compiling spaceport-osc52 v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-osc52)
+   Compiling spaceport-reorder v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-reorder)
+   Compiling spaceport-gpui v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-gpui)
+   Compiling spaceport-words v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-words)
+   Compiling spaceport-ago v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-ago)
+   Compiling spaceport-protocol v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-protocol)
+   Compiling spaceport-chat-protocol v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-chat-protocol)
+   Compiling spaceport-web-url v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-web-url)
+   Compiling spaceport-state-file v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-state-file)
+   Compiling spaceport-client v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-client)
+   Compiling spaceport-backend v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-backend)
+   Compiling spaceport-terminal v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-terminal)
+   Compiling spaceport-panes v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-panes)
+   Compiling spaceport-commands v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-commands)
+   Compiling spaceport-activation v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-activation)
+   Compiling spaceport-remote v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-remote)
+   Compiling spaceport-release-notes v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-release-notes)
+   Compiling spaceport-rex-client v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-rex-client)
+   Compiling spaceport-core-client v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-core-client)
+   Compiling spaceport-truncate v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-truncate)
+   Compiling spaceport-control-protocol v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-control-protocol)
+   Compiling spaceport-diagnostics v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-diagnostics)
+   Compiling spaceport-settings v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-settings)
+   Compiling spaceport-sound v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-sound)
+   Compiling spaceport-live v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-live)
+   Compiling spaceport-palette v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-palette)
+   Compiling spaceport-chat-core v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-chat-core)
+   Compiling spaceport-endpoint v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-endpoint)
+   Compiling spaceport-icons v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-icons)
+   Compiling gpui_platform_apple v0.3.0
+   Compiling spaceport-keymap v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-keymap)
+   Compiling spaceport-widgets v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-widgets)
+   Compiling spaceport-sidebar v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-sidebar)
+   Compiling gpui_platform_macos v0.3.0
+   Compiling spaceport-settings-window v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-settings-window)
+   Compiling spaceport-textfield v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-textfield)
+   Compiling spaceport-browser v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-browser)
+   Compiling spaceport-menu v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-menu)
+   Compiling gpui_platform v0.3.0
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `spaceport-gpui` (bin "spaceport" test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 52.04s
+     Running unittests src/main.rs (/Users/clint/code/spaceport/target/debug/build/spaceport-gpui/ee30689f23e3115e/out/spaceport-ee30689f23e3115e)
+
+running 4 tests
+test core_terminals::workspace_document::edit::tests::live::membership_edits_only_the_private_core_document ... ok
+test core_terminals::workspace_document::edit::tests::live::disjoint_conflict_rebases_and_same_target_conflict_refuses ... ok
+test core_terminals::workspace_document::edit::tests::live::uncontended_move_between_groups_is_one_document_write ... ok
+test core_terminals::workspace_document::edit::tests::live::create_rename_archive_delete_only_the_grouping_document ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 4761 filtered out; finished in 0.14s
+
