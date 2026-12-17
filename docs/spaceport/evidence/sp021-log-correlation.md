@@ -40,10 +40,9 @@ invents no log field and stays the fence term it was.
   `initial snapshot ready` and everything after it carry it.
 - One request dispatch: `request sent`, `command rejected` and the request
   timeout take the request id for the duration of that dispatch only.
-- Per-connection event reader (the app's `herdr-client-io` counterpart): enters
-  the same attempt's terms, so a retired connection's `Connection bridge
-  disconnected` and `event reader drained` name that attempt, not the one the
-  window has since selected.
+- Per-connection event reader (`herdr-gui-events`): enters the same attempt's
+  terms, so a retired connection's `Connection bridge disconnected` and `event
+  reader drained` name that attempt, not the one the window has since selected.
 - Every window poll publishes the connection it has selected, for records
   captured by threads that know no connection of their own. A thread's own terms
   win over the published selection.
