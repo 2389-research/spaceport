@@ -134,7 +134,7 @@ impl SpaceportWindow {
             core_id: core_id.to_owned(),
             terminal_id: movement.terminal.to_string(),
         };
-        self.submit_core_workspace_edit(edit, Some(movement), cx);
+        self.submit_core_workspace_edit(edit, Some(movement), None, cx);
         // The menu closed as the row was picked, so a refusal answered here has
         // no field to show it in.
         if let Some(error) = self.menu.error.take() {

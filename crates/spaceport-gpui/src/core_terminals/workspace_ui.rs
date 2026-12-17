@@ -23,7 +23,7 @@ use crate::{
     window::Flash,
 };
 use gpui::{prelude::*, *};
-use spaceport_backend::TerminalId;
+use spaceport_backend::{TerminalId, TerminalInfo};
 use spaceport_panes::Panes;
 use std::sync::{
     Arc, Mutex, MutexGuard,
@@ -73,6 +73,9 @@ struct Pending {
     dismiss_page: Option<Page>,
     /// A pane move waiting on the write, which the answer lays out.
     movement: Option<movement::Movement>,
+    /// What the window says once a membership write confirms, since the row
+    /// that gained the member only changes its glyph.
+    notice: Option<SharedString>,
     receiver: Receiver<edit::Result<()>>,
 }
 
@@ -438,6 +441,26 @@ impl SpaceportWindow {
                 return;
             }
         }
+        let notice = member.then(|| {
+            let terminal = cx
+                .try_global::<observation::Observation>()
+                .and_then(|observation| {
+                    observation
+                        .projection()
+                        .terminals()
+                        .iter()
+                        .find(|info| info.id.as_str() == terminal_id)
+                })
+                .map_or_else(
+                    || terminal_id.clone(),
+                    |info| terminal_label(info, &terminal_id),
+                );
+            SharedString::from(fl!(
+                "core-workspace-member-added",
+                terminal = terminal,
+                group = workspace.label.as_str()
+            ))
+        });
         let edit = if member {
             edit::Edit::AddMember {
                 id: group,
@@ -451,7 +474,7 @@ impl SpaceportWindow {
                 terminal_id,
             }
         };
-        self.submit_core_workspace_edit(edit, None, cx);
+        self.submit_core_workspace_edit(edit, None, notice, cx);
         if let Some(error) = self.menu.error.take() {
             self.show_flash(Flash::warning(error), cx);
         }
@@ -711,6 +734,7 @@ impl SpaceportWindow {
                 archived: !was_archived,
             },
             None,
+            None,
             cx,
         );
     }
@@ -753,16 +777,17 @@ impl SpaceportWindow {
             }
             _ => return,
         };
-        self.submit_core_workspace_edit(edit, None, cx);
+        self.submit_core_workspace_edit(edit, None, None, cx);
     }
 
     /// Sends one edit to the `core-workspace-edit` worker. A pane move carries
-    /// the layout its answer applies; every other edit's answer is the write
-    /// itself.
+    /// the layout its answer applies, and an add the notice its answer shows;
+    /// every other edit's answer is the write itself.
     fn submit_core_workspace_edit(
         &mut self,
         edit: edit::Edit,
         movement: Option<movement::Movement>,
+        notice: Option<SharedString>,
         cx: &mut Context<Self>,
     ) {
         if self.core_terminals.workspace_ui.pending.is_some() {
@@ -838,6 +863,7 @@ impl SpaceportWindow {
                     dialog_generation,
                     dismiss_page,
                     movement,
+                    notice,
                     receiver,
                 });
                 self.menu.error = None;
@@ -865,6 +891,7 @@ impl SpaceportWindow {
         let dismiss_page = pending.dismiss_page;
         let dialog_generation = pending.dialog_generation;
         let movement = pending.movement.clone();
+        let notice = pending.notice.clone();
         let outcome = match pending.receiver.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return,
@@ -895,7 +922,12 @@ impl SpaceportWindow {
             {
                 self.dismiss_menu(window, cx)
             }
-            Ok(()) => cx.notify(),
+            Ok(()) => {
+                if let Some(notice) = notice {
+                    self.show_flash(Flash::success(notice), cx);
+                }
+                cx.notify();
+            }
             Err(error) => {
                 let unknown = matches!(&error, edit::Error::WriteUnknown { .. });
                 self.core_workspace_edit_error(
@@ -936,6 +968,16 @@ impl SpaceportWindow {
 
 fn bounded(message: &str) -> String {
     message.chars().take(300).collect()
+}
+
+/// The name a Core terminal row shows: its name, then its title, then its id.
+fn terminal_label(info: &TerminalInfo, terminal_id: &str) -> String {
+    bounded(
+        info.name
+            .as_deref()
+            .or(info.title.as_deref())
+            .unwrap_or(terminal_id),
+    )
 }
 
 #[cfg(test)]

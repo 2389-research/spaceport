@@ -95,6 +95,8 @@ mod finished_terminals;
 mod hub_target;
 #[cfg(unix)]
 mod live;
+#[cfg(unix)]
+mod member_affordance;
 mod remote_selection;
 
 #[gpui::test]
@@ -301,6 +303,7 @@ fn completed_create_does_not_close_another_core_dialog(cx: &mut gpui::TestAppCon
                 dialog_generation: view.core_terminals.workspace_ui.dialog_generation,
                 dismiss_page: Some(Page::CoreWorkspaceCreate),
                 movement: None,
+                notice: None,
                 receiver,
             });
             view.menu.page = Some(Page::CoreWorkspaceDelete);
@@ -322,6 +325,7 @@ fn completed_create_does_not_close_a_reopened_create_dialog(cx: &mut gpui::TestA
                 dialog_generation: view.core_terminals.workspace_ui.dialog_generation,
                 dismiss_page: Some(Page::CoreWorkspaceCreate),
                 movement: None,
+                notice: None,
                 receiver,
             });
             view.open_core_workspace_dialog(window, cx);
@@ -470,6 +474,7 @@ fn uncertain_write_blocks_the_shared_version_until_core_observes_a_new_one(
                 dialog_generation: view.core_terminals.workspace_ui.dialog_generation,
                 dismiss_page: Some(Page::CoreWorkspaceCreate),
                 movement: None,
+                notice: None,
                 receiver,
             });
             let shared = EditGuard::begin(cx, 3).unwrap();
