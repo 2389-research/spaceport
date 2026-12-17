@@ -65,13 +65,20 @@ fn about_leads_the_application_menu() {
     assert!(action.partial_eq(&crate::MenuCommand {
         command: crate::controls::Command::About,
     }));
-    assert!(matches!(
-        &application.items[1],
-        MenuItem::Action { action, .. } if action.partial_eq(&crate::MenuCommand {
-            command: crate::controls::Command::CheckForUpdates,
-        })
-    ));
-    assert!(matches!(application.items[2], MenuItem::Separator));
+    // The update check joins About in the menu's first group only where a
+    // menu bar can run one; elsewhere About leads alone.
+    #[cfg(target_os = "macos")]
+    {
+        assert!(matches!(
+            &application.items[1],
+            MenuItem::Action { action, .. } if action.partial_eq(&crate::MenuCommand {
+                command: crate::controls::Command::CheckForUpdates,
+            })
+        ));
+        assert!(matches!(application.items[2], MenuItem::Separator));
+    }
+    #[cfg(not(target_os = "macos"))]
+    assert!(matches!(application.items[1], MenuItem::Separator));
     assert!(matches!(
         application.items.last().unwrap(),
         MenuItem::Action { name, .. } if name.as_ref() == "Quit Spaceport"

@@ -127,7 +127,8 @@ pub(crate) fn menus(config: &Config) -> Vec<Menu> {
                         command: Command::CheckForUpdates,
                     },
                 )
-                // Off until `install` asks the updater: no other caller may offer it.
+                // Off until `install` asks the updater, so a bar built without
+                // one behind it never offers the check.
                 .disabled(true),
                 MenuItem::separator(),
                 MenuItem::action(
