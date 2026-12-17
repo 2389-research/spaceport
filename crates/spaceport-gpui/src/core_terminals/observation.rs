@@ -417,9 +417,9 @@ impl Observation {
     pub(crate) fn select_remote(&mut self, machine_id: &str) -> bool {
         if !self.projection.fresh()
             || !self.projection.machines().is_some_and(|machines| {
-                machines
-                    .iter()
-                    .any(|view| view.machine.id == machine_id && view.state == "connected")
+                machines.iter().any(|view| {
+                    view.machine.id == machine_id && view.state == super::CONNECTED_STATE
+                })
             })
         {
             return false;

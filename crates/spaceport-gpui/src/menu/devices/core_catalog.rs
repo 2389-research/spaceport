@@ -93,7 +93,7 @@ impl SpaceportWindow {
                 let id = SharedString::from(format!("core-machine-{index}"));
                 let machine_id = machine.machine.id.clone();
                 let expanded = selected.as_deref() == Some(machine_id.as_str());
-                let connected = machine.state == "connected";
+                let connected = machine.state == core_terminals::CONNECTED_STATE;
                 let row = div()
                     .id(id.clone())
                     .debug_selector(move || id.to_string())
