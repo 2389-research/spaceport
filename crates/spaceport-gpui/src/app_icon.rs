@@ -40,13 +40,18 @@ const ICNS: &[u8] = if env!("HERDR_BUILD_WORKTREE").as_bytes()[0] == b'1' {
 };
 
 /// Whether drawing `icon` gives the Dock back to the icon the bundle declares,
-/// which macOS 26 styles for Dark, Tinted, and Clear by itself. A `cargo run`
-/// build declares none, so its default choice stays a drawn image.
+/// which macOS 26 styles for Dark, Tinted, and Clear by itself. `declared` is
+/// what the build's Info.plist names in `CFBundleIconName` or
+/// `CFBundleIconFile`, read once by `native`.
+///
+/// A `cargo run` build declares none, and a stripped one may hold the key with
+/// nothing in it; both keep the default choice a drawn image, so an unbundled
+/// build still shows the artwork it ships.
 ///
 /// Only a macOS build draws an icon; the tests check the choice everywhere.
 #[cfg(any(target_os = "macos", test))]
-fn clears(icon: AppIcon, bundle_declares_icon: bool) -> bool {
-    icon == AppIcon::Default && bundle_declares_icon
+fn clears(icon: AppIcon, declared: Option<&str>) -> bool {
+    icon == AppIcon::Default && declared.is_some_and(|name| !name.trim().is_empty())
 }
 
 /// Names the process, and draws `icon` as the Dock's own where the bundle
@@ -63,7 +68,7 @@ pub fn install(icon: AppIcon) {
         .setProcessName(&NSString::from_str(crate::constants::WINDOW_TITLE));
     // A bundled app draws its own icon from Info.plist, so the shipped choice
     // is already in place; only an alternate replaces it.
-    if clears(icon, native::bundled()) {
+    if clears(icon, native::declared()) {
         return;
     }
     apply(icon);
@@ -117,9 +122,18 @@ pub fn verify_native() -> anyhow::Result<()> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSApplication;
     let mtm = MainThreadMarker::new().context("icon check must run on the main thread")?;
-    let image = NSApplication::sharedApplication(mtm)
-        .applicationIconImage()
-        .context("NSApplication has no icon")?;
+    let application = NSApplication::sharedApplication(mtm);
+    // A bundle that declares an icon draws the Dock's artwork from its own
+    // catalog, so a build that handed the Dock back reports no image here and
+    // what the Dock shows is the bundle's.
+    let Some(image) = application.applicationIconImage() else {
+        anyhow::ensure!(
+            clears(AppIcon::Default, native::declared()),
+            "NSApplication has no icon and the bundle declares none"
+        );
+        eprintln!("ICON native PASS: the bundle draws its own icon"); // i18n: data
+        return Ok(());
+    };
     let size = image.size();
     if !image.isValid() || size.width != 512. || size.height != 512. {
         anyhow::bail!("invalid native icon: {size:?}");
