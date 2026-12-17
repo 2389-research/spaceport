@@ -1,5 +1,5 @@
 use super::*;
-use std::{fs, os::unix::fs::PermissionsExt};
+use std::fs;
 
 mod busy_machine;
 mod identity;
@@ -57,6 +57,16 @@ fn fake(name: &str, then: &str) -> (Arc<Registry>, Fixture) {
     fake_with(name, "exit 255", then, IDLE)
 }
 
+/// The stand-in `ssh` at `program`, from the shell so that this process never
+/// has it open for writing: a thread of a sibling test that forks while a
+/// fixture is being written hands its child a copy of that descriptor until
+/// the child's own exec, and Linux refuses to run a file any process has open
+/// for writing. A first command's `ssh -G` then fails as busy instead of
+/// answering, which reads as "no master" (#1112).
+fn stand_in_ssh(program: &Path, body: impl AsRef<[u8]>) {
+    crate::test_executable::write(program, body, 0o700).unwrap();
+}
+
 /// [`fake`] that answers `ssh -O check`, the question whether the user has a
 /// master of their own, with `check`, and stops masters after `idle`.
 fn fake_with(name: &str, check: &str, then: &str, idle: Duration) -> (Arc<Registry>, Fixture) {
@@ -64,15 +74,13 @@ fn fake_with(name: &str, check: &str, then: &str, idle: Duration) -> (Arc<Regist
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let program = dir.join("ssh");
-    fs::write(
+    stand_in_ssh(
         &program,
         format!(
             "#!/bin/sh\ncase $1 in\n    -O) {check};;\n    -G)\n        if [ -e '{fixture}/unreadable' ]; then exit 255; fi\n        if [ -r '{fixture}/resolved' ]; then cat '{fixture}/resolved'; fi\n        exit 0;;\nesac\necho start >> '{fixture}/log'\nfor arg; do case $arg in ControlPath=*) socket=${{arg#ControlPath=}};; esac; done\npid=\"{fixture}/$(basename \"$(dirname \"$socket\")\").pid\"\n{then}\n",
             fixture = dir.display()
         ),
-    )
-    .unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    );
     (Registry::new(program, idle), Fixture { dir })
 }
 

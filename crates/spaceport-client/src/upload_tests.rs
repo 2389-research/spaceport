@@ -30,6 +30,15 @@ impl Temp {
         fs::write(&path, bytes).unwrap();
         path
     }
+    /// A file this test starts, from the shell so that this process never has
+    /// it open for writing: a thread of a sibling test that forks meanwhile
+    /// hands its child a copy of that descriptor until the child's own exec,
+    /// and Linux refuses to run a file any process has open for writing.
+    fn executable(&self, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.0.join(name);
+        crate::test_executable::write(&path, bytes, 0o700).unwrap();
+        path
+    }
     fn remote(&self, script: &str) -> Command {
         let mut cmd = Command::new("/bin/sh");
         cmd.args(["-c", script]).env("TMPDIR", &self.0);
@@ -393,8 +402,7 @@ fn remote_trap_owns_created_file_before_acknowledgement() {
 #[test]
 fn fake_ssh_requires_exit_success_and_redacts_stderr() {
     let temp = Temp::new();
-    let fake = temp.file("fake-ssh", b"#!/bin/sh\nfor arg do remote=$arg; done\n/bin/sh -c \"$remote\"\nprintf 'SECRET\\033[31m' >&2\nexit 17\n");
-    fs::set_permissions(&fake, fs::Permissions::from_mode(0o700)).unwrap();
+    let fake = temp.executable("fake-ssh", b"#!/bin/sh\nfor arg do remote=$arg; done\n/bin/sh -c \"$remote\"\nprintf 'SECRET\\033[31m' >&2\nexit 17\n");
     let path = temp.file("one.iso", b"abc");
     let mut calls = 0;
     let error = upload(
