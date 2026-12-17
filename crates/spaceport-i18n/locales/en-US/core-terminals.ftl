@@ -30,6 +30,9 @@ core-terminals-machine-heading = Herdr 2
 core-terminals-machine-empty = No Core machines saved
 core-terminals-machine-not-current = no current machine list from Core
 core-terminals-machine-more = { $count } more Core machines
+# $machine is a machine's name Core saved. Shown when a pick names one Core
+# no longer reports connected, so no terminal can start there.
+core-terminals-machine-offline = Herdr 2 cannot start a terminal on { $machine } now
 # $reason comes from Core or the local Core client.
 core-terminals-machine-unavailable = Core machine list unavailable: { $reason }
 core-terminals-machine-groups = Groups stored on this Core

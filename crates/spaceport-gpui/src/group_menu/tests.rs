@@ -265,6 +265,7 @@ mod browser_page;
 mod chat;
 mod close_others;
 mod closed_elsewhere;
+mod core_machine;
 mod en_xa;
 mod new_tabs;
 #[cfg(unix)]

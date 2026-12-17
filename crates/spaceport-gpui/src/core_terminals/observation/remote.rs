@@ -153,6 +153,6 @@ fn connected(machines: Option<&[MachineView]>, id: &str) -> bool {
     machines.is_some_and(|machines| {
         machines
             .iter()
-            .any(|view| view.machine.id == id && view.state == "connected")
+            .any(|view| view.machine.id == id && view.state == super::super::CONNECTED_STATE)
     })
 }

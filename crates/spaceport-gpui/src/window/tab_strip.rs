@@ -327,14 +327,14 @@ impl SpaceportWindow {
     }
 
     /// A stand-in's way out: the button under its note, named as `name` in
-    /// `slot`'s selectors.
+    /// `slot`'s selectors. The press's own position places what it opens.
     fn stand_in_button(
         &self,
         slot: Slot,
         name: &'static str,
         label: String,
         cx: &mut Context<Self>,
-        action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        action: impl Fn(&mut Self, Point<Pixels>, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         div()
             .id(SharedString::from(slot.selector(name)))
@@ -348,7 +348,9 @@ impl SpaceportWindow {
             .cursor_pointer()
             .hover(|s| s.bg(rgb(self.theme.active)))
             .child(label)
-            .on_click(cx.listener(move |this, _, window, cx| action(this, window, cx)))
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                action(this, event.position(), window, cx)
+            }))
     }
 
     /// Stands in for a tab the group's connection has not reached yet, or
@@ -442,17 +444,30 @@ impl SpaceportWindow {
                     "show-here",
                     fl!("tab-strip-show-here"),
                     cx,
-                    move |this, window, cx| this.activate_group(slot.id, window, cx),
+                    move |this, _, window, cx| this.activate_group(slot.id, window, cx),
                 ))
             })
             .when(core_empty, |stand_in| {
-                stand_in.child(self.stand_in_button(
-                    slot,
-                    "new-core-terminal",
-                    fl!("commands-new-core-terminal"),
-                    cx,
-                    |this, window, cx| this.new_core_terminal(window, cx),
-                ))
+                // A terminal starts here at once, while the machine a Core
+                // group can hold is a choice from the group's own menu, which
+                // this button opens where the strip is hidden.
+                stand_in
+                    .child(self.stand_in_button(
+                        slot,
+                        "new-core-terminal",
+                        fl!("commands-new-core-terminal"),
+                        cx,
+                        |this, _, window, cx| this.new_core_terminal(window, cx),
+                    ))
+                    .child(self.stand_in_button(
+                        slot,
+                        "new-core-terminal-machine",
+                        fl!("tab-strip-new-core-machine"),
+                        cx,
+                        move |this, point, window, cx| {
+                            this.open_group_menu(slot.id, point, window, cx)
+                        },
+                    ))
             })
             .into_any_element()
     }

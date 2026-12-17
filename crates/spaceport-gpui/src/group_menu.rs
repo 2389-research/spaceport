@@ -25,8 +25,27 @@ const PROCESS_WIDTH: f32 = 64.;
 /// labels line up.
 const ICON_SIZE: f32 = 14.;
 
+/// How many Core machines the menu lists, in Core's own order, so a catalog
+/// that grows cannot push the rest of the menu off the page. Devices lists
+/// them all.
+const MAX_MACHINE_ROWS: usize = 50;
+
+/// The most characters a machine's name keeps in its row, and in the selector
+/// its tests read.
+const MAX_MACHINE_CHARS: usize = 128;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Action {
+    /// Where a new Core terminal starts: this computer, or a machine Core
+    /// added.
+    NewTerminal {
+        /// Core's saved machine name, which the spawn sends as `on`; `None`
+        /// starts the terminal on this computer.
+        machine: Option<String>,
+        /// Core's word for the machine's connection while it cannot take a
+        /// terminal, and `None` while it can.
+        unavailable: Option<String>,
+    },
     /// A new tab running a `herdr-acp` chat with the agent, and where it
     /// will run.
     Chat {
@@ -55,6 +74,11 @@ impl Action {
     /// The row's text, which for a port is where its page opens.
     fn label(&self) -> SharedString {
         match self {
+            Self::NewTerminal { machine: None, .. } => fl!("group-menu-this-computer").into(),
+            Self::NewTerminal {
+                machine: Some(name),
+                ..
+            } => spaceport_client::text::safe_text(name, MAX_MACHINE_CHARS).into(),
             Self::Chat { agent, .. } => agent.display_name().into(),
             Self::ChatUnavailable(_) => fl!("group-menu-new-chat").into(),
             Self::Port { link, .. } => link.label().into(),
@@ -68,6 +92,7 @@ impl Action {
     /// The dimmed text after the label, which for a port is its process.
     fn detail(&self) -> Option<String> {
         match self {
+            Self::NewTerminal { unavailable, .. } => unavailable.clone(),
             Self::Chat { detail, .. } => Some(detail.clone()).filter(|it| !it.is_empty()),
             Self::ChatUnavailable(reason) => Some(reason.clone()).filter(|it| !it.is_empty()),
             Self::Port { process, .. } => Some(process.clone()).filter(|it| !it.is_empty()),
@@ -77,6 +102,9 @@ impl Action {
 
     fn icon(&self) -> Option<&'static str> {
         match self {
+            // A terminal's own row carries no mark: what tells the machines
+            // apart is their names.
+            Self::NewTerminal { .. } => None,
             Self::Chat { agent, .. } => {
                 Some(crate::icons::AgentIcon::from_identity(Some(agent.name())).path())
             }
@@ -90,6 +118,14 @@ impl Action {
     /// Stable for tests: `Port5173` rather than the port's whole value.
     fn selector(&self) -> String {
         match self {
+            Self::NewTerminal {
+                machine: Some(name),
+                ..
+            } => {
+                let name = spaceport_client::text::safe_text(name, MAX_MACHINE_CHARS);
+                format!("group-menu-NewTerminal-{name}") // i18n: data
+            }
+            Self::NewTerminal { machine: None, .. } => "group-menu-NewTerminal-here".to_owned(), // i18n: data
             Self::Port { number, .. } => format!("group-menu-Port{number}"), // i18n: data
             Self::Chat { agent, .. } => format!("group-menu-Chat-{agent}"),  // i18n: data
             Self::ChatUnavailable(_) => "group-menu-ChatUnavailable".to_owned(), // i18n: data
@@ -100,16 +136,18 @@ impl Action {
     /// Which run of rows this one belongs to; a rule separates runs.
     fn section(&self) -> u8 {
         match self {
-            Self::Chat { .. } | Self::ChatUnavailable(_) => 0,
-            Self::Port { .. } => 1,
-            Self::Close | Self::CloseOthers | Self::CloseGroup => 2,
-            Self::Split => 3,
+            Self::NewTerminal { .. } => 0,
+            Self::Chat { .. } | Self::ChatUnavailable(_) => 1,
+            Self::Port { .. } => 2,
+            Self::Close | Self::CloseOthers | Self::CloseGroup => 3,
+            Self::Split => 4,
         }
     }
 
     /// The heading over the rows of this one's section, if it has one.
     fn heading(&self) -> Option<String> {
         match self {
+            Self::NewTerminal { .. } => Some(fl!("group-menu-new-terminal")),
             Self::Chat { .. } | Self::ChatUnavailable(_) => Some(fl!("group-menu-new-chat")),
             Self::Port { .. } => Some(fl!("group-menu-listening")),
             _ => None,
@@ -162,7 +200,7 @@ impl SpaceportWindow {
     /// so they follow the status bar's. Closing
     /// belongs to a split: a lone group has nowhere else to keep its tabs.
     fn group_actions(&self, group: GroupId, cx: &App) -> Vec<Action> {
-        let mut actions = Vec::new();
+        let mut actions = self.new_terminal_actions(group, cx);
         match self.chat_entry(Some(group), cx) {
             Ok(entry) => {
                 let detail = entry.detail();
@@ -220,6 +258,31 @@ impl SpaceportWindow {
         actions
     }
 
+    /// Where a new Core terminal can start in `group`: this computer first,
+    /// then each machine Core lists, so the choice sits where the group's
+    /// other new-tab rows do. Only the group in use can be a Core group, so a
+    /// menu on another group of a split offers no such rows: a terminal there
+    /// would start in the group in use, and the group in use has its own rows.
+    fn new_terminal_actions(&self, group: GroupId, cx: &App) -> Vec<Action> {
+        if self.active_group() != Some(group) || !self.new_tabs_use_core() {
+            return Vec::new();
+        }
+        let mut actions = vec![Action::NewTerminal {
+            machine: None,
+            unavailable: None,
+        }];
+        actions.extend(
+            crate::core_terminals::machine_targets(cx)
+                .into_iter()
+                .take(MAX_MACHINE_ROWS)
+                .map(|target| Action::NewTerminal {
+                    machine: Some(target.name),
+                    unavailable: (!target.connected).then_some(target.state),
+                }),
+        );
+        actions
+    }
+
     pub(crate) fn open_group_menu(
         &mut self,
         group: GroupId,
@@ -246,6 +309,9 @@ impl SpaceportWindow {
         self.dismiss_menu(window, cx);
         self.activate_group(group, window, cx);
         match action {
+            Action::NewTerminal { machine, .. } => {
+                self.new_core_terminal_on(machine.as_deref(), window, cx)
+            }
             Action::Chat { agent, .. } => self.start_chat_or_flash(agent, cx),
             Action::ChatUnavailable(reason) => {
                 self.show_flash(Flash::warning(fl!("chat-start-failed", error = reason)), cx);

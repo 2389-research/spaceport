@@ -16,6 +16,8 @@ mod menus;
 mod move_to_group;
 mod move_to_tab;
 #[cfg(unix)]
+mod new_terminal_machine;
+#[cfg(unix)]
 mod pane_end;
 mod pane_owner;
 mod pane_processes;

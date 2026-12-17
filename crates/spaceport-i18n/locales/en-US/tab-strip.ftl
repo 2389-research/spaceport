@@ -21,6 +21,9 @@ tab-strip-no-tabs-hint = Open a terminal tab with "+", or another kind of tab fr
 # A Core group with no terminals yet, where its first would show.
 tab-strip-core-group-empty = This Core group has no terminals yet
 tab-strip-core-group-empty-hint = Core groups hold only Herdr 2 Core terminals. Start one to see it here.
+# Beside that group's new-terminal button: opens the group's menu, whose
+# rows choose this computer or a machine Core added.
+tab-strip-new-core-machine = On a Machine…
 tab-strip-nothing = Nothing to show.
 # A muted tab's name for screen readers.
 tab-strip-muted = { $label }, notifications muted

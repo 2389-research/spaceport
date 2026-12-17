@@ -22,6 +22,7 @@ mod heal;
 mod hub;
 mod infos;
 pub(crate) mod menu;
+mod new_terminal;
 mod observation;
 pub(crate) mod panes;
 
@@ -66,6 +67,7 @@ pub(crate) use tests::scripted_core::connect as connect_backend_for_test;
 pub(crate) use commands::CloseEnd;
 pub(crate) use error::Error;
 pub(crate) use hub::{Hub, Mismatch, Start, State};
+pub(crate) use new_terminal::{CONNECTED_STATE, machine_targets};
 pub(crate) use observation::{core_group_gone, core_observed};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(crate) use view::PanePaint;
@@ -234,7 +236,7 @@ pub(crate) fn set_machine_catalog_pending_for_test(cx: &mut App) {
 use crate::{
     SpaceportWindow,
     browser::{CoreGroupKey, Location, Scope, Store, TabId},
-    i18n::{Localize, fl},
+    i18n::fl,
     window::Flash,
 };
 use gpui::{prelude::*, *};
@@ -505,42 +507,6 @@ impl SpaceportWindow {
         self.core_enabled()
             && (self.selected_core_group().is_some()
                 || (self.config.herdr_2_terminals && !self.selected_is_remote()))
-    }
-
-    /// The `new_core_terminal` command: starts a shell in herdr-core and
-    /// shows it in a tab of the focused workspace. With no core running, the
-    /// separately installed `herdr-core` starts. Refused on another
-    /// host, where the shell would run on this computer instead.
-    pub(crate) fn new_core_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.core_enabled() {
-            self.show_flash(Flash::warning(crate::core_feature::disabled_message()), cx);
-            return;
-        }
-        if self.selected_core_group().is_none() && self.selected_is_remote() {
-            self.show_flash(Flash::warning(fl!("core-terminals-local-only")), cx);
-            return;
-        }
-        let Some((scope, workspace)) = self.active_browser_key(cx) else {
-            self.show_flash(Flash::warning(fl!("core-terminals-open-workspace")), cx);
-            return;
-        };
-        if let Some(key) = self.selected_core_group() {
-            match self.core_terminals.hub.backend_for(key.hub_core_id()) {
-                Ok(_) => {}
-                // A group's terminal starts only on its own live Core; a
-                // window not joined yet does not join from here.
-                Err(Mismatch::Absent | Mismatch::Lost | Mismatch::Other) => {
-                    self.show_flash(Flash::warning(fl!("core-workspace-stale")), cx);
-                    return;
-                }
-            }
-        }
-        self.dismiss_menu(window, cx);
-        if let Err(error) =
-            self.start_core_program(Purpose::Tab { scope, workspace }, Spawn::default(), cx)
-        {
-            self.show_flash(Flash::warning(error.localize()), cx);
-        }
     }
 
     /// Starts `spawn` in herdr-core for `purpose`, once the hub connects.
