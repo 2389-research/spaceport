@@ -156,9 +156,10 @@ fn a_sequence_gap_ends_the_epoch() -> Result<()> {
         let event = json!({"type":"event","seq":2,"payload":{"type":"session_event"}});
         peer.send(Message::text(event.to_string()))
             .map_err(Error::from)?;
+        // The client ends the epoch on the gap and may close the socket before
+        // this reply is written, so a write error here is expected.
         let reply = json!({"type":"response","id":request["id"],"seq":0,"payload":{"sessions":[]}});
-        peer.send(Message::text(reply.to_string()))
-            .map_err(Error::from)?;
+        let _ = peer.send(Message::text(reply.to_string()));
         Ok(())
     });
     let outcome = control.follow(roster()?, &mut |_| Ok(true));
