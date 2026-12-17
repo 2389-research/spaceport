@@ -16,6 +16,7 @@ mod catalog_rows;
 mod config_watch;
 mod dropdown_save_gate;
 mod en_xa;
+mod invalid_draft_close;
 mod language_picker;
 mod language_reload;
 #[cfg(windows)]

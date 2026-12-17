@@ -403,14 +403,16 @@ fn busy_size_clicks_survive_config_refresh_without_starting_a_write(cx: &mut Tes
 }
 
 #[test]
-fn numeric_size_accepts_only_bounded_ascii_integers() {
+fn numeric_size_accepts_only_a_bounded_number() {
+    use spaceport_settings_window::ui::Steps;
     for (text, expected) in [
         ("8", Some(8.)),
         (" 48 ", Some(48.)),
         ("24", Some(24.)),
+        // A font size holds a fraction of a pixel.
+        ("13.5", Some(13.5)),
         ("7", None),
         ("49", None),
-        ("12.5", None),
         ("-12", None),
         ("", None),
         ("２４", None),
@@ -418,7 +420,7 @@ fn numeric_size_accepts_only_bounded_ascii_integers() {
         ("999999", None),
     ] {
         assert_eq!(
-            spaceport_settings_window::ui::parse_number(text, &FONT_SIZE_RANGE),
+            spaceport_settings_window::ui::parse_number(text, &FONT_SIZE_RANGE, Steps::Fractional),
             expected,
             "{text:?}"
         );
@@ -480,6 +482,42 @@ fn numeric_enter_blur_and_escape_use_the_same_size_queue(cx: &mut TestAppContext
             vec![(FontFace::Terminal, 23.), (FontFace::Sidebar, 18.)]
         );
     });
+}
+
+#[gpui::test]
+fn numeric_size_commits_a_typed_fraction_and_opens_on_it(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(numeric_fixture);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.begin_number_edit(NumberField::FontSize(FontFace::Terminal), 13., window, cx);
+        })
+    });
+    cx.simulate_input("13.5");
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |view, _| {
+        assert!(view.number_edit.is_none());
+        assert_eq!(
+            view.controls.pending_sizes,
+            vec![(FontFace::Terminal, 13.5)]
+        );
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.begin_number_edit(NumberField::FontSize(FontFace::Terminal), 13.5, window, cx);
+        })
+    });
+    let text = view.read_with(cx, |view, cx| {
+        view.number_edit
+            .as_ref()
+            .unwrap()
+            .input
+            .read(cx)
+            .text()
+            .to_owned()
+    });
+    assert_eq!(text, "13.5", "the field opens on the size it holds");
 }
 
 #[gpui::test]

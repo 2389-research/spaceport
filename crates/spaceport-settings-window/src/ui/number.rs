@@ -2,7 +2,7 @@
 //! unless it is a bare field.
 use gpui::{prelude::*, *};
 use spaceport_i18n::fl;
-use spaceport_settings::{Theme, corners};
+use spaceport_settings::{Theme, corners, fields::Steps};
 use spaceport_widgets::{direction::Logical, slider};
 use std::{cell::Cell, ops::RangeInclusive, rc::Rc};
 
@@ -85,13 +85,37 @@ pub struct Editing {
 }
 
 /// The number a field holds, or `None` when `text` is not one in `range`.
-pub fn parse_number(text: &str, range: &RangeInclusive<f32>) -> Option<f32> {
+pub fn parse_number(text: &str, range: &RangeInclusive<f32>, steps: Steps) -> Option<f32> {
     let text = text.trim();
-    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let value = text.parse::<u16>().ok().map(f32::from)?;
+    let value = match steps {
+        Steps::Whole => {
+            if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            f32::from(text.parse::<u16>().ok()?)
+        }
+        Steps::Fractional => {
+            if !is_decimal(text) {
+                return None;
+            }
+            text.parse::<f32>().ok()?
+        }
+    };
     range.contains(&value).then_some(value)
+}
+
+/// Whether `text` is ASCII digits with at most one dot between them: no sign,
+/// exponent, grouping or unit, which a pasted line can bring along.
+fn is_decimal(text: &str) -> bool {
+    let (mut digits, mut dots) = (0, 0);
+    for byte in text.bytes() {
+        match byte {
+            b'0'..=b'9' => digits += 1,
+            b'.' => dots += 1,
+            _ => return false,
+        }
+    }
+    digits > 0 && dots <= 1
 }
 
 /// What leaving a number field does with the text typed into it.
@@ -108,9 +132,14 @@ pub enum NumberFinish {
     Revert,
 }
 
-/// The text a number field opens with.
+/// The text a number field opens with: the value as it is written, so a field
+/// whose setting holds a fraction opens on `13.5` rather than on `13`.
 pub fn seed_text(value: f32) -> String {
-    format!("{}", value as i64)
+    if value.fract() == 0. {
+        format!("{}", value as i64)
+    } else {
+        format!("{value}")
+    }
 }
 
 /// What finishing `text` does. `save` is false when the person left the field
@@ -120,6 +149,7 @@ pub fn finish_typed(
     composing: bool,
     save: bool,
     range: &RangeInclusive<f32>,
+    steps: Steps,
 ) -> NumberFinish {
     if !save {
         return NumberFinish::Revert;
@@ -127,7 +157,7 @@ pub fn finish_typed(
     if composing {
         return NumberFinish::Composing;
     }
-    match parse_number(text, range) {
+    match parse_number(text, range, steps) {
         Some(value) => NumberFinish::Commit(value),
         None => NumberFinish::Invalid,
     }
