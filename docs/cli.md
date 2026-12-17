@@ -127,7 +127,7 @@ Changing this preference never stops Core or its terminals.
 | `ui panel workspaces\|overview` | Show an activity bar section: Workspaces with the sidebar expanded, or Overview of what needs you on every host. Exits 8 when the activity bar is off (`[sidebar] activity_bar = false`) |
 | `ui agent-idle [--pane ID]` | Read this app’s idle estimate for a pane in the targeted workspace. Defaults to the caller’s pane, then the focused pane. JSON includes seconds and a lower-bound flag. Exits 4 when the app has no usable age. |
 | `run check-for-updates` | Open Sparkle’s native update check in an installed signed macOS build, preview or production; development, worktree and other-platform builds refuse it |
-| `run COMMAND` | Any app command by its `[keybindings]` name, as the palette runs it; an unknown name exits 5. A command that needs the daemon and reaches none exits 1 with the reason, such as no connected host, no focused target for that command in the snapshot, a window still activating a terminal, or an outgoing queue that would not take the request |
+| `run COMMAND` | Any app command by its `[keybindings]` name, as the palette runs it; an unknown name exits 5. A command that needs the daemon and reaches none exits 1 with the reason, such as no connected host, no focused target for that command in the snapshot, a window still activating a terminal, or an outgoing queue that would not take the request. With Rex showing, `new_workspace` exits 1 with the reason when the device is stale, when a creation is already in flight, or when the window's setup pool is full, and answers a dispatched request with what was asked for rather than a workspace that exists |
 | `commands` | The names `run` accepts (no app needed) |
 
 When a Core presentation group is selected, `window list` reports its exact
@@ -215,6 +215,12 @@ Choose a Rex workspace, then use **New Workspace** to open a shell on that host.
 For an empty host, select its empty row first. If creation times out, check the list before trying again.
 Switching back to Herdr keeps Rex connected. Disconnect all Rex hosts before opening another main window.
 Spaceport stores Rex targets separately from Herdr 1. Disabling Rex preserves those records.
+
+`spaceport run new_workspace` asks the window's Rex device for a workspace. It exits 1
+with the reason instead of claiming success when the device is stale or unverified,
+when another creation is still in flight, or when the window's setup pool is full.
+An accepted request names no workspace, because Rex creates it: `rex list` confirms it,
+and a lost receipt stays unknown, so check the list before asking again.
 
 `rex list` reads the running app's last Rex observation. It never starts Rex,
 joins a session or requests a refresh. Rex is off by default. A disabled

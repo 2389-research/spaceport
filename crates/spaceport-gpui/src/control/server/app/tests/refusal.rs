@@ -30,17 +30,6 @@ fn attach(view: &mut SpaceportWindow, peer: &MockPeer) {
     view.endpoints[0].connection.handle = Some(peer.client.handle.clone());
 }
 
-fn run(name: &str, cx: &mut App) -> Response {
-    command(call(CommandOp::Run { name: name.into() }), cx)
-}
-
-fn message(response: &Response) -> &str {
-    match response {
-        Response::Error { message, .. } => message,
-        other => panic!("expected an error, got {other:?}"),
-    }
-}
-
 #[gpui::test]
 fn an_older_daemons_command_is_refused_instead_of_claimed(cx: &mut gpui::TestAppContext) {
     let (_view, cx) = cx.add_window_view(fixture_window);

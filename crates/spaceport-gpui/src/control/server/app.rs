@@ -18,6 +18,7 @@ use crate::{
     controls::{COMMANDS, Command},
     core_terminals,
     endpoint::Phase,
+    i18n::Localize,
     settings_window,
     window::Refusal,
 };
@@ -419,9 +420,18 @@ pub(super) fn command(call: Call<CommandOp>, cx: &mut App) -> Response {
             cx,
         ),
         command => in_free_window(&call.caller, cx, |view, window, cx| {
+            let name = crate::i18n::command_english(info);
             match view.run_command(command, window, cx) {
-                Ok(()) => Response::done(format!("Ran {}", crate::i18n::command_english(info))),
-                Err(refusal) => refused(&crate::i18n::command_english(info), refusal),
+                Ok(()) if command == Command::Workspace && SpaceportWindow::rex_visible(cx) => {
+                    // New Workspace asks Rex to create one, and Rex's own list
+                    // is the confirmation, so the answer reports the request
+                    // rather than a workspace that may still be missing.
+                    Response::done(format!(
+                        "{name} sent to Rex; the workspace appears once Rex confirms it"
+                    ))
+                }
+                Ok(()) => Response::done(format!("Ran {name}")),
+                Err(refusal) => refused(&name, refusal),
             }
         }),
     }
@@ -441,6 +451,8 @@ fn refused(name: &str, refusal: Refusal) -> Response {
         Refusal::HostDisabled => {
             "The selected host is disabled, so it will not reconnect".to_owned()
         }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        Refusal::RexWorkspace(error) => format!("{name} not sent: {}", error.localize()),
     };
     Response::error(ErrorCode::Failed, message)
 }

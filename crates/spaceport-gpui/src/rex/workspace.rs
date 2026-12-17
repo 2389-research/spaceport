@@ -9,6 +9,9 @@ use std::{
     time::Duration,
 };
 
+mod error;
+pub(crate) use error::Error;
+
 #[cfg(test)]
 mod tests;
 
@@ -18,7 +21,10 @@ struct Request {
     ticket: Weak<()>,
 }
 
-enum Failure {
+/// What Rex answered a creation this window asked for. Refusing to ask at all
+/// is [`Error`]; these are the outcomes of a request Rex received, and the
+/// last one stays unknown rather than becoming a success or a failure.
+enum Receipt {
     Refused,
     Unavailable,
     Unknown,
@@ -41,12 +47,12 @@ impl Monitor {
 }
 
 impl Request {
-    fn create(self) -> Result<Key, Failure> {
+    fn create(self) -> Result<Key, Receipt> {
         let connection =
             spaceport_rex_client::device::connect_pending(&self.target, self.ticket.clone())
-                .map_err(|_| Failure::Unavailable)?;
-        if Pin::decode(&connection.pin).map_err(|_| Failure::Unavailable)? != *self.pin {
-            return Err(Failure::Unavailable);
+                .map_err(|_| Receipt::Unavailable)?;
+        if Pin::decode(&connection.pin).map_err(|_| Receipt::Unavailable)? != *self.pin {
+            return Err(Receipt::Unavailable);
         }
         // Leave the connection under its setup deadline. Dropping the selection cancels both streams.
         let created = control::create_session(connection.observer, &connection.pin, None, || {
@@ -54,32 +60,39 @@ impl Request {
         })
         .map_err(|error| match error {
             spaceport_rex_client::Error::Control(control::Error::CreationUnknown(_)) => {
-                Failure::Unknown
+                Receipt::Unknown
             }
             spaceport_rex_client::Error::Control(
                 control::Error::Denied | control::Error::Refused(_) | control::Error::Moving,
-            ) => Failure::Refused,
-            _ => Failure::Unavailable,
+            ) => Receipt::Refused,
+            _ => Receipt::Unavailable,
         })?;
         Ok((created.session_id.into(), created.block_id.into()))
     }
 }
 
 impl SpaceportWindow {
-    pub(crate) fn new_rex_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let monitor = cx.global_mut::<Monitor>();
-        if monitor.pending_workspace.is_some() {
+    /// Asks Rex for a workspace, and says why when it does not even ask. A
+    /// dispatched request is not a created workspace: Rex's own list confirms
+    /// it, and [`Self::finish_rex_workspace`] reports a lost receipt as
+    /// unknown.
+    pub(crate) fn new_rex_workspace(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), Error> {
+        if cx.global_mut::<Monitor>().pending_workspace.is_some() {
             self.show_flash(Flash::hint(fl!("sidebar-rex-workspace-pending")), cx);
-            return;
+            return Err(Error::Pending);
         }
-        let Some(request) = monitor.reserve_workspace() else {
+        let Some(request) = cx.global_mut::<Monitor>().reserve_workspace() else {
             self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-reconnect")), cx);
-            return;
+            return Err(Error::Unverified);
         };
         let Some(finished) = cx.global_mut::<RexDevices>().track_input() else {
             cx.global_mut::<Monitor>().pending_workspace = None;
             self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-busy")), cx);
-            return;
+            return Err(Error::Busy);
         };
         let ticket = request.ticket.clone();
         let job = cx.background_spawn(async move {
@@ -101,12 +114,13 @@ impl SpaceportWindow {
             }
         })
         .detach();
+        Ok(())
     }
 
     fn finish_rex_workspace(
         &mut self,
         ticket: &Weak<()>,
-        result: &Result<Key, Failure>,
+        result: &Result<Key, Receipt>,
         expired: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -141,9 +155,9 @@ impl SpaceportWindow {
         cx.global_mut::<Monitor>().pending_workspace = None;
         let message = match result {
             Ok(_) => fl!("sidebar-rex-workspace-missing"),
-            Err(Failure::Unavailable) => fl!("sidebar-rex-workspace-reconnect"),
-            Err(Failure::Refused) => fl!("sidebar-rex-workspace-refused"),
-            Err(Failure::Unknown) => fl!("sidebar-rex-workspace-unknown"),
+            Err(Receipt::Unavailable) => fl!("sidebar-rex-workspace-reconnect"),
+            Err(Receipt::Refused) => fl!("sidebar-rex-workspace-refused"),
+            Err(Receipt::Unknown) => fl!("sidebar-rex-workspace-unknown"),
         };
         self.show_flash(Flash::warning(message), cx);
         true

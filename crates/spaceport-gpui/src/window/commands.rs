@@ -46,6 +46,10 @@ pub(crate) enum Refusal {
     Unsupported(String),
     /// The selected host is turned off, so it will not reconnect.
     HostDisabled,
+    /// The window refused a Rex workspace before asking Rex, so no request
+    /// left it: the error names the state that refused.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    RexWorkspace(crate::rex::workspace::Error),
 }
 
 /// Keeps a chat layout choice, as the chat view switches it.
@@ -415,8 +419,9 @@ impl SpaceportWindow {
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if command == Command::Workspace && Self::rex_visible(cx) {
-            self.new_rex_workspace(window, cx);
-            return Ok(());
+            return self
+                .new_rex_workspace(window, cx)
+                .map_err(Refusal::RexWorkspace);
         }
         if self.core_pane_command(command, window, cx) {
             return Ok(());
