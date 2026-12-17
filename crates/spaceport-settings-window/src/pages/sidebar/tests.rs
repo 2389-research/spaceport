@@ -260,7 +260,7 @@ fn each_device_footer_reports_the_one_it_picks(cx: &mut TestAppContext) {
 #[gpui::test]
 fn each_ambient_style_reports_the_one_it_picks(cx: &mut TestAppContext) {
     let (reports, cx) = harness(cx, values());
-    for (index, (ambient, _)) in AMBIENTS.iter().enumerate() {
+    for (index, ambient) in AMBIENTS.iter().enumerate() {
         click_named(cx, format!("sidebar-ambient-control-{index}"));
         let made = reported(&reports);
         if *ambient == values().ambient {
@@ -605,7 +605,7 @@ fn every_id_the_page_names_is_a_message() {
         .iter()
         .copied()
         .chain(SELECTS.iter().map(|(_, id)| *id))
-        .chain(AMBIENTS.iter().map(|(_, id)| *id))
+        .chain(AMBIENTS.iter().map(|style| style.message()))
         .chain(FOOTERS.iter().map(|(_, id)| *id))
         .chain(PLACEMENTS.iter().map(|(_, id)| *id))
         .chain(QUIET.iter().map(|(_, id)| *id))

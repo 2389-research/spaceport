@@ -1,0 +1,142 @@
+//! What the sidebar's own parts fill, measured for the ambient layer: the panel
+//! the layer paints into and the runs down it that headings, rows, the search
+//! field, the split edge and the footers occupy. A study draws in the space
+//! those runs leave, so it needs them as GPUI laid them out rather than as a
+//! row count implies: a pinned host, a field in place of a heading and a footer
+//! that appears move the gap without changing any count.
+//!
+//! The measurement follows the frame. The app opens a frame, each part that
+//! paints reports the bounds it was laid out at, and the layer reads what the
+//! frame before reported, because the layer is the panel's first child and is
+//! laid out before the parts it watches. A panel nothing has measured yet has no
+//! gap to draw in, which is why the layer shows its floor alone until the first
+//! measurement arrives.
+
+use gpui::{Bounds, Pixels};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+
+/// The panel the ambient layer paints into, in window pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Panel {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// A panel's size and the runs of it the sidebar's parts occupy, in pixels from
+/// the panel's top edge, sorted and merged.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Occupied {
+    pub width: f32,
+    pub height: f32,
+    pub bands: Vec<(f32, f32)>,
+}
+
+/// The sidebar's measurement, shared between the frame that lays it out and the
+/// ambient layer drawn behind it. Every clone reads and writes the same
+/// measurement.
+#[derive(Clone, Debug, Default)]
+pub struct Occupancy {
+    panel: Rc<Cell<Option<Panel>>>,
+    /// The runs this frame's parts reported, in window pixels.
+    laying_out: Rc<RefCell<Vec<(f32, f32)>>>,
+    /// The runs the frame before reported, waiting for the ambient layer.
+    laid_out: Rc<RefCell<Vec<(f32, f32)>>>,
+}
+
+impl Occupancy {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Opens a frame: what the frame before reported becomes what the ambient
+    /// layer draws against, and this frame's report starts empty.
+    pub fn begin(&self) {
+        let mut laying_out = self.laying_out.borrow_mut();
+        *self.laid_out.borrow_mut() = core::mem::take(&mut *laying_out);
+    }
+
+    /// Reports the panel the ambient layer paints into, in window pixels.
+    pub fn see_panel(&self, bounds: Bounds<Pixels>) {
+        self.panel.set(Some(Panel {
+            x: f32::from(bounds.origin.x),
+            y: f32::from(bounds.origin.y),
+            width: f32::from(bounds.size.width),
+            height: f32::from(bounds.size.height),
+        }));
+    }
+
+    /// Reports `bounds` as one run of the sidebar that paints here.
+    pub fn see(&self, bounds: Bounds<Pixels>) {
+        self.see_all(core::slice::from_ref(&bounds));
+    }
+
+    /// Reports each of `bounds` as a run of the sidebar that paints there: the
+    /// children of a list report one run per row.
+    pub fn see_all(&self, bounds: &[Bounds<Pixels>]) {
+        let mut laying_out = self.laying_out.borrow_mut();
+        laying_out.extend(
+            bounds
+                .iter()
+                .map(|bounds| (f32::from(bounds.top()), f32::from(bounds.bottom()))),
+        );
+    }
+
+    /// Reports each of `bounds` as occupied, cut to `within`, the part of the
+    /// list they were laid out in that is on screen: a row scrolled past its
+    /// list's edge is not painted, so it is not occupied either.
+    pub fn see_within(&self, within: Bounds<Pixels>, bounds: &[Bounds<Pixels>]) {
+        let (top, bottom) = (f32::from(within.top()), f32::from(within.bottom()));
+        let mut laying_out = self.laying_out.borrow_mut();
+        laying_out.extend(bounds.iter().map(|bounds| {
+            (
+                f32::from(bounds.top()).max(top),
+                f32::from(bounds.bottom()).min(bottom),
+            )
+        }));
+    }
+
+    /// The panel and the runs it occupied when the sidebar last laid out, in
+    /// panel pixels, or `None` while the layer has not painted into a panel.
+    pub fn occupied(&self) -> Option<Occupied> {
+        let panel = self.panel.get()?;
+        let runs: Vec<(f32, f32)> = self
+            .laid_out
+            .borrow()
+            .iter()
+            .map(|&(lo, hi)| (lo - panel.y, hi - panel.y))
+            .collect();
+        Some(Occupied {
+            width: panel.width,
+            height: panel.height,
+            bands: merge(&runs, panel.height),
+        })
+    }
+}
+
+/// The `runs` as sorted, merged intervals inside a panel `height` tall: what
+/// falls outside the panel is cut, and runs that overlap or touch join, so no
+/// part of the panel is named occupied twice.
+fn merge(runs: &[(f32, f32)], height: f32) -> Vec<(f32, f32)> {
+    let mut cut: Vec<(f32, f32)> = runs
+        .iter()
+        .map(|&(lo, hi)| (lo.max(0.), hi.min(height)))
+        .filter(|(lo, hi)| hi > lo)
+        .collect();
+    cut.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut merged: Vec<(f32, f32)> = Vec::with_capacity(cut.len());
+    for (lo, hi) in cut {
+        match merged.last_mut() {
+            Some(last) if lo <= last.1 => last.1 = last.1.max(hi),
+            _ => merged.push((lo, hi)),
+        }
+    }
+    merged
+}
+
+#[cfg(test)]
+mod tests;

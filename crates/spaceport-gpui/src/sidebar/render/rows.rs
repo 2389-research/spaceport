@@ -93,8 +93,15 @@ impl SpaceportWindow {
         let search = (m.searchable && self.sidebar_search.query().is_some()).then(|| {
             self.sidebar_search_results(self.sidebar_search_hits(cx), indicators, m.look, cx)
         });
+        // Each row reports itself, cut to the list's own viewport, so the
+        // ambient layer behind the list draws only in the space the rows leave.
+        let listed = self.ambient_occupancy.clone();
+        let listed_scroll = self.sidebar_scroll[0].clone();
         let mut spaces = SpacesRows::new(
             div()
+                .on_children_prepainted(move |bounds, _, _| {
+                    listed.see_within(listed_scroll.bounds(), &bounds)
+                })
                 .id("spaces-scroll")
                 .debug_selector(|| "spaces-scroll".into())
                 .role(Role::List)
@@ -111,7 +118,12 @@ impl SpaceportWindow {
                 .track_scroll(&self.sidebar_scroll[0]),
             m.device_plan.as_ref().is_some_and(|plan| plan.sliding),
         );
+        let found = self.ambient_occupancy.clone();
+        let found_scroll = self.sidebar_scroll[1].clone();
         let agents = div()
+            .on_children_prepainted(move |bounds, _, _| {
+                found.see_within(found_scroll.bounds(), &bounds)
+            })
             .id("agents-scroll")
             .debug_selector(|| "agents-scroll".into())
             .role(Role::List)
