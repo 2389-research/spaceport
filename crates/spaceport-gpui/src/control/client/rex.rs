@@ -1,6 +1,33 @@
 // ABOUTME: Read the running app's last Rex observation without contacting Rex.
 // ABOUTME: Show block placement and attention, and every device's agents for supervision.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(super) mod watch;
+
+/// Windows has no Rex observation, so the app answers Unsupported.
+#[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+pub(super) mod watch {
+    use super::super::{Context, Output, unexpected};
+    use crate::cli::control::Cursor;
+    use crate::control::protocol::{Request, Response, RexOp};
+
+    pub(crate) fn run(
+        after: Option<Cursor>,
+        wait: u64,
+        json: bool,
+        context: &Context,
+    ) -> crate::Result<Output> {
+        let _ = (after, wait, json);
+        let request = RexOp::Watch {
+            after: None,
+            instance: None,
+            wait_seconds: 0,
+        };
+        match context.call(Request::Rex, request)? {
+            Response::Done { message } => Ok(Output::message(message)),
+            response => Err(unexpected(response)),
+        }
+    }
+}
 
 use super::{Context, Output, exit, unexpected};
 use crate::control::protocol::rex::{DoctorReport, Failure, ProbeResult, RecoveryOutcome, Verdict};

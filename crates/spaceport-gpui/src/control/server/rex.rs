@@ -2,6 +2,7 @@
 // ABOUTME: Explain one device from that state, and read it again only for a bounded probe.
 // ABOUTME: Park a watch reader until the fleet it names has changed.
 use super::{Watches, socket, *};
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 use crate::control::Cursor;
 use crate::control::protocol::{Call, RexOp};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
