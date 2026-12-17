@@ -226,6 +226,15 @@ const ROWS: &[&[&str]] = &[
     &["notes", "clear", "extra"],
     &["notes", "list", "extra"],
     &["notes", "explode"],
+    // workspace
+    &["workspace"],
+    &["workspace", "move"],
+    &["workspace", "move", "up"],
+    &["workspace", "move", "down"],
+    &["workspace", "move", "up", "--json", "--window", "3"],
+    &["workspace", "move", "sideways"],
+    &["workspace", "shift"],
+    &["workspace", "move", "up", "extra"],
     // worktree
     &["worktree"],
     &["worktree", "status"],
@@ -263,6 +272,7 @@ fn exchange(command: ControlCommand, context: &Context) {
         ControlCommand::Rex(op) => rex::run(context, op),
         ControlCommand::Ports(command) => hosts::ports(command, context),
         ControlCommand::Chat(command) => chat::chat(command, context),
+        ControlCommand::Workspace(command) => workspace::workspace(command, context),
         ControlCommand::Notes(command) => work::notes(command, context),
         ControlCommand::Worktree(command) => work::worktree(command, context),
         command => panic!("{command:?} is not one of the recorded families"),

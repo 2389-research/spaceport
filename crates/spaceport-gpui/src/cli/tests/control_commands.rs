@@ -2,7 +2,7 @@ use super::*;
 use crate::device_tags::{MAX_TAG_CHARS, MAX_TAGS};
 use control::{
     AppOp, ConfigCommand, ControlCommand, FontSize, HostOp, Invocation, Size, Switch, TabOp, UiOp,
-    WaitFor, WindowOp, WorkOp,
+    WaitFor, WindowOp, WorkOp, WorkspaceOp,
 };
 
 fn parse(args: &[&str]) -> Result<Invocation, CliError> {
@@ -332,6 +332,46 @@ fn clearing_a_note_sets_empty_text() {
         CliError::Unexpected {
             command: "notes",
             argument: "now".into()
+        }
+    );
+}
+
+#[test]
+fn workspace_move_names_its_direction() {
+    assert_eq!(
+        command(&["workspace", "move", "up"]),
+        ControlCommand::Workspace(WorkspaceOp::MoveUp)
+    );
+    assert_eq!(
+        command(&["workspace", "move", "down", "--json", "--window", "2"]),
+        ControlCommand::Workspace(WorkspaceOp::MoveDown)
+    );
+    assert_eq!(
+        parse(&["workspace"]).unwrap_err(),
+        CliError::InvalidValue("move")
+    );
+    for args in [
+        &["workspace", "move"][..],
+        &["workspace", "move", "sideways"],
+    ] {
+        assert_eq!(
+            parse(args).unwrap_err(),
+            CliError::InvalidValue("up|down"),
+            "{args:?}"
+        );
+    }
+    assert_eq!(
+        parse(&["workspace", "rename"]).unwrap_err(),
+        CliError::UnknownCommand {
+            family: "workspace",
+            command: "rename".into(),
+        }
+    );
+    assert_eq!(
+        parse(&["workspace", "move", "up", "extra"]).unwrap_err(),
+        CliError::Unexpected {
+            command: "workspace",
+            argument: "extra".into(),
         }
     );
 }

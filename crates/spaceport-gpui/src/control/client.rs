@@ -11,6 +11,7 @@ mod rex;
 mod settings;
 mod tabs;
 mod work;
+mod workspace;
 
 use super::{
     ErrorCode,
@@ -412,6 +413,7 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
         ControlCommand::Notes(command) => work::notes(command, &context),
         ControlCommand::Worktree(command) => work::worktree(command, &context),
         ControlCommand::Host(command) => hosts::host(command, &context),
+        ControlCommand::Workspace(command) => workspace::workspace(command, &context),
         ControlCommand::Rex(op) => rex::run(&context, op),
         ControlCommand::Ports(command) => hosts::ports(command, &context),
         ControlCommand::Processes { pane } => local::processes(pane.as_deref()),

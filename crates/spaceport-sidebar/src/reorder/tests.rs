@@ -1,6 +1,7 @@
 use super::*;
 use spaceport_client::protocol::ClientShellWorktree;
 
+mod one_place;
 mod single_move;
 
 fn workspace(id: &str, tree: Option<(&str, bool)>) -> ClientShellWorkspace {
@@ -40,6 +41,36 @@ fn request(ids: &[&str], before: Option<&str>) -> Option<MoveBlock> {
         workspace_ids: ids.iter().map(|&id| id.into()).collect(),
         before: before.map(Into::into),
     })
+}
+
+/// The order Herdr leaves after `reorder`, by its own two algorithms.
+fn apply(list: &[ClientShellWorkspace], reorder: &WorkspaceReorder) -> Vec<String> {
+    let mut ids: Vec<String> = list.iter().map(|w| w.workspace_id.clone()).collect();
+    match reorder {
+        WorkspaceReorder::Move(params) => {
+            let source = ids
+                .iter()
+                .position(|id| *id == params.workspace_id)
+                .unwrap();
+            let target = if source < params.insert_index {
+                params.insert_index - 1
+            } else {
+                params.insert_index
+            };
+            let id = ids.remove(source);
+            ids.insert(target, id);
+        }
+        WorkspaceReorder::MoveBlock(params) => {
+            ids.retain(|id| !params.workspace_ids.contains(id));
+            let at = params
+                .before_workspace_id
+                .as_ref()
+                .and_then(|before| ids.iter().position(|id| id == before))
+                .unwrap_or(ids.len());
+            ids.splice(at..at, params.workspace_ids.iter().cloned());
+        }
+    }
+    ids
 }
 
 /// Every parent of a group carries the whole group, its other parents

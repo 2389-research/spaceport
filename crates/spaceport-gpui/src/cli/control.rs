@@ -9,6 +9,7 @@ mod plain;
 mod settings;
 mod tabs;
 mod work;
+mod workspace;
 
 use super::CliError;
 pub(crate) use super::args::Args;
@@ -24,6 +25,7 @@ pub use spaceport_control_protocol::protocol::{
     hosts::HostOp,
     tabs::TabOp,
     work::WorkOp,
+    workspace::WorkspaceOp,
 };
 use std::ffi::OsString;
 pub use work::WaitFor;
@@ -57,6 +59,7 @@ pub enum ControlCommand {
     Notes(WorkOp),
     Worktree(WorkOp),
     Host(HostOp),
+    Workspace(WorkspaceOp),
     Rex(RexOp),
     Ports(HostOp),
     Processes {
@@ -151,6 +154,12 @@ pub(crate) const FAMILIES: &[Family] = &[
         summary: "Open the Devices overview",
         usage: tabs::DEVICES_USAGE,
         parse: tabs::devices,
+    },
+    Family {
+        name: "workspace",
+        summary: "Move the selected workspace up or down its sidebar list",
+        usage: workspace::WORKSPACE_USAGE,
+        parse: |args| workspace::workspace(args).map(ControlCommand::Workspace),
     },
     Family {
         name: "chat",

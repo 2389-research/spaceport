@@ -1,35 +1,5 @@
 use super::*;
 
-/// The order Herdr leaves after `reorder`, by its own two algorithms.
-fn apply(list: &[ClientShellWorkspace], reorder: &WorkspaceReorder) -> Vec<String> {
-    let mut ids: Vec<String> = list.iter().map(|w| w.workspace_id.clone()).collect();
-    match reorder {
-        WorkspaceReorder::Move(params) => {
-            let source = ids
-                .iter()
-                .position(|id| *id == params.workspace_id)
-                .unwrap();
-            let target = if source < params.insert_index {
-                params.insert_index - 1
-            } else {
-                params.insert_index
-            };
-            let id = ids.remove(source);
-            ids.insert(target, id);
-        }
-        WorkspaceReorder::MoveBlock(params) => {
-            ids.retain(|id| !params.workspace_ids.contains(id));
-            let at = params
-                .before_workspace_id
-                .as_ref()
-                .and_then(|before| ids.iter().position(|id| id == before))
-                .unwrap_or(ids.len());
-            ids.splice(at..at, params.workspace_ids.iter().cloned());
-        }
-    }
-    ids
-}
-
 /// Every drop of a lone row, top-level or child, is a `workspace.move`
 /// where offered, and leaves the order the block move would have.
 #[test]

@@ -181,6 +181,12 @@ move_tab_next windows: -
 move_tab_previous linux: -
 move_tab_previous macos: -
 move_tab_previous windows: -
+move_workspace_down linux: -
+move_workspace_down macos: -
+move_workspace_down windows: -
+move_workspace_up linux: -
+move_workspace_up macos: -
+move_workspace_up windows: -
 new_core_terminal linux: -
 new_core_terminal macos: -
 new_core_terminal windows: -

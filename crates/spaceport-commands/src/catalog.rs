@@ -167,6 +167,12 @@ catalog! {
     WorkspaceNumber(1 2 3 4 5 6 7 8 9), "focus_workspace_", "commands-focus-workspace",
         mac: [], linux: [], symbols: [];
     RenameWorkspace, "rename_workspace", "commands-rename-workspace", mac: [], linux: [];
+    /// Moves the selected workspace one row up its sidebar list, as a drag
+    /// of its row does.
+    MoveWorkspaceUp, "move_workspace_up", "commands-move-workspace-up", mac: [], linux: [];
+    /// Moves the selected workspace one row down its sidebar list.
+    MoveWorkspaceDown, "move_workspace_down", "commands-move-workspace-down",
+        mac: [], linux: [];
     Tab, "new_tab", "commands-new-tab", mac: ["cmd-t"], linux: ["ctrl-shift-t"];
     SplitRight, "split_right", "commands-split-right", mac: ["cmd-d"], linux: ["ctrl-shift-d"];
     SplitDown, "split_down", "commands-split-down",

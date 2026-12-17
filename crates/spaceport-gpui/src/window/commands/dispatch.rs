@@ -207,6 +207,15 @@ const ROWS: &[Row] = &[
         takes: |command| matches!(command, Command::RenameWorkspace),
         run: SpaceportWindow::command_rename_workspace,
     },
+    Row {
+        takes: |command| {
+            matches!(
+                command,
+                Command::MoveWorkspaceUp | Command::MoveWorkspaceDown
+            )
+        },
+        run: SpaceportWindow::command_move_workspace,
+    },
     // As Herdr's binding does: the daemon rereads its file, and this
     // client its own, which holds the daemon's `[keys]` too.
     Row {
