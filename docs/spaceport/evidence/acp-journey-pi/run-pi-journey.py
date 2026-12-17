@@ -119,7 +119,19 @@ class Session:
     def type(self, text):
         os.write(self.fd, text.encode())
 
+    def missing(self):
+        """What the screen showed instead of the line the step waited for."""
+        lines = [line.strip() for line in self.text().splitlines() if line.strip()]
+        return (
+            f"no `{self.step['expect']}` line; the screen showed: "
+            + " / ".join(lines[:3])
+        )
+
     def finish(self, passed, observed):
+        # A step that did not pass must not report the state it was written to
+        # show: the screen it left is the record of what happened instead.
+        if not passed:
+            observed = self.missing()
         with open(
             os.path.join(self.log_dir, f"{self.step['name']}.screen.txt"),
             "w",
@@ -248,10 +260,15 @@ def main():
     queued = session.wait_for(QUEUED, STEP_DEADLINE)
     session.finish(queued, "a follow-up was queued behind the held prompt")
 
+    # Esc is Cancel: with no turn running the queue is what it drops, and the
+    # program stops drawing the queued line.
     session.begin("04-escape", "Esc cancel")
     session.type("\x1b")
     session.pump(time.monotonic() + 2.0)
-    session.finish(True, "Esc pressed with no running turn to cancel")
+    dropped = "\u21b3 queued" not in session.text()
+    session.finish(
+        dropped, "Esc cancelled the queued follow-up: its line is gone from the screen"
+    )
 
     session.begin("05-quit", "Ctrl+D")
     session.type("\x04")

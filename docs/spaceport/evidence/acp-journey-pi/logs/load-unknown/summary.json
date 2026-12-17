@@ -1,18 +1,18 @@
 {
-  "started_utc": "2026-12-17T16:40:54Z",
+  "started_utc": "2026-12-17T16:56:20Z",
   "argv": [
     "/Users/clint/code/spaceport/target/debug/sheprd-acp",
     "--load",
     "00000000-0000-0000-0000-000000000000",
     "pi"
   ],
-  "sandbox": "/tmp/pi-journey/load1",
-  "fixture": "/tmp/pi-journey/load1/work/journey-note.txt",
+  "sandbox": "/tmp/pi-journey/load3",
+  "fixture": "/tmp/pi-journey/load3/work/journey-note.txt",
   "fixture_bytes": 41,
   "environment": {
-    "HOME": "/tmp/pi-journey/load1/home",
-    "PI_CODING_AGENT_DIR": "/tmp/pi-journey/load1/pi-agent",
-    "PI_CODING_AGENT_SESSION_DIR": "/tmp/pi-journey/load1/pi-sessions"
+    "HOME": "/tmp/pi-journey/load3/home",
+    "PI_CODING_AGENT_DIR": "/tmp/pi-journey/load3/pi-agent",
+    "PI_CODING_AGENT_SESSION_DIR": "/tmp/pi-journey/load3/pi-sessions"
   },
   "steps": [
     {
@@ -23,7 +23,7 @@
         "done"
       ],
       "result": "fail",
-      "observed": "the in-pane chat drew Pi's ready state"
+      "observed": "no `Pi ready` line; the screen showed: Pi exited / ! Pi exited with status 1. / No session found matching '00000000-0000-0000-0000-000000000000'"
     },
     {
       "name": "02-quit",
@@ -36,5 +36,5 @@
     }
   ],
   "exit_status": 0,
-  "finished_utc": "2026-12-17T16:41:54Z"
+  "finished_utc": "2026-12-17T16:57:20Z"
 }

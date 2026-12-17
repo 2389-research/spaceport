@@ -1,16 +1,16 @@
 {
-  "started_utc": "2026-12-17T16:42:58Z",
+  "started_utc": "2026-12-17T16:56:09Z",
   "argv": [
     "/Users/clint/code/spaceport/target/debug/sheprd-acp",
     "pi"
   ],
-  "sandbox": "/tmp/pi-journey/run7",
-  "fixture": "/tmp/pi-journey/run7/work/journey-note.txt",
+  "sandbox": "/tmp/pi-journey/run8",
+  "fixture": "/tmp/pi-journey/run8/work/journey-note.txt",
   "fixture_bytes": 41,
   "environment": {
-    "HOME": "/tmp/pi-journey/run7/home",
-    "PI_CODING_AGENT_DIR": "/tmp/pi-journey/run7/pi-agent",
-    "PI_CODING_AGENT_SESSION_DIR": "/tmp/pi-journey/run7/pi-sessions"
+    "HOME": "/tmp/pi-journey/run8/home",
+    "PI_CODING_AGENT_DIR": "/tmp/pi-journey/run8/pi-agent",
+    "PI_CODING_AGENT_SESSION_DIR": "/tmp/pi-journey/run8/pi-sessions"
   },
   "steps": [
     {
@@ -42,7 +42,7 @@
       "expect": "Esc cancel",
       "states": [],
       "result": "pass",
-      "observed": "Esc pressed with no running turn to cancel"
+      "observed": "Esc cancelled the queued follow-up: its line is gone from the screen"
     },
     {
       "name": "05-quit",
@@ -55,5 +55,5 @@
     }
   ],
   "exit_status": 0,
-  "finished_utc": "2026-12-17T16:43:05Z"
+  "finished_utc": "2026-12-17T16:56:20Z"
 }
