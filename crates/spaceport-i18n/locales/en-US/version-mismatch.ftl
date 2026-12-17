@@ -24,6 +24,10 @@ version-mismatch-client-old-unknown = { $place ->
         [local] The Herdr daemon on this device is newer than this app supports. Update this app to connect.
        *[host] The Herdr daemon on { $host } is newer than this app supports. Update this app to connect.
     }
+# The connection dialled a socket path that is not a session's herdr-client.sock,
+# so the refusal may be the wrong socket rather than an old daemon: `herdr status
+# server` prints a session's own herdr.sock beside the client one this app needs.
+version-mismatch-other-socket = The socket this window dialled may be the wrong one. `herdr status server` prints a session's herdr.sock, which this app cannot attach to; use the herdr-client.sock beside it.
 # $command is the command copied to the clipboard.
 version-mismatch-copied = Copied `{ $command }`
 version-mismatch-copy = Copy Command

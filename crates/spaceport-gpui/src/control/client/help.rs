@@ -2,6 +2,11 @@
 use crate::cli::control::FAMILIES;
 
 const COMMON: &str = "\
+Panes belong to their runtime's own CLI, not to these commands: `herdr` for a
+Herdr 1 workspace, tab, pane, agent or scrollback (`herdr pane read`), and
+`hc`, the herdr-core runtime CLI, for a herdr-core (Core) terminal (`hc ls`,
+`hc read`, `hc send`).
+
 Every command accepts --json, printing one JSON document (`events --follow`
 and `rex watch` write one object per line instead), and --window ID, acting in
 that window

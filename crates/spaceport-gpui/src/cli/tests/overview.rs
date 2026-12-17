@@ -42,6 +42,16 @@ fn launch_options_follow_the_exit_statuses() {
 }
 
 #[test]
+fn the_socket_option_names_the_client_socket_it_attaches_to() {
+    let text = help_text();
+    let launch = launch_part(&text);
+    // `herdr status server` prints `herdr.sock`, which the app cannot attach
+    // to; the launch options have to name the socket that works (issue #1178).
+    assert!(launch.contains("herdr-client.sock"), "{launch}");
+    assert!(launch.contains("herdr.sock"), "{launch}");
+}
+
+#[test]
 fn the_launch_options_do_not_list_the_commands_again() {
     let text = help_text();
     let launch = launch_part(&text);
