@@ -9,6 +9,11 @@ report as a self-reported agent and clears it on the next shell-return pass.
 The A52 numbers reproduce: 629, 900 and 1036 ms in three trials for
 623, 869 and 975 ms when the finding was recorded.
 
+Spaceport is closed out of this defect: it holds no pane lifecycle state of its
+own to lose, and it must not keep one (see "Why Spaceport is not the cause").
+What is left is a rule for anyone who builds a reported-attention fixture,
+recorded in "What a reported-attention fixture must run" below.
+
 ## Reproduction
 
 Herdr `0.9.5` (`/opt/homebrew/bin/herdr`, sha256
@@ -112,10 +117,45 @@ For Herdr, in order of preference:
 2. If Herdr keeps the current rule, document that `pane.report-agent` cannot
    mark a shell pane and that a caller needs a foreground agent process. A52's
    "reported attention" half would then need a fixture that runs a real agent
-   (or `sheprd-acp`) rather than a bare shell.
+   (or `sheprd-acp`) rather than a bare shell. The documenting half of this
+   bullet is done here, in the next section; the fixture half is not, since
+   that re-runs a recorded journey.
 
 Until one of those lands, A52's finding 4 stays a runtime limitation, not a
 Spaceport defect. Keep issue #1180 open with this proposal.
+
+## What a reported-attention fixture must run
+
+Herdr 0.9.5 clears a report from a label it does not parse once the pane's
+foreground process group is the shell (see "Cause in Herdr 0.9.5"), so a check
+that a pane's reported attention reaches a client has to keep the reporter in
+front of the shell:
+
+- **A real agent with its Herdr integration installed.** Herdr's own
+  integration posts `pane.report_agent` from the agent's lifecycle hooks under
+  a label Herdr parses, which the daemon treats as lifecycle-hook authority
+  rather than a self-reported agent (`docs/notes-active-agent-bug.md` records
+  the `full_lifecycle_hook_authority` field behind that).
+- **`sheprd-acp` itself.** The chat adapter is the pane's foreground program,
+  reports source `herdr-acp` label `acp`, and releases the agent in
+  `Reporter::close` (`crates/spaceport-acp/src/herdr.rs`).
+
+Neither route needs the `hold` or `ttl_ms` field this Proposal asks Herdr for.
+A bare `-sh` pane cannot carry reported attention on Herdr 0.9.5 under a label
+Herdr does not parse, whatever source, session identity or sequence number the
+report carries; variant B holds only because `claude` is one of its own labels.
+
+What that means for the two recorded scripts, neither of which is rewritten
+here:
+
+- A re-run of A52's reported-attention leg starts from
+  `docs/spaceport/evidence/tng8/logs/A52-herdr1-fixture.sh` and puts one of the
+  two routes above behind `w1:p3` in place of its bare shell, then records a
+  fresh transcript and index. The committed run stays as the evidence of what a
+  bare shell can and cannot show.
+- `docs/spaceport/evidence/tng8/logs/A52-report-agent-decay.sh` stays as it
+  is: reproducing the decay is its job, and it is the harness that would show a
+  `hold` report outliving the shell once Herdr offers one.
 
 ## What this does not prove
 

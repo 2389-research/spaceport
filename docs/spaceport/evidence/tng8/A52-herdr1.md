@@ -138,7 +138,11 @@ had focus.
    one needs me" later and attention had to be read out of bounded pane
    content. An earlier, unrecorded probe of the same behaviour also saw one
    faster loss at 34 ms; this harness did not reproduce it, so the committed
-   measurement is the 623–975 ms range.
+   measurement is the 623–975 ms range. The cause is Herdr's self-reported-agent
+   safety net, not this client, and a reported-attention fixture has to run a
+   real agent or `sheprd-acp` in front of the shell: see
+   `docs/investigations/report-agent-durability-1180.md` in the application
+   repository, outside this package.
 
 ## A52's acceptance bullets
 
