@@ -304,6 +304,12 @@ fn a_snapshot_alone_offers_reading_and_refuses_every_typing_action(cx: &mut gpui
 
 #[test]
 fn every_action_names_the_proof_it_needs() {
+    let channels = |standing, roster, screens, input| Proof {
+        standing,
+        roster,
+        screens,
+        input,
+    };
     let refused = |abilities: Vec<Ability>| {
         abilities
             .into_iter()
@@ -312,12 +318,12 @@ fn every_action_names_the_proof_it_needs() {
     };
     // An attachment carries typing, fitting and history; nothing else does.
     assert_eq!(
-        refused(abilities(
+        refused(abilities(channels(
             true,
             State::Live,
             Some(State::Live),
             Some(State::Live)
-        )),
+        ))),
         vec![
             (Action::Observe, None),
             (Action::Screens, None),
@@ -330,7 +336,12 @@ fn every_action_names_the_proof_it_needs() {
     // With no roster, every action names that first: there is nothing to
     // attach to, whatever an attachment would carry.
     assert_eq!(
-        refused(abilities(false, State::Connecting, None, Some(State::Live))),
+        refused(abilities(channels(
+            false,
+            State::Connecting,
+            None,
+            Some(State::Live)
+        ))),
         vec![
             (Action::Observe, Some(Refusal::NoRoster)),
             (Action::Screens, Some(Refusal::NoRoster)),
@@ -342,12 +353,12 @@ fn every_action_names_the_proof_it_needs() {
     );
     // An earlier roster stands, so reading it stays offered and creation does not.
     assert_eq!(
-        refused(abilities(
+        refused(abilities(channels(
             true,
             State::Stale,
             Some(State::Stale),
             Some(State::Stale)
-        )),
+        ))),
         vec![
             (Action::Observe, None),
             (Action::Screens, Some(Refusal::NoSample)),

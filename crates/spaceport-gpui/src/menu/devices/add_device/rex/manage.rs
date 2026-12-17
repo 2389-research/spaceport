@@ -389,7 +389,7 @@ impl SpaceportWindow {
         };
         let body = match manage.step {
             Step::Manage => self.rex_device_manage_body(cx),
-            Step::Forget => self.rex_device_forget_body(),
+            Step::Forget => self.rex_device_forget_body(cx),
         };
         let footer = div()
             .debug_selector(|| "rex-device-footer".into())
@@ -471,7 +471,7 @@ impl SpaceportWindow {
 
     /// The name, the identity it never changes and the reason a write was
     /// refused, which both steps show.
-    fn rex_device_identity(&self) -> Div {
+    fn rex_device_identity(&self, cx: &App) -> Div {
         let Some(manage) = &self.menu.rex_device else {
             return div();
         };
@@ -494,6 +494,7 @@ impl SpaceportWindow {
                     .text_color(rgb(self.theme.muted))
                     .child(device_lines(&manage.target, &manage.label).1),
             )
+            .child(self.render_rex_abilities(&manage.target, cx))
             .when_some(manage.error.clone(), |body, error| {
                 body.child(
                     div()
@@ -520,7 +521,7 @@ impl SpaceportWindow {
             manage.input.clone().into_any_element()
         };
         let name = fl!("add-device-rex-automatic");
-        self.rex_device_identity()
+        self.rex_device_identity(cx)
             .child(
                 div()
                     .flex()
@@ -617,11 +618,11 @@ impl SpaceportWindow {
     }
 
     /// What forgetting removes, and what it leaves running.
-    fn rex_device_forget_body(&self) -> Div {
+    fn rex_device_forget_body(&self, cx: &App) -> Div {
         let Some(manage) = &self.menu.rex_device else {
             return div();
         };
-        self.rex_device_identity().child(
+        self.rex_device_identity(cx).child(
             div()
                 .debug_selector(|| "rex-device-forget-note".into())
                 .text_color(rgb(self.theme.subtext()))
