@@ -206,3 +206,236 @@ fn save_direct_and_local_devices_alongside_existing_ssh_records() -> anyhow::Res
     assert!(remote.verify(&local_pin).is_err());
     Ok(())
 }
+
+/// A catalog saved before automatic connection existed: the records hold no
+/// such field, so the choice cannot be on for them.
+#[test]
+fn older_records_read_as_no_automatic_connection() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    let saved = host("lab", "Lab");
+    spaceport_state_file::write(&dir.join(FILE), std::slice::from_ref(&saved))?;
+    let text = fs::read_to_string(dir.join(FILE))?;
+    assert!(!text.contains("\"automatic\""));
+    let loaded = load_from(dir)?;
+    assert_eq!(loaded.as_slice(), std::slice::from_ref(&saved));
+    assert!(!loaded[0].automatic);
+    // Switching it on is what puts the field in the file, and only for the
+    // device it was switched on for.
+    let saved = update_in(
+        dir,
+        Mutation::SetAutomatic {
+            on: true,
+            target: "lab".into(),
+        },
+    )?;
+    assert!(saved[0].automatic);
+    assert!(fs::read_to_string(dir.join(FILE))?.contains("\"automatic\":true"));
+    assert!(load_from(dir)?[0].automatic);
+    Ok(())
+}
+
+#[test]
+fn a_rename_changes_the_label_and_keeps_the_identity() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    let saved = host("lab", "Lab");
+    save_in(dir, &saved)?;
+    let renamed = update_in(
+        dir,
+        Mutation::Rename {
+            label: "Test bench".into(),
+            target: "lab".into(),
+        },
+    )?;
+    assert_eq!(renamed.len(), 1);
+    assert_eq!(renamed[0].label, "Test bench");
+    assert_eq!(renamed[0].target, saved.target);
+    assert_eq!(renamed[0].account, saved.account);
+    assert_eq!(renamed[0].host_id, saved.host_id);
+    assert_eq!(load_from(dir)?, renamed);
+    // An empty name falls back to the address, as when saving one.
+    let renamed = update_in(
+        dir,
+        Mutation::Rename {
+            label: String::new(),
+            target: "lab".into(),
+        },
+    )?;
+    assert_eq!(renamed[0].label, "lab");
+    Ok(())
+}
+
+#[test]
+fn a_refused_change_leaves_the_saved_catalog_as_it_was() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    let one = host("one", "One");
+    let two = host("two", "Two");
+    save_in(dir, &one)?;
+    save_in(dir, &two)?;
+    let before = fs::read(dir.join(FILE))?;
+    for (mutation, expected) in [
+        (
+            Mutation::Rename {
+                label: "Two".into(),
+                target: "one".into(),
+            },
+            "another device's label",
+        ),
+        (
+            Mutation::Rename {
+                label: "One\u{202e}".into(),
+                target: "one".into(),
+            },
+            "a name with no bidi override",
+        ),
+        (
+            Mutation::Rename {
+                label: "One\nTwo".into(),
+                target: "one".into(),
+            },
+            "a name with a control character",
+        ),
+        (
+            Mutation::Forget {
+                target: "three".into(),
+            },
+            "a device that is not saved",
+        ),
+        (
+            Mutation::SetAutomatic {
+                on: true,
+                target: "three".into(),
+            },
+            "a device that is not saved",
+        ),
+    ] {
+        assert!(update_in(dir, mutation).is_err(), "{expected}");
+        assert_eq!(fs::read(dir.join(FILE))?, before, "{expected}");
+    }
+    assert_eq!(load_from(dir)?, [one, two]);
+    Ok(())
+}
+
+#[test]
+fn the_saved_order_is_what_the_list_and_startup_read() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    for target in ["one", "two", "three"] {
+        save_in(dir, &host(target, ""))?;
+    }
+    let order = |hosts: &[Host]| hosts.iter().map(|h| h.target.clone()).collect::<Vec<_>>();
+    let moved = update_in(
+        dir,
+        Mutation::Move {
+            target: "three".into(),
+            up: true,
+        },
+    )?;
+    assert_eq!(order(&moved), ["one", "three", "two"]);
+    let moved = update_in(
+        dir,
+        Mutation::Move {
+            target: "three".into(),
+            up: true,
+        },
+    )?;
+    assert_eq!(order(&moved), ["three", "one", "two"]);
+    assert_eq!(order(&load_from(dir)?), ["three", "one", "two"]);
+    // The ends hold: a first device cannot move up and a last cannot move
+    // down, and the catalog stays as it was.
+    for (target, up) in [("three", true), ("two", false)] {
+        let same = update_in(
+            dir,
+            Mutation::Move {
+                target: target.into(),
+                up,
+            },
+        )?;
+        assert_eq!(order(&same), ["three", "one", "two"]);
+    }
+    let down = update_in(
+        dir,
+        Mutation::Move {
+            target: "three".into(),
+            up: false,
+        },
+    )?;
+    assert_eq!(order(&down), ["one", "three", "two"]);
+    Ok(())
+}
+
+#[test]
+fn forgetting_removes_only_that_device() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    let one = host("one", "One");
+    let two = host("two", "Two");
+    save_in(dir, &one)?;
+    save_in(dir, &two)?;
+    let left = update_in(
+        dir,
+        Mutation::Forget {
+            target: "one".into(),
+        },
+    )?;
+    assert_eq!(left.as_slice(), std::slice::from_ref(&two));
+    assert_eq!(load_from(dir)?, [two]);
+    Ok(())
+}
+
+#[test]
+fn simultaneous_changes_keep_both_devices() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("one", "One"))?;
+    save_in(dir, &host("two", "Two"))?;
+    std::thread::scope(|scope| -> anyhow::Result<()> {
+        let other = scope.spawn(|| {
+            update_in(
+                dir,
+                Mutation::SetAutomatic {
+                    on: true,
+                    target: "two".into(),
+                },
+            )
+        });
+        update_in(
+            dir,
+            Mutation::Rename {
+                label: "Bench".into(),
+                target: "one".into(),
+            },
+        )?;
+        other
+            .join()
+            .unwrap_or_else(|_| panic!("the other change panicked"))?;
+        Ok(())
+    })?;
+    let saved = load_from(dir)?;
+    assert_eq!(saved[0].label, "Bench");
+    assert!(saved[1].automatic);
+    Ok(())
+}
+
+#[test]
+fn the_state_directory_holds_one_catalog_and_herdr_keeps_its_own() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    // A saved device list another program keeps beside ours is never read,
+    // rewritten or removed.
+    let foreign = dir.join("catalog.json");
+    fs::write(&foreign, br#"{"devices":[{"id":"penso@box"}]}"#)?;
+    save_in(dir, &host("lab", "Lab"))?;
+    update_in(
+        dir,
+        Mutation::Rename {
+            label: "Bench".into(),
+            target: "lab".into(),
+        },
+    )?;
+    assert_eq!(read_hosts(dir)?.len(), 1);
+    assert_eq!(fs::read(&foreign)?, br#"{"devices":[{"id":"penso@box"}]}"#);
+    Ok(())
+}

@@ -49,6 +49,9 @@ pub(crate) struct MenuState {
     /// The saved distribution the removal confirmation names.
     pub(super) wsl_remove: Option<String>,
     pub(super) session_edit: Option<super::sessions::Edit>,
+    /// The saved Rex device whose panel covers the picker.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(in crate::menu) rex_device: Option<super::devices::RexDevice>,
     /// The device whose sessions the picker shows under it, by endpoint id so
     /// a catalog change cannot unfold another one.
     pub(crate) unfolded_device: Option<String>,
@@ -128,6 +131,8 @@ impl MenuState {
             wsl_setup: None,
             wsl_remove: None,
             session_edit: None,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            rex_device: None,
             unfolded_device: None,
             unfolded_height: Default::default(),
             unfolded_rows: Default::default(),
@@ -170,9 +175,14 @@ impl MenuState {
     }
 
     /// Whether a session form covers the All Devices picker, which makes that
-    /// page a dialog for as long as it is there.
+    /// page a dialog for as long as it is there. A saved Rex device's panel
+    /// covers it the same way.
     pub(crate) fn session_modal(&self, page: Page) -> bool {
-        page == Page::Devices && self.session_edit.is_some()
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        let device_form = self.session_edit.is_some() || self.rex_device.is_some();
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        let device_form = self.session_edit.is_some();
+        page == Page::Devices && device_form
     }
 
     pub fn reset(&mut self) {
@@ -183,6 +193,10 @@ impl MenuState {
         self.wsl_setup = None;
         self.wsl_remove = None;
         self.session_edit = None;
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        {
+            self.rex_device = None;
+        }
         self.unfolded_device = None;
         self.folding = None;
         self.open_link = None;

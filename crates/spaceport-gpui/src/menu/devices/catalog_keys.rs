@@ -10,6 +10,8 @@ pub(super) enum Action {
     Machine(String),
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     Rex(String, super::add_device::rex::Action),
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    RexManage(String),
 }
 
 type Row = (Action, Bounds<Pixels>);
@@ -127,6 +129,8 @@ impl SpaceportWindow {
             }
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             Action::Rex(target, action) => self.rex_device_action(&target, action, _window, cx),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            Action::RexManage(target) => self.open_rex_device(&target, _window, cx),
         }
     }
 }

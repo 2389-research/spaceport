@@ -4,6 +4,7 @@ use super::*;
 use crate::sidebar::layout_tests::fixture_window;
 use std::prelude::v1::test;
 mod disconnect_destination;
+mod manage;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod reconnect_focus;
 
@@ -290,7 +291,9 @@ fn device_review_stale_actions_follow_the_host(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("rex-disconnect-1").is_some());
-    cx.simulate_keystrokes("up up up enter");
+    // Stepping back from All Devices reaches the last saved device's own
+    // rows: its panel, then its disconnect, then its reconnect.
+    cx.simulate_keystrokes("up up up up enter");
     cx.update(|_, cx| {
         assert_eq!(
             cx.global::<Devices>().error,
