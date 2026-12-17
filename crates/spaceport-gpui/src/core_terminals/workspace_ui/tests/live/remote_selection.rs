@@ -34,6 +34,7 @@ fn local_member_opens_with_a_remote_legacy_endpoint_selected(cx: &mut gpui::Test
             id: group,
             core_id: core_id.clone(),
             terminal_id: terminal.address.clone(),
+            machine_id: None,
         },
     )
     .unwrap();

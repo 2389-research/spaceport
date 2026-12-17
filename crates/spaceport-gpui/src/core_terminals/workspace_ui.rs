@@ -3,6 +3,7 @@
 //! Shows Core's watched Spaceport groups and edits one group from a dialog.
 //! The UI reads the shared observation and sends blocking CAS work to a worker.
 
+mod member_address;
 mod member_open;
 mod render;
 // `move` is a keyword, so the module keeps the file the design note names and
@@ -386,6 +387,7 @@ impl SpaceportWindow {
         group: Uuid,
         core_id: String,
         terminal_id: String,
+        machine_id: Option<String>,
         member: bool,
         cx: &mut Context<Self>,
     ) {
@@ -407,7 +409,7 @@ impl SpaceportWindow {
         let present = workspace
             .members
             .iter()
-            .any(|item| item.core_id == core_id && item.terminal_id == terminal_id);
+            .any(|item| item.same_terminal(&core_id, machine_id.as_deref(), &terminal_id));
         if present == member {
             return;
         }
@@ -461,6 +463,7 @@ impl SpaceportWindow {
                 id: group,
                 core_id,
                 terminal_id,
+                machine_id,
             }
         } else {
             edit::Edit::RemoveMember {

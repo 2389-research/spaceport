@@ -4,6 +4,7 @@
 //! here starts, ends or re-attaches a terminal.
 
 use super::super::{Mismatch, layout, observation};
+use super::member_address;
 use crate::{
     SpaceportWindow,
     browser::{CoreGroupKey, Store, TabId},
@@ -74,8 +75,14 @@ impl SpaceportWindow {
         cx: &App,
     ) -> Option<bool> {
         let row = self.core_group_workspace(key, cx)?;
+        // The pane's address spells a machine's current name, so the member it
+        // matches is the one that kept the same permanent machine id.
+        let machine_id = member_address::permanent_id(
+            terminal.as_str(),
+            crate::core_terminals::machine_catalog(cx),
+        );
         Some(row.members.iter().any(|member| {
-            member.core_id == key.hub_core_id() && member.terminal_id == terminal.as_str()
+            member.same_terminal(key.hub_core_id(), machine_id.as_deref(), terminal.as_str())
         }))
     }
 
@@ -133,6 +140,10 @@ impl SpaceportWindow {
             to: to_group.group_id(),
             core_id: core_id.to_owned(),
             terminal_id: movement.terminal.to_string(),
+            machine_id: member_address::permanent_id(
+                movement.terminal.as_str(),
+                crate::core_terminals::machine_catalog(cx),
+            ),
         };
         self.submit_core_workspace_edit(edit, Some(movement), None, cx);
         // The menu closed as the row was picked, so a refusal answered here has

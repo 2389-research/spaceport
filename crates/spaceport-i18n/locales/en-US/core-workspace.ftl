@@ -35,4 +35,6 @@ core-workspace-member-no-core = Herdr Core isn't connected, so { $terminal } can
 core-workspace-member-stale = Core groups are not current, so { $terminal } cannot open yet.
 # ... because the Core has not reported the member running.
 core-workspace-member-unseen = { $terminal } has not been seen yet, so it cannot open.
+# ... because the member was added on a machine this Core no longer reports.
+core-workspace-member-machine-gone = { $terminal } is on a machine this Core no longer reports, so it cannot open.
 core-workspace-members-more = { $count } more terminal references

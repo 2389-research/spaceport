@@ -242,7 +242,7 @@ fn adding_a_member_checks_identity_then_the_edit_checks_the_connection(
             view.update(cx, |view, cx| {
                 hold(view, held, &mut peers);
                 view.clear_flash(false);
-                view.toggle_core_workspace_member(GROUP, HUB.into(), LOOSE.into(), true, cx);
+                view.toggle_core_workspace_member(GROUP, HUB.into(), LOOSE.into(), None, true, cx);
                 if view.core_terminals.workspace_ui.pending.is_some() {
                     "submitted".to_owned()
                 } else {

@@ -506,6 +506,16 @@ pub(super) fn set_terminals_for_test(cx: &mut App, terminals: Vec<TerminalInfo>)
     projection.revision += 1;
 }
 
+/// Adds Core's machine catalog to the fresh observation a test already holds,
+/// keeping the document and terminals it reports.
+#[cfg(all(test, unix))]
+pub(super) fn add_machines_for_test(cx: &mut App, machines: Vec<MachineView>) {
+    let projection = &mut cx.global_mut::<Observation>().projection;
+    let epoch = projection.epoch;
+    assert!(projection.fresh(), "a fresh observation to add to");
+    projection.refresh_machines(epoch, Ok(sort_machines(MachineList { machines })));
+}
+
 #[cfg(test)]
 pub(super) fn set_document_stale_for_test(cx: &mut App) {
     let observation = cx.global_mut::<Observation>();

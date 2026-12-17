@@ -157,11 +157,11 @@ fn a_machine_qualified_member_keeps_its_address_as_core_spells_it() {
         saved["workspaces"][0]["members"][0]["terminal_id"],
         "box/t7"
     );
-    document.add_member(id, "core-a", "box/t8").unwrap();
+    document.add_member(id, "core-a", "box/t8", None).unwrap();
     assert_eq!(document.workspaces()[0].members[1].terminal_id, "box/t8");
     let long = format!("box/{}", "t".repeat(spaceport_backend::MAX_TERMINAL_ID));
     assert!(matches!(
-        document.add_member(id, "core-a", &long),
+        document.add_member(id, "core-a", &long, None),
         Err(Error::InvalidTerminalRef)
     ));
 }
@@ -171,11 +171,11 @@ fn membership_keeps_exact_core_and_terminal_address() {
     let id = workspace_id();
     let mut document = Document::read(Value::Null).unwrap();
     document.create(id, "Project").unwrap();
-    document.add_member(id, "core-a", "t7").unwrap();
-    document.add_member(id, "core-a", "box/t7").unwrap();
-    document.add_member(id, "core-b", "t7").unwrap();
+    document.add_member(id, "core-a", "t7", None).unwrap();
+    document.add_member(id, "core-a", "box/t7", None).unwrap();
+    document.add_member(id, "core-b", "t7", None).unwrap();
     assert!(matches!(
-        document.add_member(id, "core-a", "box/t7"),
+        document.add_member(id, "core-a", "box/t7", None),
         Err(Error::DuplicateTerminalRef)
     ));
     document.remove_member(id, "core-a", "t7").unwrap();
@@ -186,4 +186,114 @@ fn membership_keeps_exact_core_and_terminal_address() {
         document.remove_member(id, "core-a", "t7"),
         Err(Error::MissingTerminalRef)
     ));
+}
+
+#[test]
+fn a_machine_member_keeps_the_permanent_id_of_its_machine() {
+    let id = workspace_id();
+    let mut document = Document::read(Value::Null).unwrap();
+    document.create(id, "Project").unwrap();
+    document
+        .add_member(id, "core-a", "box/t7", Some("core-2"))
+        .unwrap();
+    let saved = document.write().unwrap();
+    assert_eq!(saved["workspaces"][0]["members"][0]["machine_id"], "core-2");
+    assert_eq!(
+        saved["workspaces"][0]["members"][0]["terminal_id"],
+        "box/t7"
+    );
+    // A ref with no machine of its own keeps the shape an older document has.
+    document.add_member(id, "core-a", "t8", None).unwrap();
+    let saved = document.write().unwrap();
+    assert!(
+        saved["workspaces"][0]["members"][1]
+            .get("machine_id")
+            .is_none()
+    );
+}
+
+#[test]
+fn a_document_stored_before_machine_ids_still_loads_and_saves() {
+    let value = json!({"schema_version": 1, "workspaces": [{
+        "id": workspace_id(), "label": "One",
+        "members": [{"core_id": "core-a", "terminal_id": "box/t7"}]
+    }]});
+    let document = Document::read(value.clone()).unwrap();
+    assert_eq!(document.workspaces()[0].members[0].terminal_id, "box/t7");
+    assert_eq!(document.workspaces()[0].members[0].machine_id, None);
+    assert_eq!(document.workspaces()[0].members[0].local_id(), "t7");
+    assert_eq!(
+        document.write().unwrap()["workspaces"][0]["members"][0],
+        json!({"core_id": "core-a", "terminal_id": "box/t7"}),
+        "a member gains no field it was not stored with"
+    );
+}
+
+#[test]
+fn a_member_of_the_machine_under_a_new_name_is_not_added_twice() {
+    let id = workspace_id();
+    let mut document = Document::read(Value::Null).unwrap();
+    document.create(id, "Project").unwrap();
+    document
+        .add_member(id, "core-a", "box/t7", Some("core-2"))
+        .unwrap();
+    // Core renamed the machine: the same terminal now has another address.
+    assert!(matches!(
+        document.add_member(id, "core-a", "work/t7", Some("core-2")),
+        Err(Error::DuplicateTerminalRef)
+    ));
+    let twice = json!({"schema_version": 1, "workspaces": [{
+        "id": id, "label": "One", "members": [
+            {"core_id": "core-a", "terminal_id": "box/t7", "machine_id": "core-2"},
+            {"core_id": "core-a", "terminal_id": "work/t7", "machine_id": "core-2"}
+        ]
+    }]});
+    assert!(matches!(
+        Document::read(twice),
+        Err(Error::DuplicateTerminalRef)
+    ));
+}
+
+#[test]
+fn a_machine_id_needs_a_machine_qualified_address() {
+    let id = workspace_id();
+    let mut document = Document::read(Value::Null).unwrap();
+    document.create(id, "Project").unwrap();
+    assert!(matches!(
+        document.add_member(id, "core-a", "t7", Some("core-2")),
+        Err(Error::InvalidTerminalRef)
+    ));
+    for machine_id in ["", "core/2", "core\n"] {
+        assert!(matches!(
+            document.add_member(id, "core-a", "box/t7", Some(machine_id)),
+            Err(Error::InvalidTerminalRef)
+        ));
+    }
+    let unqualified = json!({"schema_version": 1, "workspaces": [{
+        "id": id, "label": "One",
+        "members": [{"core_id": "core-a", "terminal_id": "t7", "machine_id": "core-2"}]
+    }]});
+    assert!(matches!(
+        Document::read(unqualified),
+        Err(Error::InvalidTerminalRef)
+    ));
+}
+
+#[test]
+fn a_member_names_its_terminal_by_permanent_machine_identity() {
+    let id = workspace_id();
+    let mut document = Document::read(Value::Null).unwrap();
+    document.create(id, "Project").unwrap();
+    document
+        .add_member(id, "core-a", "box/t7", Some("core-2"))
+        .unwrap();
+    let member = &document.workspaces()[0].members[0];
+    assert!(member.same_terminal("core-a", Some("core-2"), "work/t7"));
+    assert!(!member.same_terminal("core-a", Some("core-9"), "box/t7"));
+    assert!(!member.same_terminal("core-a", Some("core-2"), "box/t8"));
+    assert!(!member.same_terminal("core-b", Some("core-2"), "work/t7"));
+    // A removal names the stored address, and a ref without a permanent id
+    // has only that address to be found by.
+    assert!(member.same_terminal("core-a", None, "box/t7"));
+    assert!(!member.same_terminal("core-a", None, "work/t7"));
 }

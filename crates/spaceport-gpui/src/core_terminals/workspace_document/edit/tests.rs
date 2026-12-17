@@ -55,10 +55,11 @@ fn membership_rebases_only_when_target_group_is_unchanged() {
         id: id(1),
         core_id: "core-a".into(),
         terminal_id: "t7".into(),
+        machine_id: None,
     };
     assert_eq!(edit.conflict(&base, &unrelated), None);
     let mut changed = base.clone();
-    changed.add_member(id(1), "core-b", "t8").unwrap();
+    changed.add_member(id(1), "core-b", "t8", None).unwrap();
     assert_eq!(edit.conflict(&base, &changed), Some(id(1)));
 }
 

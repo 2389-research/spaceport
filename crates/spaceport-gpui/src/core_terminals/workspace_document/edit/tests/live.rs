@@ -240,6 +240,7 @@ fn membership_edits_only_the_private_core_document() {
             id: id(1),
             core_id: core_id.clone(),
             terminal_id: "t7".into(),
+            machine_id: None,
         },
     )
     .unwrap();
@@ -286,6 +287,7 @@ fn uncontended_move_between_groups_is_one_document_write() {
             id: id(1),
             core_id: core_id.clone(),
             terminal_id: "t7".into(),
+            machine_id: None,
         },
     )
     .unwrap();
@@ -298,6 +300,7 @@ fn uncontended_move_between_groups_is_one_document_write() {
             to: id(2),
             core_id,
             terminal_id: "t7".into(),
+            machine_id: None,
         },
     )
     .unwrap();
