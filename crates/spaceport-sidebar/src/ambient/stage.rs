@@ -107,6 +107,15 @@ pub struct Stage {
 /// clear of them and clipped to the panel, and a near tie goes to the later
 /// run.
 pub fn stage(i: usize, w: f32, h: f32, bands: &[(f32, f32)], off: bool) -> Stage {
+    stage_span(SPANS[i], w, h, bands, off)
+}
+
+/// The same gap for a study composed at `span` local pixels' height, whatever
+/// family it belongs to: the rule is the panel's, not a study's, so the Exo
+/// Array's sixteen instruments lay out exactly as the alien ten do.
+///
+/// `bands` and `off` mean what they do for [`stage`].
+pub(super) fn stage_span(span: f32, w: f32, h: f32, bands: &[(f32, f32)], off: bool) -> Stage {
     let (mut top, mut bottom) = (0., 0.);
     let mut last = 0.;
     for (lo, hi) in bands.iter().copied().chain([(h, h)]) {
@@ -133,7 +142,6 @@ pub fn stage(i: usize, w: f32, h: f32, bands: &[(f32, f32)], off: bool) -> Stage
     } else {
         StageKind::Close
     };
-    let span = SPANS[i];
     Stage {
         top,
         bottom,
