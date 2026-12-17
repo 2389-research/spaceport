@@ -224,6 +224,7 @@ impl CoreTerminalView {
 
     /// Rows of history the pane was scrolled back from its live bottom, when
     /// its backend keeps history at all.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn history_offset(&self) -> Option<u64> {
         Some(self.screen.scroll?.offset_from_bottom)
     }
