@@ -22,6 +22,8 @@ use crate::{
     terminal_painter::{BlinkAsked, Ground, TerminalPainter},
 };
 use gpui::{prelude::*, *};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use spaceport_backend::{ClientKeyCode, ClientKeyKind};
 use spaceport_backend::{ClientMousePosition, ClientPaneInputEvent, FrameData, Size, TerminalId};
 use std::{cell::RefCell, ops::Range, rc::Rc, sync::Arc};
 
@@ -87,6 +89,26 @@ impl Look {
 /// and down.
 const PANE_PADDING: (f32, f32) = (6., 3.);
 
+/// The wire's Control modifier bit: shift is 1, control 2, alt 4.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const CONTROL: u8 = 0b10;
+
+/// Whether `input` abandons the shell's line and starts a fresh one: Ctrl-C,
+/// which terminal programs read as an interrupt. A release is only the tail
+/// of a press that was itself dropped.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn abandons_line(input: &ClientPaneInputEvent) -> bool {
+    matches!(
+        input,
+        ClientPaneInputEvent::Key {
+            code: ClientKeyCode::Char('c' | 'C'),
+            kind: ClientKeyKind::Press | ClientKeyKind::Repeat,
+            modifiers,
+            ..
+        } if *modifiers & CONTROL != 0
+    )
+}
+
 /// How a pane of a split draws its cells, from the tab layout's chrome.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PaneLook {
@@ -109,6 +131,10 @@ pub(crate) struct CoreTerminalView {
     /// Match the position sent to the terminal, including subcell motion on images.
     hovered: Option<ClientMousePosition>,
     id: TerminalId,
+    /// Rex: typing this view dropped, so the shell's line is not the user's
+    /// to submit yet. See [`CoreTerminalView::send_shared`].
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    input_held: bool,
     link: Link,
     look: Look,
     /// Text an IME is composing; committed text goes to the terminal.
@@ -153,6 +179,8 @@ impl CoreTerminalView {
             held_keys: HeldKeys::default(),
             hovered: None,
             id,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            input_held: false,
             link,
             look,
             marked: String::new(),
@@ -314,7 +342,7 @@ impl CoreTerminalView {
         self.screen.failure.as_deref()
     }
 
-    fn send(&self, input: ClientPaneInputEvent) {
+    fn send(&mut self, input: ClientPaneInputEvent) {
         // A blinking cursor holds solid while the user types, so it is not
         // hidden between the keys of a word.
         if !matches!(input, ClientPaneInputEvent::Mouse { .. }) {
@@ -322,17 +350,49 @@ impl CoreTerminalView {
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if self.wait_for_frame {
-            // A later Enter must not submit a line missing an earlier key.
-            if self.live_frame().is_none() || self.sent_focus == Some(false) {
-                if !matches!(input, ClientPaneInputEvent::Mouse { .. }) {
-                    self.link.mailbox.stop();
-                }
-            } else if !self.link.mailbox.stopped() && !self.link.send(Command::Input(input)) {
-                self.link.mailbox.stop();
-            }
+            self.send_shared(input);
             return;
         }
         self.link.send(Command::Input(input));
+    }
+
+    /// Rex input, which waits for the stream's first frame before it types.
+    /// Typing that arrives early is dropped rather than stopped: the
+    /// attachment stays verified, so the tab needs no reconnect. The shell's
+    /// line then stays shut until Ctrl-C abandons it, because a Return after
+    /// dropped keys would submit a command the user never typed in full.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn send_shared(&mut self, input: ClientPaneInputEvent) {
+        let typing = !matches!(input, ClientPaneInputEvent::Mouse { .. });
+        if !self.ready_for_input() {
+            // Nothing typed before the first frame reaches the shell.
+            self.input_held |= typing;
+            return;
+        }
+        if typing && self.input_held && !abandons_line(&input) {
+            return;
+        }
+        let sent = self.link.send(Command::Input(input));
+        if typing {
+            // A refused write never reached the shell, so its line stays shut.
+            self.input_held = !sent;
+        }
+    }
+
+    /// Whether this view can type into its attachment: its stream is up,
+    /// painted a frame, and was told this view holds the keys.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn ready_for_input(&self) -> bool {
+        !self.link.mailbox.stopped()
+            && self.live_frame().is_some()
+            && self.sent_focus != Some(false)
+    }
+
+    /// Whether typing is held back until Ctrl-C abandons the shell's line.
+    /// The user reads this as the pane's status in place of the prompt.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn holds_input(&self) -> bool {
+        self.input_held && self.ready_for_input()
     }
 
     /// Asks for a frame when the cursor's blink turns, on its own clock, so a
@@ -520,6 +580,10 @@ impl CoreTerminalView {
     fn status(&self) -> Option<String> {
         if let Some(failure) = &self.screen.failure {
             return Some(failure.clone());
+        }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if self.holds_input() {
+            return Some(fl!("core-terminals-input-held"));
         }
         let ended = self.screen.ended.map(|exit| match exit.code {
             Some(code) => fl!("core-terminals-exited", code = code),

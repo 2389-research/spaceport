@@ -4,9 +4,11 @@
 //! a source tag stays on the title line, and a disabled row's reason is the
 //! help a screen reader reads.
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use crate::ui::{row, toggle};
 use core::prelude::v1::test;
 use spaceport_i18n::message;
+use spaceport_settings::Theme;
 use spaceport_settings::catalog;
 
 /// Every row shape the layout draws: a catalogued row and the same row built
@@ -17,21 +19,22 @@ struct Rows;
 impl Render for Rows {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let described = &catalog::STATUS_NETWORK_QUALITY;
         div()
             .flex()
             .flex_col()
             .w(px(480.))
-            .child(row(&theme, described).control(toggle(&theme, "catalog-toggle", true, true)))
+            .child(row(look, described).control(toggle(&theme, "catalog-toggle", true, true)))
             .child(
-                data_row(&theme, "data-row", message(described.title, &[]))
+                data_row(look, "data-row", message(described.title, &[]))
                     .description(message(described.description, &[]))
                     .control(toggle(&theme, "data-toggle", true, true)),
             )
-            .child(row(&theme, &catalog::STATUS_THEME))
-            .child(data_row(&theme, "tagged-row", "Tagged").tag(Source::Spaceport))
+            .child(row(look, &catalog::STATUS_THEME))
+            .child(data_row(look, "tagged-row", "Tagged").tag(Source::Spaceport))
             .child(
-                data_row(&theme, "disabled-row", "Disabled")
+                data_row(look, "disabled-row", "Disabled")
                     .description("Original")
                     .disabled("Read-only here"),
             )

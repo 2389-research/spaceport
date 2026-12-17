@@ -26,13 +26,13 @@ impl SettingsWindow {
             page.config.status_icons,
             page.config.edge_rail,
             light,
-            page.theme,
+            &page.look,
         );
         let font = &page.config.sidebar;
         let right_to_left = crate::direction::is_rtl();
         let view = cx.entity().downgrade();
         indicators::indicators(
-            page.theme,
+            page.look,
             indicators::Values {
                 edge_rail: page.config.edge_rail,
                 icons: page.config.status_icons,

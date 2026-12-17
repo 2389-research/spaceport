@@ -9,12 +9,13 @@
 //! `on_report`; the window owns the families its search left, the field being
 //! typed into, the row its keys step to and every save.
 
+use crate::look::SettingsLook;
 use crate::ui::{self, Editing, Look, Number, NumberChange, Unit};
 use gpui::{prelude::*, *};
 use spaceport_i18n::{fl, message};
 use spaceport_settings::catalog::{self, Entry};
 use spaceport_settings::fields::{NumberField, face_message};
-use spaceport_settings::{FONT_SIZE_RANGE, FontConfig, FontFace, Theme, corners};
+use spaceport_settings::{FONT_SIZE_RANGE, FontConfig, FontFace, corners};
 use spaceport_widgets::direction::Logical;
 use spaceport_widgets::fonts::StyledFont;
 use std::rc::Rc;
@@ -94,29 +95,29 @@ type OnReport = dyn Fn(Report, &mut Window, &mut App);
 /// window's live sample of that face, and `editing` the text field it holds a
 /// size in while one is typed.
 pub fn fonts(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     values: Values,
     specimen: AnyElement,
     editing: impl Fn(NumberField) -> Option<Editing>,
     on_report: impl Fn(Report, &mut Window, &mut App) + 'static,
 ) -> Div {
     let on_report: Rc<OnReport> = Rc::new(on_report);
-    let section = ui::section(theme, &message(FACES_SECTION, &[]), None);
+    let section = ui::section(look, &message(FACES_SECTION, &[]), None);
     let mut rows = div().flex().flex_col().min_w_0().child(section);
     for (index, (face, _)) in FACES.into_iter().enumerate() {
         let drawn = FaceRow {
             face,
             shown: &values.faces[index],
-            theme,
+            look,
             editing: &editing,
             on_report: &on_report,
         };
         rows = rows.child(drawn.row());
     }
     rows.child(
-        ui::row(theme, &catalog::FONTS_ALL_ROW).control(all_families_button(theme, &on_report)),
+        ui::row(look, &catalog::FONTS_ALL_ROW).control(all_families_button(look, &on_report)),
     )
-    .child(ui::section(theme, &specimen_title(values.active), None))
+    .child(ui::section(look, &specimen_title(values.active), None))
     .child(specimen)
 }
 
@@ -124,7 +125,7 @@ pub fn fonts(
 struct FaceRow<'a> {
     face: FontFace,
     shown: &'a Face,
-    theme: &'a Theme,
+    look: SettingsLook<'a>,
     editing: &'a dyn Fn(NumberField) -> Option<Editing>,
     on_report: &'a Rc<OnReport>,
 }
@@ -133,16 +134,16 @@ impl FaceRow<'_> {
     /// The face's catalogued row: the button that opens its family, and the
     /// number for its size.
     fn row(&self) -> impl IntoElement {
-        let theme = self.theme;
+        let look = self.look;
         let field = NumberField::FontSize(self.face);
         let id = field.selector();
         let size = self.shown.size;
         let on_report = self.on_report.clone();
-        let row = ui::row(theme, face_entry(self.face))
-            .control(family_button(theme, self.face, self.shown, self.on_report))
+        let row = ui::row(look, face_entry(self.face))
+            .control(family_button(look, self.face, self.shown, self.on_report))
             .control(
                 ui::number(
-                    theme,
+                    look,
                     Number {
                         id,
                         value: size,
@@ -174,30 +175,30 @@ impl FaceRow<'_> {
 }
 
 /// The button that gives every face one family.
-fn all_families_button(theme: &Theme, on_report: &Rc<OnReport>) -> Stateful<Div> {
+fn all_families_button(look: SettingsLook<'_>, on_report: &Rc<OnReport>) -> Stateful<Div> {
     let on_report = on_report.clone();
-    font_button(theme, "fonts-all", message(USE_ONE, &[]))
+    font_button(look, "fonts-all", message(USE_ONE, &[]))
         .border_1()
-        .border_color(rgb(theme.active))
-        .bg(rgb(theme.surface))
+        .border_color(rgb(look.active))
+        .bg(rgb(look.surface))
         .on_click(move |_, window, cx| on_report(Report::Family(None), window, cx))
 }
 
 /// The face's family as a dropdown-styled button that opens the font picker.
 fn family_button(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     face: FontFace,
     shown: &Face,
     on_report: &Rc<OnReport>,
 ) -> Stateful<Div> {
     let on_report = on_report.clone();
-    font_button(theme, format!("fonts-{}-family", face.name()), "")
+    font_button(look, format!("fonts-{}-family", face.name()), "")
         .w(px(220.))
         .justify_between()
         .gap(px(6.))
         .border_1()
-        .border_color(rgb(theme.active))
-        .bg(rgb(theme.surface))
+        .border_color(rgb(look.active))
+        .bg(rgb(look.surface))
         .child(
             div()
                 .min_w_0()
@@ -210,7 +211,7 @@ fn family_button(
                 .path("icons/chevron-down.svg")
                 .size(px(12.))
                 .flex_none()
-                .text_color(rgb(theme.muted)),
+                .text_color(rgb(look.muted)),
         )
         .on_click(move |_, window, cx| on_report(Report::Family(Some(face)), window, cx))
 }
@@ -218,7 +219,7 @@ fn family_button(
 /// The compact button the page's family controls are drawn with, which the
 /// font picker draws its rows with too.
 pub fn font_button(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
 ) -> Stateful<Div> {
@@ -235,7 +236,7 @@ pub fn font_button(
         .min_w_0()
         .rounded(px(corners::CONTROL))
         .cursor_pointer()
-        .hover(|style| style.bg(rgb(theme.active)))
+        .hover(|style| style.bg(rgb(look.active)))
         .child(label.into())
         .map(|button| {
             #[cfg(all(feature = "integration-test", target_os = "macos"))]
@@ -303,7 +304,7 @@ pub struct Specimen {
 
 /// The live sample of the face it is handed: its lines, and the characters
 /// that tell two fonts apart, set in that face's own family and size.
-pub fn specimen(theme: &Theme, specimen: Specimen) -> Div {
+pub fn specimen(look: SettingsLook<'_>, specimen: Specimen) -> Div {
     let Specimen { face, font } = specimen;
     let sample = match face {
         FontFace::Terminal => TERMINAL_SAMPLE.to_owned(),
@@ -336,11 +337,8 @@ pub fn specimen(theme: &Theme, specimen: Specimen) -> Div {
         .gap(px(20.))
         .p(px(20.))
         .rounded(px(corners::CONTROL))
-        .bg(rgb(theme.surface))
-        .child(ui::note(
-            theme,
-            fl!("settings-fonts-size", size = font.size),
-        ))
+        .bg(rgb(look.surface))
+        .child(ui::note(look, fl!("settings-fonts-size", size = font.size)))
         .child(set(&sample))
         .child(set("0O 1lI {} [] != <="))
 }

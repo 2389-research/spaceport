@@ -4,7 +4,9 @@
 //! id the page names is a message.
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
+use spaceport_settings::Theme;
 use std::{cell::RefCell, rc::Rc};
 
 /// A config as the window has one saved.
@@ -29,6 +31,8 @@ struct Harness {
     reports: Rc<RefCell<Vec<Report>>>,
     /// The opacity being written.
     showing: Option<f32>,
+    /// The UI font size the window is configured with.
+    ui_size: f32,
 }
 
 impl Harness {
@@ -54,13 +58,14 @@ impl Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, self.ui_size);
         let values = self.values(&theme);
         let reports = self.reports.clone();
         let view = cx.entity().downgrade();
         div()
             .size_full()
             .p(px(20.))
-            .child(backdrop(&theme, values, move |report, _, cx| {
+            .child(backdrop(look, values, move |report, _, cx| {
                 reports.borrow_mut().push(report.clone());
                 // The window answers a held value by keeping and showing it, and
                 // a release by dropping it for the save's own value.
@@ -98,6 +103,7 @@ fn harness(
         offers_materials: false,
         reports: recorded,
         showing: None,
+        ui_size: BASE_UI_SIZE,
     });
     cx.simulate_resize(size(px(960.), px(1200.)));
     (view, reports, cx)
@@ -355,6 +361,46 @@ fn the_blur_and_material_switches_report_their_flip(cx: &mut TestAppContext) {
     );
     click(cx, "settings-backdrop-mica");
     assert_eq!(reported(&reports), Some(Report::Material(Material::Mica)));
+}
+
+/// The Blur and Material switches word their labels at the page's own UI size,
+/// so a window set larger draws them larger.
+#[gpui::test]
+fn the_switch_labels_follow_the_ui_size(cx: &mut TestAppContext) {
+    let (view, _reports, cx) = harness(cx, config(0.8, None));
+    view.update(cx, |harness, cx| {
+        harness.backdrop.blur = true;
+        harness.offers_materials = true;
+        cx.notify();
+    });
+    draw(cx);
+    let label = |cx: &mut VisualTestContext, selector: &'static str| {
+        f32::from(
+            cx.debug_bounds(selector)
+                .unwrap_or_else(|| panic!("missing {selector}"))
+                .size
+                .height,
+        )
+    };
+    let blur = label(cx, "settings-backdrop-blur-label");
+    let mica = label(cx, "settings-backdrop-mica-label");
+    assert!(blur > 0. && mica > 0., "both switches draw a label");
+
+    view.update(cx, |harness, cx| {
+        harness.ui_size = 20.;
+        cx.notify();
+    });
+    draw(cx);
+    for (selector, before) in [
+        ("settings-backdrop-blur-label", blur),
+        ("settings-backdrop-mica-label", mica),
+    ] {
+        let after = label(cx, selector);
+        assert!(
+            after > before * 1.5,
+            "{selector} draws at {after} px, from {before} px"
+        );
+    }
 }
 
 /// The debug selector a mark is found by. `debug_bounds` takes a

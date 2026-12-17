@@ -57,6 +57,9 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if Self::rex_visible(cx) {
+            return;
+        }
         let pressed = self.pressed_terminal_link.take();
         let gpui::ClickEvent::Mouse(event) = event else {
             return;
@@ -217,6 +220,9 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         self.shift_taps.cancel();
+        if Self::rex_visible(cx) {
+            return;
+        }
         if self.menu.page.is_some() {
             return;
         }

@@ -1,12 +1,13 @@
 //! Dropdown: a button that opens a floating option list beneath itself. The
 //! list renders inside the button's subtree via `deferred(anchored(..))`, so
 //! no bounds are passed around and it paints above the page.
+use crate::look::SettingsLook;
 use gpui::{prelude::*, *};
 use spaceport_i18n::{fl, message};
+use spaceport_settings::corners;
 use spaceport_settings::fields::{
     DropdownField, on_off_message, on_off_messages, position_message,
 };
-use spaceport_settings::{Theme, corners};
 use spaceport_widgets::direction::Logical;
 use spaceport_widgets::motion::pop_in;
 use std::{cell::RefCell, collections::HashSet, ops::Range, rc::Rc};
@@ -83,7 +84,7 @@ impl Dropdown {
 /// The button, plus its list when `open` is this dropdown.
 #[allow(clippy::too_many_arguments)]
 pub fn dropdown(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     id: &'static str,
     label: impl Into<SharedString>,
     shared_prefix: bool,
@@ -103,7 +104,7 @@ pub fn dropdown(
         // One line, so the words around Herdr's value stay a single message.
         Some(value) => {
             let muted = HighlightStyle {
-                color: Some(rgb(theme.muted).into()),
+                color: Some(rgb(look.muted).into()),
                 ..Default::default()
             };
             let around = [0..value.start, value.end..label.len()];
@@ -132,9 +133,9 @@ pub fn dropdown(
         .py(px(4.))
         .rounded(px(corners::CONTROL))
         .border_1()
-        .border_color(rgb(theme.active))
-        .bg(rgb(theme.surface))
-        .text_color(rgb(theme.foreground))
+        .border_color(rgb(look.active))
+        .bg(rgb(look.surface))
+        .text_color(rgb(look.foreground))
         .when(!enabled, |button| button.opacity(0.5))
         .when(enabled, |button| {
             button
@@ -155,10 +156,10 @@ pub fn dropdown(
                 })
         })
         .child(label_el)
-        .child(div().text_color(rgb(theme.subtext())).child("⌄"))
+        .child(div().text_color(rgb(look.subtext())).child("⌄"))
         .children(open.map(|open| {
             deferred(anchored().snap_to_window_with_margin(px(8.)).child(pop_in(
-                popover_list(theme, open, on_pick, move |window, cx| {
+                popover_list(look, open, on_pick, move |window, cx| {
                     dismiss_list(window, cx)
                 }),
                 SharedString::from(format!("{id}-list")),
@@ -246,7 +247,7 @@ type OnReport = dyn Fn(DropdownReport, &mut Window, &mut App);
 /// editable whenever the window is open; the save path is what refuses while
 /// the window is quitting or closing.
 pub fn override_dropdown(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     over: &Override,
     open: Option<&Dropdown>,
     on_report: impl Fn(DropdownReport, &mut Window, &mut App) + 'static,
@@ -258,7 +259,7 @@ pub fn override_dropdown(
     let on_report: Rc<OnReport> = Rc::new(on_report);
     let (opener, picker, dismisser) = (on_report.clone(), on_report.clone(), on_report);
     dropdown(
-        theme,
+        look,
         field.selector(),
         over.label(),
         true,
@@ -293,7 +294,7 @@ fn position_index<T: PartialEq>(positions: &[(T, &'static str)], position: T) ->
 
 /// The floating list; also usable on its own where the view wants it elsewhere.
 pub fn popover_list(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     open: &Dropdown,
     on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
     on_dismiss: impl Fn(&mut Window, &mut App) + 'static,
@@ -314,8 +315,8 @@ pub fn popover_list(
         .p(px(4.))
         .rounded(px(corners::CONTROL))
         .border_1()
-        .border_color(rgb(theme.active))
-        .bg(rgb(theme.surface))
+        .border_color(rgb(look.active))
+        .bg(rgb(look.surface))
         .shadow_md()
         .occlude()
         .track_focus(&open.focus)
@@ -332,8 +333,8 @@ pub fn popover_list(
                 .rounded(px(corners::SMALL))
                 .whitespace_nowrap()
                 .cursor_pointer()
-                .text_color(rgb(theme.foreground))
-                .when(index == open.selected, |item| item.bg(rgb(theme.active)))
+                .text_color(rgb(look.foreground))
+                .when(index == open.selected, |item| item.bg(rgb(look.active)))
                 .on_click(move |_, window, cx| on_pick(index, window, cx))
                 .child(option.clone())
         }))

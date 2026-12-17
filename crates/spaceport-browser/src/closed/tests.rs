@@ -13,7 +13,12 @@ fn terminal(id: &str) -> Option<Location> {
 }
 
 fn herdr(tab: &str, workspace: &str) -> ClosedHerdrTab {
+    herdr_under("boot-1", tab, workspace)
+}
+
+fn herdr_under(boot: &str, tab: &str, workspace: &str) -> ClosedHerdrTab {
     ClosedHerdrTab {
+        boot: boot.into(),
         tab_id: tab.into(),
         workspace_id: workspace.into(),
         label: None,
@@ -69,7 +74,7 @@ fn closed_pages_and_terminals_reopen_last_closed_first() {
         .unwrap();
     store.visited(page, None, Some("Example A"));
     store.close(page);
-    store.record_closed_herdr_tab(scope.clone(), "boot-1", herdr("t1", "w"));
+    store.record_closed_herdr_tab(scope.clone(), herdr("t1", "w"));
 
     assert!(matches!(
         store.pop_closed(&scope, "w"),
@@ -92,10 +97,10 @@ fn closed_tabs_belong_to_their_workspace_and_go_with_it() {
     let mut store = Store::default();
     let scope = Scope::endpoint("local");
     let other = Scope::endpoint("ssh:box");
-    store.record_closed_herdr_tab(scope.clone(), "boot-1", herdr("t1", "w1"));
-    store.record_closed_herdr_tab(other.clone(), "boot-1", herdr("t2", "w1"));
+    store.record_closed_herdr_tab(scope.clone(), herdr("t1", "w1"));
+    store.record_closed_herdr_tab(other.clone(), herdr("t2", "w1"));
     // The same tab seen closed twice, by the dialog and the snapshot, is one entry.
-    store.record_closed_herdr_tab(scope.clone(), "boot-1", herdr("t1", "w1"));
+    store.record_closed_herdr_tab(scope.clone(), herdr("t1", "w1"));
     assert!(store.peek_closed(&scope, "w2").is_none());
     assert!(store.has_workspaces(&scope, &["w1".into()]));
     store.forget_workspaces(&scope, &["w1".into()]);
@@ -111,7 +116,7 @@ fn closed_history_is_bounded() {
     let mut store = Store::default();
     let scope = Scope::endpoint("local");
     for index in 0..MAX_CLOSED_TABS + 5 {
-        store.record_closed_herdr_tab(scope.clone(), "boot-1", herdr(&format!("t{index}"), "w"));
+        store.record_closed_herdr_tab(scope.clone(), herdr(&format!("t{index}"), "w"));
     }
     let mut count = 0;
     while store.pop_closed(&scope, "w").is_some() {
@@ -119,7 +124,7 @@ fn closed_history_is_bounded() {
     }
     assert_eq!(count, MAX_CLOSED_TABS);
     for index in 0..MAX_CLOSED_WORKSPACES + 3 {
-        store.record_closed_herdr_tab(scope.clone(), "boot-1", herdr("t", &format!("w{index}")));
+        store.record_closed_herdr_tab(scope.clone(), herdr("t", &format!("w{index}")));
     }
     assert!(store.peek_closed(&scope, "w0").is_none());
     assert!(
@@ -184,7 +189,7 @@ fn reopened_terminal_is_not_re_recorded_by_another_window_observation() {
     let mut store = Store::default();
     let scope = Scope::endpoint("local");
     // Window A records terminal t1 closed.
-    store.record_closed_herdr_tab(scope.clone(), "boot-1", herdr("t1", "w"));
+    store.record_closed_herdr_tab(scope.clone(), herdr("t1", "w"));
 
     // Window A reopens t1.
     assert!(matches!(
@@ -194,7 +199,7 @@ fn reopened_terminal_is_not_re_recorded_by_another_window_observation() {
     assert!(store.peek_closed(&scope, "w").is_none());
 
     // Window B sees t1 disappeared in its snapshot and tries to record it.
-    store.record_closed_herdr_tab(scope.clone(), "boot-1", herdr("t1", "w"));
+    store.record_closed_herdr_tab(scope.clone(), herdr("t1", "w"));
 
     // t1 must not be added again!
     assert!(store.peek_closed(&scope, "w").is_none());
@@ -218,20 +223,20 @@ fn a_closed_terminal_tab_is_not_offered_for_reopening() {
 fn a_terminal_whose_reopen_failed_can_be_reopened_again() {
     let mut store = Store::default();
     let scope = Scope::endpoint("local");
-    store.record_closed_herdr_tab(scope.clone(), "boot-1", herdr("t1", "w"));
+    store.record_closed_herdr_tab(scope.clone(), herdr("t1", "w"));
     let Some(ClosedTab::Herdr(tab)) = store.pop_closed(&scope, "w") else {
         panic!("expected the closed terminal");
     };
 
     // The tab.create request could not be queued, so the entry goes back.
-    store.restore_closed_herdr_tab(scope.clone(), "boot-1", tab);
+    store.restore_closed_herdr_tab(scope.clone(), tab);
     assert!(matches!(
         store.peek_closed(&scope, "w"),
         Some(ClosedTab::Herdr(tab)) if tab.tab_id == "t1"
     ));
 
     // Another window observing the same close still does not duplicate it.
-    store.record_closed_herdr_tab(scope.clone(), "boot-1", herdr("t1", "w"));
+    store.record_closed_herdr_tab(scope.clone(), herdr("t1", "w"));
     assert!(store.pop_closed(&scope, "w").is_some());
     assert!(store.pop_closed(&scope, "w").is_none());
 }
@@ -240,20 +245,37 @@ fn a_terminal_whose_reopen_failed_can_be_reopened_again() {
 fn a_restarted_daemon_records_a_reused_tab_id_closed_again() {
     let mut store = Store::default();
     let scope = Scope::endpoint("local");
-    store.record_closed_herdr_tab(scope.clone(), "boot-1", herdr("t1", "w"));
+    store.record_closed_herdr_tab(scope.clone(), herdr("t1", "w"));
     assert!(store.pop_closed(&scope, "w").is_some());
 
     // The daemon restarts, hands tab t1 to a new tab, and the user closes it.
     // The old boot's record of t1 says nothing about this one.
-    store.record_closed_herdr_tab(scope.clone(), "boot-2", herdr("t1", "w"));
+    store.record_closed_herdr_tab(scope.clone(), herdr_under("boot-2", "t1", "w"));
     assert!(matches!(
         store.pop_closed(&scope, "w"),
         Some(ClosedTab::Herdr(tab)) if tab.tab_id == "t1"
     ));
 
     // The second boot's own record is still one entry per close seen twice.
-    store.record_closed_herdr_tab(scope.clone(), "boot-2", herdr("t2", "w"));
-    store.record_closed_herdr_tab(scope.clone(), "boot-2", herdr("t2", "w"));
+    store.record_closed_herdr_tab(scope.clone(), herdr_under("boot-2", "t2", "w"));
+    store.record_closed_herdr_tab(scope.clone(), herdr_under("boot-2", "t2", "w"));
     assert!(store.pop_closed(&scope, "w").is_some());
     assert!(store.pop_closed(&scope, "w").is_none());
+}
+
+#[test]
+fn a_restarted_daemon_records_a_reused_tab_id_still_offered_for_reopening() {
+    let mut store = Store::default();
+    let scope = Scope::endpoint("local");
+    store.record_closed_herdr_tab(scope.clone(), herdr("t1", "w"));
+
+    // The daemon restarts and hands tab t1 to a new tab before the user reopens
+    // the old entry. The entry left in the list is the old boot's, so closing
+    // the new tab must still record.
+    store.record_closed_herdr_tab(scope.clone(), herdr_under("boot-2", "t1", "w"));
+    assert!(store.pop_closed(&scope, "w").is_some());
+    assert!(
+        store.pop_closed(&scope, "w").is_some(),
+        "the second boot's close is offered too"
+    );
 }

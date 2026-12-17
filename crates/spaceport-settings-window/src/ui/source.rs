@@ -2,9 +2,10 @@
 //!
 //! A tag is a word, so it is read here in the language the window shows; a row
 //! and a section heading take it as a value and draw it on the title line.
+use crate::look::SettingsLook;
 use gpui::{prelude::*, *};
 use spaceport_i18n::fl;
-use spaceport_settings::{Theme, corners};
+use spaceport_settings::corners;
 
 /// Where a setting is stored: Herdr's own config, which its terminal client
 /// reads too, or Spaceport's file, which only this app reads. The tags name
@@ -26,18 +27,18 @@ impl Source {
 }
 
 /// The tag itself, as a small bordered label in the app's own ink.
-pub(super) fn tag(theme: &Theme, source: Source) -> Div {
+pub(super) fn tag(look: SettingsLook<'_>, source: Source) -> Div {
     let color = match source {
-        Source::Herdr => theme.ink(0x8fb8d9),
-        Source::Spaceport => theme.ink(0xc9b26f),
+        Source::Herdr => look.ink(0x8fb8d9),
+        Source::Spaceport => look.ink(0xc9b26f),
     };
     div()
-        .text_size(px(9.))
-        .line_height(px(13.))
+        .text_size(look.text(9.))
+        .line_height(look.text(13.))
         .px(px(5.))
         .rounded(px(corners::SMALL))
         .border_1()
-        .border_color(rgb(theme.active))
+        .border_color(rgb(look.active))
         .text_color(rgb(color))
         .font_weight(FontWeight::MEDIUM)
         .child(source.words())

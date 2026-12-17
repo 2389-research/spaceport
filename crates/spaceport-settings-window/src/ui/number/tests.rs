@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
 use spaceport_settings::Theme;
 use std::{
@@ -199,6 +200,7 @@ impl Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let (seen, other, edits) = (self.seen.clone(), self.other.clone(), self.edits.clone());
         let spec = |id, look, enabled| Number {
             id,
@@ -215,14 +217,14 @@ impl Render for Harness {
             .flex_col()
             .gap(px(20.))
             .child(number(
-                &theme,
+                look,
                 spec("n", self.look, self.enabled),
                 None,
                 move |change, _, _| seen.borrow_mut().push(change),
                 move |_, _| edits.set(edits.get() + 1),
             ))
             .child(number(
-                &theme,
+                look,
                 spec("m", Look::Slider, true),
                 None,
                 move |change, _, _| other.borrow_mut().push(change),

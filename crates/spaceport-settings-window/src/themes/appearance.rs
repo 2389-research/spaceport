@@ -2,6 +2,7 @@
 //! listed, the cards a row of the grid draws, and the retries under it.
 
 use super::Choice;
+use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::fl;
@@ -41,8 +42,9 @@ pub enum Palette<'a> {
 
 /// What one card of the grid shows.
 pub struct Card<'a> {
-    /// The theme the page paints with, which the card's ground is drawn on.
-    pub theme: &'a Theme,
+    /// The theme the page paints with, which the card's ground is drawn on,
+    /// and the scale its text is drawn at.
+    pub look: SettingsLook<'a>,
     /// The row this card is. It both names the theme and says where the name
     /// comes from.
     pub choice: &'a Choice,
@@ -73,7 +75,8 @@ pub fn search(
 /// of it: which rows matched, whether the catalogue is still being read, the
 /// scrolled grid itself, and the two failures a load left behind.
 pub struct Results<'a> {
-    pub theme: &'a Theme,
+    /// The theme the page paints with, and the scale its text is drawn at.
+    pub look: SettingsLook<'a>,
     /// How many rows the query left, of how many the listed libraries hold.
     pub shown: usize,
     pub total: usize,
@@ -93,7 +96,7 @@ pub fn results(
     on_leave: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> Div {
     let Results {
-        theme,
+        look,
         shown,
         total,
         discovering,
@@ -117,8 +120,8 @@ pub fn results(
         .child(
             div()
                 .debug_selector(|| "settings-theme-count".into())
-                .text_size(px(11.))
-                .text_color(rgb(theme.subtext()))
+                .text_size(look.text(11.))
+                .text_color(rgb(look.subtext()))
                 .child(count),
         )
         .child(
@@ -140,7 +143,7 @@ pub fn results(
                 .on_hover(on_leave)
                 .overflow_hidden()
                 .border_1()
-                .border_color(rgb(theme.active))
+                .border_color(rgb(look.active))
                 .rounded(px(corners::CONTROL))
                 .child(body.unwrap_or_else(|| {
                     div()
@@ -155,7 +158,7 @@ pub fn results(
                 "settings-theme-catalog-error",
                 fl!("settings-theme-catalog-error", error = error),
                 ui::button(
-                    theme,
+                    &look,
                     "theme-retry-catalog",
                     fl!("settings-theme-retry-catalog"),
                     true,
@@ -168,7 +171,7 @@ pub fn results(
                 "settings-theme-preview-error",
                 fl!("settings-theme-preview-error", error = error),
                 ui::button(
-                    theme,
+                    &look,
                     "theme-retry-preview",
                     fl!("settings-theme-retry-preview"),
                     true,
@@ -196,7 +199,7 @@ pub fn card(
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let Card {
-        theme,
+        look,
         choice,
         index,
         selected,
@@ -221,14 +224,14 @@ pub fn card(
         .rounded(px(corners::CONTROL))
         .border_2()
         .border_color(rgb(if selected {
-            theme.primary()
+            look.primary()
         } else {
-            theme.active
+            look.active
         }))
         .when(choice.scope.editable(), |card| card.cursor_pointer())
-        .hover(|card| card.bg(rgb(theme.active)))
+        .hover(|card| card.bg(rgb(look.active)))
         .on_hover(on_hover)
-        .child(thumbnail(theme, index, palette))
+        .child(thumbnail(look, index, palette))
         .child(
             div()
                 .debug_selector(move || format!("settings-theme-name-{index}"))
@@ -239,8 +242,8 @@ pub fn card(
         .child(
             div()
                 .debug_selector(move || format!("settings-theme-source-{index}"))
-                .text_size(px(10.))
-                .text_color(rgb(theme.subtext()))
+                .text_size(look.text(10.))
+                .text_color(rgb(look.subtext()))
                 .truncate()
                 .child(if draft {
                     fl!("settings-theme-card-draft", source = source)
@@ -273,7 +276,7 @@ fn source(choice: &Choice) -> String {
 
 /// The card's sample of its theme: the theme's own ground, a glyph and the
 /// first of its palette, or what the card has to say while it has no colors.
-fn thumbnail(theme: &Theme, index: usize, palette: Palette<'_>) -> Div {
+fn thumbnail(look: SettingsLook<'_>, index: usize, palette: Palette<'_>) -> Div {
     let thumbnail = div()
         .debug_selector(move || format!("settings-theme-thumbnail-{index}"))
         .h(px(26.))
@@ -290,22 +293,22 @@ fn thumbnail(theme: &Theme, index: usize, palette: Palette<'_>) -> Div {
             .items_center()
             .gap(px(3.))
             // A glyph sample, the same in every language.
-            .child(div().text_size(px(10.)).child("Aa")) // i18n: data
+            .child(div().text_size(look.text(10.)).child("Aa")) // i18n: data
             .children(
                 colours.palette[..8]
                     .iter()
                     .map(|color| div().flex_1().min_w_0().h(px(9.)).bg(rgb(*color))),
             ),
-        Palette::Unavailable => unavailable(theme, fl!("settings-theme-thumbnail-unavailable")),
-        Palette::Loading => unavailable(theme, fl!("settings-theme-thumbnail-loading")),
+        Palette::Unavailable => unavailable(look, fl!("settings-theme-thumbnail-unavailable")),
+        Palette::Loading => unavailable(look, fl!("settings-theme-thumbnail-loading")),
     }
 }
 
 /// What a card says in place of a palette.
-fn unavailable(theme: &Theme, words: String) -> Div {
+fn unavailable(look: SettingsLook<'_>, words: String) -> Div {
     div()
-        .bg(rgb(theme.surface))
-        .text_color(rgb(theme.subtext()))
-        .text_size(px(10.))
+        .bg(rgb(look.surface))
+        .text_color(rgb(look.subtext()))
+        .text_size(look.text(10.))
         .child(words)
 }

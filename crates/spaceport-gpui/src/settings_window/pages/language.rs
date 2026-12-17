@@ -11,15 +11,15 @@ use gpui::Context;
 pub(in crate::settings_window) use spaceport_settings_window::pages::language::language_choices;
 
 impl SettingsWindow {
-    pub(in crate::settings_window) fn language_row(
+    pub(in crate::settings_window) fn language_row<'a>(
         &self,
-        page: &PageState<'_>,
+        page: &PageState<'a>,
         cx: &mut Context<Self>,
-    ) -> ui::Row {
+    ) -> ui::Row<'a> {
         let view = cx.entity().downgrade();
         let (opener, picker, dismisser) = (view.clone(), view.clone(), view);
         spaceport_settings_window::pages::language::language(
-            page.theme,
+            page.look,
             &page.config.language,
             !self.persistence.quitting() && !self.persistence.closing(),
             self.dropdown.as_ref(),

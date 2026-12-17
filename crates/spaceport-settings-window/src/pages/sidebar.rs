@@ -9,6 +9,7 @@
 //! and the value each spacing field shows.
 
 use crate::bounds::track_bounds;
+use crate::look::SettingsLook;
 use crate::ui::{
     self, Dropdown, DropdownReport, Editing, HostColorChange, Look, Number, NumberChange, Unit,
 };
@@ -19,7 +20,7 @@ use spaceport_settings::fields::{DropdownField, NumberField, Spacing};
 use spaceport_settings::preferences::Preference;
 use spaceport_settings::{
     AgentIdleIcon, AgentsPlacement, Ambient, DeviceFooter, FontConfig, LayoutMode, QuietAfter,
-    SelectMode, Theme,
+    SelectMode,
 };
 use std::rc::Rc;
 
@@ -158,7 +159,7 @@ type OnReport = dyn Fn(Report, &mut Window, &mut App);
 /// per host to colour. `editing` is the window's field for the number it is
 /// typed into, and `hex_input` its field for the colour it is typed into.
 pub fn sidebar(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     values: Values<'_>,
     editing: impl Fn(NumberField) -> Option<Editing>,
     hex_input: impl Fn(&str) -> Option<(AnyElement, bool)>,
@@ -169,23 +170,23 @@ pub fn sidebar(
         editing: &editing,
         hex_input: &hex_input,
         on_report: &on_report,
-        theme,
+        look,
         values: &values,
     };
     drawn.rows()
 }
 
-/// One render of the page's values, with the theme, the fields being typed into
+/// One render of the page's values, with the look it draws in, the fields being typed into
 /// and the report its controls answer through.
 struct Drawn<'a> {
     editing: &'a dyn Fn(NumberField) -> Option<Editing>,
     hex_input: &'a dyn Fn(&str) -> Option<(AnyElement, bool)>,
     on_report: &'a Rc<OnReport>,
-    theme: &'a Theme,
+    look: SettingsLook<'a>,
     values: &'a Values<'a>,
 }
 
-impl Drawn<'_> {
+impl<'a> Drawn<'a> {
     /// The page's sections: the layout and the marks the sidebar draws, the
     /// spacing numbers, then the hosts to colour.
     fn rows(&self) -> Div {
@@ -193,9 +194,9 @@ impl Drawn<'_> {
             .relative()
             .flex()
             .flex_col()
-            .child(ui::section(self.theme, &message(LAYOUT, &[]), None))
+            .child(ui::section(self.look, &message(LAYOUT, &[]), None))
             .children(self.layout_rows())
-            .child(ui::section(self.theme, &message(SPACING, &[]), None))
+            .child(ui::section(self.look, &message(SPACING, &[]), None))
             .children(self.spacing_rows())
             .child(self.host_heading())
             .children(self.host_rows())
@@ -203,7 +204,7 @@ impl Drawn<'_> {
 
     /// The preset, then the switches and marks the sidebar draws for itself,
     /// in the order the page lists them.
-    fn layout_rows(&self) -> Vec<ui::Row> {
+    fn layout_rows(&self) -> Vec<ui::Row<'a>> {
         let values = self.values;
         vec![
             self.dropdown_row(
@@ -307,7 +308,7 @@ impl Drawn<'_> {
     }
 
     /// The ambient scene's segmented control, reporting the style picked.
-    fn ambient_row(&self, entry: &Entry) -> ui::Row {
+    fn ambient_row(&self, entry: &Entry) -> ui::Row<'a> {
         self.segmented_row(
             entry,
             "sidebar-ambient-control",
@@ -326,7 +327,7 @@ impl Drawn<'_> {
         choices: &[T],
         current: T,
         name: fn(T) -> &'static str,
-    ) -> ui::Row {
+    ) -> ui::Row<'a> {
         let options: Vec<SharedString> = choices
             .iter()
             .map(|&choice| message(name(choice), &[]).into())
@@ -342,10 +343,10 @@ impl Drawn<'_> {
             self.on_report.clone(),
             self.on_report.clone(),
         );
-        ui::row(self.theme, entry)
+        ui::row(self.look, entry)
             .tag(ui::Source::Spaceport)
             .control(ui::dropdown(
-                self.theme,
+                self.look,
                 field.selector(),
                 label,
                 false,
@@ -375,10 +376,10 @@ impl Drawn<'_> {
         checked: bool,
         enabled: bool,
         report: Report,
-    ) -> ui::Row {
+    ) -> ui::Row<'a> {
         let on_report = self.on_report.clone();
-        ui::row(self.theme, entry).switch(
-            ui::toggle(self.theme, id, checked, enabled).when(enabled, |toggle| {
+        ui::row(self.look, entry).switch(
+            ui::toggle(&self.look, id, checked, enabled).when(enabled, |toggle| {
                 toggle.on_click(move |_, window, cx| on_report(report.clone(), window, cx))
             }),
         )
@@ -391,7 +392,7 @@ impl Drawn<'_> {
         id: &'static str,
         checked: bool,
         preference: Preference,
-    ) -> ui::Row {
+    ) -> ui::Row<'a> {
         self.switch_row(entry, id, checked, true, Report::Preference(preference))
     }
 
@@ -405,9 +406,9 @@ impl Drawn<'_> {
         selected: T,
         enabled: bool,
         report: impl Fn(T) -> Report + 'static,
-    ) -> ui::Row {
-        ui::row(self.theme, entry).control(ui::segmented(
-            self.theme,
+    ) -> ui::Row<'a> {
+        ui::row(self.look, entry).control(ui::segmented(
+            self.look,
             id,
             options,
             Some(selected),
@@ -417,7 +418,7 @@ impl Drawn<'_> {
     }
 
     /// One number field per spacing, in the order the page lists them.
-    fn spacing_rows(&self) -> Vec<ui::Row> {
+    fn spacing_rows(&self) -> Vec<ui::Row<'a>> {
         Spacing::ALL
             .into_iter()
             .zip(self.values.spacing)
@@ -426,7 +427,7 @@ impl Drawn<'_> {
     }
 
     /// One spacing's row: its number, and the glyph that drops an override.
-    fn spacing_row(&self, spacing: Spacing, number: SpacingNumber) -> ui::Row {
+    fn spacing_row(&self, spacing: Spacing, number: SpacingNumber) -> ui::Row<'a> {
         let field = NumberField::Spacing(spacing);
         let change = {
             let on_report = self.on_report.clone();
@@ -442,7 +443,7 @@ impl Drawn<'_> {
             }
         };
         let spacing_number = ui::number(
-            self.theme,
+            self.look,
             Number {
                 id: field.selector(),
                 value: number.value,
@@ -455,7 +456,7 @@ impl Drawn<'_> {
             change,
             edit,
         );
-        ui::row(self.theme, spacing.entry())
+        ui::row(self.look, spacing.entry())
             .control(spacing_number)
             .control(self.spacing_reset(spacing, number))
     }
@@ -474,7 +475,7 @@ impl Drawn<'_> {
             div()
                 .id(id)
                 .debug_selector(move || id.into())
-                .text_color(rgb(self.theme.muted))
+                .text_color(rgb(self.look.muted))
                 .when(ready, |reset| {
                     reset.cursor_pointer().on_click(move |_, window, cx| {
                         on_report(Report::ResetSpacing(spacing), window, cx);
@@ -488,7 +489,7 @@ impl Drawn<'_> {
     /// takes its entry's id and title rather than a row's.
     fn host_heading(&self) -> Div {
         let entry = &catalog::SIDEBAR_HOST_COLOURS;
-        ui::section(self.theme, &message(entry.title, &[]), None)
+        ui::section(self.look, &message(entry.title, &[]), None)
             .relative()
             .debug_selector(|| entry.id.into())
             // Search scrolls to the hosts by these bounds.
@@ -502,8 +503,8 @@ impl Drawn<'_> {
                 div()
                     .debug_selector(|| "sidebar-host-colours-empty".into())
                     .py(px(6.))
-                    .text_size(px(12.))
-                    .text_color(rgb(self.theme.muted))
+                    .text_size(self.look.text(12.))
+                    .text_color(rgb(self.look.muted))
                     .child(message(HOSTS_EMPTY, &[])),
             ];
         }
@@ -546,7 +547,7 @@ impl Drawn<'_> {
             }
         };
         ui::swatch_row(
-            self.theme,
+            self.look,
             &host.label,
             index,
             host.color,

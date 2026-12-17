@@ -4,10 +4,11 @@
 //! The window keeps the state these draw — its chosen section, its scroll
 //! position, its drafts — and this crate words them, naming its own messages.
 
+use crate::look::SettingsLook;
 use gpui::{prelude::*, *};
 use spaceport_i18n::{FluentValue, message};
 use spaceport_settings::section::{Group, Section};
-use spaceport_settings::{Theme, corners, mix};
+use spaceport_settings::{corners, mix};
 use spaceport_widgets::direction::Logical;
 use std::rc::Rc;
 
@@ -99,7 +100,7 @@ pub fn status_text(status: &Status<'_>) -> String {
 /// The footer: the status line, a mark while a draft waits, Save now and
 /// Reload. `on_save` and `on_reload` are the window's, which owns the writes.
 pub fn footer(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     status: &Status<'_>,
     busy: bool,
     on_save: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -115,14 +116,14 @@ pub fn footer(
         .items_center()
         .gap(px(12.))
         .border_t_1()
-        .border_color(rgb(theme.active))
-        .text_size(px(11.))
+        .border_color(rgb(look.active))
+        .text_size(look.text(11.))
         .when(!pending.is_empty() && status.error.is_none(), |footer| {
             footer.child(
                 div()
                     .size(px(7.))
                     .rounded_full()
-                    .bg(rgb(theme.ink(0xe3b341))),
+                    .bg(rgb(look.ink(0xe3b341))),
             )
         })
         .child(
@@ -137,20 +138,25 @@ pub fn footer(
         )
         .when(!pending.is_empty(), |footer| {
             footer.child(
-                footer_button(theme, "settings-footer-save", message(SAVE_NOW, &[]), !busy)
+                footer_button(look, "settings-footer-save", message(SAVE_NOW, &[]), !busy)
                     .on_click(on_save),
             )
         })
         .child(
-            footer_button(theme, "settings-footer-reload", message(RELOAD, &[]), true)
+            footer_button(look, "settings-footer-reload", message(RELOAD, &[]), true)
                 .on_click(on_reload),
         )
 }
 
 /// A footer button: the kit's button on the footer's own ground, which is the
 /// window's background rather than the kit's surface.
-fn footer_button(theme: &Theme, id: &'static str, label: String, enabled: bool) -> Stateful<Div> {
-    crate::ui::button(theme, id, label, enabled).bg(rgb(theme.background))
+fn footer_button(
+    look: SettingsLook<'_>,
+    id: &'static str,
+    label: String,
+    enabled: bool,
+) -> Stateful<Div> {
+    crate::ui::button(&look, id, label, enabled).bg(rgb(look.background))
 }
 
 /// The section list's panel: a search box above the scrolled sections, its
@@ -158,7 +164,7 @@ fn footer_button(theme: &Theme, id: &'static str, label: String, enabled: bool) 
 /// column [`sections`] builds; `resize` and `search` are the window's own
 /// elements.
 pub fn panel(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     width: Pixels,
     resize: AnyElement,
     search: AnyElement,
@@ -177,9 +183,9 @@ pub fn panel(
         .flex_col()
         .p(px(12.))
         .gap(px(2.))
-        .bg(rgb(mix(theme.surface, theme.background, 25)))
+        .bg(rgb(mix(look.surface, look.background, 25)))
         .border_e(px(1.))
-        .border_color(rgb(theme.active))
+        .border_color(rgb(look.active))
         .child(
             div()
                 .debug_selector(|| "settings-nav-search".into())
@@ -193,7 +199,7 @@ pub fn panel(
 /// `Section::ALL`'s order. `probe` marks a row for a native test that reads
 /// where it painted; a build without those passes none.
 pub fn sections(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     selected: Section,
     handle: &ScrollHandle,
     probe: impl Fn(usize) -> Option<AnyElement>,
@@ -203,13 +209,13 @@ pub fn sections(
     let mut rows = Vec::new();
     for group in std::iter::once(None).chain(Group::ALL.map(Some)) {
         if let Some(group) = group {
-            rows.push(group_label(theme, group).into_any_element());
+            rows.push(group_label(look, group).into_any_element());
         }
         for (index, section) in Section::ALL.iter().copied().enumerate() {
             if section.group() != group {
                 continue;
             }
-            let mut row = section_row(theme, index, section, section == selected);
+            let mut row = section_row(look, index, section, section == selected);
             if let Some(probe) = probe(index) {
                 row = row.child(probe);
             }
@@ -239,7 +245,12 @@ pub fn sections(
 }
 
 /// One page's row: its mark and its name.
-fn section_row(theme: &Theme, index: usize, section: Section, selected: bool) -> Stateful<Div> {
+fn section_row(
+    look: SettingsLook<'_>,
+    index: usize,
+    section: Section,
+    selected: bool,
+) -> Stateful<Div> {
     let name = message(section.message(), &[]);
     div()
         .id(("settings-section", index))
@@ -255,31 +266,31 @@ fn section_row(theme: &Theme, index: usize, section: Section, selected: bool) ->
         .py(px(6.))
         .rounded(px(corners::CONTROL))
         .cursor_pointer()
-        .when(selected, |el| el.bg(rgb(theme.primary_wash())))
-        .hover(|el| el.bg(rgb(theme.active)))
+        .when(selected, |el| el.bg(rgb(look.primary_wash())))
+        .hover(|el| el.bg(rgb(look.active)))
         .child(
             svg()
                 .path(section.icon())
                 .size(px(17.))
                 .flex_none()
                 .text_color(rgb(if selected {
-                    theme.primary()
+                    look.primary()
                 } else {
-                    theme.subtext()
+                    look.subtext()
                 })),
         )
         .child(name)
 }
 
 /// A group's label, above its pages.
-fn group_label(theme: &Theme, group: Group) -> Div {
+fn group_label(look: SettingsLook<'_>, group: Group) -> Div {
     div()
         .debug_selector(move || format!("settings-group-{}", group.slug()))
         .px(px(10.))
         .pt(px(10.))
         .pb(px(4.))
-        .text_size(px(10.))
-        .text_color(rgb(theme.subtext()))
+        .text_size(look.text(10.))
+        .text_color(rgb(look.subtext()))
         .child(message(group.message(), &[]).to_uppercase())
 }
 

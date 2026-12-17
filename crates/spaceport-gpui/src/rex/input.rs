@@ -105,7 +105,8 @@ impl Input {
             Self::Attached(active) => {
                 let view = active.view.read(cx);
                 if let Some(frame) = view.live_frame() {
-                    pane["read_only"] = false.into();
+                    // Held typing means the shell's line is not the user's yet.
+                    pane["read_only"] = (!view.holds_input()).into();
                     pane["columns"] = frame.width.into();
                     pane["rows"] = frame.height.into();
                     Health::Live
@@ -212,15 +213,24 @@ impl Monitor {
         }
         Some(match &self.input {
             Input::Attached(active) if !active.mailbox.stopped() => {
-                if active.view.read(cx).live_frame().is_some() {
-                    fl!("sidebar-rex-input-live")
-                } else {
-                    fl!("sidebar-rex-input-start")
-                }
+                let view = active.view.read(cx);
+                input_message(view.holds_input(), view.live_frame().is_some())
             }
             Input::Off => return None,
             _ => fl!("sidebar-rex-input-failed"),
         })
+    }
+}
+
+/// The sidebar's word for the selected pane: typing it holds back until
+/// Ctrl-C, a stream that types, or one still connecting.
+fn input_message(held: bool, live: bool) -> String {
+    if held {
+        fl!("sidebar-rex-input-held")
+    } else if live {
+        fl!("sidebar-rex-input-live")
+    } else {
+        fl!("sidebar-rex-input-start")
     }
 }
 

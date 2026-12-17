@@ -5,7 +5,9 @@
 //! window to play in, and every id the page names is a message.
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
+use spaceport_settings::Theme;
 use std::{cell::RefCell, rc::Rc};
 
 /// A page that records every report its controls make.
@@ -19,6 +21,7 @@ struct Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let values = Values {
             open: self.open.as_ref(),
             ..self.values
@@ -26,7 +29,7 @@ impl Render for Harness {
         let reports = self.reports.clone();
         let view = cx.entity().downgrade();
         div().size_full().child(notifications(
-            &theme,
+            look,
             values,
             |_| None,
             move |report, window, cx| {

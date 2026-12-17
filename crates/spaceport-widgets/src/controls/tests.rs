@@ -37,8 +37,15 @@ impl Render for Harness {
             )
             .child(switch_track(&theme, "controls-switch-off", false, false))
             .child(
-                switch_row(&theme, "controls-row", "Copy on select", true, true)
-                    .on_click(move |_, _, _| labelled.set(labelled.get() + 1)),
+                switch_row(
+                    &theme,
+                    px(12.),
+                    "controls-row",
+                    "Copy on select",
+                    true,
+                    true,
+                )
+                .on_click(move |_, _, _| labelled.set(labelled.get() + 1)),
             )
             .child(
                 checkbox_row(
@@ -88,6 +95,47 @@ fn a_button_draws_its_label_and_answers_its_caller(cx: &mut TestAppContext) {
     assert_eq!(
         view.read_with(cx, |harness, _| harness.pressed.get()),
         pressed + 1
+    );
+}
+
+/// The switch row words its label at the size its caller asks for: the widget
+/// keeps no size of its own, so a page drawing at a larger UI size says so.
+#[gpui::test]
+fn a_switch_row_draws_its_label_at_the_caller_s_size(cx: &mut TestAppContext) {
+    struct Sized;
+
+    impl Render for Sized {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let theme = Theme::default();
+            div()
+                .size_full()
+                .child(switch_row(
+                    &theme,
+                    px(12.),
+                    "row-default",
+                    "Copy on select",
+                    true,
+                    true,
+                ))
+                .child(switch_row(
+                    &theme,
+                    px(20.),
+                    "row-larger",
+                    "Copy on select",
+                    true,
+                    true,
+                ))
+        }
+    }
+
+    let (_, cx) = cx.add_window_view(|_, _| Sized);
+    draw(cx);
+    draw(cx);
+    let default = f32::from(bounds(cx, "row-default-label").size.height);
+    let larger = f32::from(bounds(cx, "row-larger-label").size.height);
+    assert!(
+        larger > default * 1.4,
+        "the label draws at {larger} px, from {default} px"
     );
 }
 

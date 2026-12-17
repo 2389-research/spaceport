@@ -7,6 +7,9 @@
 //! herdr-core keeps the label, so this window finds the chat again after a
 //! restart, as any other window does.
 //!
+//! A chat here runs with `HERDR_PANE_ID` set to the empty string, so a Herdr 1
+//! pane id inherited from a core started in one cannot mislead the agent.
+//!
 //! The label is daemon data like Herdr's token: the address is derived from
 //! the id in this user's own directory, and only the core on this machine is
 //! attached. That core also lists the terminals of the machines it added

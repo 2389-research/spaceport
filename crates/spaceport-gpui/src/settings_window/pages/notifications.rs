@@ -41,7 +41,7 @@ impl SettingsWindow {
         };
         let view = cx.entity().downgrade();
         notifications::notifications(
-            page.theme,
+            page.look,
             values,
             |field| ui::editing(self.number_edit_for(field)),
             move |report, window, cx| {

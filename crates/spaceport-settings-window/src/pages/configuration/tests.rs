@@ -3,7 +3,9 @@
 //! and a gated row shows the window's reason.
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
+use spaceport_settings::Theme;
 use std::{cell::RefCell, rc::Rc};
 
 /// Every report the page made, in the order its buttons made them.
@@ -22,12 +24,14 @@ struct Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let reports = self.reports.clone();
-        div().size_full().p(px(20.)).child(configuration(
-            &theme,
-            self.values,
-            move |report, _, _| reports.borrow_mut().push(report),
-        ))
+        div()
+            .size_full()
+            .p(px(20.))
+            .child(configuration(look, self.values, move |report, _, _| {
+                reports.borrow_mut().push(report)
+            }))
     }
 }
 

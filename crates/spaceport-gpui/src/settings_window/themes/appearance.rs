@@ -6,6 +6,7 @@
 use super::{ROW_HEIGHT, Scope, SettingsWindow, grid};
 use crate::{config::ThemeName, direction::Logical, herdr_settings};
 use gpui::{prelude::*, *};
+use spaceport_settings_window::look::SettingsLook;
 use spaceport_settings_window::themes::appearance as paint;
 
 impl SettingsWindow {
@@ -82,7 +83,10 @@ impl SettingsWindow {
                                     let probe = None;
                                     paint::card(
                                         paint::Card {
-                                            theme: &this.theme,
+                                            look: SettingsLook::new(
+                                                &this.theme,
+                                                this.config.ui.size,
+                                            ),
                                             choice: &choice,
                                             index,
                                             selected: this.themes.selected == Some(index),
@@ -118,7 +122,7 @@ impl SettingsWindow {
         });
         paint::results(
             paint::Results {
-                theme: &self.theme,
+                look: SettingsLook::new(&self.theme, self.config.ui.size),
                 shown: self.themes.filtered.len(),
                 total,
                 discovering: self.themes.discovering,
