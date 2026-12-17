@@ -173,6 +173,7 @@ impl Monitor {
     /// A shared window left without a device by an explicit disconnect. Its
     /// Rex surface keeps the keyboard off the Herdr shell underneath until
     /// the user chooses Herdr or another device.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn choosing() -> Self {
         Self {
             view: View::Choosing,
