@@ -31,7 +31,7 @@ fn isolated(args: &[&str], state: &std::path::Path) -> Output {
 fn config_set_saves_the_next_agent_visit_choice() {
     let state = tempfile::Builder::new()
         .prefix("spcli-settings")
-        .tempdir_in("/tmp")
+        .tempdir()
         .unwrap();
     std::fs::create_dir(state.path().join("home")).unwrap();
     let local = state.path().join("config/spaceport/config.local.toml");
