@@ -37,6 +37,9 @@ add-device-rex-connect = Connect
 add-device-rex-disconnect = Disconnect
 add-device-rex-empty = No saved Rex devices.
 add-device-rex-window = Use a single Spaceport window to connect Rex.
+# A saved device the app opened at launch could not be reached. Its Connect
+# stays in Devices; only a device that verified before retries by itself.
+add-device-rex-startup-failed = Could not open { $device } at startup. Connect it again from Devices.
 
 # A saved Rex device's own panel, opened from the picker. Its name is a label:
 # the address under it is the identity, and renaming never changes it.
@@ -47,8 +50,7 @@ add-device-rex-label-taken = Another saved device already uses this name.
 add-device-rex-missing = That device is already gone. Close this panel and open Devices again.
 add-device-rex-auto-badge = Automatic
 # A switch: whether Spaceport opens this device by itself instead of only when
-# asked. Startup restore, which reads it, is its own task; the choice is saved
-# per device here.
+# asked. The launch's own connect reads it; the choice is saved per device here.
 add-device-rex-automatic = Connect automatically
 add-device-rex-automatic-note = Spaceport keeps this choice with the saved device. Every device saved before it starts off, so nothing begins connecting by itself.
 add-device-rex-move-up = Move up

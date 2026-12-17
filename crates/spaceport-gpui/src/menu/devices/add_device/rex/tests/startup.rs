@@ -1,0 +1,206 @@
+// ABOUTME: Check what a launch opens by itself, and what it says when one fails.
+// ABOUTME: Never connect for a device the user did not opt into, took off, or holds.
+use super::*;
+use crate::{
+    rex::restore::{
+        Resume,
+        tests::{host, key, roster, saved, saved_record},
+    },
+    sidebar::layout_tests::fixture_window,
+};
+
+/// A launch that read the catalog it saved, and the layout the last quit left.
+fn launch(
+    cx: &mut TestAppContext,
+    hosts: Vec<Host>,
+    record: Option<restore::Record>,
+) -> (Entity<SpaceportWindow>, &mut VisualTestContext) {
+    cx.update(|cx| {
+        crate::bind_keys(cx);
+        crate::rex_feature::install(true, cx);
+        let mut devices = record.map_or_else(Devices::default, Devices::with_restore);
+        for host in hosts {
+            devices.remember(host);
+        }
+        devices.queue_startup();
+        cx.set_global(devices);
+    });
+    cx.add_window_view(fixture_window)
+}
+
+/// The device a launch would have connected, with the roster it verified.
+fn connected(cx: &mut App, target: &str) {
+    let mut monitor = Monitor::alongside_herdr();
+    monitor.device = Some(target.into());
+    monitor.publish(roster("studio", "docs"));
+    cx.set_global(monitor);
+}
+
+#[test]
+fn a_launch_queues_only_the_devices_the_user_opted_into() {
+    let mut devices = Devices::with_hosts(vec![
+        host("lab", true),
+        host("office", false),
+        host("studio", true),
+    ]);
+    devices.queue_startup();
+    let queued: Vec<&str> = devices.startup.iter().map(String::as_str).collect();
+    assert_eq!(queued, ["lab", "studio"]);
+}
+
+#[gpui::test]
+fn rex_turned_off_opens_nothing_at_launch(cx: &mut TestAppContext) {
+    let (_view, cx) = launch(cx, vec![host("lab", true)], None);
+    cx.update(|_, cx| crate::rex_feature::install(false, cx));
+    cx.update(|_window, cx| {
+        Devices::start_next(cx);
+        assert!(cx.global::<Devices>().pending.is_none());
+        // The setting is not an answer about the device, so its place waits.
+        assert_eq!(cx.global::<Devices>().startup.len(), 1);
+    });
+}
+
+#[gpui::test]
+fn a_launch_waits_for_a_request_already_in_flight(cx: &mut TestAppContext) {
+    let (view, cx) = launch(cx, vec![host("lab", true)], None);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
+            cx.global_mut::<Devices>().pending = Some(Pending::Reconnect(Arc::new(())));
+            assert!(!view.open_next_rex(window, cx));
+            assert_eq!(
+                cx.global::<Devices>().startup.front().map(String::as_str),
+                Some("lab")
+            );
+            assert!(cx.global::<Devices>().error.is_none());
+        });
+    });
+}
+
+#[gpui::test]
+fn a_device_the_user_already_opened_is_passed_over(cx: &mut TestAppContext) {
+    let (view, cx) = launch(cx, vec![host("lab", true)], None);
+    cx.update(|_, cx| connected(cx, "lab"));
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
+            assert!(!view.open_next_rex(window, cx));
+        });
+    });
+    cx.update(|_, cx| {
+        // Nothing was left to restore for a device that is already on screen.
+        assert!(cx.global::<Devices>().startup.is_empty());
+        assert!(cx.global::<Devices>().pending.is_none());
+    });
+}
+
+#[gpui::test]
+fn a_launch_with_a_second_window_leaves_the_device_to_the_user(cx: &mut TestAppContext) {
+    let (view, cx) = launch(cx, vec![host("lab", true)], None);
+    let _other = cx.add_window(fixture_window);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
+            assert!(!view.open_next_rex(window, cx));
+            assert!(cx.global::<Devices>().pending.is_none());
+            assert_eq!(cx.global::<Devices>().startup.len(), 1);
+        });
+    });
+}
+
+#[gpui::test]
+fn a_launch_takes_the_saved_pane_without_claiming_the_surface_or_the_keys(cx: &mut TestAppContext) {
+    let (view, cx) = launch(
+        cx,
+        vec![host("lab", true)],
+        Some(saved_record(vec![saved("lab")])),
+    );
+    cx.update(|_, cx| connected(cx, "lab"));
+    cx.update(|window, cx| {
+        let focus = window.focused(cx);
+        view.update(cx, |view, cx| {
+            assert!(!cx.global::<Monitor>().visible());
+            view.resume_rex_startup(
+                "lab",
+                Resume::Open {
+                    key: key("b"),
+                    scroll: 0,
+                },
+                cx,
+            );
+            // The surface stays on Herdr and the keys where the user left
+            // them, while the device points at the pane the last quit saved.
+            assert_eq!(window.focused(cx), focus);
+            assert!(!cx.global::<Monitor>().visible());
+            assert_eq!(cx.global::<Monitor>().selected_pane(), Some(&key("b")));
+            assert!(cx.global::<Devices>().input_workers.is_empty());
+            assert!(view.rex_pane_key(cx).is_none());
+            assert!(view.flash.is_none());
+        });
+    });
+}
+
+#[gpui::test]
+fn a_launch_names_a_saved_pane_the_device_no_longer_has(cx: &mut TestAppContext) {
+    let (view, cx) = launch(
+        cx,
+        vec![host("lab", true)],
+        Some(saved_record(vec![saved("lab")])),
+    );
+    cx.update(|_, cx| connected(cx, "lab"));
+    cx.update(|window, cx| {
+        let focus = window.focused(cx);
+        view.update(cx, |view, cx| {
+            for (resumed, expected) in [
+                (Resume::Missing, fl!("sidebar-rex-restore-missing")),
+                (Resume::Replaced, fl!("sidebar-rex-restore-replaced")),
+            ] {
+                view.resume_rex_startup("lab", resumed, cx);
+                assert_eq!(
+                    view.flash.as_ref().map(|(flash, _)| flash.text.to_string()),
+                    Some(expected)
+                );
+                // Neither opens a replacement: the device keeps the pane the
+                // roster selected for it.
+                assert_eq!(cx.global::<Monitor>().selected_pane(), Some(&key("a")));
+            }
+            assert_eq!(window.focused(cx), focus);
+            assert!(!cx.global::<Monitor>().visible());
+            assert!(cx.global::<Devices>().input_workers.is_empty());
+        });
+    });
+}
+
+#[gpui::test]
+fn a_device_that_fails_to_open_at_launch_is_named_in_a_notice(cx: &mut TestAppContext) {
+    let (view, cx) = launch(cx, vec![host("lab", true)], None);
+    cx.update(|_window, cx| {
+        view.update(cx, |view, cx| {
+            view.refuse_rex(
+                "lab",
+                "Lab",
+                Keys::Startup,
+                Refusal::new(Failure::Unreachable, fl!("add-device-rex-failed")),
+                cx,
+            );
+            assert_eq!(
+                view.flash.as_ref().map(|(flash, _)| flash.text.to_string()),
+                Some(fl!("add-device-rex-startup-failed", device = "Lab"))
+            );
+            assert_eq!(
+                cx.global::<Devices>().error,
+                Some(fl!("add-device-rex-failed"))
+            );
+            // A person's refusal is the picker's to show, not a launch notice.
+            view.flash = None;
+            view.refuse_rex(
+                "lab",
+                "Lab",
+                Keys::Person,
+                Refusal::new(Failure::AuthorizationDenied, fl!("add-device-rex-failed")),
+                cx,
+            );
+            assert!(view.flash.is_none());
+        });
+    });
+}

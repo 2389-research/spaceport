@@ -11,6 +11,8 @@ mod reconnect_focus;
 mod recovery_request;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod restart;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod startup;
 
 #[test]
 fn preset_labels_show_the_connection_without_repeating_the_address() {
