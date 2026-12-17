@@ -4,6 +4,7 @@ use super::*;
 use spaceport_client::protocol::ClientShellSnapshot;
 
 // keep-sorted start
+mod detached_reason;
 mod follow;
 mod host;
 mod order;

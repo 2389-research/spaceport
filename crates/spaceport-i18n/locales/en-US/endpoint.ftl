@@ -18,6 +18,9 @@ endpoint-status =
         [online] online
        *[connecting] connecting
     }
+# A detached device that still knows why it cannot connect, such as a Herdr
+# too old for this app. $reason is its own words from endpoint-status.
+endpoint-status-detached-because = Detached: { $reason }
 # A pane program copied text to the clipboard with OSC 52. It is worded apart
 # from the user's own selection copy (window-find-copied) because the text came
 # from inside the terminal, not from a gesture of theirs.

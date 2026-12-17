@@ -214,13 +214,25 @@ impl Endpoint {
     }
 
     /// The endpoint's state as `herdr-gpui` commands report it, in English.
-    pub fn status(&self) -> &'static str {
-        self.phase().status()
+    /// A detached host that still knows why it cannot connect names that
+    /// reason after `detached`, as its picker row does.
+    pub fn status(&self) -> String {
+        let phase = self.phase();
+        match self.host.detached_reason() {
+            Some(reason) => format!("{}: {}", phase.status(), reason.status()),
+            None => phase.status().to_owned(),
+        }
     }
 
     /// The endpoint's state as the device picker shows it.
     pub fn status_label(&self) -> String {
-        fl!("endpoint-status", state = self.phase().as_str())
+        match self.host.detached_reason() {
+            Some(reason) => fl!(
+                "endpoint-status-detached-because",
+                reason = fl!("endpoint-status", state = reason.as_str())
+            ),
+            None => fl!("endpoint-status", state = self.phase().as_str()),
+        }
     }
 
     /// This host as the sidebar's row and rail renderers read it. They take

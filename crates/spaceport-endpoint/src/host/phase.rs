@@ -81,3 +81,25 @@ pub(super) fn of(link: &Link) -> Phase {
         None => Phase::Connecting,
     }
 }
+
+/// The refusal a detached link still carries. Detaching keeps a version or
+/// missing failure, so a host that cannot connect names why rather than
+/// falling back to a bare `detached`; a transport failure and a stopped daemon
+/// are what detaching is for and are forgotten.
+pub(super) fn detached_reason(link: &Link) -> Option<Phase> {
+    let Link::Detached { why, .. } = link else {
+        return None;
+    };
+    match why {
+        Some(Failure::Version {
+            mismatch: VersionMismatch::DaemonOutdated { .. },
+            ..
+        }) => Some(Phase::DaemonOutdated),
+        Some(Failure::Version {
+            mismatch: VersionMismatch::ClientOutdated { .. },
+            ..
+        }) => Some(Phase::ClientOutdated),
+        Some(Failure::Missing { .. }) => Some(Phase::HerdrMissing),
+        Some(Failure::Stopped { .. } | Failure::Transport { .. }) | None => None,
+    }
+}
