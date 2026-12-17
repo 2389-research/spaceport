@@ -1,6 +1,7 @@
 // ABOUTME: Exercise the saved Rex layout: what a quit records, and what a fresh roster may open.
 // ABOUTME: Use explicit temporary directories and rosters for every read, write and check.
 use super::*;
+use crate::rex::tests::surface;
 use serde_json::{Value, json};
 use spaceport_control_protocol::protocol::rex::Failure;
 use std::os::unix::fs::PermissionsExt;
@@ -93,7 +94,7 @@ fn live(target: &str, observation: Observation, pane: &str, cx: &mut App) {
         ..Monitor::default()
     };
     monitor.publish(observation);
-    assert!(monitor.select(&key(pane)));
+    assert!(monitor.select(&key(pane), surface()));
     cx.set_global(monitor);
 }
 
@@ -106,7 +107,7 @@ async fn a_device_behind_the_one_on_screen_keeps_its_own_pane(cx: &mut gpui::Tes
         let mut monitor = Monitor::alongside_herdr();
         monitor.device = Some("lab".into());
         monitor.publish(roster("studio", "docs"));
-        assert!(monitor.select(&key("b")));
+        assert!(monitor.select(&key("b"), surface()));
         // A device moves behind another with its selection intact, which is
         // what `Monitor::foreground` leaves when it swaps in the next device.
         monitor.view = crate::rex::View::Herdr;

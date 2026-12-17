@@ -146,7 +146,7 @@ impl SpaceportWindow {
                     continue;
                 }
             }
-            let selected = !Self::rex_visible(cx) && endpoint_index == self.selected_endpoint;
+            let selected = !self.rex_visible(cx) && endpoint_index == self.selected_endpoint;
             let mark =
                 wash::HostMark::resolve(&self.config.sidebar_style, view.label, selected, theme);
             if m.headed {

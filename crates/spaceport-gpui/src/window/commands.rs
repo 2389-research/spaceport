@@ -406,7 +406,7 @@ impl SpaceportWindow {
             return Ok(());
         }
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        if Self::rex_visible(cx) && !crate::rex::allows(command) {
+        if self.rex_visible(cx) && !crate::rex::allows(command) {
             return Ok(());
         }
         if !self.core_enabled() && crate::core_feature::command_requires_core(command) {
@@ -418,7 +418,7 @@ impl SpaceportWindow {
             self.input_probe.actions += 1;
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        if command == Command::Workspace && Self::rex_visible(cx) {
+        if command == Command::Workspace && self.rex_visible(cx) {
             return self
                 .new_rex_workspace(window, cx)
                 .map_err(Refusal::RexWorkspace);
@@ -429,7 +429,7 @@ impl SpaceportWindow {
         match self.dispatch(command, window, cx) {
             Run::Done => Ok(()),
             Run::Refused(refusal) => Err(refusal),
-            Run::FallsThrough if Self::rex_visible(cx) => Ok(()),
+            Run::FallsThrough if self.rex_visible(cx) => Ok(()),
             Run::FallsThrough => self.request_daemon_command(command, window, cx),
         }
     }

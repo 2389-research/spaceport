@@ -285,7 +285,8 @@ impl Terminals {
         {
             return false;
         }
-        if !cx.global_mut::<Monitor>().select(key) {
+        let surface = window.window_handle().window_id();
+        if !cx.global_mut::<Monitor>().select(key, surface) {
             return false;
         }
         if self.active.key != *key
@@ -399,7 +400,8 @@ async fn attach(
             .map(|backend| Pane::open(backend, host, cx))
             .transpose()?;
         window.focus(&active.view.read(cx).focus_handle().clone(), cx);
-        cx.global_mut::<Monitor>().select(&active.key);
+        let surface = window.window_handle().window_id();
+        cx.global_mut::<Monitor>().select(&active.key, surface);
         host.rex_terminal = Some(Terminals { active, other });
         cx.notify();
         Ok(())

@@ -220,7 +220,7 @@ fn disconnect_and_recovery_apply_only_to_the_requested_target(cx: &mut TestAppCo
         view.disconnect_rex("office", cx);
         // The device that had the keys is gone, and the window takes none for
         // the Herdr shell until the user chooses one.
-        assert!(SpaceportWindow::rex_visible(cx));
+        assert!(view.rex_visible(cx));
         assert!(cx.global::<Monitor>().choosing_a_destination());
         assert!(view.select_rex_device_space(Some("studio"), "s", window, cx));
         assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("studio"));

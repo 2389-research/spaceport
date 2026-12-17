@@ -230,7 +230,7 @@ impl SpaceportWindow {
         {
             return true;
         }
-        if !monitor.visible() || monitor.health != Health::Live || self.menu.page.is_some() {
+        if !self.rex_visible(cx) || monitor.health != Health::Live || self.menu.page.is_some() {
             cx.global_mut::<Monitor>().pending_workspace = None;
             return true;
         }

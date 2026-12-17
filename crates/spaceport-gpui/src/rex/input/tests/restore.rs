@@ -19,7 +19,7 @@ fn an_attached_pane_saves_the_history_offset_it_was_scrolled_to(cx: &mut gpui::T
         };
         monitor.publish(roster("studio", "docs"));
         let key = key("b");
-        assert!(monitor.select(&key));
+        assert!(monitor.select(&key, surface()));
         let link = worker::Link::for_test();
         let mailbox = link.mailbox.clone();
         let Ok(id) = TerminalId::new("b") else {

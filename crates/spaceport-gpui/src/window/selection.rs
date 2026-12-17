@@ -94,7 +94,7 @@ impl SpaceportWindow {
         clicks: usize,
         cx: &mut Context<Self>,
     ) {
-        if Self::rex_visible(cx) {
+        if self.rex_visible(cx) {
             return;
         }
         // A click hands the terminal back from copy mode.

@@ -176,7 +176,7 @@ fn mixed_rex_steps_across_backends_and_keeps_stale_selection_safe(cx: &mut gpui:
             assert!(view.pending_navigation.is_none());
             view.command(Command::ClosePane, window, cx);
             assert!(view.menu.page.is_none());
-            assert!(SpaceportWindow::rex_visible(cx));
+            assert!(view.rex_visible(cx));
         });
     });
 }
@@ -429,7 +429,7 @@ fn empty_rex_host_can_own_new_workspace_without_an_open_terminal(cx: &mut gpui::
     cx.simulate_click(point, Modifiers::default());
     view.read_with(cx, |host, cx| {
         assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("office"));
-        assert!(SpaceportWindow::rex_visible(cx));
+        assert!(host.rex_visible(cx));
         assert!(host.rex_pane_key(cx).is_none());
     });
 }
@@ -490,7 +490,7 @@ fn device_review_empty_rex_host_adds_a_keyboard_stop(cx: &mut gpui::TestAppConte
     cx.simulate_event(gpui::KeyUpEvent { keystroke });
     view.read_with(cx, |host, cx| {
         assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("office"));
-        assert!(SpaceportWindow::rex_visible(cx));
+        assert!(host.rex_visible(cx));
         assert!(host.rex_pane_key(cx).is_none());
     });
 }

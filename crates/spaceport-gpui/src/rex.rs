@@ -104,6 +104,10 @@ pub(crate) struct Monitor {
     restore_scroll: Option<(Key, u32)>,
     screens: panes::Samples,
     selected: Option<Arc<str>>,
+    /// The one window that draws this device's surface. Closing it, or
+    /// showing Herdr in its place, leaves the device observant and shown by
+    /// no window until one picks it up again.
+    surface: Option<gpui::WindowId>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     tasks: Vec<gpui::Task<()>>,
     view: View,
@@ -226,6 +230,55 @@ impl Monitor {
         self.view != View::Herdr
     }
 
+    /// Whether `window` is the one window that draws this device's surface.
+    /// The device keeps its observation and its selection; only the window
+    /// holding the surface paints it, so two windows never share one view.
+    pub(crate) fn shows(&self, window: gpui::WindowId) -> bool {
+        self.visible() && self.surface == Some(window)
+    }
+
+    /// Claims the surface for `window` when no window holds it, which is how a
+    /// window opening after the last one closed brings a device back on screen.
+    pub(crate) fn claim_unheld(&mut self, window: gpui::WindowId) {
+        if self.surface.is_none() {
+            self.take_surface(window);
+        }
+    }
+
+    /// Gives the surface to `window`, and gives the streams of the window it
+    /// came from back to the server: those views belong to that window's
+    /// frames, so they are not reused here.
+    pub(crate) fn take_surface(&mut self, surface: gpui::WindowId) {
+        if self.surface == Some(surface) {
+            return;
+        }
+        self.surface = Some(surface);
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        {
+            self.input.release();
+            self.parked.clear();
+        }
+    }
+
+    /// Gives the surface back only if `window` was the one holding it, which
+    /// is what a closing window asks.
+    pub(crate) fn release_window(&mut self, window: gpui::WindowId) {
+        if self.surface == Some(window) {
+            self.release_surface();
+        }
+    }
+
+    /// Ends this window's hold on the surface. Nothing samples or types until
+    /// a window shows the device again; the sessions stay where they are.
+    pub(crate) fn release_surface(&mut self) {
+        self.surface = None;
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        {
+            self.input.release();
+            self.parked.clear();
+        }
+    }
+
     pub(crate) fn show_herdr(cx: &mut gpui::Context<crate::SpaceportWindow>) {
         if cx
             .try_global::<Self>()
@@ -235,6 +288,7 @@ impl Monitor {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             monitor.park_input();
             monitor.view = View::Herdr;
+            monitor.surface = None;
             cx.notify();
         }
     }
@@ -243,8 +297,9 @@ impl Monitor {
     /// Rex surface keeps the keyboard off the Herdr shell underneath until
     /// the user chooses Herdr or another device.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    pub(crate) fn choosing() -> Self {
+    pub(crate) fn choosing(surface: gpui::WindowId) -> Self {
         Self {
+            surface: Some(surface),
             view: View::Choosing,
             ..Self::default()
         }

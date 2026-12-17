@@ -455,7 +455,8 @@ impl SpaceportWindow {
                 .try_global::<Monitor>()
                 .is_some_and(|m| !m.standalone() && m.visible())
             {
-                cx.set_global(Monitor::choosing());
+                let surface = self.window_id;
+                cx.set_global(Monitor::choosing(surface));
             } else if let Some(next) = cx.global_mut::<Devices>().background.pop() {
                 cx.set_global(next);
             } else {

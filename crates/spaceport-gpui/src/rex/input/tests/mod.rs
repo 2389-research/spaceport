@@ -1,6 +1,7 @@
 // ABOUTME: Verify that live Rex panes use their existing stream for display.
 // ABOUTME: Keep passive exports available to siblings and after a stream stops.
 use super::*;
+use crate::rex::tests::surface;
 mod held;
 mod refresh;
 mod restore;
@@ -16,7 +17,7 @@ fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
         monitor.publish(sample);
         let key: Key = ("s".into(), "b".into());
         let sibling: Key = ("s".into(), "c".into());
-        assert!(monitor.select(&key));
+        assert!(monitor.select(&key, surface()));
         let targets = |m: &Monitor| m.screen_target().map(|(_, keys)| keys);
         assert_eq!(targets(&monitor), Some(vec![key.clone(), sibling.clone()]));
         let cached = Arc::new(spaceport_backend::FrameData {
@@ -60,15 +61,15 @@ fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
         );
         assert!(monitor.screen(&key, revision).is_none());
         assert_eq!(targets(&monitor), Some(vec![sibling.clone()]));
-        assert!(monitor.select(&sibling));
+        assert!(monitor.select(&sibling, surface()));
         assert!(monitor.input_view().is_none());
         assert!(monitor.sibling_view(&key).is_some());
         assert_eq!(targets(&monitor), Some(vec![sibling.clone()]));
         // An explicit passive selection must still have an export for the CLI.
-        assert!(monitor.select(&key));
+        assert!(monitor.select(&key, surface()));
         assert!(monitor.sibling_view(&key).is_none());
         assert_eq!(targets(&monitor), Some(vec![key.clone(), sibling.clone()]));
-        assert!(monitor.select(&sibling));
+        assert!(monitor.select(&sibling, surface()));
         mailbox.stop();
         assert!(!monitor.screens.frames.contains_key(&key));
         assert!(monitor.screens.frames.contains_key(&sibling));
@@ -98,7 +99,7 @@ fn changing_devices_parks_the_original_stream_and_revokes_workspace_creation(
         };
         let view = terminal_view(&host, id, link, cx);
         let lab = cx.global_mut::<Monitor>();
-        assert!(lab.select(&key));
+        assert!(lab.select(&key, surface()));
         lab.activate(Active {
             key: key.clone(),
             window: "w1".into(),
