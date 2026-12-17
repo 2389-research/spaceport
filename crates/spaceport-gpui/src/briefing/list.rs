@@ -29,6 +29,8 @@
 //!   `ambiguous` count named a pane the daemon listed twice, and its
 //!   `unidentified` count named no place, so neither entry got a row and the
 //!   list is not presented as the whole reading.
+//! - the reading's `host` is the device it was read from, so a view can name the
+//!   machine that listed no agent instead of saying "this device" for every one.
 //! - [`Chosen`] is the person's selection: the entry drawn as theirs, nothing
 //!   selected at all, or why no entry of this reading is the session they
 //!   picked — gone, ambiguous, empty or another host's.
@@ -62,6 +64,7 @@ use super::{
     selection::{self, Key, Row, Selection},
 };
 use spaceport_client::{
+    ConnectTarget,
     briefing_attention::{Attention, Failure, attention},
     briefing_status::Age,
 };
@@ -82,6 +85,10 @@ pub(crate) enum List {
         chosen: Chosen,
         /// One entry per row the reading holds, in the daemon's order.
         entries: Vec<Entry>,
+        /// The device this reading was made from. A view names the machine an
+        /// empty list is about from it, so the words are the reading's own and
+        /// never another device's.
+        host: ConnectTarget,
         /// Whether this endpoint's link still refreshes the reading these
         /// entries were made from.
         link: Link,
@@ -128,6 +135,9 @@ impl List {
             ambiguous: held.ambiguous(),
             chosen,
             entries,
+            // The rows come from one attachment, and this is the device it
+            // names: the roster never joins two devices' readings.
+            host: held.attachment().host().clone(),
             link,
             unidentified: held.unidentified(),
         }

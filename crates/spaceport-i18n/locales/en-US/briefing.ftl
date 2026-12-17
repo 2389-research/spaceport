@@ -9,8 +9,13 @@ briefing-list-label = Agents since last check
 # any session, which is not the same as a device that listed no agent.
 briefing-list-unread = Reading this device's agents…
 
-# The reading listed no agent at all.
-briefing-list-empty = No agents are running on this device.
+# The reading listed no agent at all. Each state names the one machine the
+# reading came from and one next step there. Nothing is installed or started
+# for the person: an agent appears only once its daemon reports one.
+briefing-list-empty-this-machine = No agents are running on this machine. Open a terminal here and start an agent; Briefing lists it once it runs.
+# The same state for another machine; $host is the SSH host the reading came
+# from, such as studio.example.
+briefing-list-empty-other = No agents are running on { $host }. Open a terminal on that host and start an agent; Briefing lists it once it runs.
 
 # The link stopped refreshing, so every row, or a detail, is what the device
 # last reported rather than what it says now.

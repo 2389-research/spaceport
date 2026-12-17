@@ -59,6 +59,7 @@ fn an_endpoints_list_draws_the_roster_this_endpoint_read() {
                 ambiguous,
                 chosen,
                 entries,
+                host: _,
                 link,
                 unidentified,
             },

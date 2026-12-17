@@ -21,9 +21,19 @@ fn drawn(list: &List) -> (&[Entry], usize, usize, &Chosen, Link) {
             ambiguous,
             chosen,
             entries,
+            host: _,
             link,
             unidentified,
         } => (entries, *ambiguous, *unidentified, chosen, *link),
+    }
+}
+
+/// The device the reading behind `list` came from, or `None` before any
+/// reading has arrived.
+fn host_of(list: &List) -> Option<&ConnectTarget> {
+    match list {
+        List::Unread => None,
+        List::Read { host, .. } => Some(host),
     }
 }
 
@@ -197,6 +207,39 @@ fn a_reading_that_lists_no_session_is_an_empty_list() {
         chosen,
         &Chosen::Refused(Refusal::Empty),
         "an empty list is not a session that left"
+    );
+}
+
+#[test]
+fn an_empty_list_states_the_device_its_reading_came_from() {
+    let studio = ssh("studio");
+    let here = published(&local(), &listing("boot-v1", 7, &[]));
+    let there = published(&studio, &listing("boot-v2", 1, &[]));
+
+    let list = List::prepare(&here, None, Link::Current, NOW_MS);
+    assert_eq!(
+        host_of(&list),
+        Some(&local()),
+        "a list names the device its own reading came from"
+    );
+    let list = List::prepare(&there, None, Link::Current, NOW_MS);
+    assert_eq!(
+        host_of(&list),
+        Some(&studio),
+        "another device's reading names that device, never this machine"
+    );
+}
+
+#[test]
+fn a_connection_that_has_no_reading_names_no_device() {
+    let roster = attached(&local(), 3);
+
+    let list = List::prepare(&roster, None, Link::Current, NOW_MS);
+
+    assert_eq!(
+        host_of(&list),
+        None,
+        "a list that read nothing names no machine at all"
     );
 }
 
