@@ -40,6 +40,19 @@ use tungstenite::{
 
 const PROTOCOL: &str = "rex.control.v1";
 
+// A layout that changes under every read is not transport loss. Retry while the
+// connection stays healthy so the published roster and its streams survive.
+const MOVING_RETRIES: usize = 64;
+const MOVING_BACKOFF: Duration = Duration::from_millis(5);
+const MOVING_BACKOFF_CAP: Duration = Duration::from_millis(80);
+
+/// What one publish from an observation epoch carries. A refreshing frame
+/// repeats no roster: the last complete frame stands until a scan settles.
+pub enum Observed<'a> {
+    Refreshing,
+    Settled(&'a Roster),
+}
+
 #[derive(Deserialize)]
 struct Welcome {
     #[serde(rename = "type")]
@@ -66,7 +79,7 @@ pub(crate) struct Control<S> {
 pub fn observe<S: Read + Write>(
     stream: S,
     pin: &[u8],
-    mut publish: impl FnMut(&Roster) -> Result<bool>,
+    mut publish: impl FnMut(Observed<'_>) -> Result<bool>,
 ) -> Result<()> {
     let mut client = Control::open_at(stream, &Pin::decode(pin)?.endpoint)?;
     let result = client.run(pin, &mut publish);
@@ -210,13 +223,46 @@ impl<S: Read + Write> Control<S> {
         }
     }
 
-    fn run(&mut self, pin: &[u8], publish: &mut impl FnMut(&Roster) -> Result<bool>) -> Result<()> {
-        let mut roster = self.authenticate(pin)?;
+    fn run(
+        &mut self,
+        pin: &[u8],
+        publish: &mut impl FnMut(Observed<'_>) -> Result<bool>,
+    ) -> Result<()> {
+        let roster = self.authenticate(pin)?;
+        self.follow(roster, publish)
+    }
+
+    fn follow(
+        &mut self,
+        mut roster: Roster,
+        publish: &mut impl FnMut(Observed<'_>) -> Result<bool>,
+    ) -> Result<()> {
         let mut history = History::default();
         let mut initial = true;
+        let mut moves = 0usize;
         loop {
             let previous = std::mem::take(&mut roster.sessions);
-            let (start, marks) = self.refresh(&mut roster, initial)?;
+            // The subscription is requested once per epoch, before the first scan.
+            // A retry only re-reads, so it never replays that request.
+            let (start, marks) = match self.refresh(&mut roster, initial && moves == 0) {
+                Ok(settled) => {
+                    moves = 0;
+                    settled
+                }
+                // Discard the mixed snapshot, keep the last complete roster, and
+                // retry once the server has had time to settle. The connection and
+                // its independently verified streams are never released here.
+                Err(crate::Error::Control(Error::Moving)) if moves < MOVING_RETRIES => {
+                    roster.sessions = previous;
+                    if moves == 0 && !publish(Observed::Refreshing)? {
+                        return Ok(());
+                    }
+                    std::thread::sleep(moving_backoff(moves));
+                    moves += 1;
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
             history.observe(&roster)?;
             if (initial || previous != roster.sessions) && !publish_bounded(&roster, publish)? {
                 return Ok(());
@@ -248,10 +294,16 @@ impl<S: Read + Write> Control<S> {
 
 fn publish_bounded(
     roster: &Roster,
-    publish: &mut impl FnMut(&Roster) -> Result<bool>,
+    publish: &mut impl FnMut(Observed<'_>) -> Result<bool>,
 ) -> Result<bool> {
     if serde_json::to_vec(roster)?.len() > MAX_ROSTER_BYTES {
         return Err(crate::Error::TooLarge);
     }
-    publish(roster)
+    publish(Observed::Settled(roster))
+}
+
+fn moving_backoff(moves: usize) -> Duration {
+    MOVING_BACKOFF
+        .saturating_mul(1 << moves.min(4))
+        .min(MOVING_BACKOFF_CAP)
 }

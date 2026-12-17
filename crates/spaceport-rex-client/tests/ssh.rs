@@ -14,7 +14,10 @@ fn passive_ssh() -> Result<(), Box<dyn std::error::Error>> {
     let pin = control::Pin::decode(&connection.pin)?;
     let _screens = control::Screens::open(connection.screens, &connection.pin)?;
     let mut observed = false;
-    control::observe(connection.observer, &connection.pin, |roster| {
+    control::observe(connection.observer, &connection.pin, |frame| {
+        let control::Observed::Settled(roster) = frame else {
+            return Ok(true);
+        };
         assert!(roster.instance_id == pin.instance_id && roster.host_id == pin.host_id);
         connection.guard.activate()?;
         observed = true;

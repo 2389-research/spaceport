@@ -234,13 +234,15 @@ impl<S: Read + Write> Control<S> {
         Ok(pin)
     }
 
+    // Request the event subscription on the first scan of an epoch. A retry
+    // re-reads the roster and never replays that request.
     pub(super) fn refresh(
         &mut self,
         roster: &mut Roster,
-        initial: bool,
+        subscribe: bool,
     ) -> Result<(u64, HashMap<String, u64>)> {
         'scan: for attempt in 0..3 {
-            let first = if initial && attempt == 0 {
+            let first = if subscribe && attempt == 0 {
                 self.call("session.attach_all", json!({"event_scope":"all"}))?
             } else {
                 self.call("session.list", json!({}))?

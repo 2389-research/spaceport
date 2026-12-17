@@ -25,6 +25,8 @@ use feed::{Feed, Publisher};
 mod device;
 mod screens;
 pub(crate) use device::Ready;
+#[cfg(test)]
+mod tests;
 
 #[cfg(target_os = "macos")]
 pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
@@ -144,11 +146,17 @@ fn read_verified(path: &Path, socket: &UnixStream, send: &Publisher) -> Result<(
 }
 
 fn watch(socket: impl Read + std::io::Write, pin: &[u8], send: &Publisher) -> Result<()> {
-    control::observe(socket, pin, |roster| {
-        let next = Observation::prepare(roster)?;
-        send.publish(Ok(next))?;
-        Ok(true)
-    })
+    control::observe(socket, pin, |observed| send_observed(observed, send))
+}
+
+fn send_observed(observed: control::Observed<'_>, send: &Publisher) -> Result<bool> {
+    // A scan abandoned for a moving layout repeats no roster. The last complete
+    // frame stands, so its streams and the input bound to them stay as they were.
+    let control::Observed::Settled(roster) = observed else {
+        return Ok(true);
+    };
+    send.publish(Ok(Observation::prepare(roster)?))?;
+    Ok(true)
 }
 
 #[cfg(target_os = "macos")]
