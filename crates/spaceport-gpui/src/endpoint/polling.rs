@@ -41,8 +41,9 @@ fn awaiting_surface(activation: &crate::state::activation::Fence) -> bool {
 impl Endpoint {
     /// The connection this endpoint's records name, as the log stamps them:
     /// `None` until the endpoint's first attempt, and no daemon boot until that
-    /// attempt's handshake names one. A link that is down keeps the epoch of the
-    /// attempt that ended.
+    /// attempt's handshake names one. A detached or lost link keeps the epoch of
+    /// the attempt that ended; a retired connection is replaced with one that
+    /// names nothing until it dials.
     pub(crate) fn correlation(&self) -> Option<spaceport_client::correlation::Connection> {
         Some(spaceport_client::correlation::Connection {
             endpoint: Some(self.id.clone()),
@@ -104,8 +105,10 @@ impl SpaceportWindow {
 
     pub(crate) fn poll_endpoints(&mut self, cx: &mut Context<Self>) {
         // A Core-only view has no legacy endpoint to poll. Its Core link is
-        // handled later in the window tick.
+        // handled later in the window tick, and no connection is left to name
+        // the records captured in the meantime.
         if self.endpoints.is_empty() {
+            spaceport_client::correlation::publish(None);
             return;
         }
         self.poll_connection_setup(cx);

@@ -392,8 +392,9 @@ impl ConnectionBridge {
                 .map_err(crate::Error::from)
             });
         if let Err(error) = result {
-            // No worker started, so the last attempt is not this one.
-            self.epoch = None;
+            // The io worker did start and its records already name this
+            // attempt, even though the event reader never did; the published
+            // terms keep the same epoch rather than disagreeing with them.
             tracing::warn!(
                 category = "bridge_startup",
                 "Connection bridge startup failed"

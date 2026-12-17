@@ -56,6 +56,7 @@ mod navigation;
 mod partial_input;
 #[cfg(windows)]
 mod partial_input_windows;
+mod session_deadline;
 mod session_key;
 mod session_state;
 mod sleep;

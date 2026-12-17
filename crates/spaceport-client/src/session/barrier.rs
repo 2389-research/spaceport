@@ -5,7 +5,7 @@
 
 use super::{Pending, Session};
 use crate::{
-    Error, Result,
+    Error, Result, correlation,
     event::ClientEvent,
     handle::Command,
     limits::{MAX_RESPONSE_BYTES, SLOW_REQUEST},
@@ -116,8 +116,12 @@ fn delivery(request_id: String, response: Value) -> Option<ClientEvent> {
     })
 }
 
-/// Parses a fully assembled response and checks it answers `request_id`.
+/// Parses a fully assembled response and checks it answers `request_id`. The
+/// dispatch's send-side scope has ended by the time a response resolves, so the
+/// response's own records name it here; the send-side scope is never held across
+/// the wait, which would stamp input written meanwhile.
 fn completed(bytes: &[u8], request_id: &str, started: Instant) -> Result<Value> {
+    let _operation = correlation::operation(request_id);
     let response: Value = serde_json::from_slice(bytes)?;
     if response.get("id").and_then(Value::as_str) != Some(request_id) {
         return Err(Error::ResponseId);
@@ -206,3 +210,7 @@ impl Session {
         });
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests;

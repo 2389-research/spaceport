@@ -26,10 +26,14 @@ follows that and says so where it is set:
   epoch; a restarted daemon brings a new boot.
 - **Operation = one command dispatch.** The id is the wire's own request id
   (`gpui-<n>`), minted at the single in-flight request point
-  (`ClientHandle::request`) and entered for that dispatch only: `request sent`,
-  `command rejected`, and the request timeout. A user action that issues several
-  commands names several operations, one each, and nothing groups them; no
-  record captured outside a dispatch names one.
+  (`ClientHandle::request`) and entered at each end of that dispatch,
+  separately: when the command goes out (`request sent`, `command rejected`),
+  when its answer resolves (`API request completed`, `slow API request
+  completed`, `API request failed`), and when its deadline fires (the request
+  timeout). The send-side scope is never held across the wait, so input written
+  meanwhile is not stamped with it; the response side enters the id again. A
+  user action that issues several commands names several operations, one each,
+  and nothing groups them; no record captured outside a dispatch names one.
 - **Boot = the daemon's own id**, unchanged from the handshake snapshot: the
   join to the daemon's side of the story, not part of the client's epoch.
 
@@ -59,9 +63,14 @@ invents no log field and stays the fence term it was.
   `endpoint handshake accepted`, `request sent`, `command rejected` and
   `connection ended with transport or protocol failure` all name the attempt.
 - First snapshot of that connection: names the daemon boot (`session`), so
-  `initial snapshot ready` and everything after it carry it.
-- One request dispatch: `request sent`, `command rejected` and the request
-  timeout take the request id for the duration of that dispatch only.
+  `initial snapshot ready` and everything after it *on the worker thread* carry
+  it. The app's reader thread keeps the boot it entered at spawn (none): it
+  reads the snapshot but does not name it.
+- One dispatch, at both ends: `request sent` and `command rejected` name the
+  request while the command goes out, and the response's own records
+  (`barrier`) name it again when the answer resolves; the request timeout names
+  the pending whose deadline fires, which may be the pipelined activation the
+  barrier holds rather than the focus request in the slot.
 - Per-connection event reader (`herdr-gui-events`): enters the same attempt's
   terms, so a retired connection's `Connection bridge disconnected` and `event
   reader drained` name that attempt, not the one the window has since selected.
@@ -84,14 +93,20 @@ what a record already named.
   id on the wire and emit no record of their own, so no operation is attached to
   them. A client-local id would name nothing the daemon, or a later record,
   could join to; attaching one is not reachable without a wire change.
-- An attempt refused before any worker starts (a bad SSH target, invalid
-  geometry) names no epoch, because no connection was made.
+- An attempt refused before its worker starts (invalid geometry, an SSH or WSL
+  target rejected during validation) names no epoch, because no connection was
+  made. A target refused later, inside `open()` on the already-started worker,
+  does name its epoch: that attempt began.
 - With more than one app window open, the published selection is whichever
   window polled last. Each connection's own threads still name their own
   attempt.
 - Records from threads with neither their own terms nor a published selection
   (for example a background executor while no connection is selected) carry no
   correlation.
+- No end-to-end test asserts that a real worker run stamps its records: the
+  socket-worker and reader wiring (`spawn_connection`'s scope, `set_boot` on the
+  first snapshot, the reader's spawn scope) is covered by unit tests of the
+  scopes and of the response side, not by capturing a live `run_connection`.
 - A41's remaining halves — unsupported, denied, stale and unknown outcomes, and
   the seeded-secret export — are unchanged and still unqualified.
 
@@ -99,14 +114,17 @@ what a record already named.
 
 At `origin/main` `56381a33`:
 
-- `cargo test --locked -p spaceport-client --lib` — 700 passed, including
+- `cargo test --locked -p spaceport-client --lib` — 703 passed, including
   `correlation::tests` (scope restore, precedence, serde shape, and two
-  connections to one target taking different epochs).
+  connections to one target taking different epochs),
+  `session::barrier::tests` (a resolved response names the request it answers,
+  and a mismatched one names nothing), and `tests::session_deadline` (the
+  deadline names the pending due first, focus or barrier-held activation).
 - `cargo test --locked -p spaceport-diagnostics --lib` — 38 passed, including
   `tests::correlation` (stamped terms, omitted when empty, bounded terms,
   pre-correlation lines still parse).
-- `cargo test --locked -p spaceport-gpui --bin spaceport -- connection:: endpoint:: control::client::local:: log_window:: log_targets::`
-  — 332 passed, including `endpoint::tests::correlation`.
+- `cargo test --locked -p spaceport-gpui --bin spaceport -- connection:: endpoint:: group_terminals::`
+  — 303 passed, including `endpoint::tests::correlation`.
 - `cargo test --locked -p spaceport-gpui --test cli` — 27 passed.
 - `cargo clippy --locked -p spaceport-client -p spaceport-diagnostics --all-targets -- -D warnings`
   and `cargo clippy --locked -p spaceport-gpui --bin spaceport --tests -- -D warnings`

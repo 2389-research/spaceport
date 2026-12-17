@@ -281,6 +281,9 @@ impl SpaceportWindow {
             .target
             .clone();
         let endpoint_serving = self.endpoints[self.selected_endpoint].serving();
+        // A parked group's reader names the endpoint it belongs to, as the
+        // window's own connection does.
+        let endpoint = self.endpoints[self.selected_endpoint].id.clone();
         for (group, tab) in &needed {
             let existing = terminals
                 .parked
@@ -291,7 +294,7 @@ impl SpaceportWindow {
                 None if terminals.retry.iter().any(|(waiting, _)| waiting == group) => {}
                 None if !endpoint_serving => {}
                 None => {
-                    let mut connection = ConnectionBridge::new(target.clone());
+                    let mut connection = ConnectionBridge::new(target.clone()).named(&endpoint);
                     connection.reconnect(self.options, false, true, Start::Never);
                     terminals.parked.push(Parked {
                         group: *group,
