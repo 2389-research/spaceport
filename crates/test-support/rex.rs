@@ -412,6 +412,16 @@ fn signal(pid: u32, signal: nix::sys::signal::Signal) {
     );
 }
 
+// Fixtures these tests execute are written by the shared ETXTBSY-safe writer,
+// never by this process, which forks children from sibling test threads.
+#[cfg(test)]
+#[path = "executable.rs"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the shared fixture writer runs /bin/sh; rex fixtures are Unix-only"
+)]
+mod test_executable;
+
 #[cfg(test)]
 #[path = "rex/tests.rs"]
 mod tests;
