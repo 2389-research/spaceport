@@ -257,6 +257,7 @@ impl Monitor {
     /// Points this device at the pane a previous quit saved without claiming a
     /// window or a keystroke. The device opens where it left when the user
     /// asks for it, and the surface they are on keeps the keys until then.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn preselect(&mut self, key: &Key) -> bool {
         let Some(space) = self
             .observation
@@ -274,7 +275,7 @@ impl Monitor {
 
     /// The pane this device points at, whether or not a window shows it: what
     /// a launch restores without giving the device a surface.
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
     pub(crate) fn selected_pane(&self) -> Option<&Key> {
         let space = self
             .observation
