@@ -152,11 +152,12 @@ fn the_scene_keeps_frames_coming_unless_motion_is_reduced(cx: &mut TestAppContex
 /// as stepping.
 #[test]
 fn the_scene_asks_for_the_window_floor_or_more() {
-    assert!(
-        scene::FPS >= 30.,
-        "the scene asks for {} frames",
-        scene::FPS
-    );
+    const {
+        assert!(
+            scene::FPS >= 30.,
+            "the scene asks for fewer than thirty frames a second"
+        );
+    }
 }
 
 /// A bidi control takes no room on the greeting's line, so the marquee must
