@@ -202,9 +202,13 @@ pub fn separator(previous: &ResolvedToken, _current: &ResolvedToken) -> &'static
 
 /// Glyph budget for each token of a row that must fit `available` glyphs,
 /// or `None` for a token dropped entirely. Fixed-width icons always stay.
-/// When even one glyph per text token does not
-/// fit, text tokens are dropped from the left until the rest fit, then the
-/// survivors grow a glyph at a time in turn.
+/// The status word is the row's elastic token: it takes the room the other
+/// tokens leave, as the row painter clips it to the room left rather than
+/// letting it crowd them out, so the tab number, folder, and host keep a
+/// glyph each before it takes one and it is the first token to go. When even
+/// one glyph per remaining text token does not fit, text tokens are dropped
+/// from the left until the rest fit, then the survivors grow a glyph at a
+/// time in turn.
 pub fn budgets(
     row: &[ResolvedToken],
     fixed_width: impl Fn(&TokenKind) -> usize,
@@ -214,6 +218,10 @@ pub fn budgets(
     let flexible: Vec<usize> = row
         .iter()
         .map(|token| token.kind.text().map_or(0, |text| text.width()))
+        .collect();
+    let elastic: Vec<bool> = row
+        .iter()
+        .map(|token| matches!(token.kind, TokenKind::Text(_, TextRole::Status)))
         .collect();
     let minimum = |active: &[bool]| -> usize {
         (0..row.len())
@@ -230,12 +238,13 @@ pub fn budgets(
     };
     let mut active = vec![true; row.len()];
     if minimum(&active) > available {
-        for (index, width) in flexible.iter().enumerate() {
-            if *width > 0 {
-                active[index] = false;
-            }
-        }
-        for index in (0..row.len()).rev() {
+        active = flexible.iter().map(|width| *width == 0).collect();
+        // Room is given out right to left, the status word last of all.
+        let keeping = (0..row.len())
+            .rev()
+            .filter(|index| !elastic[*index])
+            .chain((0..row.len()).rev().filter(|index| elastic[*index]));
+        for index in keeping {
             if flexible[index] == 0 {
                 continue;
             }
@@ -252,7 +261,18 @@ pub fn budgets(
         .collect();
     let minimum_text: usize = lengths.iter().map(|width| usize::from(*width > 0)).sum();
     let reserved = minimum(&active).saturating_sub(minimum_text);
-    let budgets = segment_budgets(&lengths, available.saturating_sub(reserved));
+    // The status word grows last too, so the tab number, folder, and host take
+    // their glyphs before it takes a second.
+    let growing: Vec<usize> = (0..row.len())
+        .filter(|index| !elastic[*index])
+        .chain((0..row.len()).filter(|index| elastic[*index]))
+        .collect();
+    let ordered: Vec<usize> = growing.iter().map(|index| lengths[*index]).collect();
+    let grown = segment_budgets(&ordered, available.saturating_sub(reserved));
+    let mut budgets = vec![0; row.len()];
+    for (slot, index) in growing.iter().enumerate() {
+        budgets[*index] = grown[slot];
+    }
     (0..row.len())
         .map(|index| active[index].then_some(budgets[index].max(fixed[index])))
         .collect()

@@ -29,6 +29,46 @@ fn budgets_drop_leftmost_text_first_then_share_the_rest() {
 }
 
 #[test]
+fn budgets_drop_the_status_word_before_the_tab_number() {
+    // Row 2 of a built-in agent row: app, tab number, folder, host, then the
+    // status word at the row's trailing edge.
+    let row = [
+        unstyled(TokenKind::Text("pi".into(), TextRole::Agent)),
+        unstyled(TokenKind::Text("#2".into(), TextRole::Secondary)),
+        unstyled(TokenKind::Text("spaceport".into(), TextRole::Directory)),
+        unstyled(TokenKind::Text("Relay".into(), TextRole::Secondary)),
+        unstyled(TokenKind::Text("working".into(), TextRole::Status)),
+    ];
+    // 13 glyphs seat the app, tab number, folder, and host one glyph each with
+    // their separators, so the status word is what the row gives up.
+    assert_eq!(
+        budgets(&row, |_| 0, 13),
+        [Some(1), Some(1), Some(1), Some(1), None]
+    );
+    // The tab number outlives the word even once the app name goes.
+    assert_eq!(
+        budgets(&row, |_| 0, 12),
+        [None, Some(2), Some(2), Some(2), None]
+    );
+    // Given the room, everything else fills before the word does.
+    assert_eq!(
+        budgets(&row, |_| 0, 20),
+        [Some(2), Some(2), Some(2), Some(1), Some(1)]
+    );
+}
+
+#[test]
+fn budgets_grow_the_status_word_after_the_tokens_after_it() {
+    // A configured row may put its status word first; it still waits for the
+    // room the tokens after it leave.
+    let row = [
+        unstyled(TokenKind::Text("working".into(), TextRole::Status)),
+        unstyled(TokenKind::Text("spaceport".into(), TextRole::Agent)),
+    ];
+    assert_eq!(budgets(&row, |_| 0, 8), [Some(2), Some(3)]);
+}
+
+#[test]
 fn budgets_give_wide_state_labels_their_display_width() {
     // An emoji state label occupies two cells; a one-cell budget clips it to "…".
     let row = [
