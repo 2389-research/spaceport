@@ -6,9 +6,9 @@
 //! test can pin the geometry rather than the pixels, and the app can derive the
 //! same frame again on reveal without restarting anything. Nothing here reads
 //! the clock: [`phase`] takes the loop's seconds as an argument. The height a
-//! family's studies are composed for is the caller's: [`stage`] reads the alien
-//! ten's table here, and [`stage_span`] takes the span of the family it lays
-//! out.
+//! family's studies are composed for is the caller's: [`stage()`] reads the
+//! alien ten's table here, and [`stage_span()`] takes the span of the family it
+//! lays out.
 
 /// Pixels kept clear on each side of an occupied band, so no mark of a study
 /// touches a row's text.
@@ -102,9 +102,10 @@ pub struct Stage {
 }
 
 /// The gap the sidebar's occupied `bands` leave in a `w` by `h` panel, and how
-/// the alien study `i` fills it: `i` indexes [`SPANS`], the heights the alien
-/// ten are composed for. A family with a table of its own — the Exo Array's
-/// sixteen — asks [`stage_span`] for the same gap with its own span.
+/// the alien study `i` fills it: `i` indexes the ten spans below, the heights
+/// the alien instruments are composed for. A family with a table of its own —
+/// the Exo Array's sixteen — asks [`stage_span()`] for the same gap with its own
+/// span.
 ///
 /// `bands` are the occupied runs as `(top, bottom)` pairs, in panel order from
 /// the top down; `off` asks for the stage an off ambient layer would have,
@@ -124,7 +125,7 @@ pub fn stage(i: usize, w: f32, h: f32, bands: &[(f32, f32)], off: bool) -> Stage
 /// the Exo Array's sixteen instruments lay out exactly as the alien ten do.
 /// The span comes from the caller's own family's table.
 ///
-/// `bands` and `off` mean what they do for [`stage`].
+/// `bands` and `off` mean what they do for [`stage()`].
 pub(super) fn stage_span(span: f32, w: f32, h: f32, bands: &[(f32, f32)], off: bool) -> Stage {
     let (mut top, mut bottom) = (0., 0.);
     let mut last = 0.;
