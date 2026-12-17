@@ -58,6 +58,15 @@ Same revision and machine, with `HERDR_TEST_BINARY=/Users/clint/.local/bin/herdr
 Records: `A03-herdr1.md`, `A06-herdr1.md`, `A18-herdr1.md`, `A23-herdr1.md`,
 `A35-herdr1.md`.
 
+## Session A52 (private Herdr 1, operating-agent journey), 2026-12-17
+
+`docs/1168-a52-operating-agent-journey` at `16ba241c18`, same machine, private
+named session under `/tmp/a52-h1`. One operator read only the client's help and
+skill, then ran 19 commands against two same-labelled review panes and focused
+the one that had asked a question. Record `A52-herdr1.md` carries the cost table
+and the four findings; `logs/A52-core-probe.log` records what the same client
+answers for herdr-core terminals, which is not a Core journey.
+
 ## Running these sessions locally
 
 Three host steps were needed, and a future session on a fresh machine will need

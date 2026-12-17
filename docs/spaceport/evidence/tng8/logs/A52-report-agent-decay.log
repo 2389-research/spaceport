@@ -1,0 +1,64 @@
+# A52 finding 4: how long a one-shot `herdr pane report-agent` state survives
+
+Machine: macOS 26.7.1 (Darwin 24.6.0), arm64, host `maximum-entropy`.
+
+Private Herdr 0.9.5 named session `a52decay` in `/tmp/a52-decay`, every command
+run under `env -i` with only that fixture's `HOME`, `XDG_*`, `TMPDIR` and
+`HERDR_TEST_TMPDIR`. Runtime sha256
+`1eb937793c3414a15ee1952c4bc1c9dd0cb2bf5601ac594a4e0016ccd50f94e6`.
+
+Three trials report `--state blocked` on `w1:p3` with a fresh `--source` each
+time and poll `pane get w1:p3` every 100 ms until the state is no longer
+`blocked`. The fixture is the same shape as the A52 journey: a workspace
+labelled `review` with `w1:p2` and `w1:p3` in tabs both labelled `review`.
+
+The harness is `logs/A52-report-agent-decay.sh`. Its output, verbatim:
+
+```
+
+$ herdr --version
+herdr 0.9.5
+
+$ herdr --session a52decay server  (private session in /tmp/a52-decay)
+status: running
+version: 0.9.5
+endpoint_compatible: yes
+private_protocol: 22
+private_protocol_compatible: yes
+socket: /tmp/a52-decay/config/herdr/sessions/a52decay/herdr.sock
+
+$ herdr --session a52decay workspace create --cwd /tmp/a52-decay/work --label review
+{"id":"cli:workspace:create","result":{"root_pane":{"agent_status":"unknown","cwd":"/private/tmp/a52-decay/work","focused":true,"foreground_cwd":"/private/tmp/a52-decay/work","pane_id":"w1:p1","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":40},"tab_id":"w1:t1","terminal_id":"term_662d743cc46581","workspace_id":"w1"},"tab":{"agent_status":"unknown","focused":true,"label":"1","number":1,"pane_count":1,"tab_id":"w1:t1","workspace_id":"w1"},"type":"workspace_created","workspace":{"active_tab_id":"w1:t1","agent_status":"unknown","focused":true,"label":"review","number":1,"pane_count":1,"tab_count":1,"workspace_id":"w1"}}}
+
+$ herdr --session a52decay tab create --label review --no-focus   (twice: w1:p2 and w1:p3)
+{"id":"cli:tab:create","result":{"root_pane":{"agent_status":"unknown","cwd":"/private/tmp/a52-decay/work","focused":false,"foreground_cwd":"/private/tmp/a52-decay/work","pane_id":"w1:p2","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":40},"tab_id":"w1:t2","terminal_id":"term_662d743cc6b422","workspace_id":"w1"},"tab":{"agent_status":"unknown","focused":false,"label":"review","number":2,"pane_count":1,"tab_id":"w1:t2","workspace_id":"w1"},"type":"tab_created"}}
+{"id":"cli:tab:create","result":{"root_pane":{"agent_status":"unknown","cwd":"/private/tmp/a52-decay/work","focused":false,"foreground_cwd":"/private/tmp/a52-decay/work","pane_id":"w1:p3","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":40},"tab_id":"w1:t3","terminal_id":"term_662d743cc91a43","workspace_id":"w1"},"tab":{"agent_status":"unknown","focused":false,"label":"review","number":3,"pane_count":1,"tab_id":"w1:t3","workspace_id":"w1"},"type":"tab_created"}}
+
+$ herdr --session a52decay pane run w1:p2 'sh /tmp/a52-decay/work/review-b.sh'
+
+$ herdr --session a52decay pane report-agent --source decay-64842-1 --agent reviewer --state blocked --message 'awaiting your answer' w1:p3
+
+$ herdr --session a52decay pane get w1:p3   (immediately after the report)
+{"id":"cli:pane:get","result":{"pane":{"agent":"reviewer","agent_status":"blocked","cwd":"/private/tmp/a52-decay/work","focused":false,"foreground_cwd":"/private/tmp/a52-decay/work","pane_id":"w1:p3","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":40},"tab_id":"w1:t3","terminal_id":"term_662d743cc91a43","workspace_id":"w1"},"type":"pane_info"}}
+trial 1: polling pane get every 100 ms
+trial 1: state became unknown 623 ms after the report (5 polls)
+
+$ herdr --session a52decay pane report-agent --source decay-64842-2 --agent reviewer --state blocked --message 'awaiting your answer' w1:p3
+
+$ herdr --session a52decay pane get w1:p3   (immediately after the report)
+{"id":"cli:pane:get","result":{"pane":{"agent":"reviewer","agent_status":"blocked","cwd":"/private/tmp/a52-decay/work","focused":false,"foreground_cwd":"/private/tmp/a52-decay/work","pane_id":"w1:p3","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":40},"tab_id":"w1:t3","terminal_id":"term_662d743cc91a43","workspace_id":"w1"},"type":"pane_info"}}
+trial 2: polling pane get every 100 ms
+trial 2: state became unknown 869 ms after the report (7 polls)
+
+$ herdr --session a52decay pane report-agent --source decay-64842-3 --agent reviewer --state blocked --message 'awaiting your answer' w1:p3
+
+$ herdr --session a52decay pane get w1:p3   (immediately after the report)
+{"id":"cli:pane:get","result":{"pane":{"agent":"reviewer","agent_status":"blocked","cwd":"/private/tmp/a52-decay/work","focused":false,"foreground_cwd":"/private/tmp/a52-decay/work","pane_id":"w1:p3","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":40},"tab_id":"w1:t3","terminal_id":"term_662d743cc91a43","workspace_id":"w1"},"type":"pane_info"}}
+trial 3: polling pane get every 100 ms
+trial 3: state became unknown 975 ms after the report (8 polls)
+
+$ herdr --session a52decay pane list --workspace w1   (a summary read of the same fixture)
+{"id":"cli:pane:list","result":{"panes":[{"agent_status":"unknown","cwd":"/private/tmp/a52-decay/work","focused":true,"foreground_cwd":"/private/tmp/a52-decay/work","pane_id":"w1:p1","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":40},"tab_id":"w1:t1","terminal_id":"term_662d743cc46581","workspace_id":"w1"},{"agent_status":"unknown","cwd":"/private/tmp/a52-decay/work","focused":false,"foreground_cwd":"/private/tmp/a52-decay/work","pane_id":"w1:p2","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":40},"tab_id":"w1:t2","terminal_id":"term_662d743cc6b422","workspace_id":"w1"},{"agent_status":"unknown","cwd":"/private/tmp/a52-decay/work","focused":false,"foreground_cwd":"/private/tmp/a52-decay/work","pane_id":"w1:p3","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":40},"tab_id":"w1:t3","terminal_id":"term_662d743cc91a43","workspace_id":"w1"}],"type":"pane_list"}}
+
+$ herdr --session a52decay server stop
+```

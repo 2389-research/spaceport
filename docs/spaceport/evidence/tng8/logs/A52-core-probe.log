@@ -1,0 +1,51 @@
+# A52 Core probe: what the Spaceport CLI answers about herdr-core terminals
+
+Machine and private fixture as A52-herdr1.md: herdr-core 0.1.19 in /tmp/a52-core,
+`HC_SESSION=a52`, `HC_SOCKET=/tmp/a52-core/c.sock`, joined by the same `spaceport` build
+through `HC_SOCKET` (attach-only). Two terminals carry the label `title=review`:
+`t1` finished with exit 0, `t2` still ran.
+
+Runtime: herdr-core `0.1.19` (`hc --version`),
+`/Users/clint/.local/share/herdr-core/current/Contents/MacOS/herdr-core`, sha256
+`98b0653b40f22028eea6020b6bf3e39ff77e6012286437ca9f8efd24b7ecd758`.
+Client: `spaceport` version `dev`, control protocol 52, sha256
+`289b00fef4e4b01e8d8e8022cd22a5edbd7b35732bd4293dd5c013901fade83a`;
+`spaceport --build-info` reports `worktree=1 branch=docs/1168-a52-operating-agent-journey pr=`.
+
+This is not a journey: it records what the client surface answers for Core terminals.
+
+### `hc ls --all --label title=review --json`
+exit 0
+
+```
+{"hidden_finished":0,"terminals":[{"address":"t1","agent":"sh","cwd":"/tmp/a52-core/work","exit_code":0,"name":"review-a","reason":"exited","state":"finished","turn":0},{"address":"t2","agent":"sh","cwd":"/tmp/a52-core/work","name":"review-b","state":"live","turn":0}]}
+```
+
+### `spaceport status --json`
+exit 0
+
+```
+{"version":"dev","protocol":52,"pid":25792,"windows":[{"id":4294967297,"title":"maximum-entropy: ~","active":false,"fullscreen":false,"width":1200.0,"height":781.0,"workspace":"w1","hosts":[{"id":"local","label":"Local","status":"online","selected":true,"muted":false}]}],"core_catalog":{"epoch":1,"state":"current","machine_count":0,"error":null}}
+```
+
+### `spaceport tab list --json`
+exit 0
+
+```
+[]
+```
+
+### `spaceport ui agent-idle --pane t2 --json`
+exit 5
+
+```
+{"error":{"code":"not_found","message":"This workspace does not contain the requested pane"}}
+```
+
+### `spaceport processes --pane t2 --json`
+exit 1
+
+```
+{"error":{"code":"refused","message":"Could not ask Herdr which process the pane runs."}}
+```
+

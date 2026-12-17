@@ -1,0 +1,20 @@
+step	kind	command	exit	stdout_bytes	stderr_bytes	ms
+01	spaceport	spaceport --help	0	3231	0	20
+02	spaceport	spaceport skill	0	7343	0	20
+03	spaceport	spaceport status --json	0	363	0	62
+04	spaceport	spaceport tab list --json	0	3	0	37
+05	spaceport	spaceport ui --help	0	1116	0	18
+06	spaceport	spaceport ui agent-idle --pane w1:p2 --json	4	28	0	64
+07	spaceport	spaceport ui agent-idle --pane w1:p3 --json	4	28	0	38
+08	spaceport	spaceport processes --pane w1:p3 --json	1	90	0	34
+09	herdr	herdr --help	0	3619	0	16
+10	herdr	herdr --session a52 pane list --workspace w1	0	974	0	16
+11	herdr	herdr --session a52 pane read w1:p2 --lines 20	0	110	0	16
+12	herdr	herdr --session a52 pane read w1:p3 --lines 20	0	119	0	16
+13	herdr	herdr --session a52 pane get w1:p3	0	363	0	16
+14	herdr	herdr --session a52 tab focus w1:t3	0	180	0	16
+15	herdr	herdr --session a52 pane list --workspace w1	0	974	0	16
+16	herdr	herdr --session a52 pane process-info --pane w1:p2	0	285	0	16
+17	herdr	herdr --session a52 pane process-info --pane w1:p3	0	285	0	17
+18	herdr	herdr --session a52 pane read w1:p2 --lines 20	0	110	0	16
+19	spaceport	spaceport status --json	0	363	0	56

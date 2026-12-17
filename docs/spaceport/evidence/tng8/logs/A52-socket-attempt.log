@@ -1,0 +1,28 @@
+# A52 wrong-socket attempt: `spaceport --socket …/herdr.sock`
+
+`herdr --session a52 status server` prints `socket: /tmp/a52-h1/config/herdr/sessions/a52/herdr.sock`.
+Dialling that path, the app never attached:
+
+```
+{"version":"dev","protocol":52,"pid":40874,"windows":[{"id":4294967297,"title":"Spaceport","active":false,"fullscreen":false,"width":1200.0,"height":781.0,"workspace":null,"hosts":[{"id":"local","label":"Local","status":"Herdr update needed","selected":true,"muted":false}]}],"core_catalog":{"epoch":null,"state":"not_started","machine_count":null,"error":null}}
+```
+
+App log, last messages (fixture state dir, `logs/spaceport.jsonl`):
+
+```
+"timestamp":"[2026-12-17 10:43:48]"
+"message":"Connection bridge event reader drained"
+"fields":{}
+"timestamp":"[2026-12-17 10:43:49]"
+"message":"Connection bridge reconnecting"
+"fields":{}
+"timestamp":"[2026-12-17 10:43:49]"
+"message":"connection starting"
+"fields":{"transport":"local"}
+"timestamp":"[2026-12-17 10:43:49]"
+"message":"Daemon endpoint not trusted as local"
+"fields":{"reason":"NotSocket"}
+```
+
+Dialling the sibling `herdr-client.sock` in the same session attached at once;
+`logs/A52-herdr1-journey.log` records the journey that followed.
