@@ -31,11 +31,23 @@ class VisitEntryTest {
     }
 
     @Test fun thisBuildKeepsEveryChoiceOnTheTerminalWalk() {
-        // #729 ships the Android detail and flips this gate with it, so saving a
-        // Briefing choice before then still opens the agent's own pane.
+        // #754 ships the Android roster and #760 the detail, and the change that reaches Home
+        // flips this gate with it, so saving a Briefing choice before then still opens the
+        // agent's own pane from Home's agent row.
         assertFalse(AGENT_DETAIL_AVAILABLE)
         for (entry in VisitEntry.entries)
-            assertTrue("$entry", entry.opensTerminal(AGENT_DETAIL_AVAILABLE, explicitTerminal = false))
+            assertTrue("$entry", entry.opensTerminalFromHomeRow())
+    }
+
+    @Test fun theHomeRowRuleIsThisBuildsGateAndTheSavedChoice() {
+        // The Home row asks this build's gate and its own saved word: a build with the detail
+        // leaves the terminal for a saved Briefing choice, and a build without it never does.
+        for (entry in VisitEntry.entries) {
+            assertEquals(
+                entry == VisitEntry.EXISTING || !AGENT_DETAIL_AVAILABLE,
+                entry.opensTerminalFromHomeRow(),
+            )
+        }
     }
 
     @Test fun onlyABriefingChoiceLeavesTheTerminalForAnAvailableDetail() {

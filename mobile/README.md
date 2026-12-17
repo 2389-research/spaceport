@@ -385,6 +385,11 @@ It ships off, so a tap opens that agent's terminal as it always has. No build sh
 Turning the switch either way changes the next tap only: no session ends or reconnects, no input is replayed, and each unsent draft keeps its text and recipient.
 Resume Terminal, Siri shortcuts, the widget and Compose name their own destination, so they never read the choice.
 
+On Android, **Settings → Agents → Open agents in Briefing** saves the same choice in the app's own preferences.
+It ships off, and until an Android build shows an agent's Briefing a tap on Home opens that agent's terminal either way.
+Only a Home agent row reads the choice: a saved session row, Workspaces, the Resume terminal shortcut and the widget go straight to the session.
+Back from a session that would discard unsent text still asks first, including after the screen is recreated.
+
 ## Verify
 
 ```sh

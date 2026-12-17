@@ -1,5 +1,5 @@
 // ABOUTME: Reads and saves the terminal's text size, toolbar keys, Compose return choice and visit entry.
-// ABOUTME: Stores the future visit choice alongside the live terminal settings.
+// ABOUTME: Stores the agent visit choice alongside the live terminal settings.
 package ai.spaceport.mobile
 
 import android.content.Context

@@ -42,6 +42,22 @@ internal class SettingsScreen(private val activity: Activity, private val ui: Ph
             setOnCheckedChangeListener { _, checked -> preferences.pressReturn = checked }
         })
         footer(body, "Hold the terminal and drag to move the cursor. Hold still to copy or paste.")
+        ui.heading(body, "Agents")
+        body.addView(CheckBox(activity).apply {
+            setText(R.string.settings_open_agents_in_briefing)
+            setTextColor(ui.ink)
+            minHeight = ui.dp(48)
+            isChecked = preferences.visitEntry == VisitEntry.BRIEFING
+            setOnCheckedChangeListener { _, checked ->
+                preferences.visitEntry = if (checked) VisitEntry.BRIEFING else VisitEntry.EXISTING
+            }
+        })
+        footer(
+            body,
+            "Opening agents in Briefing changes where the next agent you tap on Home starts. " +
+                "Until Briefing ships on Android, that tap opens the agent's terminal, and open " +
+                "terminals keep their connection and unsent draft.",
+        )
         ui.heading(body, "About")
         val info = activity.packageManager.getPackageInfo(activity.packageName, 0)
         @Suppress("DEPRECATION")
