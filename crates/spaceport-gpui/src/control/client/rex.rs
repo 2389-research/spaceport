@@ -2,6 +2,7 @@
 // ABOUTME: Show block placement and attention, and every device's agents for supervision.
 use super::{Context, Output, unexpected};
 use crate::control::protocol::{Request, Response, RexOp};
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 use crate::rex::fleet::{Fleet, connection_word, state_word};
 use serde::Deserialize;
 use serde_json::Value;
@@ -35,9 +36,19 @@ pub(super) fn run(context: &Context, op: RexOp) -> crate::Result<Output> {
 
 /// The agents of every connected device, most urgent first: one request, one
 /// read-only answer, and no terminal contents.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(super) fn agents(context: &Context, query: Option<String>) -> crate::Result<Output> {
     match context.call(Request::Rex, RexOp::Agents {})? {
         Response::Rex { reply } => agents_output(reply, query.as_deref()),
+        Response::Done { message } => Ok(Output::message(message)),
+        response => Err(unexpected(response)),
+    }
+}
+
+/// Windows has no Rex observation, so the app refuses the request.
+#[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+pub(super) fn agents(context: &Context, _query: Option<String>) -> crate::Result<Output> {
+    match context.call(Request::Rex, RexOp::Agents {})? {
         Response::Done { message } => Ok(Output::message(message)),
         response => Err(unexpected(response)),
     }
@@ -107,6 +118,7 @@ pub(super) fn output(json: Value) -> crate::Result<Output> {
 }
 
 /// The supervision list, and the same rows as JSON for another agent to read.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(super) fn agents_output(json: Value, query: Option<&str>) -> crate::Result<Output> {
     let mut fleet = Fleet::deserialize(&json).map_err(crate::control::Error::Json)?;
     fleet.retain_matching(query);

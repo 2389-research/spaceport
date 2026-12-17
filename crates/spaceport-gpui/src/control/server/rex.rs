@@ -19,33 +19,41 @@ pub(super) fn serve(call: Call<RexOp>, cx: &mut App) -> Response {
 /// terminal contents. A window with no Rex surface at all has nothing to
 /// supervise, and says Rex is off rather than answering an empty fleet.
 fn agents(cx: &mut App) -> Response {
-    if crate::rex::Monitor::all(cx).is_empty() {
-        return Response::error(ErrorCode::Unsupported, "Rex observation is disabled");
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    {
+        if crate::rex::Monitor::all(cx).is_empty() {
+            return Response::error(ErrorCode::Unsupported, "Rex observation is disabled");
+        }
+        Response::Rex {
+            reply: crate::rex::fleet::report(cx),
+        }
     }
-    Response::Rex {
-        reply: crate::rex::fleet::report(cx),
+    #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+    {
+        let _ = cx;
+        Response::error(ErrorCode::Unsupported, "Rex observation is disabled")
     }
 }
 
 fn focus(
-    caller: &Caller,
+    _caller: &Caller,
     session_id: String,
     block_id: String,
     target: Option<String>,
-    cx: &mut App,
+    _cx: &mut App,
 ) -> Response {
     let unavailable = || Response::error(ErrorCode::Unsupported, "No interactive Rex terminal");
     #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
-    if cx.has_global::<crate::rex::desktop::Fixture>() {
+    if _cx.has_global::<crate::rex::desktop::Fixture>() {
         // One device holds the preview's panes: a named one must be that device.
         let named_wrong = target.as_deref().is_some_and(|target| {
-            cx.try_global::<crate::rex::Monitor>()
+            _cx.try_global::<crate::rex::Monitor>()
                 .is_none_or(|m| m.device.as_deref() != Some(target))
         });
         if named_wrong {
             return not_found("No Rex device has that target");
         }
-        return in_free_window(caller, cx, move |host, window, cx| {
+        return in_free_window(_caller, _cx, move |host, window, cx| {
             let Some(panes) = &mut host.rex_terminal else {
                 return Response::error(ErrorCode::Unsupported, "No interactive Rex terminal");
             };
@@ -66,14 +74,14 @@ fn focus(
         // The preview's surfaces are the ones that can select a pane locally.
         let samples = match target.as_deref() {
             Some(target) => {
-                crate::rex::Monitor::find(Some(target), cx).is_some_and(|m| m.samples_screens())
+                crate::rex::Monitor::find(Some(target), _cx).is_some_and(|m| m.samples_screens())
             }
-            None => cx
+            None => _cx
                 .try_global::<crate::rex::Monitor>()
                 .is_some_and(|m| m.samples_screens()),
         };
         if samples {
-            return in_free_window(caller, cx, move |host, window, cx| {
+            return in_free_window(_caller, _cx, move |host, window, cx| {
                 let key = (session_id.into(), block_id.into());
                 let selected = match target.as_deref() {
                     Some(target) => host.preview_rex_device_pane(target, &key, window, cx),
