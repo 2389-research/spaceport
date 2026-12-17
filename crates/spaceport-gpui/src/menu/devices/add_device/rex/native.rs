@@ -140,6 +140,7 @@ impl Devices {
                     host.target.clone(),
                     host.label.clone(),
                     Some(host),
+                    Keys::Person,
                     window,
                     cx,
                 );

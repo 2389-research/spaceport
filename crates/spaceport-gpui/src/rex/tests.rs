@@ -9,6 +9,7 @@ mod actions;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod capabilities;
 mod mouse_gate;
+mod retry;
 pub(crate) mod spaces;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod surface;

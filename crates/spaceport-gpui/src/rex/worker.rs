@@ -116,6 +116,9 @@ pub(super) fn receive_observations(receive: Feed, target: Option<String>, cx: &m
                     }
                 });
                 if ended {
+                    // The epoch is over: nothing is replayed, and the next
+                    // attempt is the retry curve's own, on this device alone.
+                    cx.update(|cx| super::recovery::arm(device.clone(), cx));
                     break;
                 }
             }
