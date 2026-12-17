@@ -3,7 +3,6 @@
 use super::*;
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     sync::mpsc,
 };
@@ -193,7 +192,7 @@ impl Drop for Bench {
 /// master. A host whose name starts `fail` refuses instead of logging in.
 fn gate_program(dir: &Path) -> PathBuf {
     let program = dir.join("ssh");
-    fs::write(
+    stand_in_ssh(
         &program,
         format!(
             r#"#!/bin/sh
@@ -214,9 +213,7 @@ exec sleep 30
 "#,
             dir = dir.display()
         ),
-    )
-    .unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    );
     program
 }
 
