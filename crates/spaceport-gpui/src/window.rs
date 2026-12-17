@@ -337,6 +337,11 @@ pub(crate) struct SpaceportWindow {
     pub(crate) sidebar_workspaces_expanded: bool,
     /// Shared by every window; see `app::shared_sound`.
     pub(crate) sound: std::rc::Rc<spaceport_sound::Service>,
+    /// What a screen reader hears about Herdr 1 terminal output, when
+    /// `[features] announce_output` asks for it.
+    pub(crate) speech: crate::terminal::Speech,
+    /// The wait for output to go quiet before it is announced.
+    pub(crate) speech_wait: Option<Task<()>>,
     /// The resize cursor of the pane border under the pointer, if any.
     pub(crate) split_cursor: Option<CursorStyle>,
     pub(crate) split_drag: Option<mouse::SplitDrag>,
@@ -566,6 +571,7 @@ impl SpaceportWindow {
             cx.notify();
         }
         self.post_system_notifications(window, cx);
+        self.poll_speech(cx);
         self.ring_bell(window);
         self.blink_cursor(cx);
         self.poll_integrations(cx);

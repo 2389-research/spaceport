@@ -208,6 +208,8 @@ impl SpaceportWindow {
             sidebar_width: None,
             sidebar_workspaces_expanded: true,
             sound: Default::default(),
+            speech: Default::default(),
+            speech_wait: None,
             split_cursor: None,
             split_drag: None,
             status_bar_visible,

@@ -171,6 +171,17 @@ impl Transcript {
         }
     }
 
+    /// What the last row with any text on it says, trimmed: the words an
+    /// announcement reads once output settles. `None` when every exposed row
+    /// is blank.
+    pub(crate) fn last_line(&self) -> Option<&str> {
+        self.lines
+            .iter()
+            .rev()
+            .map(|line| line.text.trim())
+            .find(|text| !text.is_empty())
+    }
+
     /// One text run per row. Every row but the last ends with the line break
     /// a copy puts between rows.
     fn runs(&self, origin: (f32, f32), scale: f32) -> impl Iterator<Item = Node> + '_ {

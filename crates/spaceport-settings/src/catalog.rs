@@ -159,6 +159,7 @@ catalog! {
     // One per `[features]` flag; a test checks none is missing.
     // keep-sorted start
     FEATURE_ACP_CHATS = feature(Feature::AcpChats);
+    FEATURE_ANNOUNCE_OUTPUT = feature(Feature::AnnounceOutput);
     FEATURE_QA_MENU = feature(Feature::QaMenu);
     FEATURE_SIDEBAR_HOVER_MENU = feature(Feature::SidebarHoverMenu);
     // keep-sorted end

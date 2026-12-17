@@ -2,6 +2,7 @@ mod accessibility;
 mod links;
 mod metrics;
 mod selection;
+mod speech;
 pub(crate) mod splits;
 pub(crate) use accessibility::Transcript;
 pub(crate) use links::{
@@ -10,6 +11,7 @@ pub(crate) use links::{
 };
 pub(crate) use metrics::CellMetrics;
 pub(crate) use selection::{MAX_SELECTION_BYTES, Selection};
+pub(crate) use speech::{QUIET, Speech, spoken};
 
 use crate::config::Theme;
 use gpui::{
