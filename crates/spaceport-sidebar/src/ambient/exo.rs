@@ -23,12 +23,16 @@ pub use super::{
 };
 
 mod colony;
+mod cymatics;
 mod facsimile;
+mod hive;
+mod lexicon;
 mod occultation;
 mod parallax;
 mod peristalsis;
 mod readouts;
 mod splice;
+mod switchyard;
 mod vigil;
 mod wayfinder;
 
@@ -52,10 +56,10 @@ const INSTRUMENTS: [Option<fn(&mut G)>; 16] = [
     Some(splice::plot),      // Splice
     Some(colony::plot),      // Colony
     Some(peristalsis::plot), // Peristalsis
-    None,                    // Switchyard
-    None,                    // Lexicon
-    None,                    // Cymatics
-    None,                    // Vector Hive
+    Some(switchyard::plot),  // Switchyard
+    Some(lexicon::plot),     // Lexicon
+    Some(cymatics::plot),    // Cymatics
+    Some(hive::plot),        // Vector Hive
     None,                    // Shipwright
     None,                    // Flux Bridge
     None,                    // Knot Lab
