@@ -7,10 +7,9 @@
 //! reads as depth without hiding what is behind it.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
-    stage::TAU,
+    draw::{G, Ink, Sweep, polar},
+    stage::{TAU, clamp},
 };
-use super::{clamp, polar};
 use core::f32::consts::PI;
 
 /// The cage's vertices: two cubes of eight, one in the fourth axis.
