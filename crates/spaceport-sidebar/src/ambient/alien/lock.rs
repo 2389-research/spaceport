@@ -6,10 +6,9 @@
 //! mechanical event reads before the aperture narrows.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Sweep, polar},
     stage::TAU,
 };
-use super::polar;
 use core::f32::consts::PI;
 
 /// The spokes from the hub out to the bezel.

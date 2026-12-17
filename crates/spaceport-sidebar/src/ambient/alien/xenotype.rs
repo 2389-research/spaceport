@@ -7,9 +7,8 @@
 
 use super::super::{
     draw::{G, Ink, Sweep},
-    stage::TAU,
+    stage::{TAU, pulse, sample},
 };
-use super::{pulse, sample};
 use core::f32::consts::PI;
 
 /// The rules the specimen is measured against, either side of the spine.
