@@ -4,10 +4,10 @@
 //! The page draws the values it is handed and reports the preference a control
 //! changes through `on_edit`; only the window that owns the settings saves it.
 
+use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::message;
-use spaceport_settings::Theme;
 use spaceport_settings::catalog;
 use spaceport_settings::preferences::Preference;
 use spaceport_settings::status_bar::{AwakeScope, Button, Edit, StatusBar};
@@ -80,7 +80,7 @@ impl ButtonRow {
 /// The Status bar page: a switch per item, a segmented choice of what the
 /// awake cup keeps up, and, for each button, whether it shows and how.
 pub fn status_bar(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     items: StatusBar,
     network_quality: bool,
     on_edit: impl Fn(Preference, &mut Window, &mut App) + 'static,
@@ -90,13 +90,13 @@ pub fn status_bar(
         .flex()
         .flex_col()
         .child(ui::section(
-            theme,
+            look,
             &message(SECTION, &[]),
             Some(ui::Source::Spaceport),
         ))
         .child(
-            ui::row(theme, &catalog::STATUS_NETWORK_QUALITY).switch(switch(
-                theme,
+            ui::row(look, &catalog::STATUS_NETWORK_QUALITY).switch(switch(
+                look,
                 "status-network-quality-toggle",
                 network_quality,
                 Preference::ShowNetworkQuality(!network_quality),
@@ -104,9 +104,9 @@ pub fn status_bar(
             )),
         )
         .child(
-            ui::row(theme, &catalog::STATUS_KEEP_AWAKE)
+            ui::row(look, &catalog::STATUS_KEEP_AWAKE)
                 .control(ui::segmented(
-                    theme,
+                    look,
                     "status-keep-awake-scope",
                     &choices(&SCOPES),
                     Some(items.keep_awake_scope),
@@ -116,7 +116,7 @@ pub fn status_bar(
                     }),
                 ))
                 .switch(switch(
-                    theme,
+                    look,
                     "status-keep-awake-toggle",
                     items.keep_awake,
                     Preference::StatusBar(Edit::KeepAwake(!items.keep_awake)),
@@ -126,17 +126,17 @@ pub fn status_bar(
         .children(
             ButtonRow::all(&items)
                 .into_iter()
-                .map(|button| button_row(theme, button, &on_edit)),
+                .map(|button| button_row(look, button, &on_edit)),
         )
         .child(
-            ui::note(theme, message(NOTE, &[]))
+            ui::note(look, message(NOTE, &[]))
                 .mt(px(10.))
-                .text_size(px(11.)),
+                .text_size(look.text(11.)),
         )
 }
 
 /// A switch that hides the button, then whether it keeps its name.
-fn button_row(theme: &Theme, button: ButtonRow, on_edit: &OnEdit) -> ui::Row {
+fn button_row<'a>(look: SettingsLook<'a>, button: ButtonRow, on_edit: &OnEdit) -> ui::Row<'a> {
     let ButtonRow {
         entry,
         toggle,
@@ -146,9 +146,9 @@ fn button_row(theme: &Theme, button: ButtonRow, on_edit: &OnEdit) -> ui::Row {
     } = button;
     let shown = current.shown();
     let toggled = if shown { Button::Hidden } else { Button::Label };
-    ui::row(theme, entry)
+    ui::row(look, entry)
         .control(ui::segmented(
-            theme,
+            look,
             style,
             &choices(&STYLES),
             shown.then_some(current),
@@ -156,7 +156,7 @@ fn button_row(theme: &Theme, button: ButtonRow, on_edit: &OnEdit) -> ui::Row {
             pick(on_edit, move |choice| Preference::StatusBar(edit(choice))),
         ))
         .switch(switch(
-            theme,
+            look,
             toggle,
             shown,
             Preference::StatusBar(edit(toggled)),
@@ -166,14 +166,14 @@ fn button_row(theme: &Theme, button: ButtonRow, on_edit: &OnEdit) -> ui::Row {
 
 /// A switch that reports the preference it changes.
 fn switch(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     id: &'static str,
     checked: bool,
     edit: Preference,
     on_edit: &OnEdit,
 ) -> Stateful<Div> {
     let on_edit = on_edit.clone();
-    ui::toggle(theme, id, checked, true)
+    ui::toggle(&look, id, checked, true)
         .on_click(move |_, window, cx| on_edit(edit.clone(), window, cx))
 }
 

@@ -27,7 +27,7 @@ impl SettingsWindow {
             }),
         };
         let specimen = fonts::specimen(
-            page.theme,
+            page.look,
             fonts::Specimen {
                 face: self.active_font_face(),
                 font: self.control_specimen_font(),
@@ -36,7 +36,7 @@ impl SettingsWindow {
         .into_any_element();
         let view = cx.entity().downgrade();
         fonts::fonts(
-            page.theme,
+            page.look,
             values,
             specimen,
             |field| ui::editing(self.number_edit_for(field)),

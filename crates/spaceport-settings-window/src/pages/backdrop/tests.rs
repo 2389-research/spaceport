@@ -4,7 +4,9 @@
 //! id the page names is a message.
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
+use spaceport_settings::Theme;
 use std::{cell::RefCell, rc::Rc};
 
 /// A config as the window has one saved.
@@ -54,13 +56,14 @@ impl Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let values = self.values(&theme);
         let reports = self.reports.clone();
         let view = cx.entity().downgrade();
         div()
             .size_full()
             .p(px(20.))
-            .child(backdrop(&theme, values, move |report, _, cx| {
+            .child(backdrop(look, values, move |report, _, cx| {
                 reports.borrow_mut().push(report.clone());
                 // The window answers a held value by keeping and showing it, and
                 // a release by dropping it for the save's own value.

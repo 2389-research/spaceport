@@ -39,6 +39,7 @@ mod sidebar_drafts;
 mod source_snapshot;
 mod stale_contrast;
 mod tab_layout;
+mod text_size;
 mod theme_drafts;
 // Saving a shared Herdr theme is Unix-only.
 mod theme_hover;

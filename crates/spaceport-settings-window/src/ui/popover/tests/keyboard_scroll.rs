@@ -3,6 +3,7 @@
 //! the user left it.
 
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 
 /// As many entries as the idle icon list offers, so the list cannot fit them.
 const ROWS: usize = 17;
@@ -75,6 +76,7 @@ fn open_list(
 impl Render for LongList {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let selected = self.selected;
         let routed = cx.entity().downgrade();
         let (opener, picker, dismisser) = (
@@ -95,7 +97,7 @@ impl Render for LongList {
                 });
             })
             .child(dropdown(
-                &theme,
+                look,
                 BUTTON,
                 format!("Icon {selected}"),
                 false,

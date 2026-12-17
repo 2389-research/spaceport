@@ -5,7 +5,9 @@
 //! message.
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
+use spaceport_settings::Theme;
 use std::{cell::RefCell, rc::Rc};
 
 /// A page that records every report its controls make.
@@ -17,9 +19,10 @@ struct Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let reports = self.reports.clone();
         div().size_full().p(px(20.)).child(super::theme(
-            &theme,
+            look,
             self.values.clone(),
             Supplied {
                 search: div()

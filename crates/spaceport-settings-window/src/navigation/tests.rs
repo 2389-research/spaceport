@@ -1,8 +1,10 @@
 //! A window's section list and footer, drawn by a fixture that answers them
 //! the way the app does.
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use crate::scrollbar::{self, Pane};
 use core::prelude::v1::test;
+use spaceport_settings::Theme;
 
 mod groups;
 mod ids;
@@ -41,10 +43,11 @@ impl Harness {
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
+        let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let view = cx.entity().downgrade();
         let select = view.clone();
         let column = sections(
-            &theme,
+            look,
             self.selected,
             &self.scroll,
             |_| None,
@@ -59,7 +62,7 @@ impl Render for Harness {
         let dragging = view;
         let area = scrollbar::scroll_area(
             Pane::Sections,
-            &theme,
+            look,
             &self.scroll,
             column,
             move |_, y, _, cx| {
@@ -76,7 +79,7 @@ impl Render for Harness {
             },
         );
         let nav = panel(
-            &theme,
+            look,
             px(184.),
             div().into_any_element(),
             div().into_any_element(),
@@ -88,7 +91,7 @@ impl Render for Harness {
             .flex()
             .flex_col()
             .child(div().flex_1().min_h_0().row().child(nav))
-            .child(footer(&theme, &status, false, |_, _, _| {}, |_, _, _| {}))
+            .child(footer(look, &status, false, |_, _, _| {}, |_, _, _| {}))
     }
 }
 

@@ -9,13 +9,14 @@
 //! the page reports through `on_report`; the window owns the theme it drafts,
 //! the preview it shows in its other windows, and every save.
 
+use crate::look::SettingsLook;
 use crate::themes::Sources;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::{FluentValue, message};
+use spaceport_settings::catalog;
 use spaceport_settings::contrast::Contrast;
 use spaceport_settings::theme::{FOLLOW_HERDR, ThemeName};
-use spaceport_settings::{Theme, catalog};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -171,14 +172,14 @@ fn display_name(name: &str) -> String {
 /// The Theme page: its two sections, the pair's side between the mode and the
 /// follow switch, and the rows the window hands in above and below the grid.
 pub fn theme(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     values: Values<'_>,
     supplied: Supplied,
     on_report: impl Fn(Report, &mut Window, &mut App) + 'static,
 ) -> Div {
     let on_report: Rc<OnReport> = Rc::new(on_report);
     let drawn = Drawn {
-        theme,
+        look,
         values: &values,
         on_report: &on_report,
     };
@@ -188,12 +189,12 @@ pub fn theme(
         .flex()
         .flex_col()
         .min_w_0()
-        .child(ui::section(theme, &message(MODE, &[]), None))
+        .child(ui::section(look, &message(MODE, &[]), None))
         .child(mode_row(&drawn))
         .children(drawn.following_system().then(|| side_row(&drawn)))
         .child(follow_row(&drawn))
         .child(contrast_row(&drawn))
-        .child(ui::section(theme, &message(THEMES, &[]), None))
+        .child(ui::section(look, &message(THEMES, &[]), None))
         .child(source_row(&drawn))
         .child(div().mt(px(8.)).child(supplied.search))
         .children(open_file(&drawn))
@@ -209,10 +210,10 @@ pub fn theme(
         .child(supplied.window)
 }
 
-/// One render of the page's values, with the theme and the report its controls
+/// One render of the page's values, with the look it draws in and the report its controls
 /// answer through.
 struct Drawn<'a> {
-    theme: &'a Theme,
+    look: SettingsLook<'a>,
     values: &'a Values<'a>,
     on_report: &'a Rc<OnReport>,
 }
@@ -240,11 +241,11 @@ impl Drawn<'_> {
 }
 
 /// Light, dark or the system appearance: which brightness the theme is.
-fn mode_row(drawn: &Drawn<'_>) -> ui::Row {
-    let theme = drawn.theme;
+fn mode_row<'a>(drawn: &Drawn<'a>) -> ui::Row<'a> {
+    let look = drawn.look;
     let on_report = drawn.on_report.clone();
-    ui::row(theme, &catalog::THEME_MODE).control(ui::segmented(
-        theme,
+    ui::row(look, &catalog::THEME_MODE).control(ui::segmented(
+        look,
         "theme-mode-control",
         &[
             (Mode::Light, message(LIGHT, &[])),
@@ -258,11 +259,11 @@ fn mode_row(drawn: &Drawn<'_>) -> ui::Row {
 }
 
 /// Shown while following: which side of the pair the grid below changes.
-fn side_row(drawn: &Drawn<'_>) -> ui::Row {
-    let theme = drawn.theme;
+fn side_row<'a>(drawn: &Drawn<'a>) -> ui::Row<'a> {
+    let look = drawn.look;
     let values = drawn.values;
     let on_report = drawn.on_report.clone();
-    ui::row(theme, &catalog::THEME_SIDE)
+    ui::row(look, &catalog::THEME_SIDE)
         // The page also names the pair's two themes.
         .description(message(
             SIDE_HINT,
@@ -278,7 +279,7 @@ fn side_row(drawn: &Drawn<'_>) -> ui::Row {
             ],
         ))
         .control(ui::segmented(
-            theme,
+            look,
             "theme-side-control",
             &[(true, message(LIGHT, &[])), (false, message(DARK, &[]))],
             Some(values.editing_light),
@@ -288,25 +289,25 @@ fn side_row(drawn: &Drawn<'_>) -> ui::Row {
 }
 
 /// Whether Herdr's own theme is the one in effect.
-fn follow_row(drawn: &Drawn<'_>) -> ui::Row {
-    let theme = drawn.theme;
+fn follow_row<'a>(drawn: &Drawn<'a>) -> ui::Row<'a> {
+    let look = drawn.look;
     let following = drawn.values.follows_herdr;
     let on_report = drawn.on_report.clone();
-    ui::row(theme, &catalog::THEME_FOLLOW)
+    ui::row(look, &catalog::THEME_FOLLOW)
         .tag(ui::Source::Herdr)
         .switch(
-            ui::toggle(theme, "theme-follow-toggle", following, true)
+            ui::toggle(&look, "theme-follow-toggle", following, true)
                 .on_click(move |_, window, cx| on_report(Report::Follow(!following), window, cx)),
         )
 }
 
 /// The contrast the app's own colors are drawn with.
-fn contrast_row(drawn: &Drawn<'_>) -> ui::Row {
-    let theme = drawn.theme;
+fn contrast_row<'a>(drawn: &Drawn<'a>) -> ui::Row<'a> {
+    let look = drawn.look;
     let high = drawn.values.high_contrast;
     let on_report = drawn.on_report.clone();
-    ui::row(theme, &catalog::THEME_CONTRAST).switch(
-        ui::toggle(theme, "theme-contrast-toggle", high, true).on_click(move |_, window, cx| {
+    ui::row(look, &catalog::THEME_CONTRAST).switch(
+        ui::toggle(&look, "theme-contrast-toggle", high, true).on_click(move |_, window, cx| {
             let contrast = if high {
                 Contrast::Standard
             } else {
@@ -318,11 +319,11 @@ fn contrast_row(drawn: &Drawn<'_>) -> ui::Row {
 }
 
 /// The libraries the grid below lists.
-fn source_row(drawn: &Drawn<'_>) -> ui::Row {
-    let theme = drawn.theme;
+fn source_row<'a>(drawn: &Drawn<'a>) -> ui::Row<'a> {
+    let look = drawn.look;
     let on_report = drawn.on_report.clone();
-    ui::row(theme, &catalog::THEME_SOURCE).control(ui::segmented(
-        theme,
+    ui::row(look, &catalog::THEME_SOURCE).control(ui::segmented(
+        look,
         "theme-source-control",
         &[
             (Library::All, message(LIBRARY_ALL, &[])),
@@ -343,7 +344,7 @@ fn open_file(drawn: &Drawn<'_>) -> Option<Div> {
     Some(
         div().mt(px(8.)).flex().child(
             ui::button(
-                drawn.theme,
+                &drawn.look,
                 "theme-open-file",
                 message(OPEN_FILE, &[]),
                 true,

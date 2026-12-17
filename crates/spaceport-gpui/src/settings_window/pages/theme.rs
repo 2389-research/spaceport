@@ -36,7 +36,7 @@ impl SettingsWindow {
         };
         let view = cx.entity().downgrade();
         page::theme(
-            page_state.theme,
+            page_state.look,
             values,
             page::Supplied {
                 search,
@@ -112,7 +112,7 @@ impl SettingsWindow {
         let light = crate::app::light_appearance(cx);
         let background = self
             .prepared_app_theme(page.drafted_theme, light)
-            .map_or(page.theme.background, |theme| theme.background);
+            .map_or(page.look.background, |theme| theme.background);
         luminance(background) > 0.4
     }
 }

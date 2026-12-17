@@ -9,12 +9,13 @@
 //! both saves, and the retired `rail` value a pick carries with it.
 
 use crate::bounds::track_bounds;
+use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::message;
 use spaceport_settings::catalog;
 use spaceport_settings::status_icons::PREVIEW;
-use spaceport_settings::{StatusIcons, Theme, corners};
+use spaceport_settings::{StatusIcons, corners};
 use spaceport_widgets::direction::Logical;
 use std::rc::Rc;
 
@@ -44,7 +45,7 @@ type OnReport = dyn Fn(Report, &mut Window, &mut App);
 /// The Indicators page: the edge rail, then a card per set. `marks` draws the
 /// five statuses one set is previewed with, in [`PREVIEW`] order.
 pub fn indicators(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     values: Values,
     marks: impl Fn(StatusIcons) -> [AnyElement; 5],
     on_report: impl Fn(Report, &mut Window, &mut App) + 'static,
@@ -56,17 +57,17 @@ pub fn indicators(
         .flex()
         .flex_col()
         .child(
-            ui::row(theme, &catalog::INDICATORS_EDGE_RAIL)
+            ui::row(look, &catalog::INDICATORS_EDGE_RAIL)
                 .tag(ui::Source::Spaceport)
                 .switch(
-                    ui::toggle(theme, "indicators-edge-rail-toggle", rail, true).on_click(
+                    ui::toggle(&look, "indicators-edge-rail-toggle", rail, true).on_click(
                         move |_, window, cx| flipped(Report::EdgeRail(!rail), window, cx),
                     ),
                 ),
         )
         // The sets row's own title names the cards under it.
         .child(ui::section(
-            theme,
+            look,
             &message(catalog::INDICATORS_SETS.title, &[]),
             Some(ui::Source::Spaceport),
         ))
@@ -82,7 +83,7 @@ pub fn indicators(
                 .pt(px(4.))
                 .children(
                     StatusIcons::ALL.iter().map(|&set| {
-                        set_card(theme, set == values.icons, set, marks(set), &on_report)
+                        set_card(look, set == values.icons, set, marks(set), &on_report)
                     }),
                 ),
         )
@@ -91,7 +92,7 @@ pub fn indicators(
 /// One set as a card: its name and a radio mark, the five statuses drawn with
 /// it, and a line on what sets it apart. Clicking picks it.
 fn set_card(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     on: bool,
     set: StatusIcons,
     marks: [AnyElement; 5],
@@ -109,11 +110,11 @@ fn set_card(
         .p(px(10.))
         .rounded(px(corners::CONTROL))
         .border_1()
-        .border_color(rgb(if on { theme.primary() } else { theme.active }))
-        .bg(rgb(theme.surface))
+        .border_color(rgb(if on { look.primary() } else { look.active }))
+        .bg(rgb(look.surface))
         .when(!on, |card| {
             card.cursor_pointer()
-                .hover(|card| card.border_color(rgb(theme.muted)))
+                .hover(|card| card.border_color(rgb(look.muted)))
                 .on_click(move |_, window, cx| picked(Report::Set(set), window, cx))
         })
         .child(
@@ -121,10 +122,10 @@ fn set_card(
                 .row()
                 .items_center()
                 .justify_between()
-                .text_color(rgb(theme.foreground))
+                .text_color(rgb(look.foreground))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(message(name, &[]))
-                .child(radio(theme, on)),
+                .child(radio(look, on)),
         )
         .child(
             div()
@@ -133,7 +134,7 @@ fn set_card(
                 .px(px(4.))
                 .py(px(6.))
                 .rounded(px(corners::SMALL))
-                .bg(rgb(theme.background))
+                .bg(rgb(look.background))
                 .children(PREVIEW.iter().zip(marks).map(|((_, id), mark)| {
                     div()
                         .flex()
@@ -143,16 +144,16 @@ fn set_card(
                         .child(mark)
                         .child(
                             div()
-                                .text_size(px(9.5))
-                                .text_color(rgb(theme.muted))
+                                .text_size(look.text(9.5))
+                                .text_color(rgb(look.muted))
                                 .child(message(id, &[])),
                         )
                 })),
         )
         .child(
             div()
-                .text_size(px(11.5))
-                .text_color(rgb(theme.subtext()))
+                .text_size(look.text(11.5))
+                .text_color(rgb(look.subtext()))
                 .child(message(description, &[])),
         )
 }
@@ -205,7 +206,7 @@ const fn set_messages(icons: StatusIcons) -> (&'static str, &'static str) {
 }
 
 /// The mark in a card's corner: the chosen set's, as a filled centre dot.
-fn radio(theme: &Theme, on: bool) -> Div {
+fn radio(look: SettingsLook<'_>, on: bool) -> Div {
     div()
         .size(px(14.))
         .row()
@@ -213,9 +214,9 @@ fn radio(theme: &Theme, on: bool) -> Div {
         .justify_center()
         .rounded_full()
         .border_1()
-        .border_color(rgb(if on { theme.primary() } else { theme.muted }))
+        .border_color(rgb(if on { look.primary() } else { look.muted }))
         .when(on, |radio| {
-            radio.child(div().size(px(6.)).rounded_full().bg(rgb(theme.primary())))
+            radio.child(div().size(px(6.)).rounded_full().bg(rgb(look.primary())))
         })
 }
 

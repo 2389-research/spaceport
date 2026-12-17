@@ -9,14 +9,14 @@
 //! words, the selectors and the window's saves are their own. A tag arrives as
 //! the value a row was given, and `source` draws it.
 use super::source::{self, Source};
+use crate::look::SettingsLook;
 use gpui::{prelude::*, *};
-use spaceport_settings::Theme;
 use spaceport_widgets::controls::ROW_HEIGHT;
 use spaceport_widgets::direction::Logical;
 
 /// A section heading, with the tag of the app that holds its settings where
 /// `tag` names one.
-pub fn section(theme: &Theme, title: &str, tag: Option<Source>) -> Div {
+pub fn section(look: SettingsLook<'_>, title: &str, tag: Option<Source>) -> Div {
     div()
         .row()
         .items_center()
@@ -24,24 +24,27 @@ pub fn section(theme: &Theme, title: &str, tag: Option<Source>) -> Div {
         .mt(px(22.))
         .pb(px(6.))
         .border_b_1()
-        .border_color(rgb(theme.active))
-        .text_size(px(11.))
+        .border_color(rgb(look.active))
+        .text_size(look.text(11.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(theme.subtext()))
+        .text_color(rgb(look.subtext()))
         .child(title.to_uppercase())
-        .children(tag.map(|held| source::tag(theme, held)))
+        .children(tag.map(|held| source::tag(look, held)))
 }
 
 /// A line of explanation under the controls it describes.
-pub fn note(theme: &Theme, text: impl Into<SharedString>) -> Div {
+pub fn note(look: SettingsLook<'_>, text: impl Into<SharedString>) -> Div {
     div()
         .min_w_0()
-        .text_color(rgb(theme.muted))
+        .text_size(look.text(12.))
+        .text_color(rgb(look.muted))
         .child(text.into())
 }
 
-pub struct Row {
-    theme: Theme,
+/// A row: the text it draws and the controls on its trailing edge, built by
+/// [`data_row`] and finished by the caller.
+pub struct Row<'a> {
+    look: SettingsLook<'a>,
     id: SharedString,
     title: SharedString,
     description: Option<SharedString>,
@@ -52,9 +55,13 @@ pub struct Row {
 
 /// A row the catalog does not list because it is built from data: a search
 /// result, or one row per SSH host.
-pub fn data_row(theme: &Theme, id: impl Into<SharedString>, title: impl Into<SharedString>) -> Row {
+pub fn data_row(
+    look: SettingsLook<'_>,
+    id: impl Into<SharedString>,
+    title: impl Into<SharedString>,
+) -> Row<'_> {
     Row {
-        theme: theme.clone(),
+        look,
         id: id.into(),
         title: title.into(),
         description: None,
@@ -64,7 +71,7 @@ pub fn data_row(theme: &Theme, id: impl Into<SharedString>, title: impl Into<Sha
     }
 }
 
-impl Row {
+impl Row<'_> {
     /// Sets the text under the title. On a catalogued row this replaces the
     /// entry's description, for a page that reports state or data there.
     pub fn description(mut self, text: impl Into<SharedString>) -> Self {
@@ -94,7 +101,7 @@ impl Row {
 
 /// A row is a group named by its title, with its description as the help a
 /// screen reader reads after it, so its unnamed controls are heard in context.
-impl IntoElement for Row {
+impl IntoElement for Row<'_> {
     type Element = Stateful<Div>;
     fn into_element(self) -> Stateful<Div> {
         let id = self.id.clone();
@@ -108,11 +115,11 @@ impl IntoElement for Row {
     }
 }
 
-impl Row {
+impl Row<'_> {
     /// The row without its group, for a caller that makes the whole row one
     /// control, as search results do.
     pub fn into_div(self) -> Div {
-        let theme = &self.theme;
+        let look = self.look;
         let id = self.id.clone();
         let title_id = format!("{id}-title");
         let desc_id = format!("{id}-description");
@@ -134,7 +141,7 @@ impl Row {
             .min_h(px(ROW_HEIGHT))
             .py(px(6.))
             .border_b_1()
-            .border_color(rgb(theme.active))
+            .border_color(rgb(look.active))
             .child(crate::bounds::track_bounds(tracked))
             .child(
                 // Only the text dims: a control a disabled row cannot use is
@@ -150,19 +157,19 @@ impl Row {
                             .row()
                             .items_center()
                             .gap(px(6.))
-                            .text_size(px(12.))
+                            .text_size(look.text(12.))
                             .font_weight(FontWeight::MEDIUM)
                             .child(self.title)
                             .children(self.tag.map(|held| {
-                                source::tag(theme, held).debug_selector(move || tag_id.clone())
+                                source::tag(look, held).debug_selector(move || tag_id.clone())
                             })),
                     )
                     .children(description.map(|text| {
                         div()
                             .debug_selector(move || desc_id.clone())
-                            .text_size(px(11.))
-                            .line_height(px(15.))
-                            .text_color(rgb(theme.subtext()))
+                            .text_size(look.text(11.))
+                            .line_height(look.text(15.))
+                            .text_color(rgb(look.subtext()))
                             .child(text)
                     })),
             )

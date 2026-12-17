@@ -8,12 +8,13 @@
 //! write is showing.
 
 use crate::forms;
+use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::{FluentValue, message};
 use spaceport_settings::backdrop::{Backdrop, Material};
 use spaceport_settings::catalog;
-use spaceport_settings::{Theme, corners};
+use spaceport_settings::corners;
 use spaceport_widgets::direction::Logical;
 use std::{cell::Cell, rc::Rc};
 
@@ -173,13 +174,13 @@ type OnReport = dyn Fn(Report, &mut Window, &mut App);
 /// The window backdrop: the Backdrop row, a tile per mode, and the controls the
 /// chosen mode has under them.
 pub fn backdrop(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     values: Values<'_>,
     on_report: impl Fn(Report, &mut Window, &mut App) + 'static,
 ) -> Div {
     let on_report: Rc<OnReport> = Rc::new(on_report);
     let drawn = Drawn {
-        theme,
+        look,
         values: &values,
         on_report: &on_report,
     };
@@ -192,23 +193,23 @@ pub fn backdrop(
         .child(drawn.details())
 }
 
-/// One render of the page's values, with the theme and the report its controls
+/// One render of the page's values, with the look it draws in and the report its controls
 /// answer through.
 struct Drawn<'a> {
-    theme: &'a Theme,
+    look: SettingsLook<'a>,
     values: &'a Values<'a>,
     on_report: &'a Rc<OnReport>,
 }
 
-impl Drawn<'_> {
+impl<'a> Drawn<'a> {
     /// The mode in use.
     fn mode(&self) -> Mode {
         Mode::of(self.values.backdrop)
     }
 
     /// The catalogued row, its description saying what the mode in use does.
-    fn heading(&self) -> ui::Row {
-        ui::row(self.theme, &catalog::THEME_BACKDROP).description(self.mode().description())
+    fn heading(&self) -> ui::Row<'a> {
+        ui::row(self.look, &catalog::THEME_BACKDROP).description(self.mode().description())
     }
 
     /// A tile per mode, sharing one row.
@@ -224,7 +225,7 @@ impl Drawn<'_> {
     /// A tile that is not the mode in use is clicked to switch; Picture needs a
     /// file, which the window's chooser supplies.
     fn tile(&self, mode: Mode) -> Stateful<Div> {
-        let theme = self.theme;
+        let look = self.look;
         let selected = self.mode() == mode;
         let selector = mode.selector();
         let tile = div()
@@ -242,11 +243,11 @@ impl Drawn<'_> {
             .border_color(if selected {
                 self.values.accent
             } else {
-                rgb(theme.active)
+                rgb(look.active)
             })
-            .bg(rgb(theme.background))
+            .bg(rgb(look.background))
             .child(
-                behind(theme, mode)
+                behind(look, mode)
                     .relative()
                     .w_full()
                     .h(px(76.))
@@ -259,7 +260,7 @@ impl Drawn<'_> {
                             .row()
                             .items_center()
                             .justify_center()
-                            .child(miniature(theme, mode.alpha())),
+                            .child(miniature(look, mode.alpha())),
                     ),
             )
             .child(mode.name());
@@ -286,11 +287,11 @@ impl Drawn<'_> {
 
     /// The opacity ruler, the blur switch, and on Windows 11 the material's.
     fn translucent(&self) -> Div {
-        let theme = self.theme;
+        let look = self.look;
         let backdrop = self.values.backdrop;
         let blur = backdrop.blur;
         let details = div().flex().flex_col().child(self.ruler()).child(switch(
-            theme,
+            look,
             "settings-backdrop-blur",
             message(BLUR, &[]),
             blur,
@@ -309,19 +310,19 @@ impl Drawn<'_> {
         };
         details
             .child(switch(
-                theme,
+                look,
                 "settings-backdrop-mica",
                 message(MICA, &[]),
                 mica,
                 Report::Material(material),
                 self.on_report,
             ))
-            .child(ui::note(theme, message(MICA_HINT, &[])))
+            .child(ui::note(look, message(MICA_HINT, &[])))
     }
 
     /// The chosen picture's name, with the links that change or remove it.
     fn picture_row(&self) -> Div {
-        let theme = self.theme;
+        let look = self.look;
         div()
             .row()
             .items_center()
@@ -344,14 +345,14 @@ impl Drawn<'_> {
                     .child(link(
                         "settings-backdrop-change",
                         message(CHANGE, &[]),
-                        theme.muted,
+                        look.muted,
                         Report::Choose,
                         self.on_report,
                     ))
                     .child(link(
                         "settings-backdrop-remove",
                         message(REMOVE, &[]),
-                        theme.ink(theme.palette[1]),
+                        look.ink(look.palette[1]),
                         Report::Clear,
                         self.on_report,
                     )),
@@ -370,7 +371,7 @@ impl Drawn<'_> {
     /// The ruler: a percent bubble over the knob, the track, its ticks and the
     /// marks that jump to a percent.
     fn ruler(&self) -> Div {
-        let theme = self.theme;
+        let look = self.look;
         let accent = self.values.accent;
         let opacity = self.opacity();
         let along = fraction(opacity);
@@ -394,14 +395,14 @@ impl Drawn<'_> {
                             .child(self.bubble(accent, along, percent)),
                     )
                     .child(self.track(accent, along))
-                    .child(div().relative().h(px(8.)).children(ticks(theme)))
+                    .child(div().relative().h(px(8.)).children(ticks(look)))
                     .child(div().relative().h(px(14.)).children(self.marks(percent))),
             )
     }
 
     /// The percent shown above the knob, on the accent.
     fn bubble(&self, accent: Rgba, along: f32, percent: i32) -> Div {
-        let theme = self.theme;
+        let look = self.look;
         let args = &[("percent", FluentValue::from(i64::from(percent)))];
         div()
             .absolute()
@@ -417,8 +418,8 @@ impl Drawn<'_> {
                     .px(px(6.))
                     .rounded(px(corners::SMALL))
                     .bg(accent)
-                    .text_color(rgb(theme.text_on(opaque(accent))))
-                    .text_size(px(11.))
+                    .text_color(rgb(look.text_on(opaque(accent))))
+                    .text_size(look.text(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(message(PERCENT, args)),
             )
@@ -428,7 +429,7 @@ impl Drawn<'_> {
     /// drag follows the pointer, both reported as the value held; the release
     /// reports it to be written.
     fn track(&self, accent: Rgba, along: f32) -> Stateful<Div> {
-        let theme = self.theme;
+        let look = self.look;
         let bounds = Rc::new(Cell::new(Bounds::default()));
         let recorded = bounds.clone();
         let pressed = self.on_report.clone();
@@ -447,7 +448,7 @@ impl Drawn<'_> {
                     .w_full()
                     .h(px(4.))
                     .rounded_full()
-                    .bg(rgb(theme.active))
+                    .bg(rgb(look.active))
                     .child(div().h_full().w(relative(along)).rounded_full().bg(accent)),
             )
             .child(
@@ -459,7 +460,7 @@ impl Drawn<'_> {
                     .ml(px(-KNOB / 2.))
                     .size(px(KNOB))
                     .rounded_full()
-                    .bg(rgb(theme.foreground))
+                    .bg(rgb(look.foreground))
                     .border_2()
                     .border_color(accent),
             )
@@ -484,16 +485,16 @@ impl Drawn<'_> {
 
     /// A mark per labeled percent, jumping to it when clicked.
     fn marks(&self, percent: i32) -> Vec<Stateful<Div>> {
-        let theme = self.theme;
+        let look = self.look;
         MARKS
             .into_iter()
             .map(|mark| {
                 let color = if mark == percent {
-                    theme.foreground
+                    look.foreground
                 } else {
-                    theme.muted
+                    look.muted
                 };
-                let hover = theme.foreground;
+                let hover = look.foreground;
                 let on_report = self.on_report.clone();
                 div()
                     .id(("settings-backdrop-mark", mark as usize))
@@ -506,7 +507,7 @@ impl Drawn<'_> {
                     .flex()
                     .justify_center()
                     .cursor_pointer()
-                    .text_size(px(11.))
+                    .text_size(look.text(11.))
                     .text_color(rgb(color))
                     .hover(move |style| style.text_color(rgb(hover)))
                     .on_click(move |_, window, cx| {
@@ -524,7 +525,7 @@ struct Knob;
 
 /// A thumbnail-size window: a title strip, a sidebar, and a few terminal
 /// lines, its background at `alpha` over what is behind it.
-fn miniature(theme: &Theme, alpha: f32) -> Div {
+fn miniature(look: SettingsLook<'_>, alpha: f32) -> Div {
     let fill = |color: u32| Hsla::from(rgb(color)).opacity(alpha);
     let line = |width: f32, color: u32| div().h(px(3.)).w(px(width)).rounded(px(1.)).bg(rgb(color));
     div()
@@ -535,13 +536,13 @@ fn miniature(theme: &Theme, alpha: f32) -> Div {
         .rounded(px(corners::SMALL))
         .overflow_hidden()
         .border_1()
-        .border_color(rgb(theme.active))
-        .child(div().h(px(8.)).flex_none().bg(fill(theme.surface)))
+        .border_color(rgb(look.active))
+        .child(div().h(px(8.)).flex_none().bg(fill(look.surface)))
         .child(
             div()
                 .row()
                 .flex_1()
-                .child(div().w(px(28.)).h_full().bg(fill(theme.surface)))
+                .child(div().w(px(28.)).h_full().bg(fill(look.surface)))
                 .child(
                     div()
                         .flex_1()
@@ -550,33 +551,33 @@ fn miniature(theme: &Theme, alpha: f32) -> Div {
                         .flex()
                         .flex_col()
                         .gap(px(3.))
-                        .bg(fill(theme.background))
-                        .child(line(36., theme.palette[2]))
-                        .child(line(52., theme.foreground))
-                        .child(line(28., theme.foreground))
-                        .child(line(44., theme.palette[3])),
+                        .bg(fill(look.background))
+                        .child(line(36., look.palette[2]))
+                        .child(line(52., look.foreground))
+                        .child(line(28., look.foreground))
+                        .child(line(44., look.palette[3])),
                 ),
         )
 }
 
 /// A stand-in for what shows behind each mode's miniature.
-fn behind(theme: &Theme, mode: Mode) -> Div {
+fn behind(look: SettingsLook<'_>, mode: Mode) -> Div {
     match mode {
-        Mode::Solid => div().bg(rgb(theme.background)),
+        Mode::Solid => div().bg(rgb(look.background)),
         // Stripes of the theme's hues read as "something behind".
         Mode::Translucent => div()
             .row()
-            .children((1..=6).map(|hue| div().flex_1().h_full().bg(rgb(theme.palette[hue])))),
+            .children((1..=6).map(|hue| div().flex_1().h_full().bg(rgb(look.palette[hue])))),
         Mode::Picture => div().bg(linear_gradient(
             135.,
-            linear_color_stop(rgb(theme.palette[4]), 0.),
-            linear_color_stop(rgb(theme.palette[5]), 1.),
+            linear_color_stop(rgb(look.palette[4]), 0.),
+            linear_color_stop(rgb(look.palette[5]), 1.),
         )),
     }
 }
 
 /// A tick every [`TICK`] percent, the labeled marks' taller than the rest.
-fn ticks(theme: &Theme) -> Vec<Div> {
+fn ticks(look: SettingsLook<'_>) -> Vec<Div> {
     (MIN_PERCENT..=MAX_PERCENT)
         .step_by(TICK)
         .map(|tick| {
@@ -587,7 +588,7 @@ fn ticks(theme: &Theme) -> Vec<Div> {
                 .left(relative(fraction(tick as f32 / 100.)))
                 .w(px(1.))
                 .h(px(if major { 7. } else { 4. }))
-                .bg(rgb(if major { theme.muted } else { theme.active }))
+                .bg(rgb(if major { look.muted } else { look.active }))
         })
         .collect()
 }
@@ -638,7 +639,7 @@ fn release(on_report: Rc<OnReport>) -> impl Fn(&MouseUpEvent, &mut Window, &mut 
 
 /// A labelled switch, reporting what flipping it asks for.
 fn switch(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     id: &'static str,
     label: String,
     checked: bool,
@@ -646,7 +647,7 @@ fn switch(
     on_report: &Rc<OnReport>,
 ) -> Stateful<Div> {
     let on_report = on_report.clone();
-    forms::control_switch(theme, id, label, checked, true)
+    forms::control_switch(&look, id, label, checked, true)
         .on_click(move |_, window, cx| on_report(report.clone(), window, cx))
 }
 

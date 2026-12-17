@@ -1,8 +1,9 @@
 //! A number with typed entry, and -/+ steppers and an optional drag slider
 //! unless it is a bare field.
+use crate::look::SettingsLook;
 use gpui::{prelude::*, *};
 use spaceport_i18n::fl;
-use spaceport_settings::{Theme, corners};
+use spaceport_settings::corners;
 use spaceport_widgets::{direction::Logical, slider};
 use std::{cell::Cell, ops::RangeInclusive, rc::Rc};
 
@@ -152,7 +153,7 @@ struct SliderDrag(&'static str);
 
 #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 135 lines")]
 pub fn number(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     spec: Number,
     editing: Option<Editing>,
     on_change: impl Fn(NumberChange, &mut Window, &mut App) + 'static,
@@ -197,13 +198,13 @@ pub fn number(
                     .w_full()
                     .h(px(3.))
                     .rounded_full()
-                    .bg(rgb(theme.active))
+                    .bg(rgb(look.active))
                     .child(
                         div()
                             .h_full()
                             .w(relative(fraction))
                             .rounded_full()
-                            .bg(rgb(theme.primary())),
+                            .bg(rgb(look.primary())),
                     ),
             );
         root = root.child(if enabled {
@@ -234,8 +235,8 @@ pub fn number(
     let steppers = spec.look != Look::Field;
     let width = px(if steppers { 44. } else { 56. });
     let border = match editing {
-        Some(Editing { invalid: true, .. }) => theme.ink(0xd45b5b),
-        _ => theme.active,
+        Some(Editing { invalid: true, .. }) => look.ink(0xd45b5b),
+        _ => look.active,
     };
     let shown = match editing {
         Some(Editing { input, .. }) => div().w(width).px(px(6.)).child(input).into_any_element(),
@@ -255,7 +256,7 @@ pub fn number(
         let on_change = on_change.clone();
         let range = range.clone();
         let value = spec.value;
-        stepper(theme, id, which, glyph, enabled, move |window, cx| {
+        stepper(look, id, which, glyph, enabled, move |window, cx| {
             if let Some(next) = stepped_value(value, delta, &range) {
                 on_change(NumberChange::Commit(next), window, cx)
             }
@@ -268,12 +269,12 @@ pub fn number(
         .rounded(px(corners::CONTROL))
         .border_1()
         .border_color(rgb(border))
-        .bg(rgb(theme.surface))
+        .bg(rgb(look.surface))
         .child(shown)
         .child(
             div()
                 .pe(px(6.))
-                .text_color(rgb(theme.muted))
+                .text_color(rgb(look.muted))
                 .child(spec.unit.words()),
         )
         .when(steppers, |field| {
@@ -289,8 +290,8 @@ pub fn number(
     root.child(field).when(steppers, |root| {
         root.child(
             div()
-                .text_size(px(10.))
-                .text_color(rgb(theme.muted))
+                .text_size(look.text(10.))
+                .text_color(rgb(look.muted))
                 .child(fl!(
                     "settings-number-range",
                     min = *range.start() as i32,
@@ -301,7 +302,7 @@ pub fn number(
 }
 
 fn stepper(
-    theme: &Theme,
+    look: SettingsLook<'_>,
     id: &'static str,
     which: &'static str,
     glyph: &'static str,
@@ -315,12 +316,12 @@ fn stepper(
         .py(px(3.))
         .text_center()
         .border_s(px(1.))
-        .border_color(rgb(theme.active))
-        .text_color(rgb(theme.subtext()))
+        .border_color(rgb(look.active))
+        .text_color(rgb(look.subtext()))
         .when(enabled, |stepper| {
             stepper
                 .cursor_pointer()
-                .hover(|s| s.bg(rgb(theme.active)))
+                .hover(|s| s.bg(rgb(look.active)))
                 .on_click(move |_, window, cx| on_click(window, cx))
         })
         .child(glyph)

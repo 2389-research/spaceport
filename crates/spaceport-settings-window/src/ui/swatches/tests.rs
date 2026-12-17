@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
+use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
 use spaceport_settings::{Config, Theme};
 use std::{cell::RefCell, rc::Rc};
@@ -27,7 +28,7 @@ impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let seen = self.seen.clone();
         let row = swatch_row(
-            &Theme::default(),
+            SettingsLook::new(&Theme::default(), BASE_UI_SIZE),
             self.host,
             0,
             self.current,
