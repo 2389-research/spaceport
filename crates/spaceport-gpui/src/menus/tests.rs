@@ -369,7 +369,9 @@ fn macos_menus_carry_hide_and_minimize(cx: &mut gpui::TestAppContext) {
     });
 }
 
-/// Hide and Minimize are macOS conventions, not cross-platform menus.
+/// Hide and Minimize are macOS conventions, not cross-platform menus. The
+/// update check is likewise macOS's alone: the other platforms' in-window
+/// bars have no updater behind it.
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn hide_and_minimize_are_macos_only() {
@@ -382,7 +384,6 @@ fn hide_and_minimize_are_macos_only() {
         action_names(herdr),
         [
             "About Spaceport",
-            "Check for Updates…",
             "Command Palette",
             "Settings",
             "Keyboard Shortcuts",
@@ -407,6 +408,7 @@ fn hide_and_minimize_are_macos_only() {
 
 /// View > Tab Layout lists every tab layout and checks the one in use.
 mod chat_layout;
+mod check_for_updates;
 mod tab_layout;
 
 mod en_xa;

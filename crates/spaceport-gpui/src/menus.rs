@@ -118,6 +118,9 @@ pub(crate) fn menus(config: &Config) -> Vec<Menu> {
                         command: Command::About,
                     },
                 ),
+                // Only the macOS menu bar can run Sparkle; the in-window bars
+                // of Linux and Windows have no update route to offer.
+                #[cfg(target_os = "macos")]
                 MenuItem::action(
                     fl!("commands-check-for-updates"),
                     MenuCommand {
