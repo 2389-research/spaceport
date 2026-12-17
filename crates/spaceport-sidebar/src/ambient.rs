@@ -283,6 +283,8 @@ pub fn marks(ambient: Ambient, width: f32, height: f32, t: f32, ink: &Ink) -> Ve
         Ambient::Starfield => starfield::marks(width, height, t, ink),
         Ambient::Warp => warp::marks(width, height, t, ink),
         Ambient::Orbit => orbit::marks(width, height, t, ink),
+        // The ported studies draw strokes and fills through the engine's
+        // frame, not as marks: none of them is a quad.
         _ => Vec::new(),
     }
 }
