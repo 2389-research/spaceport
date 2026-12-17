@@ -44,7 +44,10 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; fin
 Evidence tree (`$HOME/spaceport-evidence-20261217/saved-state-package`,
 73 files): `complete.txt` present, the five phase sha256 receipts,
 `repair-{640,900}.png` and their OCR reads, `rejected-tabs.bin`,
-`backup.json`, `herdr-events.txt`, `cleanup.txt`, `herdr.sha256`.
+`backup.json`, `herdr-events.txt`, `cleanup.txt`, `herdr.sha256`, `xvfb.log`,
+`spaceport.jsonl`. The text receipts are committed under
+`_raw/session-l-20261217/saved-state-package/`; the PNGs and
+`rejected-tabs.bin` stayed on the host.
 
 So the installed package's binary attached to a private daemon, restored its
 saved view across three GUI launches, refused the corrupted layout while

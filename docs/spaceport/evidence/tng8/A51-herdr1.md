@@ -42,8 +42,12 @@ the binaries are not byte-identical to CI's.
 
 Raw receipts for the two Xvfb fixtures and the package run are under
 [`_raw/session-l-20261217/`](_raw/session-l-20261217/): `complete.txt`,
-`hold.txt`, `cleanup.txt`, the phase `*.json` and `*.sha256` receipts, the OCR
-reads, and `herdr.sha256`.
+`hold.txt`, the phase `*.json` and `*.sha256` receipts, the OCR `-text.txt`
+reads, `herdr.sha256`, `xvfb.log`, `spaceport.jsonl` and the start-button TSV.
+Only text receipts are committed: the PNG frames and `rejected-tabs.bin`
+stayed in the local evidence tree on the host. `cleanup.txt` is written by the
+saved-state fixture only; the shutdown fixture records its outcome in
+`complete.txt`.
 
 ## #427 and #430
 

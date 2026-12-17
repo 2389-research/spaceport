@@ -45,6 +45,9 @@ receipts; `repair-{640,900}.png` plus their `-text.txt` OCR reads;
 `rejected-tabs.bin`; `backup.json`; `herdr-welcome.json`; `herdr-events.txt`;
 `cleanup.txt`; `herdr.sha256`; `xvfb.log`; `spaceport.jsonl`. The fixture also
 asserted the startup trap (`started`) was absent after all three GUIs.
+Committed under `_raw/session-l-20261217/saved-state/` are the text receipts —
+the JSON, sha256, OCR text, `cleanup.txt`, `xvfb.log` and `spaceport.jsonl`;
+the PNG frames and `rejected-tabs.bin` stayed in the host's local tree.
 
 ## L2 `shutdown::native_local_shutdown_and_reconnect`
 
@@ -79,7 +82,10 @@ Evidence tree (`$HOME/spaceport-evidence-20261217/shutdown`, 40 files):
 `stopped-{640,900}.json` + `-text.txt`/`.png` captures of the stopped card,
 `first-welcome.json`/`second-welcome.json`, `first-events.txt`,
 `second-events.txt`, `start-button-click.txt`, `start-button.png`,
-`herdr.sha256`.
+`herdr.sha256`, `xvfb.log`, `spaceport.jsonl`, `start-button.tsv`. This
+fixture writes no `cleanup.txt`; its trap-absent check is a final assertion in
+the passing test. The PNGs stayed in the host's local tree; the rest is
+committed under `_raw/session-l-20261217/shutdown/`.
 
 Both runs show the expected unaccelerated-render warnings under Xvfb
 (`MESA-EGL: DRI3 error`, `vulkan: No DRI3 support detected`), as CI's

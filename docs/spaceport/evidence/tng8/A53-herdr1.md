@@ -53,7 +53,12 @@ It re-tests the same three claims as the earlier run, all of which held again:
 three GUI launches against one continuously observed daemon each restoring the
 fresh authoritative list (`a-restored`, `b-restored`, `c-restored`), GUI B's
 tab close persisted and delivered to GUI C (`after-b` → `c-restored`), and the
-corrupted layout refused with `after-c` matching `before-c`.
+corrupted layout refused with `after-c` matching `before-c`. The corruption in
+`before-c-editor-groups.json` is a duplicated `id` key in one group's `pick`
+(`{"kind":"page","id":300,"id":3}`), so readers that keep the first or the
+last key disagree on the tab; the file's bytes are unchanged after the
+refusal, and `backup.json` records a separate rejection of
+`browser-tabs.json`.
 
 The `core` half of A53's rule (`P2·P2-a`, `P2·P2-e`) still has no Linux
 record: no herdr-core binary was available on this host. The leg stays

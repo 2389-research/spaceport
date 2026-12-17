@@ -39,8 +39,18 @@ Xvfb and they do not affect the verdict.
 in 26.04 s in 73-file evidence, with `complete.txt`, the five phase sha256
 receipts (`seed`, `before-c`, `after-a/b/c`), `repair-{640,900}.png` and their
 OCR reads, `rejected-tabs.bin`, `backup.json`, `herdr-events.txt`,
-`cleanup.txt` — [L1-L2 log](logs/L1-L2-fedora44-xvfb-20261217.log), receipts
-under [`_raw/session-l-20261217/saved-state/`](_raw/session-l-20261217/saved-state/).
+`cleanup.txt` — [L1-L2 log](logs/L1-L2-fedora44-xvfb-20261217.log). The text
+receipts are committed under
+[`_raw/session-l-20261217/saved-state/`](_raw/session-l-20261217/saved-state/);
+the PNG frames and `rejected-tabs.bin` stayed in the host's local tree.
+
+One detail of those dumps is easy to misread. The injected corruption is a
+duplicated `id` key in one group's `pick` of `before-c-editor-groups.json`
+(`{"kind":"page","id":300,"id":3}`), so two JSON readers can disagree on which
+tab the group names; `after-c-editor-groups.json` is byte-identical because
+the app refused to rewrite the file. `backup.json` is a different rejection:
+it names the rejected `browser-tabs.json` (renamed `.rejected-i0SdmO`, sha256
+equal to `seed-browser-tabs.json`). Neither dump should be read as the other.
 
 Everything this row's pass rule asks of `L·L1` held: the fixture passed,
 `complete.txt` exists, each launch's receipts list only the surviving

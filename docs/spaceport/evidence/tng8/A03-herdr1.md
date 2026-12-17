@@ -53,7 +53,9 @@ daemon went away the window held "Herdr stopped" for **32,490 ms** (the full
 32 s retry ceiling, `hold.txt`), painted the stopped card at 640 and 900
 (OCR-verified), and its start button reconnected to a second daemon with a
 different boot id. `complete.txt` is present and the trap file was absent at
-the end.
+the end, which is the fixture's own final assertion — this fixture writes no
+`cleanup.txt` receipt (the saved-state fixture does, and its `cleanup.txt`
+records the same claim: "Startup trap empty").
 
 The leg still does not move: A03's row also names the macOS quit/restart step
 (`M·M6`), which has not run. Receipts for this run are under

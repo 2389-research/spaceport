@@ -12,9 +12,10 @@ and the font-probe tolerances (#428), `chat_start`'s tiling geometry (#429)
 and `native_application_menus` (#430) all passed, and the two stale-evidence
 reruns passed inside the sweep.
 
-`native_sidebar` fails reproducibly on this host (2 of 2 runs, and again alone
-with `--exact`): `SIDEBAR native paint FAIL: native paint probe
-"sidebar-child": child glyphs clipped: sidebar-child`. The host's default
+`native_sidebar` fails reproducibly on this host — in this sweep and alone
+with `--exact` ([L5b](L5b-native-sidebar-standalone-niri-20261217.log)):
+`SIDEBAR native paint FAIL: native paint probe "sidebar-child": child glyphs
+clipped: sidebar-child`. The host's default
 sans-serif is `Adwaita Sans` (`fc-match sans-serif`), text scale 1.0 — a
 host-font metric class of failure like #428, but with a different symptom
 (clipped label rather than a glyph-advance delta). It is recorded as observed,
