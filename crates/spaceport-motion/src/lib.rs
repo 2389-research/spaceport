@@ -34,6 +34,13 @@ pub const LEAVE: Duration = Duration::from_millis(150);
 /// mark drawn in a row and one drawn in the window's layer turn at one rate.
 pub const MARK_MAX_FPS: f32 = 20.;
 
+/// The most frames a second the sidebar's optional ambient scene asks for. It
+/// paints behind the rows of the cached sidebar, so every frame rebuilds the
+/// panel's rows: eight a second keeps that rebuild rare enough to stay under
+/// what a working agent's mark costs, while a drift still reads as moving. Off
+/// by default, so no frame is asked for unless someone turns it on.
+pub const AMBIENT_MAX_FPS: f32 = 8.;
+
 /// How long a cursor that asked to blink shows, and then stays hidden, each
 /// half of its blink.
 pub const BLINK_PHASE: Duration = Duration::from_millis(530);

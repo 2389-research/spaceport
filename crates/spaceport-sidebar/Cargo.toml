@@ -1,5 +1,5 @@
 [package]
-description            = "The sidebar's core: row geometry and layouts, ordering, device and host headers, local notes and tags, and the drags and hovers it answers"
+description            = "The sidebar's core: row geometry and layouts, ordering, device and host headers, local notes and tags, the drags and hovers it answers, and the ambient scene behind its rows"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-sidebar"

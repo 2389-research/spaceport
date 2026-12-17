@@ -18,8 +18,8 @@ use spaceport_settings::catalog::{self, Entry};
 use spaceport_settings::fields::{DropdownField, NumberField, Spacing};
 use spaceport_settings::preferences::Preference;
 use spaceport_settings::{
-    AgentIdleIcon, AgentsPlacement, DeviceFooter, FontConfig, LayoutMode, QuietAfter, SelectMode,
-    Theme,
+    AgentIdleIcon, AgentsPlacement, Ambient, DeviceFooter, FontConfig, LayoutMode, QuietAfter,
+    SelectMode, Theme,
 };
 use std::rc::Rc;
 
@@ -35,6 +35,13 @@ const SELECTS: [(SelectMode, &str); 3] = [
     (SelectMode::Row, "settings-sidebar-select-row"),
     (SelectMode::Group, "settings-sidebar-select-group"),
     (SelectMode::GroupDim, "settings-sidebar-select-group-dim"),
+];
+/// Each ambient style, with the message naming it.
+const AMBIENTS: [(Ambient, &str); 4] = [
+    (Ambient::Off, "settings-sidebar-ambient-off"),
+    (Ambient::Starfield, "settings-sidebar-ambient-starfield"),
+    (Ambient::Warp, "settings-sidebar-ambient-warp"),
+    (Ambient::Orbit, "settings-sidebar-ambient-orbit"),
 ];
 /// Each way the device footer is drawn, with the message naming it.
 const FOOTERS: [(DeviceFooter, &str); 3] = [
@@ -63,6 +70,8 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[HOSTS_EMPTY, HOST_TINT, LAYOUT, SPACIN
 pub enum Report {
     /// The activity bar switch flipped to this.
     ActivityBar(bool),
+    /// The ambient scene switched to this style.
+    Ambient(Ambient),
     /// When the device footer is drawn.
     DeviceFooter(DeviceFooter),
     /// The dropdown the window has open asks for this.
@@ -111,6 +120,8 @@ pub struct Values<'a> {
     pub agent_idle_icon: AgentIdleIcon,
     /// Where a device's agents are listed.
     pub agents_placement: AgentsPlacement,
+    /// The ambient scene drawn behind the sidebar rows.
+    pub ambient: Ambient,
     /// When the device footer is drawn.
     pub device_footer: DeviceFooter,
     /// The hosts to colour, in the order the page lists them.
@@ -291,7 +302,20 @@ impl Drawn<'_> {
                 values.show_core_groups,
                 Preference::ShowCoreGroups(!values.show_core_groups),
             ),
+            self.ambient_row(&catalog::SIDEBAR_AMBIENT),
         ]
+    }
+
+    /// The ambient scene's segmented control, reporting the style picked.
+    fn ambient_row(&self, entry: &Entry) -> ui::Row {
+        self.segmented_row(
+            entry,
+            "sidebar-ambient-control",
+            &choices(&AMBIENTS),
+            self.values.ambient,
+            self.values.ready,
+            Report::Ambient,
+        )
     }
 
     /// The local choices in the same order `inputs::picked` reads them.
