@@ -20,6 +20,7 @@ impl Listener {
     /// Binds `path`, replacing a socket no process answers on. Another live
     /// server keeps its socket and this one does not start.
     pub(super) fn bind(path: &Path) -> crate::Result<Self> {
+        spaceport_client::private_endpoint::check_socket_path(path)?;
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
             std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))?;
