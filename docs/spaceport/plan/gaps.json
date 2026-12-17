@@ -119,7 +119,7 @@
         "S08",
         "S09"
       ],
-      "issue": "The QR pairing transcript (pairing secret plus desktop key fingerprints, MAC-verified receiver registration, key confirmation), epoch/seq freshness in AEAD associated data, revocation semantics and desktop secret storage on all desktop targets are undesigned and unproved. See GitHub issue 2389-research/spaceport#337.",
+      "issue": "The QR pairing transcript (pairing secret plus desktop key fingerprints, MAC-verified receiver registration, key confirmation), epoch/seq freshness in AEAD associated data, revocation semantics and desktop secret storage on all desktop targets are undesigned and unproved. The protocol sketch evidence/t13-push-crypto-and-storage.md now proposes all five, with negative vectors and a storage-proof procedure. The D76 review, the executed vectors and the per-platform storage proof are still owed. See GitHub issue 2389-research/spaceport#337. Issue 2389-research/spaceport#592 tracks the sketch.",
       "required_evidence": "A written protocol sketch with negative replay/rollback/revocation vectors and per-platform desktop secret-storage proof; evidence/t13-push-crypto-and-storage.md.",
       "forbidden_workaround": "Inventing encryption primitives, storing relay-reachable decryption keys or bearer-token relay authorization."
     },
