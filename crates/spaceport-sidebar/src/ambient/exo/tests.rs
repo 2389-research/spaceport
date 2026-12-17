@@ -28,7 +28,7 @@ fn occupancies(h: f32) -> [Vec<(f32, f32)>; 4] {
     ]
 }
 
-/// Every instrument in the handoff's order, ported or not.
+/// Every instrument in the handoff's order.
 fn studies() -> impl Iterator<Item = usize> {
     0..INSTRUMENTS.len()
 }
