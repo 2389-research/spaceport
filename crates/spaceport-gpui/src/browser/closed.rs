@@ -19,26 +19,14 @@ impl SpaceportWindow {
     /// be reopened right away and in the order it was closed.
     pub(crate) fn record_closed_herdr_tab(&mut self, tab: ClosedHerdrTab, cx: &mut Context<Self>) {
         let scope = scope(&self.endpoints[self.selected_endpoint]);
-        let boot = self.current_boot_id();
         if let Some((seen_scope, _, _, tabs)) = &mut self.browser.herdr_tabs
             && *seen_scope == scope
         {
             tabs.retain(|seen| seen.tab_id != tab.tab_id);
         }
         Store::update(cx, |store| {
-            store.record_closed_herdr_tab(scope, &boot, tab);
+            store.record_closed_herdr_tab(scope, tab);
         });
-    }
-
-    /// The selected daemon's boot ID, or none yet. A close recorded before the
-    /// first snapshot is keyed apart from every real boot, which costs only
-    /// the duplicate guard for that one close.
-    fn current_boot_id(&self) -> String {
-        self.live
-            .snapshot
-            .as_ref()
-            .map(|snapshot| snapshot.boot_id.clone())
-            .unwrap_or_default()
     }
 
     /// Notices Herdr tabs that disappeared from the selected daemon's snapshot
@@ -98,7 +86,7 @@ impl SpaceportWindow {
         }
         Store::update(cx, |store| {
             for tab in closed {
-                store.record_closed_herdr_tab(scope.clone(), &snapshot.boot_id, tab);
+                store.record_closed_herdr_tab(scope.clone(), tab);
             }
         });
     }
@@ -171,10 +159,7 @@ impl SpaceportWindow {
                     });
                 if !sent {
                     self.browser.new_tab_group = previous_group;
-                    let boot = self.current_boot_id();
-                    Store::update(cx, |store| {
-                        store.restore_closed_herdr_tab(scope, &boot, tab)
-                    });
+                    Store::update(cx, |store| store.restore_closed_herdr_tab(scope, tab));
                     return;
                 }
                 self.discard_composition(cx);

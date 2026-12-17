@@ -16,6 +16,9 @@ const MAX_CLOSED_WORKSPACES: usize = 64;
 /// `tab.create`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClosedHerdrTab {
+    /// The daemon boot the tab closed under. A later boot hands its workspace
+    /// and tab IDs to new tabs, so a close is recorded per boot.
+    pub boot: String,
     pub tab_id: String,
     pub workspace_id: String,
     pub label: Option<String>,
@@ -57,6 +60,7 @@ impl ClosedHerdrTab {
                     .find_map(pane_cwd)
             });
         Self {
+            boot: snapshot.boot_id.clone(),
             tab_id: tab.tab_id.clone(),
             workspace_id: tab.workspace_id.clone(),
             label,
@@ -89,6 +93,7 @@ const MAX_RECORDED_HERDR: usize = 256;
 
 /// A workspace of one daemon boot: the same workspace and tab IDs come back
 /// with every boot, so a record of a closed tab means nothing to the next.
+/// The boot is the daemon's, carried on [`ClosedHerdrTab`].
 type RecordedKey = (Scope, String, String);
 
 #[derive(Default)]
@@ -147,9 +152,9 @@ impl ClosedTabs {
         entries.push(ClosedTab::Page(tab));
     }
 
-    pub(super) fn push_herdr(&mut self, scope: Scope, boot: &str, tab: ClosedHerdrTab) {
+    pub(super) fn push_herdr(&mut self, scope: Scope, tab: ClosedHerdrTab) {
         let workspace = (scope.clone(), tab.workspace_id.clone());
-        let recorded = self.recorded_herdr_mut((scope, boot.to_owned(), tab.workspace_id.clone()));
+        let recorded = self.recorded_herdr_mut((scope, tab.boot.clone(), tab.workspace_id.clone()));
         if recorded.contains(&tab.tab_id) {
             return;
         }
@@ -163,9 +168,9 @@ impl ClosedTabs {
     /// Puts back a terminal tab whose reopen could not be sent. It was
     /// recorded when it closed, so the cross-window guard in [`Self::push_herdr`]
     /// would otherwise drop it.
-    pub(super) fn restore_herdr(&mut self, scope: Scope, boot: &str, tab: ClosedHerdrTab) {
+    pub(super) fn restore_herdr(&mut self, scope: Scope, tab: ClosedHerdrTab) {
         let workspace = (scope.clone(), tab.workspace_id.clone());
-        let recorded = self.recorded_herdr_mut((scope, boot.to_owned(), tab.workspace_id.clone()));
+        let recorded = self.recorded_herdr_mut((scope, tab.boot.clone(), tab.workspace_id.clone()));
         if !recorded.contains(&tab.tab_id) {
             if recorded.len() >= MAX_RECORDED_HERDR {
                 recorded.remove(0);
@@ -177,10 +182,13 @@ impl ClosedTabs {
 
     fn push_herdr_entry(&mut self, key: (Scope, String), tab: ClosedHerdrTab) {
         let entries = self.workspace_mut(key);
-        if entries
-            .iter()
-            .any(|entry| matches!(entry, ClosedTab::Herdr(earlier) if earlier.tab_id == tab.tab_id))
-        {
+        // One entry per close, however many windows see it. A tab an earlier
+        // boot had under the same ID is a different tab, so its entry stands.
+        let recorded = entries.iter().any(|entry| match entry {
+            ClosedTab::Herdr(earlier) => earlier.boot == tab.boot && earlier.tab_id == tab.tab_id,
+            ClosedTab::Page(_) => false,
+        });
+        if recorded {
             return;
         }
         if entries.len() >= MAX_CLOSED_TABS {
@@ -231,14 +239,14 @@ impl Store {
         self.closed.push_page(tab);
     }
 
-    /// `boot` is the daemon boot the tab closed under: a later boot hands the
+    /// `tab` carries the daemon boot it closed under: a later boot hands the
     /// same workspace and tab IDs to new tabs, whose closes must record too.
-    pub fn record_closed_herdr_tab(&mut self, scope: Scope, boot: &str, tab: ClosedHerdrTab) {
-        self.closed.push_herdr(scope, boot, tab);
+    pub fn record_closed_herdr_tab(&mut self, scope: Scope, tab: ClosedHerdrTab) {
+        self.closed.push_herdr(scope, tab);
     }
 
-    pub fn restore_closed_herdr_tab(&mut self, scope: Scope, boot: &str, tab: ClosedHerdrTab) {
-        self.closed.restore_herdr(scope, boot, tab);
+    pub fn restore_closed_herdr_tab(&mut self, scope: Scope, tab: ClosedHerdrTab) {
+        self.closed.restore_herdr(scope, tab);
     }
 
     pub fn peek_closed(&self, scope: &Scope, workspace_id: &str) -> Option<&ClosedTab> {
