@@ -127,7 +127,7 @@ fn a_vanished_session_keeps_the_confirmed_workspace_in_the_list(cx: &mut gpui::T
     cx.update(|_, cx| {
         let monitor = cx.global_mut::<Monitor>();
         monitor.publish(workspace_sample());
-        assert!(monitor.select(&("s".into(), "a".into())));
+        assert!(monitor.select(&("s".into(), "a".into()), crate::rex::tests::surface()));
     });
     let request = request(cx);
     let mut after = workspace_sample();
@@ -168,7 +168,13 @@ fn assert_opened_once(cx: &mut gpui::TestAppContext, roster_first: bool) {
         assert!(cx.global::<Monitor>().pending_workspace.is_none());
     });
     // The request is spent: it opens nothing again, even after a move.
-    cx.update(|_, cx| assert!(cx.global_mut::<Monitor>().select(&("s".into(), "a".into()))));
+    let surface = view.read_with(cx, |view, _| view.window_id);
+    cx.update(|_, cx| {
+        assert!(
+            cx.global_mut::<Monitor>()
+                .select(&("s".into(), "a".into()), surface)
+        )
+    });
     assert!(finish(cx, &view, &request, &result), "spent request");
     view.read_with(cx, |view, cx| assert_eq!(view.rex_space_id(cx), Some("s")));
 }

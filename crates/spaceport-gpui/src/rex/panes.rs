@@ -54,7 +54,8 @@ impl Monitor {
     }
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
     pub(super) fn screen_target(&self) -> Option<(u64, Vec<Key>)> {
-        if self.health != Health::Live {
+        // No window draws this device, so no frame is worth exporting for it.
+        if self.health != Health::Live || self.surface.is_none() {
             return None;
         }
         let space = self.space()?;

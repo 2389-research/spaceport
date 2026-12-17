@@ -87,7 +87,7 @@ impl SpaceportWindow {
                 false,
                 None,
             ))
-            .aria_selected(monitor.visible())
+            .aria_selected(monitor.shows(self.window_id))
             .h(px(line_height(font)
                 + 2. * look.density.host_padding()
                 + look.chrome_height()))

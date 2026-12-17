@@ -42,7 +42,7 @@ impl SpaceportWindow {
     /// What the strip lists before it draws: the tabs in their places, the
     /// chosen one's breadth, and the row it remembers for the next frame.
     fn strip_measure(&mut self, slot: Slot, window: &Window, cx: &App) -> StripMeasure {
-        let pick = self.group_pick(slot.id).filter(|_| !Self::rex_visible(cx));
+        let pick = self.group_pick(slot.id).filter(|_| !self.rex_visible(cx));
         let indicators = Indicators::new(
             self.settings.shared.as_ref(),
             self.config.status_icons,
@@ -185,7 +185,7 @@ impl SpaceportWindow {
             .tab_body(slot, measured.pick.as_ref(), self.strip_side(), window)
             .unzip();
         let faces = self.tab_context(slot, measured.indicators);
-        let rex = Self::rex_visible(cx);
+        let rex = self.rex_visible(cx);
         let (built, mut places, mut leaving) = if rex {
             (Vec::new(), Vec::new(), Vec::new())
         } else {
@@ -476,7 +476,7 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let layout = self.tab_layout();
-        let rex = Self::rex_visible(cx);
+        let rex = self.rex_visible(cx);
         div()
             .flex()
             .flex_none()

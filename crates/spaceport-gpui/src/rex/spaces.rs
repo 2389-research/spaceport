@@ -182,20 +182,21 @@ impl Monitor {
             .as_ref()
             .is_some_and(|o| o.rows.iter().any(|row| &row.key == key))
     }
-    fn show_rex(&mut self) {
+    fn show_rex(&mut self, surface: gpui::WindowId) {
         if matches!(self.view, View::Herdr | View::Choosing) {
             self.view = View::Rex;
         }
+        self.take_surface(surface);
     }
 
-    pub(super) fn select(&mut self, key: &Key) -> bool {
+    pub(super) fn select(&mut self, key: &Key, surface: gpui::WindowId) -> bool {
         if self.health != Health::Live {
             return false;
         }
-        self.select_known(key)
+        self.select_known(key, surface)
     }
 
-    fn select_known(&mut self, key: &Key) -> bool {
+    fn select_known(&mut self, key: &Key, surface: gpui::WindowId) -> bool {
         let Some(space) = self
             .observation
             .as_mut()
@@ -209,16 +210,24 @@ impl Monitor {
         self.selected = Some(space.id.clone());
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         self.park_input();
-        self.show_rex();
+        self.show_rex(surface);
         true
     }
 }
 
 impl SpaceportWindow {
+    /// The workspace this window shows, and nothing in a window that is not
+    /// the one drawing the device's surface.
     pub(crate) fn rex_space_id<'a>(&'a self, cx: &'a App) -> Option<&'a str> {
+        if !self.rex_visible(cx) {
+            return None;
+        }
         Some(&cx.try_global::<Monitor>()?.space()?.id)
     }
     pub(crate) fn rex_pane_key(&self, cx: &App) -> Option<Key> {
+        if !self.rex_visible(cx) {
+            return None;
+        }
         cx.try_global::<Monitor>()?.space()?.key().cloned()
     }
     pub(crate) fn select_rex_device_space(
@@ -248,9 +257,10 @@ impl SpaceportWindow {
             .is_some_and(|m| m.observation.as_ref().is_some_and(|o| o.spaces.is_empty()))
             && Monitor::foreground(Some(target), cx)
         {
+            let surface = self.window_id;
             let monitor = cx.global_mut::<Monitor>();
             monitor.selected = None;
-            monitor.show_rex();
+            monitor.show_rex(surface);
             self.focus_rex(window, cx);
         }
     }
@@ -327,11 +337,12 @@ impl SpaceportWindow {
             return false;
         }
         let id = space.id.clone();
+        let surface = self.window_id;
         let monitor = cx.global_mut::<Monitor>();
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         monitor.park_input();
         monitor.selected = Some(id);
-        monitor.show_rex();
+        monitor.show_rex(surface);
         self.focus_rex(window, cx);
         true
     }
@@ -350,7 +361,8 @@ impl SpaceportWindow {
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if cx.global::<Monitor>().stale_device().is_some() {
-            if !cx.global_mut::<Monitor>().select_known(key) {
+            let surface = self.window_id;
+            if !cx.global_mut::<Monitor>().select_known(key, surface) {
                 return false;
             }
             self.focus_rex(window, cx);
@@ -358,8 +370,10 @@ impl SpaceportWindow {
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if self.rex_pane_key(cx).as_ref() == Some(key)
-            && let Some(view) = cx.global::<Monitor>().input_view()
+            && let Some(view) = cx.global::<Monitor>().input_view().cloned()
         {
+            let surface = self.window_id;
+            cx.global_mut::<Monitor>().take_surface(surface);
             window.focus(&view.read(cx).focus_handle().clone(), cx);
             return true;
         }
@@ -388,9 +402,10 @@ impl SpaceportWindow {
         });
         if !found {
             // The target disappeared while reconnecting. Leave keyboard focus off all terminals.
+            let surface = self.window_id;
             let monitor = cx.global_mut::<Monitor>();
             monitor.selected = None;
-            monitor.show_rex();
+            monitor.show_rex(surface);
             self.focus_rex(window, cx);
         }
     }
@@ -400,11 +415,12 @@ impl SpaceportWindow {
     /// until it closes.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn show_rex_pane(&mut self, key: Option<&Key>, cx: &mut Context<Self>) {
-        let found = key.is_some_and(|key| cx.global_mut::<Monitor>().select(key));
+        let surface = self.window_id;
+        let found = key.is_some_and(|key| cx.global_mut::<Monitor>().select(key, surface));
         if !found {
             let monitor = cx.global_mut::<Monitor>();
             monitor.selected = None;
-            monitor.show_rex();
+            monitor.show_rex(surface);
         }
         cx.notify();
     }
@@ -416,7 +432,8 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !cx.global_mut::<Monitor>().select(key) {
+        let surface = self.window_id;
+        if !cx.global_mut::<Monitor>().select(key, surface) {
             return false;
         }
         self.focus_rex(window, cx);

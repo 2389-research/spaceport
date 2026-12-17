@@ -532,7 +532,7 @@ impl SpaceportWindow {
             .then(|| self.render_tab_strip(slot, ends, window, cx));
         let strip_side = strip.is_some().then(|| self.strip_side());
         let bottom = self.tab_bar_position() == TabBarPosition::Bottom;
-        let linked = !Self::rex_visible(cx)
+        let linked = !self.rex_visible(cx)
             && self
                 .live
                 .snapshot
@@ -543,7 +543,7 @@ impl SpaceportWindow {
         let strip = crate::worktree_identity::place_rule(strip, rule, bottom);
         // Zen mode draws the one group in use across the whole row, at once
         // even while it is still opening.
-        let zen = self.zen_layout() || Self::rex_visible(cx);
+        let zen = self.zen_layout() || self.rex_visible(cx);
         let share = (!zen && (self.is_split() || !self.folding_groups().is_empty()))
             .then(|| self.group_share(slot.id));
         let opened = self.group_opened(slot.id).filter(|_| !zen);
@@ -576,7 +576,7 @@ impl SpaceportWindow {
                 None => column.w_full(),
             })
             .capture_any_mouse_down(cx.listener(move |this, _, window, cx| {
-                if !Self::rex_visible(cx) && this.menu.page.is_none() {
+                if !this.rex_visible(cx) && this.menu.page.is_none() {
                     this.activate_group(slot.id, window, cx);
                 }
             }))

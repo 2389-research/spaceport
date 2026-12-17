@@ -297,7 +297,7 @@ impl SpaceportWindow {
         self.ensure_layout();
         self.forget_gone_strips();
         let mut slots = self.drawn_group_slots();
-        let rex = Self::rex_visible(cx);
+        let rex = self.rex_visible(cx);
         if rex {
             slots.truncate(1);
         }
@@ -510,7 +510,7 @@ impl SpaceportWindow {
             return pane.active.view.clone().into_any_element();
         }
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        if Self::rex_visible(_cx) {
+        if self.rex_visible(_cx) {
             return self
                 .with_terminal_flash(div().relative().size_full().child(self.rex_body(_cx)))
                 .into_any_element();

@@ -1,6 +1,7 @@
 // ABOUTME: Keep the keyboard on the split the user picked when the roster refreshes.
 // ABOUTME: Revoke it when that block leaves instead of binding its replacement.
 use super::*;
+use crate::rex::tests::surface;
 
 #[gpui::test]
 fn a_refresh_keeps_input_on_the_picked_split(cx: &mut gpui::TestAppContext) {
@@ -19,7 +20,7 @@ fn a_refresh_keeps_input_on_the_picked_split(cx: &mut gpui::TestAppContext) {
         let shown = |monitor: &Monitor| monitor.space().and_then(|space| space.key()).cloned();
         let mut monitor = Monitor::default();
         monitor.publish(sample());
-        assert!(monitor.select(&picked));
+        assert!(monitor.select(&picked, surface()));
         let link = worker::Link::for_test();
         let mailbox = link.mailbox.clone();
         let Ok(id) = TerminalId::new("c") else {

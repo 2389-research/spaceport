@@ -1,7 +1,6 @@
 // ABOUTME: Keep the Herdr terminal's pointer box out of a frame a Rex surface fills.
 // ABOUTME: Check a click over the Rex surface retargets no Herdr group or pane.
 use super::*;
-use crate::SpaceportWindow;
 use crate::sidebar::layout_tests::{fixture_window, full_draw};
 use gpui::Modifiers;
 
@@ -27,7 +26,7 @@ fn rex_surface_leaves_no_herdr_terminal_under_the_pointer(cx: &mut gpui::TestApp
     let group = view.read_with(cx, |view, _| view.active_group());
     cx.simulate_click(pane.center(), Modifiers::default());
     view.read_with(cx, |view, cx| {
-        assert!(SpaceportWindow::rex_visible(cx));
+        assert!(view.rex_visible(cx));
         assert_eq!(view.active_group(), group, "the click retargeted a group");
         assert!(view.terminal_mouse.is_none(), "the press took a pane");
         assert!(view.selection.is_none(), "the press chose covered cells");
@@ -40,6 +39,6 @@ fn rex_surface_leaves_no_herdr_terminal_under_the_pointer(cx: &mut gpui::TestApp
         view.update(cx, |_, cx| cx.notify());
         full_draw(window, cx).clear(cx);
     });
-    assert!(!cx.update(|_, cx| SpaceportWindow::rex_visible(cx)));
+    assert!(!view.read_with(cx, |view, cx| view.rex_visible(cx)));
     assert!(cx.debug_bounds("terminal").is_some());
 }

@@ -143,7 +143,7 @@ impl SpaceportWindow {
     /// said why; input ignored while a menu or a focus click owns the window,
     /// or outside a projection gap, returns true.
     pub(crate) fn send(&mut self, event: ClientPaneInputEvent, cx: &mut Context<Self>) -> bool {
-        if Self::rex_visible(cx) || self.menu.page.is_some() || self.mouse_focus_pending() {
+        if self.rex_visible(cx) || self.menu.page.is_some() || self.mouse_focus_pending() {
             return true;
         }
         // A blinking cursor holds solid while the user types, so it is not
@@ -199,7 +199,7 @@ impl SpaceportWindow {
         fallback: Option<ClientPaneInputEvent>,
         cx: &mut Context<Self>,
     ) {
-        if Self::rex_visible(cx) || self.menu.page.is_some() {
+        if self.rex_visible(cx) || self.menu.page.is_some() {
             return;
         }
         // A paste is use even before the frame is ready, so the window takes

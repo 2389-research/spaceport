@@ -9,6 +9,7 @@ use super::*;
 mod capabilities;
 mod mouse_gate;
 pub(crate) mod spaces;
+mod surface;
 use serde_json::json;
 
 #[gpui::test]
@@ -22,6 +23,12 @@ async fn rex_workspaces_use_the_normal_tab_strip(cx: &mut gpui::TestAppContext) 
     cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(780.)));
     assert!(cx.debug_bounds("rex-tab-0").is_some());
     assert!(cx.debug_bounds("rex-roster").is_none());
+}
+
+/// The window a monitor unit test draws its surface in. Window tests have a
+/// real one; nothing draws in these.
+pub(crate) fn surface() -> gpui::WindowId {
+    gpui::WindowId::from(7)
 }
 
 pub(crate) fn sample() -> Observation {

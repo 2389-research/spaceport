@@ -117,7 +117,7 @@ impl SpaceportWindow {
             .map(|(index, group)| (Some(index), group))
             .collect();
         // Zen mode draws no group beside the one in use, folding or not.
-        let mut folding = if self.zen_layout() || Self::rex_visible(cx) {
+        let mut folding = if self.zen_layout() || self.rex_visible(cx) {
             Vec::new()
         } else {
             self.folding_groups()

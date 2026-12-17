@@ -56,7 +56,7 @@ impl SpaceportWindow {
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         let (status, show_dot) = match cx
             .try_global::<crate::rex::Monitor>()
-            .filter(|m| m.visible())
+            .filter(|m| m.shows(self.window_id))
         {
             Some(m) => (Some(m.pane_status(cx)), false),
             None => (status, show_dot),
@@ -136,7 +136,7 @@ impl SpaceportWindow {
                         )
                     }),
             )
-            .when(!Self::rex_visible(cx), |bar| {
+            .when(!self.rex_visible(cx), |bar| {
                 bar.children(self.render_listening_ports(cx))
                     .children(self.render_network_quality(cx))
             })
@@ -185,7 +185,7 @@ impl SpaceportWindow {
     /// integration reports. For Claude, clicking it opens Claude's own model
     /// picker; other agents show the model only.
     fn render_agent_model(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        if Self::rex_visible(cx) {
+        if self.rex_visible(cx) {
             return None;
         }
         let agent = self.focused_agent()?;
@@ -233,7 +233,7 @@ impl SpaceportWindow {
     /// Types `/model` into the focused agent and focuses its pane, so the
     /// agent's own picker, with its full list and effort control, takes over.
     fn open_agent_model_picker(&mut self, cx: &mut Context<Self>) {
-        if Self::rex_visible(cx) {
+        if self.rex_visible(cx) {
             return;
         }
         let Some(pane) = self

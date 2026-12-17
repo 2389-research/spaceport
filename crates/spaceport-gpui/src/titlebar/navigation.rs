@@ -82,7 +82,7 @@ impl SpaceportWindow {
         let theme = &self.theme;
         let (ink, surface) = (theme.foreground, theme.surface);
         let button = |step: Step| {
-            let enabled = !Self::rex_visible(cx) && self.can_travel(step);
+            let enabled = !self.rex_visible(cx) && self.can_travel(step);
             let (frame, radius) = style.button();
             let (id, label) = match step {
                 Step::Back => ("titlebar-back", fl!("titlebar-back")),

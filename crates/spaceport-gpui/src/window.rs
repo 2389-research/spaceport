@@ -115,6 +115,9 @@ pub(crate) struct SpaceportWindow {
     pub(crate) _notification_mutes: Subscription,
     pub(crate) _poll: Task<()>,
     pub(crate) _prefix_interceptor: Subscription,
+    /// Gives a closed window's Rex surface back to its device.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    pub(crate) _rex_surface: Subscription,
     pub(crate) _sidebar_invalidation: Subscription,
     /// Clears `chrome_region` when the terminal takes focus back.
     pub(crate) _terminal_focus: Subscription,
@@ -377,6 +380,9 @@ pub(crate) struct SpaceportWindow {
     /// Tells a sleep from the clocks, so connections are checked on waking.
     pub(crate) wake: endpoint::WakeClock,
     pub(crate) wheel: WheelAccumulator,
+    /// This window's own ID, so a device's Rex surface names the one window
+    /// that draws it.
+    pub(crate) window_id: WindowId,
     /// A press on a workspace row that may lift it for reordering.
     pub(crate) workspace_drag: Option<sidebar::WorkspaceDrag>,
     /// Files dropped on a WSL pane whose paths are still being mapped; input
@@ -394,14 +400,29 @@ impl SpaceportWindow {
     /// Whether a Rex surface draws over this window's Herdr panes. The
     /// keyboard returns at this check, and so does every pointer, wheel, drop
     /// or link path that would otherwise reach the covered pane or its
-    /// endpoint: the Rex view's own elements take those events.
-    pub(crate) fn rex_visible(_cx: &App) -> bool {
+    /// endpoint: the Rex view's own elements take those events. Only the
+    /// window holding the device's surface draws it, so a second window keeps
+    /// its own panes and keys.
+    pub(crate) fn rex_visible(&self, _cx: &App) -> bool {
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         return _cx
             .try_global::<crate::rex::Monitor>()
-            .is_some_and(crate::rex::Monitor::visible);
+            .is_some_and(|monitor| monitor.shows(self.window_id));
         #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
         false
+    }
+
+    /// Gives this window's hold on the device's Rex surface back when the
+    /// window goes away, so nothing keeps drawing or typing for it. The
+    /// sessions stay where they are, and another window can pick it up.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    pub(crate) fn release_rex_surface(cx: &mut App) -> Subscription {
+        cx.on_window_closed(|cx, closed| {
+            if cx.has_global::<crate::rex::Monitor>() {
+                cx.global_mut::<crate::rex::Monitor>()
+                    .release_window(closed);
+            }
+        })
     }
 
     /// Redraws for a surface-only update. Notifying this view instead would
