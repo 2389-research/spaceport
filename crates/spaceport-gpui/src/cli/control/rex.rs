@@ -31,7 +31,7 @@ pub(super) const REX_USAGE: &str = "spaceport rex list\n    Read the app's last 
 pub(super) fn rex(args: &mut Args) -> Result<ControlCommand, CliError> {
     let Some(verb) = args.verb() else {
         return Err(CliError::InvalidValue(
-"list|agents|watch|attention|acknowledge|snooze|focus|receipt|doctor|inspect|sanitize|replay|preset|devices",
+            "list|agents|watch|attention|acknowledge|snooze|focus|receipt|doctor|inspect|sanitize|replay|preset|devices",
         ));
     };
     Ok(match verb.to_str() {
