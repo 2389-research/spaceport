@@ -636,6 +636,7 @@ impl SettingsWindow {
         }
         self.dropdown = None;
         self.dismiss_control_font_picker(window, cx);
+        self.dismiss_ambient_picker(window, cx);
         self.clear_search(cx);
         self.section = section;
         // A page opened from search or elsewhere shows in a short list too.
@@ -703,6 +704,7 @@ impl Render for SettingsWindow {
         self.viewport_width = f32::from(window.viewport_size().width);
         let navigation = self.navigation(cx);
         let font_picker = self.render_control_font_picker(window, cx);
+        let ambient_picker = self.render_ambient_picker(window, cx);
         let this = cx.entity().downgrade();
         let header = crate::titlebar::header(&self.theme, window, move |window, cx| {
             let _ = this.update(cx, |view, cx| view.close(window, cx));
@@ -782,7 +784,8 @@ impl Render for SettingsWindow {
                 ),
             )
             .child(self.footer(cx))
-            .children(font_picker);
+            .children(font_picker)
+            .children(ambient_picker);
         let border = self.theme.active;
         crate::titlebar::frame(window, border, root)
     }

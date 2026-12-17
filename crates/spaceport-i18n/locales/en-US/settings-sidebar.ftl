@@ -51,6 +51,7 @@ settings-sidebar-ambient-shipwright = Shipwright
 settings-sidebar-ambient-bridge = Flux Bridge
 settings-sidebar-ambient-knot = Knot Lab
 settings-sidebar-ambient-cleavage = Cleavage
+
 settings-sidebar-placement-panel = Own section
 settings-sidebar-placement-nested = Under workspaces
 
