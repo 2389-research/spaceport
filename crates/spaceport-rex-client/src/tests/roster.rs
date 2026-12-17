@@ -78,6 +78,22 @@ fn unspecified_block_creator_stays_unsupported() {
 }
 
 #[test]
+fn a_report_keeps_its_reason_and_title() {
+    let mut value = sample();
+    value["sessions"][0]["blocks"][0]["status"]["records"] = json!([{
+        "id":"build/test", "state":"blocked", "kind":"permission",
+        "msg":"waiting for approval", "title":"rm -rf build",
+        "updated_at":"2026-12-13T15:44:32Z"
+    }]);
+    let roster = decode(&value).unwrap();
+    let status = roster.sessions[0].blocks[0].status.as_ref().unwrap();
+    let record = &status.records[0];
+    assert_eq!(record.msg.as_deref(), Some("waiting for approval"));
+    assert_eq!(record.title.as_deref(), Some("rm -rf build"));
+    assert_eq!(record.kind.as_deref(), Some("permission"));
+}
+
+#[test]
 fn ambiguous_identity_or_status_fails_the_whole_read() {
     for (field, invalid) in [
         ("/instance_id", json!("")),

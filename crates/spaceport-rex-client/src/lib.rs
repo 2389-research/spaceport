@@ -112,8 +112,14 @@ pub struct Record {
     #[serde(default)]
     pub id: String,
     pub kind: Option<String>,
+    /// Why the terminal holds this state, when it gives a reason.
+    #[serde(default)]
+    pub msg: Option<String>,
     #[serde(deserialize_with = "state_name")]
     pub state: State,
+    /// What the terminal says it is doing, when it says.
+    #[serde(default)]
+    pub title: Option<String>,
     pub updated_at: String,
 }
 

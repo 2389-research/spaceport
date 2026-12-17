@@ -267,7 +267,7 @@ impl SpaceportWindow {
             && self.select_rex_pane(key, window, cx)
     }
 
-    // The CLI has no target field. A stale duplicate also makes the request ambiguous.
+    // A request that names no device is ambiguous while two hold the block.
     pub(crate) fn preview_unique_rex_pane(
         &mut self,
         key: &Key,
@@ -284,6 +284,20 @@ impl SpaceportWindow {
         }
         let target = monitor.device.clone();
         Monitor::foreground(target.as_deref(), cx) && self.preview_rex_pane(key, window, cx)
+    }
+
+    /// The CLI names the device, so two hosts' identical IDs stay distinct.
+    /// The named device must own the block, and selection stays local.
+    pub(crate) fn preview_rex_device_pane(
+        &mut self,
+        target: &str,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let owns = Monitor::find(Some(target), cx)
+            .is_some_and(|m| m.contains(key) && m.health == Health::Live && m.samples_screens());
+        owns && Monitor::foreground(Some(target), cx) && self.preview_rex_pane(key, window, cx)
     }
 
     pub(crate) fn select_rex_space(

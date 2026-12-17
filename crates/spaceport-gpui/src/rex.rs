@@ -1,10 +1,11 @@
 // ABOUTME: Provide the running app's read-only Rex observation to the sidebar and CLI.
 // ABOUTME: Leave ordinary Spaceport windows alone without explicit opt-in.
 use gpui::{App, Global};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use spaceport_rex_client::State;
 mod connections;
+pub(crate) mod fleet;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod hosts;
 mod navigation;
@@ -27,7 +28,7 @@ pub(crate) use worker::Ready;
 #[cfg(target_os = "macos")]
 pub(crate) use worker::install;
 
-#[derive(Clone, Copy, Default, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Health {
     #[default]
@@ -89,7 +90,10 @@ pub(crate) struct Row {
     pub(crate) agent: Option<String>,
     pub(crate) detached: bool,
     pub(crate) key: Key,
+    /// The block's own label, before the session's name is added to the title.
+    pub(crate) label: String,
     pub(crate) reported: bool,
+    pub(crate) reports: Vec<fleet::Report>,
     pub(crate) state: Option<State>,
     pub(crate) title: String,
 }
@@ -285,7 +289,13 @@ impl Observation {
                     agent: (state.is_some() && !agent.is_empty()).then_some(agent),
                     detached: block.window_id.is_none(),
                     key: (session_key.clone(), block.block_id.as_str().into()),
+                    label: label.clone(),
                     reported: block.status.as_ref().is_some_and(|s| !s.records.is_empty()),
+                    reports: block
+                        .status
+                        .as_ref()
+                        .map(|status| status.records.iter().map(fleet::Report::of).collect())
+                        .unwrap_or_default(),
                     state,
                     title,
                 });

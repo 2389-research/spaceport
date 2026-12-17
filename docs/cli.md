@@ -62,7 +62,7 @@ Every command accepts, after its command word:
   window. A command this process answers from files alone, marked "no app
   needed" below, accepts the ID and ignores it, so it never refuses one. A
   command about the whole app rather than one window — `status`, `window
-  list`, `tab list`, `rex list`, `events`, `notes list`, `caffeine`, `font`, `language`,
+  list`, `tab list`, `rex list`, `rex agents`, `events`, `notes list`, `caffeine`, `font`, `language`,
   `app hide`, and `app quit` — likewise changes nothing window by window, but
   the app still refuses an ID no window has.
 
@@ -304,9 +304,39 @@ With device setup enabled, `devices` lists each saved label, target, connection 
 The top-level `target` identifies the device that owns the reported roster. The app never reconnects on a list request.
 The response excludes terminal contents.
 
+`spaceport rex agents [QUERY]` is the supervision read: every connected
+device's agents, the window's own surface included, so one request covers a
+Rex fleet rather than one per host. `--json` reports `devices`, each with its
+`target` (null for the window's own surface), its connection `state`, its last
+`observed_at`, its `sessions` and its `agents`. An agent is a terminal whose
+creator reports status: `session_id`, `block_id`, the `name` it reports (null
+when it names none), the block's `label`, its `session` label, its `state`,
+`reported`, `detached`, `updated_at` (Unix seconds of its newest child report,
+null when none parses), and its `reports`. Each report carries the server's
+hierarchical `id`, its `kind`, its `state`, its `title`, its `reason` and its
+`updated_at`. Rex composes a block's state from those reports, so a blocked
+child arrives beside its idle parent. Rex reports no task, project or working
+directory on revision 31; a block's `label` and a report's `title` are what it
+sends. The device's connection, the terminal's placement and the agent's state
+are three separate answers: a stale device keeps its last rows. The answer
+holds no roster and no terminal contents. It exits 8 when the window has no
+Rex surface at all.
+
+The text prints the same rows in the same order: a line per device with its
+connection state and observation time, then each agent's state,
+`session_id/block_id`, its name, label and session, and how fresh its newest
+report is. A child report with an `id` of its own follows on an indented line
+with its state, kind and reason. The words are the ones the JSON carries:
+`blocked` means the agent waits for you, usually for an approval, `error` is a
+failure, `done` is finished work, and `no report` means the terminal reports no
+status at all. `QUERY` keeps the agents whose host, session, block, name, label,
+kind, reason or state contains it, and a device whose target matches keeps all
+its agents.
+
 `spaceport rex focus SESSION_ID BLOCK_ID` selects a workspace, tab and pane in the target window.
 Pass both exact IDs from the same entry in the roster. The command never attaches, sends text or retries.
-If two devices share both IDs, select the workspace under its device in the sidebar.
+If two devices share both IDs, name one with `--target TARGET`, using the `target`
+the fleet reported; without it the command refuses rather than guess.
 For saved connections and `--spaces`, selection stays local. It never changes focus on the server or enables input.
 The metadata-only preview refuses focus. If the pane disconnects, choose another live pane explicitly.
 
@@ -439,7 +469,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 47.
+instead, with no `op`. It reports the protocol version, currently 48.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.

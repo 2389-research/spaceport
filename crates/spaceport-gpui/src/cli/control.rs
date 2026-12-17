@@ -66,6 +66,8 @@ pub enum ControlCommand {
     Host(HostOp),
     Workspace(WorkspaceOp),
     Rex(RexOp),
+    /// `rex agents`: every connected device's agents, as one supervision list.
+    RexAgents(Option<String>),
     Ports(HostOp),
     Processes {
         pane: Option<String>,
@@ -198,16 +200,21 @@ pub(crate) const FAMILIES: &[Family] = &[
     },
     Family {
         name: "rex",
-        summary: "Inspect Rex sessions or focus an open Rex terminal",
-        usage: "spaceport rex list\n    Read the app's last Rex observation without starting or joining Rex.\n    Check the state before using the roster. Exits 8 when Rex is disabled.\nspaceport rex focus SESSION_ID BLOCK_ID\n    Select an existing pane locally in the Rex workspace preview.",
+        summary: "Inspect Rex sessions, supervise their agents, or focus one terminal",
+        usage: "spaceport rex list\n    Read the app's last Rex observation without starting or joining Rex.\n    Check the state before using the roster. Exits 8 when Rex is disabled.\nspaceport rex agents [QUERY]\n    Every connected device's agents, each device's most urgent first, with the\n    device's connection state and last observation. QUERY matches a host,\n    session, block, agent, kind or state. Exits 8 when Rex is disabled.\nspaceport rex focus SESSION_ID BLOCK_ID [--target TARGET]\n    Select an existing pane locally in the Rex workspace preview. TARGET names\n    the device that owns both IDs, for hosts that share them.",
         parse: |args| match args.verb() {
             Some(verb) if verb == "list" => Ok(ControlCommand::Rex(RexOp::List {})),
-            Some(verb) if verb == "focus" => Ok(ControlCommand::Rex(RexOp::Focus {
-                session_id: args.required_text("SESSION_ID")?,
-                block_id: args.required_text("BLOCK_ID")?,
-            })),
+            Some(verb) if verb == "agents" => Ok(ControlCommand::RexAgents(args.optional_text()?)),
+            Some(verb) if verb == "focus" => {
+                let target = args.text_option("--target")?;
+                Ok(ControlCommand::Rex(RexOp::Focus {
+                    session_id: args.required_text("SESSION_ID")?,
+                    block_id: args.required_text("BLOCK_ID")?,
+                    target,
+                }))
+            }
             Some(verb) => Err(unknown("rex", verb)),
-            None => Err(CliError::InvalidValue("list|focus")),
+            None => Err(CliError::InvalidValue("list|agents|focus")),
         },
     },
     Family {
