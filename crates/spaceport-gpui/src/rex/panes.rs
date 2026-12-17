@@ -39,6 +39,12 @@ impl Monitor {
         self.screen_target()
     }
 
+    /// The screen exporter's state, when the window samples screens at all.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn screens_health(&self) -> Option<Health> {
+        self.screens.health
+    }
+
     pub(crate) fn pane_status(&self, _cx: &App) -> String {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if let Some(status) = self.input_status(_cx) {

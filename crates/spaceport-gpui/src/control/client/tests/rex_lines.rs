@@ -1,6 +1,7 @@
 // ABOUTME: Check Rex status, detached blocks and the distinction between stale and absent data.
 // ABOUTME: Keep terminal text safe and JSON round-trippable even for hostile labels.
 use super::*;
+use crate::control::protocol::rex as wire;
 use serde_json::{Value, json};
 
 #[test]
@@ -58,4 +59,111 @@ fn rex_device_list_identifies_the_roster_and_other_connections() {
         "Rex live  lab  observed 42\nlab  live  2 sessions\noffice  stale  1 session\nstudio  disconnected"
     );
     assert_eq!(output.json, report);
+}
+
+fn doctor_device(id: &str, state: wire::State) -> wire::Device {
+    wire::Device {
+        id: id.into(),
+        label: Some("Lab".into()),
+        transport: Some(wire::Transport::Ssh),
+        state,
+        failure: None,
+        api_revision: Some(wire::EXPECTED_API_REVISION),
+        rex_version: Some(wire::EXPECTED_SERVER_VERSION.into()),
+        capability_gaps: Vec::new(),
+        last_verified: Some(wire::LastVerified {
+            at: 1_700_000_000,
+            age_seconds: 90,
+        }),
+        latency_ms: None,
+        probe: wire::Probe {
+            ran: false,
+            result: None,
+        },
+        channels: wire::Channels {
+            roster: state,
+            screens: None,
+            input: None,
+        },
+        recovery: Vec::new(),
+        sessions: Some(1),
+        blocks: Some(2),
+    }
+}
+
+fn doctor_report(verdict: wire::Verdict, devices: Vec<wire::Device>) -> wire::DoctorReport {
+    wire::DoctorReport {
+        schema: wire::DOCTOR_SCHEMA,
+        scope: wire::Scope::Fleet,
+        verdict,
+        devices,
+        next_steps: Vec::new(),
+    }
+}
+
+#[test]
+fn rex_doctor_text_names_each_device_and_what_stops_it() {
+    let mut failed = doctor_device("d2", wire::State::Stale);
+    failed.failure = Some(wire::Failure::StaleRoster);
+    failed.capability_gaps = vec![wire::Gap::Roster];
+    failed.recovery = vec![
+        wire::Recovery {
+            at: 1_700_000_000,
+            outcome: wire::RecoveryOutcome::Connected,
+            failure: None,
+        },
+        wire::Recovery {
+            at: 1_700_000_100,
+            outcome: wire::RecoveryOutcome::Failed,
+            failure: Some(wire::Failure::StaleRoster),
+        },
+    ];
+    let report = doctor_report(
+        wire::Verdict::Failed,
+        vec![doctor_device("d1", wire::State::Live), failed],
+    );
+    let output = rex::doctor(&report).unwrap();
+    let lines: Vec<&str> = output.text.lines().collect();
+    assert_eq!(lines[0], "Rex doctor  fleet  failed  2 devices");
+    assert_eq!(lines[1], "d1  Lab  ssh  live");
+    assert_eq!(lines[2], "  version 1.0.1  api 31");
+    assert_eq!(lines[3], "  updated 90s ago");
+    assert_eq!(lines[4], "  roster 1 session  2 panes");
+    assert_eq!(lines[5], "  channels  roster live");
+    assert_eq!(lines[6], "d2  Lab  ssh  stale");
+    assert!(lines.contains(&"  failure  stale_roster"), "{lines:?}");
+    assert!(lines.contains(&"  gaps  roster"), "{lines:?}");
+    assert!(lines.iter().any(|line| line.starts_with("  recovery  ")));
+    // A failed device exits 1, and its JSON is the report itself.
+    assert_eq!(output.status, exit::REFUSED);
+    assert_eq!(output.json, serde_json::to_value(&report).unwrap());
+}
+
+#[test]
+fn rex_doctor_exit_status_follows_the_verdict() {
+    let report = doctor_report(
+        wire::Verdict::Healthy,
+        vec![doctor_device("d1", wire::State::Live)],
+    );
+    assert_eq!(rex::doctor(&report).unwrap().status, 0);
+    let report = doctor_report(
+        wire::Verdict::Degraded,
+        vec![doctor_device("d1", wire::State::Disconnected)],
+    );
+    assert_eq!(rex::doctor(&report).unwrap().status, 0);
+    let report = doctor_report(wire::Verdict::Unknown, Vec::new());
+    let output = rex::doctor(&report).unwrap();
+    assert_eq!(output.status, exit::NOTHING);
+    assert_eq!(output.text, "Rex doctor  fleet  unknown  0 devices");
+}
+
+#[test]
+fn rex_doctor_text_keeps_server_text_out_of_a_terminal() {
+    let mut device = doctor_device("d1", wire::State::Live);
+    device.label = Some("Lab\u{1b}[31m".into());
+    device.rex_version = Some("1.0.1\n".into());
+    let report = doctor_report(wire::Verdict::Healthy, vec![device]);
+    let output = rex::doctor(&report).unwrap();
+    assert!(!output.text.contains('\u{1b}'), "{:?}", output.text);
+    assert!(!output.text.contains("1.0.1\n"), "{:?}", output.text);
 }

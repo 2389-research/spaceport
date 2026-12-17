@@ -3,8 +3,13 @@
 use gpui::{App, Global};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+use spaceport_control_protocol::protocol::rex::RecoveryOutcome;
+use spaceport_control_protocol::protocol::rex::{Failure, MAX_RECOVERY, Recovery};
 use spaceport_rex_client::State;
 mod connections;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) mod doctor;
 pub(crate) mod fleet;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod hosts;
@@ -13,7 +18,7 @@ pub(crate) use navigation::allows;
 mod spaces;
 pub(crate) use spaces::Space;
 mod panes;
-use std::sync::Arc;
+use std::{collections::VecDeque, sync::Arc};
 
 #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
 pub(crate) mod desktop;
@@ -57,6 +62,16 @@ enum View {
 pub(crate) struct Monitor {
     pub(crate) collapsed: bool,
     pub(crate) device: Option<String>,
+    /// The one diagnosis that stopped this device, cleared by the next
+    /// verified roster.
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-17: the Rex doctor that reads this runs on macOS and Linux only"
+        )
+    )]
+    pub(crate) failure: Option<Failure>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     guard: Option<spaceport_rex_client::ssh::Guard>,
     pub(crate) health: Health,
@@ -64,13 +79,22 @@ pub(crate) struct Monitor {
     input: input::Input,
     pub(crate) observation: Option<Observation>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    parked: std::collections::VecDeque<input::Active>,
+    parked: VecDeque<input::Active>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pending_workspace: Option<Arc<()>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pin: Option<Arc<spaceport_rex_client::control::Pin>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) reconnect_error: Option<String>,
+    /// Bounded, newest last: the attempts and outcomes the doctor reports.
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-17: the Rex doctor that reads this runs on macOS and Linux only"
+        )
+    )]
+    pub(crate) recovery: VecDeque<Recovery>,
     screens: panes::Samples,
     selected: Option<Arc<str>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -80,11 +104,35 @@ pub(crate) struct Monitor {
 impl Global for Monitor {}
 
 pub(crate) struct Observation {
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-17: the doctor that reads facts is macOS/Linux only"
+        )
+    )]
+    pub(crate) facts: RosterFacts,
     observed_at: u64,
     roster: Value,
     pub(crate) rows: Vec<Row>,
     pub(crate) spaces: Vec<Space>,
 }
+/// What the doctor reports about a verified roster: its version and counts,
+/// never a label or a cell.
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "linux")),
+    allow(
+        dead_code,
+        reason = "2026-12-17: the doctor that reads facts is macOS/Linux only"
+    )
+)]
+pub(crate) struct RosterFacts {
+    pub(crate) api_revision: u32,
+    pub(crate) blocks: usize,
+    pub(crate) rex_version: String,
+    pub(crate) sessions: usize,
+}
+
 pub(crate) type Key = (Arc<str>, Arc<str>);
 pub(crate) struct Row {
     pub(crate) agent: Option<String>,
@@ -102,6 +150,16 @@ impl Row {
     pub(crate) fn matches(&self, query: &str) -> bool {
         query.is_empty() || self.title.to_lowercase().contains(query)
     }
+}
+
+/// Whether this app run holds any Rex state a read-only command can report:
+/// the preference's device catalog, or an observation.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) fn informed(cx: &App) -> bool {
+    cx.try_global::<Monitor>().is_some()
+        || cx
+            .try_global::<crate::menu::devices::RexDevices>()
+            .is_some()
 }
 
 pub(crate) fn report(cx: &App) -> Option<Value> {
@@ -193,6 +251,8 @@ impl Monitor {
         self.screens.health.is_some()
     }
     pub(crate) fn publish(&mut self, mut observation: Observation) {
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        let reconnected = self.health != Health::Live;
         if self.observation.is_none() && self.selected.is_none() {
             self.selected = observation.spaces.first().map(|s| s.id.clone());
         }
@@ -204,9 +264,36 @@ impl Monitor {
             }
         }
         self.health = Health::Live;
+        self.failure = None;
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        if reconnected {
+            remember_recovery(&mut self.recovery, RecoveryOutcome::Connected, None);
+        }
         self.observation = Some(observation);
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         self.check_input();
+    }
+
+    /// Records that the app is opening this device again, which is the first
+    /// entry of a recovery the doctor reports.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(crate) fn attempting(&mut self) {
+        remember_recovery(&mut self.recovery, RecoveryOutcome::Attempted, None);
+    }
+
+    /// Ends this observation epoch with the failure it ended on. An earlier
+    /// roster stands, so its panes keep showing the last verified state, and
+    /// a channel lost under one is a stale roster rather than an unreachable
+    /// device.
+    pub(crate) fn fail(&mut self, failure: Failure) {
+        let failure = if self.observation.is_some() && failure == Failure::Unreachable {
+            Failure::StaleRoster
+        } else {
+            failure
+        };
+        self.failure = Some(failure);
+        remember_recovery(&mut self.recovery, RecoveryOutcome::Failed, Some(failure));
+        self.stop(failure)
     }
     #[cfg(all(target_os = "macos", feature = "integration-test"))]
     pub(crate) fn interrupt_device(&mut self) {
@@ -220,7 +307,7 @@ impl Monitor {
         self.pin = Some(Arc::new(pin));
     }
 
-    fn fail(&mut self, denied: bool) {
+    fn stop(&mut self, failure: Failure) {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         self.guard.take();
         #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -229,12 +316,10 @@ impl Monitor {
             self.input.release();
             self.parked.clear();
         }
-        self.health = if self.observation.is_some() {
-            Health::Stale
-        } else if denied {
-            Health::Denied
-        } else {
-            Health::Error
+        self.health = match failure {
+            _ if self.observation.is_some() => Health::Stale,
+            Failure::AuthorizationDenied | Failure::ChangedIdentity => Health::Denied,
+            _ => Health::Error,
         };
     }
 }
@@ -304,12 +389,42 @@ impl Observation {
         }
         rows.sort_by_key(|r| r.state.unwrap_or(State::Unknown));
         Ok(Self {
-            observed_at: chrono::Utc::now().timestamp().max(0) as u64,
+            facts: RosterFacts {
+                api_revision: roster.api_revision,
+                blocks: roster.sessions.iter().map(|s| s.blocks.len()).sum(),
+                rex_version: roster.rex_version.clone(),
+                sessions: roster.sessions.len(),
+            },
+            observed_at: utc_seconds(),
             roster: serde_json::to_value(roster)?,
             rows,
             spaces,
         })
     }
+}
+
+/// The recovery history keeps its newest [`MAX_RECOVERY`] entries, so a long
+/// session reports its latest attempts and never a growing list.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn remember_recovery(
+    recovery: &mut VecDeque<Recovery>,
+    outcome: RecoveryOutcome,
+    failure: Option<Failure>,
+) {
+    recovery.push_back(Recovery {
+        at: utc_seconds(),
+        outcome,
+        failure,
+    });
+    while recovery.len() > MAX_RECOVERY {
+        recovery.pop_front();
+    }
+}
+
+/// Unix seconds, clamped at zero: the app's one clock for reported times.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+pub(crate) fn utc_seconds() -> u64 {
+    chrono::Utc::now().timestamp().max(0) as u64
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@ use crate::{
     },
 };
 use gpui::{prelude::*, *};
+use spaceport_control_protocol::protocol::rex::Failure;
 use spaceport_rex_client::device::Target;
 use std::sync::{Arc, Weak};
 #[cfg(all(target_os = "macos", feature = "integration-test"))]
@@ -84,6 +85,76 @@ pub(crate) struct Devices {
     pending: Option<Pending>,
 }
 
+/// Why opening a device ended: the words the picker shows, and the class the
+/// doctor reports.
+struct Refusal {
+    failure: Failure,
+    message: String,
+}
+
+impl Refusal {
+    fn new(failure: Failure, message: String) -> Self {
+        Self { failure, message }
+    }
+}
+
+/// Opens one device off the UI thread: reload the saved record it must still
+/// match, verify the identity, and save a new device once both streams and its
+/// first roster pass. Run on the background executor.
+async fn open_rex(
+    target: String,
+    label: String,
+    saved: Option<Host>,
+    add: bool,
+    request: Weak<()>,
+) -> Result<Ready, Refusal> {
+    if request.strong_count() == 0 {
+        return Err(Refusal::new(
+            Failure::Unreachable,
+            fl!("add-device-rex-failed"),
+        ));
+    }
+    let records = hosts::load()
+        .map_err(|_| Refusal::new(Failure::Unreachable, fl!("add-device-rex-load")))?;
+    let record = records.iter().find(|h| h.target == target);
+    if saved.as_ref() != record {
+        return Err(Refusal::new(
+            if saved.is_some() {
+                Failure::ChangedIdentity
+            } else {
+                Failure::Unreachable
+            },
+            if add {
+                fl!("add-device-rex-duplicate")
+            } else {
+                fl!("add-device-rex-failed")
+            },
+        ));
+    }
+    let ready = Ready::connect(&target, &label, saved.as_ref(), request.clone());
+    #[cfg(feature = "integration-test")]
+    if let Err(error) = &ready {
+        // i18n: data
+        eprintln!("Rex connection failed: {error}");
+    }
+    // The class of this failure is what the doctor reports later.
+    let ready = ready.map_err(|error| {
+        Refusal::new(
+            crate::rex::doctor::failure(&error),
+            fl!("add-device-rex-failed"),
+        )
+    })?;
+    if add {
+        let _approved = request
+            .upgrade()
+            .ok_or_else(|| Refusal::new(Failure::Unreachable, fl!("add-device-rex-failed")))?;
+        ready
+            .save()
+            .map_err(|_| Refusal::new(Failure::Unreachable, fl!("add-device-rex-store")))?;
+    }
+    Ok(ready)
+}
+
 // Closing the form cancels its request. A reconnect belongs to the main window.
 enum Pending {
     Add(Weak<()>),
@@ -102,6 +173,21 @@ impl Pending {
 impl Global for Devices {}
 
 impl Devices {
+    /// The saved Rex devices, in the order they were added. No device is
+    /// loaded while Rex is off, so a read-only answer lists none.
+    pub(crate) fn saved(cx: &App) -> &[Host] {
+        cx.try_global::<Self>()
+            .map_or(&[], |devices| &devices.hosts)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_hosts(hosts: Vec<Host>) -> Self {
+        Self {
+            hosts,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn header(
         target: &str,
         cx: &App,
@@ -407,6 +493,9 @@ impl SpaceportWindow {
             return;
         }
         let ticket = self.begin_rex(add, window, cx);
+        if let Some(monitor) = Monitor::find_mut(Some(&target), cx) {
+            monitor.attempting();
+        }
         self.connect_rex(target, label, saved, ticket, window, cx);
     }
 
@@ -443,36 +532,8 @@ impl SpaceportWindow {
             .rex_pane_key(cx)
             .filter(|_| reconnecting && cx.global::<Monitor>().device.as_ref() == Some(&target));
         let destination = target.clone();
-        let request = ticket.clone();
         let app = cx.to_async();
-        let job = cx.background_spawn(async move {
-            if request.strong_count() == 0 {
-                return Err(fl!("add-device-rex-failed"));
-            }
-            let records = hosts::load().map_err(|_| fl!("add-device-rex-load"))?;
-            let record = records.iter().find(|h| h.target == target);
-            if saved.as_ref() != record {
-                return Err(if add {
-                    fl!("add-device-rex-duplicate")
-                } else {
-                    fl!("add-device-rex-failed")
-                });
-            }
-            let ready = Ready::connect(&target, &label, saved.as_ref(), request.clone());
-            #[cfg(feature = "integration-test")]
-            if let Err(error) = &ready {
-                // i18n: data
-                eprintln!("Rex connection failed: {error}");
-            }
-            let ready = ready.map_err(|_| fl!("add-device-rex-failed"))?;
-            if add {
-                let _approved = request
-                    .upgrade()
-                    .ok_or_else(|| fl!("add-device-rex-failed"))?;
-                ready.save().map_err(|_| fl!("add-device-rex-store"))?;
-            }
-            Ok(ready)
-        });
+        let job = cx.background_spawn(open_rex(target, label, saved, add, ticket.clone()));
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let current = app.update(|cx| {
@@ -509,9 +570,10 @@ impl SpaceportWindow {
                         this.finish_rex_reconnect(shown, restore, add, visible, window, cx);
                     }
                     outcome => {
-                        let error = outcome
-                            .err()
-                            .unwrap_or_else(|| fl!("add-device-rex-window"));
+                        let refusal = outcome.err().unwrap_or_else(|| {
+                            Refusal::new(Failure::Unreachable, fl!("add-device-rex-window"))
+                        });
+                        let error = refusal.message;
                         if add && let Some(form) = &mut this.menu.device_setup {
                             form.step = Step::Form;
                             form.error = Some(error);
@@ -520,6 +582,7 @@ impl SpaceportWindow {
                         } else {
                             if let Some(monitor) = Monitor::find_mut(Some(&destination), cx) {
                                 monitor.reconnect_error = Some(error.clone());
+                                monitor.fail(refusal.failure);
                             }
                             cx.global_mut::<Devices>().error = Some(error);
                         }

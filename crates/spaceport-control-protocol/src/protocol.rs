@@ -6,11 +6,13 @@ pub mod briefing;
 pub mod chat;
 pub mod events;
 pub mod hosts;
+pub mod rex;
 pub mod settings;
 pub mod tabs;
 pub mod work;
 pub mod workspace;
 
+pub use rex::RexOp;
 use serde::{Deserialize, Serialize};
 
 /// Raised whenever a request or reply changes shape, so `status` can tell
@@ -56,7 +58,8 @@ use serde::{Deserialize, Serialize};
 /// `briefing status` answer carries.
 /// 48: added the read-only `rex agents` request and its reply, and let
 /// `rex focus` name the device that owns a session and block ID.
-pub const PROTOCOL_VERSION: u32 = 48;
+/// 49: added the read-only `rex doctor` request and its reply.
+pub const PROTOCOL_VERSION: u32 = 49;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;
@@ -96,23 +99,6 @@ pub enum Request {
     Briefing(Call<briefing::BriefingOp>),
     #[serde(rename = "workspace")]
     Workspace(Call<workspace::WorkspaceOp>),
-}
-
-/// Inspect the observation, supervise every connected device's agents, or focus
-/// an open pane. No endpoint or input can be supplied.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
-pub enum RexOp {
-    List {},
-    Agents {},
-    Focus {
-        session_id: String,
-        block_id: String,
-        /// The device that owns those IDs, as `list` reports it. Absent, one
-        /// device must own them.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        target: Option<String>,
-    },
 }
 
 /// A `herdr-gpui://` link the shell started a second copy of the app with.
@@ -166,6 +152,7 @@ impl Request {
             Self::Events(call) => call.op.wait_seconds(),
             Self::Tab(call) => call.op.wait_seconds(),
             Self::Host(call) => call.op.wait_seconds(),
+            Self::Rex(call) => call.op.wait_seconds(),
             Self::Settings(call) => call.op.wait_seconds(),
             Self::Chat(call) => call.op.wait_seconds(),
             Self::Status(_)
@@ -175,7 +162,6 @@ impl Request {
             | Self::Command(_)
             | Self::Work(_)
             | Self::Workspace(_)
-            | Self::Rex(_)
             | Self::Briefing(_)
             | Self::Link(_) => 0,
         };
@@ -250,6 +236,9 @@ pub enum Response {
     /// The app's observation, with the roster schema owned by the Rex client.
     Rex {
         reply: serde_json::Value,
+    },
+    RexDoctor {
+        reply: rex::DoctorReport,
     },
     Settings {
         reply: settings::Reply,

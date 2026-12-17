@@ -1,0 +1,274 @@
+//! The Rex family: the app's last observation, a local pane selection, and
+//! the read-only doctor.
+//!
+//! The doctor answers from state the window already holds. It names a device
+//! by a saved label or a run-local ID, never by its address, and reports only
+//! counts, version numbers, states and durations. It therefore carries no
+//! credential, endpoint, path, account, session label, prompt or terminal
+//! cell, so a caller that pastes one cannot quote any of them.
+//!
+//! Its probe is optional and bounded: it opens the device, verifies the saved
+//! identity, reads one complete roster and closes. It never starts a daemon,
+//! joins a session, changes trust or issues input.
+use serde::{Deserialize, Serialize};
+
+/// Bumped when a reported field changes shape or meaning.
+pub const DOCTOR_SCHEMA: u32 = 1;
+/// The api revision and server version this client speaks; a device reporting
+/// anything else is incompatible, whatever else it answers.
+pub const EXPECTED_API_REVISION: u32 = 31;
+pub const EXPECTED_SERVER_VERSION: &str = "1.0.1";
+/// How long a doctor may take when it probes, and so how long its request
+/// waits before it answers with what it has.
+pub const DOCTOR_PROBE_WAIT_SECONDS: u64 = 25;
+/// The most recovery records one device reports. Older ones are dropped, so a
+/// long-running window cannot grow its answer without bound.
+pub const MAX_RECOVERY: usize = 8;
+
+/// Inspect the observation, supervise every connected device's agents, focus an
+/// open pane, or explain a device.
+/// No endpoint or input can be supplied.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RexOp {
+    List {},
+    Agents {},
+    Focus {
+        session_id: String,
+        block_id: String,
+        /// The device that owns those IDs, as `list` reports it. Absent, one
+        /// device must own them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<String>,
+    },
+    /// Explain one device, or the fleet when `device` is absent: its
+    /// transport, version, capability gaps, last verified update and channel
+    /// health, from state the window already holds. `probe` adds one bounded
+    /// read of every device that is not connected now.
+    Doctor {
+        #[serde(default)]
+        device: Option<String>,
+        #[serde(default)]
+        probe: bool,
+    },
+}
+
+impl RexOp {
+    /// Only a doctor that probes waits; it answers when its bound runs out.
+    pub fn wait_seconds(&self) -> u64 {
+        match self {
+            Self::Doctor { probe: true, .. } => DOCTOR_PROBE_WAIT_SECONDS,
+            Self::List {}
+            | Self::Agents {}
+            | Self::Focus { .. }
+            | Self::Doctor { probe: false, .. } => 0,
+        }
+    }
+}
+
+/// Bumped with [`DOCTOR_SCHEMA`] when the shape of a report changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    Device,
+    Fleet,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    /// Every device considered is live and lacks nothing.
+    Healthy,
+    /// Nothing failed, but a device is not connected now.
+    Degraded,
+    /// At least one device failed, so a mixed answer is a failure with the
+    /// healthy devices named beside it.
+    Failed,
+    /// Nothing to diagnose: no Rex device is saved or connected.
+    Unknown,
+}
+
+/// The failures the doctor tells apart. Each is one diagnosis, not one error
+/// message: a device can fail several ways and only the one that stops it is
+/// reported.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Failure {
+    /// The transport never reached a server, or the connection ended without
+    /// a roster having stood before it.
+    Unreachable,
+    /// The server answered and refused this caller.
+    AuthorizationDenied,
+    /// The server is not the account, host or instance the saved device
+    /// recorded, or its peer is not the local or tailnet identity required.
+    ChangedIdentity,
+    /// The server speaks another api revision, server version or method set.
+    IncompatibleApi,
+    /// The connection ended with an earlier roster standing, so what a pane
+    /// shows is the last verified state and not the server's.
+    StaleRoster,
+    /// The roster is live and the independent screen or input channel failed;
+    /// the pane is what is stale, not the device.
+    TerminalOnly,
+}
+
+/// How the app reaches a device. The address itself is private, so a report
+/// names only the kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Transport {
+    /// This computer's Rex socket, named or default.
+    Local,
+    Ssh,
+    Tailscale,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    /// The roster channel is up and verified.
+    Live,
+    /// The channel is opening, and no roster has arrived yet.
+    Connecting,
+    /// An earlier roster stands and the channel that carried it ended.
+    Stale,
+    /// The server refused this caller, or is not the identity saved for it.
+    Denied,
+    /// The channel ended, with no roster standing.
+    Error,
+    /// Saved, and not connected in this app run.
+    Disconnected,
+}
+
+/// What this client needs and the device does not provide now. A missing
+/// api revision or server version is a [`Failure::IncompatibleApi`] instead:
+/// without them no roster is verified at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Gap {
+    /// No roster has been verified in this app run.
+    Roster,
+    /// The screen exporter the window samples is not serving panes.
+    Screens,
+    /// The shared input attachment failed, so no pane takes keystrokes.
+    Input,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecoveryOutcome {
+    /// The app began opening the device.
+    Attempted,
+    /// A verified roster arrived.
+    Connected,
+    /// Opening or observing ended in a failure.
+    Failed,
+}
+
+/// One bounded entry of a device's recovery history, newest last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Recovery {
+    /// Unix seconds, clamped at zero.
+    pub at: u64,
+    pub outcome: RecoveryOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<Failure>,
+}
+
+/// When this app last verified a roster, and how long ago that was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LastVerified {
+    /// Unix seconds.
+    pub at: u64,
+    /// Clamped at zero when the caller's clock reads earlier than the report.
+    pub age_seconds: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProbeResult {
+    /// The device answered, verified and sent one complete roster.
+    Ok,
+    /// The probe reached the device and failed.
+    Failed,
+    /// The probe's bound ran out first.
+    Timeout,
+    /// The device opened but its roster did not settle.
+    Unsettled,
+    /// The device is connected now, or was not asked.
+    Skipped,
+}
+
+/// What the probe did for one device. Absent a probe, `ran` is false and
+/// `result` is null.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Probe {
+    pub ran: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<ProbeResult>,
+}
+
+/// The three channels a connected device runs. A channel the window does not
+/// run now is null, which is not a failure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Channels {
+    pub roster: State,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screens: Option<State>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<State>,
+}
+
+/// One device's diagnosis.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Device {
+    /// A run-local ID, `d1` and up, so two devices that share a label stay
+    /// distinct. It is also how a caller names one to the doctor.
+    pub id: String,
+    /// The saved label, and null when the saved label is the address itself
+    /// or looks like one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transport: Option<Transport>,
+    pub state: State,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<Failure>,
+    /// The roster's api revision, once one is verified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_revision: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rex_version: Option<String>,
+    pub capability_gaps: Vec<Gap>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_verified: Option<LastVerified>,
+    /// Whole milliseconds from opening the device to its first complete
+    /// roster, from a probe only. Runtime state carries no round trip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latency_ms: Option<u64>,
+    pub probe: Probe,
+    pub channels: Channels,
+    /// Newest last, at most [`MAX_RECOVERY`].
+    pub recovery: Vec<Recovery>,
+    /// Sessions and blocks in the last verified roster: counts only, never
+    /// their labels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sessions: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocks: Option<usize>,
+}
+
+/// The doctor's answer: one device or the fleet, its verdict, and what to do
+/// next. `next_steps` holds only the app's own sentences, so a caller pastes
+/// them without quoting a device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoctorReport {
+    pub schema: u32,
+    pub scope: Scope,
+    pub verdict: Verdict,
+    pub devices: Vec<Device>,
+    pub next_steps: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests;

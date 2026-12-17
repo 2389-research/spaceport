@@ -145,7 +145,7 @@ fn a_late_screen_cannot_replace_the_selected_tab() {
     newer.spaces[0].revision += 1;
     m.publish(newer);
     assert_ne!(m.screen_target().unwrap(), first);
-    m.fail(false);
+    m.fail(Failure::Unreachable);
     assert!(m.screen_target().is_none());
 }
 
@@ -319,7 +319,7 @@ fn passive_focus_refuses_ambiguous_native_ids_and_tracks_the_sole_host(
         let key = ("s".into(), "a".into());
         assert!(!view.preview_unique_rex_pane(&key, window, cx));
         assert!(!cx.global::<Monitor>().visible());
-        cx.global_mut::<Monitor>().fail(false);
+        cx.global_mut::<Monitor>().fail(Failure::Unreachable);
         assert!(!view.preview_unique_rex_pane(&key, window, cx));
         cx.global_mut::<Monitor>().observation = None;
         assert!(view.preview_unique_rex_pane(&key, window, cx));

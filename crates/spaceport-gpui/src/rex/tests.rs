@@ -43,7 +43,7 @@ fn loss_keeps_the_observation_without_claiming_it_is_live(cx: &mut gpui::TestApp
     cx.update(|cx| {
         assert!(report(cx).is_none());
         let mut monitor = Monitor::default();
-        monitor.fail(true);
+        monitor.fail(Failure::AuthorizationDenied);
         cx.set_global(monitor);
         assert_eq!(report(cx).unwrap()["state"], "denied");
         let mut monitor = Monitor::default();
@@ -51,7 +51,7 @@ fn loss_keeps_the_observation_without_claiming_it_is_live(cx: &mut gpui::TestApp
         cx.set_global(monitor);
         let live = report(cx).unwrap();
         assert_eq!(live["state"], "live");
-        cx.global_mut::<Monitor>().fail(false);
+        cx.global_mut::<Monitor>().fail(Failure::Unreachable);
         let stale = report(cx).unwrap();
         assert_eq!(stale["state"], "stale");
         assert_eq!(live["roster"], stale["roster"]);

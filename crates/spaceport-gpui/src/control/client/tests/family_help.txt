@@ -13,7 +13,7 @@ spaceport COMMAND ... [--json] [--window ID]
   notes         Notes kept on worktrees
   worktree      Mute or unmute the caller's worktree
   host          List the window's hosts, show one, or mute one
-  rex           Inspect Rex sessions, supervise their agents, or focus one terminal
+  rex           Inspect Rex sessions, supervise their agents, focus one pane, or explain a device
   ports         Listening ports, and forwarding them to this machine
   processes     The processes running under a pane
   config        Spaceport settings: path, get, set, reload, check
@@ -199,6 +199,13 @@ spaceport rex agents [QUERY]
 spaceport rex focus SESSION_ID BLOCK_ID [--target TARGET]
     Select an existing pane locally in the Rex workspace preview. TARGET names
     the device that owns both IDs, for hosts that share them.
+spaceport rex doctor [--device DEVICE] [--probe]
+    Explain one device, or every saved one, from the state the app holds.
+    DEVICE is a device ID (d1), a saved label, or its saved address.
+    --probe adds one bounded read of each device that is not connected now.
+    Exits 1 when any device failed, 0 otherwise, 4 with nothing to explain,
+    5 for an unknown DEVICE, 7 when a probe could not be answered in time,
+    8 when Rex is off. A probe that runs out answers with what it read.
 
 === ports ===
 spaceport ports [list]

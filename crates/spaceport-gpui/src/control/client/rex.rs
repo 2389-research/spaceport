@@ -1,6 +1,7 @@
 // ABOUTME: Read the running app's last Rex observation without contacting Rex.
 // ABOUTME: Show block placement and attention, and every device's agents for supervision.
-use super::{Context, Output, unexpected};
+use super::{Context, Output, exit, unexpected};
+use crate::control::protocol::rex::{DoctorReport, Failure, ProbeResult, RecoveryOutcome, Verdict};
 use crate::control::protocol::{Request, Response, RexOp};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 use crate::rex::fleet::{Fleet, connection_word, state_word};
@@ -29,6 +30,7 @@ struct Report {
 pub(super) fn run(context: &Context, op: RexOp) -> crate::Result<Output> {
     match context.call(Request::Rex, op)? {
         Response::Rex { reply } => output(reply),
+        Response::RexDoctor { reply } => doctor(&reply),
         Response::Done { message } => Ok(Output::message(message)),
         response => Err(unexpected(response)),
     }
@@ -62,6 +64,184 @@ fn field(value: &str) -> String {
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn at(seconds: Option<u64>) -> String {
     seconds.map_or_else(|| "-".into(), |seconds| seconds.to_string())
+}
+
+/// `rex doctor` for a person: a line per device with what it is and what
+/// stops it, then the next steps. Every value here is a kind, a count or a
+/// duration the app computed, and no address, path or label it redacted.
+pub(super) fn doctor(report: &DoctorReport) -> crate::Result<Output> {
+    let mut text = format!(
+        "Rex doctor  {}  {}  {}",
+        scope(report),
+        verdict(&report.verdict),
+        count(report.devices.len(), "device")
+    );
+    for device in &report.devices {
+        let name = device.label.as_deref().unwrap_or("unnamed");
+        let transport = device.transport.map_or("unknown", transport);
+        let _ = write!(
+            text,
+            "\n{}  {}  {}  {}",
+            field(&device.id),
+            field(name),
+            transport,
+            state(device.state)
+        );
+        if let (Some(version), Some(revision)) = (&device.rex_version, device.api_revision) {
+            let _ = write!(text, "\n  version {}  api {revision}", field(version));
+        }
+        if let Some(verified) = device.last_verified {
+            let _ = write!(text, "\n  updated {} ago", age(verified.age_seconds));
+        }
+        if let Some(sessions) = device.sessions {
+            let _ = write!(
+                text,
+                "\n  roster {}  {}",
+                count(sessions, "session"),
+                count(device.blocks.unwrap_or(0), "pane")
+            );
+        }
+        let mut channels = format!("  channels  roster {}", state(device.channels.roster));
+        if let Some(screens) = device.channels.screens {
+            let _ = write!(channels, "  screens {}", state(screens));
+        }
+        if let Some(input) = device.channels.input {
+            let _ = write!(channels, "  input {}", state(input));
+        }
+        let _ = write!(text, "\n{channels}");
+        if !device.capability_gaps.is_empty() {
+            let gaps: Vec<&str> = device
+                .capability_gaps
+                .iter()
+                .map(|gap| gap_of(*gap))
+                .collect();
+            let _ = write!(text, "\n  gaps  {}", gaps.join(" "));
+        }
+        if let Some(failure) = device.failure {
+            let _ = write!(text, "\n  failure  {}", failure_of(failure));
+        }
+        if !device.recovery.is_empty() {
+            let records: Vec<String> = device
+                .recovery
+                .iter()
+                .map(|record| {
+                    let outcome = match record.outcome {
+                        RecoveryOutcome::Attempted => "attempted",
+                        RecoveryOutcome::Connected => "connected",
+                        RecoveryOutcome::Failed => "failed",
+                    };
+                    format!("{outcome} {} ago", age(now().saturating_sub(record.at)))
+                })
+                .collect();
+            let _ = write!(text, "\n  recovery  {}", records.join(", "));
+        }
+        if device.probe.ran {
+            let result = device.probe.result.map_or("ran", probe);
+            let _ = write!(text, "\n  probe  {result}");
+            if let Some(milliseconds) = device.latency_ms {
+                let _ = write!(text, "  latency {milliseconds}ms");
+            }
+        }
+    }
+    for step in &report.next_steps {
+        let _ = write!(text, "\nnext  {}", field(step));
+    }
+    let status = match report.verdict {
+        Verdict::Failed => exit::REFUSED,
+        Verdict::Unknown => exit::NOTHING,
+        Verdict::Healthy | Verdict::Degraded => 0,
+    };
+    Ok(Output {
+        text,
+        json: serde_json::to_value(report)?,
+        status,
+        stderr: String::new(),
+    })
+}
+
+fn scope(report: &DoctorReport) -> &'static str {
+    match report.scope {
+        crate::control::protocol::rex::Scope::Device => "device",
+        crate::control::protocol::rex::Scope::Fleet => "fleet",
+    }
+}
+
+fn verdict(verdict: &Verdict) -> &'static str {
+    match verdict {
+        Verdict::Healthy => "healthy",
+        Verdict::Degraded => "degraded",
+        Verdict::Failed => "failed",
+        Verdict::Unknown => "unknown",
+    }
+}
+
+fn transport(transport: crate::control::protocol::rex::Transport) -> &'static str {
+    use crate::control::protocol::rex::Transport;
+    match transport {
+        Transport::Local => "local",
+        Transport::Ssh => "ssh",
+        Transport::Tailscale => "tailscale",
+    }
+}
+
+fn state(state: crate::control::protocol::rex::State) -> &'static str {
+    use crate::control::protocol::rex::State;
+    match state {
+        State::Live => "live",
+        State::Connecting => "connecting",
+        State::Stale => "stale",
+        State::Denied => "denied",
+        State::Error => "error",
+        State::Disconnected => "disconnected",
+    }
+}
+
+fn failure_of(failure: Failure) -> &'static str {
+    match failure {
+        Failure::Unreachable => "unreachable",
+        Failure::AuthorizationDenied => "authorization_denied",
+        Failure::ChangedIdentity => "changed_identity",
+        Failure::IncompatibleApi => "incompatible_api",
+        Failure::StaleRoster => "stale_roster",
+        Failure::TerminalOnly => "terminal_only",
+    }
+}
+
+fn gap_of(gap: crate::control::protocol::rex::Gap) -> &'static str {
+    use crate::control::protocol::rex::Gap;
+    match gap {
+        Gap::Roster => "roster",
+        Gap::Screens => "screens",
+        Gap::Input => "input",
+    }
+}
+
+fn probe(result: ProbeResult) -> &'static str {
+    match result {
+        ProbeResult::Ok => "ok",
+        ProbeResult::Failed => "failed",
+        ProbeResult::Timeout => "timeout",
+        ProbeResult::Unsettled => "unsettled",
+        ProbeResult::Skipped => "skipped",
+    }
+}
+
+fn count(number: usize, noun: &str) -> String {
+    let plural = if number == 1 { "" } else { "s" };
+    format!("{number} {noun}{plural}")
+}
+
+fn now() -> u64 {
+    chrono::Utc::now().timestamp().max(0) as u64
+}
+
+/// A duration a person reads at a glance, never a raw stamp.
+fn age(seconds: u64) -> String {
+    match seconds {
+        0..=119 => format!("{seconds}s"),
+        120..=7199 => format!("{}m", seconds / 60),
+        _ => format!("{}h", seconds / 3600),
+    }
 }
 
 pub(super) fn output(json: Value) -> crate::Result<Output> {

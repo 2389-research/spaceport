@@ -284,7 +284,7 @@ fn serve(incoming: socket::Incoming, state: &mut State, cx: &mut App) {
         Request::Work(call) => work::serve(call, incoming, &mut state.watches, cx),
         Request::Host(call) => hosts::serve(call, incoming, &mut state.watches, cx),
         Request::Workspace(call) => incoming.respond(workspace::serve(call, cx)),
-        Request::Rex(call) => incoming.respond(rex::serve(call, cx)),
+        Request::Rex(call) => rex::serve(call, incoming, &mut state.watches, cx),
         Request::Settings(call) => settings::serve(call, incoming, &mut state.watches, cx),
         Request::Events(call) => events::serve(call, incoming, &mut state.watches, cx),
         Request::Link(call) => incoming.respond(links::serve(call, cx)),

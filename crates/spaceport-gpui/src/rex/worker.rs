@@ -1,7 +1,9 @@
 // ABOUTME: Observe verified Rex devices and the Mac fixture on background threads.
 // ABOUTME: End the epoch on loss or backlog and shut down the socket on quit.
-use super::{Monitor, Observation};
+use super::{Monitor, Observation, doctor::failure};
 use gpui::App;
+#[cfg(any(target_os = "macos", test))]
+use spaceport_control_protocol::protocol::rex::Failure;
 #[cfg(target_os = "macos")]
 use spaceport_rex_client::MAX_ROSTER_BYTES;
 use spaceport_rex_client::{Error, Result, control};
@@ -58,12 +60,12 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
         .try_clone_to_owned()
         .map(UnixStream::from);
     let Ok(socket) = socket else {
-        cx.global_mut::<Monitor>().fail(false);
+        cx.global_mut::<Monitor>().fail(Failure::Unreachable);
         return;
     };
     let Ok(reader) = socket.try_clone() else {
         let _ = socket.shutdown(Shutdown::Both);
-        cx.global_mut::<Monitor>().fail(false);
+        cx.global_mut::<Monitor>().fail(Failure::Unreachable);
         return;
     };
     let worker = std::thread::Builder::new()
@@ -76,7 +78,7 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
         });
     if worker.is_err() {
         let _ = socket.shutdown(Shutdown::Both);
-        cx.global_mut::<Monitor>().fail(false);
+        cx.global_mut::<Monitor>().fail(Failure::Unreachable);
         return;
     }
     let socket = std::sync::Arc::new(socket);
@@ -107,14 +109,7 @@ pub(super) fn receive_observations(receive: Feed, target: Option<String>, cx: &m
                         Err(error) => {
                             #[cfg(feature = "integration-test")]
                             eprintln!("Rex observer stopped: {error}");
-                            monitor.fail(matches!(
-                                error,
-                                Error::Untrusted
-                                    | Error::Identity
-                                    | Error::Control(
-                                        control::Error::Denied | control::Error::Refused(401 | 403)
-                                    )
-                            ));
+                            monitor.fail(failure(&error));
                         }
                     }
                 });
