@@ -20,6 +20,7 @@ mod fixture;
 mod inspect;
 mod peer;
 mod plan;
+mod record;
 mod sanitize;
 
 pub use driver::{Outcome, Report, replay};
@@ -28,6 +29,7 @@ pub use fixture::{Fixture, Snapshot, Transport};
 pub use inspect::Summary;
 pub use peer::Mismatch;
 pub use plan::{Fault, Plan};
+pub use record::{Recorded, Recording};
 pub use sanitize::sanitize;
 
 #[cfg(test)]

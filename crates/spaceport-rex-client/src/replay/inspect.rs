@@ -2,10 +2,11 @@
 // ABOUTME: Name the protocol, revision and transport a reader is choosing between.
 
 use super::fixture::{Fixture, Transport};
+use serde::Serialize;
 use std::fmt;
 
 /// What one capture holds, in the order a reader asks about it.
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
 pub struct Summary {
     pub api_revision: u32,
     pub checkpoints: Vec<String>,

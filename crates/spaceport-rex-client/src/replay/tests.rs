@@ -44,4 +44,5 @@ mod corpus_checks;
 mod faults;
 mod fixtures;
 mod plans;
+mod recording;
 mod redaction;

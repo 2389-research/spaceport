@@ -45,21 +45,27 @@ Use a disposable server, one client and no other writer. The exchange is the `he
 socket. Record the client frame as it was written and the server frame as it was read; never
 reorder, reformat or summarize them.
 
+In code, `spaceport_rex_client::replay::Recording` wraps the stream the control client opens and
+keeps those frames in wire order, each comparable as JSON because the client writes its own field
+order. Connecting to the server, verifying its identity and reading its roster independently of the
+client stay with the caller: `spaceport rex` has no `capture` subcommand yet, because a live
+recording needs a disposable Rex server that no offline check can stand in for.
+
 Then sanitize it before it is committed:
 
-```rust
-let fixture = spaceport_rex_client::replay::Fixture::decode(&recorded)?;
-let committed = spaceport_rex_client::replay::sanitize(&fixture)?;
-std::fs::write(path, committed.encode()?)?;
+```bash
+spaceport rex sanitize recorded.json --out capture.json   # redact identities, or refuse secrets
+spaceport rex inspect capture.json                        # what a reader is committing
+spaceport rex replay capture.json --seed 7                # break it at a drawn checkpoint
 ```
 
-`sanitize` rewrites the account, host, instance, user, uid, gid and home directory a capture
-records, and refuses the capture outright when it carries a credential field, a recognized token
-prefix or private key material. A refused capture cannot be replayed either, so a secret cannot
-reach CI by accident. Sanitizing twice changes nothing.
-
-Confirm what you are committing with `Fixture::summary()`, which prints the protocol, API revision,
-transport, target, frame count, request methods and checkpoints.
+`spaceport rex sanitize` rewrites the account, host, instance, user, uid, gid and home directory a
+capture records, and refuses the capture outright when it carries a credential field, a recognized
+token prefix or private key material. A refused capture cannot be replayed either, so a secret
+cannot reach CI by accident. Sanitizing twice changes nothing.
+A test calls the same three reads directly: `Fixture::decode`,
+`spaceport_rex_client::replay::sanitize` and `Fixture::summary` (what `rex inspect` prints, with
+the protocol, API revision, transport, target, frame count, request methods and checkpoints).
 
 ## Add a minimized regression
 

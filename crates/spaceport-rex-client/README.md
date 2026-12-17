@@ -243,8 +243,17 @@ to give. Every report carries the fault, the checkpoint and the seed it ran, so 
 own first divergence. Replaying a capture that carries a credential field, a recognized token prefix
 or private key material fails before the stream opens; `replay::sanitize` redacts the account, host,
 instance, user, uid, gid and home directory a capture records so it can be committed at all.
-Capture, sanitize, inspect and replay are library calls in `spaceport_rex_client::replay`; a
-`spaceport rex` subcommand for them is not shipped yet.
+
+The same four reads over a fixture file are `spaceport rex inspect`, `sanitize` and `replay` in the
+app's command line (see [`docs/cli.md`](../../docs/cli.md)), which need no running app. The library
+calls in `spaceport_rex_client::replay` remain the way to replay one from a test.
+
+A recording is the raw material of a capture: `replay::Recording` wraps the stream a control client
+opens and keeps the text frames that cross it, decoded from both ends, which a test drives around a
+scripted peer and then replays back as a capture. Connecting to a disposable server, verifying its
+identity and reading its roster *independently* of the client's projection stay with the caller, and
+`spaceport rex` has no `capture` subcommand yet: a live recording needs a disposable Rex server,
+which no offline check here can stand in for.
 
 See [`tests/fixtures/replay/README.md`](tests/fixtures/replay/README.md) to add a capture or commit a
 minimized regression. A replay is offline evidence about the client. Live, native and

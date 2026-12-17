@@ -16,6 +16,9 @@ error-connection-busy = Connection is busy. Try again.
 error-connection-not-ready = The connection is not ready. Try again.
 error-empty-tab-name = Enter a tab name.
 error-empty-workspace-label = Workspace label must not be empty.
+# $path is the recorded Rex control fixture the command line was given.
+error-fixture-read = Could not read the replay fixture { $path }: { $error }
+error-fixture-write = Could not write the replay fixture { $path }: { $error }
 # $key is a config key, such as token.
 error-image-animation-resize = Oversized GIF, WebP, and animated PNG images cannot be resized safely.
 error-image-decode = Could not decode the oversized image.
