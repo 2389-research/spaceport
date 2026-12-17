@@ -1,0 +1,420 @@
+# A52 operating-agent journey: fixture and command transcript
+
+Machine: macOS 26.7.1 (Darwin 24.6.0), arm64, host `maximum-entropy`.
+
+Private fixture: Herdr 0.9.5 named session `a52` under /tmp/a52-h1,
+every command run with `env -i` and only the fixture's HOME/XDG/TMPDIR/HERDR_TEST_TMPDIR.
+
+## Fixture setup (not counted as operator commands)
+
+```sh
+#!/usr/bin/env bash
+# A52 operating-agent journey on a private Herdr 1 fixture.
+# Records every operator command: exit code, output size and duration.
+set -uo pipefail
+F=/tmp/a52-h1
+J=$F/journey
+SP=/Users/clint/code/spaceport/target/debug/spaceport
+HERDR=/opt/homebrew/bin/herdr
+
+# ---- fixture ---------------------------------------------------------------
+mkdir -p "$F"/{home,state,config,data,cache,run,tmp,work}
+cat > "$F/env.sh" <<ENV
+export HOME=$F/home
+export TMPDIR=$F/tmp
+export HERDR_TEST_TMPDIR=$F/tmp
+export XDG_STATE_HOME=$F/state
+export XDG_CONFIG_HOME=$F/config
+export XDG_DATA_HOME=$F/data
+export XDG_CACHE_HOME=$F/cache
+export XDG_RUNTIME_DIR=$F/run
+export PATH=/Users/clint/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+ENV
+printf 'echo "REVIEWING patch set b"\n' > "$F/work/review-b.sh"
+printf 'echo "QUESTION: apply patch 2? (y/n)"\n' > "$F/work/review-c.sh"
+
+run() { env -i bash -c 'source "$0"; exec "$@"' "$F/env.sh" "$@"; }
+h() { run "$HERDR" --session a52 "$@"; }
+sp() { run "$SP" "$@"; }
+
+run "$HERDR" --session a52 server >"$F/server.log" 2>&1 &
+for _ in $(seq 1 60); do h status server >/dev/null 2>&1 && break; sleep 0.25; done
+h workspace create --cwd "$F/work" --label review >"$F/fixture.log"
+h tab create --label review --no-focus >>"$F/fixture.log"
+h tab create --label review --no-focus >>"$F/fixture.log"
+h pane run w1:p2 "sh $F/work/review-b.sh" >>"$F/fixture.log"
+h pane run w1:p3 "sh $F/work/review-c.sh" >>"$F/fixture.log"
+SOCK=$F/config/herdr/sessions/a52/herdr-client.sock
+for _ in $(seq 1 60); do [ -S "$SOCK" ] && break; sleep 0.25; done
+run "$SP" --socket "$SOCK" >"$F/app.log" 2>&1 &
+for _ in $(seq 1 80); do [ -S "$F/state/spaceport/control.sock" ] && break; sleep 0.25; done
+run "$SP" status --json > "$F/fixture-status.json"
+h pane list --workspace w1 > "$F/fixture-panes-before.json"
+h pane process-info --pane w1:p2 > "$F/fixture-p2-before.json"
+h pane process-info --pane w1:p3 > "$F/fixture-p3-before.json"
+```
+
+### Fixture status as the app reported it
+
+```json
+{"version":"dev","protocol":52,"pid":7510,"windows":[{"id":4294967297,"title":"maximum-entropy: review","active":false,"fullscreen":false,"width":1200.0,"height":781.0,"workspace":"w1","hosts":[{"id":"local","label":"Local","status":"online","selected":true,"muted":false}]}],"core_catalog":{"epoch":null,"state":"not_started","machine_count":null,"error":null}}
+```
+
+### Panes before the journey
+
+- `w1:p1` tab `w1:t1` terminal `term_662d71175988f1` agent_status `unknown` focused `True`
+- `w1:p2` tab `w1:t2` terminal `term_662d71175c03f2` agent_status `unknown` focused `False`
+- `w1:p3` tab `w1:t3` terminal `term_662d71175e1143` agent_status `unknown` focused `False`
+- `w1:p2` shell_pid `7496` foreground -sh
+- `w1:p3` shell_pid `7500` foreground -sh
+
+Both review tabs carry the label `review`; the workspace is also labelled `review`.
+
+## Operator journey
+
+### 01 (spaceport) `spaceport --help`
+exit 0, stdout 3231 bytes, stderr 0 bytes, 20 ms
+
+```
+spaceport COMMAND ... [--json] [--window ID]
+
+  status        Whether Spaceport runs, its version, windows, and hosts
+  skill         Print the agent skill describing these commands
+  app           Bring the app forward, hide it, or quit it
+  window        List, open, focus, resize, detach, or reconnect windows
+  ui            Sidebar, status bar, and terminal font size
+  tab           List, focus, or close the app's own tabs
+  devices       Open the Devices overview
+  workspace     Move the selected workspace up or down its sidebar list
+  chat          Native views of sheprd-acp chats: start, list, show, or act on one
+  briefing      One session the window lists: its status, opening it, or marking what was read
+  notes         Notes kept on worktrees
+  worktree      Mute or unmute the caller's worktree
+  host          List the window's hosts, show one, or mute one
+  rex           Inspect Rex sessions, supervise their agents, watch them change, focus one pane, explain a device, or replay a capture
+  ports         Listening ports, and forwarding them to this machine
+  processes     The processes running under a pane
+  config        Spaceport settings: path, get, set, reload, check
+  theme         List or choose a color theme
+  font          List or choose the terminal font
+  language      The language Spaceport shows, or choose one
+  keybinds      List shortcuts and check them for conflicts
+  caffeine      Keep the machine awake
+  sound         List or play notification sounds
+  bell          Ring the terminal bell
+  events        What happened in the app, as a stream
+  wait          Wait for a window, a host to come online, or a tab to close
+  run           Run any app command by name, as the command palette does
+  commands      List the commands `run` accepts
+  logs          Print or locate the app's log
+  diagnostics   Write a redacted bundle for a bug report
+  integrations  Agent integrations and the agent skill
+
+Run `spaceport COMMAND --help` for one command's usage.
+
+Every command accepts --json, printing one JSON document (`events --follow`
+and `rex watch` write one object per line instead), and --window ID, acting in
+that window
+(IDs come from `window list`); a command about the whole app, such as `status`
+or `caffeine`, only checks that the window is there. By default a command acts
+in the window showing the caller's workspace (HERDR_WORKSPACE_ID), and exits 5
+when no window shows it; outside Herdr, in the frontmost window.
+Exit status: 0 done, 1 refused, 2 invalid arguments, 3 Spaceport not running,
+4 nothing yet (no notes, no events, no chat panes, no ports, no log, a key not
+set, or the wait not met), 5 not found, 6 busy (a dialog is open), 7 timed
+out, 8 unsupported on this platform or by this app version.
+
+spaceport [--socket CLIENT_SOCKET]
+Connects to Local and saved SSH hosts; never installs remote software.
+Starts the local Herdr daemon if needed; never stops it.
+Explicit --socket targets are attach-only and isolate the GUI to one existing daemon.
+  --socket CLIENT_SOCKET  Attach only to that existing daemon
+  --help, -h              Print this without starting the GUI
+  --build-info            Print the executable's build identity without starting the GUI
+```
+
+### 02 (spaceport) `spaceport skill`
+exit 0, stdout 7343 bytes, stderr 0 bytes, 20 ms
+
+```
+---
+name: spaceport
+description: "Use Spaceport client commands for native chat, notes, settings, observed agent idle time, and window state inside Herdr. The browser commands have been removed; share a URL or file path for the user to open."
+---
+<!-- spaceport-managed-skill v1: Spaceport keeps this file up to date in a production build; `/Users/clint/code/spaceport/target/debug/spaceport config set agent_skill.install off` stops that. Edit a copy under another name to keep your changes. -->
+
+# Spaceport client commands
+
+The browser command family has been removed. Share a web URL or
+file path with the user for their system handler. Native chat supports Markdown,
+Mermaid, and the fixed `herdr-ui` control catalog.
+
+## More of Spaceport from the command line
+
+The same executable drives the rest of Spaceport's own features. Herdr's own
+`herdr` CLI still owns workspaces, terminal tabs, panes, agents, and
+scrollback (`herdr pane read`): use `herdr` for those, and the commands below
+for what only Spaceport shows or keeps.
+
+| To | Run |
+| --- | --- |
+| Read the idle age Spaceport observed for this pane | `/Users/clint/code/spaceport/target/debug/spaceport ui agent-idle --json` |
+| Keep a note on this worktree (repository and branch) | `/Users/clint/code/spaceport/target/debug/spaceport notes set waiting on CI` |
+| Silence this worktree's notifications | `/Users/clint/code/spaceport/target/debug/spaceport worktree mute` |
+| Silence a whole host's notifications | `/Users/clint/code/spaceport/target/debug/spaceport host mute studio` |
+| See how busy each host is before starting heavy work there | `/Users/clint/code/spaceport/target/debug/spaceport host load` |
+| Inspect the optional Rex roster without joining a session. Check for `state` equal to `live` first | `/Users/clint/code/spaceport/target/debug/spaceport rex list --json` |
+| Supervise the agents of every connected Rex host: state, session and block IDs, and how fresh each report is | `/Users/clint/code/spaceport/target/debug/spaceport rex agents`, then `/Users/clint/code/spaceport/target/debug/spaceport rex agents lab --json` for one host |
+| Follow those agents as they change, one JSON line per changed row, resuming with the cursor a line carried | `/Users/clint/code/spaceport/target/debug/spaceport rex watch --json`, then `/Users/clint/code/spaceport/target/debug/spaceport rex watch --json --after 1234:7` with the cursor a line printed |
+| Find the Rex agents that finished, failed or need a decision, including ones from before this app run | `/Users/clint/code/spaceport/target/debug/spaceport rex attention`, and `/Users/clint/code/spaceport/target/debug/spaceport rex attention --unread --json` for only what nobody settled |
+| Settle one of those events as read, or hold it out of the inbox for a while. Neither acts on the agent | `/Users/clint/code/spaceport/target/debug/spaceport rex acknowledge ID`, or `/Users/clint/code/spaceport/target/debug/spaceport rex snooze ID SECONDS` |
+| Select a local Rex pane in the Mac workspace or interactive preview using both roster IDs | `/Users/clint/code/spaceport/target/debug/spaceport rex focus SESSION_ID BLOCK_ID --target TARGET`, naming the host when two share the IDs |
+| Explain a stale Rex pane or a device that will not connect, without joining a session or changing trust | `/Users/clint/code/spaceport/target/debug/spaceport rex doctor --json`, and `/Users/clint/code/spaceport/target/debug/spaceport rex doctor --probe` for one bounded read of a device that is not connected |
+| Confirm which Rex devices this machine has saved, without starting Spaceport | `/Users/clint/code/spaceport/target/debug/spaceport rex devices --json`, and `/Users/clint/code/spaceport/target/debug/spaceport rex devices show DEVICE --json` for one device's address and the identity it was verified against |
+| Collapse or expand the sidebar’s workspace list | `/Users/clint/code/spaceport/target/debug/spaceport ui workspaces off` or `/Users/clint/code/spaceport/target/debug/spaceport ui workspaces on` |
+| Move a workspace one row up or down its sidebar list, as dragging its row does | `/Users/clint/code/spaceport/target/debug/spaceport workspace move up` or `/Users/clint/code/spaceport/target/debug/spaceport workspace move down` |
+| Open a dev server in your system browser, forwarding a remote port to this machine first | `/Users/clint/code/spaceport/target/debug/spaceport ports open 3000`. It waits up to 20 seconds for the tunnel or forward before it answers |
+| See the processes under a pane, with CPU and memory | `/Users/clint/code/spaceport/target/debug/spaceport processes` |
+| Start a chat with another agent in a new tab, shown as a native chat view | `/Users/clint/code/spaceport/target/debug/spaceport chat new claude`, then `/Users/clint/code/spaceport/target/debug/spaceport chat` for its status |
+| Render existing Linux Codex/Claude conversations in their current panes | `/Users/clint/code/spaceport/target/debug/spaceport config set chat.render_existing true` (needs `features.acp_chats`, on by default); `chat status --json` reports the session and input mode |
+| List or focus the app's windows and its own tabs | `/Users/clint/code/spaceport/target/debug/spaceport window`, `/Users/clint/code/spaceport/target/debug/spaceport tab`, `/Users/clint/code/spaceport/target/debug/spaceport tab focus ID` |
+| Block until something happens in the app | `/Users/clint/code/spaceport/target/debug/spaceport wait tab-closed ID --timeout 600`, `/Users/clint/code/spaceport/target/debug/spaceport events --wait 30` for the next event, `/Users/clint/code/spaceport/target/debug/spaceport events --follow` for a stream. A wait that runs out exits 4, and `wait window` keeps looking while the app starts |
+| Read or change a Spaceport setting | `/Users/clint/code/spaceport/target/debug/spaceport config get KEY`, `/Users/clint/code/spaceport/target/debug/spaceport config set KEY VALUE` |
+| Keep the machine awake during a long job | `/Users/clint/code/spaceport/target/debug/spaceport caffeine on --for 2h` |
+| Check for a Spaceport update (installed signed macOS build only) | `/Users/clint/code/spaceport/target/debug/spaceport run check-for-updates` |
+| Check whether the app runs, and which windows and hosts it has | `/Users/clint/code/spaceport/target/debug/spaceport status` |
+
+Add `--json` after the command word for machine-readable output; errors then
+come back as `{"error": {"code", "message"}}`. `/Users/clint/code/spaceport/target/debug/spaceport events --follow`
+writes one JSON object per line instead of one document. A command acts in
+the window that shows your workspace; it exits 5 rather than act in another
+session's window.
+
+Exit statuses: 0 done, 1 refused or failed, 2 invalid arguments, 3 Spaceport
+is not running or the control connection closed without an answer, 4 nothing
+yet, 5 not found, 6 busy, 7 timed out, 8 unavailable on this platform or in
+this version of the app, which is also what an answer this command line cannot
+read exits. `/Users/clint/code/spaceport/target/debug/spaceport COMMAND --help` spells each one out, and `docs/cli.md`
+has the full table and what is safe to retry.
+
+Run `/Users/clint/code/spaceport/target/debug/spaceport --help` to list every command, and `/Users/clint/code/spaceport/target/debug/spaceport COMMAND --help`
+for one.
+```
+
+### 03 (spaceport) `spaceport status --json`
+exit 0, stdout 363 bytes, stderr 0 bytes, 62 ms
+
+```
+{"version":"dev","protocol":52,"pid":7510,"windows":[{"id":4294967297,"title":"maximum-entropy: review","active":false,"fullscreen":false,"width":1200.0,"height":781.0,"workspace":"w1","hosts":[{"id":"local","label":"Local","status":"online","selected":true,"muted":false}]}],"core_catalog":{"epoch":null,"state":"not_started","machine_count":null,"error":null}}
+```
+
+### 04 (spaceport) `spaceport tab list --json`
+exit 0, stdout 3 bytes, stderr 0 bytes, 37 ms
+
+```
+[]
+```
+
+### 05 (spaceport) `spaceport ui --help`
+exit 0, stdout 1116 bytes, stderr 0 bytes, 18 ms
+
+```
+spaceport ui sidebar [on|off|toggle]
+spaceport ui workspaces [on|off|toggle]
+spaceport ui statusbar [on|off|toggle]
+spaceport ui font-size +|-|reset|POINTS
+spaceport ui panel workspaces|overview
+spaceport ui agent-idle [--pane ID]
+    Read the agent idle time observed by this window.
+    For this window and session; settings are changed with `config`.
+
+Every command accepts --json, printing one JSON document (`events --follow`
+and `rex watch` write one object per line instead), and --window ID, acting in
+that window
+(IDs come from `window list`); a command about the whole app, such as `status`
+or `caffeine`, only checks that the window is there. By default a command acts
+in the window showing the caller's workspace (HERDR_WORKSPACE_ID), and exits 5
+when no window shows it; outside Herdr, in the frontmost window.
+Exit status: 0 done, 1 refused, 2 invalid arguments, 3 Spaceport not running,
+4 nothing yet (no notes, no events, no chat panes, no ports, no log, a key not
+set, or the wait not met), 5 not found, 6 busy (a dialog is open), 7 timed
+out, 8 unsupported on this platform or by this app version.
+```
+
+### 06 (spaceport) `spaceport ui agent-idle --pane w1:p2 --json`
+exit 4, stdout 28 bytes, stderr 0 bytes, 64 ms
+
+```
+{"pane":"w1:p2","age":null}
+```
+
+### 07 (spaceport) `spaceport ui agent-idle --pane w1:p3 --json`
+exit 4, stdout 28 bytes, stderr 0 bytes, 38 ms
+
+```
+{"pane":"w1:p3","age":null}
+```
+
+### 08 (spaceport) `spaceport processes --pane w1:p3 --json`
+exit 1, stdout 90 bytes, stderr 0 bytes, 34 ms
+
+```
+{"error":{"code":"refused","message":"Could not ask Herdr which process the pane runs."}}
+```
+
+### 09 (herdr) `herdr --help`
+exit 0, stdout 3619 bytes, stderr 0 bytes, 16 ms
+
+```
+herdr — terminal workspace manager for AI coding agents
+
+Usage: herdr [options]
+       herdr --session <name> [options]
+       herdr --machine <label-or-id> <command>
+       herdr --remote <ssh-target> [--session <name>]
+       herdr session attach <name>
+       herdr completion zsh
+       herdr update [--handoff]
+       herdr channel set <stable|preview>
+       herdr machine <subcommand> ...
+       herdr server stop
+       herdr server reload-config
+       herdr api <subcommand> ...
+       herdr completion <shell>
+       herdr config <subcommand> ...
+       herdr channel <subcommand> ...
+       herdr workspace <subcommand> ...
+       herdr worktree <subcommand> ...
+       herdr tab <subcommand> ...
+       herdr notification <subcommand> ...
+       herdr agent <subcommand> ...
+       herdr pane <subcommand> ...
+       herdr session <subcommand> ...
+       herdr integration <subcommand> ...
+
+Common commands:
+  herdr                            Launch or attach to the persistent session
+  herdr status [server|client]     Show local client and running server status
+  herdr update                     Download and install the latest version
+  herdr completion zsh             Generate shell completions for zsh
+  herdr server stop                Stop the running server via the API socket
+  herdr channel set <stable|preview> Choose the stable or preview update channel
+  herdr server reload-config       Reload config.toml in the running server
+  herdr config reset-keys          Back up config.toml and remove custom keybindings
+  herdr channel <subcommand>       Manage the stable or preview update channel
+  herdr machine <subcommand>       Manage saved SSH machines
+  herdr api <subcommand>           Inspect socket API metadata and live runtime state
+  herdr workspace <subcommand>     Workspace helpers over the socket API
+  herdr worktree <subcommand>      Git worktree helpers over the socket API
+  herdr tab <subcommand>           Tab helpers over the socket API
+  herdr notification <subcommand>  Notification helpers over the socket API
+  herdr agent <subcommand>         Agent/terminal helpers over the socket API
+  herdr pane <subcommand>          Pane control helpers over the socket API
+  herdr session <subcommand>       Manage named persistent sessions
+  herdr integration <subcommand>   Manage built-in agent integrations
+
+Advanced commands:
+  herdr server                     Run as headless server
+
+Options:
+  --session <name>    Use or create a named persistent session
+  --machine <label-or-id>  Run an API command on a saved SSH machine
+  --remote <target>   Attach through SSH to a remote Herdr server
+  --remote-keybindings <local|server>
+                      Keybindings for --remote app attach (default: local)
+  --handoff           Opt into live handoff for update or remote attach
+  --default-config    Print default configuration and exit
+  --skill             Print the agent skill file and exit
+  --version, -V       Print version and exit
+  --help, -h          Show this help
+
+Config: /tmp/a52-h1/config/herdr/config.toml
+Logs:   /tmp/a52-h1/config/herdr/herdr.log (plus herdr-client.log, herdr-server.log)
+Env:    HERDR_CONFIG_PATH overrides config file path
+Home:   https://herdr.dev
+
+Are you an AI? Use these resources ONLY IF your task specifically asks you to:
+  Help a human understand or set up Herdr for the first time:
+    https://herdr.dev/agent-guide.md
+  Debug or investigate a problem with Herdr:
+    https://herdr.dev/llms.txt
+  Control Herdr panes, agents, or workspaces:
+    SKIP if a Herdr skill is already in your context. Otherwise run: herdr --skill
+```
+
+### 10 (herdr) `herdr --session a52 pane list --workspace w1`
+exit 0, stdout 974 bytes, stderr 0 bytes, 16 ms
+
+```
+{"id":"cli:pane:list","result":{"panes":[{"agent_status":"unknown","cwd":"/private/tmp/a52-h1/work","focused":true,"foreground_cwd":"/private/tmp/a52-h1/work","pane_id":"w1:p1","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":35},"tab_id":"w1:t1","terminal_id":"term_662d71175988f1","workspace_id":"w1"},{"agent_status":"unknown","cwd":"/private/tmp/a52-h1/work","focused":false,"foreground_cwd":"/private/tmp/a52-h1/work","pane_id":"w1:p2","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":35},"tab_id":"w1:t2","terminal_id":"term_662d71175c03f2","workspace_id":"w1"},{"agent_status":"unknown","cwd":"/private/tmp/a52-h1/work","focused":false,"foreground_cwd":"/private/tmp/a52-h1/work","pane_id":"w1:p3","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":35},"tab_id":"w1:t3","terminal_id":"term_662d71175e1143","workspace_id":"w1"}],"type":"pane_list"}}
+```
+
+### 11 (herdr) `herdr --session a52 pane read w1:p2 --lines 20`
+exit 0, stdout 110 bytes, stderr 0 bytes, 16 ms
+
+```
+maximum-entropy:work clint$ sh /tmp/a52-h1/work/review-b.sh
+REVIEWING patch set b
+maximum-entropy:work clint$
+```
+
+### 12 (herdr) `herdr --session a52 pane read w1:p3 --lines 20`
+exit 0, stdout 119 bytes, stderr 0 bytes, 16 ms
+
+```
+maximum-entropy:work clint$ sh /tmp/a52-h1/work/review-c.sh
+QUESTION: apply patch 2? (y/n)
+maximum-entropy:work clint$
+```
+
+### 13 (herdr) `herdr --session a52 pane get w1:p3`
+exit 0, stdout 363 bytes, stderr 0 bytes, 16 ms
+
+```
+{"id":"cli:pane:get","result":{"pane":{"agent_status":"unknown","cwd":"/private/tmp/a52-h1/work","focused":false,"foreground_cwd":"/private/tmp/a52-h1/work","pane_id":"w1:p3","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":35},"tab_id":"w1:t3","terminal_id":"term_662d71175e1143","workspace_id":"w1"},"type":"pane_info"}}
+```
+
+### 14 (herdr) `herdr --session a52 tab focus w1:t3`
+exit 0, stdout 180 bytes, stderr 0 bytes, 16 ms
+
+```
+{"id":"cli:tab:focus","result":{"tab":{"agent_status":"unknown","focused":true,"label":"review","number":3,"pane_count":1,"tab_id":"w1:t3","workspace_id":"w1"},"type":"tab_info"}}
+```
+
+### 15 (herdr) `herdr --session a52 pane list --workspace w1`
+exit 0, stdout 974 bytes, stderr 0 bytes, 16 ms
+
+```
+{"id":"cli:pane:list","result":{"panes":[{"agent_status":"unknown","cwd":"/private/tmp/a52-h1/work","focused":false,"foreground_cwd":"/private/tmp/a52-h1/work","pane_id":"w1:p1","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":35},"tab_id":"w1:t1","terminal_id":"term_662d71175988f1","workspace_id":"w1"},{"agent_status":"unknown","cwd":"/private/tmp/a52-h1/work","focused":false,"foreground_cwd":"/private/tmp/a52-h1/work","pane_id":"w1:p2","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":35},"tab_id":"w1:t2","terminal_id":"term_662d71175c03f2","workspace_id":"w1"},{"agent_status":"unknown","cwd":"/private/tmp/a52-h1/work","focused":true,"foreground_cwd":"/private/tmp/a52-h1/work","pane_id":"w1:p3","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":35},"tab_id":"w1:t3","terminal_id":"term_662d71175e1143","workspace_id":"w1"}],"type":"pane_list"}}
+```
+
+### 16 (herdr) `herdr --session a52 pane process-info --pane w1:p2`
+exit 0, stdout 285 bytes, stderr 0 bytes, 16 ms
+
+```
+{"id":"cli:pane:process_info","result":{"process_info":{"foreground_process_group_id":7496,"foreground_processes":[{"argv":["-sh"],"argv0":"sh","cmdline":"-sh","cwd":"/private/tmp/a52-h1/work","name":"bash","pid":7496}],"pane_id":"w1:p2","shell_pid":7496},"type":"pane_process_info"}}
+```
+
+### 17 (herdr) `herdr --session a52 pane process-info --pane w1:p3`
+exit 0, stdout 285 bytes, stderr 0 bytes, 17 ms
+
+```
+{"id":"cli:pane:process_info","result":{"process_info":{"foreground_process_group_id":7500,"foreground_processes":[{"argv":["-sh"],"argv0":"sh","cmdline":"-sh","cwd":"/private/tmp/a52-h1/work","name":"bash","pid":7500}],"pane_id":"w1:p3","shell_pid":7500},"type":"pane_process_info"}}
+```
+
+### 18 (herdr) `herdr --session a52 pane read w1:p2 --lines 20`
+exit 0, stdout 110 bytes, stderr 0 bytes, 16 ms
+
+```
+maximum-entropy:work clint$ sh /tmp/a52-h1/work/review-b.sh
+REVIEWING patch set b
+maximum-entropy:work clint$
+```
+
+### 19 (spaceport) `spaceport status --json`
+exit 0, stdout 363 bytes, stderr 0 bytes, 56 ms
+
+```
+{"version":"dev","protocol":52,"pid":7510,"windows":[{"id":4294967297,"title":"maximum-entropy: review","active":false,"fullscreen":false,"width":1200.0,"height":781.0,"workspace":"w1","hosts":[{"id":"local","label":"Local","status":"online","selected":true,"muted":false}]}],"core_catalog":{"epoch":null,"state":"not_started","machine_count":null,"error":null}}
+```
+
