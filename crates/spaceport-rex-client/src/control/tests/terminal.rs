@@ -310,7 +310,8 @@ fn verify_handoff(
         passive.inbox.receive(&text, "")?;
         match passive.inbox.reconcile(&mut view, start, &marks)? {
             Outcome::Unchanged => continue,
-            Outcome::Refresh => return Err(Error::Moving.into()),
+            // The fixture never changes a view, so either refresh needs a new read.
+            Outcome::Refresh | Outcome::Rescan(_) => return Err(Error::Moving.into()),
             Outcome::Changed => break,
         }
     }

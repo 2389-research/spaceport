@@ -141,7 +141,7 @@ fn compare_view_changes_with_the_target_revision_not_the_connection_sequence() {
     for (seq, revision, expected) in [
         (1, 6, Outcome::Unchanged),
         (2, 7, Outcome::Unchanged),
-        (3, 8, Outcome::Refresh),
+        (3, 8, Outcome::Rescan("session:fixture".to_owned())),
     ] {
         let event = json!({"type":"event","seq":seq,"payload":{"type":"session_event",
             "payload":{"session_id":"session:fixture","event":{"type":"session_view_changed","payload":{"revision":revision}}}}});
@@ -151,6 +151,47 @@ fn compare_view_changes_with_the_target_revision_not_the_connection_sequence() {
             expected
         );
     }
+}
+
+#[test]
+fn a_view_change_keeps_the_events_queued_behind_it() {
+    let mut state = roster::sample();
+    state["sessions"][0]["blocks"][0]["block_id"] = json!("block:fixture");
+    state["sessions"][0]["blocks"][0]["status"]["records"] = json!([]);
+    state["sessions"][0]["revision"] = json!(7);
+    let mut view = Roster::decode(state.to_string().as_bytes()).unwrap();
+    let mut inbox = Inbox::default();
+    let view_change = json!({"type":"event","seq":1,"payload":{"type":"session_event",
+        "payload":{"session_id":"session:fixture","event":{"type":"session_view_changed","payload":{"revision":8}}}}});
+    inbox.receive(&view_change.to_string(), "").unwrap();
+    inbox
+        .receive(&report(2).replace("build/test", "newer"), "")
+        .unwrap();
+    let marks = std::collections::HashMap::from([("block:fixture".to_owned(), 1)]);
+    assert_eq!(
+        inbox.reconcile(&mut view, 0, &marks).unwrap(),
+        Outcome::Rescan("session:fixture".to_owned())
+    );
+    // The status event was never dropped: it applies once the session is re-read
+    // and its own reply boundary marks it as newer than the read.
+    assert_eq!(
+        inbox.reconcile(&mut view, 0, &marks).unwrap(),
+        Outcome::Changed
+    );
+    assert_eq!(view.sessions[0].blocks[0].attention(), Some(State::Blocked));
+}
+
+#[test]
+fn a_view_change_for_an_unread_session_needs_the_catalog() {
+    let mut view = Roster::decode(roster::sample().to_string().as_bytes()).unwrap();
+    let mut inbox = Inbox::default();
+    let event = json!({"type":"event","seq":1,"payload":{"type":"session_event",
+        "payload":{"session_id":"session:other","event":{"type":"session_view_changed","payload":{"revision":1}}}}});
+    inbox.receive(&event.to_string(), "").unwrap();
+    assert_eq!(
+        inbox.reconcile(&mut view, 0, &Default::default()).unwrap(),
+        Outcome::Refresh
+    );
 }
 
 #[test]

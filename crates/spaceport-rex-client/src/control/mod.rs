@@ -27,6 +27,7 @@ pub use error::Error;
 use inbox::Reply;
 pub(crate) use inbox::{Inbox, Outcome};
 pub use projection::Pin;
+use projection::Rescanned;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -45,6 +46,9 @@ const PROTOCOL: &str = "rex.control.v1";
 const MOVING_RETRIES: usize = 64;
 const MOVING_BACKOFF: Duration = Duration::from_millis(5);
 const MOVING_BACKOFF_CAP: Duration = Duration::from_millis(80);
+// A burst of view changes re-reads at most this many sessions before the epoch
+// reads the catalog again. Each re-read is four requests plus one per terminal.
+const RESCANS_PER_SETTLE: usize = 8;
 
 /// What one publish from an observation epoch carries. A refreshing frame
 /// repeats no roster: the last complete frame stands until a scan settles.
@@ -244,7 +248,7 @@ impl<S: Read + Write> Control<S> {
             let previous = std::mem::take(&mut roster.sessions);
             // The subscription is requested once per epoch, before the first scan.
             // A retry only re-reads, so it never replays that request.
-            let (start, marks) = match self.refresh(&mut roster, initial && moves == 0) {
+            let (start, mut marks) = match self.refresh(&mut roster, initial && moves == 0) {
                 Ok(settled) => {
                     moves = 0;
                     settled
@@ -272,18 +276,35 @@ impl<S: Read + Write> Control<S> {
             // A detached label can change silently even on a busy connection.
             // Keep partial frames across idle timeouts. Request timeouts end the epoch.
             let confirmed = Instant::now();
-            while confirmed.elapsed() < Duration::from_secs(3) {
+            'settle: while confirmed.elapsed() < Duration::from_secs(3) {
                 let text = match self.text() {
                     Err(crate::Error::Control(error)) if error.is_timeout() => break,
                     result => result?,
                 };
                 self.inbox.receive(&text, "")?;
-                match self.inbox.reconcile(&mut roster, start, &marks)? {
-                    Outcome::Refresh => break,
-                    Outcome::Unchanged => continue,
-                    Outcome::Changed => {
-                        if !publish_bounded(&roster, publish)? {
-                            return Ok(());
+                for _ in 0..RESCANS_PER_SETTLE {
+                    match self.inbox.reconcile(&mut roster, start, &marks)? {
+                        // Creation, removal and ordering belong to one catalog read.
+                        Outcome::Refresh => break 'settle,
+                        Outcome::Unchanged => break,
+                        Outcome::Changed => {
+                            if !publish_bounded(&roster, publish)? {
+                                return Ok(());
+                            }
+                            break;
+                        }
+                        // A view change names its session, so re-read only that one
+                        // and then settle the events that queued up behind it.
+                        Outcome::Rescan(session) => {
+                            match self.rescan(&mut roster, &session, &mut marks)? {
+                                Rescanned::Refresh => break 'settle,
+                                Rescanned::Unchanged => {}
+                                Rescanned::Changed => {
+                                    if !publish_bounded(&roster, publish)? {
+                                        return Ok(());
+                                    }
+                                }
+                            }
                         }
                     }
                 }
