@@ -1,5 +1,6 @@
 // ABOUTME: Store desktop Rex targets separately from the Herdr device catalog.
 // ABOUTME: Check the current Rex server and account against the saved identity on every connection.
+// ABOUTME: Edit one saved device at a time under the catalog's own lock, and only write what validated.
 use serde::{Deserialize, Serialize};
 use spaceport_remote::setup::device_label;
 use spaceport_rex_client::{Object, control::Pin, device::Target, ssh};
@@ -30,6 +31,8 @@ pub(crate) enum Error {
     Label(#[from] spaceport_remote::setup::Error),
     #[error("The Rex device list is full")]
     Limit,
+    #[error("That saved Rex device is gone")]
+    Missing,
     #[error("Could not verify the Rex identity")]
     Probe(#[from] spaceport_rex_client::Error),
     #[error("Could not read or save Rex devices")]
@@ -44,6 +47,11 @@ pub(crate) enum Error {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Host {
     account: String,
+    /// Whether Spaceport opens this device by itself after a restart. A record
+    /// saved before this preference existed reads as off, so no saved device
+    /// starts connecting because of an upgrade.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) automatic: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     gid: Option<u32>,
     host_id: String,
@@ -71,6 +79,7 @@ impl Host {
         }
         let host = Self {
             account: pin.account,
+            automatic: false,
             gid: pin.principal.gid,
             host_id: pin.host_id,
             label: device_label(label, target)?,
@@ -87,6 +96,23 @@ impl Host {
             return Err(Error::Identity);
         }
         Ok(())
+    }
+
+    /// The same device under another name. The label is a label: the target and
+    /// the verified identity it was saved from stay as they are.
+    fn renamed(&self, typed: &str) -> Result<Self, Error> {
+        let renamed = Self {
+            label: label(typed, &self.target)?,
+            ..self.clone()
+        };
+        renamed.validate()?;
+        Ok(renamed)
+    }
+
+    /// Whether `other` is the same saved row: the target names the device and
+    /// the label names the row, so either one already taken is a conflict.
+    fn conflicts(&self, other: &Self) -> bool {
+        self.target == other.target || self.label == other.label
     }
 
     fn validate(&self) -> Result<(), Error> {
@@ -118,10 +144,21 @@ impl Host {
         }
         Ok(())
     }
+}
 
-    fn conflicts(&self, other: &Self) -> bool {
-        self.target == other.target || self.label == other.label
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// The saved name a typed label becomes, or why it cannot be one: the same
+/// rules the record validates. A rename runs this before it writes, so a name
+/// the catalog would refuse is caught while the user is still in the panel.
+pub(crate) fn label(typed: &str, target: &str) -> Result<String, Error> {
+    let label = device_label(typed, target)?;
+    if label.chars().any(spaceport_client::text::unsafe_char) {
+        return Err(Error::Invalid);
     }
+    Ok(label)
 }
 
 fn directory() -> Result<PathBuf, Error> {
@@ -138,6 +175,73 @@ pub(crate) fn load() -> Result<Vec<Host>, Error> {
 /// Run on the background executor after verifying the connection.
 pub(crate) fn save(host: &Host) -> Result<(), Error> {
     save_in(&directory()?, host)
+}
+
+/// One change to a saved device, applied under the catalog's lock so it reads
+/// what is on disk now rather than what the window last saw.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Mutation {
+    Forget { target: String },
+    Move { target: String, up: bool },
+    Rename { label: String, target: String },
+    SetAutomatic { on: bool, target: String },
+}
+
+impl Mutation {
+    /// The saved device this change is about.
+    pub(crate) fn target(&self) -> &str {
+        match self {
+            Self::Forget { target }
+            | Self::Move { target, .. }
+            | Self::Rename { target, .. }
+            | Self::SetAutomatic { target, .. } => target,
+        }
+    }
+
+    /// Applies the change to `hosts`, the catalog as it was read, leaving it
+    /// untouched on any refusal.
+    fn apply(self, hosts: &mut Vec<Host>) -> Result<(), Error> {
+        let index = hosts
+            .iter()
+            .position(|saved| saved.target == self.target())
+            .ok_or(Error::Missing)?;
+        match self {
+            Self::Forget { .. } => {
+                hosts.remove(index);
+            }
+            // The ends of the list have nothing to trade with, so a move from
+            // one changes nothing rather than failing.
+            Self::Move { up, .. } => {
+                let other = if up {
+                    index.checked_sub(1)
+                } else {
+                    Some(index + 1).filter(|next| *next < hosts.len())
+                };
+                if let Some(other) = other {
+                    hosts.swap(index, other);
+                }
+            }
+            Self::Rename { label, .. } => {
+                let renamed = hosts[index].renamed(&label)?;
+                if hosts
+                    .iter()
+                    .enumerate()
+                    .any(|(other, saved)| other != index && renamed.conflicts(saved))
+                {
+                    return Err(Error::Conflict);
+                }
+                hosts[index] = renamed;
+            }
+            Self::SetAutomatic { on, .. } => hosts[index].automatic = on,
+        }
+        Ok(())
+    }
+}
+
+/// Run on the background executor. Answers the catalog as it now stands, so the
+/// window shows what was saved rather than what it asked for.
+pub(crate) fn update(mutation: Mutation) -> Result<Vec<Host>, Error> {
+    update_in(&directory()?, mutation)
 }
 
 fn check_directory(dir: &Path) -> Result<bool, Error> {
@@ -210,6 +314,27 @@ fn save_in(dir: &Path, host: &Host) -> Result<(), Error> {
     hosts.push(host.clone());
     spaceport_state_file::write(&dir.join(FILE), &hosts)?;
     Ok(())
+}
+
+fn update_in(dir: &Path, mutation: Mutation) -> Result<Vec<Host>, Error> {
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)?;
+    if !check_directory(dir)? {
+        return Err(Error::UnsafePath);
+    }
+    // The same lock adds take, so a change applies to the records on disk and
+    // another window's save is never overwritten with an older list.
+    let lock = fs::File::open(dir)?;
+    lock.lock()?;
+    let mut hosts = read_hosts(dir)?;
+    // Every refusal above and in `apply` happens before this write, so a
+    // duplicate label, a missing device or an unreadable catalog leaves the
+    // previous configuration exactly as it was.
+    mutation.apply(&mut hosts)?;
+    spaceport_state_file::write(&dir.join(FILE), &hosts)?;
+    Ok(hosts)
 }
 
 #[cfg(test)]

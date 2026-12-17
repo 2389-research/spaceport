@@ -120,6 +120,11 @@ impl SpaceportWindow {
             self.sessions_key(event, window, cx);
             return;
         }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if self.menu.page == Some(Page::Devices) && self.menu.rex_device.is_some() {
+            self.rex_device_key(event, window, cx);
+            return;
+        }
         if matches!(self.menu.page, Some(Page::Devices | Page::AddDevice)) {
             self.devices_key(event, window, cx);
             return;

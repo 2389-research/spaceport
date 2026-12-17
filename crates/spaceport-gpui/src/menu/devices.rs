@@ -9,6 +9,8 @@ mod activity_card;
 mod add_device;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) use add_device::rex::Devices as RexDevices;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(in crate::menu) use add_device::rex::RexDevice;
 pub(super) mod catalog_keys;
 mod core_catalog;
 pub(crate) use add_device::enter;
@@ -98,6 +100,19 @@ impl Render for SettingsHint {
 }
 
 impl SpaceportWindow {
+    /// The Devices page's body: the picker, or the one form that has replaced
+    /// it — a session's create or delete, or a saved Rex device's own panel.
+    pub(in crate::menu) fn render_devices_page(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.menu.session_edit.is_some() {
+            return self.render_session_edit(cx).into_any_element();
+        }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if self.menu.rex_device.is_some() {
+            return self.render_rex_device(cx).into_any_element();
+        }
+        self.render_devices(cx).into_any_element()
+    }
+
     pub(crate) fn device_visible(&self, id: &str) -> bool {
         self.device_filter.shows(id) && self.device_tag_visible(id)
     }

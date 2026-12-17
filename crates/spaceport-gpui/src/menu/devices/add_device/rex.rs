@@ -14,10 +14,13 @@ use gpui::{prelude::*, *};
 use spaceport_control_protocol::protocol::rex::Failure;
 use spaceport_rex_client::device::Target;
 use std::sync::{Arc, Weak};
+mod manage;
 #[cfg(all(target_os = "macos", feature = "integration-test"))]
 mod native;
 #[cfg(test)]
 mod tests;
+
+pub(in crate::menu) use manage::Manage as RexDevice;
 
 fn device_lines(target: &str, label: &str) -> (String, String) {
     // Shorten generated labels only. Keep the original target for every action.
@@ -657,6 +660,11 @@ impl SpaceportWindow {
             return None;
         }
         let devices = cx.try_global::<Devices>()?;
+        let error = devices.error.clone();
+        let pending = devices.pending.is_some();
+        // The rows own their saved records, so a row's catalog lookup cannot
+        // collide with this read of it.
+        let saved = devices.hosts.clone();
         let mut list = div()
             .id("rex-devices")
             .flex_none()
@@ -668,75 +676,140 @@ impl SpaceportWindow {
             .pt_2()
             .px_2()
             .child(self.runtime_heading(fl!("add-device-rex")));
-        if let Some(error) = devices.error.clone() {
+        if let Some(error) = error {
             list = list.child(
                 div()
                     .text_color(crate::menu::danger(&self.theme))
                     .child(error),
             );
-        } else if devices.pending.is_some() {
+        } else if pending {
             list = list.child(fl!("add-device-submit-checking"));
-        } else if devices.hosts.is_empty() {
+        } else if saved.is_empty() {
             list = list.child(fl!("add-device-rex-empty"));
         }
-        for (index, host) in devices.hosts.iter().enumerate() {
-            let (title, detail) = device_lines(&host.target, &host.label);
-            let action = Action::primary(&host.target, cx);
-            let button = action.label();
-            let foreground = self.theme.foreground;
-            let surface = self.theme.surface;
-            let text = SharedString::from(host.target.clone());
-            let row = div()
-                .id(("rex-device", index))
-                .debug_selector(move || format!("rex-device-{index}"))
-                .role(Role::Button)
-                .aria_label(format!("{button} {title} · {text}"))
-                .tooltip(move |_, cx| {
-                    cx.new(|_| crate::hint::Hint {
-                        text: text.clone(),
-                        foreground,
-                        surface,
-                    })
-                    .into()
-                })
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .py_1()
-                .min_w_0()
-                .child(
-                    div()
-                        .min_w_0()
-                        .child(div().truncate().child(title.clone()))
-                        .child(
-                            div()
-                                .truncate()
-                                .text_color(rgb(self.theme.muted))
-                                .text_size(px(self.config.ui.size * 0.85))
-                                .child(detail),
-                        ),
-                )
-                .child(div().flex_none().child(button));
-            if devices.pending.is_some() {
-                list = list.child(row.opacity(0.5));
-                continue;
-            }
-            let key = |a| CatalogAction::Rex(host.target.clone(), a);
-            list = list.child(self.catalog_row(row, key(action), cx));
-            if action == Action::Reconnect {
-                let button = Action::Disconnect.label();
-                let disconnect = div()
-                    .id(("rex-disconnect", index))
-                    .debug_selector(move || format!("rex-disconnect-{index}"))
-                    .role(Role::Button)
-                    .aria_label(format!("{button} {title} · {}", host.target))
-                    .py_1()
-                    .truncate()
-                    .child(format!("{button} {title}"));
-                list = list.child(self.catalog_row(disconnect, key(Action::Disconnect), cx));
-            }
+        for (index, host) in saved.iter().enumerate() {
+            list = list.children(self.saved_device_rows(index, host, pending, cx));
         }
         Some(list)
     }
+
+    /// A saved device's rows: the connection it offers, the disconnect it
+    /// offers while reconnecting, and the panel that renames or forgets it. A
+    /// request in flight makes them a picture of what was there.
+    fn saved_device_rows(
+        &self,
+        index: usize,
+        host: &Host,
+        pending: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let (title, detail) = device_lines(&host.target, &host.label);
+        let action = Action::primary(&host.target, cx);
+        let row = self.saved_device_row(index, host, &title, &detail, action);
+        if pending {
+            return vec![row.opacity(0.5).into_any_element()];
+        }
+        let mut rows = vec![
+            self.catalog_row(row, CatalogAction::Rex(host.target.clone(), action), cx)
+                .into_any_element(),
+        ];
+        if action == Action::Reconnect {
+            let label = Action::Disconnect.label();
+            let disconnect = device_action_row(index, "rex-disconnect", format!("{label} {title}"));
+            rows.push(
+                self.catalog_row(
+                    disconnect,
+                    CatalogAction::Rex(host.target.clone(), Action::Disconnect),
+                    cx,
+                )
+                .into_any_element(),
+            );
+        }
+        let manage = device_action_row(
+            index,
+            "rex-manage",
+            fl!("add-device-rex-manage", device = title),
+        );
+        rows.push(
+            self.catalog_row(manage, CatalogAction::RexManage(host.target.clone()), cx)
+                .into_any_element(),
+        );
+        rows
+    }
+
+    /// One saved device's own row: what the device connects to, what the
+    /// connection offers, and the tag that says Spaceport opens it by itself.
+    fn saved_device_row(
+        &self,
+        index: usize,
+        host: &Host,
+        title: &str,
+        detail: &str,
+        action: Action,
+    ) -> Stateful<Div> {
+        let button = action.label();
+        let foreground = self.theme.foreground;
+        let surface = self.theme.surface;
+        let text = SharedString::from(host.target.clone());
+        div()
+            .id(("rex-device", index))
+            .debug_selector(move || format!("rex-device-{index}"))
+            .role(Role::Button)
+            .aria_label(format!("{button} {title} · {text}"))
+            .tooltip(move |_, cx| {
+                cx.new(|_| crate::hint::Hint {
+                    text: text.clone(),
+                    foreground,
+                    surface,
+                })
+                .into()
+            })
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .py_1()
+            .min_w_0()
+            .child(
+                div()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .min_w_0()
+                            .child(div().truncate().child(title.to_owned()))
+                            .when(host.automatic, |line| {
+                                line.child(
+                                    div()
+                                        .flex_none()
+                                        .text_size(px(self.config.ui.size * 0.75))
+                                        .text_color(rgb(self.theme.primary()))
+                                        .child(fl!("add-device-rex-auto-badge")),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_color(rgb(self.theme.muted))
+                            .text_size(px(self.config.ui.size * 0.85))
+                            .child(detail.to_owned()),
+                    ),
+            )
+            .child(div().flex_none().child(button))
+    }
+}
+
+/// A picker row that acts on the saved device above it.
+fn device_action_row(index: usize, name: &'static str, label: String) -> Stateful<Div> {
+    div()
+        .id((name, index))
+        .debug_selector(move || format!("{name}-{index}"))
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .py_1()
+        .truncate()
+        .child(label)
 }

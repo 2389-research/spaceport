@@ -136,10 +136,7 @@ impl SpaceportWindow {
             return self.menu_item_list(panel, cx);
         }
         if page == Page::Devices {
-            panel = match self.menu.session_edit {
-                Some(_) => panel.child(self.render_session_edit(cx)),
-                None => panel.child(self.render_devices(cx)),
-            };
+            panel = panel.child(self.render_devices_page(cx));
         } else if page == Page::AddDevice {
             panel = panel.child(self.render_add_device(layer.compact_rail, cx));
         } else if page == Page::AddWsl {
