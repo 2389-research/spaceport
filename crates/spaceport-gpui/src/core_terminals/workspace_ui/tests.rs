@@ -99,6 +99,7 @@ mod live;
 mod machine_member;
 #[cfg(unix)]
 mod member_affordance;
+#[cfg(unix)]
 mod open_refusal;
 mod remote_selection;
 
