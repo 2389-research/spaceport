@@ -3,7 +3,7 @@
 //! What one attached terminal shows, built from its backend's updates.
 
 use crate::terminal_painter::{ImageTarget, PlacedImages};
-use spaceport_backend::{Exit, FrameData, KeyReporting, SurfaceUpdate};
+use spaceport_backend::{Exit, FrameData, KeyReporting, Refusal, SurfaceUpdate};
 use spaceport_client::{
     SurfaceImages,
     protocol::{
@@ -31,6 +31,8 @@ pub(crate) struct Screen {
     pub(crate) keys: KeyReporting,
     /// Whether the program reads the mouse, so presses go to it.
     pub(crate) mouse_reporting: bool,
+    /// What the host refused to resize, while the terminal stays attached.
+    pub(crate) refused: Option<Refusal>,
     pub(crate) scroll: Option<spaceport_backend::PaneSurfaceScrollMetrics>,
     pub(crate) title: Option<String>,
 }

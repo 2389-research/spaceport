@@ -157,6 +157,17 @@ pub enum Change {
     Resync(Vec<TerminalInfo>),
 }
 
+/// Why a host turned an action down without losing the attachment. A
+/// refusal answers on a live connection, so the terminal stays attached and
+/// what it does accept still works.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The host does not serve the method this action needs.
+    Unsupported,
+    /// The host serves the method but turned this action down.
+    Denied,
+}
+
 /// Whether an attached view drives the terminal.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Role {

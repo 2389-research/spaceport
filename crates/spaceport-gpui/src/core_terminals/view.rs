@@ -25,7 +25,9 @@ use crate::{
 use gpui::{prelude::*, *};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use spaceport_backend::{ClientKeyCode, ClientKeyKind};
-use spaceport_backend::{ClientMousePosition, ClientPaneInputEvent, FrameData, Size, TerminalId};
+use spaceport_backend::{
+    ClientMousePosition, ClientPaneInputEvent, FrameData, Refusal, Size, TerminalId,
+};
 use std::{cell::RefCell, ops::Range, rc::Rc, sync::Arc};
 
 /// How the window draws terminals, copied into each view and refreshed when
@@ -599,6 +601,12 @@ impl CoreTerminalView {
     fn status(&self) -> Option<String> {
         if let Some(failure) = &self.screen.failure {
             return Some(failure.clone());
+        }
+        if let Some(refusal) = self.screen.refused {
+            return Some(match refusal {
+                Refusal::Unsupported => fl!("core-terminals-resize-unsupported"),
+                Refusal::Denied => fl!("core-terminals-resize-denied"),
+            });
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if self.holds_input() {
