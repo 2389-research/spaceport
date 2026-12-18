@@ -16,8 +16,39 @@ pub(crate) enum Outcome {
     Unchanged,
 }
 
-/// Most event bodies one reply may retain before the queue is refused.
+/// Most event bodies one reply may retain before the queue refuses the next.
+/// It protects an unanswered request from holding unbounded events: a peer
+/// that passes it is refused with `Backlog` and the epoch ends, instead of the
+/// queue growing behind a reply that may never arrive.
 pub(super) const RETENTION: usize = 256;
+
+/// Most event frames one reply may pass over while keeping no body at all. A
+/// reader that only checks order still does work per frame, so a stream that
+/// never stops is refused with `Backlog` rather than read until its reply
+/// happens to arrive.
+const CROSSING: usize = 1024;
+
+/// Most bytes of event bodies one reply may retain. It shares
+/// `MAX_ROSTER_BYTES` with the publisher and one message, so retention stays
+/// inside a single diagnostic read; a reply that would pass it is refused with
+/// `Backlog`, never truncated, because a truncated body is not what the
+/// connection sent.
+const RETAINED_BYTES: usize = MAX_ROSTER_BYTES;
+
+/// The bound a connection refused at, reported as a stalled stream. A UI shows
+/// this instead of presenting the cells it still holds as live.
+#[cfg(all(
+    test,
+    any(target_os = "macos", target_os = "linux"),
+    feature = "terminal"
+))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Overload {
+    /// Event bodies still retained when the next one was refused.
+    pub(crate) retained: usize,
+    /// Newest event seq accepted, so a report can show events stayed in order.
+    pub(crate) last: u64,
+}
 
 #[derive(Default)]
 pub(crate) struct Inbox {
@@ -26,6 +57,12 @@ pub(crate) struct Inbox {
     events: Vec<(u64, Box<RawValue>)>,
     pub(super) last: u64,
     pub(super) pending: bool,
+    #[cfg(all(
+        test,
+        any(target_os = "macos", target_os = "linux"),
+        feature = "terminal"
+    ))]
+    refused: Option<Overload>,
     watermark: u64,
 }
 
@@ -78,9 +115,20 @@ impl Inbox {
                     body.get().len()
                 };
                 if self.events.len() >= RETENTION
-                    || self.discarded == Some(1024)
-                    || self.bytes + bytes > MAX_ROSTER_BYTES
+                    || self.discarded == Some(CROSSING)
+                    || self.bytes + bytes > RETAINED_BYTES
                 {
+                    #[cfg(all(
+                        test,
+                        any(target_os = "macos", target_os = "linux"),
+                        feature = "terminal"
+                    ))]
+                    {
+                        self.refused = Some(Overload {
+                            retained: self.events.len(),
+                            last: self.last,
+                        });
+                    }
                     return Err(Error::Backlog);
                 }
                 self.bytes += bytes;
@@ -224,8 +272,8 @@ impl Inbox {
     }
 }
 
-// The retained depth is only read by the flood topic, which needs the terminal
-// attachment compiled in.
+// The retained depth and the refusal record are only read by the flood topic,
+// which needs the terminal attachment compiled in.
 #[cfg(all(
     test,
     any(target_os = "macos", target_os = "linux"),
@@ -235,5 +283,12 @@ impl Inbox {
     /// How many event bodies this connection still holds.
     pub(crate) fn depth(&self) -> usize {
         self.events.len()
+    }
+
+    /// The bound this connection refused at, or `None` while it still takes
+    /// events. A quiet connection reports `None`, so an idle stream and a
+    /// stream stopped at its bound are told apart.
+    pub(crate) fn overload(&self) -> Option<Overload> {
+        self.refused
     }
 }
