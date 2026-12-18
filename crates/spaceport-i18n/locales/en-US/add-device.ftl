@@ -48,6 +48,20 @@ add-device-rex-manage-title = Manage saved device
 add-device-rex-label-invalid = Use a name without control characters, up to 128 characters.
 add-device-rex-label-taken = Another saved device already uses this name.
 add-device-rex-missing = That device is already gone. Close this panel and open Devices again.
+# The address is the identity, so it is changed in its own step and checked
+# against the server that answers before anything is saved.
+add-device-rex-change-address = Change address…
+add-device-rex-address-hint = The name is a label; the address is the identity. A new address is checked against its server before it is saved.
+add-device-rex-address-title = Change address
+# $device is the saved name. The check has to answer as the same Rex server
+# under the same account, or this record is not that device.
+add-device-rex-address-note = Spaceport checks the new address before it saves anything: it must answer as the same Rex server under the same account as { $device }. To reach a different server, add it as a new device instead.
+add-device-rex-address-taken = Another saved device already uses this address.
+add-device-rex-address-connected = A connection is already open at that address. Disconnect it, then change the address again.
+add-device-rex-address-changed = That address answered as a different Rex server or account. Nothing was changed; add it as a new device instead.
+add-device-rex-address-unreached = Could not check that address. Nothing was changed. Check the address, the server and access.
+add-device-rex-address-submit = Verify and save
+add-device-rex-address-checking = Verifying…
 add-device-rex-auto-badge = Automatic
 # A switch: whether Spaceport opens this device by itself instead of only when
 # asked. The launch's own connect reads it; the choice is saved per device here.
