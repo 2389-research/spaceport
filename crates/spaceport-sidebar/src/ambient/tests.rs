@@ -6,6 +6,7 @@ use spaceport_settings::Ambient;
 const INK: Ink = Ink {
     star: 0x827e91,
     accent: 0xd581ff,
+    blocked: 0xf38ba8,
 };
 
 #[test]
@@ -18,9 +19,10 @@ fn the_scene_reads_its_time_from_the_animation() {
 #[test]
 fn off_builds_no_layer_and_a_study_builds_one() {
     let measured = Occupancy::new();
-    assert!(layer(Ambient::Off, INK, &measured).is_none());
-    assert!(layer(Ambient::Lock, INK, &measured).is_some());
-    assert!(layer(Ambient::Strata, INK, &measured).is_some());
+    assert!(layer(Ambient::Off, INK, 0, &measured).is_none());
+    assert!(layer(Ambient::Lock, INK, 0, &measured).is_some());
+    assert!(layer(Ambient::Strata, INK, 0, &measured).is_some());
+    assert!(layer(Ambient::Beacon, INK, 0, &measured).is_some());
 }
 
 /// A preview is the style's own first frame at the size a study draws at full
@@ -29,17 +31,25 @@ fn off_builds_no_layer_and_a_study_builds_one() {
 #[test]
 fn every_study_has_a_preview_of_its_own_first_frame() {
     for &style in Ambient::ALL {
-        let Some(study) = study::scene(style) else {
+        let Some(scene) = study::scene(style) else {
             assert!(
                 preview_frame(style).is_none(),
-                "{style:?} has no study frame"
+                "{style:?} has no scene frame"
             );
             continue;
         };
         let frame = preview_frame(style).unwrap_or_else(|| panic!("{style:?} has no preview"));
         assert_eq!(
             frame.draws,
-            study::frame(study, PREVIEW_WIDTH, PREVIEW_HEIGHT, 0., &[]).draws,
+            study::frame(
+                scene,
+                PREVIEW_WIDTH,
+                PREVIEW_HEIGHT,
+                0.,
+                &[],
+                PREVIEW_BLOCKED
+            )
+            .draws,
             "{style:?} is its frame at the loop's start"
         );
         assert_eq!(

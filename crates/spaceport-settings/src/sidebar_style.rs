@@ -97,13 +97,19 @@ impl DeviceFooter {
 
 /// The ambient animation drawn behind the sidebar's rows, filling the whole
 /// panel rather than only the rows. Off unless asked for, so the sidebar paints
-/// exactly as it did without it. Off comes first; the ten alien instruments and
-/// the sixteen Exo Array studies follow it in the handoff's order.
+/// exactly as it did without it. Off comes first, then the beacon, the one
+/// scene that is not a ported study; the ten alien instruments and the
+/// sixteen Exo Array studies follow it in the handoff's order.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ambient {
     #[default]
     Off,
+    /// One small lamp in the gap the rows leave, lit in the theme's blocked ink
+    /// only while some agent is blocked, and nothing at all while none is, or
+    /// while the gap has no room for it: the scene answers whether anything
+    /// needs you from across the room.
+    Beacon,
     /// Three segmented rotors hunt for the same bearing, and when they align
     /// an iris closes around the central seal.
     Lock,
@@ -186,10 +192,11 @@ pub enum Ambient {
 }
 
 impl Ambient {
-    /// Every style, in the handoff's display order: off, then the ten Alien
-    /// Instruments studies and the sixteen Exo Array studies.
+    /// Every style, in the handoff's display order: off, the beacon, then the
+    /// ten Alien Instruments studies and the sixteen Exo Array studies.
     pub const ALL: &[Self] = &[
         Self::Off,
+        Self::Beacon,
         Self::Lock,
         Self::Xenotype,
         Self::Fold,
@@ -222,6 +229,7 @@ impl Ambient {
     pub const fn message(self) -> &'static str {
         match self {
             Self::Off => "settings-sidebar-ambient-off",
+            Self::Beacon => "settings-sidebar-ambient-beacon",
             Self::Lock => "settings-sidebar-ambient-lock",
             Self::Xenotype => "settings-sidebar-ambient-xenotype",
             Self::Fold => "settings-sidebar-ambient-fold",
@@ -255,6 +263,7 @@ impl Ambient {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Off => "off",
+            Self::Beacon => "beacon",
             Self::Lock => "lock",
             Self::Xenotype => "xenotype",
             Self::Fold => "fold",

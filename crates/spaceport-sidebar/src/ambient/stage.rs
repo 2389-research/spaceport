@@ -29,6 +29,16 @@ pub const QUIET_ROOM: f32 = 56.;
 /// [`QUIET_ROOM`] it fades with the room it has.
 pub const FULL_ROOM: f32 = 169.;
 
+/// Room the blocked beacon's mark needs before it draws at full strength, in
+/// panel pixels: the height the lamp's own glow spans. A shorter gap fades the
+/// glow rather than drawing a clipped piece of it.
+pub const BEACON_ROOM: f32 = 32.;
+
+/// The least gap the blocked beacon draws a mark in: under this the gap holds
+/// no lamp at all, and the beacon paints nothing rather than a tint with no
+/// mark to explain it.
+pub const BEACON_QUIET_ROOM: f32 = 12.;
+
 /// How many times the panel's own width the room has to reach for the wide
 /// layout: below this the panel is crowded, and its figure is drawn closer.
 pub const WIDE_RATIO: f32 = 1.52;
@@ -61,7 +71,7 @@ const PHASE_STEPS: f64 = crate::ambient::LOOP as f64 * PHASE_TICKS;
 /// of it, so the loop closes without a seam.
 pub const TAU: f32 = std::f32::consts::TAU;
 
-/// How a study is laid out in the gap the sidebar leaves it.
+/// How a scene is laid out in the gap the sidebar leaves it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StageKind {
     /// Ambient off: the panel draws nothing at all.
@@ -70,6 +80,9 @@ pub enum StageKind {
     Quiet,
     /// Under [`FULL_ROOM`]: the central figure, with the extra channels faded.
     Dimmed,
+    /// The blocked beacon's mark, which is a lamp rather than a figure laid out
+    /// for a span: it sits at the middle of the gap whatever the room.
+    Lit,
     /// The room is at least [`WIDE_RATIO`] times the panel's width tall: the
     /// figure has space round it.
     Wide,
@@ -91,21 +104,24 @@ pub struct Stage {
     pub room: f32,
     /// How strongly a study shows there, from 0 to 1: the room's height ramped
     /// from [`QUIET_ROOM`] to [`FULL_ROOM`]. Every alpha is scaled by it, so a
-    /// cramped panel fades rather than crowds.
+    /// cramped panel fades rather than crowds. The blocked beacon ramps the
+    /// same way over [`BEACON_QUIET_ROOM`] to [`BEACON_ROOM`].
     pub strength: f32,
     /// Which layout the room admits.
     pub kind: StageKind,
     /// Panel pixels per local unit across the panel: the panel's width over
     /// the composed `BASE_WIDTH`, so the composed figure reaches the panel's
-    /// width wherever the sidebar is set.
+    /// width wherever the sidebar is set. The blocked beacon lays its mark out
+    /// in panel pixels, so both its scales are 1.
     pub scale_x: f32,
     /// Panel pixels per local unit down the panel: the width's own scale, held
     /// under what the room allows, so a short gap stretches the figure across
     /// rather than letting it overrun the gap.
     pub scale_y: f32,
-    /// The height the study is composed for, in local pixels.
+    /// The height the study is composed for, in local pixels: [`BEACON_ROOM`]
+    /// for the blocked beacon's mark.
     pub span: f32,
-    /// Whether the panel is worth drawing a study in at all.
+    /// Whether the panel is worth drawing the scene in at all.
     pub animate: bool,
     /// The gap's middle across the panel: the local origin's column.
     pub x: f32,
@@ -178,19 +194,7 @@ pub(super) fn stage_span_retaining(
     off: bool,
     retained: Option<(f32, f32)>,
 ) -> Stage {
-    // The roomiest run the rows leave, whether or not one is retained: a
-    // retained gap that is still clear can still be far shorter than a run the
-    // rows freed after it was chosen, and holding it then pins the figure to a
-    // gap the panel no longer measures.
-    let best = gap(bands, h);
-    let (top, bottom) = match retained {
-        Some((top, bottom))
-            if keeps_figure(top, bottom, bands, h) && bottom - top + TIE >= best.1 - best.0 =>
-        {
-            (top, bottom)
-        }
-        _ => best,
-    };
+    let (top, bottom) = chosen_gap(bands, h, retained);
     let room = bottom - top;
     let strength = ramp(QUIET_ROOM, FULL_ROOM, room);
     let kind = if off {
@@ -216,6 +220,67 @@ pub(super) fn stage_span_retaining(
         animate: !off && room > QUIET_ROOM,
         x: w / 2.,
         y: (top + bottom) / 2.,
+    }
+}
+
+/// The stage the blocked beacon draws its mark in: the gap every study shares,
+/// lit on the beacon's own terms.
+///
+/// A beacon is a lamp a few pixels across, not a figure composed for a study's
+/// span, so its mark is laid out in panel pixels at the middle of the gap —
+/// both scales 1 — and keeps that size however wide the panel or tall the
+/// room. Its strength ramps over [`BEACON_QUIET_ROOM`] to [`BEACON_ROOM`] —
+/// the gap its own glow spans — rather than over the 56 to 169 pixels a study
+/// fades across.
+///
+/// `bands`, `off` and `retained` mean what they do for [`stage_retaining()`].
+pub(super) fn stage_beacon_retaining(
+    w: f32,
+    h: f32,
+    bands: &[(f32, f32)],
+    off: bool,
+    retained: Option<(f32, f32)>,
+) -> Stage {
+    let (top, bottom) = chosen_gap(bands, h, retained);
+    let room = bottom - top;
+    let lit = !off && room > BEACON_QUIET_ROOM;
+    Stage {
+        top,
+        bottom,
+        room,
+        strength: ramp(BEACON_QUIET_ROOM, BEACON_ROOM, room),
+        kind: if off {
+            StageKind::Off
+        } else if lit {
+            StageKind::Lit
+        } else {
+            StageKind::Quiet
+        },
+        scale_x: 1.,
+        scale_y: 1.,
+        span: BEACON_ROOM,
+        animate: lit,
+        x: w / 2.,
+        y: (top + bottom) / 2.,
+    }
+}
+
+/// The gap a stage lays its figure in: the roomiest run `bands` leave in a `h`
+/// tall panel, or the `retained` one while it is still in contention with it.
+///
+/// The roomiest run is taken whether or not one is retained: a retained gap that
+/// is still clear can still be far shorter than a run the rows freed after it
+/// was chosen, and holding it then pins the figure to a gap the panel no longer
+/// measures.
+fn chosen_gap(bands: &[(f32, f32)], h: f32, retained: Option<(f32, f32)>) -> (f32, f32) {
+    let best = gap(bands, h);
+    match retained {
+        Some((top, bottom))
+            if keeps_figure(top, bottom, bands, h) && bottom - top + TIE >= best.1 - best.0 =>
+        {
+            (top, bottom)
+        }
+        _ => best,
     }
 }
 

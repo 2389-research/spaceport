@@ -269,9 +269,14 @@ fn a_client_decorated_window_draws_the_rows_its_keys_step(cx: &mut TestAppContex
     );
     let columns = ambient::columns(page);
     assert_eq!(columns, 6, "the page still holds six tiles");
-    // The ten Alien Instruments are the group past Off: one full row, then the
-    // rest.
-    let tops: Vec<Pixels> = Ambient::ALL[1..11]
+    // The ten Alien Instruments are a group of their own: one full row, then
+    // the rest.
+    let alien: Vec<Ambient> = Ambient::ALL
+        .iter()
+        .copied()
+        .filter(|style| ambient::section(*style) == ambient::Section::Alien)
+        .collect();
+    let tops: Vec<Pixels> = alien
         .iter()
         .map(|style| {
             cx.debug_bounds(Box::leak(

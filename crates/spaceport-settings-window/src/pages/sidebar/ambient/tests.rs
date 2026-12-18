@@ -101,6 +101,19 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
     draw(cx);
 }
 
+/// Where `ambient` sits among the gallery's tiles, which is the tile the keys
+/// open on and the one Enter picks.
+fn placed(ambient: Ambient) -> usize {
+    items("")
+        .into_iter()
+        .filter_map(|item| match item {
+            Item::Tile(style) => Some(style),
+            _ => None,
+        })
+        .position(|style| style == ambient)
+        .unwrap_or_else(|| panic!("{ambient:?} is a tile"))
+}
+
 /// The last report, taken off the list.
 fn reported(reports: &Reports) -> Option<Report> {
     reports.borrow_mut().pop()
@@ -146,25 +159,37 @@ fn the_gallery_lists_every_style_under_its_group() {
     assert_eq!(styles, Ambient::ALL.to_vec(), "every style, once each");
 }
 
-/// A style's group and family come from its place in [`Ambient::ALL`], and
-/// every style is in one of the three groups.
+/// A style's group and family come from the scene it draws, and every style is
+/// in exactly one of the gallery's groups: the beacon has its own, rather than
+/// landing under a fabricated Exo family.
 #[test]
-fn every_style_has_one_group_and_the_exo_array_has_four_families() {
-    assert_eq!(
-        OFF + ALIEN + EXO_FAMILY * Family::ALL.len(),
-        Ambient::ALL.len()
-    );
-    for style in Ambient::ALL {
-        let place = place(*style);
-        assert_eq!(
-            section(*style),
-            match place {
-                place if place < OFF => Section::Off,
-                place if place < OFF + ALIEN => Section::Alien,
-                _ => Section::Exo,
-            }
+fn every_style_has_one_group_and_only_the_exo_array_has_families() {
+    assert_eq!(section(Ambient::Off), Section::Off);
+    assert_eq!(section(Ambient::Beacon), Section::Fleet);
+    assert_eq!(section(Ambient::Lock), Section::Alien);
+    assert_eq!(section(Ambient::Cleavage), Section::Exo);
+    assert_eq!(family(Ambient::Beacon), None);
+    assert_eq!(family(Ambient::Lock), None);
+    for listed in Section::ALL {
+        assert!(
+            Ambient::ALL.iter().any(|style| section(*style) == *listed),
+            "{listed:?} lists no style"
         );
-        assert_eq!(family(*style).is_some(), place >= OFF + ALIEN, "{style:?}");
+    }
+    for style in Ambient::ALL {
+        let group = section(*style);
+        assert!(Section::ALL.contains(&group), "{style:?}");
+        assert_eq!(family(*style).is_some(), group == Section::Exo, "{style:?}");
+        if let Some(family) = family(*style) {
+            assert!(
+                Ambient::ALL
+                    .iter()
+                    .filter(|other| self::family(**other) == Some(family))
+                    .count()
+                    == EXO_FAMILY,
+                "{style:?} left {family:?} a family of another size"
+            );
+        }
     }
 }
 
@@ -190,7 +215,14 @@ fn a_query_keeps_only_what_matches() {
     );
     assert_eq!(listed("Optics"), optics, "a query ignores case");
     assert_eq!(listed("  optics  "), optics, "a query ignores space");
-    assert_eq!(listed("alien instruments").len(), ALIEN);
+    assert_eq!(
+        listed("alien instruments").len(),
+        Ambient::ALL
+            .iter()
+            .filter(|style| section(**style) == Section::Alien)
+            .count()
+    );
+    assert_eq!(listed("fleet"), vec![Ambient::Beacon]);
     assert_eq!(listed("phase lock"), vec![Ambient::Lock]);
     assert_eq!(listed("strata"), vec![Ambient::Strata]);
     assert!(listed("hlarg").is_empty());
@@ -230,7 +262,7 @@ fn the_keys_step_and_wrap_by_the_columns() {
 #[test]
 fn enter_picks_the_tile_the_keys_are_on_and_escape_dismisses() {
     let mut picker = Picker::new(Ambient::Strata);
-    assert_eq!(picker.selected(), place(Ambient::Strata));
+    assert_eq!(picker.selected(), placed(Ambient::Strata));
     assert_eq!(
         picker.key(&key("enter"), 6),
         Some(Intent::Pick(Ambient::Strata))
@@ -251,7 +283,7 @@ fn enter_picks_the_tile_the_keys_are_on_and_escape_dismisses() {
 fn a_query_already_listed_leaves_the_keys_alone() {
     let mut picker = Picker::new(Ambient::Vigil);
     let opened = picker.selected();
-    assert_eq!(opened, place(Ambient::Vigil));
+    assert_eq!(opened, placed(Ambient::Vigil));
     picker.query("");
     assert_eq!(
         picker.selected(),
@@ -377,7 +409,12 @@ fn the_grid_draws_the_columns_the_keys_step(cx: &mut TestAppContext) {
     // The gallery the query leaves alone draws the same line inside a group:
     // the ten Alien Instruments are six tiles and then four.
     let (_, cx) = harness(cx, items("alien"), "alien", 0);
-    let rows: Vec<Pixels> = Ambient::ALL[OFF..OFF + ALIEN]
+    let alien: Vec<Ambient> = Ambient::ALL
+        .iter()
+        .copied()
+        .filter(|style| section(*style) == Section::Alien)
+        .collect();
+    let rows: Vec<Pixels> = alien
         .iter()
         .map(|style| {
             cx.debug_bounds(selector(format_args!(

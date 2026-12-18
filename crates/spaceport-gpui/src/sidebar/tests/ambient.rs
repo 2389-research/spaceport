@@ -5,13 +5,17 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::SpaceportWindow;
+use crate::endpoint::{Endpoint, LOCAL};
 use crate::sidebar::SidebarView;
-use crate::sidebar::layout_tests::{fixture_window, full_draw, run_frames};
+use crate::sidebar::layout_tests::{fixture_window, full_draw, run_frames, snapshot};
+use crate::state::{ConnectionStatus, LiveState};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
+use spaceport_client::{ConnectTarget, protocol::AgentStatus};
 use spaceport_settings::Ambient;
-use spaceport_sidebar::ambient::study::{self, Study};
+use spaceport_sidebar::ambient::study::{self, Scene};
+use spaceport_sidebar::device_scope::DeviceScope;
 use spaceport_widgets::direction::Direction;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 /// A window whose sidebar draws `ambient`, resized to a comfortable panel.
 fn window_with(
@@ -283,7 +287,7 @@ fn a_study_draws_only_in_the_gap_the_rows_leave(cx: &mut TestAppContext) {
         // the next two lay the panel out against what it reported.
         cx.update(|window, cx| full_draw(window, cx).clear(cx));
         run_frames(cx, 2, Duration::from_millis(20));
-        let study = study_of(style);
+        let shown = scene_of(style);
         let occupied = cx
             .update(|_, cx| panel.read(cx).ambient_occupancy.occupied())
             .unwrap_or_else(|| panic!("{style:?} measured no panel"));
@@ -292,7 +296,14 @@ fn a_study_draws_only_in_the_gap_the_rows_leave(cx: &mut TestAppContext) {
             "{style:?} measured no part of the panel"
         );
         let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
-        let drawn = study::frame(study, occupied.width, occupied.height, 0., &occupied.bands);
+        let drawn = study::frame(
+            shown,
+            occupied.width,
+            occupied.height,
+            0.,
+            &occupied.bands,
+            0,
+        );
         // `layer` boxes only a frame that draws something above its floor, so a
         // floor-only frame keeps an empty canvas and no gap to check.
         if drawn.draws.len() <= 1 {
@@ -349,11 +360,12 @@ fn the_lists_report_the_rows_they_paint(cx: &mut TestAppContext) {
         .update(|_, cx| panel.read(cx).ambient_occupancy.occupied())
         .expect("the layer measured the panel");
     let drawn = study::frame(
-        study_of(Ambient::Lock),
+        scene_of(Ambient::Lock),
         occupied.width,
         occupied.height,
         0.,
         &occupied.bands,
+        0,
     );
     let clip = drawn.clip();
     for list in 0..2 {
@@ -395,9 +407,9 @@ fn the_lists_report_the_rows_they_paint(cx: &mut TestAppContext) {
     }
 }
 
-/// The study `style` selects.
-fn study_of(style: Ambient) -> Study {
-    study::scene(style).unwrap_or_else(|| panic!("{style:?} draws no study"))
+/// The scene `style` draws.
+fn scene_of(style: Ambient) -> Scene {
+    study::scene(style).unwrap_or_else(|| panic!("{style:?} draws no scene"))
 }
 
 /// A gap the layer chose while the rows were longer is not kept once they
@@ -428,11 +440,12 @@ fn a_study_moves_to_the_roomiest_gap_a_collapsed_list_leaves(cx: &mut TestAppCon
         .update(|_, cx| panel.read(cx).ambient_occupancy.occupied())
         .expect("the layer measured the panel");
     let free = study::frame(
-        study_of(Ambient::Lock),
+        scene_of(Ambient::Lock),
         occupied.width,
         occupied.height,
         0.,
         &occupied.bands,
+        0,
     )
     .clip();
     let gap = cx
@@ -462,4 +475,136 @@ fn a_study_moves_to_the_roomiest_gap_a_collapsed_list_leaves(cx: &mut TestAppCon
         "the study kept {top}..{} under {heading:?} and over {footer:?}",
         top + height,
     );
+}
+
+/// The blocked beacon is drawn from the count of blocked agents the rows' own
+/// snapshot gives, and from nothing else: a clear fleet paints nothing at all,
+/// and one blocked agent lights the mark in the gap the rows leave.
+#[gpui::test]
+fn the_blocked_beacon_lights_only_while_an_agent_is_blocked(cx: &mut TestAppContext) {
+    let (panel, cx) = cx.add_window_view(move |window, cx| {
+        let mut view = fixture_window(window, cx);
+        view.config.sidebar_style.ambient = Ambient::Beacon;
+        view.live.snapshot = Some(Arc::new(snapshot(1)));
+        view.live.status = ConnectionStatus::Connected;
+        view
+    });
+    cx.simulate_resize(size(px(1000.), px(800.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    run_frames(cx, 2, Duration::from_millis(20));
+    assert_eq!(
+        cx.update(|_, cx| panel.read(cx).blocked_agents()),
+        0,
+        "the fixture's agents are all working"
+    );
+    assert!(
+        cx.debug_bounds("sidebar-ambient").is_some(),
+        "the style is on and keeps its own animation"
+    );
+    assert!(
+        cx.debug_bounds("sidebar-ambient-gap").is_none(),
+        "a clear fleet draws no mark at all"
+    );
+
+    // One agent blocks in the snapshot the rows read: the mark lights.
+    let occupied = cx
+        .update(|_, cx| panel.read(cx).ambient_occupancy.occupied())
+        .expect("the layer measured the panel");
+    let drawn = study::frame(
+        Scene::Beacon,
+        occupied.width,
+        occupied.height,
+        0.,
+        &occupied.bands,
+        1,
+    );
+    assert!(
+        drawn.draws.len() > 1,
+        "the fixture leaves no room for a mark: {occupied:?}"
+    );
+    cx.update(|_, cx| {
+        panel.update(cx, |panel, cx| {
+            let mut blocked = panel.live.snapshot.as_deref().expect("a snapshot").clone();
+            blocked.agents[0].agent_status = AgentStatus::Blocked;
+            panel.live.snapshot = Some(Arc::new(blocked));
+            cx.notify();
+        });
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    run_frames(cx, 3, Duration::from_millis(20));
+    assert_eq!(cx.update(|_, cx| panel.read(cx).blocked_agents()), 1);
+    assert!(
+        cx.debug_bounds("sidebar-ambient-gap").is_some(),
+        "a blocked agent lights the mark"
+    );
+}
+
+/// A second host whose socket is gone, keeping the snapshot it last reported:
+/// the beacon's count is the fleet's, so this host's agents ask nothing of it.
+const DISCONNECTED: &str = "ssh:homelab";
+
+/// The beacon's count is the fleet's and not the list's. The sidebar's own
+/// filters hide rows without hiding the state behind them, so a search that
+/// hides the blocked agent's host cannot darken the beacon; and a host whose
+/// socket is gone has a stale snapshot, so its agents cannot keep it lit.
+#[gpui::test]
+fn the_blocked_count_ignores_the_sidebar_filters_and_a_dead_socket(cx: &mut TestAppContext) {
+    let (panel, cx) = cx.add_window_view(|window, cx| {
+        let mut view = fixture_window(window, cx);
+        view.config.sidebar_style.ambient = Ambient::Beacon;
+        // The selected host answers, with two agents blocked.
+        let mut local = snapshot(2);
+        for agent in &mut local.agents {
+            agent.agent_status = AgentStatus::Blocked;
+        }
+        view.live = LiveState {
+            snapshot: Some(Arc::new(local)),
+            status: ConnectionStatus::Connected,
+            ..LiveState::default()
+        };
+        // The second host answered once and then lost its socket.
+        let mut remote = Endpoint::new(
+            DISCONNECTED.into(),
+            "Homelab".into(),
+            ConnectTarget::Ssh {
+                target: "me@homelab".into(),
+                session: "default".into(),
+            },
+            true,
+        );
+        remote.never_connect();
+        let mut stale = snapshot(1);
+        stale.agents[0].agent_status = AgentStatus::Blocked;
+        *remote.live_mut() = LiveState {
+            snapshot: Some(Arc::new(stale)),
+            status: ConnectionStatus::Disconnected,
+            ..LiveState::default()
+        };
+        view.endpoints.push(remote);
+        view
+    });
+    cx.simulate_resize(size(px(1000.), px(800.)));
+    assert_eq!(
+        cx.update(|_, cx| panel.read(cx).blocked_agents()),
+        2,
+        "a disconnected host's stale snapshot counts nothing"
+    );
+    // The filter leaves only the dead host, hiding the one that answers.
+    panel.update(cx, |view, cx| {
+        view.device_filter = DeviceScope::only(DISCONNECTED);
+        cx.notify();
+    });
+    cx.update(|_, cx| {
+        let view = panel.read(cx);
+        assert!(
+            !view.device_visible(LOCAL),
+            "the filter hid the answering host"
+        );
+        assert!(view.device_visible(DISCONNECTED), "the dead host is listed");
+        assert_eq!(
+            view.blocked_agents(),
+            2,
+            "hiding the host an agent blocks on cannot darken the beacon"
+        );
+    });
 }

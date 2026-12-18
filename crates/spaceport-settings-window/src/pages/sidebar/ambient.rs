@@ -1,10 +1,11 @@
 //! The ambient scene's picker: the row's control, and the gallery it opens.
 //!
-//! Twenty-seven styles are more than a four-way strip can hold, and a bare name
+//! Twenty-eight styles are more than a four-way strip can hold, and a bare name
 //! does not explain them, so the row keeps a control showing the scene in force
 //! and the choice moves into a searchable gallery. The gallery lists every style
-//! as a tile under the three groups the handoff draws them in: Off alone, the ten
-//! Alien Instruments and the sixteen Exo Array studies in their four families.
+//! as a tile under the groups they come in: Off alone, the beacon under Fleet,
+//! the ten Alien Instruments and the sixteen Exo Array studies in their four
+//! families.
 //!
 //! Every thumbnail is the style's own first frame, painted by
 //![`spaceport_sidebar::ambient::preview`] in the window's inks, so a light
@@ -27,7 +28,10 @@ use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::{fl, message};
 use spaceport_settings::{Ambient, corners};
-use spaceport_sidebar::ambient::{self as scene, Ink};
+use spaceport_sidebar::ambient::{
+    self as scene, Ink,
+    study::{Scene, Study},
+};
 use spaceport_widgets::{direction::Logical, focus};
 use std::rc::Rc;
 
@@ -59,12 +63,8 @@ const TILE_CORNER: f32 = 7.;
 /// How far clear of a preview the ring the scene in force carries is drawn, and
 /// how wide the ring is.
 const RING_OFFSET: f32 = 1.;
-/// The one style that leads [`Ambient::ALL`]: Off, which paints nothing.
-const OFF: usize = 1;
-/// The Alien Instruments studies, which follow Off.
-const ALIEN: usize = 10;
-/// How many Exo Array studies a family holds: the sixteen that close
-/// [`Ambient::ALL`] are listed four at a time.
+/// How many Exo Array studies a family holds: the sixteen the Exo Array lists
+/// are grouped four at a time.
 const EXO_FAMILY: usize = 4;
 
 /// Every id this module names, so a test can check each is a message. The
@@ -83,26 +83,29 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     "settings-ambient-picker-title",
     "settings-ambient-section-alien",
     "settings-ambient-section-exo",
+    "settings-ambient-section-fleet",
     "settings-ambient-section-off",
 ];
 
-/// A group of [`Ambient::ALL`]: Off alone, the ten Alien Instruments studies, or
-/// the sixteen Exo Array ones.
+/// A group of [`Ambient::ALL`]: Off alone, the fleet the beacon belongs to, the
+/// ten Alien Instruments studies, or the sixteen Exo Array ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Alien,
     Exo,
+    Fleet,
     Off,
 }
 
 impl Section {
     /// Every group, in the order the gallery lists them.
-    pub const ALL: &[Self] = &[Self::Off, Self::Alien, Self::Exo];
+    pub const ALL: &[Self] = &[Self::Off, Self::Fleet, Self::Alien, Self::Exo];
 
     /// The message naming the group.
     const fn message(self) -> &'static str {
         match self {
             Self::Alien => "settings-ambient-section-alien",
+            Self::Fleet => "settings-ambient-section-fleet",
             Self::Exo => "settings-ambient-section-exo",
             Self::Off => "settings-ambient-section-off",
         }
@@ -173,31 +176,27 @@ pub enum Intent {
 /// What a control reports, as the controls share it.
 type OnReport = dyn Fn(Report, &mut Window, &mut App);
 
-/// Where `ambient` sits in [`Ambient::ALL`], whose order every group follows.
-fn place(ambient: Ambient) -> usize {
-    Ambient::ALL
-        .iter()
-        .position(|style| *style == ambient)
-        .unwrap_or(0)
-}
-
-/// The group `ambient` is listed under: its place in [`Ambient::ALL`], which
-/// holds Off, the ten Alien Instruments, then the Exo Array four studies to a
-/// family.
+/// The group `ambient` is listed under, which is the scene it draws rather
+/// than a count of its neighbours in [`Ambient::ALL`]: a style added to the
+/// list gets the group its own family names, never the group of whatever it is
+/// listed next to.
 pub fn section(ambient: Ambient) -> Section {
-    match place(ambient) {
-        place if place < OFF => Section::Off,
-        place if place < OFF + ALIEN => Section::Alien,
-        _ => Section::Exo,
+    match scene::study::scene(ambient) {
+        None => Section::Off,
+        Some(Scene::Beacon) => Section::Fleet,
+        Some(Scene::Study(Study::Alien(_))) => Section::Alien,
+        Some(Scene::Study(Study::Exo(_))) => Section::Exo,
     }
 }
 
-/// The Exo Array family `ambient` belongs to, or none for a style listed
-/// before the sixteen that are grouped.
+/// The Exo Array family `ambient` belongs to, or none for a style that is not
+/// one of its sixteen: the studies are grouped four at a time, in their own
+/// order.
 pub fn family(ambient: Ambient) -> Option<Family> {
-    let place = place(ambient).checked_sub(OFF + ALIEN)?;
-    let index = (place / EXO_FAMILY).min(Family::ALL.len() - 1);
-    Family::ALL.get(index).copied()
+    let Some(Scene::Study(Study::Exo(index))) = scene::study::scene(ambient) else {
+        return None;
+    };
+    Family::ALL.get(index / EXO_FAMILY).copied()
 }
 
 /// Whether `style` answers to `query`, which it does by its own name, its
@@ -659,8 +658,8 @@ fn gallery_height(viewport_height: f32) -> f32 {
     (viewport_height - 300.).clamp(120., 336.)
 }
 
-/// The line above the gallery: how many styles the query left of the
-/// twenty-seven there are, or how many there are while it is empty.
+/// The line above the gallery: how many styles the query left of all there
+/// are, or how many there are while it is empty.
 fn counted(values: &Values<'_>) -> String {
     let total = Ambient::ALL.len();
     if values.query.trim().is_empty() {
