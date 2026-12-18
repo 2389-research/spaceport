@@ -357,7 +357,7 @@ fn escape_closes_without_picking(cx: &mut TestAppContext) {
 /// reader can go on filtering the gallery it stepped.
 #[gpui::test]
 fn the_keys_hand_the_gallery_the_keyboard_and_typing_hands_it_back(cx: &mut TestAppContext) {
-    let (view, cx) = sidebar(cx);
+    let (view, cx, _config) = sidebar(cx);
     open(cx);
     cx.update(|window, cx| {
         let view = view.read(cx);
