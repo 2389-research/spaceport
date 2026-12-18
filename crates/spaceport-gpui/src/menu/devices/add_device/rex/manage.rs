@@ -472,6 +472,26 @@ impl SpaceportWindow {
                     }
                     self.disconnect_rex(target, cx);
                 }
+                if matches!(change, Change::Readdress { .. }) {
+                    // The saved layout belongs to the device, not the address
+                    // it was saved under: move it, so the next connect at the
+                    // new address offers the pane back instead of nothing,
+                    // and nothing stays behind under an address the catalog
+                    // no longer names. An entry that already sat at the new
+                    // address described the same server — the address step
+                    // proved that — so the pane this run's last save verified
+                    // is the one that keeps. The disk record catches up at
+                    // the next quit's capture, which writes only live
+                    // devices.
+                    if let Some(record) = cx.global_mut::<Devices>().restore.as_mut() {
+                        record.devices.retain(|saved| saved.target != *at);
+                        for saved in &mut record.devices {
+                            if saved.target == *target {
+                                saved.target = at.clone();
+                            }
+                        }
+                    }
+                }
                 if open && let Some(manage) = self.menu.rex_device.as_mut() {
                     // A panel that closed meanwhile still replaced the list;
                     // it has only stopped showing the saved name in.

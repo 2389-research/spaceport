@@ -206,6 +206,61 @@ fn a_rename_of_a_connected_device_keeps_its_connection(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn a_readdress_moves_the_devices_saved_pane_to_the_new_address(cx: &mut TestAppContext) {
+    let (view, cx) = picker(&[("lab", "Lab")], cx);
+    cx.update(|_, cx| {
+        // The quit before the readdress saved this device's pane under the
+        // address it answered at then, plus an entry already sitting at the
+        // address the device is moving to (the same server, by the address
+        // step's proof).
+        let saved = |target: &str| restore::Saved {
+            pane: "p".into(),
+            pane_label: "P".into(),
+            scroll: 0,
+            tab: "t".into(),
+            target: target.to_owned(),
+            workspace: "w".into(),
+            workspace_label: "W".into(),
+        };
+        cx.global_mut::<Devices>().restore = Some(restore::Record {
+            devices: vec![saved("lab"), saved("bench")],
+            saved_at: 0,
+            schema: "test".to_owned(),
+        });
+    });
+    manage_panel(&view, cx);
+    view.update_in(cx, |view, window, cx| {
+        let saved_list = saved_after_readdress("lab", "bench", cx);
+        view.rex_device_written(
+            "lab",
+            Change::Readdress {
+                address: "bench".into(),
+            },
+            Ok(saved_list),
+            window,
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |_, cx| {
+        let record = cx
+            .global::<Devices>()
+            .restore
+            .as_ref()
+            .unwrap_or_else(|| panic!("the record survives the readdress"));
+        assert_eq!(
+            record.saved("bench").map(|saved| saved.pane.as_str()),
+            Some("p"),
+            "the device's pane follows it to the new address"
+        );
+        assert!(
+            record.saved("lab").is_none(),
+            "nothing stays behind under the address the catalog no longer names"
+        );
+    });
+}
+
+#[gpui::test]
 fn a_readdress_of_an_unconnected_device_leaves_nothing_to_end(cx: &mut TestAppContext) {
     let (view, cx) = picker(&[("lab", "Lab")], cx);
     manage_panel(&view, cx);
