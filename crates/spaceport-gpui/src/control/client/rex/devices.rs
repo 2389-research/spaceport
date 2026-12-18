@@ -19,6 +19,7 @@ pub(crate) fn run(command: RexDevicesCommand, _context: &Context) -> crate::Resu
         RexDevicesCommand::Forget { device } => forget(&device),
         RexDevicesCommand::Automatic { device, on } => automatic(&device, on),
         RexDevicesCommand::Move { device, up } => move_device(&device, up),
+        RexDevicesCommand::Readdress { device, address } => readdress(&device, &address),
     }
 }
 
@@ -160,6 +161,34 @@ fn move_device(device: &str, up: bool) -> crate::Result<Output> {
         host.label,
         place,
         saved.len()
+    )))
+}
+
+/// A changed address: the address is opened once and must answer as the same
+/// Rex server under the same account, so another server is refused before
+/// anything is written. The running app reads the catalog when it starts, so
+/// the answer says the change applies then rather than claiming a live
+/// connection moved.
+fn readdress(device: &str, typed: &str) -> crate::Result<Output> {
+    let host = hosts::resolve(device)?;
+    let address = hosts::address(typed)?;
+    if address == host.target {
+        return Ok(Output::message(format!(
+            "{} already answers at {address}",
+            host.label
+        )));
+    }
+    let addressed = hosts::readdress(&host.target, &address)?;
+    let moved = addressed.target.clone();
+    hosts::update(Mutation::Readdress {
+        addressed,
+        target: host.target.clone(),
+    })?;
+    Ok(Output::message(format!(
+        "{} now answers at {moved}: the same server and account answered the new address, \
+         so its identity is unchanged. A running Spaceport applies the address when it next \
+         starts, and the shells on the server keep running",
+        host.label
     )))
 }
 

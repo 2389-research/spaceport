@@ -20,6 +20,11 @@ pub(crate) enum RexDevicesCommand {
         device: String,
         up: bool,
     },
+    /// A new address for a saved device, verified as the same server first.
+    Readdress {
+        address: String,
+        device: String,
+    },
     Rename {
         device: String,
         label: String,
@@ -59,6 +64,10 @@ pub(super) fn devices(args: &mut Args) -> Result<RexDevicesCommand, CliError> {
                 up: direction(args.required_text("up|down")?)?,
             }
         }
+        Some("readdress") => RexDevicesCommand::Readdress {
+            device: args.required_text("DEVICE")?,
+            address: args.required_text("ADDRESS")?,
+        },
         _ => return Err(super::unknown("rex devices", verb)),
     })
 }

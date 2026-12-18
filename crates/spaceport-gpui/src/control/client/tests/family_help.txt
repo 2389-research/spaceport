@@ -311,6 +311,13 @@ spaceport rex devices move DEVICE up|down
     running Spaceport reads the saved catalog when it starts: a device
     forgotten here stays connected in a window that already had it until it
     is disconnected there or Spaceport restarts.
+spaceport rex devices readdress DEVICE ADDRESS
+    Change a saved device's address. ADDRESS is opened once and must answer as
+    the same Rex server under the same account, so another server is refused
+    and the saved record is left as it was. The label, place, automatic
+    connection and the layout a restart would open stay as they are, and the
+    server's shells keep running. A running Spaceport applies the address when
+    it next starts rather than changing a live connection now.
 spaceport rex inspect FILE
     What a recorded control fixture holds: its protocol, API revision,
     transport, target, frames, requests and checkpoints. No app needed.
