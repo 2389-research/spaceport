@@ -10,6 +10,8 @@ mod actions;
 mod capabilities;
 mod mouse_gate;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+mod panes;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod recovery;
 mod retry;
 pub(crate) mod spaces;

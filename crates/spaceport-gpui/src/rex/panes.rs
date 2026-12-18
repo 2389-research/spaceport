@@ -258,7 +258,12 @@ impl SpaceportWindow {
                 },
             );
         }
-        let reason = if let Some(frame) = monitor.screen(key, space.revision) {
+        let reason = if monitor.screens.health == Some(Health::Stale) {
+            // The stream stopped answering: the last complete frame is not
+            // live cells any more, so show the stale state instead of
+            // painting it as if it were.
+            fl!("sidebar-rex-stale")
+        } else if let Some(frame) = monitor.screen(key, space.revision) {
             if monitor.device.is_none() || !monitor.screens.blank.contains(key) {
                 return self.rex_cells(
                     None,
@@ -288,6 +293,7 @@ impl SpaceportWindow {
             }
         };
         div()
+            .debug_selector(|| "rex-pane-reason".into())
             .text_color(rgb(self.theme.muted))
             .child(reason)
             .into_any_element()

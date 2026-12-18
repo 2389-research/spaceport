@@ -53,6 +53,13 @@ pub(crate) const INPUT_WORKERS: usize = PARKED_STREAMS + 2;
 /// that is behind, whatever its transport is doing.
 pub(crate) const SUPERSEDED_ROSTERS: usize = 8;
 
+/// Screen exports that may go unanswered before the samples stop counting as
+/// live. The screens pump asks again every 100 ms, so this is three seconds:
+/// long enough for the ordinary export of a large screen, short enough that
+/// a peer which stops answering stops showing its last frame as live cells.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) const SCREEN_STALL_TICKS: u32 = 30;
+
 /// Which device gives up one parked stream, among devices holding `parked`
 /// streams each. The largest holder gives first, so a device that parked many
 /// tabs never keeps a quiet peer from taking a keystroke, and the last of equal
