@@ -2,11 +2,12 @@ use super::*;
 use crate::Ambient;
 
 /// Every style with the spelling the file uses for it, in the display order:
-/// off, the beacon, the ten Alien Instruments studies, then the sixteen
-/// Exo Array studies.
-const SPELLINGS: [(&str, Ambient); 28] = [
+/// off, the fleet's two scenes, the ten Alien Instruments studies, then the
+/// sixteen Exo Array studies.
+const SPELLINGS: [(&str, Ambient); 29] = [
     ("off", Ambient::Off),
     ("beacon", Ambient::Beacon),
+    ("garden", Ambient::Garden),
     ("lock", Ambient::Lock),
     ("xenotype", Ambient::Xenotype),
     ("fold", Ambient::Fold),

@@ -1,12 +1,13 @@
 //! Which drawing a sidebar ambient style asks for, and the frame a scene makes
-//! there: one of the studies the handoff ported, or the blocked beacon, which
-//! reads the fleet's blocked count, laid out in the space the rows leave.
+//! there: one of the studies the handoff ported, the blocked beacon, which reads
+//! the fleet's blocked count, or the fleet garden, which draws a creature for
+//! every agent. All three are laid out in the space the rows leave.
 //!
 //! Nothing here reads the clock or the window: the caller passes the loop's
-//! seconds, the panel's size, the runs its rows occupy and the fleet's blocked
-//! count, and the same arguments always give the same frame.
+//! seconds, the panel's size, the runs its rows occupy and the fleet, and the
+//! same arguments always give the same frame.
 
-use super::{alien, beacon, draw::Frame, exo};
+use super::{alien, beacon, draw::Frame, exo, fleet::Fleet, garden};
 use spaceport_settings::Ambient;
 
 /// The control the app draws every study at: the handoff's neutral setting, so
@@ -27,27 +28,37 @@ pub enum Study {
     Exo(usize),
 }
 
-/// What one ambient style draws: a study the handoff ported, or the blocked
-/// beacon. The beacon is the one scene that is not a study: its figure is the
-/// fleet's own state rather than an instrument the handoff drew, so it takes
-/// the blocked count where a study takes its index.
+/// What one ambient style draws: a study the handoff ported, the blocked
+/// beacon, or the fleet garden. The last two are the scenes that are not
+/// studies: their figures are the fleet's own state rather than an instrument
+/// the handoff drew, so they read the fleet where a study takes its index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scene {
     /// One of the two ported families.
     Study(Study),
     /// One lamp in the gap, lit only while an agent is blocked.
     Beacon,
+    /// One creature for each agent, living in the gap and taking the pointer.
+    Garden,
 }
 
 impl Scene {
-    /// Whether the scene paints anything at all for a fleet with `blocked`
-    /// agents blocked: a ported study always does, and the beacon only while
-    /// one is. [`crate::ambient::draws`] answers the other question — whether a
-    /// style asks for a layer in the first place.
-    pub fn paints(self, blocked: u32) -> bool {
+    /// Whether the scene draws from the fleet at all: the two scenes that are
+    /// the fleet's own state. A study's figure is the loop's, so a window
+    /// drawing one reads no snapshot for it.
+    pub fn reads_fleet(self) -> bool {
+        matches!(self, Self::Beacon | Self::Garden)
+    }
+
+    /// Whether the scene paints anything at all for `fleet`: a ported study
+    /// always does, the garden whenever it has a creature or its floor to wash
+    /// the panel with, and the beacon only while an agent is blocked.
+    /// [`crate::ambient::draws`] answers the other question — whether a style
+    /// asks for a layer in the first place.
+    pub fn paints(self, fleet: &Fleet) -> bool {
         match self {
-            Self::Study(_) => true,
-            Self::Beacon => blocked > 0,
+            Self::Study(_) | Self::Garden => true,
+            Self::Beacon => fleet.blocked() > 0,
         }
     }
 }
@@ -57,6 +68,7 @@ pub fn scene(ambient: Ambient) -> Option<Scene> {
     Some(match ambient {
         Ambient::Off => return None,
         Ambient::Beacon => Scene::Beacon,
+        Ambient::Garden => Scene::Garden,
         Ambient::Lock => Scene::Study(Study::Alien(0)),
         Ambient::Xenotype => Scene::Study(Study::Alien(1)),
         Ambient::Fold => Scene::Study(Study::Alien(2)),
@@ -88,19 +100,21 @@ pub fn scene(ambient: Ambient) -> Option<Scene> {
 
 /// The frame `scene` makes in a `width` by `height` panel, `seconds` into the
 /// loop, with the runs of it the sidebar's rows occupy left clear and the
-/// fleet's `blocked` count for the beacon.
+/// `fleet` the daemon reported.
 ///
-/// `blocked` reaches the beacon alone: a ported study is drawn from the loop
-/// and the control, and the fleet's state is not part of its figure.
+/// The fleet reaches the beacon, which draws its one mark from the count of
+/// blocked agents, and the garden, which draws a creature for each agent; a
+/// ported study is drawn from the loop and the control, and the fleet's state is
+/// not part of its figure.
 pub fn frame(
     scene: Scene,
     width: f32,
     height: f32,
     seconds: f32,
     bands: &[(f32, f32)],
-    blocked: u32,
+    fleet: &Fleet,
 ) -> Frame {
-    frame_retaining(scene, width, height, seconds, bands, blocked, None)
+    frame_retaining(scene, width, height, seconds, bands, fleet, None)
 }
 
 /// The same frame, keeping `retained` — the gap the ambient layer last drew a
@@ -112,7 +126,7 @@ pub fn frame_retaining(
     height: f32,
     seconds: f32,
     bands: &[(f32, f32)],
-    blocked: u32,
+    fleet: &Fleet,
     retained: Option<(f32, f32)>,
 ) -> Frame {
     match scene {
@@ -122,7 +136,10 @@ pub fn frame_retaining(
         Scene::Study(Study::Exo(i)) => {
             exo::frame_retaining(i, width, height, seconds, bands, CONTROL, false, retained)
         }
-        Scene::Beacon => beacon::frame_retaining(width, height, seconds, bands, blocked, retained),
+        Scene::Beacon => {
+            beacon::frame_retaining(width, height, seconds, bands, fleet.blocked(), retained)
+        }
+        Scene::Garden => garden::frame(fleet, width, height, seconds, bands, retained),
     }
 }
 

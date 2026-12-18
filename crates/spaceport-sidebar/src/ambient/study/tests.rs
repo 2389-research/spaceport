@@ -1,9 +1,27 @@
 use super::*;
+use crate::ambient::Creature;
 use crate::ambient::{
     FLOOR, MAX_ALPHA,
     draw::{Draw, Ink},
 };
 use core::prelude::v1::test;
+use spaceport_client::protocol::AgentStatus;
+
+/// A fleet of one agent per `status`, in the order given: what a scene reads
+/// about the fleet, and no more.
+fn fleet_of(statuses: &[AgentStatus]) -> Fleet {
+    Fleet::new(
+        statuses
+            .iter()
+            .enumerate()
+            .map(|(index, status)| Creature {
+                endpoint: "local".into(),
+                pane: format!("p{index}").into(),
+                status: *status,
+            })
+            .collect(),
+    )
+}
 
 /// The alien instruments, in the review app's order, beside the styles that
 /// select them.
@@ -86,13 +104,18 @@ fn every_style_selects_its_study_in_the_handoffs_order() {
 }
 
 /// Only the beacon needs an agent blocked before it paints: with a clear fleet
-/// it is the empty panel an off layer leaves, from the first frame on.
+/// it is the empty panel an off layer leaves, from the first frame on. The
+/// garden paints for any fleet, because its floor is its own and it is the
+/// scene that is on whether or not anything lives in it.
 #[test]
 fn only_the_beacon_needs_an_agent_blocked_to_paint() {
-    assert!(!Scene::Beacon.paints(0));
-    assert!(Scene::Beacon.paints(3));
+    let clear = Fleet::default();
+    let blocked = fleet_of(&[AgentStatus::Blocked; 3]);
+    assert!(!Scene::Beacon.paints(&clear));
+    assert!(Scene::Beacon.paints(&blocked));
+    assert!(Scene::Garden.paints(&clear), "a garden with no agents");
     for (_, shown) in studies() {
-        assert!(shown.paints(0), "{shown:?}");
+        assert!(shown.paints(&clear), "{shown:?}");
     }
 }
 
@@ -111,7 +134,7 @@ fn every_study_lays_its_floor_first_and_never_moves_it() {
     };
     for (_, shown) in studies() {
         for step in 0..12 {
-            let drawn = frame(shown, 232., 640., step as f32, &[], 0);
+            let drawn = frame(shown, 232., 640., step as f32, &[], &Fleet::default());
             assert_eq!(drawn.draws.first(), Some(&floor), "{shown:?} at {step}");
         }
     }
@@ -124,7 +147,7 @@ fn every_study_lays_its_floor_first_and_never_moves_it() {
 fn no_draw_after_the_floor_is_drawn_only_under_a_row() {
     for (_, shown) in studies() {
         for step in 0..12 {
-            let drawn = frame(shown, 232., 640., step as f32, &OCCUPIED, 0);
+            let drawn = frame(shown, 232., 640., step as f32, &OCCUPIED, &Fleet::default());
             let clip = drawn.clip();
             for draw in drawn.draws.iter().skip(1) {
                 let (top, bottom, left, right) = bounds_of(draw);
@@ -166,10 +189,10 @@ fn no_draw_after_the_floor_is_drawn_only_under_a_row() {
 #[test]
 fn a_panel_with_no_room_for_a_figure_keeps_only_the_floor() {
     for (_, shown) in studies() {
-        let crowded = frame(shown, 232., 640., 3., &[(0., 640.)], 0);
+        let crowded = frame(shown, 232., 640., 3., &[(0., 640.)], &Fleet::default());
         assert_eq!(crowded.draws.len(), 1, "{shown:?}");
         assert!(!crowded.stage.animate, "{shown:?}");
-        let short = frame(shown, 232., 40., 3., &[], 0);
+        let short = frame(shown, 232., 40., 3., &[], &Fleet::default());
         assert_eq!(short.draws.len(), 1, "{shown:?}");
     }
 }
@@ -179,7 +202,7 @@ fn a_panel_with_no_room_for_a_figure_keeps_only_the_floor() {
 #[test]
 fn the_gap_is_the_open_space_under_the_rows() {
     for (style, shown) in studies() {
-        let drawn = frame(shown, 232., 640., 3., &OCCUPIED, 0);
+        let drawn = frame(shown, 232., 640., 3., &OCCUPIED, &Fleet::default());
         assert_eq!(drawn.stage.top, 472., "{style:?}");
         assert_eq!(drawn.stage.bottom, 640., "{style:?}");
         assert_eq!(drawn.clip().y, 472., "{style:?}");
@@ -196,8 +219,8 @@ fn the_gap_is_the_open_space_under_the_rows() {
 fn a_wider_panel_stretches_the_figure_across_it() {
     // Vector Hive, the study the wide sidebar was reported against.
     let study = Scene::Study(Study::Exo(11));
-    let narrow = frame(study, 232., 640., 3., &OCCUPIED, 0);
-    let wide = frame(study, 400., 640., 3., &OCCUPIED, 0);
+    let narrow = frame(study, 232., 640., 3., &OCCUPIED, &Fleet::default());
+    let wide = frame(study, 400., 640., 3., &OCCUPIED, &Fleet::default());
     // The rows leave the same gap in both panels, shorter than the study's own
     // span, so the vertical scale is the room's and the width does not move it.
     assert_eq!(narrow.stage.room, wide.stage.room);
@@ -247,7 +270,7 @@ fn a_study_keeps_the_gap_it_drew_in_only_while_it_is_still_in_contention() {
             640.,
             3.,
             &[(0., 380.), (580., 640.)],
-            0,
+            &Fleet::default(),
             Some((392., 572.)),
         );
         assert_eq!(
@@ -257,14 +280,30 @@ fn a_study_keeps_the_gap_it_drew_in_only_while_it_is_still_in_contention() {
         );
         // The rows collapsed, leaving 212..640 at 428 tall: more than twice the
         // held 472..640, so the study takes the run the rows freed.
-        let freed = frame_retaining(shown, 232., 640., 3., &[(0., 200.)], 0, Some((472., 640.)));
+        let freed = frame_retaining(
+            shown,
+            232.,
+            640.,
+            3.,
+            &[(0., 200.)],
+            &Fleet::default(),
+            Some((472., 640.)),
+        );
         assert_eq!(
             (freed.stage.top, freed.stage.bottom),
             (212., 640.),
             "{style:?}"
         );
         // A row now ends inside the held gap, so the study moves to 512..640.
-        let reached = frame_retaining(shown, 232., 640., 3., &[(0., 500.)], 0, Some((472., 640.)));
+        let reached = frame_retaining(
+            shown,
+            232.,
+            640.,
+            3.,
+            &[(0., 500.)],
+            &Fleet::default(),
+            Some((472., 640.)),
+        );
         assert_eq!(
             (reached.stage.top, reached.stage.bottom),
             (512., 640.),
@@ -278,7 +317,7 @@ fn a_study_keeps_the_gap_it_drew_in_only_while_it_is_still_in_contention() {
 #[test]
 fn a_study_in_open_space_reads_above_the_floor() {
     for (style, shown) in studies() {
-        let drawn = frame(shown, 232., 640., 0., &OCCUPIED, 0);
+        let drawn = frame(shown, 232., 640., 0., &OCCUPIED, &Fleet::default());
         let bright = drawn
             .draws
             .iter()

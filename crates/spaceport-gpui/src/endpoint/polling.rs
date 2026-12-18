@@ -130,8 +130,31 @@ impl SpaceportWindow {
         match polled.changed {
             Redraw::None => {}
             Redraw::Terminal => self.redraw_terminal(cx),
-            Redraw::Window => cx.notify(),
+            Redraw::Window => {
+                cx.notify();
+                // A fleet the daemon changed reaches a scene that holds its
+                // first frame under reduced motion here and nowhere else.
+                self.see_ambient_fleet(cx);
+            }
         }
+    }
+
+    /// Draws the scene behind the rows again when the fleet it reads differs
+    /// from the one its last frame drew. A style that holds its first frame
+    /// under reduced motion has no other frame to take, so without this a
+    /// creature whose row went away would keep sitting in the gap and a click on
+    /// it would open a pane that is gone. Only a scene that reads the fleet pays
+    /// for the read, and only a tick that changed something makes it.
+    pub(crate) fn see_ambient_fleet(&mut self, cx: &mut Context<Self>) {
+        let reads_fleet = self.ambient_layer_shown()
+            && spaceport_sidebar::ambient::study::scene(self.config.sidebar_style.ambient)
+                .is_some_and(spaceport_sidebar::ambient::study::Scene::reads_fleet);
+        if !reads_fleet {
+            return;
+        }
+        let fleet = self.ambient_fleet();
+        self.ambient_view
+            .update(cx, |view, cx| view.see_fleet(&fleet, cx));
     }
 
     /// What each connection and the endpoint catalog report this tick.

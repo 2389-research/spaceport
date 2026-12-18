@@ -221,6 +221,7 @@ fn the_gallery_lists_every_style_under_its_group() {
 fn every_style_has_one_group_and_only_the_exo_array_has_families() {
     assert_eq!(section(Ambient::Off), Section::Off);
     assert_eq!(section(Ambient::Beacon), Section::Fleet);
+    assert_eq!(section(Ambient::Garden), Section::Fleet);
     assert_eq!(section(Ambient::Lock), Section::Alien);
     assert_eq!(section(Ambient::Cleavage), Section::Exo);
     assert_eq!(family(Ambient::Beacon), None);
@@ -277,7 +278,11 @@ fn a_query_keeps_only_what_matches() {
             .filter(|style| section(**style) == Section::Alien)
             .count()
     );
-    assert_eq!(listed("fleet"), vec![Ambient::Beacon]);
+    assert_eq!(
+        listed("fleet"),
+        vec![Ambient::Beacon, Ambient::Garden],
+        "the fleet's two scenes answer to its name"
+    );
     assert_eq!(listed("phase lock"), vec![Ambient::Lock]);
     assert_eq!(listed("strata"), vec![Ambient::Strata]);
     assert!(listed("hlarg").is_empty());
