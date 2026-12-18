@@ -22,6 +22,9 @@ impl SpaceportWindow {
         if !self.cancel_theme_preview(cx) {
             return false;
         }
+        // A gallery left open by an earlier page gives back the style it
+        // previewed, as closing it would.
+        self.cancel_ambient_preview(cx);
         self.menu.reset();
         self.apply_shared_theme(cx);
         self.menu.endpoint_target = (
@@ -39,6 +42,9 @@ impl SpaceportWindow {
         if !self.cancel_theme_preview(cx) {
             return;
         }
+        // A gallery closed here puts back the style it opened on and writes
+        // nothing; a pick took the gallery first, so it keeps its own style.
+        self.cancel_ambient_preview(cx);
         // Whatever the pointer was resting on, this dismissal ends that intent.
         self.hover = None;
         self.hover_menu = None;

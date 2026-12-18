@@ -1,0 +1,251 @@
+//! The ambient gallery the main window opens beside the sidebar: the field its
+//! query is typed into, the gallery `spaceport-settings-window` draws from it,
+//! and the scene a pick keeps.
+//!
+//! It is the Settings window's gallery at a smaller width, opened by the
+//! `ambient_style` command as a popover past the sidebar's end edge, so the
+//! scene being changed stays on screen and a sidebar the collapsed mode took
+//! away entirely is shown again with it. Moving through the tiles draws the
+//! style under the keys or the pointer on the live sidebar at once, a pick
+//! writes `[sidebar] ambient` and nothing else, and every dismissal puts back
+//! the style that was in force when the gallery opened without writing: the
+//! same preview-then-commit the theme picker keeps, and the #1218 rule that
+//! closing a picker never saves.
+// i18n: migrated
+use crate::{
+    SpaceportWindow,
+    config::{Config, preferences::Preference},
+    i18n::fl,
+    menu::Page,
+    search_input::{Changed, SearchInput},
+};
+use gpui::{prelude::*, *};
+use spaceport_settings::Ambient;
+use spaceport_settings_window::{look::SettingsLook, pages::sidebar::ambient};
+
+/// The gap the popover keeps from the sidebar's edge and the title bar.
+const GAP: f32 = 12.;
+
+/// The gallery this window has open, with the field that filters it and the
+/// style a dismissal puts back.
+pub(super) struct AmbientPicker {
+    picker: ambient::Picker,
+    search: Entity<SearchInput>,
+    /// The style in force when the gallery opened, which its check marks and
+    /// which dismissing it restores.
+    baseline: Ambient,
+    _changed: Subscription,
+}
+
+impl SpaceportWindow {
+    /// Opens the ambient gallery beside the sidebar, on the scene in force.
+    pub(crate) fn open_ambient_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.open_menu(window, cx) {
+            return;
+        }
+        self.menu.page = Some(Page::AmbientStyle);
+        // A sidebar collapsed away is brought back before the anchor is taken,
+        // so the gallery hangs beside the scene it previews.
+        self.reveal_sidebar(window, cx);
+        self.menu.anchor = ambient_anchor(self, window);
+        let current = self.config.sidebar_style.ambient;
+        let search = cx.new(SearchInput::new);
+        search.update(cx, |input, cx| {
+            input.set_placeholder_with(|| fl!("settings-ambient-picker-search"), cx);
+            input.set_appearance(self.config.ui.clone(), self.theme.clone(), cx);
+        });
+        let changed = cx.subscribe(&search, |this, search, _: &Changed, cx| {
+            let text = search.read(cx).text().to_owned();
+            if let Some(ambient) = &mut this.menu.ambient {
+                ambient.picker.query(&text);
+            }
+            // The keys land on the first tile the query leaves, so the scene
+            // the pick would keep is drawn before Enter keeps it.
+            this.preview_ambient_selection(cx);
+            cx.notify();
+        });
+        let focus = search.read(cx).focus.clone();
+        self.menu.ambient = Some(AmbientPicker {
+            picker: ambient::Picker::new(current),
+            search,
+            baseline: current,
+            _changed: changed,
+        });
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    /// Brings back a sidebar that its collapsed mode took away entirely, so the
+    /// style the gallery previews is on screen beside it. The same toggle the
+    /// sidebar's own button runs shows it, and a sidebar the window already
+    /// shows keeps its place. Zen mode's chrome is not the gallery's to bring
+    /// back, so there the gallery keeps the window's edge.
+    fn reveal_sidebar(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let width = f32::from(window.viewport_size().width);
+        if self.zen_layout() || self.sidebar_column_width(width).is_some() {
+            return;
+        }
+        self.toggle_sidebar();
+        cx.notify();
+    }
+
+    /// Puts back the style that was in force when the gallery opened, writing
+    /// nothing, and lets go of it. Every dismissal runs this before the menu's
+    /// state goes; a pick takes the gallery first, so its own dismissal keeps
+    /// the style it chose.
+    pub(super) fn cancel_ambient_preview(&mut self, cx: &mut Context<Self>) {
+        let Some(ambient) = self.menu.ambient.take() else {
+            return;
+        };
+        self.preview_ambient_style(ambient.baseline, cx);
+    }
+
+    /// Draws `style` on the sidebar now, as a preview does.
+    fn preview_ambient_style(&mut self, style: Ambient, cx: &mut Context<Self>) {
+        if self.config.sidebar_style.ambient == style {
+            return;
+        }
+        self.config.sidebar_style.ambient = style;
+        cx.notify();
+    }
+
+    /// Draws the style the gallery's keys are on, or the one in force when a
+    /// query left no tile to draw.
+    fn preview_ambient_selection(&mut self, cx: &mut Context<Self>) {
+        let Some(ambient) = &self.menu.ambient else {
+            return;
+        };
+        let style = ambient.picker.tile().unwrap_or(ambient.baseline);
+        self.preview_ambient_style(style, cx);
+    }
+
+    /// Keeps `style` in `[sidebar] ambient`, and nothing else, through the
+    /// same preference write every other sidebar choice takes.
+    fn set_ambient_style(&mut self, style: Ambient, cx: &mut Context<Self>) {
+        self.preview_ambient_style(style, cx);
+        self.save_preference(
+            move || {
+                Config::save_preference(Preference::SidebarAmbient(style))
+                    .map_err(crate::Error::from)
+            },
+            cx,
+        );
+    }
+
+    /// Answers what the gallery reported: a tile under the pointer or the keys
+    /// previews, a pick keeps it and closes, and a dismissal writes nothing.
+    fn answer_ambient_picker(
+        &mut self,
+        report: ambient::Report,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match report {
+            ambient::Report::Preview(style) => self.preview_ambient_style(style, cx),
+            ambient::Report::Dismiss => self.dismiss_menu(window, cx),
+            ambient::Report::Pick(style) => {
+                // Taken before the dismissal, so closing the gallery keeps the
+                // style picked rather than restoring the one it opened on.
+                self.menu.ambient = None;
+                self.set_ambient_style(style, cx);
+                self.dismiss_menu(window, cx);
+            }
+        }
+    }
+
+    /// Steps, picks or closes the gallery on the keys it takes.
+    ///
+    /// The gallery listens in the capture phase, as it does in Settings,
+    /// because the field holding its query takes plain Left, Right, Home and
+    /// End as caret moves and stops them there: captured first, those keys step
+    /// the tiles instead, and every other key still reaches the field to filter
+    /// with.
+    pub(super) fn ambient_picker_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ambient) = &self.menu.ambient else {
+            return;
+        };
+        if ambient.search.read(cx).is_composing() {
+            return;
+        }
+        let columns = ambient::popover_columns(ambient::POPOVER_WIDTH);
+        let intent = self
+            .menu
+            .ambient
+            .as_mut()
+            .and_then(|ambient| ambient.picker.key(event, columns));
+        let Some(intent) = intent else {
+            return;
+        };
+        cx.stop_propagation();
+        window.prevent_default();
+        match intent {
+            ambient::Intent::Step => self.preview_ambient_selection(cx),
+            ambient::Intent::Dismiss => self.dismiss_menu(window, cx),
+            ambient::Intent::Pick(style) => {
+                self.menu.ambient = None;
+                self.set_ambient_style(style, cx);
+                self.dismiss_menu(window, cx);
+            }
+        }
+    }
+
+    /// The gallery over the window, drawn by `spaceport-settings-window` from
+    /// the query this window's field holds.
+    pub(crate) fn render_ambient_picker(
+        &self,
+        viewport: Size<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(ambient) = &self.menu.ambient else {
+            return div().into_any_element();
+        };
+        let query = ambient.search.read(cx).text().to_owned();
+        let view = cx.entity().downgrade();
+        ambient::popover(
+            SettingsLook::new(&self.theme, self.config.ui.size),
+            ambient::Values {
+                // The check marks the style the file holds, not the one being
+                // previewed: a tile's ring is where the keys are.
+                current: ambient.baseline,
+                colours: self.config.sidebar_style.ambient_colours,
+                items: ambient.picker.items(),
+                query: &query,
+                selected: ambient.picker.selected(),
+                tile_width: ambient::popover_tile_width(ambient::POPOVER_WIDTH),
+                gallery_height: ambient::popover_gallery_height(f32::from(viewport.height)),
+            },
+            ambient::Supplied {
+                search: ambient.search.clone().into_any_element(),
+                scroll: ambient.picker.scroll(),
+            },
+            move |report, window, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    this.answer_ambient_picker(report, window, cx)
+                });
+            },
+        )
+        .capture_key_down(cx.listener(Self::ambient_picker_key))
+        .into_any_element()
+    }
+}
+
+/// Where the popover hangs: just past the sidebar column's end edge, under the
+/// title bar, so the scene it changes stays in view beside it. The anchor is the
+/// panel's start corner, which a right-to-left window mirrors to its end one:
+/// there the popover grows toward the window's start from the column's other
+/// edge, `GAP` clear of it.
+fn ambient_anchor(view: &SpaceportWindow, window: &Window) -> Point<Pixels> {
+    let viewport = window.viewport_size();
+    let width = f32::from(viewport.width);
+    let column = view.sidebar_column_width(width).unwrap_or(0.);
+    let x = match crate::direction::is_rtl() {
+        false => column + GAP,
+        true => width - column - GAP,
+    };
+    point(px(x), px(crate::titlebar::HEIGHT + GAP))
+}

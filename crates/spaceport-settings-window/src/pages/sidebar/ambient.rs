@@ -68,6 +68,16 @@ const RING_OFFSET: f32 = 1.;
 /// How many Exo Array studies a family holds: the sixteen the Exo Array lists
 /// are grouped four at a time.
 const EXO_FAMILY: usize = 4;
+/// The width of the popover the main window opens the gallery in, its own
+/// panel's box: narrower than the Settings page, so the grid wraps at three
+/// tiles a row.
+pub const POPOVER_WIDTH: f32 = 420.;
+/// The shortest and the tallest the popover's gallery is drawn: it takes what
+/// the window leaves between the panel's title, field and notes, within those.
+const POPOVER_GALLERY_MIN: f32 = 120.;
+const POPOVER_GALLERY_MAX: f32 = 320.;
+/// What the popover's title, field and notes take above and below its gallery.
+const POPOVER_CHROME: f32 = 240.;
 
 /// Every id this module names, so a test can check each is a message. The
 /// three that name their own arguments are checked with them.
@@ -161,6 +171,9 @@ pub enum Report {
     Dismiss,
     /// A style's tile was picked.
     Pick(Ambient),
+    /// The pointer came to a style's tile, which a window that shows the
+    /// scene live draws until another is picked or the gallery closes.
+    Preview(Ambient),
 }
 
 /// What a key in the picker asks the window to do.
@@ -268,31 +281,41 @@ fn stepped(index: usize, steps: isize, count: usize) -> usize {
     (index as isize + steps).rem_euclid(count as isize) as usize
 }
 
-/// How many tiles a window `width` pixels wide lays on one row: the count the
+/// How many tiles a grid `grid` pixels wide lays on one row: the count the
 /// arrow keys step a row at a time, which is the wrap the grid draws, since
 /// every tile is at least [`TILE`] wide with a [`GAP`] between two.
-pub fn columns(width: f32) -> usize {
-    let grid = grid_width(width);
+fn columns_in(grid: f32) -> usize {
     if !(grid.is_finite() && grid > 0.) {
         return 1;
     }
     (((grid + GAP) / (TILE + GAP)).floor() as usize).max(1)
 }
 
-/// The width one tile takes in a window `width` pixels wide: the columns the
-/// window fits share the grid between them, so a row fills the panel the way
-/// the mockup's `minmax(104px, 1fr)` tracks do, and no tile is drawn narrower
-/// than [`TILE`].
-pub fn tile_width(width: f32) -> f32 {
-    let columns = columns(width) as f32;
-    let grid = grid_width(width).max(TILE);
+/// The width one tile takes in a grid `grid` pixels wide: the columns it fits
+/// share the grid between them, so a row fills the panel the way the mockup's
+/// `minmax(104px, 1fr)` tracks do, and no tile is drawn narrower than [`TILE`].
+fn tile_in(grid: f32) -> f32 {
+    let columns = columns_in(grid) as f32;
+    let grid = grid.max(TILE);
     ((grid - GAP * (columns - 1.)) / columns).max(TILE)
 }
 
-/// The width the gallery's grid has in a window `width` pixels wide: the nav,
-/// the panel's insets, border and padding, and the grid's own padding taken
-/// off. The columns and the tile width both come from it, so the row the grid
-/// draws is the row the keys step.
+/// How many tiles a Settings window `width` pixels wide lays on one row: the
+/// count the arrow keys step a row at a time, which is the wrap the grid draws,
+/// since every tile is at least [`TILE`] wide with a [`GAP`] between two.
+pub fn columns(width: f32) -> usize {
+    columns_in(grid_width(width))
+}
+
+/// The width one tile takes in a Settings window `width` pixels wide.
+pub fn tile_width(width: f32) -> f32 {
+    tile_in(grid_width(width))
+}
+
+/// The width the gallery's grid has in a Settings window `width` pixels wide:
+/// the nav, the panel's insets, border and padding, and the grid's own padding
+/// taken off. The columns and the tile width both come from it, so the row the
+/// grid draws is the row the keys step.
 fn grid_width(width: f32) -> f32 {
     width - NAV - INSET * 2. - BORDER * 2. - PADDING * 2. - GRID_PAD * 2.
 }
@@ -337,6 +360,11 @@ impl Picker {
     /// The tile the keys are on.
     pub fn selected(&self) -> usize {
         self.selected
+    }
+
+    /// The style the keys are on, while the query leaves one tile to stand on.
+    pub fn tile(&self) -> Option<Ambient> {
+        tiled(&self.items, self.selected)
     }
 
     /// Where the gallery scrolled to, which the window hands back to it.
@@ -435,10 +463,37 @@ pub struct Values<'a> {
     pub query: &'a str,
     /// The tile the arrow keys are on.
     pub selected: usize,
-    /// The height of the window the picker fills, which sizes its gallery.
-    pub viewport_height: f32,
-    /// The width of the window the picker fills, which sizes its tiles.
-    pub viewport_width: f32,
+    /// How wide one tile is drawn, which the grid wraps into rows: the panel's
+    /// own width does not say, since the page and the popover lay it out
+    /// differently.
+    pub tile_width: f32,
+    /// How tall the gallery is drawn.
+    pub gallery_height: f32,
+}
+
+/// How many tiles the popover `width` pixels wide lays on one row, which its
+/// arrow keys step a row at a time.
+pub fn popover_columns(width: f32) -> usize {
+    columns_in(popover_grid_width(width))
+}
+
+/// The width one tile takes in the popover `width` pixels wide.
+pub fn popover_tile_width(width: f32) -> f32 {
+    tile_in(popover_grid_width(width))
+}
+
+/// How tall the popover's gallery is drawn in a window `viewport_height` pixels
+/// tall: what the panel's title, field and notes leave, within the shortest and
+/// the tallest it is drawn.
+pub fn popover_gallery_height(viewport_height: f32) -> f32 {
+    (viewport_height - POPOVER_CHROME).clamp(POPOVER_GALLERY_MIN, POPOVER_GALLERY_MAX)
+}
+
+/// The width the popover's grid has in a panel `width` pixels wide: its border,
+/// padding and the grid's own padding taken off. The columns and the tile width
+/// both come from it, so the row the grid draws is the row the keys step.
+fn popover_grid_width(width: f32) -> f32 {
+    width - BORDER * 2. - PADDING * 2. - GRID_PAD * 2.
 }
 
 /// The row's control: the scene in force, over a button that opens the
@@ -605,7 +660,6 @@ fn panel(
     supplied: Supplied<'_>,
     on_report: &Rc<OnReport>,
 ) -> impl IntoElement {
-    let height = gallery_height(values.viewport_height);
     div()
         .absolute()
         .top(px(64.))
@@ -616,15 +670,45 @@ fn panel(
         .debug_selector(|| "settings-ambient-picker".into())
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .p(px(PADDING))
-        .flex()
-        .flex_col()
-        .min_w_0()
-        .gap(px(12.))
         .rounded(px(corners::PANEL))
         .border_1()
         .border_color(rgb(look.active))
         .bg(rgb(look.surface))
         .shadow_lg()
+        .child(body(look, values, supplied, on_report))
+}
+
+/// The gallery as the popover the main window opens beside the sidebar: the
+/// same body as the Settings page's panel, at [`POPOVER_WIDTH`], with the
+/// window's own popup supplying the surface it is drawn on.
+pub fn popover(
+    look: SettingsLook<'_>,
+    values: Values<'_>,
+    supplied: Supplied<'_>,
+    on_report: impl Fn(Report, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let on_report: Rc<OnReport> = Rc::new(on_report);
+    div()
+        .id("sidebar-ambient-popover")
+        .debug_selector(|| "sidebar-ambient-popover".into())
+        .w(px(POPOVER_WIDTH))
+        .p(px(PADDING))
+        .child(body(look, &values, supplied, &on_report))
+}
+
+/// What the panel holds, whichever window draws it: what it chooses, the field
+/// that searches the styles, how many it shows, and the gallery.
+fn body(
+    look: SettingsLook<'_>,
+    values: &Values<'_>,
+    supplied: Supplied<'_>,
+    on_report: &Rc<OnReport>,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .gap(px(12.))
         .child(title(look, on_report))
         .child(
             div()
@@ -644,7 +728,7 @@ fn panel(
                 )
             },
         )
-        .child(gallery(look, values, height, supplied.scroll, on_report))
+        .child(gallery(look, values, supplied.scroll, on_report))
 }
 
 /// What the panel chooses, and the button that closes it without picking.
@@ -666,9 +750,9 @@ fn title(look: SettingsLook<'_>, on_report: &Rc<OnReport>) -> Div {
         )
 }
 
-/// How tall the gallery is in a window `viewport_height` pixels tall, so it
-/// fits between the panel's title and its lower edge at any size.
-fn gallery_height(viewport_height: f32) -> f32 {
+/// How tall the gallery is in a Settings window `viewport_height` pixels tall,
+/// so it fits between the panel's title and its lower edge at any size.
+pub fn gallery_height(viewport_height: f32) -> f32 {
     (viewport_height - 300.).clamp(120., 336.)
 }
 
@@ -702,11 +786,11 @@ fn no_match(values: &Values<'_>) -> String {
 fn gallery(
     look: SettingsLook<'_>,
     values: &Values<'_>,
-    height: f32,
     scroll: &ScrollHandle,
     on_report: &Rc<OnReport>,
 ) -> impl IntoElement {
-    let width = tile_width(values.viewport_width);
+    let width = values.tile_width;
+    let height = values.gallery_height;
     let mut drawn = 0;
     let mut grid = div()
         .id("settings-ambient-gallery")
@@ -771,7 +855,10 @@ fn tile(
     // The tile's own group, so the lift a pointer gives the tile brings its
     // preview and its name up with it.
     let group: SharedString = format!("settings-ambient-tile-{spelling}").into();
-    let on_report = on_report.clone();
+    let pick = on_report.clone();
+    // A window that draws the scene live shows the tile under the pointer, as
+    // the keys show the one they are on.
+    let preview = on_report.clone();
     div()
         .id(group.clone())
         .debug_selector(move || format!("settings-ambient-tile-{spelling}"))
@@ -798,7 +885,12 @@ fn tile(
                 .bg(rgb(look.active).opacity(0.45))
                 .border_color(rgb(look.active))
         })
-        .on_click(move |_, window, cx| on_report(Report::Pick(style), window, cx))
+        .on_click(move |_, window, cx| pick(Report::Pick(style), window, cx))
+        .on_hover(move |hovered, window, cx| {
+            if *hovered {
+                preview(Report::Preview(style), window, cx);
+            }
+        })
         .child(
             preview_thumb(
                 style,

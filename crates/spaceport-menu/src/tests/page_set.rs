@@ -3,6 +3,7 @@ use crate::page::{Page, WorkspaceAction, WorkspaceMenuAction};
 #[test]
 fn context_menus_open_at_the_pointer_and_dialogs_do_not() {
     for page in [
+        Page::AmbientStyle,
         Page::Workspace,
         Page::Tab,
         Page::Pane,

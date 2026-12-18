@@ -182,6 +182,8 @@ impl SpaceportWindow {
             panel = panel.child(self.render_keybinds(cx));
         } else if page == Page::Themes {
             panel = panel.child(self.render_theme_picker(cx));
+        } else if page == Page::AmbientStyle {
+            panel = panel.child(self.render_ambient_picker(layer.viewport, cx));
         } else if page == Page::Palette {
             panel = panel.child(self.render_palette(layer.viewport, cx));
         } else if page == Page::ConfirmClose {
@@ -206,6 +208,7 @@ impl SpaceportWindow {
                 | Page::AddDevice
                 | Page::AddWsl
                 | Page::AgentSkill
+                | Page::AmbientStyle
                 | Page::ConfirmClose
                 | Page::CoreMenu
                 | Page::CoreWorkspaceActions
