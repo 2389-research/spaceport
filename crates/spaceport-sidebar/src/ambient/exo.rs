@@ -9,7 +9,10 @@
 //! room the figure does not use — is [`readouts`]'s, the Exo Array's own
 //! preamble rather than the alien instruments'.
 
-use super::{draw::G, stage};
+use super::{
+    draw::{G, Part},
+    stage,
+};
 
 /// The frame a caller paints, its shapes, and the stage they are laid out in.
 /// The helpers the studies draw with stay in [`draw`](super::draw) and
@@ -127,6 +130,7 @@ pub(super) fn frame_retaining(
         h,
         ink: Ink::Primary,
         alpha: crate::ambient::FLOOR,
+        part: Part::Floor,
     });
     if !stage.animate {
         return Frame { stage, draws };

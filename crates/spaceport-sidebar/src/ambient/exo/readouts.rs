@@ -7,9 +7,13 @@
 //! The alien instruments have a preamble of their own beside this one: the two
 //! families share their shape but not their channels, and each is read against
 //! the `core.js` it was ported from.
+//!
+//! Every group here is an ornamental: each is drawn in one [`Part`] of its own,
+//! so `[sidebar] ambient_ornaments = "none"` takes the whole preamble away and
+//! leaves the study's figure on the floor.
 
 use super::super::{
-    draw::{G, Ink, Sweep, arc_trace},
+    draw::{G, Ink, Part, Sweep, arc_trace},
     stage::{TAU, hash, pulse, ramp},
 };
 
@@ -31,8 +35,8 @@ const MARKS_SPARE: f32 = 160.;
 /// backlight, and the readouts, which fade in as the gap outgrows the study's
 /// span.
 pub(super) fn draw(g: &mut G<'_>) {
-    cues(g);
-    backlight(g);
+    g.part(Part::EdgeCues, cues);
+    g.part(Part::Backlight, backlight);
     let spare = ((g.unit_h - g.stage.span) / 2.).max(0.);
     let gain = ramp(SPARE_MIN, SPARE_FULL, spare);
     if gain > 0.001 {
@@ -112,17 +116,19 @@ fn readouts(g: &mut G<'_>, spare: f32, gain: f32) {
         // Odd studies turn the glyph run over, so no two instruments read the
         // same at either end.
         let side = s * ((g.i % 2) as f32 * 2. - 1.);
-        ends(g, side, y, s, bright, signal);
+        g.part(Part::EdgeRows, |g| ends(g, side, y, s, bright, signal));
         if spare < CHANNEL_SPARE {
             continue;
         }
         let v = s * (half - spare * 0.61);
         let length = (spare * 0.22).min(21.);
         let kind = (g.i + if s > 0. { 3 } else { 0 }) % 7;
-        channel(g, v, length, kind, depth, signal);
-        rails(g, s, v, length, signal);
+        g.part(Part::Channels, |g| {
+            channel(g, v, length, kind, depth, signal);
+            rails(g, s, v, length, signal);
+        });
         if spare > MARKS_SPARE {
-            marks(g, s, spare, signal);
+            g.part(Part::Margins, |g| marks(g, s, spare, signal));
         }
     }
 }

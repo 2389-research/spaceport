@@ -122,6 +122,7 @@ impl Digest {
                     h,
                     ink,
                     alpha,
+                    ..
                 } => {
                     self.number(0);
                     for value in [*x, *y, *w, *h, *alpha] {
@@ -134,6 +135,7 @@ impl Digest {
                     width,
                     ink,
                     alpha,
+                    ..
                 } => {
                     self.number(1);
                     for (x, y) in points {

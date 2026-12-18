@@ -5,7 +5,7 @@
 
 use super::super::frame;
 use super::*;
-use crate::ambient::draw::{Draw, Frame};
+use crate::ambient::draw::{Draw, Frame, Part};
 use crate::ambient::stage::StageKind;
 use crate::ambient::{FLOOR, LOOP, MAX_ALPHA};
 
@@ -46,6 +46,7 @@ fn check(w: f32, h: f32, bands: &[(f32, f32)], k: usize, drawn: &Frame) {
         h,
         ink: Ink::Primary,
         alpha: FLOOR,
+        part: Part::Floor,
     };
     assert_eq!(drawn.draws.first(), Some(&floor), "{at}");
     if !drawn.stage.animate {
@@ -137,6 +138,7 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
                 h: 640.,
                 ink: Ink::Primary,
                 alpha: FLOOR,
+                part: Part::Floor,
             }]
         );
     }

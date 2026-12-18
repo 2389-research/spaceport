@@ -403,6 +403,10 @@ ambient = "off"
 # theme's red either way.
 ambient_colours = "theme"
 
+# What that scene draws around its figure: "all", the edge cues, backlight and
+# readouts the study was drawn with, or "none", the figure on its own floor.
+ambient_ornaments = "all"
+
 # A colour per host, keyed by the host's name in the sidebar, as #rgb or
 # #rrggbb. It washes the host's header, its workspace rows, and its agents'
 # rows faintly, so a long list reads by colour. Names with spaces go in quotes.

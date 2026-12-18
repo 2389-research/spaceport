@@ -149,6 +149,7 @@ impl Render for AmbientView {
                     .bg(view.fill().panel(theme.sidebar_background()))
                     .children(ambient::layer(
                         view.config.sidebar_style.ambient,
+                        view.config.sidebar_style.ambient_ornaments,
                         view.ambient_ink(),
                         fleet,
                         &view.ambient_occupancy,

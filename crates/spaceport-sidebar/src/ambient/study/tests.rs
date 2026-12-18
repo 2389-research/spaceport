@@ -2,7 +2,7 @@ use super::*;
 use crate::ambient::Creature;
 use crate::ambient::{
     FLOOR, MAX_ALPHA,
-    draw::{Draw, Ink},
+    draw::{Draw, Ink, Part},
 };
 use core::prelude::v1::test;
 use spaceport_client::protocol::AgentStatus;
@@ -131,6 +131,7 @@ fn every_study_lays_its_floor_first_and_never_moves_it() {
         h: 640.,
         ink: Ink::Primary,
         alpha: FLOOR,
+        part: Part::Floor,
     };
     for (_, shown) in studies() {
         for step in 0..12 {

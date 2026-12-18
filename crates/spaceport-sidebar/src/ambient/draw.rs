@@ -9,6 +9,7 @@
 //! painter only adds the panel's own origin.
 
 use super::stage::{Stage, TAU, phase, sample};
+use spaceport_settings::AmbientOrnaments;
 
 /// The least a stroke is drawn at, in panel pixels: a hairline that survives a
 /// cramped panel, whatever the scale.
@@ -44,6 +45,65 @@ pub enum Ink {
     Unknown,
 }
 
+/// Which group of a frame a draw belongs to: the floor every frame opens with,
+/// the figure the study draws, and the ornamentals the handoff's instruments
+/// draw around it. `[sidebar] ambient_ornaments = "none"` drops the
+/// ornamentals once the frame is built and keeps the floor and the figure, so a
+/// scene draws its own shape and none of the furniture about it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// The glow over the whole panel that every frame opens with.
+    Floor,
+    /// The study's own figure, and the fleet's marks in the two fleet scenes:
+    /// what a frame is about, and what it keeps whatever the config says.
+    Figure,
+    /// The scale of bars down both edges of the panel.
+    EdgeCues,
+    /// The rings and vanes behind the figure.
+    Backlight,
+    /// The glyph run, the bar run and the rule at each end of the panel.
+    EdgeRows,
+    /// The branches that carry the figure's marks toward each edge.
+    Bus,
+    /// The channel above and the one below the figure, and the rails along a
+    /// tall gap.
+    Channels,
+    /// The indexed runs a generous gap earns out in the margins.
+    Margins,
+    /// The haze an instrument lays over its own room, where a study draws one:
+    /// the atmosphere behind its figure rather than the figure itself.
+    Atmosphere,
+    /// The bed an instrument sits its figure on, where a study draws one: the
+    /// framed panel under the shapes rather than the shapes.
+    Plate,
+    /// The readout an instrument overlays on its figure, where a study draws
+    /// one: the marks about the shapes rather than the shapes.
+    Hud,
+}
+
+impl Part {
+    /// The ornamental parts, in the vocabulary's order: every part a config can
+    /// leave out, which is every one but the floor and the figure.
+    pub const ORNAMENTALS: &[Self] = &[
+        Self::EdgeCues,
+        Self::Backlight,
+        Self::EdgeRows,
+        Self::Bus,
+        Self::Channels,
+        Self::Margins,
+        Self::Atmosphere,
+        Self::Plate,
+        Self::Hud,
+    ];
+
+    /// Whether a draw of this part survives `ornaments`: the floor and the
+    /// figure always do, and an ornamental only while the config wants every
+    /// part.
+    pub fn shows(self, ornaments: AmbientOrnaments) -> bool {
+        ornaments == AmbientOrnaments::All || !Self::ORNAMENTALS.contains(&self)
+    }
+}
+
 /// One shape a study draws, in panel pixels, in the order the painter draws
 /// it. A path with no width is a fill, which closes its points; with a width it
 /// is a round-joined stroke.
@@ -57,6 +117,7 @@ pub enum Draw {
         h: f32,
         ink: Ink,
         alpha: f32,
+        part: Part,
     },
     /// A line through `points`, `width` pixels wide, or the area they enclose
     /// when `width` is 0.
@@ -65,7 +126,17 @@ pub enum Draw {
         width: f32,
         ink: Ink,
         alpha: f32,
+        part: Part,
     },
+}
+
+impl Draw {
+    /// The group of the frame this shape belongs to.
+    pub fn part(&self) -> Part {
+        match self {
+            Self::Quad { part, .. } | Self::Path { part, .. } => *part,
+        }
+    }
 }
 
 /// The rectangle a frame's draws after the floor are cut to, in panel pixels:
@@ -97,6 +168,18 @@ impl Frame {
             h: self.stage.room,
         }
     }
+
+    /// Keeps the draws whose part `ornaments` shows, so a config that turns the
+    /// ornamentals off leaves the floor and the figure alone. The caller makes
+    /// this the last step before the painter cuts the frame to its clip, so a
+    /// dropped shape never reaches the canvas; `all` keeps every draw exactly
+    /// as the study made it.
+    pub fn retain_parts(&mut self, ornaments: AmbientOrnaments) {
+        if ornaments == AmbientOrnaments::All {
+            return;
+        }
+        self.draws.retain(|draw| draw.part().shows(ornaments));
+    }
 }
 
 /// The helpers one study draws with — `core.js`'s `g`. It holds the loop's
@@ -125,6 +208,9 @@ pub struct G<'a> {
     pub stage: Stage,
     /// The panel's width in panel pixels, which a rect is clipped against.
     w: f32,
+    /// The part every draw made right now carries, which [`G::part`] sets for
+    /// the length of a scope.
+    part: Part,
     out: &'a mut Vec<Draw>,
     /// The local points a curve is sampled into before they are converted: one
     /// buffer for the whole frame, so a study's arcs and glyphs are collected
@@ -154,9 +240,19 @@ impl<'a> G<'a> {
             unit_h: stage.room / stage.scale_y,
             stage,
             w,
+            part: Part::Figure,
             out,
             scratch: Vec::new(),
         }
+    }
+
+    /// `body` with every draw it makes carrying `part`, so a study or a
+    /// preamble tags a group of its shapes once rather than each shape. Scopes
+    /// nest, and the part in force is the one it was before `body` returns.
+    pub fn part(&mut self, part: Part, body: impl FnOnce(&mut Self)) {
+        let tagged = core::mem::replace(&mut self.part, part);
+        body(self);
+        self.part = tagged;
     }
 
     /// `a` as a draw's opacity: lifted by [`GAIN`], capped at the ambient
@@ -239,6 +335,7 @@ impl<'a> G<'a> {
             },
             ink,
             alpha,
+            part: self.part,
         });
     }
 
@@ -266,6 +363,7 @@ impl<'a> G<'a> {
                 h: bottom - top,
                 ink,
                 alpha: self.alpha(a),
+                part: self.part,
             });
         }
     }
