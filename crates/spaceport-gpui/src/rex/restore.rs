@@ -314,8 +314,10 @@ pub(crate) fn merge_in(dir: &Path, captured: &Record) -> Result<(), Error> {
 /// catalog still opens by itself, and the entries on disk the capture never
 /// named. An entry both name keeps the captured one, whose pane the running
 /// app watched first hand, and a captured entry the catalog no longer opens is
-/// stale evidence of a decision taken elsewhere. The save's own stamp orders
-/// the merged record.
+/// stale evidence of a decision taken elsewhere. A disk entry the capture
+/// never named outlives an automatic switch taken without the app (nothing
+/// prunes it here); it never opens by itself, and a manual reconnect may
+/// reopen its pane. The save's own stamp orders the merged record.
 fn reconciled(captured: &Record, automatic: &[String], disk: Option<Record>) -> Record {
     let opened = |target: &str| automatic.iter().any(|address| address == target);
     let named = |target: &str| captured.devices.iter().any(|saved| saved.target == target);
