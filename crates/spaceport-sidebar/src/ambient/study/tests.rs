@@ -170,22 +170,41 @@ fn the_gap_is_the_open_space_under_the_rows() {
     }
 }
 
-/// A study keeps the gap the ambient layer last drew it in while the rows
-/// still leave that gap clear, and takes the rows' own gap once they reach it.
+/// A study keeps the gap the ambient layer last drew it in while a roomier run
+/// is no more than a tie away, takes the roomiest run once the rows free a
+/// clearly taller one, and takes the rows' own gap once they reach the one it
+/// held.
 #[test]
-fn a_study_keeps_the_gap_it_drew_in_while_the_rows_leave_it_clear() {
+fn a_study_keeps_the_gap_it_drew_in_only_while_it_is_still_in_contention() {
     for (style, study) in studies() {
-        // Rows whose open run at 212..640 is taller than the held 472..640.
-        let held = frame_retaining(study, 232., 640., 3., &[(0., 200.)], Some((472., 640.)));
+        // The row under the held 392..572 moved up four pixels to 580,
+        // leaving the held run 180 tall against a roomiest one of 176: the
+        // held gap is still the roomier one, so the study stays where it is.
+        let held = frame_retaining(
+            study,
+            232.,
+            640.,
+            3.,
+            &[(0., 380.), (580., 640.)],
+            Some((392., 572.)),
+        );
         assert_eq!(
             (held.stage.top, held.stage.bottom),
-            (472., 640.),
+            (392., 572.),
+            "{style:?}"
+        );
+        // The rows collapsed, leaving 212..640 at 428 tall: more than twice the
+        // held 472..640, so the study takes the run the rows freed.
+        let freed = frame_retaining(study, 232., 640., 3., &[(0., 200.)], Some((472., 640.)));
+        assert_eq!(
+            (freed.stage.top, freed.stage.bottom),
+            (212., 640.),
             "{style:?}"
         );
         // A row now ends inside the held gap, so the study moves to 512..640.
-        let freed = frame_retaining(study, 232., 640., 3., &[(0., 500.)], Some((472., 640.)));
+        let reached = frame_retaining(study, 232., 640., 3., &[(0., 500.)], Some((472., 640.)));
         assert_eq!(
-            (freed.stage.top, freed.stage.bottom),
+            (reached.stage.top, reached.stage.bottom),
             (512., 640.),
             "{style:?}"
         );

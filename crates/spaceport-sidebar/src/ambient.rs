@@ -125,8 +125,9 @@ pub fn draws(ambient: Ambient) -> bool {
 /// panel with no room for a figure, or one nothing has measured yet — keeps the
 /// floor alone and gets no box to cut. The gap comes from what the sidebar
 /// measured on the frame before, and the gap the layer last drew a figure in is
-/// kept while the rows still leave it clear, so a split does not move the
-/// figure until the rows reach it.
+/// kept while it is still in contention with the roomiest run the rows leave,
+/// so a split does not move the figure until the rows free a clearly taller
+/// gap.
 pub fn layer(ambient: Ambient, ink: Ink, occupancy: &Occupancy) -> Option<impl IntoElement> {
     let scene = study::scene(ambient)?;
     let seen = occupancy.occupied();

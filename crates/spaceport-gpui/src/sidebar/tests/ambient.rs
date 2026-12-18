@@ -468,3 +468,67 @@ fn study_of(style: Ambient) -> Study {
         other => panic!("{style:?} draws {other:?}"),
     }
 }
+
+/// A gap the layer chose while the rows were longer is not kept once they
+/// shrink: the study fills the roomiest run the rows now leave, so collapsing a
+/// list hands it the panel instead of leaving the figure small and low in a gap
+/// only the longer rows ever needed.
+#[gpui::test]
+fn a_study_moves_to_the_roomiest_gap_a_collapsed_list_leaves(cx: &mut TestAppContext) {
+    let (panel, cx) = cx.add_window_view(move |window, cx| {
+        let mut view = fixture_window(window, cx);
+        view.config.layout.mode = crate::config::LayoutMode::try_from("compact-rounded").unwrap();
+        view.config.sidebar_style.ambient = Ambient::Lock;
+        view
+    });
+    cx.simulate_resize(size(px(1000.), px(1400.)));
+    // The workspaces list draws at its full length for a few frames, which is
+    // where the layer takes the gap it fills, and then collapses out from under
+    // it: the panel below the heading is free, and the study belongs there.
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    run_frames(cx, 2, Duration::from_millis(20));
+    panel.update(cx, |panel, cx| {
+        panel.sidebar_workspaces_expanded = false;
+        cx.notify();
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    run_frames(cx, 2, Duration::from_millis(20));
+    let occupied = cx
+        .update(|_, cx| panel.read(cx).ambient_occupancy.occupied())
+        .expect("the layer measured the panel");
+    let free = study::frame(
+        study_of(Ambient::Lock),
+        occupied.width,
+        occupied.height,
+        0.,
+        &occupied.bands,
+    )
+    .clip();
+    let gap = cx
+        .debug_bounds("sidebar-ambient-gap")
+        .expect("the study draws in the collapsed panel");
+    let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
+    let (top, height) = (
+        f32::from(gap.top() - sidebar.top()),
+        f32::from(gap.size.height),
+    );
+    assert!(
+        (top - free.y).abs() < 0.01 && (height - free.h).abs() < 0.01,
+        "the study kept {top}..{} over the bands {:?}; the roomiest run is {}..{}",
+        top + height,
+        occupied.bands,
+        free.y,
+        free.y + free.h,
+    );
+    // The collapsed panel leaves one free run, between the heading above and
+    // the footer below, each held the 12 pixels a study keeps clear: the run
+    // reaches from the heading's foot to the footer's head, and the study fills
+    // it.
+    let heading = occupied.bands.first().copied().expect("a heading");
+    let footer = occupied.bands.last().copied().expect("a footer");
+    assert!(
+        (top - (heading.1 + 12.)).abs() < 0.01 && (top + height - (footer.0 - 12.)).abs() < 0.01,
+        "the study kept {top}..{} under {heading:?} and over {footer:?}",
+        top + height,
+    );
+}

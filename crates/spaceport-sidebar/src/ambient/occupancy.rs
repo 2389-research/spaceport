@@ -14,8 +14,8 @@
 //!
 //! The gap the layer last drew a study in is kept here beside the measurement:
 //! the layer hands it back to the stage on the next frame, so a split that
-//! changes which gap is largest does not move the figure until the rows reach
-//! it.
+//! changes which gap is largest does not move the figure while the runs it is
+//! choosing between are within a couple of pixels of each other.
 
 use gpui::{Bounds, Pixels};
 use std::{
@@ -51,7 +51,7 @@ pub struct Occupancy {
     /// The runs the frame before reported, waiting for the ambient layer.
     laid_out: Rc<RefCell<Vec<(f32, f32)>>>,
     /// The gap the ambient layer last drew a study in, in panel pixels, kept
-    /// while the rows still leave it clear.
+    /// while it is still in contention with the roomiest run the rows leave.
     retained: Rc<Cell<Option<(f32, f32)>>>,
 }
 
@@ -124,13 +124,17 @@ impl Occupancy {
     }
 
     /// The gap the ambient layer last drew a study in, in panel pixels from the
-    /// panel's top edge, or `None` before it has drawn one.
+    /// panel's top edge, or `None` before it has drawn one. The stage keeps it
+    /// only while it is still in contention with the roomiest run the rows
+    /// leave, so a gap that was chosen while the rows were longer is not drawn
+    /// in once they shrink.
     pub(crate) fn retained_gap(&self) -> Option<(f32, f32)> {
         self.retained.get()
     }
 
     /// Remembers `gap`, in panel pixels from the panel's top edge, as the gap
-    /// the ambient layer drew a study in.
+    /// the ambient layer drew a study in: the stage holds it for the next frame
+    /// while it stays in contention with the roomiest run.
     pub(crate) fn retain_gap(&self, gap: (f32, f32)) {
         self.retained.set(Some(gap));
     }
