@@ -27,6 +27,7 @@ pub mod duty_cycle;
 pub mod exo;
 pub mod fleet;
 pub mod garden;
+pub mod night_shift;
 pub mod occupancy;
 mod palette;
 mod readouts;
