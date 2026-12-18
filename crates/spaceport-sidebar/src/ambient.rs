@@ -1,19 +1,14 @@
-//! An optional ambient scene behind the sidebar: a sky of stars over a nebula
-//! wash, a woven mesh of flowing lines, and a radar sweep over rings that reach
-//! past the panel's corners, or one of the studies ported from the handoff's
-//! instrument packages. Each fills the whole panel, including the empty space
-//! under the rows, so the sidebar reads as a lit room rather than as a list on a
-//! page.
+//! An optional ambient scene behind the sidebar: one of the studies ported from
+//! the handoff's instrument packages, filling the whole panel, including the
+//! empty space under the rows, so the sidebar reads as a lit room rather than as
+//! a list on a page.
 //!
-//! A scene is a pure function of the panel's size and the loop's time, so a
+//! A study is a pure function of the panel's size and the loop's time, so a
 //! frame depends on nothing before it and a test can pin the shapes rather than
-//! the pixels. The sidebar's own three scenes are axis-aligned rectangles: a
-//! broad field is drawn as a coarse grid of cells whose alpha falls off with it,
-//! so the whole panel is a bounded number of quads a frame. A study draws an
-//! ordered list of quads, strokes and fills instead, laid in the gap the panel's
-//! rows leave, and everything after its floor is cut to that gap. Either way
-//! bright shapes are small, so the rows painted over them keep their contrast;
-//! nothing takes the pointer, and no accessibility node is made.
+//! the pixels. It draws an ordered list of quads, strokes and fills, laid in the
+//! gap the panel's rows leave, and everything after its floor is cut to that
+//! gap. Bright shapes are small, so the rows painted over them keep their
+//! contrast; nothing takes the pointer, and no accessibility node is made.
 //!
 //! The app drives the loop on the synced motion clock at [`AMBIENT_MAX_FPS`],
 //! so QA > Slow Animations slows it with every other motion and GPUI holds
@@ -25,46 +20,31 @@ pub mod alien;
 pub mod draw;
 pub mod exo;
 pub mod occupancy;
-mod orbit;
 mod readouts;
 pub mod stage;
-mod starfield;
 pub mod study;
-mod warp;
 
 pub use occupancy::Occupancy;
 
-use self::{
-    draw::{Clip, Draw, Frame},
-    study::Scene,
-};
+use self::draw::{Clip, Draw, Frame};
 use gpui::{prelude::*, *};
 use spaceport_motion::{AMBIENT_MAX_FPS, duration};
 use spaceport_settings::{Ambient, Theme};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
-/// Seconds one turn of every scene takes. Each time term is a whole number of
+/// Seconds one turn of every study takes. Each time term is a whole number of
 /// turns in it, so the loop repeats without a seam.
 pub const LOOP: f32 = 12.;
 
 /// The most a single shape shows, whatever the theme: bright enough to read at
 /// a glance, and still a wash where a shape is broad, so the rows over it keep
-/// their contrast. Small shapes carry this; a field covering the panel stays
-/// well under it.
+/// their contrast.
 pub const MAX_ALPHA: f32 = 0.6;
 
-/// The old ceiling, kept to name what a scene has to beat: the first cut of
-/// these scenes never rose past a wash this faint, and read as nothing at all.
-pub const FAINT_CEILING: f32 = 0.26;
-
-/// The glow every scene lays over the whole panel before anything else: no part
+/// The glow every study lays over the whole panel before anything else: no part
 /// of it is left as flat background, and it is faint enough that the organic
 /// shapes over it are what the eye finds.
 pub const FLOOR: f32 = 0.05;
-
-/// The cell a broad field is drawn in, in pixels: the field is smooth, and at
-/// this step it fills the panel edge to edge in a bounded number of quads.
-const WASH_STEP: f32 = 12.;
 
 /// The height a preview is composed at, in pixels: [`stage::FULL_ROOM`], the
 /// shortest panel a study draws its figure in at full strength. A thumbnail is
@@ -92,8 +72,8 @@ thread_local! {
     static PREVIEWS: PreviewCache = const { RefCell::new(Vec::new()) };
 }
 
-/// The panel's own colours, shown faintly: the muted ink for the stars and the
-/// primary accent for the washes, the mesh and the orbits.
+/// The panel's own colours, shown faintly: the muted ink for a study's secondary
+/// ink and the primary accent for its primary one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ink {
     pub star: u32,
@@ -109,24 +89,13 @@ impl Ink {
     }
 }
 
-/// One rectangle a scene paints, in pixels from the panel's top-left corner.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Mark {
-    pub x: f32,
-    pub y: f32,
-    pub w: f32,
-    pub h: f32,
-    pub color: u32,
-    pub alpha: f32,
-}
-
 /// The seconds of the loop `delta`, the share of it one animation frame has
 /// run, has reached.
 pub fn time(delta: f32) -> f32 {
     delta * LOOP
 }
 
-/// The loop every scene runs on: phase-locked to the app's clock so all of a
+/// The loop every study runs on: phase-locked to the app's clock so all of a
 /// panel's shapes agree, at the ambient rate the window's motion budget sets.
 pub fn animation() -> Animation {
     Animation::new(duration(Duration::from_secs_f32(LOOP)))
@@ -134,8 +103,8 @@ pub fn animation() -> Animation {
         .with_max_fps(AMBIENT_MAX_FPS)
 }
 
-/// Whether `ambient` draws anything at all: one of the sidebar's own scenes or
-/// a ported study, and nothing when it is off.
+/// Whether `ambient` draws anything at all: a ported study, and nothing when it
+/// is off.
 pub fn draws(ambient: Ambient) -> bool {
     study::scene(ambient).is_some()
 }
@@ -155,7 +124,7 @@ pub fn draws(ambient: Ambient) -> bool {
 /// so a split does not move the figure until the rows free a clearly taller
 /// gap.
 pub fn layer(ambient: Ambient, ink: Ink, occupancy: &Occupancy) -> Option<impl IntoElement> {
-    let scene = study::scene(ambient)?;
+    let study = study::scene(ambient)?;
     let seen = occupancy.occupied();
     let watched = occupancy.clone();
     Some(
@@ -165,82 +134,71 @@ pub fn layer(ambient: Ambient, ink: Ink, occupancy: &Occupancy) -> Option<impl I
             .inset_0()
             .with_animation("sidebar-ambient", animation(), move |layer, delta| {
                 let seconds = time(delta);
-                match scene {
-                    Scene::Quad(style) => layer.child(
+                // The canvas outlives this tick, so it takes its own handle on
+                // the measurement.
+                let measured = watched.clone();
+                let retained = watched.retained_gap();
+                let drawn = seen.as_ref().map(|seen| {
+                    study::frame_retaining(
+                        study,
+                        seen.width,
+                        seen.height,
+                        seconds,
+                        &seen.bands,
+                        retained,
+                    )
+                });
+                layer
+                    .child(
                         canvas(
                             |_, _, _| (),
-                            move |bounds, _, window, _| paint(style, &ink, bounds, seconds, window),
+                            move |bounds, _, window, _| {
+                                measured.see_panel(bounds);
+                                paint_floor(&ink, bounds, window);
+                            },
                         )
                         .size_full(),
-                    ),
-                    Scene::Study(study) => {
-                        // The canvas outlives this tick, so it takes its own
-                        // handle on the measurement.
-                        let measured = watched.clone();
-                        let retained = watched.retained_gap();
-                        let drawn = seen.as_ref().map(|seen| {
-                            study::frame_retaining(
-                                study,
-                                seen.width,
-                                seen.height,
-                                seconds,
-                                &seen.bands,
-                                retained,
+                    )
+                    // A frame that draws only the floor has no figure to cut,
+                    // so it gets no box on an empty canvas.
+                    .when_some(
+                        drawn.filter(|frame| frame.draws.len() > 1),
+                        |layer, frame| {
+                            watched.retain_gap((frame.stage.top, frame.stage.bottom));
+                            let clip = frame.clip();
+                            layer.child(
+                                div()
+                                    .debug_selector(|| "sidebar-ambient-gap".into())
+                                    .absolute()
+                                    .top(px(clip.y))
+                                    .left_0()
+                                    .right_0()
+                                    .h(px(clip.h))
+                                    .overflow_hidden()
+                                    .child(
+                                        canvas(
+                                            |_, _, _| (),
+                                            move |bounds, _, window, _| {
+                                                paint_frame(
+                                                    &frame,
+                                                    &ink,
+                                                    bounds.origin,
+                                                    1.,
+                                                    window,
+                                                );
+                                            },
+                                        )
+                                        .size_full(),
+                                    ),
                             )
-                        });
-                        layer
-                            .child(
-                                canvas(
-                                    |_, _, _| (),
-                                    move |bounds, _, window, _| {
-                                        measured.see_panel(bounds);
-                                        paint_floor(&ink, bounds, window);
-                                    },
-                                )
-                                .size_full(),
-                            )
-                            // A frame that draws only the floor has no figure
-                            // to cut, so it gets no box on an empty canvas.
-                            .when_some(
-                                drawn.filter(|frame| frame.draws.len() > 1),
-                                |layer, frame| {
-                                    watched.retain_gap((frame.stage.top, frame.stage.bottom));
-                                    let clip = frame.clip();
-                                    layer.child(
-                                        div()
-                                            .debug_selector(|| "sidebar-ambient-gap".into())
-                                            .absolute()
-                                            .top(px(clip.y))
-                                            .left_0()
-                                            .right_0()
-                                            .h(px(clip.h))
-                                            .overflow_hidden()
-                                            .child(
-                                                canvas(
-                                                    |_, _, _| (),
-                                                    move |bounds, _, window, _| {
-                                                        paint_frame(
-                                                            &frame,
-                                                            &ink,
-                                                            bounds.origin,
-                                                            1.,
-                                                            window,
-                                                        );
-                                                    },
-                                                )
-                                                .size_full(),
-                                            ),
-                                    )
-                                },
-                            )
-                    }
-                }
+                        },
+                    )
             }),
     )
 }
 
 /// Paints `ambient` as a thumbnail in `bounds`: the panel's fill and the
-/// style's own frame with the loop at its start, so the settings window can
+/// study's own frame with the loop at its start, so the settings window can
 /// show what a scene looks like before it is chosen. Off draws the panel's
 /// fill alone.
 ///
@@ -255,23 +213,15 @@ pub fn preview(ambient: Ambient, ink: &Ink, bounds: Bounds<Pixels>, window: &mut
     if f32::from(bounds.size.width) <= 0. || f32::from(bounds.size.height) <= 0. {
         return;
     }
-    match study::scene(ambient) {
-        // Off: the panel's own fill, and nothing over it.
-        None => paint_floor(ink, bounds, window),
-        // The sidebar's three scenes lay their own floor before anything else.
-        Some(Scene::Quad(style)) => paint(style, ink, bounds, 0., window),
-        Some(Scene::Study(_)) => {
-            paint_floor(ink, bounds, window);
-            if let Some(frame) = preview_frame(ambient) {
-                paint_frame(
-                    &frame,
-                    ink,
-                    bounds.origin,
-                    f32::from(bounds.size.width) / PREVIEW_WIDTH,
-                    window,
-                );
-            }
-        }
+    paint_floor(ink, bounds, window);
+    if let Some(frame) = preview_frame(ambient) {
+        paint_frame(
+            &frame,
+            ink,
+            bounds.origin,
+            f32::from(bounds.size.width) / PREVIEW_WIDTH,
+            window,
+        );
     }
 }
 
@@ -280,12 +230,9 @@ pub fn preview(ambient: Ambient, ink: &Ink, bounds: Bounds<Pixels>, window: &mut
 /// style each time its picker is laid out, and the heaviest study makes some
 /// 1,300 draws.
 ///
-/// `None` for Off and the sidebar's own three scenes, which draw as marks
-/// rather than as a study's frame.
+/// `None` for Off, which draws no study.
 pub fn preview_frame(ambient: Ambient) -> Option<Rc<Frame>> {
-    let Scene::Study(study) = study::scene(ambient)? else {
-        return None;
-    };
+    let study = study::scene(ambient)?;
     PREVIEWS.with(|previews| {
         if let Some((_, frame)) = previews
             .borrow()
@@ -302,17 +249,6 @@ pub fn preview_frame(ambient: Ambient) -> Option<Rc<Frame>> {
         previews.push((ambient, frame.clone()));
         Some(frame)
     })
-}
-
-/// Paints the quads of the sidebar's own scene `bounds` covers, `t` seconds
-/// into the loop.
-pub fn paint(ambient: Ambient, ink: &Ink, bounds: Bounds<Pixels>, t: f32, window: &mut Window) {
-    let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-    for mark in marks(ambient, width, height, t, ink) {
-        let at = bounds.origin + point(px(mark.x), px(mark.y));
-        let quad = Bounds::new(at, size(px(mark.w), px(mark.h)));
-        window.paint_quad(fill(quad, rgb(mark.color).opacity(mark.alpha)));
-    }
 }
 
 /// Paints the glow a study lays over the whole `panel` before anything else: no
@@ -411,107 +347,6 @@ fn stroke(width: f32) -> PathBuilder {
         line_join: LineJoin::Round,
         ..StrokeOptions::default()
     }))
-}
-
-/// Every shape the sidebar's own scene draws in a panel `width` by `height`
-/// pixels, `t` seconds into the loop. Off draws nothing, and a panel with no
-/// room draws nothing either. A study draws through [`study::frame`] instead:
-/// its draws are strokes and fills as well as quads, so none of them is a mark.
-pub fn marks(ambient: Ambient, width: f32, height: f32, t: f32, ink: &Ink) -> Vec<Mark> {
-    if width <= 0. || height <= 0. {
-        return Vec::new();
-    }
-    match ambient {
-        Ambient::Starfield => starfield::marks(width, height, t, ink),
-        Ambient::Warp => warp::marks(width, height, t, ink),
-        Ambient::Orbit => orbit::marks(width, height, t, ink),
-        // The ported studies draw strokes and fills through the engine's
-        // frame, not as marks: none of them is a quad.
-        _ => Vec::new(),
-    }
-}
-
-/// A number in 0..1 for `index` and `salt`, hashed from them alone: every
-/// launch scatters the same field, and a test can name a shape's place.
-fn scatter(index: usize, salt: u32) -> f32 {
-    let mut hash = (index as u32)
-        .wrapping_mul(0x9E37_79B9)
-        .wrapping_add(salt.wrapping_mul(0x85EB_CA6B));
-    hash ^= hash >> 15;
-    hash = hash.wrapping_mul(0x2C1B_3C6D);
-    hash ^= hash >> 12;
-    (hash % 10_000) as f32 / 10_000.
-}
-
-/// The glow a scene paints over the whole panel before anything else, so no
-/// part of it is left as flat background: the organic shapes read over this
-/// floor, and the rows keep their contrast against it.
-fn floor(width: f32, height: f32, color: u32, alpha: f32) -> Mark {
-    Mark {
-        x: 0.,
-        y: 0.,
-        w: width,
-        h: height,
-        color,
-        alpha,
-    }
-}
-
-/// The quads a broad field over a panel `width` by `height` makes, all of them
-/// `color`: `field` reads each cell's middle, in shares of the panel, and
-/// gives how strongly it shows, or `None` to leave the cell clear.
-fn wash(
-    width: f32,
-    height: f32,
-    color: u32,
-    field: impl Fn((f32, f32)) -> Option<f32>,
-) -> Vec<Mark> {
-    let columns = (width / WASH_STEP).ceil().max(1.) as usize;
-    let rows = (height / WASH_STEP).ceil().max(1.) as usize;
-    let mut marks = Vec::with_capacity(columns * rows);
-    for row in 0..rows {
-        let top = row as f32 * WASH_STEP;
-        let cell = (height - top).min(WASH_STEP);
-        for column in 0..columns {
-            let left = (column as f32 * WASH_STEP).min(width);
-            let across = (width - left).min(WASH_STEP);
-            let at = ((left + across / 2.) / width, (top + cell / 2.) / height);
-            let Some(alpha) = field(at) else {
-                continue;
-            };
-            marks.push(Mark {
-                x: left,
-                y: top,
-                w: across,
-                h: cell,
-                color,
-                alpha: alpha.clamp(0., MAX_ALPHA),
-            });
-        }
-    }
-    marks
-}
-
-/// A quad `w` by `h` pixels centred on `at`, or `None` when its middle falls
-/// outside the panel: a shape leaving the edge is cut rather than dragged back
-/// onto it, which would pile shapes along the border.
-fn quad_at(
-    at: (f32, f32),
-    w: f32,
-    h: f32,
-    width: f32,
-    height: f32,
-    color: u32,
-    alpha: f32,
-) -> Option<Mark> {
-    (at.0 >= 0. && at.0 <= width && at.1 >= 0. && at.1 <= height && alpha > 0.).then(|| Mark {
-        x: (at.0 - w / 2.).clamp(0., (width - w).max(0.)),
-        y: (at.1 - h / 2.).clamp(0., (height - h).max(0.)),
-        w: w.min(width),
-        h: h.min(height),
-        color,
-        alpha: alpha.clamp(0., MAX_ALPHA),
-    })
 }
 
 #[cfg(test)]

@@ -8,25 +8,10 @@ use crate::SpaceportWindow;
 use crate::sidebar::SidebarView;
 use crate::sidebar::layout_tests::{fixture_window, full_draw, run_frames};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
-use spaceport_settings::{Ambient, Theme};
-use spaceport_sidebar::ambient::{
-    FAINT_CEILING, FLOOR, Ink, marks,
-    study::{self, Scene, Study},
-};
+use spaceport_settings::Ambient;
+use spaceport_sidebar::ambient::study::{self, Study};
 use spaceport_widgets::direction::Direction;
 use std::time::Duration;
-
-/// The three scenes the sidebar has always drawn, which fill the whole panel
-/// with their own quads. The studies are laid out in the gap the rows leave
-/// instead, and are checked as such below and in
-/// `spaceport_sidebar::ambient::study`.
-const SCENES: [Ambient; 3] = [Ambient::Starfield, Ambient::Warp, Ambient::Orbit];
-
-/// The bands the panel is cut into to check a scene covers all of it.
-const BANDS: usize = 8;
-/// What `t` the scene is read at: the loop's start, its quarters, and a point
-/// inside the shooting star's flight.
-const INTO: [f32; 4] = [0., 3., 6., 9.];
 
 /// A window whose sidebar draws `ambient`, resized to a comfortable panel.
 fn window_with(
@@ -115,7 +100,7 @@ fn the_scene_fills_the_panel_only_when_a_style_is_on(cx: &mut TestAppContext) {
 fn a_scene_frame_repaints_the_scene_and_not_the_sidebar_rows(cx: &mut TestAppContext) {
     for reduced in [false, true] {
         cx.update(|cx| cx.set_reduce_motion(reduced));
-        for style in [Ambient::Off, Ambient::Warp] {
+        for style in [Ambient::Off, Ambient::Lock] {
             let (panel, cx) = window_and_panel(style, cx);
             cx.update(|window, cx| full_draw(window, cx).clear(cx));
             let (rows, scene) = counts(&panel, cx);
@@ -191,57 +176,6 @@ fn counts(panel: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> (usize
     })
 }
 
-#[gpui::test]
-fn the_scene_fills_the_panel_past_the_rows_and_reads_above_the_old_wash(cx: &mut TestAppContext) {
-    let ink = Ink::of(&Theme::default());
-    for style in SCENES {
-        let (_, cx) = window_with(style, cx);
-        cx.update(|window, cx| full_draw(window, cx).clear(cx));
-        let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
-        let rows = cx
-            .debug_bounds("spaces-scroll")
-            .expect("the fixture lists workspaces");
-        let (width, height) = (
-            f32::from(sidebar.size.width),
-            f32::from(sidebar.size.height),
-        );
-        let rows_foot = f32::from(rows.bottom() - sidebar.top());
-        for into in INTO {
-            let frame = marks(style, width, height, into, &ink);
-            // The scene's own shapes, not just the glow under them, reach every
-            // band of the panel.
-            let shown = frame
-                .iter()
-                .filter(|mark| mark.alpha > FLOOR + 0.02)
-                .collect::<Vec<_>>();
-            let band = height / BANDS as f32;
-            for index in 0..BANDS {
-                let (top, foot) = (index as f32 * band, (index + 1) as f32 * band);
-                assert!(
-                    shown
-                        .iter()
-                        .any(|mark| mark.y < foot && mark.y + mark.h > top),
-                    "{style:?} left {top}..{foot} of {height} bare at {into}"
-                );
-            }
-            let foot = shown.iter().map(|mark| mark.y + mark.h).fold(0., f32::max);
-            assert!(
-                foot >= height - 2.,
-                "{style:?} stopped at {foot} of {height}"
-            );
-            assert!(
-                frame.iter().any(|mark| mark.y > rows_foot),
-                "{style:?} left the space under the rows bare"
-            );
-            let brightest = frame.iter().map(|mark| mark.alpha).fold(0., f32::max);
-            assert!(
-                brightest > FAINT_CEILING + 0.14,
-                "{style:?} reads no brighter than the old wash: {brightest}"
-            );
-        }
-    }
-}
-
 /// The bar's icons and its Workspaces title are the column's own surface: the
 /// scene lies behind the panel they leave, neither under them nor wider than
 /// it.
@@ -249,7 +183,7 @@ fn the_scene_fills_the_panel_past_the_rows_and_reads_above_the_old_wash(cx: &mut
 fn the_scene_lies_behind_the_panel_beside_the_activity_bar(cx: &mut TestAppContext) {
     let (_, cx) = cx.add_window_view(move |window, cx| {
         let mut view = fixture_window(window, cx);
-        view.config.sidebar_style.ambient = Ambient::Warp;
+        view.config.sidebar_style.ambient = Ambient::Lock;
         view.config.sidebar_style.activity_bar = true;
         view
     });
@@ -286,7 +220,7 @@ fn the_scene_lies_beside_the_activity_bar_right_to_left(cx: &mut TestAppContext)
     crate::direction::set(Direction::Rtl);
     let (_, cx) = cx.add_window_view(move |window, cx| {
         let mut view = fixture_window(window, cx);
-        view.config.sidebar_style.ambient = Ambient::Warp;
+        view.config.sidebar_style.ambient = Ambient::Lock;
         view.config.sidebar_style.activity_bar = true;
         view
     });
@@ -463,10 +397,7 @@ fn the_lists_report_the_rows_they_paint(cx: &mut TestAppContext) {
 
 /// The study `style` selects.
 fn study_of(style: Ambient) -> Study {
-    match study::scene(style) {
-        Some(Scene::Study(study)) => study,
-        other => panic!("{style:?} draws {other:?}"),
-    }
+    study::scene(style).unwrap_or_else(|| panic!("{style:?} draws no study"))
 }
 
 /// A gap the layer chose while the rows were longer is not kept once they

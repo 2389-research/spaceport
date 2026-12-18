@@ -1,6 +1,6 @@
 //! Which drawing a sidebar ambient style asks for, and the frame a study makes
-//! there: the sidebar's own three quad scenes, or one of the studies the handoff
-//! ported, laid out in the space the rows leave.
+//! there: one of the studies the handoff ported, laid out in the space the rows
+//! leave.
 //!
 //! Nothing here reads the clock or the window: the caller passes the loop's
 //! seconds, the panel's size and the runs its rows occupy, and the same
@@ -27,47 +27,36 @@ pub enum Study {
     Exo(usize),
 }
 
-/// What a style draws behind the sidebar's rows: one of the sidebar's own three
-/// quad scenes, or one of the ported studies.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Scene {
-    /// A scene the sidebar has always drawn, from its own quads.
-    Quad(Ambient),
-    /// A study, in the order-of-draws form the painter takes.
-    Study(Study),
-}
-
-/// The scene `ambient` draws, or `None` when it draws nothing at all.
-pub fn scene(ambient: Ambient) -> Option<Scene> {
+/// The study `ambient` draws, or `None` when it draws nothing at all.
+pub fn scene(ambient: Ambient) -> Option<Study> {
     Some(match ambient {
         Ambient::Off => return None,
-        Ambient::Starfield | Ambient::Warp | Ambient::Orbit => Scene::Quad(ambient),
-        Ambient::Lock => Scene::Study(Study::Alien(0)),
-        Ambient::Xenotype => Scene::Study(Study::Alien(1)),
-        Ambient::Fold => Scene::Study(Study::Alien(2)),
-        Ambient::Rosetta => Scene::Study(Study::Alien(3)),
-        Ambient::Intercept => Scene::Study(Study::Alien(4)),
-        Ambient::Flux => Scene::Study(Study::Alien(5)),
-        Ambient::Sideband => Scene::Study(Study::Alien(6)),
-        Ambient::Hypercage => Scene::Study(Study::Alien(7)),
-        Ambient::Mind => Scene::Study(Study::Alien(8)),
-        Ambient::Strata => Scene::Study(Study::Alien(9)),
-        Ambient::Wayfinder => Scene::Study(Study::Exo(0)),
-        Ambient::Vigil => Scene::Study(Study::Exo(1)),
-        Ambient::Occultation => Scene::Study(Study::Exo(2)),
-        Ambient::Parallax => Scene::Study(Study::Exo(3)),
-        Ambient::Facsimile => Scene::Study(Study::Exo(4)),
-        Ambient::Splice => Scene::Study(Study::Exo(5)),
-        Ambient::Colony => Scene::Study(Study::Exo(6)),
-        Ambient::Peristalsis => Scene::Study(Study::Exo(7)),
-        Ambient::Switchyard => Scene::Study(Study::Exo(8)),
-        Ambient::Lexicon => Scene::Study(Study::Exo(9)),
-        Ambient::Cymatics => Scene::Study(Study::Exo(10)),
-        Ambient::Hive => Scene::Study(Study::Exo(11)),
-        Ambient::Shipwright => Scene::Study(Study::Exo(12)),
-        Ambient::Bridge => Scene::Study(Study::Exo(13)),
-        Ambient::Knot => Scene::Study(Study::Exo(14)),
-        Ambient::Cleavage => Scene::Study(Study::Exo(15)),
+        Ambient::Lock => Study::Alien(0),
+        Ambient::Xenotype => Study::Alien(1),
+        Ambient::Fold => Study::Alien(2),
+        Ambient::Rosetta => Study::Alien(3),
+        Ambient::Intercept => Study::Alien(4),
+        Ambient::Flux => Study::Alien(5),
+        Ambient::Sideband => Study::Alien(6),
+        Ambient::Hypercage => Study::Alien(7),
+        Ambient::Mind => Study::Alien(8),
+        Ambient::Strata => Study::Alien(9),
+        Ambient::Wayfinder => Study::Exo(0),
+        Ambient::Vigil => Study::Exo(1),
+        Ambient::Occultation => Study::Exo(2),
+        Ambient::Parallax => Study::Exo(3),
+        Ambient::Facsimile => Study::Exo(4),
+        Ambient::Splice => Study::Exo(5),
+        Ambient::Colony => Study::Exo(6),
+        Ambient::Peristalsis => Study::Exo(7),
+        Ambient::Switchyard => Study::Exo(8),
+        Ambient::Lexicon => Study::Exo(9),
+        Ambient::Cymatics => Study::Exo(10),
+        Ambient::Hive => Study::Exo(11),
+        Ambient::Shipwright => Study::Exo(12),
+        Ambient::Bridge => Study::Exo(13),
+        Ambient::Knot => Study::Exo(14),
+        Ambient::Cleavage => Study::Exo(15),
     })
 }
 

@@ -151,7 +151,7 @@ fn the_gallery_lists_every_style_under_its_group() {
 #[test]
 fn every_style_has_one_group_and_the_exo_array_has_four_families() {
     assert_eq!(
-        CLASSIC + ALIEN + EXO_FAMILY * Family::ALL.len(),
+        OFF + ALIEN + EXO_FAMILY * Family::ALL.len(),
         Ambient::ALL.len()
     );
     for style in Ambient::ALL {
@@ -159,16 +159,12 @@ fn every_style_has_one_group_and_the_exo_array_has_four_families() {
         assert_eq!(
             section(*style),
             match place {
-                place if place < CLASSIC => Section::Classic,
-                place if place < CLASSIC + ALIEN => Section::Alien,
+                place if place < OFF => Section::Off,
+                place if place < OFF + ALIEN => Section::Alien,
                 _ => Section::Exo,
             }
         );
-        assert_eq!(
-            family(*style).is_some(),
-            place >= CLASSIC + ALIEN,
-            "{style:?}"
-        );
+        assert_eq!(family(*style).is_some(), place >= OFF + ALIEN, "{style:?}");
     }
 }
 
@@ -195,7 +191,7 @@ fn a_query_keeps_only_what_matches() {
     assert_eq!(listed("Optics"), optics, "a query ignores case");
     assert_eq!(listed("  optics  "), optics, "a query ignores space");
     assert_eq!(listed("alien instruments").len(), ALIEN);
-    assert_eq!(listed("Warp"), vec![Ambient::Warp]);
+    assert_eq!(listed("phase lock"), vec![Ambient::Lock]);
     assert_eq!(listed("strata"), vec![Ambient::Strata]);
     assert!(listed("hlarg").is_empty());
     assert!(items("hlarg").is_empty(), "no heading survives the query");
@@ -381,7 +377,7 @@ fn the_grid_draws_the_columns_the_keys_step(cx: &mut TestAppContext) {
     // The gallery the query leaves alone draws the same line inside a group:
     // the ten Alien Instruments are six tiles and then four.
     let (_, cx) = harness(cx, items("alien"), "alien", 0);
-    let rows: Vec<Pixels> = Ambient::ALL[CLASSIC..CLASSIC + ALIEN]
+    let rows: Vec<Pixels> = Ambient::ALL[OFF..OFF + ALIEN]
         .iter()
         .map(|style| {
             cx.debug_bounds(selector(format_args!(
@@ -401,8 +397,8 @@ fn the_grid_draws_the_columns_the_keys_step(cx: &mut TestAppContext) {
     );
 }
 
-/// The line above the gallery counts what the query left of the thirty there
-/// are, or names the thirty while it is empty.
+/// The line above the gallery counts what the query left of the twenty-seven
+/// there are, or names the twenty-seven while it is empty.
 #[test]
 fn the_count_names_what_the_query_left() {
     let counted_for = |query: &str| {
@@ -473,9 +469,9 @@ fn a_tile_picks_the_style_it_names(cx: &mut TestAppContext) {
             "{style:?} draws its preview off a 2:1 box: {thumb:?}"
         );
     }
-    click(cx, "settings-ambient-tile-starfield");
+    click(cx, "settings-ambient-tile-lock");
     assert!(
-        matches!(reported(&reports), Some(Report::Pick(Ambient::Starfield))),
+        matches!(reported(&reports), Some(Report::Pick(Ambient::Lock))),
         "{:?}",
         reports.borrow()
     );
@@ -502,7 +498,7 @@ fn a_light_window_draws_the_same_gallery(cx: &mut TestAppContext) {
     );
     let (_, cx) = harness_in(cx, items(""), "", 0, light);
     assert!(cx.debug_bounds("settings-ambient-picker").is_some());
-    for style in [Ambient::Starfield, Ambient::Strata, Ambient::Wayfinder] {
+    for style in [Ambient::Off, Ambient::Strata, Ambient::Wayfinder] {
         assert!(
             cx.debug_bounds(selector(format_args!(
                 "settings-ambient-tile-{}-thumb",

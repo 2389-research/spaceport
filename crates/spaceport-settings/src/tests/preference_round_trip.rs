@@ -372,18 +372,10 @@ rows! {
             "[sidebar]\nambient = \"off\"\n",
             Tail("\n[sidebar]\nambient = \"off\"\n"),
             |c| c.sidebar_style.ambient == Ambient::Off;
-        Preference::SidebarAmbient(Ambient::Starfield) =>
-            "[sidebar]\nambient = \"starfield\"\n",
-            Tail("\n[sidebar]\nambient = \"starfield\"\n"),
-            |c| c.sidebar_style.ambient == Ambient::Starfield;
-        Preference::SidebarAmbient(Ambient::Warp) =>
-            "[sidebar]\nambient = \"warp\"\n",
-            Tail("\n[sidebar]\nambient = \"warp\"\n"),
-            |c| c.sidebar_style.ambient == Ambient::Warp;
-        Preference::SidebarAmbient(Ambient::Orbit) =>
-            "[sidebar]\nambient = \"orbit\"\n",
-            Tail("\n[sidebar]\nambient = \"orbit\"\n"),
-            |c| c.sidebar_style.ambient == Ambient::Orbit;
+        Preference::SidebarAmbient(Ambient::Lock) =>
+            "[sidebar]\nambient = \"lock\"\n",
+            Tail("\n[sidebar]\nambient = \"lock\"\n"),
+            |c| c.sidebar_style.ambient == Ambient::Lock;
     }
     SidebarDeviceFooter {
         Preference::SidebarDeviceFooter(DeviceFooter::Always) =>
