@@ -673,6 +673,11 @@ Choose `24h` (the default), `48h`, or `7d`. Quiet starts folded.
 An unnamed tab shows its number. To show its agent's terminal title instead,
 run `spaceport config set tab_labels.agent_title true`.
 
+The ambient scene behind the sidebar's rows is a setting too:
+`spaceport config set sidebar.ambient beacon` picks one, `off` (the default)
+paints the plain sidebar, and `config get sidebar.ambient` reads back the style
+in force. `docs/ambient-styles.md` has the styles and what each draws.
+
 ### Default shortcuts
 
 `keybinds list` prints each command's shortcuts as this build binds them, and
