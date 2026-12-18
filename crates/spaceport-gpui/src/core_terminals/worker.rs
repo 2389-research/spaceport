@@ -164,6 +164,18 @@ impl Mailbox {
         self.changed.store(true, Ordering::Release);
     }
 
+    /// Record whether the last scroll asked for history this terminal no
+    /// longer holds, and notify only when that changed: a drag scrolls many
+    /// times a second.
+    fn history_expired(&self, expired: bool) {
+        let mut screen = self.screen.lock().unwrap_or_else(PoisonError::into_inner);
+        if screen.history_expired == expired {
+            return;
+        }
+        screen.history_expired = expired;
+        self.changed.store(true, Ordering::Release);
+    }
+
     pub(crate) fn changed(&self) -> bool {
         self.changed.load(Ordering::Acquire)
     }
@@ -433,6 +445,9 @@ fn run<B: Backend>(
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             let write = command.blocks_parking();
             let resizing = matches!(command, Command::Resize(_));
+            // A scroll alone says whether the terminal held the rows it asked
+            // for, so only a scroll answers this.
+            let mut history_expired = None;
             let applied = match command {
                 Command::Focus(focused) => terminal.focus(focused),
                 Command::Input(input) => match terminal.try_input(&input) {
@@ -444,17 +459,13 @@ fn run<B: Backend>(
                 },
                 Command::Resize(size) => terminal.resize(size),
                 Command::ScrollBy(delta) => {
-                    if let Some(scroll) = terminal.scroll_metrics() {
-                        terminal.scroll_to(
-                            scroll
-                                .offset_from_bottom
-                                .saturating_add_signed(i64::from(delta)),
-                        );
-                    }
+                    scroll_by(&mut terminal, delta);
+                    // A relative scroll reaches wherever the history ends.
+                    history_expired = Some(false);
                     Ok(())
                 }
                 Command::ScrollTo(offset) => {
-                    terminal.scroll_to(offset);
+                    history_expired = Some(scroll_to(&mut terminal, offset));
                     Ok(())
                 }
             };
@@ -473,6 +484,9 @@ fn run<B: Backend>(
                 }
             } else if resizing {
                 mailbox.resize_refused(None);
+            }
+            if let Some(expired) = history_expired {
+                mailbox.history_expired(expired);
             }
         }
         if mailbox.stop.load(Ordering::Acquire) {
@@ -507,4 +521,29 @@ fn run<B: Backend>(
             }
         }
     }
+}
+
+/// Move the view by `delta` rows of the history this terminal holds.
+fn scroll_by(terminal: &mut impl Terminal, delta: i32) {
+    if let Some(scroll) = terminal.scroll_metrics() {
+        terminal.scroll_to(
+            scroll
+                .offset_from_bottom
+                .saturating_add_signed(i64::from(delta)),
+        );
+    }
+}
+
+/// Move the view to a history offset, answering whether the terminal still
+/// holds rows that far back. A restore asks for the offset a quit recorded,
+/// and the attachment clamps one past its history to the oldest row it holds,
+/// so comparing first is what lets the pane say the rows are gone rather than
+/// moving somewhere the user did not leave it. A terminal with no local
+/// history lands nowhere and has nothing to report.
+fn scroll_to(terminal: &mut impl Terminal, offset: u64) -> bool {
+    let expired = terminal
+        .scroll_metrics()
+        .is_some_and(|scroll| offset > scroll.max_offset_from_bottom);
+    terminal.scroll_to(offset);
+    expired
 }

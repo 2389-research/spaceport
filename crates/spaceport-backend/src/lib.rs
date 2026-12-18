@@ -70,7 +70,9 @@ pub trait Terminal: Send {
         None
     }
 
-    /// Move within local history without sending input to the program.
+    /// Move within local history without sending input to the program. An
+    /// offset past the history this backend holds lands on its oldest row, so
+    /// a caller that needs to know compares it with `scroll_metrics` first.
     fn scroll_to(&mut self, _offset_from_bottom: u64) {}
 
     /// What changed, waiting at most `timeout`; empty when nothing did.

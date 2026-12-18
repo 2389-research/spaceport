@@ -26,6 +26,10 @@ core-terminals-input-held = Input held · Press Ctrl-C to type
 # keys it does take still arrive.
 core-terminals-resize-unsupported = This host cannot resize this pane · typing still works
 core-terminals-resize-denied = This host refused to resize this pane · typing still works
+# Shown on a pane that came back to a history offset it no longer holds, such
+# as a Rex pane a restart resumed. The pane lands on the oldest row it has, so
+# this says why it is not the row the user left it on.
+core-terminals-history-expired = Earlier history is gone · showing this pane's oldest rows
 core-terminals-menu-mirror = Mirror in New Tab
 # The sidebar's list of herdr-core panes, under the agents.
 core-terminals-sidebar = Herdr 2

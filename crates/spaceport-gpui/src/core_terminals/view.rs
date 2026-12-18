@@ -628,7 +628,13 @@ impl CoreTerminalView {
             Some(code) => fl!("core-terminals-exited", code = code),
             None => fl!("core-terminals-ended"),
         });
-        ended.or_else(|| self.observe.then(|| fl!("core-terminals-watching")))
+        ended
+            .or_else(|| {
+                self.screen
+                    .history_expired
+                    .then(|| fl!("core-terminals-history-expired"))
+            })
+            .or_else(|| self.observe.then(|| fl!("core-terminals-watching")))
     }
 }
 

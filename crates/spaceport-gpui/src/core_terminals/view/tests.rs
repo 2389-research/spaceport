@@ -8,6 +8,7 @@ use std::prelude::v1::test;
 mod accessibility;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod held_input;
+mod history_expired;
 mod refused_resize;
 
 #[gpui::test]
