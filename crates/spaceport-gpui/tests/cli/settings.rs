@@ -1,5 +1,6 @@
 // ABOUTME: Runs the compiled CLI's settings commands against private config roots.
-// ABOUTME: Proves the next agent visit choice is saved, read back and refused when damaged.
+// ABOUTME: Proves the next agent visit choice and the sidebar's ambient style are saved,
+// ABOUTME: read back, and refused when damaged.
 use super::*;
 
 /// Runs `args` with `state`'s own home and config roots, so no command reads or
@@ -52,6 +53,54 @@ fn config_set_saves_the_next_agent_visit_choice() {
     assert_ne!(refused.status.code(), Some(0), "{refused:?}");
     assert!(
         String::from_utf8_lossy(&refused.stderr).contains("agent_entry"),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&local).unwrap(), text);
+}
+
+/// The sidebar's ambient style is the `sidebar.ambient` key, read from the files
+/// and saved by the command line: `get` reports the spelling in force, a style
+/// the loader knows is written, and an unknown one is refused with the file left
+/// as it was.
+#[test]
+fn config_set_saves_the_sidebar_ambient_style() {
+    let state = tempfile::Builder::new()
+        .prefix("spcli-ambient")
+        .tempdir()
+        .unwrap();
+    std::fs::create_dir(state.path().join("home")).unwrap();
+    let local = state.path().join("config/spaceport/config.local.toml");
+
+    // Neither file names the key, so the spelling in force is the default.
+    let unset = isolated(
+        &["config", "get", "sidebar.ambient", "--json"],
+        state.path(),
+    );
+    assert_eq!(unset.status.code(), Some(0), "{unset:?}");
+    let json: serde_json::Value = serde_json::from_slice(&unset.stdout).unwrap();
+    assert_eq!(json["value"], "off", "{json}");
+    assert_eq!(json["source"], "default", "{json}");
+
+    let saved = isolated(
+        &["config", "set", "sidebar.ambient", "beacon"],
+        state.path(),
+    );
+    assert_eq!(saved.status.code(), Some(0), "{saved:?}");
+    let text = std::fs::read_to_string(&local).unwrap();
+    assert!(text.contains("ambient = \"beacon\""), "{text}");
+
+    let read = isolated(&["config", "get", "sidebar.ambient"], state.path());
+    assert_eq!(read.status.code(), Some(0), "{read:?}");
+    assert_eq!(String::from_utf8(read.stdout).unwrap().trim(), "\"beacon\"");
+
+    // A style Spaceport would not load is refused and the file left as it was.
+    let refused = isolated(
+        &["config", "set", "sidebar.ambient", "sparkle"],
+        state.path(),
+    );
+    assert_ne!(refused.status.code(), Some(0), "{refused:?}");
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("sidebar.ambient"),
         "{refused:?}"
     );
     assert_eq!(std::fs::read_to_string(&local).unwrap(), text);
