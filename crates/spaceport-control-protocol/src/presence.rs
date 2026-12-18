@@ -25,15 +25,21 @@
 //! the one already heard from that instance. Each refusal is its own [`Error`]
 //! variant, matched rather than read.
 //!
-//! Nothing here listens, connects, reads a file or asks the clock: a caller
-//! passes `now`, keeps the [`KnownInstances`] it can save, and writes
+//! Nothing in the record listens, connects, reads a file or asks the clock: a
+//! caller passes `now`, keeps the [`KnownInstances`] it can save, and writes
 //! [`SigningKey::private_bytes`] to a private state file.
+//!
+//! [`Directory`] is where those records sit. This build has one implementation,
+//! a local directory, and it does read and write files, so a caller runs it off
+//! the UI thread.
+mod directory;
 mod error;
 mod key;
 
 #[cfg(test)]
 mod tests;
 
+pub use directory::{Directory, MAX_RECORDS, Poll, RecordDirectory};
 pub use error::Error;
 pub use key::SigningKey;
 
@@ -329,6 +335,14 @@ impl PresenceRecord {
         }
         known.accept(presence.instance, presence.sequence);
         Ok(presence)
+    }
+
+    /// Whether the signature matches the record's own bytes: what a peer checks
+    /// without deciding anything about the key. A forged or edited record
+    /// refuses here, and [`Self::open`] is what still decides whether the key
+    /// is one to believe.
+    pub fn signature_matches(&self) -> bool {
+        self.verify().is_ok()
     }
 
     /// The signature over the record's own bytes, checked against the key the

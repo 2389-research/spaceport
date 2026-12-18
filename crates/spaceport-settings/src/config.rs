@@ -115,6 +115,9 @@ pub struct Config {
     pub quiet_after: crate::QuietAfter,
     /// Whether Spaceport connects to Rex on its next macOS launch.
     pub rex_enabled: bool,
+    /// Whether this instance publishes a presence record for peers, and reads
+    /// the records they leave beside it. Off unless the file turns it on.
+    pub share_enabled: bool,
     /// Observed idle durations in the sidebar and on single-agent tabs.
     pub show_agent_idle_age: bool,
     pub show_agents: bool,
@@ -237,6 +240,7 @@ impl Default for Config {
             pane_keys: PaneKeys::new(),
             quiet_after: crate::QuietAfter::default(),
             rex_enabled: false,
+            share_enabled: false,
             show_agent_idle_age: true,
             show_agents: true,
             show_agents_header: true,
@@ -315,6 +319,7 @@ struct Settings {
     pane_keys: PaneKeys,
     quiet_after: crate::QuietAfter,
     rex_enabled: bool,
+    share_enabled: bool,
     show_agent_idle_age: Option<bool>,
     show_agents: Option<bool>,
     show_agents_header: Option<bool>,
@@ -636,6 +641,7 @@ impl Config {
         config.herdr_2_terminals = settings.herdr_2_terminals.unwrap_or(false);
         config.herdr_core_enabled = settings.herdr_core_enabled.unwrap_or(true);
         config.rex_enabled = settings.rex_enabled;
+        config.share_enabled = settings.share_enabled;
         for (name, font, settings) in [
             ("sidebar", &mut config.sidebar, settings.sidebar.font),
             ("tabs", &mut config.tabs, settings.tabs),
