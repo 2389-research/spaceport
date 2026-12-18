@@ -11,6 +11,7 @@ spaceport COMMAND ... [--json] [--window ID]
   chat          Native views of sheprd-acp chats: start, list, show, or act on one
   briefing      One session the window lists: its status, opening it, or marking what was read
   observe       The sessions this app has read, read-only, and one of them by its target
+  share         The peers sharing this machine, by counts alone
   notes         Notes kept on worktrees
   worktree      Mute or unmute the caller's worktree
   host          List the window's hosts, show one, or mute one
@@ -180,6 +181,19 @@ spaceport observe show TARGET
     word for one row, so one from an earlier run, another window or before a
     daemon restarted names no session and exits 5. Nothing is read from the
     host again: the answer is the row the app already holds.
+
+=== share ===
+spaceport share list
+    The Spaceport instances sharing this machine, each by its session and
+    agent counts and nothing else: signed presence records read from this
+    instance's own directory. Read-only, and answered by this process: no
+    Spaceport has to run, no socket is opened, and nothing is typed into,
+    focused or changed. Sharing is off until `share_enabled` is set, and
+    while it is off nothing is read: turn it on with
+    `spaceport config set share_enabled true`. A record whose window
+    has passed is counted and left out: silence at expiry is revocation.
+    Exits 4 when no peer is left there, and 1 when the directory cannot be
+    read.
 
 === notes ===
 spaceport notes [list]

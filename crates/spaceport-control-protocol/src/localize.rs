@@ -23,6 +23,8 @@ impl Localize for Error {
             }
             // A record's own words, as its signing refused it.
             Self::Presence(error) => error.to_string(),
+            // A directory's own words, as its file access refused it.
+            Self::PresenceDirectory(error) => error.to_string(),
             // The running app's own answer, as it worded it.
             Self::Rejected { message, .. } => message.clone(),
             Self::SocketInUse { path: file } => {

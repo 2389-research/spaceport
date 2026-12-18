@@ -20,6 +20,9 @@ pub enum Error {
     /// A signed presence record, or the key that signs one, was refused.
     #[error("{0}")]
     Presence(#[from] crate::presence::Error),
+    /// A directory of presence records could not be read or written.
+    #[error("{0}")]
+    PresenceDirectory(#[from] crate::presence::DirectoryError),
     #[error("{message}")]
     Rejected {
         code: crate::protocol::ErrorCode,

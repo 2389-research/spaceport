@@ -26,11 +26,38 @@ use spaceport_settings_window::{look::SettingsLook, pages::sidebar::ambient};
 /// The gap the popover keeps from the sidebar's edge and the title bar.
 const GAP: f32 = 12.;
 
+/// Hands `event` back to the picker's field, which the key was not dispatched
+/// to: the gallery held the keyboard, so the field is not on the key's path and
+/// would never see it. The field takes the keyboard first, which is what says
+/// the next key is its own, and then the key is applied to it once — text the
+/// key types is inserted, and an edit like Backspace is made. The key's
+/// propagation stops here, because it has already been applied.
+pub(crate) fn hand_back_to_field(
+    field: &Entity<SearchInput>,
+    event: &KeyDownEvent,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let focus = field.read(cx).focus.clone();
+    if focus.is_focused(window) {
+        return;
+    }
+    window.focus(&focus, cx);
+    field.update(cx, |input, cx| match event.keystroke.key_char.as_ref() {
+        Some(typed) => input.replace_text_in_range(None, typed, window, cx),
+        None => input.key_down(event, window, cx),
+    });
+    cx.stop_propagation();
+}
+
 /// The gallery this window has open, with the field that filters it and the
 /// style a dismissal puts back.
 pub(super) struct AmbientPicker {
     picker: ambient::Picker,
     search: Entity<SearchInput>,
+    /// The gallery's own keyboard: the focus the cursor keys are handed to, so
+    /// that the tile they are on is announced as the list's active descendant.
+    gallery: FocusHandle,
     /// The style in force when the gallery opened, which its check marks and
     /// which dismissing it restores.
     baseline: Ambient,
@@ -65,9 +92,11 @@ impl SpaceportWindow {
             cx.notify();
         });
         let focus = search.read(cx).focus.clone();
+        let gallery = cx.focus_handle();
         self.menu.ambient = Some(AmbientPicker {
             picker: ambient::Picker::new(current),
             search,
+            gallery,
             baseline: current,
             _changed: changed,
         });
@@ -182,13 +211,16 @@ impl SpaceportWindow {
         }
     }
 
-    /// Steps, picks or closes the gallery on the keys it takes.
+    /// Takes the gallery's keys, whether the field or the gallery holds the
+    /// keyboard: the field's wrapper captures them before the field would keep
+    /// plain Left, Right, Home and End as caret moves, and every other key still
+    /// reaches the field to filter with.
     ///
-    /// The gallery listens in the capture phase, as it does in Settings,
-    /// because the field holding its query takes plain Left, Right, Home and
-    /// End as caret moves and stops them there: captured first, those keys step
-    /// the tiles instead, and every other key still reaches the field to filter
-    /// with.
+    /// The gallery answers its own keys while it holds the keyboard. Every other
+    /// key is the field's, and it was dispatched along the gallery's path, where
+    /// the field is not: it is handed back and applied to the field once, so a
+    /// reader who steps the cursor and then goes on typing filters the gallery
+    /// again instead of stepping it, and loses no key on the way.
     pub(super) fn ambient_picker_key(
         &mut self,
         event: &KeyDownEvent,
@@ -208,12 +240,35 @@ impl SpaceportWindow {
             .as_mut()
             .and_then(|ambient| ambient.picker.key(event, columns));
         let Some(intent) = intent else {
+            // A key the gallery has nothing for is the field's: it takes the
+            // keyboard back, and the query it types or edits filters the gallery
+            // again.
+            let field = self
+                .menu
+                .ambient
+                .as_ref()
+                .map(|ambient| ambient.search.clone());
+            if let Some(field) = field {
+                hand_back_to_field(&field, event, window, cx);
+            }
             return;
         };
         cx.stop_propagation();
         window.prevent_default();
         match intent {
-            ambient::Intent::Step => self.preview_ambient_selection(cx),
+            ambient::Intent::Step => {
+                // The keys are the cursor's now: the gallery holds them, so the
+                // tile they land on is the one assistive technology announces.
+                let focus = self
+                    .menu
+                    .ambient
+                    .as_ref()
+                    .map(|ambient| ambient.gallery.clone());
+                if let Some(focus) = focus {
+                    window.focus(&focus, cx);
+                }
+                self.preview_ambient_selection(cx);
+            }
             ambient::Intent::Dismiss => self.dismiss_menu(window, cx),
             ambient::Intent::Pick(style) => {
                 self.menu.ambient = None;
@@ -249,8 +304,18 @@ impl SpaceportWindow {
                 gallery_height: ambient::popover_gallery_height(f32::from(viewport.height)),
             },
             ambient::Supplied {
-                search: ambient.search.clone().into_any_element(),
+                search: div()
+                    .child(ambient.search.clone())
+                    // The field takes plain Left, Right, Home and End as caret
+                    // moves and stops them there, so the gallery's keys are
+                    // captured on the field's own wrapper first.
+                    .capture_key_down(cx.listener(Self::ambient_picker_key))
+                    .into_any_element(),
                 scroll: ambient.picker.scroll(),
+                keys: ambient::Keys {
+                    focus: ambient.gallery.clone(),
+                    on_key_down: Box::new(cx.listener(Self::ambient_picker_key)),
+                },
             },
             move |report, window, cx| {
                 let _ = view.update(cx, |this, cx| {
@@ -258,7 +323,6 @@ impl SpaceportWindow {
                 });
             },
         )
-        .capture_key_down(cx.listener(Self::ambient_picker_key))
         .into_any_element()
     }
 }
