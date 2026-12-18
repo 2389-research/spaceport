@@ -1,11 +1,17 @@
 //! The ambient scene's picker: the row's control, and the gallery it opens.
 //!
 //! Thirty styles name invented instruments, which a four-way strip cannot hold
-//! and a bare name does not explain, so the row keeps a control naming the
+//! and a bare name does not explain, so the row keeps a control showing the
 //! scene in force and the choice moves into a searchable gallery. The gallery
 //! lists every style as a tile under the three groups the handoff draws them
 //! in: the four Classic scenes, the ten Alien Instruments and the sixteen Exo
 //! Array studies in their four families.
+//!
+//! Every thumbnail is the style's own first frame, painted by
+//![`spaceport_sidebar::ambient::preview`] in the window's inks, so a light
+//! window gets light previews. Nothing in the gallery animates or reads the
+//! clock: a preview is composed once per style and painted again when the panel
+//! redraws, which is on a key or a pointer, never on a tick.
 //!
 //! The window owns the open picker — the field its query is typed into, what
 //! that query left and where its keys are — as it owns a dropdown. This module
@@ -22,11 +28,19 @@ use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::{fl, message};
 use spaceport_settings::{Ambient, corners};
-use spaceport_widgets::direction::Logical;
+use spaceport_sidebar::ambient::{self as scene, Ink};
+use spaceport_widgets::{direction::Logical, focus};
 use std::rc::Rc;
 
 /// The selector the row's control keeps, which the app's native checks click.
 const CONTROL: &str = "sidebar-ambient-control";
+/// How wide the box the row's control draws the scene in force in is, and how
+/// tall: the mockup's 2:1 thumbnail.
+const THUMB_WIDTH: f32 = 56.;
+const THUMB_HEIGHT: f32 = 28.;
+/// The glyph on the disc that marks the scene in force, as the mockup draws it:
+/// dark in either theme, whatever colour the disc takes.
+const CHECK_INK: u32 = 0x0d1a12;
 /// The width the window's nav takes at the start of it, and the panel's own
 /// inset from the page's edges, which the grid's width comes from.
 const NAV: f32 = 184.;
@@ -34,9 +48,13 @@ const INSET: f32 = 20.;
 /// The panel's padding, and the padding the gallery keeps inside it.
 const PADDING: f32 = 16.;
 const GRID_PAD: f32 = 2.;
-/// The width a tile takes on one row, and the gap the grid leaves between two.
+/// The narrowest a tile is drawn, and the gap the grid leaves between two: a
+/// row shares its width between the tiles it holds, as the mockup's
+/// `minmax(104px, 1fr)` tracks do.
 const TILE: f32 = 104.;
 const GAP: f32 = 8.;
+/// The corner a tile and the lift it draws under a pointer are rounded by.
+const TILE_CORNER: f32 = 7.;
 /// The styles the sidebar has always drawn, which lead [`Ambient::ALL`].
 const CLASSIC: usize = 4;
 /// The Alien Instruments studies, which follow the classic scenes.
@@ -247,13 +265,29 @@ fn stepped(index: usize, steps: isize, count: usize) -> usize {
 
 /// How many tiles a window `width` pixels wide lays on one row: the count the
 /// arrow keys step a row at a time, which is the wrap the grid draws, since
-/// every tile is [`TILE`] wide with a [`GAP`] between two.
+/// every tile is at least [`TILE`] wide with a [`GAP`] between two.
 pub fn columns(width: f32) -> usize {
-    let grid = width - NAV - INSET * 2. - PADDING * 2. - GRID_PAD * 2.;
+    let grid = grid_width(width);
     if !(grid.is_finite() && grid > 0.) {
         return 1;
     }
     (((grid + GAP) / (TILE + GAP)).floor() as usize).max(1)
+}
+
+/// The width one tile takes in a window `width` pixels wide: the columns the
+/// window fits share the grid between them, so a row fills the panel the way
+/// the mockup's `minmax(104px, 1fr)` tracks do, and no tile is drawn narrower
+/// than [`TILE`].
+pub fn tile_width(width: f32) -> f32 {
+    let columns = columns(width) as f32;
+    let grid = grid_width(width).max(TILE);
+    ((grid - GAP * (columns - 1.)) / columns).max(TILE)
+}
+
+/// The width the gallery's grid has in a window `width` pixels wide: the nav,
+/// the panel's insets and padding, and the grid's own padding taken off.
+fn grid_width(width: f32) -> f32 {
+    width - NAV - INSET * 2. - PADDING * 2. - GRID_PAD * 2.
 }
 
 /// The open picker: what the query left, the tile the keys are on and the
@@ -394,6 +428,8 @@ pub struct Values<'a> {
     pub selected: usize,
     /// The height of the window the picker fills, which sizes its gallery.
     pub viewport_height: f32,
+    /// The width of the window the picker fills, which sizes its tiles.
+    pub viewport_width: f32,
 }
 
 /// The row's control: the scene in force, over a button that opens the
@@ -414,7 +450,6 @@ pub fn control(
         .aria_expanded(open)
         .row()
         .items_center()
-        .justify_between()
         .gap(px(8.))
         .flex_none()
         .min_w(px(170.))
@@ -432,13 +467,62 @@ pub fn control(
                 .hover(|style| style.border_color(rgb(look.muted)))
                 .on_click(move |_, window, cx| on_open(window, cx))
         })
-        .child(div().min_w_0().truncate().child(name))
+        .child(
+            preview_thumb(current, look, CONTROL_THUMB.into(), None)
+                .w(px(THUMB_WIDTH))
+                .h(px(THUMB_HEIGHT))
+                .flex_none(),
+        )
+        .child(div().flex_1().min_w_0().truncate().child(name))
         .child(
             svg()
                 .path("icons/chevron-down.svg")
                 .size(px(12.))
                 .flex_none()
                 .text_color(rgb(look.muted)),
+        )
+}
+
+/// The selector the row's thumbnail answers to, which a test measures it by.
+const CONTROL_THUMB: &str = "sidebar-ambient-thumb";
+/// The selector the check on the scene in force answers to.
+const CHECK: &str = "settings-ambient-check";
+
+/// The box `ambient` is painted in: the scene's own first frame under a
+/// hairline, clipped to the box's corners, with `outline` drawn over the frame
+/// as the ring the scene in force carries.
+///
+/// The frame is painted in the look's inks, so a light window gets light
+/// previews, and it is a still: nothing here animates or reads the clock.
+fn preview_thumb(
+    ambient: Ambient,
+    look: SettingsLook<'_>,
+    selector: SharedString,
+    outline: Option<u32>,
+) -> Div {
+    let ink = Ink::of(&look);
+    div()
+        .debug_selector(move || selector.to_string())
+        .relative()
+        .rounded(px(corners::SMALL))
+        .overflow_hidden()
+        .child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, window, _| scene::preview(ambient, &ink, bounds, window),
+            )
+            .size_full(),
+        )
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(px(corners::SMALL))
+                .border_1()
+                .border_color(match outline {
+                    Some(color) => rgb(color),
+                    None => rgb(0x000000).opacity(0.35),
+                }),
         )
 }
 
@@ -587,6 +671,7 @@ fn gallery(
     scroll: &ScrollHandle,
     on_report: &Rc<OnReport>,
 ) -> impl IntoElement {
+    let width = tile_width(values.viewport_width);
     let mut drawn = 0;
     let mut grid = div()
         .id("settings-ambient-gallery")
@@ -605,7 +690,7 @@ fn gallery(
             Item::Caption(family) => grid.child(caption(look, family)),
             Item::Heading(section) => grid.child(heading(look, section)),
             Item::Tile(style) => {
-                let tile = tile(look, style, drawn, values, on_report);
+                let tile = tile(look, style, drawn, width, values, on_report);
                 drawn += 1;
                 grid.child(tile)
             }
@@ -634,12 +719,13 @@ fn caption(look: SettingsLook<'_>, family: Family) -> Div {
         .child(message(family.message(), &[]))
 }
 
-/// One style's tile: its name, the check while it is the scene in force, and
-/// the ring while the keys are on it.
+/// One style's tile: its preview over its name, the check while it is the
+/// scene in force, and the ring while the keys are on it.
 fn tile(
     look: SettingsLook<'_>,
     style: Ambient,
     index: usize,
+    width: f32,
     values: &Values<'_>,
     on_report: &Rc<OnReport>,
 ) -> Stateful<Div> {
@@ -647,50 +733,85 @@ fn tile(
     let selected = index == values.selected;
     let name: SharedString = message(style.message(), &[]).into();
     let spelling = style.as_str();
+    // The tile's own group, so the lift a pointer gives the tile brings its
+    // preview and its name up with it.
+    let group: SharedString = format!("settings-ambient-tile-{spelling}").into();
     let on_report = on_report.clone();
     div()
-        .id(SharedString::from(format!(
-            "settings-ambient-tile-{spelling}"
-        )))
+        .id(group.clone())
         .debug_selector(move || format!("settings-ambient-tile-{spelling}"))
         .role(Role::ListBoxOption)
         .aria_label(name.clone())
         .aria_selected(current)
-        .row()
-        .items_center()
-        .justify_between()
-        .gap(px(4.))
-        .w(px(TILE))
-        .min_h(px(28.))
-        .px(px(8.))
-        .py(px(4.))
-        .rounded(px(corners::SMALL))
+        .group(group.clone())
+        .relative()
+        .flex()
+        .flex_col()
+        .gap(px(5.))
+        .w(px(width))
+        .p(px(4.))
+        .rounded(px(TILE_CORNER))
         .border_1()
-        .border_color(rgb(if selected {
-            look.primary()
-        } else {
-            look.active
-        }))
-        .when(current, |tile| tile.bg(rgb(look.active)))
-        .cursor_pointer()
-        .hover(|style| style.bg(rgb(look.active)))
-        .text_size(look.text(11.))
-        .text_color(rgb(if current {
-            look.foreground
-        } else {
-            look.subtext()
-        }))
-        .when(current, |tile| tile.font_weight(FontWeight::SEMIBOLD))
-        .on_click(move |_, window, cx| on_report(Report::Pick(style), window, cx))
-        .child(div().min_w_0().truncate().child(name))
-        .when(current, |tile| {
-            tile.child(
-                div()
-                    .flex_none()
-                    .text_color(rgb(look.primary()))
-                    .child("\u{2713}"),
-            )
+        .border_color(match selected {
+            true => rgb(look.primary()),
+            false => rgb(0x000000).opacity(0.),
         })
+        .when(selected, |tile| tile.shadow(focus::ring(&look)))
+        .cursor_pointer()
+        .hover(|style| {
+            style
+                .bg(rgb(look.active).opacity(0.45))
+                .border_color(rgb(look.active))
+        })
+        .on_click(move |_, window, cx| on_report(Report::Pick(style), window, cx))
+        .child(
+            preview_thumb(
+                style,
+                look,
+                format!("settings-ambient-tile-{spelling}-thumb").into(),
+                current.then(|| look.primary()),
+            )
+            .w_full()
+            .aspect_ratio(2.)
+            .opacity(0.88)
+            .group_hover(group.clone(), |thumb| thumb.opacity(1.)),
+        )
+        .child(
+            div()
+                .w_full()
+                .min_w_0()
+                .truncate()
+                .text_size(look.text(11.))
+                .line_height(look.text(14.))
+                .text_color(rgb(match current {
+                    true => look.foreground,
+                    false => look.subtext(),
+                }))
+                .when(current, |caption| caption.font_weight(FontWeight::SEMIBOLD))
+                .group_hover(group.clone(), |caption| {
+                    caption.text_color(rgb(look.foreground))
+                })
+                .child(name),
+        )
+        .when(current, |tile| tile.child(check_badge(look)))
+}
+
+/// The disc over a tile's preview that marks the scene in force, which a test
+/// finds by [`CHECK`].
+fn check_badge(look: SettingsLook<'_>) -> impl IntoElement {
+    div()
+        .debug_selector(|| CHECK.into())
+        .absolute()
+        .top(px(8.))
+        .inset_e(px(8.))
+        .size(px(16.))
+        .rounded_full()
+        .bg(rgb(look.primary()))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(rgb(CHECK_INK))
+        .child(svg().path("icons/check.svg").size(px(10.)))
 }
 
 #[cfg(test)]

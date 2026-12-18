@@ -2,7 +2,7 @@
 //! its group, a query keeps only what it matches, the keys step and wrap by
 //! the columns the grid draws, a tile picks the style it names, and a click
 //! outside the panel or on its close button dismisses it.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used, clippy::unwrap_used)]
 use super::*;
 use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
@@ -18,6 +18,7 @@ struct Harness {
     items: Vec<Item>,
     query: String,
     selected: usize,
+    theme: Theme,
 }
 
 impl Render for Harness {
@@ -25,13 +26,14 @@ impl Render for Harness {
         let reports = self.reports.clone();
         let scroll = ScrollHandle::new();
         div().size_full().child(picker(
-            SettingsLook::new(&Theme::default(), BASE_UI_SIZE),
+            SettingsLook::new(&self.theme, BASE_UI_SIZE),
             Values {
                 current: self.current,
                 items: &self.items,
                 query: &self.query,
                 selected: self.selected,
                 viewport_height: 900.,
+                viewport_width: 960.,
             },
             Supplied {
                 search: div()
@@ -53,6 +55,17 @@ fn harness<'a>(
     query: &str,
     selected: usize,
 ) -> (Reports, &'a mut VisualTestContext) {
+    harness_in(cx, items, query, selected, Theme::default())
+}
+
+/// The same gallery drawn in `theme`.
+fn harness_in<'a>(
+    cx: &'a mut TestAppContext,
+    items: Vec<Item>,
+    query: &str,
+    selected: usize,
+    theme: Theme,
+) -> (Reports, &'a mut VisualTestContext) {
     let reports = Reports::default();
     let recorded = reports.clone();
     let query = query.to_owned();
@@ -62,10 +75,16 @@ fn harness<'a>(
         items,
         query,
         selected,
+        theme,
     });
     cx.simulate_resize(size(px(960.), px(900.)));
     draw(cx);
     (reports, cx)
+}
+
+/// `name`, leaked for a `debug_bounds` lookup, which takes a `'static` one.
+fn selector(name: core::fmt::Arguments<'_>) -> &'static str {
+    Box::leak(format!("{name}").into_boxed_str())
 }
 
 fn draw(cx: &mut VisualTestContext) {
@@ -291,6 +310,24 @@ fn the_columns_are_the_tiles_a_window_fits() {
     assert_eq!(columns(f32::NAN), 1);
 }
 
+/// The columns share the grid between them, so six tiles at the window's own
+/// size are the mockup's 110 pixels each, and no window draws one narrower than
+/// the least a tile takes.
+#[test]
+fn the_tiles_share_the_grid_the_columns_draw() {
+    assert_eq!(tile_width(960.), 110.);
+    for width in [960., 1200., 700., 640., 0.] {
+        let columns = columns(width);
+        let drawn = columns as f32 * tile_width(width) + GAP * (columns - 1) as f32;
+        assert!(tile_width(width) >= TILE, "{width} draws a narrow tile");
+        assert!(
+            drawn <= grid_width(width).max(TILE) + 1e-3,
+            "{width} draws past its grid"
+        );
+    }
+    assert_eq!(tile_width(f32::NAN), TILE);
+}
+
 /// The line above the gallery counts what the query left of the thirty there
 /// are, or names the thirty while it is empty.
 #[test]
@@ -302,6 +339,7 @@ fn the_count_names_what_the_query_left() {
             query,
             selected: 0,
             viewport_height: 900.,
+            viewport_width: 960.,
         })
     };
     assert_eq!(
@@ -326,6 +364,7 @@ fn the_count_names_what_the_query_left() {
             query: "hlarg",
             selected: 0,
             viewport_height: 900.,
+            viewport_width: 960.,
         }),
         fl!("settings-ambient-picker-no-match", query = "hlarg")
     );
@@ -343,19 +382,51 @@ fn a_tile_picks_the_style_it_names(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("settings-ambient-no-match").is_none());
     for style in Ambient::ALL {
         assert!(
-            cx.debug_bounds(Box::leak(
-                format!("settings-ambient-tile-{}", style.as_str()).into_boxed_str()
-            ))
+            cx.debug_bounds(selector(format_args!(
+                "settings-ambient-tile-{}",
+                style.as_str()
+            )))
             .is_some(),
             "{style:?} is a tile"
         );
+        let thumb = cx
+            .debug_bounds(selector(format_args!(
+                "settings-ambient-tile-{}-thumb",
+                style.as_str()
+            )))
+            .unwrap_or_else(|| panic!("{style:?} has no preview"));
+        assert_eq!(
+            thumb.size.height * 2.,
+            thumb.size.width,
+            "{style:?} draws its preview off a 2:1 box"
+        );
     }
-    click(cx, "settings-ambient-tile-vigil");
+    click(cx, "settings-ambient-tile-starfield");
     assert!(
-        matches!(reported(&reports), Some(Report::Pick(Ambient::Vigil))),
+        matches!(reported(&reports), Some(Report::Pick(Ambient::Starfield))),
         "{:?}",
         reports.borrow()
     );
+}
+
+/// A light window draws the same gallery, its tiles and their previews, because
+/// nothing in the picker is a fixed colour: the panel, the borders and the inks
+/// each preview is painted in come from the theme.
+#[gpui::test]
+fn a_light_window_draws_the_gallery_in_its_own_inks(cx: &mut TestAppContext) {
+    let light = Theme::builtin("Atom One Light").expect("a bundled light theme");
+    let (_, cx) = harness_in(cx, items(""), "", 0, light);
+    assert!(cx.debug_bounds("settings-ambient-picker").is_some());
+    for style in [Ambient::Starfield, Ambient::Strata, Ambient::Wayfinder] {
+        assert!(
+            cx.debug_bounds(selector(format_args!(
+                "settings-ambient-tile-{}-thumb",
+                style.as_str()
+            )))
+            .is_some(),
+            "{style:?} draws its preview in the light theme"
+        );
+    }
 }
 
 /// A query the gallery has nothing for says so, and draws no tile. A click

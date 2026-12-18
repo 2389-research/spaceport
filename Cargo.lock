@@ -7338,6 +7338,7 @@ dependencies = [
  "spaceport-i18n",
  "spaceport-icons",
  "spaceport-settings",
+ "spaceport-sidebar",
  "spaceport-widgets",
 ]
 

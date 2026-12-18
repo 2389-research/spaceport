@@ -61,6 +61,46 @@ fn in_view(cx: &mut VisualTestContext, tile: &'static str) -> bool {
     tile.top() >= gallery.top() && tile.bottom() <= gallery.bottom() + px(1.)
 }
 
+/// The row's control draws the scene in force at 56 × 28 beside its name, every
+/// tile draws its own preview above the name it is picked by, and the scene in
+/// force carries the check.
+#[gpui::test]
+fn the_control_and_every_tile_show_their_scene(cx: &mut TestAppContext) {
+    let (_view, cx) = sidebar(cx);
+    let thumb = cx
+        .debug_bounds("sidebar-ambient-thumb")
+        .unwrap_or_else(|| panic!("the row draws the scene in force"));
+    assert_eq!(thumb.size.width, px(56.));
+    assert_eq!(thumb.size.height, px(28.));
+    let control = cx.debug_bounds("sidebar-ambient-control").unwrap();
+    assert!(
+        thumb.left() >= control.left() && thumb.right() < control.right(),
+        "the thumbnail sits inside the control"
+    );
+    open(cx);
+    for style in [Ambient::Off, Ambient::Strata, Ambient::Cleavage] {
+        let thumb = cx
+            .debug_bounds(Box::leak(
+                format!("settings-ambient-tile-{}-thumb", style.as_str()).into_boxed_str(),
+            ))
+            .unwrap_or_else(|| panic!("{style:?} draws no preview"));
+        assert_eq!(
+            thumb.size.height * 2.,
+            thumb.size.width,
+            "{style:?} draws its preview off a 2:1 box"
+        );
+    }
+    // The window opens on Off, so Off's tile is the one carrying the check.
+    let check = cx
+        .debug_bounds("settings-ambient-check")
+        .unwrap_or_else(|| panic!("the scene in force carries the check"));
+    let off = cx.debug_bounds("settings-ambient-tile-off").unwrap();
+    assert!(
+        check.right() <= off.right() && check.top() >= off.top(),
+        "the check sits on the tile of the scene in force"
+    );
+}
+
 #[gpui::test]
 fn the_control_opens_the_gallery_and_a_tile_picks_its_style(cx: &mut TestAppContext) {
     let (view, cx) = sidebar(cx);

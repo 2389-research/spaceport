@@ -15,6 +15,7 @@ gpui.workspace               = true
 spaceport-icons.workspace    = true
 spaceport-i18n.workspace     = true
 spaceport-settings.workspace = true
+spaceport-sidebar.workspace  = true
 spaceport-widgets.workspace  = true
 
 [dev-dependencies]
