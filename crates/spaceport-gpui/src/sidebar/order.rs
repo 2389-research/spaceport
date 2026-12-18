@@ -44,6 +44,19 @@ impl SpaceportWindow {
             .count() as u32
     }
 
+    /// The inks the ambient scene draws in: the theme's own two, or, under
+    /// `[sidebar] ambient_colours = "own"`, the colours the handoff authored for
+    /// the study in force on the side of the panel this window's theme paints.
+    /// The blocked beacon keeps the theme's status red either way.
+    pub(super) fn ambient_ink(&self) -> spaceport_sidebar::ambient::Ink {
+        let style = &self.config.sidebar_style;
+        spaceport_sidebar::ambient::Ink::for_scene(
+            &self.theme,
+            spaceport_sidebar::ambient::study::scene(style.ambient),
+            style.ambient_colours,
+        )
+    }
+
     /// Whether the expanded list arranges its hosts under tag sections, which
     /// fold. `headed` is whether hosts have headers at all, and `query` what
     /// the device tree is searched for: results are not arranged by group.

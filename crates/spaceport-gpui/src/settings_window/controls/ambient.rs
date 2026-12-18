@@ -102,6 +102,7 @@ impl SettingsWindow {
                 SettingsLook::new(&self.theme, self.config.ui.size),
                 ambient::Values {
                     current: self.config.sidebar_style.ambient,
+                    colours: self.config.sidebar_style.ambient_colours,
                     items: picker.items(),
                     query: &query,
                     selected: picker.selected(),

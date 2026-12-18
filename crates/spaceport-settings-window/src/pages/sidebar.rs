@@ -19,8 +19,8 @@ use spaceport_settings::catalog::{self, Entry};
 use spaceport_settings::fields::{DropdownField, NumberField, Spacing};
 use spaceport_settings::preferences::Preference;
 use spaceport_settings::{
-    AgentIdleIcon, AgentsPlacement, Ambient, DeviceFooter, FontConfig, LayoutMode, QuietAfter,
-    SelectMode,
+    AgentIdleIcon, AgentsPlacement, Ambient, AmbientColours, DeviceFooter, FontConfig, LayoutMode,
+    QuietAfter, SelectMode,
 };
 use std::rc::Rc;
 
@@ -45,6 +45,15 @@ const FOOTERS: [(DeviceFooter, &str); 3] = [
     (DeviceFooter::Auto, "settings-sidebar-footer-auto"),
     (DeviceFooter::Never, "settings-sidebar-footer-never"),
 ];
+/// Whose colours the ambient scene draws in, with the message naming each: the
+/// theme's own pair first, as the default, then the study's own.
+const COLOURS: [(AmbientColours, &str); 2] = [
+    (
+        AmbientColours::Theme,
+        "settings-sidebar-ambient-colours-theme",
+    ),
+    (AmbientColours::Own, "settings-sidebar-ambient-colours-own"),
+];
 /// Where a device's agents are listed, with the message naming it.
 const PLACEMENTS: [(AgentsPlacement, &str); 2] = [
     (AgentsPlacement::Panel, "settings-sidebar-placement-panel"),
@@ -66,6 +75,8 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[HOSTS_EMPTY, HOST_TINT, LAYOUT, SPACIN
 pub enum Report {
     /// The activity bar switch flipped to this.
     ActivityBar(bool),
+    /// Whose colours the ambient scene draws in was switched to this.
+    AmbientColours(AmbientColours),
     /// The ambient picker's control was clicked: the window opens the gallery
     /// its twenty-seven styles are picked in.
     AmbientOpen,
@@ -119,6 +130,8 @@ pub struct Values<'a> {
     pub agents_placement: AgentsPlacement,
     /// The ambient scene drawn behind the sidebar rows.
     pub ambient: Ambient,
+    /// Whose colours the ambient scene draws in.
+    pub ambient_colours: AmbientColours,
     /// Whether the gallery the ambient control opens is over the page.
     pub ambient_open: bool,
     /// When the device footer is drawn.
@@ -200,11 +213,11 @@ impl<'a> Drawn<'a> {
             .children(self.host_rows())
     }
 
-    /// The preset, then the switches and marks the sidebar draws for itself,
-    /// in the order the page lists them.
+    /// The preset and the marks the sidebar draws for itself, then the agents'
+    /// own rows and the ambient scene's, in the order the page lists them.
     fn layout_rows(&self) -> Vec<ui::Row<'a>> {
         let values = self.values;
-        vec![
+        let mut rows = vec![
             self.dropdown_row(
                 &catalog::SIDEBAR_LAYOUT,
                 DropdownField::Layout,
@@ -235,6 +248,51 @@ impl<'a> Drawn<'a> {
                 values.ready,
                 Report::DeviceFooter,
             ),
+        ];
+        rows.extend(self.agent_rows());
+        rows.extend([
+            self.preference_row(
+                &catalog::SIDEBAR_SHOW_SEARCH,
+                "sidebar-show-search-toggle",
+                values.show_search,
+                Preference::ShowSidebarSearch(!values.show_search),
+            ),
+            self.preference_row(
+                &catalog::SIDEBAR_REPOSITORY_ICONS,
+                "sidebar-repository-icons-toggle",
+                values.show_repository_icons,
+                Preference::ShowRepositoryIcons(!values.show_repository_icons),
+            ),
+            self.preference_row(
+                &catalog::SIDEBAR_DEVICE_ICONS,
+                "sidebar-device-icons-toggle",
+                values.show_device_icons,
+                Preference::ShowDeviceIcons(!values.show_device_icons),
+            ),
+            self.preference_row(
+                &catalog::SIDEBAR_SHOW_CORE_GROUPS,
+                "sidebar-show-core-groups-toggle",
+                values.show_core_groups,
+                Preference::ShowCoreGroups(!values.show_core_groups),
+            ),
+            self.ambient_row(&catalog::SIDEBAR_AMBIENT),
+            self.segmented_row(
+                &catalog::SIDEBAR_AMBIENT_COLOURS,
+                "sidebar-ambient-colours-control",
+                &choices(&COLOURS),
+                values.ambient_colours,
+                values.ready,
+                Report::AmbientColours,
+            ),
+        ]);
+        rows
+    }
+
+    /// The agents' own rows: whether the sidebar lists them, where it lists
+    /// them, how their idle time reads and what symbol marks it.
+    fn agent_rows(&self) -> Vec<ui::Row<'a>> {
+        let values = self.values;
+        vec![
             self.switch_row(
                 &catalog::SIDEBAR_SHOW_AGENTS,
                 "sidebar-show-agents-toggle",
@@ -277,31 +335,6 @@ impl<'a> Drawn<'a> {
                 values.agent_idle_icon,
                 AgentIdleIcon::message,
             ),
-            self.preference_row(
-                &catalog::SIDEBAR_SHOW_SEARCH,
-                "sidebar-show-search-toggle",
-                values.show_search,
-                Preference::ShowSidebarSearch(!values.show_search),
-            ),
-            self.preference_row(
-                &catalog::SIDEBAR_REPOSITORY_ICONS,
-                "sidebar-repository-icons-toggle",
-                values.show_repository_icons,
-                Preference::ShowRepositoryIcons(!values.show_repository_icons),
-            ),
-            self.preference_row(
-                &catalog::SIDEBAR_DEVICE_ICONS,
-                "sidebar-device-icons-toggle",
-                values.show_device_icons,
-                Preference::ShowDeviceIcons(!values.show_device_icons),
-            ),
-            self.preference_row(
-                &catalog::SIDEBAR_SHOW_CORE_GROUPS,
-                "sidebar-show-core-groups-toggle",
-                values.show_core_groups,
-                Preference::ShowCoreGroups(!values.show_core_groups),
-            ),
-            self.ambient_row(&catalog::SIDEBAR_AMBIENT),
         ]
     }
 
@@ -312,6 +345,7 @@ impl<'a> Drawn<'a> {
         ui::row(self.look, entry).control(ambient::control(
             self.look,
             self.values.ambient,
+            self.values.ambient_colours,
             self.values.ready,
             self.values.ambient_open,
             move |window, cx| on_report(Report::AmbientOpen, window, cx),

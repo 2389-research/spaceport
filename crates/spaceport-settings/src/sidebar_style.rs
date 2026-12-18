@@ -294,6 +294,32 @@ impl Ambient {
     }
 }
 
+/// Which colours an ambient scene draws in: the theme's own two inks, as every
+/// scene has drawn since the port, or the two hues the handoff authored for the
+/// study itself.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AmbientColours {
+    /// The theme's primary accent and muted colour: one pair of inks for every
+    /// scene, and what a config that never names this key draws.
+    #[default]
+    Theme,
+    /// The study's own two hues, which the handoff picked a dark panel's and a
+    /// light panel's variant of. The blocked beacon keeps the theme's status
+    /// red: its mark is the fleet's state, not an instrument the handoff drew.
+    Own,
+}
+
+impl AmbientColours {
+    /// The config spelling, which deserializing reads back.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Theme => "theme",
+            Self::Own => "own",
+        }
+    }
+}
+
 /// Sidebar styling the config file adds to a layout preset.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SidebarStyle {
@@ -303,6 +329,8 @@ pub struct SidebarStyle {
     pub activity_bar: bool,
     /// The ambient animation behind the sidebar rows. Off by default.
     pub ambient: Ambient,
+    /// `ambient_colours`: whose colours the ambient scene draws in.
+    pub ambient_colours: AmbientColours,
     pub device_footer: DeviceFooter,
     /// A colour per host, keyed by the host's display name, as `0xRRGGBB`.
     pub hosts: BTreeMap<String, u32>,
@@ -315,6 +343,7 @@ impl Default for SidebarStyle {
         Self {
             activity_bar: true,
             ambient: Ambient::default(),
+            ambient_colours: AmbientColours::default(),
             device_footer: DeviceFooter::default(),
             hosts: BTreeMap::new(),
             overrides: SidebarOverrides::default(),
@@ -348,6 +377,7 @@ pub struct SidebarSettings {
     pub(super) select: SelectMode,
     pub(super) device_footer: DeviceFooter,
     pub(super) ambient: Ambient,
+    pub(super) ambient_colours: AmbientColours,
     pub(super) hosts: BTreeMap<String, String>,
     pub(super) activity_bar: Option<bool>,
 }
@@ -371,6 +401,7 @@ impl SidebarSettings {
         Ok(SidebarStyle {
             activity_bar: self.activity_bar.unwrap_or(true),
             ambient: self.ambient,
+            ambient_colours: self.ambient_colours,
             device_footer: self.device_footer,
             hosts,
             overrides: self.overrides,
@@ -408,6 +439,7 @@ impl<'de> Deserialize<'de> for SidebarSettings {
                         "select" => settings.select = map.next_value()?,
                         "device_footer" => settings.device_footer = map.next_value()?,
                         "ambient" => settings.ambient = map.next_value()?,
+                        "ambient_colours" => settings.ambient_colours = map.next_value()?,
                         "activity_bar" => settings.activity_bar = Some(map.next_value()?),
                         "hosts" => settings.hosts = map.next_value()?,
                         _ => {

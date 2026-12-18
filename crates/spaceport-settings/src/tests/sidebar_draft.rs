@@ -3,7 +3,7 @@
 //! back to the value the file already had.
 
 use crate::sidebar_draft::{SidebarIntent, SidebarTouched, diff_preferences, touched_preferences};
-use crate::{Config, Preference};
+use crate::{AmbientColours, Config, Preference};
 
 /// A saved config and a draft of it that indents rows and colours one host.
 fn saved_and_draft() -> (Config, SidebarIntent) {
@@ -38,6 +38,25 @@ fn a_key_dragged_back_to_the_file_s_value_is_still_written_on_quit() {
         [Preference::SidebarIndent(None)],
         "a quit cannot know what an in-flight save left, so it writes the revert"
     );
+}
+
+/// A draft that changes only whose colours the ambient scene draws in writes
+/// that one key: every other `[sidebar]` key stays as the file has it.
+#[test]
+fn a_draft_that_changes_only_the_scene_colours_writes_only_that_key() {
+    let saved = Config::default();
+    let mut intent = SidebarIntent::of(&saved);
+    intent.style.ambient_colours = AmbientColours::Own;
+    intent.touched = SidebarTouched::between(&saved.sidebar_style, &intent.style);
+    assert_eq!(
+        diff_preferences(&saved, &intent),
+        [Preference::SidebarAmbientColours(AmbientColours::Own)]
+    );
+    let mut decided = Config::default();
+    intent.overlay(&mut decided);
+    let mut expected = Config::default();
+    expected.sidebar_style.ambient_colours = AmbientColours::Own;
+    assert_eq!(decided.sidebar_style, expected.sidebar_style);
 }
 
 #[test]

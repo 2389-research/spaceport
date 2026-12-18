@@ -109,3 +109,52 @@ fn ambient_styles_are_named_in_display_order() {
     );
     assert_eq!(Ambient::default(), Ambient::ALL[0]);
 }
+
+/// `ambient_colours` spells its two values the way the file does, and a config
+/// that never names it draws the theme's inks, as every config did before the
+/// key existed.
+#[test]
+fn ambient_colours_default_to_the_theme_and_parse_its_two_spellings() -> anyhow::Result<()> {
+    use crate::AmbientColours;
+    for config in [
+        Config::default(),
+        Config::parse("")?,
+        Config::parse(DEFAULT_CONFIG)?,
+        Config::parse("[sidebar]\nambient = \"lock\"")?,
+    ] {
+        assert_eq!(config.sidebar_style.ambient_colours, AmbientColours::Theme);
+        assert_eq!(config.sidebar_style.ambient_colours.as_str(), "theme");
+    }
+    for (spelling, colours) in [
+        ("theme", AmbientColours::Theme),
+        ("own", AmbientColours::Own),
+    ] {
+        assert_eq!(colours.as_str(), spelling);
+        assert_eq!(
+            Config::parse(&format!("[sidebar]\nambient_colours = \"{spelling}\""))?
+                .sidebar_style
+                .ambient_colours,
+            colours
+        );
+    }
+    assert_eq!(AmbientColours::default(), AmbientColours::Theme);
+    Ok(())
+}
+
+#[test]
+fn malformed_ambient_colours_are_refused() -> anyhow::Result<()> {
+    for bad in [
+        "\"art\"",
+        "\"instrument\"",
+        "\"Theme\"",
+        "\"Own\"",
+        "\"\"",
+        "true",
+        "1",
+        "[]",
+    ] {
+        let parsed = Config::parse(&format!("[sidebar]\nambient_colours = {bad}"));
+        assert!(parsed.is_err(), "{bad} parsed as {parsed:?}");
+    }
+    Ok(())
+}

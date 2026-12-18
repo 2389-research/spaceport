@@ -6,7 +6,7 @@
 use super::*;
 use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
-use spaceport_settings::Theme;
+use spaceport_settings::{AmbientColours, Theme};
 use std::{cell::RefCell, rc::Rc};
 
 /// Every report the picker made, in the order its controls made them.
@@ -29,6 +29,7 @@ impl Render for Harness {
             SettingsLook::new(&self.theme, BASE_UI_SIZE),
             Values {
                 current: self.current,
+                colours: AmbientColours::default(),
                 items: &self.items,
                 query: &self.query,
                 selected: self.selected,
@@ -441,6 +442,7 @@ fn the_count_names_what_the_query_left() {
     let counted_for = |query: &str| {
         counted(&Values {
             current: Ambient::Off,
+            colours: AmbientColours::default(),
             items: &items(query),
             query,
             selected: 0,
@@ -466,6 +468,7 @@ fn the_count_names_what_the_query_left() {
     assert_eq!(
         no_match(&Values {
             current: Ambient::Off,
+            colours: AmbientColours::default(),
             items: &items("hlarg"),
             query: "hlarg",
             selected: 0,
@@ -587,4 +590,42 @@ fn every_id_the_picker_names_is_a_message() {
         spaceport_i18n::takes("settings-ambient-picker-no-match"),
         Some(query)
     );
+}
+
+/// A preview is painted in the inks the config asks for: the study's own duotone
+/// in the variant for the side the window's panel is on, or the window's own two
+/// inks while the setting asks for them, which is what the layer behind the
+/// sidebar's rows draws too.
+#[test]
+fn a_preview_takes_the_inks_the_setting_asks_for() {
+    let dark_theme = Theme::default();
+    let light_theme = Theme {
+        active: 0xe4e1d8,
+        background: 0xf7f6f2,
+        foreground: 0x23211d,
+        muted: 0x8a847a,
+        surface: 0xffffff,
+        ..Theme::default()
+    };
+    for (theme, primary, muted) in [
+        (&dark_theme, 0xff795c, 0xffde8d),
+        (&light_theme, 0xa02e11, 0x705200),
+    ] {
+        let look = SettingsLook::new(theme, BASE_UI_SIZE);
+        let own = preview_ink(look, Ambient::Strata, AmbientColours::Own);
+        assert_eq!(own.accent, primary, "Strata's own primary");
+        assert_eq!(own.star, muted, "Strata's own muted");
+        assert_eq!(
+            preview_ink(look, Ambient::Strata, AmbientColours::Theme),
+            Ink::of(theme),
+            "the theme's inks are the default"
+        );
+        // A style with no study keeps the window's own inks either way.
+        for style in [Ambient::Off, Ambient::Beacon] {
+            assert_eq!(
+                preview_ink(look, style, AmbientColours::Own),
+                Ink::of(theme)
+            );
+        }
+    }
 }

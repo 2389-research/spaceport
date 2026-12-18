@@ -11,7 +11,7 @@ use crate::sidebar::layout_tests::{fixture_window, full_draw, run_frames, snapsh
 use crate::state::{ConnectionStatus, LiveState};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use spaceport_client::{ConnectTarget, protocol::AgentStatus};
-use spaceport_settings::Ambient;
+use spaceport_settings::{Ambient, AmbientColours};
 use spaceport_sidebar::ambient::study::{self, Scene};
 use spaceport_sidebar::device_scope::DeviceScope;
 use spaceport_widgets::direction::Direction;
@@ -607,4 +607,51 @@ fn the_blocked_count_ignores_the_sidebar_filters_and_a_dead_socket(cx: &mut Test
             "hiding the host an agent blocks on cannot darken the beacon"
         );
     });
+}
+
+/// `[sidebar] ambient_colours` reaches the inks the layer is painted in: the
+/// study's own two hues, in the variant for the theme's own panel, once the
+/// setting asks for them, and the theme's two inks while it does not.
+#[gpui::test]
+fn a_scene_draws_the_inks_the_setting_asks_for(cx: &mut TestAppContext) {
+    let ink_with = |ambient: Ambient, colours: AmbientColours, cx: &mut TestAppContext| {
+        let (panel, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = fixture_window(window, cx);
+            view.config.sidebar_style.ambient = ambient;
+            view.config.sidebar_style.ambient_colours = colours;
+            view
+        });
+        cx.simulate_resize(size(px(1000.), px(800.)));
+        cx.update(|window, cx| full_draw(window, cx).clear(cx));
+        panel.read_with(cx, |panel, _| (panel.ambient_ink(), panel.theme.clone()))
+    };
+
+    // Strata's authored duotone: coral over cream on the handoff's dark panel,
+    // which the fixture's default theme is.
+    let (own, theme) = ink_with(Ambient::Strata, AmbientColours::Own, cx);
+    assert_eq!(own.accent, 0xff795c, "Strata's own primary ink");
+    assert_eq!(own.star, 0xffde8d, "Strata's own muted ink");
+    assert_eq!(
+        own,
+        spaceport_sidebar::ambient::Ink::for_scene(
+            &theme,
+            study::scene(Ambient::Strata),
+            AmbientColours::Own,
+        )
+    );
+
+    // The default, and the style the file had before the key existed: the
+    // theme's own two inks, whatever the study.
+    let (themed, theme) = ink_with(Ambient::Strata, AmbientColours::Theme, cx);
+    assert_eq!(
+        themed,
+        spaceport_sidebar::ambient::Ink::of(&theme),
+        "the theme's inks are the default"
+    );
+    assert_ne!(themed, own, "the two settings draw differently");
+
+    // A scene with no study keeps the theme's inks even with its own colours
+    // asked for: the beacon's red is the fleet's, not an instrument's.
+    let (beacon, theme) = ink_with(Ambient::Beacon, AmbientColours::Own, cx);
+    assert_eq!(beacon, spaceport_sidebar::ambient::Ink::of(&theme));
 }

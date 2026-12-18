@@ -56,7 +56,7 @@ impl Render for AmbientView {
                     .bg(view.fill().panel(theme.sidebar_background()))
                     .children(ambient::layer(
                         view.config.sidebar_style.ambient,
-                        ambient::Ink::of(theme),
+                        view.ambient_ink(),
                         view.blocked_agents(),
                         &view.ambient_occupancy,
                     ))
