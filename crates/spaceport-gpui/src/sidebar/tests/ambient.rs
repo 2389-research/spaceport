@@ -13,6 +13,7 @@ use spaceport_sidebar::ambient::{
     FAINT_CEILING, FLOOR, Ink, marks,
     study::{self, Scene, Study},
 };
+use spaceport_widgets::direction::Direction;
 use std::time::Duration;
 
 /// The three scenes the sidebar has always drawn, which fill the whole panel
@@ -272,6 +273,40 @@ fn the_scene_lies_behind_the_panel_beside_the_activity_bar(cx: &mut TestAppConte
         scene.left(),
         sidebar.left(),
         "the scene starts at the panel"
+    );
+    assert_eq!(scene.size.width, sidebar.size.width);
+    assert_eq!(scene.size.height, sidebar.size.height);
+}
+
+/// The bar leads from the panel's start, so a right-to-left layout keeps the
+/// scene past it on the panel's other side rather than under it.
+#[gpui::test]
+fn the_scene_lies_beside_the_activity_bar_right_to_left(cx: &mut TestAppContext) {
+    let previous = crate::direction::current();
+    crate::direction::set(Direction::Rtl);
+    let (_, cx) = cx.add_window_view(move |window, cx| {
+        let mut view = fixture_window(window, cx);
+        view.config.sidebar_style.ambient = Ambient::Warp;
+        view.config.sidebar_style.activity_bar = true;
+        view
+    });
+    cx.simulate_resize(size(px(1000.), px(800.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let bar = cx.debug_bounds("activity-bar").expect("the bar leads");
+    let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
+    let scene = cx
+        .debug_bounds("sidebar-ambient")
+        .expect("the scene is drawn");
+    crate::direction::set(previous);
+    assert_eq!(
+        scene.right(),
+        bar.left(),
+        "the scene ends where the bar starts"
+    );
+    assert_eq!(
+        scene.right(),
+        sidebar.right(),
+        "the scene ends at the panel"
     );
     assert_eq!(scene.size.width, sidebar.size.width);
     assert_eq!(scene.size.height, sidebar.size.height);

@@ -393,6 +393,11 @@ size = 12
 # Settings sits at its foot. false keeps the plain sidebar.
 # activity_bar = true
 
+# An optional scene painted behind the sidebar's rows: "off" paints exactly
+# what the sidebar drew before the scene existed. The other styles and what
+# each draws are in docs/ambient-styles.md; Settings lists them all.
+# ambient = "off"
+
 # A colour per host, keyed by the host's name in the sidebar, as #rgb or
 # #rrggbb. It washes the host's header, its workspace rows, and its agents'
 # rows faintly, so a long list reads by colour. Names with spaces go in quotes.

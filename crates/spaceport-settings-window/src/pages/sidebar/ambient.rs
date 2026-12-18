@@ -323,9 +323,9 @@ impl Picker {
     /// is not the gallery's, which is every key the search field types with.
     pub fn key(&mut self, event: &KeyDownEvent, columns: usize) -> Option<Intent> {
         // A plain key alone: with a modifier it is the field's own editing, as
-        // Cmd-Left takes the caret to the start of the query.
-        let modifiers = event.keystroke.modifiers;
-        if modifiers.shift || modifiers.control || modifiers.alt || modifiers.platform {
+        // Cmd-Left takes the caret to the start of the query and Fn-Left the
+        // caret to the start of the line.
+        if event.keystroke.modifiers.modified() {
             return None;
         }
         let count = tiles(&self.items);

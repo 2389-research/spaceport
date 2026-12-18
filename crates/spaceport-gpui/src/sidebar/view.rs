@@ -22,6 +22,7 @@ mod ambient;
 pub(crate) use ambient::AmbientView;
 
 use super::{SidebarMode, agents::Indicators};
+use crate::direction::Logical;
 use crate::window::SpaceportWindow;
 use gpui::{
     AnyElement, AnyView, Empty, Entity, StyleRefinement, ViewElement, WeakEntity, Window, div,
@@ -131,8 +132,10 @@ pub(crate) fn element(
 /// The sidebar's panel in the window body, `width` wide as its mode lays it
 /// out: the rows and whatever else the sidebar draws, with the ambient scene
 /// under them when `ambient` is given. The scene fills the panel from `inset`,
-/// the panel's top-left corner, because the activity bar's icons and title take
-/// a share of the column the scene does not lie under.
+/// the panel's start corner, because the activity bar's icons and title take a
+/// share of the column the scene does not lie under. The inset is the start's,
+/// as the activity bar is laid out from the start: the scene sits below and to
+/// the bar's right in a right-to-left language.
 ///
 /// A panel with no scene is the element alone, as it has always been.
 pub(crate) fn panel(
@@ -144,7 +147,7 @@ pub(crate) fn panel(
     let Some(ambient) = ambient else {
         return rows.into_any_element();
     };
-    let (left, top) = inset;
+    let (start, top) = inset;
     div()
         .debug_selector(|| "sidebar-panel".into())
         .relative()
@@ -155,9 +158,9 @@ pub(crate) fn panel(
         .child(
             div()
                 .absolute()
-                .left(px(left))
+                .inset_s(px(start))
+                .inset_e(px(0.))
                 .top(px(top))
-                .right_0()
                 .bottom_0()
                 // Nothing of a scene reaches past the panel it lights.
                 .overflow_hidden()
@@ -184,9 +187,9 @@ impl SpaceportWindow {
     }
 
     /// Where the scene's panel starts inside the sidebar column, from the
-    /// column's top-left corner: the whole column, unless the activity bar
-    /// leads it, where the bar's icons and the Workspaces title take the
-    /// column's first `BAR_WIDTH` and `activity_title_height()`.
+    /// column's start corner: the whole column, unless the activity bar leads
+    /// it, where the bar's icons and the Workspaces title take the column's
+    /// first `BAR_WIDTH` and `activity_title_height()` from the start.
     pub(crate) fn ambient_inset(&self) -> (f32, f32) {
         match self.activity_bar_leads() {
             true => (super::activity::BAR_WIDTH, self.activity_title_height()),
