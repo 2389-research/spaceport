@@ -88,7 +88,8 @@ pub fn frame(
 }
 
 /// The same frame, keeping `retained` — the gap the ambient layer last drew a
-/// figure in, in panel pixels — while the rows still leave it clear.
+/// figure in, in panel pixels — while it is still in contention with the
+/// roomiest run the rows leave.
 #[allow(
     clippy::too_many_arguments,
     reason = "2026-12-17: the frame's seven inputs are the handoff's contract; the retained gap is the eighth"

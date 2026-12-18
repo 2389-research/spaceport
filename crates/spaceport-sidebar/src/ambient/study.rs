@@ -78,7 +78,8 @@ pub fn frame(study: Study, width: f32, height: f32, seconds: f32, bands: &[(f32,
 }
 
 /// The same frame, keeping `retained` — the gap the ambient layer last drew a
-/// figure in, in panel pixels — while the rows still leave it clear.
+/// figure in, in panel pixels — while it is still in contention with the
+/// roomiest run the rows leave.
 pub fn frame_retaining(
     study: Study,
     width: f32,

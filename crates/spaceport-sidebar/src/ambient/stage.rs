@@ -16,7 +16,10 @@ const PROTECT: f32 = 12.;
 
 /// A gap the panel's next band leaves is taken over the one held so far unless
 /// it is more than this much shorter: within two pixels the later gap wins, so
-/// a split that lands in one place stops flickering between two.
+/// a split that lands in one place stops flickering between two. The same
+/// margin keeps the gap the last frame drew in while the roomiest run is no
+/// more than this much taller, so the figure holds still through a drag that
+/// lands between two runs of nearly the same room.
 const TIE: f32 = 2.;
 
 /// Room at or under which only the floor shows: there is no figure to draw.
@@ -119,15 +122,18 @@ pub fn stage(i: usize, w: f32, h: f32, bands: &[(f32, f32)], off: bool) -> Stage
 }
 
 /// The gap the sidebar's `bands` leave for study `i`, keeping `retained` — the
-/// gap the ambient layer last drew a figure in, in panel pixels — while the
-/// rows still leave it clear of them and roomy enough for a figure. A split
-/// that changes which gap is largest therefore leaves the figure where it is
-/// until the rows reach it.
+/// gap the ambient layer last drew a figure in, in panel pixels — while it is
+/// still in contention with the panel's own: the rows leave it clear, it could
+/// hold a figure at all, and the roomiest run the rows leave is no more than
+/// [`TIE`] taller. A split drag that lands between two runs of nearly the same
+/// room therefore leaves the figure where it is, and rows that shrink and free
+/// a clearly taller run hand the figure that one instead of leaving it small in
+/// the gap it once had.
 ///
-/// A retained gap that stops being viable is dropped at once: crossfading the
-/// figure out of the old gap and into the new one would need a transition
-/// duration and both frames' draws faded against each other, and nothing here
-/// has either.
+/// A retained gap that stops being in contention is dropped at once, and the
+/// roomiest run drawn the same frame: crossfading the figure out of the old gap
+/// and into the new one would need a transition duration and both frames' draws
+/// faded against each other, and nothing here has either.
 pub(super) fn stage_retaining(
     i: usize,
     w: f32,
@@ -153,7 +159,8 @@ pub(super) fn stage_retaining(
 /// the Exo Array's sixteen instruments lay out exactly as the alien ten do.
 /// The span comes from the caller's own family's table.
 ///
-/// `bands`, `off` and `retained` mean what they do for [`stage_retaining()`].
+/// `bands`, `off` and `retained` mean what they do for [`stage_retaining()`]:
+/// the roomiest run wins unless the retained one is still within [`TIE`] of it.
 pub(super) fn stage_span_retaining(
     span: f32,
     w: f32,
@@ -162,11 +169,19 @@ pub(super) fn stage_span_retaining(
     off: bool,
     retained: Option<(f32, f32)>,
 ) -> Stage {
-    let held = match retained {
-        Some((top, bottom)) if keeps_figure(top, bottom, bands, h) => (top, bottom),
-        _ => gap(bands, h),
+    // The roomiest run the rows leave, whether or not one is retained: a
+    // retained gap that is still clear can still be far shorter than a run the
+    // rows freed after it was chosen, and holding it then pins the figure to a
+    // gap the panel no longer measures.
+    let best = gap(bands, h);
+    let (top, bottom) = match retained {
+        Some((top, bottom))
+            if keeps_figure(top, bottom, bands, h) && bottom - top + TIE >= best.1 - best.0 =>
+        {
+            (top, bottom)
+        }
+        _ => best,
     };
-    let (top, bottom) = held;
     let room = bottom - top;
     let strength = ramp(QUIET_ROOM, FULL_ROOM, room);
     let kind = if off {
@@ -214,9 +229,11 @@ fn gap(bands: &[(f32, f32)], h: f32) -> (f32, f32) {
     (top, bottom)
 }
 
-/// Whether the gap `top..bottom` still holds a figure in a `h` tall panel: it
-/// lies inside the panel, is roomier than [`QUIET_ROOM`], and no band reaches
-/// into it.
+/// Whether the gap `top..bottom` could hold a figure in a `h` tall panel at
+/// all: it lies inside the panel, is roomier than [`QUIET_ROOM`], and no band
+/// reaches into it. Whether it is still worth keeping against the roomiest run
+/// is the stage's own check, not this one's: a gap can hold a figure and still
+/// be beaten by one the rows have since freed.
 fn keeps_figure(top: f32, bottom: f32, bands: &[(f32, f32)], h: f32) -> bool {
     bottom - top > QUIET_ROOM
         && top >= 0.
