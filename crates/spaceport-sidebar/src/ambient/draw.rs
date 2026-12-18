@@ -23,7 +23,7 @@ const FILL_CEILING: f32 = 0.25;
 const GAIN: f32 = 1.13;
 
 /// Which of the panel's inks a draw uses: `paint.js`'s `c` index into the
-/// theme's inks, and the one the fleet weather adds for the state it reports.
+/// theme's inks, and the one the fleet group adds for the state it reports.
 /// Distinct from [`crate::ambient::Ink`], which holds the colours themselves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ink {

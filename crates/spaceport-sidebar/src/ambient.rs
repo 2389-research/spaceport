@@ -139,10 +139,10 @@ pub fn draws(ambient: Ambient) -> bool {
 /// so a split does not move the figure until the rows free a clearly taller
 /// gap.
 ///
-/// A frame with nothing to draw — the blocked beacon with no agent blocked —
-/// paints nothing at all, not even the floor, so the panel reads exactly as it
-/// does with the style off while the scene keeps its own animation running and
-/// can light up the moment something blocks.
+/// A frame with nothing to draw — the blocked beacon with no agent blocked, or
+/// with no room for its mark — paints nothing at all, not even the floor, so the
+/// panel reads exactly as it does with the style off while the scene keeps its
+/// own animation running and can light up the moment something blocks.
 pub fn layer(
     ambient: Ambient,
     ink: Ink,

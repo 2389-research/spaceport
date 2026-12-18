@@ -2,7 +2,7 @@ use super::*;
 use crate::Ambient;
 
 /// Every style with the spelling the file uses for it, in the display order:
-/// off, the blocked beacon, the ten Alien Instruments studies, then the sixteen
+/// off, the beacon, the ten Alien Instruments studies, then the sixteen
 /// Exo Array studies.
 const SPELLINGS: [(&str, Ambient); 28] = [
     ("off", Ambient::Off),

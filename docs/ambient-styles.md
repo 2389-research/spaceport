@@ -2,21 +2,21 @@
 
 The sidebar can paint an optional scene behind its rows: an instrument turning
 in an empty room, an invented specimen under a scan plane. The scenes are
-decoration, with one exception: the blocked beacon reads the count of agents
+decoration, with one exception: the beacon reads the count of agents
 the daemon reports as blocked — a number, never a name — so a supervisor can
 see from across the room that something needs them. Nothing in the layer reads
 a workspace name, a device, a measurement or terminal content.
 
 It is off unless asked for. Twenty-eight styles are the `Ambient` enum in
 `crates/spaceport-settings/src/sidebar_style.rs`, listed by `Ambient::ALL` in
-the same file: off, the blocked beacon, then the handoff's twenty-six studies
+the same file: off, the beacon, then the handoff's twenty-six studies
 in order.
 
 ```text
 crates/spaceport-settings/src/sidebar_style.rs   the enum, its spellings and its messages
 crates/spaceport-sidebar/src/ambient.rs          the layer: loop, inks, floor, the painter
 crates/spaceport-sidebar/src/ambient/study.rs    which scene a style asks for: a study, or the beacon
-crates/spaceport-sidebar/src/ambient/beacon.rs   the blocked beacon: one mark, lit only while an agent is blocked
+crates/spaceport-sidebar/src/ambient/beacon.rs   the beacon: one lamp, lit only while an agent is blocked
 crates/spaceport-sidebar/src/ambient/stage.rs    the gap a study is laid out in; the loop arithmetic
 crates/spaceport-sidebar/src/ambient/occupancy.rs what the sidebar's parts report as occupied
 crates/spaceport-sidebar/src/ambient/alien/      the ten Alien Instruments studies
@@ -50,7 +50,7 @@ that appears move the gap without changing any row count.
 
 ## The 28 styles
 
-Off, the blocked beacon, then the twenty-six studies the handoff ported. The
+Off, the beacon, then the twenty-six studies the handoff ported. The
 spelling is what the config file takes, and the groups are the four the picker
 groups them by.
 
@@ -60,26 +60,36 @@ groups them by.
 | --- | --- | --- |
 | Off | `off` | Nothing. The default. |
 
-### Fleet weather
+### Fleet
 
 Scenes that read the fleet's own state rather than the handoff's instruments.
-The blocked beacon is the first: its one input is the count of blocked agents
-from the daemon's snapshot, so it answers one question and draws nothing else.
+The beacon is the first: its one input is the count of blocked agents from the
+daemon's snapshot, so it answers one question and draws nothing else.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
-| Blocked Beacon | `beacon` | One small mark in the gap, breathing in the blocked status ink while any agent is blocked, and nothing at all while none is. |
+| Beacon | `beacon` | One small lamp in the gap, breathing in the blocked status ink while any agent is blocked, and nothing at all while none is. |
 
 The count comes from `SpaceportWindow::blocked_agents`
-(`crates/spaceport-gpui/src/sidebar/order.rs`): the agents in each host the
-sidebar lists, counted by status in the same snapshot the rows paint their dots
-from. The scene reads it on its own tick, so a status change lights the mark
-without rebuilding a row. With nothing blocked the layer paints nothing at all,
-not even the floor, and the panel reads exactly as it does with the style off.
-The blocked ink is the theme's own status colour for a blocked agent
-(`spaceport_sidebar::agents::status_style`), never a literal of the scene's. A
-reduced-motion hold keeps the loop's first frame, which is the mark at its
-brightest, so a blocked agent still reads blocked with motion off.
+(`crates/spaceport-gpui/src/sidebar/order.rs`): the agents in each connected
+host's snapshot, counted by status in the same snapshot the rows paint their
+dots from. It is the fleet's count and not the list's — the search box and the
+tag filters hide rows without hiding the state behind them — and a host with no
+live connection has a stale snapshot, so its agents leave the count until it
+answers again. The scene reads it on its own tick, so a status change lights the
+lamp without rebuilding a row.
+
+The lamp is one small mark in the gap between the rows: a three-pixel core held
+at the layer's full strength, and a glow around it that breathes three times a
+loop. It is laid out in panel pixels, so it keeps that size however wide the
+sidebar is, and a gap too short for it paints nothing at all — not even the
+floor — so a blocked agent never leaves the panel tinted with no mark to explain
+it. With nothing blocked the layer paints nothing either, and the panel reads
+exactly as it does with the style off. The blocked ink is the theme's own status
+colour for a blocked agent (`spaceport_sidebar::agents::status_style`), never a
+literal of the scene's. A reduced-motion hold keeps the loop's first frame, which
+is the glow at its brightest, so a blocked agent still reads blocked with motion
+off.
 
 ### Alien Instruments
 
@@ -124,11 +134,10 @@ Sixteen instruments in four groups of four, from the Exo Array handoff.
 ## How to pick one
 
 **Settings → Sidebar → Ambient.** The row shows the style in force; clicking
-it opens a searchable gallery over all twenty-eight styles, grouped Off, Fleet
-weather, Alien Instruments and Exo Array (with the four Exo families), the
-style in force
-checked; typing filters by name, section or family, the arrow keys step the
-tiles, Enter picks and Escape closes
+it opens a searchable gallery over all twenty-eight styles, grouped Off, Fleet,
+Alien Instruments and Exo Array (with the four Exo families), the style in
+force checked; typing filters by name, section or family, the arrow keys step
+the tiles, Enter picks and Escape closes
 (`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`).
 
 **The config file.** Set the style under `[sidebar]`:

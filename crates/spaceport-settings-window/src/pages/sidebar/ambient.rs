@@ -3,9 +3,9 @@
 //! Twenty-eight styles are more than a four-way strip can hold, and a bare name
 //! does not explain them, so the row keeps a control showing the scene in force
 //! and the choice moves into a searchable gallery. The gallery lists every style
-//! as a tile under the groups they come in: Off alone, the blocked beacon under
-//! the fleet weather, the ten Alien Instruments and the sixteen Exo Array
-//! studies in their four families.
+//! as a tile under the groups they come in: Off alone, the beacon under Fleet,
+//! the ten Alien Instruments and the sixteen Exo Array studies in their four
+//! families.
 //!
 //! Every thumbnail is the style's own first frame, painted by
 //![`spaceport_sidebar::ambient::preview`] in the window's inks, so a light
@@ -82,13 +82,13 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     "settings-ambient-picker-search",
     "settings-ambient-picker-title",
     "settings-ambient-section-alien",
-    "settings-ambient-section-fleet",
     "settings-ambient-section-exo",
+    "settings-ambient-section-fleet",
     "settings-ambient-section-off",
 ];
 
-/// A group of [`Ambient::ALL`]: Off alone, the fleet weather the blocked beacon
-/// belongs to, the ten Alien Instruments studies, or the sixteen Exo Array ones.
+/// A group of [`Ambient::ALL`]: Off alone, the fleet the beacon belongs to, the
+/// ten Alien Instruments studies, or the sixteen Exo Array ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Alien,

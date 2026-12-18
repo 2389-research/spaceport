@@ -222,7 +222,7 @@ fn a_query_keeps_only_what_matches() {
             .filter(|style| section(**style) == Section::Alien)
             .count()
     );
-    assert_eq!(listed("fleet weather"), vec![Ambient::Beacon]);
+    assert_eq!(listed("fleet"), vec![Ambient::Beacon]);
     assert_eq!(listed("phase lock"), vec![Ambient::Lock]);
     assert_eq!(listed("strata"), vec![Ambient::Strata]);
     assert!(listed("hlarg").is_empty());

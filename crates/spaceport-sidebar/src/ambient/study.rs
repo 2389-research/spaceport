@@ -35,7 +35,7 @@ pub enum Study {
 pub enum Scene {
     /// One of the two ported families.
     Study(Study),
-    /// One mark in the gap, lit only while an agent is blocked.
+    /// One lamp in the gap, lit only while an agent is blocked.
     Beacon,
 }
 

@@ -60,9 +60,9 @@ const PHASES: usize = 120;
 /// How many times the loop above is walked; the quickest walk is reported.
 const SAMPLES: usize = 15;
 
-/// The blocked count a frame is measured at: the blocked beacon lights its one
-/// mark for any count above zero, so it is measured lit, and the studies, which
-/// take no fleet state, ignore it.
+/// The blocked count a frame is measured at: the beacon lights its one mark for
+/// any count above zero, so it is measured lit, and the studies, which take no
+/// fleet state, ignore it.
 const BLOCKED: u32 = 2;
 
 /// One style's cost over the loop, in milliseconds a frame.

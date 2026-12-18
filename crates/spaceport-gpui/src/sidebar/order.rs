@@ -24,13 +24,21 @@ impl SpaceportWindow {
             .map(|(index, endpoint)| (index, endpoint, self.live_of(index)))
     }
 
-    /// How many agents the sidebar's rows have as blocked, from each listed
-    /// host's daemon snapshot. It is the blocked beacon's only input, so the
-    /// scene is drawn from a count and never from a name, a title or terminal
-    /// text, and a host the sidebar hides asks nothing of it.
+    /// How many agents the fleet has blocked: each connected host's daemon
+    /// snapshot counted by status, whatever the sidebar's own filters show.
+    ///
+    /// The count is the fleet's and not the list's. The search box filters the
+    /// rows, not the state of the rooms behind them, so hiding a host cannot
+    /// darken the beacon while an agent on it is blocked; and a host with no
+    /// live connection has a stale snapshot, whose agents ask nothing of the
+    /// count until it answers again. It is the blocked beacon's only input, so
+    /// the scene is drawn from a count and never from a name, a title or
+    /// terminal text.
     pub(super) fn blocked_agents(&self) -> u32 {
-        self.listed_hosts()
-            .filter_map(|(_, _, live)| live.snapshot.as_deref())
+        self.hosts()
+            .map(|(_, _, live)| live)
+            .filter(|live| live.status.is_connected())
+            .filter_map(|live| live.snapshot.as_deref())
             .flat_map(|snapshot| snapshot.agents.iter())
             .filter(|agent| agent.agent_status == AgentStatus::Blocked)
             .count() as u32
