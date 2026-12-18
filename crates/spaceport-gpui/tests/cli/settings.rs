@@ -1,6 +1,6 @@
 // ABOUTME: Runs the compiled CLI's settings commands against private config roots.
-// ABOUTME: Proves the next agent visit choice and the sidebar's ambient style are saved,
-// ABOUTME: read back, and refused when damaged.
+// ABOUTME: Proves the next agent visit choice and the sidebar's ambient style are
+// ABOUTME: saved, read back, and refused when damaged.
 use super::*;
 
 /// Runs `args` with `state`'s own home and config roots, so no command reads or
@@ -59,9 +59,9 @@ fn config_set_saves_the_next_agent_visit_choice() {
 }
 
 /// The sidebar's ambient style is the `sidebar.ambient` key, read from the files
-/// and saved by the command line: `get` reports the spelling in force, a style
-/// the loader knows is written, and an unknown one is refused with the file left
-/// as it was.
+/// and saved by the command line: `get` reports the spelling in force — the
+/// default when neither file names the key — a style the loader knows is
+/// written, and an unknown one is refused with the file left as it was.
 #[test]
 fn config_set_saves_the_sidebar_ambient_style() {
     let state = tempfile::Builder::new()

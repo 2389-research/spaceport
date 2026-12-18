@@ -699,9 +699,11 @@ Choose `24h` (the default), `48h`, or `7d`. Quiet starts folded.
 An unnamed tab shows its number. To show its agent's terminal title instead,
 run `spaceport config set tab_labels.agent_title true`.
 
-The sidebar's ambient scene is `spaceport config set sidebar.ambient strata`, and
-`config get sidebar.ambient` reads it back; `docs/ambient-styles.md` lists every
-spelling.
+The sidebar's ambient scene is a setting too:
+`spaceport config set sidebar.ambient beacon` picks one, `off` (the default)
+paints the plain sidebar, and `config get sidebar.ambient` reads the spelling
+in force — the default when nothing is set. `docs/ambient-styles.md` has the
+styles and what each draws.
 
 ### Default shortcuts
 
