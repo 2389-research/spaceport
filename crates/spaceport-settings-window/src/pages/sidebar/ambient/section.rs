@@ -18,6 +18,7 @@ pub enum Section {
     Alien,
     DutyCycle,
     Exo,
+    FarReach,
     Fleet,
     NightShift,
     Off,
@@ -36,6 +37,7 @@ impl Section {
             Self::DutyCycle => "settings-ambient-section-duty-cycle",
             Self::Fleet => "settings-ambient-section-fleet",
             Self::Exo => "settings-ambient-section-exo",
+            Self::FarReach => "settings-ambient-section-far-reach",
             Self::NightShift => "settings-ambient-section-night-shift",
             Self::Off => "settings-ambient-section-off",
         }
@@ -56,6 +58,7 @@ pub fn section(ambient: Ambient) -> Section {
         // so nothing reaches this group: it joins [`Section::ALL`] when the picker
         // offers its styles.
         Some(Scene::Study(Study::DutyCycle(_))) => Section::DutyCycle,
+        Some(Scene::Study(Study::FarReach(_))) => Section::FarReach,
         Some(Scene::Study(Study::NightShift(_))) => Section::NightShift,
     }
 }

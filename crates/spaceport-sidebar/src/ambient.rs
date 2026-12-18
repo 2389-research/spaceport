@@ -25,6 +25,7 @@ mod census;
 pub mod draw;
 pub mod duty_cycle;
 pub mod exo;
+pub mod far_reach;
 pub mod fleet;
 pub mod garden;
 pub mod night_shift;
@@ -39,7 +40,7 @@ pub use occupancy::Occupancy;
 
 use self::draw::{Clip, Draw, Frame};
 use self::garden::Playfield;
-use self::study::Scene;
+use self::study::{Scene, Study};
 use gpui::{prelude::*, *};
 use spaceport_client::protocol::AgentStatus;
 use spaceport_motion::{AMBIENT_MAX_FPS, duration};
@@ -382,6 +383,11 @@ pub(crate) fn preview_fleet(scene: Scene) -> Fleet {
                 })
                 .collect(),
         ),
+        // A fleet-fed study (Far Reach, Night Shift) is shown in the picker with
+        // the same small synthetic mixed fleet the garden poses, so its tile
+        // draws its figure rather than the floor alone; a decorative study reads
+        // no fleet at all.
+        Scene::Study(Study::FarReach(_) | Study::NightShift(_)) => garden::preview_fleet(),
         Scene::Study(_) => Fleet::default(),
     }
 }

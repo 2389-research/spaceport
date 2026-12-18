@@ -30,6 +30,8 @@
 //! technology hears the cursor move. [`Picker::key`] is handed the gallery's
 //! keys and nothing else.
 
+use self::family::EXO_FAMILY;
+pub use self::family::Family;
 use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
@@ -44,6 +46,7 @@ pub use self::section::{Section, section};
 use spaceport_widgets::{direction::Logical, focus};
 use std::rc::Rc;
 
+mod family;
 mod grid;
 mod section;
 
@@ -78,9 +81,6 @@ const TILE_CORNER: f32 = 7.;
 /// How far clear of a preview the ring the scene in force carries is drawn, and
 /// how wide the ring is.
 const RING_OFFSET: f32 = 1.;
-/// How many Exo Array studies a family holds: the sixteen the Exo Array lists
-/// are grouped four at a time.
-const EXO_FAMILY: usize = 4;
 /// The width of the popover the main window opens the gallery in, its own
 /// panel's box: narrower than the Settings page, so the grid wraps at three
 /// tiles a row.
@@ -109,40 +109,11 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     "settings-ambient-section-alien",
     "settings-ambient-section-duty-cycle",
     "settings-ambient-section-exo",
+    "settings-ambient-section-far-reach",
     "settings-ambient-section-fleet",
     "settings-ambient-section-night-shift",
     "settings-ambient-section-off",
 ];
-
-/// One of the Exo Array's four families, which its sixteen studies are listed
-/// under, four at a time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Family {
-    Engineering,
-    Optics,
-    Signals,
-    Xenobiology,
-}
-
-impl Family {
-    /// Every family, in the order the Exo Array lists them.
-    pub const ALL: &[Self] = &[
-        Self::Optics,
-        Self::Xenobiology,
-        Self::Signals,
-        Self::Engineering,
-    ];
-
-    /// The message naming the family.
-    const fn message(self) -> &'static str {
-        match self {
-            Self::Engineering => "settings-ambient-family-engineering",
-            Self::Optics => "settings-ambient-family-optics",
-            Self::Signals => "settings-ambient-family-signals",
-            Self::Xenobiology => "settings-ambient-family-xenobiology",
-        }
-    }
-}
 
 /// One thing the gallery draws, in the order it draws it: a group's heading, a
 /// family's caption, or a style's tile. A style's place among the tiles is what
