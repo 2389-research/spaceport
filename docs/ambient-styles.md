@@ -186,7 +186,7 @@ Mockups:
 
 What the checks cover:
 
-- `cargo test -p spaceport-sidebar --lib` runs 316 tests: the stage and gap
+- `cargo test -p spaceport-sidebar --lib` covers the stage and gap
   arithmetic, the floor and clipping of every study, the 12 s seam, the same
   arguments giving the same frame, and each study's peak draw count against the
   handoff's `counts.json` (for example
