@@ -509,8 +509,10 @@ impl SpaceportWindow {
                 // the connection is not the panel's. This follows Forget's
                 // proven path instead of re-keying the live monitor, because
                 // the observation and screen tasks hold the old key and no way
-                // to re-feed them from the held transport exists.
-                if change != Change::Forget {
+                // to re-feed them from the held transport exists. A rename,
+                // reorder or automatic-connect toggle leaves the address
+                // alone, so the connection keeps running.
+                if matches!(change, Change::Readdress { .. }) {
                     self.disconnect_rex(target, cx);
                 }
             }

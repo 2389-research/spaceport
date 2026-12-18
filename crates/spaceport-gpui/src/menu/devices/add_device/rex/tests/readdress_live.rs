@@ -138,16 +138,18 @@ fn a_readdress_of_a_connected_device_ends_that_connection(cx: &mut TestAppContex
 fn a_readdress_of_a_background_device_ends_it_too(cx: &mut TestAppContext) {
     let (view, cx) = picker(&[("lab", "Lab"), ("office", "Office")], cx);
     cx.update(|_, cx| {
-        // Two live devices: `office` holds the window's monitor, so `lab`'s
-        // connection sits in the background list — the same state a user
-        // switching windows leaves behind.
+        // Two live devices. `register` makes the first monitor the window's
+        // own and pushes later ones to the background list, so `lab` holds
+        // the window and `office` sits in the background — the same state a
+        // user switching windows leaves behind.
         assert!(Monitor::find(Some("lab"), cx).is_some());
         assert!(Monitor::find(Some("office"), cx).is_some());
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
     });
     view.update_in(cx, |view, window, cx| {
-        let saved = saved_after_readdress("lab", "bench", cx);
+        let saved = saved_after_readdress("office", "bench", cx);
         view.rex_device_written(
-            "lab",
+            "office",
             Change::Readdress {
                 address: "bench".into(),
             },
@@ -158,14 +160,47 @@ fn a_readdress_of_a_background_device_ends_it_too(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     view.read_with(cx, |_, cx| {
-        assert_eq!(cx.global::<Devices>().hosts[0].target, "bench");
+        assert_eq!(cx.global::<Devices>().hosts[1].target, "bench");
+        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
         assert!(
-            Monitor::find(Some("lab"), cx).is_none(),
+            Monitor::find(Some("office"), cx).is_none(),
             "a background connection keyed by the old address survived the readdress"
         );
         assert!(
-            Monitor::find(Some("office"), cx).is_some(),
+            Monitor::find(Some("lab"), cx).is_some(),
             "the readdress touched only the device it named"
+        );
+    });
+}
+
+#[gpui::test]
+fn a_rename_of_a_connected_device_keeps_its_connection(cx: &mut TestAppContext) {
+    let (view, cx) = picker(&[("lab", "Lab")], cx);
+    cx.update(|_, cx| assert!(Monitor::find(Some("lab"), cx).is_some()));
+    manage_panel(&view, cx);
+    view.update_in(cx, |view, window, cx| {
+        // A rename keeps the address: only the label moves.
+        let saved = cx
+            .global::<Devices>()
+            .hosts
+            .iter()
+            .map(|host| {
+                let mut renamed = host.clone();
+                renamed.label = "Renamed".into();
+                renamed
+            })
+            .collect::<Vec<_>>();
+        view.rex_device_written("lab", Change::Edit, Ok(saved), window, cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert_eq!(
+            view.menu.rex_device.as_ref().map(|m| m.label.as_str()),
+            Some("Renamed")
+        );
+        assert!(
+            Monitor::find(Some("lab"), cx).is_some(),
+            "a rename of a connected device ended its connection"
         );
     });
 }
