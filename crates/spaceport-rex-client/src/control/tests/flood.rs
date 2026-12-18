@@ -1,6 +1,6 @@
 // ABOUTME: Bound one connection's event flood without delaying another connection.
 // ABOUTME: Wait on a full socket, never on a clock, and refuse the flooded queue.
-use super::super::inbox::RETENTION;
+use super::super::inbox::{Overload, RETENTION};
 use super::support::{Peer, paired};
 use super::*;
 use nix::{
@@ -46,9 +46,16 @@ fn reply(id: &str) -> String {
     json!({"type":"response","seq":0,"id":id,"payload":{"sessions":[]}}).to_string()
 }
 
-// Write event frames for as long as the socket takes them, holding mid-flood
-// until the test releases the writer, and report how many were written.
-fn flood(mut peer: Peer, started: mpsc::Sender<()>, held: mpsc::Receiver<()>) -> (u64, Stop) {
+// Write event frames for as long as the socket takes them, holding mid-flood at
+// the given frame until the test releases the writer, and report how many were
+// written. The hold reports its own frame count, so a test bounds the flood a
+// second connection read through without reading a clock.
+fn flood(
+    mut peer: Peer,
+    hold: u64,
+    started: mpsc::Sender<u64>,
+    held: mpsc::Receiver<()>,
+) -> (u64, Stop) {
     let mut written = 0;
     for seq in 1..=FLOOD {
         match peer.send(Message::text(event(seq))) {
@@ -65,8 +72,8 @@ fn flood(mut peer: Peer, started: mpsc::Sender<()>, held: mpsc::Receiver<()>) ->
             }
             Err(_) => return (written, Stop::Closed),
         }
-        if seq == ACTIVE {
-            if started.send(()).is_err() {
+        if seq == hold {
+            if started.send(seq).is_err() {
                 return (written, Stop::Abandoned);
             }
             // The flood is under way and cannot end here: it stays active,
@@ -113,7 +120,7 @@ fn a_flooded_connection_cannot_delay_another_connections_read() -> Result<()> {
     let (mut quiet, mut quiet_peer) = paired()?;
     let (started, active) = mpsc::channel();
     let (release, held) = mpsc::channel();
-    let writer = thread::spawn(move || flood(chatty_peer, started, held));
+    let writer = thread::spawn(move || flood(chatty_peer, ACTIVE, started, held));
     let reader = thread::spawn(move || {
         let outcome = chatty.call("session.list", json!({}));
         (outcome, chatty)
@@ -123,9 +130,13 @@ fn a_flooded_connection_cannot_delay_another_connections_read() -> Result<()> {
     // server end answers only once the flood has passed its first frames, and
     // the writer holds there until this read has landed, so the flood cannot
     // have ended before it.
-    active
+    let frames = active
         .recv()
         .unwrap_or_else(|_| panic!("the flood never reached its first frames"));
+    assert_eq!(
+        frames, ACTIVE,
+        "the flood held after its first frames, so it was under way"
+    );
     quiet_peer
         .send(Message::text(reply("1")))
         .map_err(Error::from)?;
@@ -143,6 +154,11 @@ fn a_flooded_connection_cannot_delay_another_connections_read() -> Result<()> {
         quiet.inbox.last, 0,
         "the quiet connection consumed no event at all"
     );
+    assert_eq!(
+        quiet.inbox.overload(),
+        None,
+        "a connection that never met its bound reports no overload"
+    );
     // Only now may the flood run on: it was still under way throughout the
     // quiet read above, which is the overlap this test claims.
     release
@@ -159,14 +175,21 @@ fn a_flooded_connection_cannot_delay_another_connections_read() -> Result<()> {
         matches!(outcome, Err(crate::Error::Control(Error::Backlog))),
         "the flooded connection must stop at the local bound"
     );
-    assert_eq!(
-        chatty.inbox.depth(),
-        RETENTION,
-        "the flooded queue holds its bound and no more"
+    assert!(
+        chatty.inbox.depth() <= RETENTION,
+        "the flooded connection retained no more than its budget of {RETENTION} event bodies"
     );
     assert_eq!(
         chatty.inbox.last, RETENTION as u64,
         "the flooded connection accepted its events in order up to the bound"
+    );
+    assert_eq!(
+        chatty.inbox.overload(),
+        Some(Overload {
+            retained: RETENTION,
+            last: RETENTION as u64,
+        }),
+        "the flooded connection reports the bound it refused at, in order"
     );
 
     // Closing the socket is what ends a writer waiting for room.
@@ -180,6 +203,130 @@ fn a_flooded_connection_cannot_delay_another_connections_read() -> Result<()> {
     assert!(
         written > RETENTION as u64,
         "the flood outlasted the queue it filled"
+    );
+    Ok(())
+}
+
+// A quiet peer's correlated read has to land inside the noisy peer's own
+// budget: while a whole retention bound of event bodies passes the flooded
+// connection, another connection's read still completes. The writer holds at
+// that frame and reports it, so the budget is counted in events, never in time.
+#[::std::prelude::v1::test]
+fn a_quiet_read_lands_inside_the_flooded_connections_retention_budget() -> Result<()> {
+    let budget = RETENTION as u64;
+    let (mut chatty, chatty_peer) = paired()?;
+    let (mut quiet, mut quiet_peer) = paired()?;
+    let (started, active) = mpsc::channel();
+    let (release, held) = mpsc::channel();
+    let writer = thread::spawn(move || flood(chatty_peer, budget, started, held));
+    let reader = thread::spawn(move || {
+        let outcome = chatty.call("session.list", json!({}));
+        (outcome, chatty)
+    });
+
+    // The flood stands at its budget, mid-stream and held there, so the read
+    // below happens with no more than that many event bodies behind it.
+    let frames = active
+        .recv()
+        .unwrap_or_else(|_| panic!("the flood never reached its hold frame"));
+    assert_eq!(
+        frames, budget,
+        "the flood held at one whole budget of event bodies"
+    );
+    quiet_peer
+        .send(Message::text(reply("1")))
+        .map_err(Error::from)?;
+    let answer = quiet.call("session.list", json!({}))?;
+    assert_eq!(
+        serde_json::from_str::<Value>(answer.body.get())?,
+        json!({"sessions":[]})
+    );
+    assert_eq!(
+        quiet.inbox.depth(),
+        0,
+        "the quiet connection kept none of the flood's events"
+    );
+    assert_eq!(
+        quiet.inbox.last, 0,
+        "the quiet connection consumed no event at all"
+    );
+
+    // Only now may the flood run on, so its budget was spent behind the read.
+    release
+        .send(())
+        .unwrap_or_else(|_| panic!("the flooding thread never asked to be released"));
+    let (outcome, chatty) = match reader.join() {
+        Ok(reader) => reader,
+        Err(_) => panic!("the flooded thread panicked"),
+    };
+    assert!(
+        matches!(outcome, Err(crate::Error::Control(Error::Backlog))),
+        "the flooded connection stopped at the bound it was held at"
+    );
+    drop(chatty);
+    let (written, stop) = count(writer);
+    assert_ne!(
+        stop,
+        Stop::Stuck,
+        "a write waited out its whole deadline instead of the socket closing"
+    );
+    assert!(
+        written > budget,
+        "the flood outlasted the budget the quiet read was bounded by"
+    );
+    Ok(())
+}
+
+// The overload report is what a UI would paint instead of stale cells, so a
+// quiet connection, one that holds its bound and one that refused must all read
+// differently. This drives the inbox directly: no socket, no thread, no clock.
+#[::std::prelude::v1::test]
+fn an_overload_report_tells_a_stalled_stream_from_an_idle_one() -> Result<()> {
+    let mut idle = Inbox::default();
+    let mut stalled = Inbox::default();
+    idle.receive(&event(1), "")?;
+    for seq in 1..=RETENTION as u64 {
+        stalled.receive(&event(seq), "")?;
+    }
+    assert_eq!(
+        stalled.depth(),
+        RETENTION,
+        "a queue at its bound has taken every body it may hold"
+    );
+    assert_eq!(
+        stalled.overload(),
+        None,
+        "a queue that holds its bound has not refused anything yet"
+    );
+    assert!(
+        matches!(
+            stalled.receive(&event(RETENTION as u64 + 1), ""),
+            Err(Error::Backlog)
+        ),
+        "the body past the bound is refused"
+    );
+    assert_eq!(
+        stalled.overload(),
+        Some(Overload {
+            retained: RETENTION,
+            last: RETENTION as u64,
+        }),
+        "the refusal names its bound and the order it kept"
+    );
+    assert_eq!(
+        idle.depth(),
+        1,
+        "a quiet connection holds only its own event"
+    );
+    assert_eq!(
+        idle.overload(),
+        None,
+        "a connection holding an event has not refused anything"
+    );
+    assert_ne!(
+        stalled.overload(),
+        idle.overload(),
+        "a stalled stream and a quiet one must not read the same"
     );
     Ok(())
 }

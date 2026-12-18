@@ -41,6 +41,12 @@ use tungstenite::{
 
 pub(crate) const PROTOCOL: &str = "rex.control.v1";
 
+/// Smallest message limit a server may advertise at handshake. A welcome below
+/// it cannot carry one roster scan, so the connection is refused at the
+/// handshake instead of reading a message that cannot complete: a violation is
+/// a `Handshake` error, never a partial read.
+const MIN_MESSAGE_BYTES: usize = 65536;
+
 // A layout that changes under every read is not transport loss. Retry while the
 // connection stays healthy so the published roster and its streams survive.
 const MOVING_RETRIES: usize = 64;
@@ -160,7 +166,7 @@ impl<S: Read + Write> Control<S> {
         let Object(welcome): Object<Welcome> = serde_json::from_str(&client.text()?)?;
         if welcome.kind != "welcome"
             || welcome.protocol != PROTOCOL
-            || welcome.limits.0.max_message_bytes < 65536
+            || welcome.limits.0.max_message_bytes < MIN_MESSAGE_BYTES
         {
             return Err(Error::Handshake.into());
         }

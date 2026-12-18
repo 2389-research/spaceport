@@ -66,7 +66,7 @@ no-replay and no-duplicate half of the acceptance box and reports
 ## `flood-quiet-peer` — deterministic
 
 ```sh
-cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::flood::a_flooded_connection_cannot_delay_another_connections_read -- --exact
+cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::flood
 ```
 
 Two independent control connections over paired Unix streams, no server and no
@@ -82,6 +82,22 @@ accepted its events in order up to that bound, that the quiet read completes on
 its own first correlated reply with no event retained and no sequence consumed,
 and that the server wrote past the bound, so the bound — not the end of the
 script — stopped the reader.
+
+The topic's other two tests hold the budgets it measures to named constants
+instead of observations. Each bound carries a doc comment saying what it
+protects and what a violation looks like: `RETENTION` (256) event bodies one
+reply may retain before the queue refuses the next with `Backlog`; `CROSSING`
+(1024) event frames one reply may pass over while storing no body at all;
+`RETAINED_BYTES` (1 MiB, shared with `MAX_ROSTER_BYTES`) of retained bodies per
+reply; and `MIN_MESSAGE_BYTES` (64 KiB) below which a server's advertised message
+limit is refused at the handshake rather than read short. A quiet peer's read is
+asserted to land with one whole retention budget of flood behind it
+(`a_quiet_read_lands_inside_the_flooded_connections_retention_budget`, counted in
+events, never in time), and the flooded connection's `overload()` report — the
+bound it refused at and the newest seq it accepted — is asserted against a
+connection that merely holds events
+(`an_overload_report_tells_a_stalled_stream_from_an_idle_one`), so a UI can paint
+a stalled stream and never confuse it with a quiet one.
 
 Input on the second connection, and paint under the same flood, are not in this
 scenario: they belong to the terminal attachment, and the existing
