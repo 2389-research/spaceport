@@ -214,6 +214,18 @@ impl SpaceportWindow {
         Run::Done
     }
 
+    /// Steps the sidebar's ambient style to the next one, keeping only
+    /// `[sidebar] ambient`, without opening the gallery.
+    pub(super) fn command_cycle_ambient_style(
+        &mut self,
+        _command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Run {
+        self.cycle_ambient_style(window, cx);
+        Run::Done
+    }
+
     pub(super) fn command_themes(
         &mut self,
         _command: Command,

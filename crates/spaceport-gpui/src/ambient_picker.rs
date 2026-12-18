@@ -122,14 +122,43 @@ impl SpaceportWindow {
     /// Keeps `style` in `[sidebar] ambient`, and nothing else, through the
     /// same preference write every other sidebar choice takes.
     fn set_ambient_style(&mut self, style: Ambient, cx: &mut Context<Self>) {
+        self.set_ambient_style_with(style, save_ambient_style, cx);
+    }
+
+    /// `save` persists the choice; the cycle command takes the same write, and
+    /// tests pass one that leaves the real config alone.
+    fn set_ambient_style_with(
+        &mut self,
+        style: Ambient,
+        save: impl Fn(Ambient) -> crate::Result<()> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
         self.preview_ambient_style(style, cx);
-        self.save_preference(
-            move || {
-                Config::save_preference(Preference::SidebarAmbient(style))
-                    .map_err(crate::Error::from)
-            },
-            cx,
-        );
+        self.save_preference(move || save(style), cx);
+    }
+
+    /// Steps the sidebar to the next style in [`Ambient::ALL`], wrapping from
+    /// the last back to off, and keeps it without opening the gallery. A
+    /// gallery already open is dismissed first, which puts back the style in
+    /// force, so a cycle steps from what the file holds rather than from a
+    /// preview it never kept.
+    pub(super) fn cycle_ambient_style(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cycle_ambient_style_with(save_ambient_style, window, cx);
+    }
+
+    /// `save` persists the style stepped to; tests pass one that leaves the
+    /// real config alone.
+    pub(super) fn cycle_ambient_style_with(
+        &mut self,
+        save: impl Fn(Ambient) -> crate::Result<()> + Send + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.menu.ambient.is_some() {
+            self.dismiss_menu(window, cx);
+        }
+        let next = self.config.sidebar_style.ambient.next();
+        self.set_ambient_style_with(next, save, cx);
     }
 
     /// Answers what the gallery reported: a tile under the pointer or the keys
@@ -232,6 +261,12 @@ impl SpaceportWindow {
         .capture_key_down(cx.listener(Self::ambient_picker_key))
         .into_any_element()
     }
+}
+
+/// The write a pick and a cycle both take: `[sidebar] ambient` and nothing
+/// else.
+fn save_ambient_style(style: Ambient) -> crate::Result<()> {
+    Config::save_preference(Preference::SidebarAmbient(style)).map_err(crate::Error::from)
 }
 
 /// Where the popover hangs: just past the sidebar column's end edge, under the

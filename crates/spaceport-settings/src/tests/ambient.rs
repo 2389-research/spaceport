@@ -111,6 +111,18 @@ fn ambient_styles_are_named_in_display_order() {
     assert_eq!(Ambient::default(), Ambient::ALL[0]);
 }
 
+/// Stepping a style lands on the next one in [`Ambient::ALL`], and the last
+/// wraps back to off, so `cycle_ambient_style` walks the whole list.
+#[test]
+fn every_style_steps_to_the_next_and_the_last_wraps_to_off() {
+    for pair in Ambient::ALL.windows(2) {
+        assert_eq!(pair[0].next(), pair[1], "{pair:?} does not step on");
+    }
+    let last = Ambient::ALL.last().copied().unwrap_or_default();
+    assert_eq!(last.next(), Ambient::ALL[0], "the last style wraps");
+    assert_eq!(Ambient::Off.next(), Ambient::ALL[1]);
+}
+
 /// `ambient_colours` spells its two values the way the file does, and a config
 /// that never names it draws the theme's inks, as every config did before the
 /// key existed.
