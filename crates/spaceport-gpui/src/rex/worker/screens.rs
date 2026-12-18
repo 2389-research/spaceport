@@ -181,8 +181,12 @@ impl Channel {
             guard: _guard,
         } = self;
         let mut pending: Option<Arc<Target>> = None;
-        // Ticks the request in flight has gone unanswered. A stream that stops
-        // answering stops being live at the budget below.
+        // Requests sent whose answers have not come back, and ticks the
+        // channel has gone without answering while one is outstanding. A
+        // target change or a full request queue must not stop the count: the
+        // worker still owns an unanswered export either way. A stream that
+        // stops answering stops being live at the budget below.
+        let mut outstanding: u32 = 0;
         let mut waiting: u32 = 0;
         loop {
             cx.background_executor()
@@ -198,12 +202,12 @@ impl Channel {
                 let target = monitor.preview_target(cx);
                 if pending.as_deref() != target.as_ref() {
                     pending = None;
-                    waiting = 0;
                 }
                 match receive.try_recv() {
                     Ok(export) => {
                         let (requested, result) = export?;
                         *attempt = 0;
+                        outstanding = outstanding.saturating_sub(1);
                         waiting = 0;
                         if pending
                             .as_ref()
@@ -222,7 +226,7 @@ impl Channel {
                         return Ok(false);
                     }
                     Err(TryRecvError::Empty) => {
-                        if pending.is_some() {
+                        if outstanding > 0 {
                             waiting = waiting.saturating_add(1);
                             if waiting == crate::rex::budget::SCREEN_STALL_TICKS
                                 && let Some(monitor) = Monitor::find_mut(device, cx)
@@ -242,6 +246,7 @@ impl Channel {
                     let request = Arc::new(target);
                     if send.try_send(request.clone()).is_ok() {
                         pending = Some(request);
+                        outstanding = outstanding.saturating_add(1);
                     }
                 }
                 Ok(true)
