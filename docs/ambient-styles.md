@@ -193,6 +193,17 @@ only `[sidebar] ambient`. Escape, a click outside the popover, or its close
 button puts back the style that was in force when it opened and writes
 nothing, as closing the Settings gallery does.
 
+**The Cycle Ambient Style command.** The catalog's `cycle_ambient_style` row —
+the palette's *Cycle Ambient Style*, listed beside *Ambient Style*, a shortcut
+bound under `[keybindings] cycle_ambient_style` (none by default), or
+`spaceport run cycle_ambient_style` — steps `[sidebar] ambient` to the next
+style in the gallery's order and wraps after the last one, so two runs from
+`off` draw the beacon and then the lock. Each step draws the style on the live
+sidebar and writes that one key through the same preference write a pick in the
+gallery takes. A press that lands before the write's reload steps from the
+style already on screen, so pressing twice in a row walks two styles on; and it
+needs no gallery open, which is what makes it worth a key.
+
 **The config file.** Set the style under `[sidebar]`:
 
 ```toml

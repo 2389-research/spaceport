@@ -225,6 +225,16 @@ impl Ambient {
         Self::Cleavage,
     ];
 
+    /// The style after this one in [`Self::ALL`], wrapping, for a switcher
+    /// that steps through them.
+    pub fn next(self) -> Self {
+        let index = Self::ALL
+            .iter()
+            .position(|&style| style == self)
+            .unwrap_or(0);
+        Self::ALL[(index + 1) % Self::ALL.len()]
+    }
+
     /// The message naming this style in the settings window.
     pub const fn message(self) -> &'static str {
         match self {

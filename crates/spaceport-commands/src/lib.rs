@@ -196,6 +196,7 @@ pub fn request(command: Command, snapshot: &ClientShellSnapshot) -> Option<(Meth
         | Command::Sessions
         | Command::Themes
         | Command::AmbientStyle
+        | Command::CycleAmbientStyle
         | Command::WorkspacePicker
         | Command::Palette
         | Command::ResumePalette

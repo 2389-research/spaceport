@@ -11,6 +11,7 @@ commands-close-tab = Close Tab
 commands-close-window = Close Window
 commands-command-palette = Command Palette
 commands-copy-mode = Copy Mode
+commands-cycle-ambient-style = Cycle Ambient Style
 commands-cycle-windows = Cycle Through Windows
 commands-decrease-font-size = Decrease Font Size
 commands-detach = Detach

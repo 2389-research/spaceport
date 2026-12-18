@@ -214,6 +214,18 @@ impl SpaceportWindow {
         Run::Done
     }
 
+    /// The style after the one in force, kept in `[sidebar] ambient` as a pick
+    /// in the gallery keeps it, so stepping needs no gallery on screen.
+    pub(super) fn command_cycle_ambient_style(
+        &mut self,
+        _command: Command,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Run {
+        self.cycle_ambient_style(cx);
+        Run::Done
+    }
+
     pub(super) fn command_themes(
         &mut self,
         _command: Command,

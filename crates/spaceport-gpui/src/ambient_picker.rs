@@ -26,6 +26,12 @@ use spaceport_settings_window::{look::SettingsLook, pages::sidebar::ambient};
 /// The gap the popover keeps from the sidebar's edge and the title bar.
 const GAP: f32 = 12.;
 
+/// Keeps `style` in `[sidebar] ambient`, and nothing else, through the same
+/// preference write every other sidebar choice takes.
+fn save_ambient_style(style: Ambient) -> crate::Result<()> {
+    Config::save_preference(Preference::SidebarAmbient(style)).map_err(crate::Error::from)
+}
+
 /// The gallery this window has open, with the field that filters it and the
 /// style a dismissal puts back.
 pub(super) struct AmbientPicker {
@@ -123,13 +129,32 @@ impl SpaceportWindow {
     /// same preference write every other sidebar choice takes.
     fn set_ambient_style(&mut self, style: Ambient, cx: &mut Context<Self>) {
         self.preview_ambient_style(style, cx);
-        self.save_preference(
-            move || {
-                Config::save_preference(Preference::SidebarAmbient(style))
-                    .map_err(crate::Error::from)
-            },
-            cx,
-        );
+        self.save_preference(move || save_ambient_style(style), cx);
+    }
+
+    /// Steps `[sidebar] ambient` to the style after the one the sidebar draws,
+    /// wrapping, and keeps it as a pick in the gallery does. The step is always
+    /// from the style in force, the one the config file holds: no hover or
+    /// key's preview is ever what a cycle commits.
+    pub(crate) fn cycle_ambient_style(&mut self, cx: &mut Context<Self>) {
+        self.cycle_ambient_style_with(save_ambient_style, cx);
+    }
+
+    /// `save` persists the style; tests pass one that leaves the real config
+    /// alone.
+    pub(crate) fn cycle_ambient_style_with(
+        &mut self,
+        save: impl FnOnce(Ambient) -> crate::Result<()> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        // A preview nothing has picked never becomes a commit: this puts the
+        // gallery's baseline back before stepping. The dispatch path cannot
+        // arrive with a gallery open at all — `run_command` swallows commands
+        // while a menu page holds the window — so this guards direct callers.
+        self.cancel_ambient_preview(cx);
+        let next = self.config.sidebar_style.ambient.next();
+        self.preview_ambient_style(next, cx);
+        self.save_preference(move || save(next), cx);
     }
 
     /// Answers what the gallery reported: a tile under the pointer or the keys

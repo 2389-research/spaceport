@@ -4,6 +4,7 @@ use gpui::{Keystroke, Modifiers};
 use std::collections::HashMap;
 
 mod collisions;
+mod cycle_ambient_style;
 mod default_snapshot;
 mod toggle_status_bar;
 

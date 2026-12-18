@@ -110,6 +110,27 @@ fn ambient_styles_are_named_in_display_order() {
     assert_eq!(Ambient::default(), Ambient::ALL[0]);
 }
 
+/// Stepping through the styles visits every one of them in the gallery's
+/// order and wraps, so a switcher cannot walk off the end: two steps from
+/// `off`, where a fresh config starts, land on the style after the beacon
+/// (the third style), not on `off` again.
+#[test]
+fn cycling_steps_through_every_style_in_display_order_and_wraps() {
+    let mut walked = vec![Ambient::default()];
+    let mut style = Ambient::default();
+    for _ in 1..Ambient::ALL.len() {
+        style = style.next();
+        walked.push(style);
+    }
+    assert_eq!(walked, Ambient::ALL.to_vec());
+    assert_eq!(
+        style.next(),
+        Ambient::ALL[0],
+        "the last style wraps back to the first"
+    );
+    assert_eq!(Ambient::Off.next().next(), Ambient::ALL[2]);
+}
+
 /// `ambient_colours` spells its two values the way the file does, and a config
 /// that never names it draws the theme's inks, as every config did before the
 /// key existed.

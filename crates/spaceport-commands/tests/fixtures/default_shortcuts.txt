@@ -28,6 +28,9 @@ command_palette windows: ctrl-shift-p
 copy_mode linux: ctrl-alt-shift-c
 copy_mode macos: cmd-shift-c
 copy_mode windows: ctrl-alt-shift-c
+cycle_ambient_style linux: -
+cycle_ambient_style macos: -
+cycle_ambient_style windows: -
 cycle_windows linux: ctrl-shift-` ctrl-~
 cycle_windows macos: cmd-`
 cycle_windows windows: ctrl-shift-` ctrl-~
