@@ -48,6 +48,9 @@ add-device-rex-manage-title = Manage saved device
 add-device-rex-label-invalid = Use a name without control characters, up to 128 characters.
 add-device-rex-label-taken = Another saved device already uses this name.
 add-device-rex-missing = That device is already gone. Close this panel and open Devices again.
+# A connect answered after the saved record it was started from changed or
+# left the catalog (an address moved or a device forgotten while it ran).
+add-device-rex-saved-changed = This device's saved record changed while it was connecting. Connect it again from its row.
 # The address is the identity, so it is changed in its own step and checked
 # against the server that answers before anything is saved.
 add-device-rex-change-address = Change address…
