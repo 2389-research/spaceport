@@ -105,7 +105,7 @@ pub use sidebar::{
     AgentLayout, AgentToken, Rows, SidebarLayout, SpaceLayout, SpaceToken, TokenStyle,
 };
 pub use sidebar_style::{
-    Ambient, DeviceFooter, SelectMode, SidebarOverrides, SidebarStyle, parse_hex,
+    Ambient, AmbientColours, DeviceFooter, SelectMode, SidebarOverrides, SidebarStyle, parse_hex,
 };
 pub use ssh_hosts::SshConfig;
 pub use status_bar::StatusBar;

@@ -19,6 +19,7 @@ crates/spaceport-sidebar/src/ambient/study.rs    which scene a style asks for: a
 crates/spaceport-sidebar/src/ambient/beacon.rs   the beacon: one lamp, lit only while an agent is blocked
 crates/spaceport-sidebar/src/ambient/stage.rs    the gap a study is laid out in; the loop arithmetic
 crates/spaceport-sidebar/src/ambient/occupancy.rs what the sidebar's parts report as occupied
+crates/spaceport-sidebar/src/ambient/palette.rs  the two hues each study was drawn in, dark and light
 crates/spaceport-sidebar/src/ambient/alien/      the ten Alien Instruments studies
 crates/spaceport-sidebar/src/ambient/exo/        the sixteen Exo Array studies
 crates/spaceport-sidebar/src/ambient/draw.rs     the ordered draws a study makes
@@ -131,6 +132,40 @@ Sixteen instruments in four groups of four, from the Exo Array handoff.
 | Engineering | Knot Lab | `knot` | A closed trefoil cable winds over and under itself, turned in three dimensions so the crossings read as depth. |
 | Engineering | Cleavage | `cleavage` | A faceted mineral turns inside a scanning frame, and a narrow band of light marks the section plane where it crosses the surface. |
 
+## Scene colours: the theme's, or the study's own
+
+Each scene is drawn in two inks. Which two is the `[sidebar] ambient_colours`
+setting, `"theme"` (the default) or `"own"`; it is the **Scene colours** row
+under Ambient in Settings → Sidebar.
+
+- **`theme`** is what every Spaceport before this setting drew: the theme's
+  primary accent for the figure and its muted colour for the marks that frame
+  it. Every scene shares that one pair, so the layer reads as the panel's own
+  light.
+- **`own`** gives each of the twenty-six studies the two hues the handoff
+  authored for it. The handoff picked four values per study — a dark panel's
+  and a light panel's variant of each of its two inks — and they are ported
+  unchanged in `crates/spaceport-sidebar/src/ambient/palette.rs`. A study is a
+  duotone: cyan over amber, coral over cream, not a rainbow.
+
+The side is the panel's, not the desktop's: the layer compares the sidebar's
+own background (`theme.sidebar_background()`) with the two backgrounds the
+handoff drew its variants on — `#1c1c22` for the dark side, `#e6e8ee` for the
+light one — and takes the nearer. A light theme on a dark desktop therefore
+gets the light side, which is the one it was drawn for.
+
+The styles with no study keep the theme's inks whichever way the setting is
+set: `off` draws nothing at all, and the blocked beacon keeps the status red
+the rows draw a blocked agent in, because its mark is the fleet's state rather
+than an instrument the handoff drew.
+
+Every ink is composited at the same 0.6 alpha ceiling either way, so the rows
+over the scene keep the contrast they had. Measured across the bundled themes,
+the worst an authored ink composites to over its own sidebar panel is 2.33:1
+(Material), and every theme passes 2:1. There is no contrast rescue in this
+slice: a user theme whose panel sits far from both of the handoff's is drawn
+as written.
+
 ## How to pick one
 
 **Settings → Sidebar → Ambient.** The row shows the style in force; clicking
@@ -138,13 +173,17 @@ it opens a searchable gallery over all twenty-eight styles, grouped Off, Fleet,
 Alien Instruments and Exo Array (with the four Exo families), the style in
 force checked; typing filters by name, section or family, the arrow keys step
 the tiles, Enter picks and Escape closes
-(`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`).
+(`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`). Every
+thumbnail is painted in the inks in force, so the gallery shows the colours a
+style would be drawn in before it is picked. **Scene colours**, the row under
+it, switches between the theme's inks and the study's own.
 
 **The config file.** Set the style under `[sidebar]`:
 
 ```toml
 [sidebar]
 ambient = "strata"
+ambient_colours = "own"   # "theme" (the default) or "own"
 ```
 
 The file is the managed `<config root>/spaceport/config.toml`, with your
@@ -158,7 +197,9 @@ Values are the lowercase spellings in the tables above, and nothing else. A
 value the loader does not know stops the file from loading: `"Lock"`,
 `"Phase Lock"`, `"sparkle"` and `""` are all refused
 (`crates/spaceport-settings/src/tests/ambient.rs`), and `spaceport config check`
-reports the file.
+reports the file. `ambient_colours` takes `"theme"` or `"own"` and refuses
+anything else, `"art"` and `"Own"` included; leave it out and the scene draws
+the theme's inks, exactly as it did before the key existed.
 
 ## How it renders
 
@@ -204,10 +245,12 @@ so a test can pin the shapes rather than the pixels.
   about 92% of its width rather than 46%.
 - A study draws an ordered list of quads, strokes and fills, so the cost is the
   bounded number of shapes the handoff's `counts.json` caps.
-- Every ink comes from the theme: the primary accent, the muted ink, and the
-  status colour the rows draw a blocked agent in, which only the blocked
-  beacon's mark uses. No single shape shows more than 0.6 alpha, and a broad
-  field stays well under that, so the rows over the scene keep their contrast.
+- Every ink comes from the theme — the primary accent and the muted ink — or,
+  under `ambient_colours = "own"`, from the study's own authored pair. The
+  status colour the rows draw a blocked agent in is the theme's either way, and
+  only the blocked beacon's mark uses it. No single shape shows more than 0.6
+  alpha, and a broad field stays well under that, so the rows over the scene
+  keep their contrast.
 - Every study is drawn at the control's neutral 0.5, the setting its reference
   frames use. The review app's gesture knobs are not part of Spaceport.
 - While a style is on, the ambient view repaints a frame per tick; the cached
@@ -238,19 +281,26 @@ What the checks cover:
   arguments giving the same frame, and each study's peak draw count against the
   handoff's `counts.json` (for example
   `ambient::alien::lock::tests::the_peaks_stay_near_the_handoffs_own_counts`).
+  It also pins the ported colours: every study's four values against the
+  handoff's own table, the side the panel's light picks, and that every style
+  draws the theme's inks under the default setting
+  (`ambient::palette::tests`, `ambient::tests::every_style_draws_the_theme_s_inks_by_default`).
   The beacon's own tests (`ambient::beacon::tests`) pin its four promises: a
   clear fleet draws the frame an off layer makes, any blocked agent lights one
   bounded mark, the frame a reduced-motion hold keeps is the full mark, and the
   count only asks whether anything is blocked.
 - `cargo test -p spaceport-settings --lib` parses all twenty-eight spellings,
-  checks the default is `off`, and refuses malformed values.
+  checks the default is `off`, and refuses malformed values; it does the same
+  for `ambient_colours`'s two spellings, and checks a draft that changes only
+  that key writes only that key.
 - `cargo test -p spaceport-gpui --bin spaceport -- sidebar::` covers the scene:
   it exists only while a style is on, a study draws only in the gap the rows
   leave, it adds no accessibility node, an ambient tick repaints the scene and
   not the sidebar rows (`a_scene_frame_repaints_the_scene_and_not_the_sidebar_rows`),
   and both lists report the rows they paint (`the_lists_report_the_rows_they_paint`).
 - `cargo test -p spaceport-settings-window --lib` covers the picker's groups,
-  filter and keys; the window-level tests open it, filter, pick and close.
+  filter and keys, and the inks a thumbnail is painted in under either setting;
+  the window-level tests open it, filter, pick and close.
 
 ## Current caveats
 

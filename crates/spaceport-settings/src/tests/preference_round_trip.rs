@@ -377,6 +377,16 @@ rows! {
             Tail("\n[sidebar]\nambient = \"lock\"\n"),
             |c| c.sidebar_style.ambient == Ambient::Lock;
     }
+    SidebarAmbientColours {
+        Preference::SidebarAmbientColours(AmbientColours::Own) =>
+            "[sidebar]\nambient_colours = \"own\"\n",
+            Tail("\n[sidebar]\nambient_colours = \"own\"\n"),
+            |c| c.sidebar_style.ambient_colours == AmbientColours::Own;
+        Preference::SidebarAmbientColours(AmbientColours::Theme) =>
+            "[sidebar]\nambient_colours = \"theme\"\n",
+            Tail("\n[sidebar]\nambient_colours = \"theme\"\n"),
+            |c| c.sidebar_style.ambient_colours == AmbientColours::Theme;
+    }
     SidebarDeviceFooter {
         Preference::SidebarDeviceFooter(DeviceFooter::Always) =>
             "[sidebar]\ndevice_footer = \"always\"\n",

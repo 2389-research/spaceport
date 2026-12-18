@@ -107,6 +107,7 @@ fn values() -> Values<'static> {
         agent_idle_icon: AgentIdleIcon::default(),
         agents_placement: AgentsPlacement::Panel,
         ambient: Ambient::Off,
+        ambient_colours: AmbientColours::default(),
         ambient_open: false,
         device_footer: DeviceFooter::Always,
         hosts: hosts(),
@@ -280,6 +281,30 @@ fn the_ambient_control_asks_for_the_gallery(cx: &mut TestAppContext) {
     );
     click(cx, "sidebar-ambient-control");
     assert!(reported(&reports).is_none());
+}
+
+/// Each pair of scene colours reports the one it picks, and the pair in force
+/// reports nothing: the row is on the sidebar page beside the scene's own.
+#[gpui::test]
+fn each_scene_colour_reports_the_one_it_picks(cx: &mut TestAppContext) {
+    let (reports, cx) = harness(cx, values());
+    assert!(
+        cx.debug_bounds(catalog::SIDEBAR_AMBIENT_COLOURS.id)
+            .is_some(),
+        "the scene colours row is drawn"
+    );
+    for (index, (colours, _)) in COLOURS.iter().enumerate() {
+        click_named(cx, format!("sidebar-ambient-colours-control-{index}"));
+        let made = reported(&reports);
+        if *colours == values().ambient_colours {
+            assert!(made.is_none(), "{colours:?} reported a pick it already had");
+        } else {
+            assert!(
+                matches!(made, Some(Report::AmbientColours(picked)) if picked == *colours),
+                "{colours:?} reported {made:?}"
+            );
+        }
+    }
 }
 
 /// The agents' placement and their idle time each report the preference they

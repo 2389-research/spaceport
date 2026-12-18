@@ -8,10 +8,12 @@
 //! families.
 //!
 //! Every thumbnail is the style's own first frame, painted by
-//![`spaceport_sidebar::ambient::preview`] in the window's inks, so a light
-//! window gets light previews. Nothing in the gallery animates or reads the
-//! clock: a preview is composed once per style and painted again when the panel
-//! redraws, which is on a key or a pointer, never on a tick.
+//![`spaceport_sidebar::ambient::preview`] in the inks the config asks for: the
+//! window's own two, so a light window gets light previews, or the study's own
+//! colours in the variant for the side of the window's panel. Nothing in the
+//! gallery animates or reads the clock: a preview is composed once per style and
+//! painted again when the panel redraws, which is on a key or a pointer, never
+//! on a tick.
 //!
 //! The window owns the open picker — the field its query is typed into, what
 //! that query left and where its keys are — as it owns a dropdown. This module
@@ -27,7 +29,7 @@ use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::{fl, message};
-use spaceport_settings::{Ambient, corners};
+use spaceport_settings::{Ambient, AmbientColours, corners};
 use spaceport_sidebar::ambient::{
     self as scene, Ink,
     study::{Scene, Study},
@@ -424,6 +426,8 @@ pub struct Supplied<'a> {
 pub struct Values<'a> {
     /// The scene in force, whose tile carries the check.
     pub current: Ambient,
+    /// Whose colours every thumbnail is painted in.
+    pub colours: AmbientColours,
     /// What the gallery lists, in the order it draws it.
     pub items: &'a [Item],
     /// The query the window's field holds, which the count and the no-match
@@ -442,6 +446,7 @@ pub struct Values<'a> {
 pub fn control(
     look: SettingsLook<'_>,
     current: Ambient,
+    colours: AmbientColours,
     enabled: bool,
     open: bool,
     on_open: impl Fn(&mut Window, &mut App) + 'static,
@@ -473,7 +478,7 @@ pub fn control(
                 .on_click(move |_, window, cx| on_open(window, cx))
         })
         .child(
-            preview_thumb(current, look, CONTROL_THUMB.into(), None)
+            preview_thumb(current, look, colours, CONTROL_THUMB.into(), None)
                 .w(px(THUMB_WIDTH))
                 .h(px(THUMB_HEIGHT))
                 .flex_none(),
@@ -493,20 +498,29 @@ const CONTROL_THUMB: &str = "sidebar-ambient-thumb";
 /// The selector the check on the scene in force answers to.
 const CHECK: &str = "settings-ambient-check";
 
+/// The inks a preview of `ambient` is painted in under `colours`: the look's
+/// own two, or the colours the handoff authored for the study on the side of
+/// the look's panel. The layer behind the sidebar rows resolves them the same
+/// way, so a tile shows what picking it would draw.
+fn preview_ink(look: SettingsLook<'_>, ambient: Ambient, colours: AmbientColours) -> Ink {
+    Ink::for_scene(&look, scene::study::scene(ambient), colours)
+}
+
 /// The box `ambient` is painted in: the scene's own first frame under a
 /// hairline, clipped to the box's corners, with `ring` drawn outside the box as
 /// the outline the scene in force carries, one pixel clear of it as the mockup
 /// draws it.
 ///
-/// The frame is painted in the look's inks, so a light window gets light
-/// previews, and it is a still: nothing here animates or reads the clock.
+/// The frame is painted in the inks `colours` asks for, so a light window gets
+/// light previews, and it is a still: nothing here animates or reads the clock.
 fn preview_thumb(
     ambient: Ambient,
     look: SettingsLook<'_>,
+    colours: AmbientColours,
     selector: SharedString,
     ring: Option<u32>,
 ) -> Div {
-    let ink = Ink::of(&look);
+    let ink = preview_ink(look, ambient, colours);
     div()
         .debug_selector(move || selector.to_string())
         .relative()
@@ -789,6 +803,7 @@ fn tile(
             preview_thumb(
                 style,
                 look,
+                values.colours,
                 format!("settings-ambient-tile-{spelling}-thumb").into(),
                 current.then(|| look.primary()),
             )

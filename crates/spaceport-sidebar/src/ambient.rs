@@ -21,6 +21,7 @@ pub mod beacon;
 pub mod draw;
 pub mod exo;
 pub mod occupancy;
+mod palette;
 mod readouts;
 pub mod stage;
 pub mod study;
@@ -28,10 +29,11 @@ pub mod study;
 pub use occupancy::Occupancy;
 
 use self::draw::{Clip, Draw, Frame};
+use self::study::Scene;
 use gpui::{prelude::*, *};
 use spaceport_client::protocol::AgentStatus;
 use spaceport_motion::{AMBIENT_MAX_FPS, duration};
-use spaceport_settings::{Ambient, Theme};
+use spaceport_settings::{Ambient, AmbientColours, Theme};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 /// Seconds one turn of every study takes. Each time term is a whole number of
@@ -82,9 +84,14 @@ thread_local! {
     static PREVIEWS: PreviewCache = const { RefCell::new(Vec::new()) };
 }
 
-/// The panel's own colours, shown faintly: the muted ink for a study's secondary
-/// ink, the primary accent for its primary one, and the status ink the rows
-/// draw a blocked agent in for the blocked beacon.
+/// The two inks a scene draws in, shown faintly — the muted one for a study's
+/// secondary ink, the primary for its primary one — and the status ink the rows
+/// draw a blocked agent in, which only the blocked beacon's mark uses. [`of`]
+/// takes the two inks from the theme; [`for_scene`] gives a study the colours
+/// the handoff authored for it when the config asks for them.
+///
+/// [`of`]: Ink::of
+/// [`for_scene`]: Ink::for_scene
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ink {
     pub star: u32,
@@ -93,6 +100,8 @@ pub struct Ink {
 }
 
 impl Ink {
+    /// The theme's own two inks, whatever the scene: what
+    /// [`Ink::for_scene`] falls back to.
     pub fn of(theme: &Theme) -> Self {
         // The row's own source for the colour, never a literal of the scene's
         // own: a blocked mark reads in the red the status dot does, darkened
@@ -102,6 +111,30 @@ impl Ink {
             star: theme.muted,
             accent: theme.primary(),
             blocked,
+        }
+    }
+
+    /// The inks `scene` draws its figure in when the config asks for `colours`:
+    /// the theme's own pair, or, for [`AmbientColours::Own`], the palette the
+    /// handoff authored for that study in the variant for the side of the
+    /// panel `theme` paints.
+    ///
+    /// The blocked ink is the theme's either way, and a scene with no study —
+    /// [`Scene::Beacon`], and the floor a style with no scene draws — keeps the
+    /// theme's pair: the beacon's red means what a blocked row's dot means, and
+    /// there is no authored colour for it to wear instead.
+    pub fn for_scene(theme: &Theme, scene: Option<Scene>, colours: AmbientColours) -> Self {
+        let inks = Self::of(theme);
+        match (scene, colours) {
+            (Some(Scene::Study(study)), AmbientColours::Own) => {
+                let pair = palette::of(study).of_panel(theme.sidebar_background());
+                Self {
+                    star: pair.muted,
+                    accent: pair.primary,
+                    blocked: inks.blocked,
+                }
+            }
+            _ => inks,
         }
     }
 }

@@ -1,0 +1,342 @@
+//! The two hues the handoff authored for each of the studies, and the side of
+//! the panel each pair was authored for.
+//!
+//! Every study's colours were already picked: the handoff's review pages carry
+//! a `palette` table and a `colorsFor(i, light)` resolver that reads four values
+//! out of it — `[dark primary, light primary, dark muted, light muted]` — and
+//! hands the browser's painter two inks. Those are the values here, ported and
+//! nothing else: no colour in this table was chosen for Spaceport.
+//!
+//! The "muted" ink is a second hue rather than a dimmed primary, so a study is
+//! a duotone — cyan over amber, coral over cream — not a rainbow. The side is
+//! the one the handoff drew for a panel near the sidebar's own background:
+//! [`Palette::of_panel`] takes the nearer of the two, so a light theme gets the
+//! variant authored for a light panel on any desktop.
+
+use super::study::Study;
+use spaceport_settings::contrast;
+
+/// The two inks one palette pair names: the figure itself, and the second hue
+/// its framing marks take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pair {
+    pub primary: u32,
+    pub muted: u32,
+}
+
+/// One study's own colours, in the variant the handoff authored for a dark panel
+/// and the variant it authored for a light one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Palette {
+    pub dark: Pair,
+    pub light: Pair,
+}
+
+/// The panel the handoff drew a study's dark side on: its default dark theme's
+/// sidebar background.
+const DARK_PANEL: u32 = 0x1c1c22;
+
+/// The panel it drew a study's light side on: the light theme's sidebar
+/// background.
+const LIGHT_PANEL: u32 = 0xe6e8ee;
+
+impl Palette {
+    /// The pair authored for a panel of `panel`'s colour: the light side's when
+    /// that panel is nearer the light side's own background, the dark side's
+    /// otherwise. Both backgrounds sit far apart, so the nearer one is a
+    /// choice, not a threshold.
+    pub fn of_panel(self, panel: u32) -> Pair {
+        let panel = contrast::luminance(panel);
+        let dark = contrast::luminance(DARK_PANEL);
+        let light = contrast::luminance(LIGHT_PANEL);
+        if (panel - light).abs() < (panel - dark).abs() {
+            self.light
+        } else {
+            self.dark
+        }
+    }
+}
+
+/// The ten Alien Instruments studies' palettes, in the family's own order:
+/// Phase Lock, Xenotype, Fold Engine, Rosetta, Intercept, Flux Stack, Sideband,
+/// Hypercage, Mind Map and Strata.
+const ALIEN: [Palette; 10] = [
+    Palette {
+        dark: Pair {
+            primary: 0x64fff0,
+            muted: 0xffb272,
+        },
+        light: Pair {
+            primary: 0x006c77,
+            muted: 0xaa4708,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xbaf982,
+            muted: 0x65e8f5,
+        },
+        light: Pair {
+            primary: 0x386614,
+            muted: 0x006790,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffad50,
+            muted: 0xffede1,
+        },
+        light: Pair {
+            primary: 0xa44300,
+            muted: 0x484651,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xf8cd70,
+            muted: 0xff7966,
+        },
+        light: Pair {
+            primary: 0x925300,
+            muted: 0xaf2d30,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x86beff,
+            muted: 0xff8469,
+        },
+        light: Pair {
+            primary: 0x1348a1,
+            muted: 0xa12a14,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x7eeaff,
+            muted: 0xb99aff,
+        },
+        light: Pair {
+            primary: 0x0455a3,
+            muted: 0x6729a0,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xff80ad,
+            muted: 0x7be8fe,
+        },
+        light: Pair {
+            primary: 0xa31b5d,
+            muted: 0x006193,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xc0a5ff,
+            muted: 0x84fff1,
+        },
+        light: Pair {
+            primary: 0x662ab3,
+            muted: 0x00716b,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x60f7c1,
+            muted: 0xffc984,
+        },
+        light: Pair {
+            primary: 0x036a50,
+            muted: 0x985204,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xff795c,
+            muted: 0xffde8d,
+        },
+        light: Pair {
+            primary: 0xa02e11,
+            muted: 0x705200,
+        },
+    },
+];
+
+/// The sixteen Exo Array studies' palettes, in the family's own order:
+/// Wayfinder, Vigil, Occultation, Parallax, Facsimile, Splice, Colony,
+/// Peristalsis, Switchyard, Lexicon, Cymatics, Vector Hive, Shipwright, Flux
+/// Bridge, Knot Lab and Cleavage.
+const EXO: [Palette; 16] = [
+    Palette {
+        dark: Pair {
+            primary: 0x61fbe0,
+            muted: 0xffa34f,
+        },
+        light: Pair {
+            primary: 0x006257,
+            muted: 0x994012,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffa755,
+            muted: 0x6defff,
+        },
+        light: Pair {
+            primary: 0x994009,
+            muted: 0x00678c,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xf5dc7e,
+            muted: 0xff7378,
+        },
+        light: Pair {
+            primary: 0x885007,
+            muted: 0xaa3037,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x94acff,
+            muted: 0xf581e5,
+        },
+        light: Pair {
+            primary: 0x3937a5,
+            muted: 0x902374,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x9ef2ff,
+            muted: 0xff977a,
+        },
+        light: Pair {
+            primary: 0x046487,
+            muted: 0xa33824,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xf49eff,
+            muted: 0x82ffe4,
+        },
+        light: Pair {
+            primary: 0x7d268d,
+            muted: 0x006459,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xd1fc77,
+            muted: 0x76deff,
+        },
+        light: Pair {
+            primary: 0x4e6a00,
+            muted: 0x12608a,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xff7fa4,
+            muted: 0xffd883,
+        },
+        light: Pair {
+            primary: 0xa11e57,
+            muted: 0x815116,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x65eaff,
+            muted: 0xff916c,
+        },
+        light: Pair {
+            primary: 0x006f8f,
+            muted: 0x9c421b,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffd871,
+            muted: 0xfb8661,
+        },
+        light: Pair {
+            primary: 0x8e5400,
+            muted: 0xa63919,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xa796ff,
+            muted: 0x6bffe1,
+        },
+        light: Pair {
+            primary: 0x4833af,
+            muted: 0x027361,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xff9650,
+            muted: 0xffe691,
+        },
+        light: Pair {
+            primary: 0x903701,
+            muted: 0x675416,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x86e1ff,
+            muted: 0xffae56,
+        },
+        light: Pair {
+            primary: 0x02578b,
+            muted: 0x98480e,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xff7890,
+            muted: 0x99e4ff,
+        },
+        light: Pair {
+            primary: 0xa51d3b,
+            muted: 0x09608c,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x88ffc7,
+            muted: 0xc09aff,
+        },
+        light: Pair {
+            primary: 0x006a44,
+            muted: 0x743295,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x8facff,
+            muted: 0xffb361,
+        },
+        light: Pair {
+            primary: 0x3945a6,
+            muted: 0x99421a,
+        },
+    },
+];
+
+/// The colours the handoff authored for `study`.
+pub fn of(study: Study) -> Palette {
+    match study {
+        Study::Alien(index) => ALIEN[index],
+        Study::Exo(index) => EXO[index],
+    }
+}
+
+#[cfg(test)]
+mod tests;

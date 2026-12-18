@@ -19,6 +19,7 @@ pub enum SidebarKey {
     DeviceFooter,
     ActivityBar,
     Ambient,
+    AmbientColours,
     Host(String),
 }
 
@@ -32,6 +33,7 @@ impl SidebarKey {
         Self::DeviceFooter,
         Self::ActivityBar,
         Self::Ambient,
+        Self::AmbientColours,
     ];
 
     /// Copies this key's value from `from` into `to`.
@@ -46,6 +48,7 @@ impl SidebarKey {
             Self::DeviceFooter => to.device_footer = from.device_footer,
             Self::ActivityBar => to.activity_bar = from.activity_bar,
             Self::Ambient => to.ambient = from.ambient,
+            Self::AmbientColours => to.ambient_colours = from.ambient_colours,
             Self::Host(host) => match from.hosts.get(host) {
                 Some(color) => {
                     to.hosts.insert(host.clone(), *color);
@@ -69,6 +72,7 @@ impl SidebarKey {
             Self::DeviceFooter => Preference::SidebarDeviceFooter(style.device_footer),
             Self::ActivityBar => Preference::SidebarActivityBar(style.activity_bar),
             Self::Ambient => Preference::SidebarAmbient(style.ambient),
+            Self::AmbientColours => Preference::SidebarAmbientColours(style.ambient_colours),
             Self::Host(host) => Preference::HostColor {
                 host: host.clone(),
                 color: style.hosts.get(host).copied(),
@@ -87,6 +91,7 @@ impl SidebarKey {
             Self::DeviceFooter => before.device_footer != after.device_footer,
             Self::ActivityBar => before.activity_bar != after.activity_bar,
             Self::Ambient => before.ambient != after.ambient,
+            Self::AmbientColours => before.ambient_colours != after.ambient_colours,
             Self::Host(host) => before.hosts.get(host) != after.hosts.get(host),
         }
     }

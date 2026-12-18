@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 use core::prelude::v1::test;
-use spaceport_settings::Ambient;
+use spaceport_settings::{Ambient, AmbientColours, Theme};
 
 const INK: Ink = Ink {
     star: 0x827e91,
@@ -23,6 +23,84 @@ fn off_builds_no_layer_and_a_study_builds_one() {
     assert!(layer(Ambient::Lock, INK, 0, &measured).is_some());
     assert!(layer(Ambient::Strata, INK, 0, &measured).is_some());
     assert!(layer(Ambient::Beacon, INK, 0, &measured).is_some());
+}
+
+/// A light theme, made of the handoff's own light tokens on a theme that needs
+/// nothing installed.
+fn light_theme() -> Theme {
+    Theme {
+        active: 0xe4e1d8,
+        background: 0xf7f6f2,
+        foreground: 0x23211d,
+        muted: 0x8a847a,
+        surface: 0xffffff,
+        ..Theme::default()
+    }
+}
+
+/// The setting's default scene inks are the theme's own, for every style: a
+/// config that never names `ambient_colours` draws exactly what it drew before
+/// the setting existed, the beacon included.
+#[test]
+fn every_style_draws_the_theme_s_inks_by_default() {
+    for theme in [Theme::default(), light_theme()] {
+        for &style in Ambient::ALL {
+            assert_eq!(
+                Ink::for_scene(&theme, study::scene(style), AmbientColours::default()),
+                Ink::of(&theme),
+                "{style:?} does not draw the theme's inks"
+            );
+            assert_eq!(
+                Ink::for_scene(&theme, study::scene(style), AmbientColours::Theme),
+                Ink::of(&theme),
+                "{style:?} does not draw the theme's inks"
+            );
+        }
+    }
+}
+
+/// With the study's own colours on, each study draws the pair the handoff
+/// authored for the side its panel is on, and the two sides are the panel's:
+/// the default theme takes the dark variant, a light theme the light one.
+#[test]
+fn a_study_draws_its_own_colours_when_asked() {
+    for (theme, light) in [(Theme::default(), false), (light_theme(), true)] {
+        for &style in Ambient::ALL {
+            let Some(Scene::Study(study)) = study::scene(style) else {
+                continue;
+            };
+            let authored = palette::of(study);
+            let pair = if light { authored.light } else { authored.dark };
+            let inks = Ink::for_scene(&theme, study::scene(style), AmbientColours::Own);
+            assert_eq!(inks.accent, pair.primary, "{style:?} primary");
+            assert_eq!(inks.star, pair.muted, "{style:?} muted");
+            assert_eq!(
+                inks.blocked,
+                Ink::of(&theme).blocked,
+                "{style:?} took a blocked ink that is not the theme's"
+            );
+            assert_ne!(
+                inks,
+                Ink::of(&theme),
+                "{style:?} drew the theme's inks with its own colours on"
+            );
+        }
+    }
+}
+
+/// The styles with no study keep the theme's inks when the study's own colours
+/// are on: the beacon's red is the fleet's own state rather than an instrument
+/// the handoff drew, and off draws no scene at all.
+#[test]
+fn the_styles_without_a_study_keep_the_theme_s_inks() {
+    let theme = Theme::default();
+    for style in [Ambient::Off, Ambient::Beacon] {
+        assert_eq!(
+            Ink::for_scene(&theme, study::scene(style), AmbientColours::Own),
+            Ink::of(&theme),
+            "{style:?} took a study's colours"
+        );
+    }
 }
 
 /// A preview is the style's own first frame at the size a study draws at full

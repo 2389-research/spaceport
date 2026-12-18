@@ -131,6 +131,7 @@ catalog! {
     SIDEBAR_DEVICE_ICONS = entry(Section::Sidebar, "sidebar-device-icons", "settings-sidebar-device-icons", "settings-sidebar-device-icons-description");
     SIDEBAR_SHOW_CORE_GROUPS = entry(Section::Sidebar, "sidebar-show-core-groups", "settings-sidebar-show-core-groups", "settings-sidebar-show-core-groups-description");
     SIDEBAR_AMBIENT = entry(Section::Sidebar, "sidebar-ambient", "settings-sidebar-ambient", "settings-sidebar-ambient-description");
+    SIDEBAR_AMBIENT_COLOURS = entry(Section::Sidebar, "sidebar-ambient-colours", "settings-sidebar-ambient-colours", "settings-sidebar-ambient-colours-description");
     SIDEBAR_INDENT = entry(Section::Sidebar, "sidebar-indent", "settings-sidebar-indent", "settings-sidebar-indent-description");
     SIDEBAR_ROW_PADDING = entry(Section::Sidebar, "sidebar-row-padding", "settings-sidebar-row-padding", "settings-sidebar-row-padding-description");
     SIDEBAR_ROW_GAP = entry(Section::Sidebar, "sidebar-row-gap", "settings-sidebar-row-gap", "settings-sidebar-row-gap-description");
