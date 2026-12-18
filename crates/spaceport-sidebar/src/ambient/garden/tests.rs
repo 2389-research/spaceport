@@ -2,6 +2,8 @@
 use super::*;
 use core::prelude::v1::test;
 
+mod replay;
+
 /// A panel the garden is pinned in, and the bands its rows leave: the gap
 /// reaches 312..640 of it, 328 tall, which is the room a scene draws a figure
 /// in at full strength.

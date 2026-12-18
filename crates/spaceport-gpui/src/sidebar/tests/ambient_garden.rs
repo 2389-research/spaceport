@@ -238,6 +238,27 @@ fn a_hover_redraws_the_garden_and_not_the_rows(cx: &mut TestAppContext) {
     );
 }
 
+/// Sixty ticks of the game leave the sidebar's own view where it was: the
+/// garden's loop draws in the scene's view alone, so however much the creatures
+/// scurry and raise a paw, the cached rows of a workspace list are not rebuilt
+/// sixty times a second.
+#[gpui::test]
+fn sixty_ticks_of_the_garden_leave_the_rows_where_they_were(cx: &mut TestAppContext) {
+    let (panel, cx) = drawn(&[AgentStatus::Working, AgentStatus::Blocked], cx);
+    let (rows, scene) = counts(&panel, cx);
+    // One second of the ambient loop, a frame every sixtieth of a second.
+    run_frames(cx, 60, Duration::from_millis(16));
+    let (rows_after, scene_after) = counts(&panel, cx);
+    assert_eq!(
+        rows_after, rows,
+        "sixty ticks redrew the sidebar's rows: {rows} -> {rows_after}"
+    );
+    assert!(
+        scene_after > scene,
+        "the garden drew no tick of its own: {scene} -> {scene_after}"
+    );
+}
+
 /// What a scene may read about an agent is its state and its row: two snapshots
 /// that differ only in the words a person reads — a name, a title, a workspace
 /// label — are one fleet and one frame.

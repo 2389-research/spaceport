@@ -19,8 +19,11 @@
 
 use gpui::{Bounds, Pixels, point, px, size};
 use spaceport_client::protocol::AgentStatus;
+use spaceport_motion::AMBIENT_MAX_FPS;
 use spaceport_settings::Ambient;
-use spaceport_sidebar::ambient::{Creature, Fleet, Occupancy, draw::Draw, outline, study};
+use spaceport_sidebar::ambient::{
+    Creature, Fleet, LOOP, Occupancy, draw::Draw, garden, outline, study,
+};
 use std::{
     hint::black_box,
     time::{Duration, Instant},
@@ -60,6 +63,21 @@ const PHASES: usize = 120;
 
 /// How many times the loop above is walked; the quickest walk is reported.
 const SAMPLES: usize = 15;
+
+/// How many ticks a cartridge's game is measured over: one whole loop at the
+/// ambient rate, so every phase of the loop is ticked and no part of it is
+/// measured more than another.
+const TICKS: usize = (LOOP * AMBIENT_MAX_FPS) as usize;
+
+/// The budget one tick of a game keeps: a fifth of a millisecond, which at the
+/// ambient rate is a little over one percent of a core. A game whose tick costs
+/// more than this spends more on its own bookkeeping than the scene does on
+/// everything it draws.
+const TICK_BUDGET_MS: f64 = 0.2;
+
+/// How many ticks the measured pointer takes to cross the panel's width: one
+/// second at the ambient rate.
+const CROSS: usize = AMBIENT_MAX_FPS as usize;
 
 /// The agents a frame is measured against: two blocked ones, so the beacon is
 /// measured lit rather than dark, and a cast of twelve in mixed states, which is
@@ -259,6 +277,56 @@ fn what_a_frame_of_each_style_costs() {
             worst.1.core_at_60()
         );
     }
+}
+
+/// What one tick of each cartridge's game costs, against the budget a tick
+/// keeps: the frame the game's own tick entry point draws from the fleet, the
+/// panel's gap, the loop's seconds, and a pointer crossing the gap.
+///
+/// A cartridge is a style that is a game rather than a study, and its row is the
+/// cost of one tick of it as the sidebar plays it. The fleet garden is the only
+/// one there is; a game added beside it gets its own row here, and is measured
+/// through its own tick rather than through `study::frame`.
+#[test]
+#[ignore = "a measurement, not a regression: run with --release --ignored --nocapture"]
+fn what_a_tick_of_each_cartridge_costs() {
+    let panel = &PANELS[0];
+    let fleet = fleet();
+    let mut best = f64::MAX;
+    let mut draws = 0;
+    for _ in 0..SAMPLES {
+        let mut elapsed = 0.;
+        for tick in 0..TICKS {
+            let seconds = tick as f32 / AMBIENT_MAX_FPS;
+            let pointer = Some(pointer_at(panel, tick));
+            let started = Instant::now();
+            let played = garden::played(
+                &fleet,
+                panel.width,
+                panel.height,
+                seconds,
+                panel.bands,
+                pointer,
+                None,
+            );
+            elapsed += started.elapsed().as_secs_f64() * 1000.;
+            draws = black_box(&played).frame.draws.len();
+        }
+        best = best.min(elapsed / TICKS as f64);
+    }
+    eprintln!(
+        "COST cartridge=Garden ticks={TICKS} tick={best:.4}ms budget={TICK_BUDGET_MS:.3}ms core60={:.2}% draws={draws}",
+        best * 60. / 10.,
+    );
+}
+
+/// Where the pointer is `tick` ticks into the loop, in `panel`: it crosses the
+/// panel's width once a second at the height its rows leave for a figure, so
+/// every tick pays for the hit test and the hover ring a pointer in the gap
+/// costs.
+fn pointer_at(panel: &Panel, tick: usize) -> (f32, f32) {
+    let across = (tick % CROSS) as f32 / CROSS as f32;
+    (12. + across * (panel.width - 24.), panel.height / 2.)
 }
 
 /// The floor: a panel whose gap is too short for a figure, which keeps the
