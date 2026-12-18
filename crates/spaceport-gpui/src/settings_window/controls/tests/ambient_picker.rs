@@ -2,6 +2,7 @@
 //! field filters the gallery it draws, the arrows and Home/End step it where
 //! the field would otherwise keep them, and a pick or an Escape closes it.
 use super::*;
+use crate::settings_window::controls::preferences::PreferenceIo;
 use spaceport_settings::Ambient;
 use spaceport_settings_window::pages::sidebar::ambient;
 
@@ -9,9 +10,41 @@ fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
 }
 
-/// The Sidebar page with the gallery closed and every control live.
-fn sidebar(cx: &mut TestAppContext) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
+/// A config file this test owns, and the preference seam bound to it: a save
+/// writes `config.local.toml` through `save_preference_path` and its reload
+/// reads that file back, as the app does. A pick therefore lands in a file of
+/// the test's own rather than the overrides file every test in this binary
+/// shares, so two tests picking at once cannot read each other's style.
+fn private_config(view: &Entity<SettingsWindow>, cx: &mut VisualTestContext) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.local.toml");
+    std::fs::write(&path, "[sidebar]\nambient = \"off\"\n").unwrap();
+    let (write, read) = (path.clone(), path.clone());
+    view.update(cx, |view, _| {
+        view.controls.preference_io = Some(PreferenceIo::with_load(
+            move |edit| Config::save_preference_path(edit, &write).unwrap(),
+            move || {
+                let mut loaded = skill_load()?;
+                loaded.config =
+                    Config::parse_under_defaults(&std::fs::read_to_string(&read).unwrap())?;
+                Ok(loaded)
+            },
+        ));
+    });
+    dir
+}
+
+/// The Sidebar page with the gallery closed and every control live, over a
+/// config file the test owns.
+fn sidebar(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<SettingsWindow>,
+    &mut VisualTestContext,
+    tempfile::TempDir,
+) {
     let (view, cx) = cx.add_window_view(skill_fixture);
+    let config = private_config(&view, cx);
     cx.simulate_resize(size(px(960.), px(2200.)));
     cx.update(|window, _| window.activate_window());
     view.update(cx, |view, cx| {
@@ -19,7 +52,7 @@ fn sidebar(cx: &mut TestAppContext) -> (Entity<SettingsWindow>, &mut VisualTestC
         cx.notify();
     });
     draw(cx);
-    (view, cx)
+    (view, cx, config)
 }
 
 /// Clicks the row's control, which opens the gallery on the scene in force.
@@ -66,7 +99,7 @@ fn in_view(cx: &mut VisualTestContext, tile: &'static str) -> bool {
 /// force carries the check.
 #[gpui::test]
 fn the_control_and_every_tile_show_their_scene(cx: &mut TestAppContext) {
-    let (_view, cx) = sidebar(cx);
+    let (_view, cx, _config) = sidebar(cx);
     let thumb = cx
         .debug_bounds("sidebar-ambient-thumb")
         .unwrap_or_else(|| panic!("the row draws the scene in force"));
@@ -102,7 +135,7 @@ fn the_control_and_every_tile_show_their_scene(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_control_opens_the_gallery_and_a_tile_picks_its_style(cx: &mut TestAppContext) {
-    let (view, cx) = sidebar(cx);
+    let (view, cx, _config) = sidebar(cx);
     assert!(
         cx.debug_bounds("settings-ambient-picker").is_none(),
         "the gallery opens closed"
@@ -159,7 +192,7 @@ fn the_control_opens_the_gallery_and_a_tile_picks_its_style(cx: &mut TestAppCont
 /// scene in force, scrolled to it, rather than on the first tile.
 #[gpui::test]
 fn a_reopened_gallery_opens_on_the_scene_in_force_and_in_view(cx: &mut TestAppContext) {
-    let (view, cx) = sidebar(cx);
+    let (view, cx, _config) = sidebar(cx);
     open(cx);
     view.update(cx, |view, cx| {
         view.controls
@@ -195,7 +228,7 @@ fn a_reopened_gallery_opens_on_the_scene_in_force_and_in_view(cx: &mut TestAppCo
 /// are pressed in takes them as caret moves, and typing still filters it.
 #[gpui::test]
 fn the_gallery_takes_the_arrows_and_home_end_from_the_field(cx: &mut TestAppContext) {
-    let (view, cx) = sidebar(cx);
+    let (view, cx, _config) = sidebar(cx);
     open(cx);
     // Typing reaches the field, which filters the gallery.
     cx.simulate_input("strata");
@@ -248,7 +281,7 @@ fn the_gallery_takes_the_arrows_and_home_end_from_the_field(cx: &mut TestAppCont
 /// the row the arrows step.
 #[gpui::test]
 fn a_client_decorated_window_draws_the_rows_its_keys_step(cx: &mut TestAppContext) {
-    let (view, cx) = sidebar(cx);
+    let (view, cx, _config) = sidebar(cx);
     let handle = cx.update(|window, _| window.window_handle());
     let floating = Decorations::Client {
         tiling: Tiling {
@@ -306,7 +339,7 @@ fn a_client_decorated_window_draws_the_rows_its_keys_step(cx: &mut TestAppContex
 /// Escape closes the gallery without setting a scene.
 #[gpui::test]
 fn escape_closes_without_picking(cx: &mut TestAppContext) {
-    let (view, cx) = sidebar(cx);
+    let (view, cx, _config) = sidebar(cx);
     open(cx);
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
@@ -316,4 +349,65 @@ fn escape_closes_without_picking(cx: &mut TestAppContext) {
         view.read_with(cx, |view, _| view.config.sidebar_style.ambient),
         Ambient::Off
     );
+}
+
+/// The tile the keys are on is only announced while the gallery holds the
+/// keyboard, so the first key that steps the cursor hands it over from the
+/// field; a key the gallery does not take — a character — hands it back, so a
+/// reader can go on filtering the gallery it stepped.
+#[gpui::test]
+fn the_keys_hand_the_gallery_the_keyboard_and_typing_hands_it_back(cx: &mut TestAppContext) {
+    let (view, cx) = sidebar(cx);
+    open(cx);
+    cx.update(|window, cx| {
+        let view = view.read(cx);
+        assert!(
+            view.controls
+                .ambient
+                .search
+                .read(cx)
+                .focus
+                .is_focused(window),
+            "the field takes the query the gallery opens on"
+        );
+        assert!(
+            !view.controls.ambient.gallery.is_focused(window),
+            "the gallery opens without the keyboard"
+        );
+    });
+    cx.simulate_keystrokes("down");
+    draw(cx);
+    cx.update(|window, cx| {
+        assert!(
+            view.read(cx).controls.ambient.gallery.is_focused(window),
+            "the gallery holds the keyboard the cursor lives in"
+        );
+    });
+    assert_eq!(
+        selected(&view, cx),
+        ambient::columns(960.),
+        "the key stepped the cursor and handed the gallery the keyboard with it"
+    );
+    // A key the gallery has nothing for is the field's, which takes the
+    // keyboard back and filters the gallery with it.
+    cx.simulate_input("igil");
+    draw(cx);
+    assert!(cx.debug_bounds("settings-ambient-tile-vigil").is_some());
+    assert!(
+        cx.debug_bounds("settings-ambient-tile-strata").is_none(),
+        "the query narrowed the gallery again: {}",
+        query(&view, cx)
+    );
+    cx.update(|window, cx| {
+        assert!(
+            view.read(cx)
+                .controls
+                .ambient
+                .search
+                .read(cx)
+                .focus
+                .is_focused(window),
+            "the field holds the keyboard it is typed into again"
+        );
+    });
 }
