@@ -9,7 +9,8 @@ fn an_index_past_the_span_table_lays_out_at_the_first_one() {
     for i in [studies().count(), studies().count() + 1, 64] {
         let past = stage::stage(i, 232., 640., &[], false);
         assert_eq!(past.span, first.span, "{i}");
-        assert_eq!(past.scale, first.scale, "{i}");
+        assert_eq!(past.scale_x, first.scale_x, "{i}");
+        assert_eq!(past.scale_y, first.scale_y, "{i}");
         assert_eq!(past.room, first.room, "{i}");
         assert!(past.animate, "{i}");
     }

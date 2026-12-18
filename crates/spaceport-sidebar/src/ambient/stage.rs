@@ -33,8 +33,9 @@ pub const FULL_ROOM: f32 = 169.;
 /// layout: below this the panel is crowded, and its figure is drawn closer.
 pub const WIDE_RATIO: f32 = 1.52;
 
-/// The width the studies are composed at, in logical pixels: [`Stage::scale`]
-/// is the panel's width against it, capped by the room.
+/// The width the studies are composed at, in logical pixels: [`Stage::scale_x`]
+/// is the panel's width against it, so a study fills a wider panel across, and
+/// [`Stage::scale_y`] is that same scale capped by the room.
 const BASE_WIDTH: f32 = 232.;
 
 /// The smallest scale a stage is drawn at, so a flat gap still yields finite
@@ -44,7 +45,7 @@ const MIN_SCALE: f32 = 0.001;
 /// The height each study is composed for, in logical pixels, in the review
 /// app's order — Phase Lock, Xenotype, Fold Engine, Rosetta, Intercept, Flux
 /// Stack, Sideband, Hypercage, Mind Map, Strata. A taller reserve draws the
-/// study larger, up to the width's own scale.
+/// study taller, up to the width's own scale.
 const SPANS: [f32; 10] = [232., 318., 245., 274., 240., 318., 239., 236., 300., 263.];
 
 /// The steps a second of the loop is measured in. A frame's phase is a whole
@@ -77,7 +78,9 @@ pub enum StageKind {
 }
 
 /// The room a study is given between the sidebar's occupied bands, and how it
-/// scales into it.
+/// scales into it: the panel's width sets both scales, and the room caps the
+/// vertical one, so a short gap in a wide panel stretches the figure across
+/// rather than holding it to its composed width.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stage {
     /// The top of the gap, in panel pixels from the panel's top edge.
@@ -92,8 +95,14 @@ pub struct Stage {
     pub strength: f32,
     /// Which layout the room admits.
     pub kind: StageKind,
-    /// Panel pixels per local unit of a study's own coordinates.
-    pub scale: f32,
+    /// Panel pixels per local unit across the panel: the panel's width over
+    /// the composed `BASE_WIDTH`, so the composed figure reaches the panel's
+    /// width wherever the sidebar is set.
+    pub scale_x: f32,
+    /// Panel pixels per local unit down the panel: the width's own scale, held
+    /// under what the room allows, so a short gap stretches the figure across
+    /// rather than letting it overrun the gap.
+    pub scale_y: f32,
     /// The height the study is composed for, in local pixels.
     pub span: f32,
     /// Whether the panel is worth drawing a study in at all.
@@ -201,7 +210,8 @@ pub(super) fn stage_span_retaining(
         room,
         strength,
         kind,
-        scale: (w / BASE_WIDTH).min(room / span).max(MIN_SCALE),
+        scale_x: (w / BASE_WIDTH).max(MIN_SCALE),
+        scale_y: (w / BASE_WIDTH).min(room / span).max(MIN_SCALE),
         span,
         animate: !off && room > QUIET_ROOM,
         x: w / 2.,

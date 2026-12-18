@@ -55,7 +55,10 @@ pub(crate) const PREVIEW_HEIGHT: f32 = stage::FULL_ROOM;
 
 /// The width a preview is composed at: twice its height, the 2:1 box every
 /// thumbnail is drawn in and the handoff's own stills are, so scaling a frame
-/// into one of them distorts nothing.
+/// into one of them distorts nothing. The stage stretches the composed figure
+/// across this width as it does in any panel wider than the composed
+/// `BASE_WIDTH`, so a thumbnail shows the wide look rather than a narrow figure
+/// in a wide box.
 pub(crate) const PREVIEW_WIDTH: f32 = PREVIEW_HEIGHT * 2.;
 
 /// The narrowest a preview's stroke is drawn, in pixels: a shape scaled down to
