@@ -357,7 +357,7 @@ fn escape_closes_without_picking(cx: &mut TestAppContext) {
 /// reader can go on filtering the gallery it stepped.
 #[gpui::test]
 fn the_keys_hand_the_gallery_the_keyboard_and_typing_hands_it_back(cx: &mut TestAppContext) {
-    let (view, cx) = sidebar(cx);
+    let (view, cx, _config) = sidebar(cx);
     open(cx);
     cx.update(|window, cx| {
         let view = view.read(cx);
@@ -390,13 +390,17 @@ fn the_keys_hand_the_gallery_the_keyboard_and_typing_hands_it_back(cx: &mut Test
     );
     // A key the gallery has nothing for is the field's, which takes the
     // keyboard back and filters the gallery with it.
-    cx.simulate_input("igil");
+    cx.simulate_input("vigil");
     draw(cx);
+    assert_eq!(
+        query(&view, cx),
+        "vigil",
+        "every key of the query reached the field"
+    );
     assert!(cx.debug_bounds("settings-ambient-tile-vigil").is_some());
     assert!(
         cx.debug_bounds("settings-ambient-tile-strata").is_none(),
-        "the query narrowed the gallery again: {}",
-        query(&view, cx)
+        "the query narrowed the gallery again"
     );
     cx.update(|window, cx| {
         assert!(
@@ -410,4 +414,72 @@ fn the_keys_hand_the_gallery_the_keyboard_and_typing_hands_it_back(cx: &mut Test
             "the field holds the keyboard it is typed into again"
         );
     });
+}
+
+/// The gallery holds the keyboard for the cursor it announces, and the keys it
+/// has nothing for belong to the field — the character that types, and an edit
+/// like Backspace. Each of those was dispatched along the gallery's path, where
+/// the field is not, so each is handed back and applied to the field once
+/// rather than lost with the gallery that has nothing to do with it.
+#[gpui::test]
+fn a_key_the_gallery_does_not_answer_is_applied_to_the_field(cx: &mut TestAppContext) {
+    let (view, cx, _config) = sidebar(cx);
+    open(cx);
+    // The keys step into the gallery, which now holds the keyboard.
+    cx.simulate_keystrokes("down");
+    draw(cx);
+    cx.update(|window, cx| {
+        assert!(
+            view.read(cx).controls.ambient.gallery.is_focused(window),
+            "the gallery holds the keyboard the cursor is announced in"
+        );
+    });
+    // The character was dispatched to the gallery, which only steps: the field
+    // inserts it as the keyboard comes back to it.
+    cx.simulate_keystrokes("v");
+    draw(cx);
+    assert_eq!(
+        query(&view, cx),
+        "v",
+        "the field inserted the character the gallery handed back"
+    );
+    // A query typed in the field filters the gallery, as it always did.
+    cx.simulate_input("igil");
+    draw(cx);
+    assert_eq!(query(&view, cx), "vigil", "the field took the whole query");
+    assert!(cx.debug_bounds("settings-ambient-tile-vigil").is_some());
+    assert!(cx.debug_bounds("settings-ambient-tile-strata").is_none());
+    // Stepping again takes the keyboard back, and Backspace — an edit, not a
+    // character — is applied to the field the same way.
+    cx.simulate_keystrokes("down");
+    draw(cx);
+    cx.update(|window, cx| {
+        assert!(
+            view.read(cx).controls.ambient.gallery.is_focused(window),
+            "the stepped gallery holds the keyboard again"
+        );
+    });
+    cx.simulate_keystrokes("backspace");
+    draw(cx);
+    assert_eq!(
+        query(&view, cx),
+        "vigi",
+        "the field made the edit the gallery handed back"
+    );
+    cx.update(|window, cx| {
+        assert!(
+            view.read(cx)
+                .controls
+                .ambient
+                .search
+                .read(cx)
+                .focus
+                .is_focused(window),
+            "the field holds the keyboard it edits with"
+        );
+    });
+    assert!(
+        cx.debug_bounds("settings-ambient-tile-vigil").is_some(),
+        "the edited query still lists the style it names"
+    );
 }
