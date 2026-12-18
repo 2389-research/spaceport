@@ -21,6 +21,8 @@ impl Localize for Error {
             Self::PipeForeign { path: file } => {
                 fl!("error-control-pipe-foreign", path = path(file))
             }
+            // A record's own words, as its signing refused it.
+            Self::Presence(error) => error.to_string(),
             // The running app's own answer, as it worded it.
             Self::Rejected { message, .. } => message.clone(),
             Self::SocketInUse { path: file } => {

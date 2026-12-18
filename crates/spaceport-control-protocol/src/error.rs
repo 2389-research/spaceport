@@ -17,6 +17,9 @@ pub enum Error {
     NoResponse,
     #[error("{} is held by something other than this user's Spaceport, so it is not used", path.display())]
     PipeForeign { path: PathBuf },
+    /// A signed presence record, or the key that signs one, was refused.
+    #[error("{0}")]
+    Presence(#[from] crate::presence::Error),
     #[error("{message}")]
     Rejected {
         code: crate::protocol::ErrorCode,

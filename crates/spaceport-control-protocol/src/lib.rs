@@ -5,6 +5,7 @@
 
 mod error;
 mod localize;
+pub mod presence;
 pub mod protocol;
 pub mod socket;
 
