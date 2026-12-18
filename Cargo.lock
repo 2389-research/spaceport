@@ -7346,6 +7346,7 @@ name = "spaceport-settings-window"
 version = "0.1.0"
 dependencies = [
  "gpui",
+ "serde_json",
  "spaceport-i18n",
  "spaceport-icons",
  "spaceport-settings",

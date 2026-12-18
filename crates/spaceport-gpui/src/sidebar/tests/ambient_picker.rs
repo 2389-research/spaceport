@@ -299,3 +299,59 @@ fn the_gallery_previews_writes_one_key_and_never_saves_on_a_dismissal(cx: &mut T
         "the pick left the rest of the table alone: {saved}"
     );
 }
+
+/// The last frame's accessibility tree, drawn with accessibility on.
+fn drawn_tree(cx: &mut VisualTestContext) -> serde_json::Value {
+    let json = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .unwrap_or_else(|| panic!("accessibility was activated, so the tree exists"));
+    serde_json::from_str(&json).unwrap_or_else(|_| panic!("the tree is JSON"))
+}
+
+/// The node of `tree` that `id` names.
+fn node<'a>(tree: &'a serde_json::Value, id: &str) -> &'a serde_json::Value {
+    tree["nodes"]
+        .get(id)
+        .unwrap_or_else(|| panic!("{id} names a node in the tree"))
+}
+
+/// The cursor the popover's keys step is announced as well as the Settings
+/// page's: the gallery takes the keyboard from the field on the first cursor
+/// key, so the tile it lands on is the list's active descendant — the node
+/// assistive technology reads out (reported against #1219).
+#[gpui::test]
+fn the_popover_announces_the_cursor_its_keys_step(cx: &mut TestAppContext) {
+    let (view, cx) = gallery_window(Ambient::Lock, cx);
+    open(&view, cx);
+    cx.simulate_accessibility_activation();
+    draw(cx);
+    let unstepped = drawn_tree(cx);
+    assert!(
+        unstepped["active_descendant_focus"].is_null(),
+        "the field holds the keyboard while its query is typed, so no cursor is claimed yet"
+    );
+    cx.simulate_keystrokes("right");
+    draw(cx);
+    let tree = drawn_tree(cx);
+    let list = tree["gpui_focus"]
+        .as_str()
+        .map(|id| node(&tree, id))
+        .unwrap_or_else(|| panic!("the gallery holds the keyboard the keys stepped in"));
+    assert_eq!(
+        list["aria"]["role"], "ListBox",
+        "the container the cursor lives in is the focused one"
+    );
+    let cursor = tree["active_descendant_focus"]
+        .as_str()
+        .map(|id| node(&tree, id))
+        .unwrap_or_else(|| panic!("the key's cursor is announced"));
+    assert_eq!(cursor["aria"]["role"], "ListBoxOption");
+    assert_eq!(
+        cursor["aria"]["selected"], true,
+        "the cursor reads as the style the pick would keep"
+    );
+    assert!(
+        cursor["aria"]["label"].is_string(),
+        "the cursor names its style"
+    );
+}
