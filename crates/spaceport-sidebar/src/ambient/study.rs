@@ -7,7 +7,7 @@
 //! seconds, the panel's size, the runs its rows occupy and the fleet, and the
 //! same arguments always give the same frame.
 
-use super::{alien, beacon, draw::Frame, exo, far_reach, fleet::Fleet, garden};
+use super::{alien, beacon, draw::Frame, duty_cycle, exo, far_reach, fleet::Fleet, garden};
 use spaceport_settings::Ambient;
 
 /// The control the app draws every study at: the handoff's neutral setting, so
@@ -22,6 +22,10 @@ pub enum Study {
     /// The alien ten: Phase Lock, Xenotype, Fold Engine, Rosetta, Intercept,
     /// Flux Stack, Sideband, Hypercage, Mind Map and Strata.
     Alien(usize),
+    /// The Duty Cycle's ten: Branchia, Detent, Caduceus, Dunnage, Sounding,
+    /// Muster, Brood, Selvage, Umbra and Assay. Seven are ported; the three the
+    /// Night Shift supersedes have no figure here.
+    DutyCycle(usize),
     /// The Exo Array's sixteen: Wayfinder, Vigil, Occultation, Parallax,
     /// Facsimile, Splice, Colony, Peristalsis, Switchyard, Lexicon, Cymatics,
     /// Vector Hive, Shipwright, Flux Bridge, Knot Lab and Cleavage.
@@ -141,6 +145,9 @@ pub fn frame_retaining(
     match scene {
         Scene::Study(Study::Alien(i)) => {
             alien::frame_retaining(i, width, height, seconds, bands, CONTROL, false, retained)
+        }
+        Scene::Study(Study::DutyCycle(i)) => {
+            duty_cycle::frame_retaining(i, width, height, seconds, bands, CONTROL, false, retained)
         }
         Scene::Study(Study::Exo(i)) => {
             exo::frame_retaining(i, width, height, seconds, bands, CONTROL, false, retained)

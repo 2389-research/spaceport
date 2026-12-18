@@ -15,9 +15,11 @@ use spaceport_settings::AmbientOrnaments;
 /// cramped panel, whatever the scale.
 const HAIRLINE: f32 = 0.42;
 
-/// The most a fill shows however bright its study: a filled area is broad, and
-/// the rows over it have to keep their contrast.
-const FILL_CEILING: f32 = 0.25;
+/// The most a fill shows however bright its study, before [`GAIN`]: 0.2212 ×
+/// 1.13 stays under the 0.25 a broad wash may show, which is what keeps the rows
+/// over it readable. It is the handoff's own polygon cap, and the fleet scenes
+/// hold their fills to the same value through the census.
+const FILL_CEILING: f32 = 0.2212;
 
 /// The share every alpha is lifted by before the cap: the shapes sit over a
 /// washed panel, not a black one.
@@ -554,3 +556,6 @@ const RUNE_STROKES: [&[usize]; 12] = [
     &[2, 3, 5, 1, 6, 7],
     &[0, 4, 3, 6, 1, 2],
 ];
+
+#[cfg(test)]
+mod tests;

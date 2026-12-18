@@ -573,10 +573,116 @@ const FAR_REACH: [Palette; 20] = [
     },
 ];
 
+/// The Duty Cycle's ten, in the handoff's own order — Branchia, Detent, Caduceus,
+/// Dunnage, Sounding, Muster, Brood, Selvage, Umbra, Assay.
+const DUTY_CYCLE: [Palette; 10] = [
+    Palette {
+        dark: Pair {
+            primary: 0x78ffdd,
+            muted: 0xffa2ab,
+        },
+        light: Pair {
+            primary: 0x00433e,
+            muted: 0x761736,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffc66b,
+            muted: 0x85f3ff,
+        },
+        light: Pair {
+            primary: 0x602900,
+            muted: 0x004358,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xe2afff,
+            muted: 0x85f9ed,
+        },
+        light: Pair {
+            primary: 0x541972,
+            muted: 0x00433a,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x97ccff,
+            muted: 0xffbb7b,
+        },
+        light: Pair {
+            primary: 0x003d73,
+            muted: 0x602905,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xa4ff96,
+            muted: 0x8bbfff,
+        },
+        light: Pair {
+            primary: 0x154411,
+            muted: 0x213575,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffe785,
+            muted: 0xa6beff,
+        },
+        light: Pair {
+            primary: 0x553500,
+            muted: 0x223976,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffadcc,
+            muted: 0xbfff77,
+        },
+        light: Pair {
+            primary: 0x721943,
+            muted: 0x304305,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x84ddff,
+            muted: 0xffad70,
+        },
+        light: Pair {
+            primary: 0x004364,
+            muted: 0x6a2d0b,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffac83,
+            muted: 0xfff29a,
+        },
+        light: Pair {
+            primary: 0x73280c,
+            muted: 0x523900,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xc6b0ff,
+            muted: 0x79faff,
+        },
+        light: Pair {
+            primary: 0x491372,
+            muted: 0x004354,
+        },
+    },
+];
+
 /// The colours the handoff authored for `study`.
 pub fn of(study: Study) -> Palette {
     match study {
         Study::Alien(index) => ALIEN[index],
+        Study::DutyCycle(index) => DUTY_CYCLE[index],
         Study::Exo(index) => EXO[index],
         Study::FarReach(index) => FAR_REACH[index],
     }

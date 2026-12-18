@@ -41,10 +41,13 @@ use spaceport_sidebar::ambient::{
     self as scene, Ink,
     study::{Scene, Study},
 };
+
+pub use self::section::{Section, section};
 use spaceport_widgets::{direction::Logical, focus};
 use std::rc::Rc;
 
 mod family;
+mod section;
 
 /// The selector the row's control keeps, which the app's native checks click.
 const CONTROL: &str = "sidebar-ambient-control";
@@ -100,39 +103,12 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     "settings-ambient-picker-search",
     "settings-ambient-picker-title",
     "settings-ambient-section-alien",
+    "settings-ambient-section-duty-cycle",
     "settings-ambient-section-exo",
     "settings-ambient-section-far-reach",
     "settings-ambient-section-fleet",
     "settings-ambient-section-off",
 ];
-
-/// A group of [`Ambient::ALL`]: Off alone, the fleet the beacon belongs to, the
-/// ten Alien Instruments studies, the sixteen Exo Array ones, or the Far Reach's
-/// twenty.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Section {
-    Alien,
-    Exo,
-    FarReach,
-    Fleet,
-    Off,
-}
-
-impl Section {
-    /// Every group, in the order the gallery lists them.
-    pub const ALL: &[Self] = &[Self::Off, Self::Fleet, Self::Alien, Self::Exo];
-
-    /// The message naming the group.
-    const fn message(self) -> &'static str {
-        match self {
-            Self::Alien => "settings-ambient-section-alien",
-            Self::Fleet => "settings-ambient-section-fleet",
-            Self::Exo => "settings-ambient-section-exo",
-            Self::FarReach => "settings-ambient-section-far-reach",
-            Self::Off => "settings-ambient-section-off",
-        }
-    }
-}
 
 /// One thing the gallery draws, in the order it draws it: a group's heading, a
 /// family's caption, or a style's tile. A style's place among the tiles is what
@@ -170,20 +146,6 @@ pub enum Intent {
 
 /// What a control reports, as the controls share it.
 type OnReport = dyn Fn(Report, &mut Window, &mut App);
-
-/// The group `ambient` is listed under, which is the scene it draws rather
-/// than a count of its neighbours in [`Ambient::ALL`]: a style added to the
-/// list gets the group its own family names, never the group of whatever it is
-/// listed next to.
-pub fn section(ambient: Ambient) -> Section {
-    match scene::study::scene(ambient) {
-        None => Section::Off,
-        Some(Scene::Beacon | Scene::Garden) => Section::Fleet,
-        Some(Scene::Study(Study::Alien(_))) => Section::Alien,
-        Some(Scene::Study(Study::Exo(_))) => Section::Exo,
-        Some(Scene::Study(Study::FarReach(_))) => Section::FarReach,
-    }
-}
 
 /// The Exo Array family `ambient` belongs to, or none for a style that is not
 /// one of its sixteen: the studies are grouped four at a time, in their own
