@@ -2,6 +2,7 @@
 // ABOUTME: Never let a refreshing scan stand in for the roster its streams belong to.
 use super::*;
 use spaceport_rex_client::Roster;
+use spaceport_rex_runtime::device::DeviceKey;
 
 fn roster() -> Result<Roster> {
     Roster::decode(
@@ -13,21 +14,15 @@ fn roster() -> Result<Roster> {
     )
 }
 
-#[test]
-fn a_superseded_roster_is_counted_until_the_next_take() -> Result<()> {
-    let (publish, feed) = feed();
-    for _ in 0..3 {
-        publish.publish(Ok(crate::rex::tests::sample()))?;
-    }
-    assert_eq!(feed.superseded(), 2, "two complete rosters were replaced");
-    assert!(feed.latest().is_some());
-    assert_eq!(feed.superseded(), 0, "a take clears the count");
-    Ok(())
+/// One connection's handoff, stamped with the generation it delivers under.
+fn opened() -> (Publisher<Observation, Error>, Feed<Observation, Error>) {
+    let (_, publish, feed) = open(DeviceKey::new("local://"));
+    (publish, feed)
 }
 
 #[test]
 fn a_refreshing_scan_publishes_no_roster() -> Result<()> {
-    let (publish, feed) = feed();
+    let (publish, feed) = opened();
     assert!(send_observed(control::Observed::Refreshing, &publish)?);
     assert!(feed.latest().is_none());
     let roster = roster()?;
@@ -35,8 +30,9 @@ fn a_refreshing_scan_publishes_no_roster() -> Result<()> {
         control::Observed::Settled(&roster),
         &publish
     )?);
-    let frame = feed.latest().ok_or(Error::Disconnected)?;
-    let observation = frame?;
+    let Some(Delivered::Roster(observation)) = feed.latest() else {
+        return Err(Error::Disconnected);
+    };
     assert_eq!(observation.spaces.len(), 1);
     assert_eq!(observation.spaces[0].id.as_ref(), "s");
     Ok(())

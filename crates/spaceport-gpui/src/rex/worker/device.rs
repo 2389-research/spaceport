@@ -6,11 +6,14 @@ use spaceport_rex_client::ssh;
 use std::sync::Weak;
 
 pub(crate) struct Ready {
+    /// The generation this attempt's streams deliver under, which the monitor
+    /// holds once the device is installed.
+    epoch: Epoch,
     guard: ssh::Guard,
     pub(crate) host: Host,
     identity: control::Pin,
     initial: Observation,
-    receive: Feed,
+    receive: Feed<Observation, Error>,
     #[cfg(all(target_os = "macos", feature = "integration-test"))]
     screen_socket: Option<UnixStream>,
     screens: screens::Channel,
@@ -47,20 +50,27 @@ impl Ready {
             _ => None,
         };
         let screens = screens::Channel::start(control::Screens::open(screens, &pin)?)?;
-        let (send, receive) = feed();
+        // The runtime mints this attempt's generation before either stream
+        // starts, so everything they deliver is stamped with it.
+        let (epoch, send, receive) = open(DeviceKey::new(target));
         std::thread::Builder::new()
             .name("rex-device".into())
             .spawn(move || {
                 if let Err(error) = watch(observer, &pin, &send) {
-                    let _ = send.publish(Err(error));
+                    let _ = send.publish(Delivered::Ended(error));
                 }
             })?;
-        let initial = receive.initial()?;
+        let initial = match receive.first() {
+            Some(Delivered::Roster(initial)) => initial,
+            Some(Delivered::Ended(error)) => return Err(error),
+            None => return Err(Error::Disconnected),
+        };
         let _authorized = ticket.upgrade().ok_or(Error::Disconnected)?;
         guard.activate()?;
         Ok(Self {
-            host,
+            epoch,
             guard,
+            host,
             identity,
             initial,
             receive,
@@ -80,6 +90,7 @@ impl Ready {
 
     pub(crate) fn install(self, cx: &mut App) {
         let mut monitor = Monitor::alongside_herdr();
+        monitor.epoch = Some(self.epoch);
         monitor.guard = Some(self.guard);
         #[cfg(all(target_os = "macos", feature = "integration-test"))]
         {

@@ -5,6 +5,14 @@
     reason = "2026-12-13: fixture setup and assertions must fail on unexpected errors"
 )]
 use super::*;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use spaceport_rex_client::Error;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use spaceport_rex_runtime::{
+    device::DeviceKey,
+    epoch::Epoch,
+    subscription::{Delivered, Feed, Publisher, open},
+};
 mod actions;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod capabilities;
@@ -147,7 +155,7 @@ fn invalid_identity_closes_the_stream_even_with_a_retained_descriptor() {
     use std::{io::Read, os::unix::net::UnixStream, time::Duration};
     let (socket, mut peer) = UnixStream::pair().unwrap();
     let _retained = socket.try_clone().unwrap();
-    let (send, _receive) = worker::feed();
+    let (send, _, _) = observer("local://");
     let dir = tempfile::tempdir().unwrap();
     assert!(worker::observe(&dir.path().join("missing"), socket, &send).is_err());
     peer.set_read_timeout(Some(Duration::from_millis(250)))
@@ -156,23 +164,91 @@ fn invalid_identity_closes_the_stream_even_with_a_retained_descriptor() {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn a_delivery_from_a_replaced_connection_changes_nothing(cx: &mut gpui::TestAppContext) {
+    use std::time::Duration;
+    // The observer of the connection this device has left, whose task is still
+    // running after the device was opened again.
+    let (stale, stale_feed, _) = observer("lab");
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        let mut monitor = Monitor::alongside_herdr();
+        monitor.device = Some("lab".into());
+        let (epoch, _, _) = open::<Observation, Error>(DeviceKey::new("lab"));
+        monitor.epoch = Some(epoch);
+        monitor.publish(sample());
+        monitor.screens.health = Some(Health::Live);
+        monitor.register(cx);
+        worker::receive_observations(stale_feed, Some("lab".into()), cx);
+        crate::sidebar::layout_tests::fixture_window(window, cx)
+    });
+    let tick = |cx: &mut gpui::VisualTestContext| {
+        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.run_until_parked();
+    };
+    let mut replaced = sample();
+    replaced.spaces[0].label = "replaced".into();
+    stale.publish(Delivered::Roster(replaced)).unwrap();
+    tick(cx);
+    cx.update(|_, cx| {
+        let lab = Monitor::find(Some("lab"), cx).unwrap();
+        assert_ne!(
+            lab.observation.as_ref().unwrap().spaces[0].label,
+            "replaced"
+        );
+        assert_eq!(lab.health, Health::Live);
+    });
+    // The old connection's end is not the new one's loss: the device keeps the
+    // roster it verified, and nothing is armed as though it had failed.
+    stale
+        .publish(Delivered::Ended(Error::Disconnected))
+        .unwrap();
+    tick(cx);
+    cx.update(|_, cx| {
+        let lab = Monitor::find(Some("lab"), cx).unwrap();
+        assert_eq!(lab.health, Health::Live);
+        assert_eq!(lab.failure, None);
+        assert!(!lab.retry.waiting());
+    });
+}
+
+/// One connection to `target`: its publishing half, the window's half, and the
+/// generation both are stamped with, which the monitor of that device holds.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn observer(
+    target: &str,
+) -> (
+    Publisher<Observation, Error>,
+    Feed<Observation, Error>,
+    Epoch,
+) {
+    let (epoch, publish, feed) = open(DeviceKey::new(target));
+    (publish, feed, epoch)
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn delayed_ui_takes_latest_complete_roster_and_still_sees_disconnect() {
-    let (send, receive) = worker::feed();
+    let (send, receive, _) = observer("local://");
     for n in 0..20 {
         let mut observation = sample();
         observation.spaces[0].label = n.to_string();
-        send.publish(Ok(observation)).unwrap();
+        send.publish(Delivered::Roster(observation)).unwrap();
     }
-    assert_eq!(receive.latest().unwrap().unwrap().spaces[0].label, "19");
+    let Some(Delivered::Roster(latest)) = receive.latest() else {
+        panic!("the newest roster is taken");
+    };
+    assert_eq!(latest.spaces[0].label, "19");
     assert!(receive.latest().is_none());
-    send.publish(Ok(sample())).unwrap();
-    send.publish(Err(spaceport_rex_client::Error::Disconnected))
-        .unwrap();
+    send.publish(Delivered::Roster(sample())).unwrap();
+    send.publish(Delivered::Ended(Error::Disconnected)).unwrap();
     assert!(matches!(
         receive.latest(),
-        Some(Err(spaceport_rex_client::Error::Disconnected))
+        Some(Delivered::Ended(Error::Disconnected))
     ));
+    assert!(!receive.closed(), "the observer is still publishing");
+    // The observer reported its one failure and dropped its half.
+    drop(send);
+    assert!(receive.closed(), "nothing more is coming on this handoff");
     drop(receive);
-    assert!(send.publish(Ok(sample())).is_err());
 }

@@ -77,6 +77,18 @@ pub(crate) struct Monitor {
     coalesced: usize,
     pub(crate) collapsed: bool,
     pub(crate) device: Option<String>,
+    /// The generation of the connection this device holds, minted by the
+    /// runtime when the attempt began. A roster or diagnosis stamped with any
+    /// other generation is dropped before it changes state, and a device with
+    /// no connection holds none.
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-19: the observer and its handoff run on macOS and Linux only"
+        )
+    )]
+    pub(crate) epoch: Option<spaceport_rex_runtime::epoch::Epoch>,
     /// The one diagnosis that stopped this device, cleared by the next
     /// verified roster.
     #[cfg_attr(
@@ -122,7 +134,7 @@ pub(crate) struct Monitor {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     resume_input: bool,
     /// Where this device is in the retry curve after a loss, and the one attempt
-    /// it may still be waiting on; see `recovery::Schedule`.
+    /// it may still be waiting on; the runtime decides the curve.
     #[cfg_attr(
         not(any(target_os = "macos", target_os = "linux")),
         allow(
@@ -130,7 +142,7 @@ pub(crate) struct Monitor {
             reason = "2026-12-18: the retry supervisor that reads this runs on macOS and Linux only"
         )
     )]
-    retry: recovery::Schedule,
+    retry: spaceport_rex_runtime::recovery::Schedule,
     #[cfg(all(target_os = "macos", feature = "integration-test"))]
     pub(crate) screen_socket: Option<std::os::unix::net::UnixStream>,
     screens: panes::Samples,
@@ -412,13 +424,19 @@ impl Monitor {
         };
         // Only a device that answered before is opened again by the app: a
         // first attempt that verified nothing is the user's to retry from the
-        // picker.
+        // picker. The epoch names the device it was minted for, so the retry is
+        // scattered by the address the connection was opened on even when the
+        // window holds no target string (the preview device).
         if self.observation.is_some() {
-            self.retry.failed(
-                failure,
-                self.device.as_deref().unwrap_or_default(),
-                std::time::Instant::now(),
+            let key = self.epoch.as_ref().map_or_else(
+                || {
+                    spaceport_rex_runtime::device::DeviceKey::new(
+                        self.device.as_deref().unwrap_or_default(),
+                    )
+                },
+                |epoch| epoch.device().clone(),
             );
+            self.retry.failed(failure, &key, std::time::Instant::now());
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if !self.retry.waiting() {
@@ -441,6 +459,9 @@ impl Monitor {
     }
 
     fn stop(&mut self, failure: Failure) {
+        // The connection this device held is over: nothing stamped with its
+        // generation may change state after this.
+        self.epoch = None;
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         self.guard.take();
         #[cfg(any(target_os = "macos", target_os = "linux"))]

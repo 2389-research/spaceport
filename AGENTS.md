@@ -43,6 +43,8 @@ a hook or widen an allowance to get past one.
   Rex schemas under `docs/spaceport/`. Run `cargo test --locked -p spaceport-rex-client`
   for method discovery, identity, block placement, control ordering and status replay in `crates/spaceport-rex-client/`.
   Add `--all-features` to check snapshot framing, cell restoration and resize controls in `src/surface/`.
+  Run `cargo test --locked -p spaceport-rex-runtime` for the connection generation, the bounded
+  stamped roster handoff and the retry curve in `crates/spaceport-rex-runtime/src/`.
   Run `tools/probe-rex-macos.sh` from `docs/spaceport/` with an explicit Rex binary
   to verify passive observation, concurrent clients and refusal after an isolated server restart.
   Append `--startup` to test immediate reports and changes during Lua and native reads.
