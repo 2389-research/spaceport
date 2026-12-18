@@ -22,7 +22,9 @@ const TICK: f32 = 1. / AMBIENT_MAX_FPS;
 
 /// The tick the pointer comes away from a creature, and the tick it comes to
 /// another one, in the script below: a test that plays one more input picks a
-/// tick between them, where the pointer is away and the fleet holds the pane.
+/// tick between them, where the fleet holds the pane. The pointer itself may
+/// rest on a creature there — the script names p8 at 90 — so the extra input
+/// replaces where the pointer rests, not whether it rests.
 const AWAY: usize = 70;
 const BACK: usize = 160;
 
@@ -173,6 +175,14 @@ fn reported(agents: &[(&str, &str, AgentStatus)]) -> Fleet {
 /// and the whole fleet going away and coming back. Every pose, the interleave
 /// of two hosts and the empty garden are all in it.
 fn script() -> Script {
+    use AgentStatus::Working;
+    script_reporting(turned(Working))
+}
+
+/// The script, with `turned` as the fleet the daemon reports at 120: the
+/// sensitivity test plays one whose status differs to prove the digest reads
+/// the fleet as well as the pointer.
+fn script_reporting(turned: Fleet) -> Script {
     use AgentStatus::{Blocked, Done, Idle, Unknown, Working};
     let all = reported(&[
         ("local", "p0", Working),
@@ -185,18 +195,6 @@ fn script() -> Script {
         ("ssh:studio", "p7", Idle),
         ("ssh:studio", "p8", Blocked),
         ("ssh:studio", "p9", Working),
-    ]);
-    let turned = reported(&[
-        ("local", "p0", Working),
-        ("local", "p1", Blocked),
-        ("local", "p2", Done),
-        ("local", "p3", Done),
-        ("local", "p4", Idle),
-        ("local", "p5", Working),
-        ("ssh:studio", "p6", Working),
-        ("ssh:studio", "p7", Idle),
-        ("ssh:studio", "p8", Working),
-        ("ssh:studio", "p9", Blocked),
     ]);
     let fewer = reported(&[
         ("local", "p0", Working),
@@ -220,6 +218,24 @@ fn script() -> Script {
         .at(240, Input::Away)
         .at(270, Input::Fleet(Fleet::default()))
         .at(285, Input::Fleet(all))
+}
+
+/// The fleet the daemon reports at 120, with `p6` at `status`: one row per
+/// creature, and the sensitivity test flips the one status through it.
+fn turned(status: AgentStatus) -> Fleet {
+    use AgentStatus::{Blocked, Done, Idle, Working};
+    reported(&[
+        ("local", "p0", Working),
+        ("local", "p1", Blocked),
+        ("local", "p2", Done),
+        ("local", "p3", Done),
+        ("local", "p4", Idle),
+        ("local", "p5", Working),
+        ("ssh:studio", "p6", status),
+        ("ssh:studio", "p7", Idle),
+        ("ssh:studio", "p8", Working),
+        ("ssh:studio", "p9", Blocked),
+    ])
 }
 
 /// Where the creature standing for `pane` was on the frame just drawn.
@@ -283,18 +299,34 @@ fn the_scripted_ticks_replay_to_one_digest() {
 }
 
 /// The digest is the frames': the same script with the pointer coming onto one
-/// more creature while it is away folds to another number, so the comparison
-/// above fails when a tick draws anything else.
+/// more creature folds to another number, so the comparison above fails when a
+/// tick draws anything else.
 #[test]
 fn another_input_draws_another_digest() {
     let quiet = replay(&script());
-    // The pointer is away between `AWAY` and `BACK`, and p6 is in the fleet the
-    // daemon reported at 120: coming onto it is one input the script's own run
-    // never plays.
+    // The script's pointer rests on p8 from tick 90, and p6 is in the fleet the
+    // daemon reported at 120: coming onto it instead is one input the script's
+    // own run never plays, and p6's spot is not p8's.
     let louder = replay(&script().at(140, Input::Onto("p6")));
     assert_ne!(
         quiet.value(),
         louder.value(),
         "the digest did not see the pointer come onto a creature"
+    );
+}
+
+/// The digest reads the fleet too: the same script with one status in the
+/// fleet the daemon reports at 120 flipped folds to another number, so a fold
+/// blind to what a creature stands for fails here as the pointer test above
+/// fails a fold blind to the pointer.
+#[test]
+fn another_status_draws_another_digest() {
+    let quiet = replay(&script());
+    use AgentStatus::Idle;
+    let quieter = script_reporting(turned(Idle));
+    assert_ne!(
+        quiet.value(),
+        replay(&quieter).value(),
+        "the digest did not see a creature's status change"
     );
 }

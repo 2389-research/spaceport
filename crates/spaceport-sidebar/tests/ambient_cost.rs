@@ -294,11 +294,13 @@ fn what_a_tick_of_each_cartridge_costs() {
     let fleet = fleet();
     let mut best = f64::MAX;
     let mut draws = 0;
+    let mut hovered = 0;
     for _ in 0..SAMPLES {
         let mut elapsed = 0.;
         for tick in 0..TICKS {
             let seconds = tick as f32 / AMBIENT_MAX_FPS;
-            let pointer = Some(pointer_at(panel, tick));
+            let at = pointer_at(panel, tick);
+            let pointer = Some(at);
             let started = Instant::now();
             let played = garden::played(
                 &fleet,
@@ -310,12 +312,22 @@ fn what_a_tick_of_each_cartridge_costs() {
                 None,
             );
             elapsed += started.elapsed().as_secs_f64() * 1000.;
-            draws = black_box(&played).frame.draws.len();
+            let played = black_box(&played);
+            draws = played.frame.draws.len();
+            if played.glyphs.iter().any(|glyph| glyph.holds(at)) {
+                hovered += 1;
+            }
         }
         best = best.min(elapsed / TICKS as f64);
     }
+    assert!(
+        hovered > 0,
+        "the sweep never hovered a creature, so the row does not measure the \
+         hover ring it claims to: {hovered} of {SAMPLES} * {TICKS} ticks"
+    );
     eprintln!(
-        "COST cartridge=Garden ticks={TICKS} tick={best:.4}ms budget={TICK_BUDGET_MS:.3}ms core60={:.2}% draws={draws}",
+        "COST cartridge=Garden ticks={TICKS} tick={best:.4}ms budget={TICK_BUDGET_MS:.3}ms \
+         core60={:.2}% draws={draws} hover={hovered}",
         best * 60. / 10.,
     );
 }
@@ -323,7 +335,10 @@ fn what_a_tick_of_each_cartridge_costs() {
 /// Where the pointer is `tick` ticks into the loop, in `panel`: it crosses the
 /// panel's width once a second at the height its rows leave for a figure, so
 /// every tick pays for the hit test and the hover ring a pointer in the gap
-/// costs.
+/// costs. The test counts the ticks whose creature the pointer is on and fails
+/// when the sweep never hovers one, so a bands or layout edit that moves the
+/// spots away from this fixed height shows up here instead of silently
+/// measuring a no-hover tick.
 fn pointer_at(panel: &Panel, tick: usize) -> (f32, f32) {
     let across = (tick % CROSS) as f32 / CROSS as f32;
     (12. + across * (panel.width - 24.), panel.height / 2.)
