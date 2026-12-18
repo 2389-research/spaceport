@@ -66,22 +66,22 @@ fn studies() -> impl Iterator<Item = (Ambient, Study)> {
 const OCCUPIED: [(f32, f32); 2] = [(0., 300.), (320., 460.)];
 
 #[test]
-fn off_draws_nothing_and_the_three_scenes_keep_their_own_path() {
+fn off_draws_nothing_and_every_other_style_draws_its_study() {
     assert_eq!(scene(Ambient::Off), None);
-    for style in [Ambient::Starfield, Ambient::Warp, Ambient::Orbit] {
-        assert_eq!(scene(style), Some(Scene::Quad(style)));
+    for style in Ambient::ALL.iter().filter(|style| **style != Ambient::Off) {
+        assert!(scene(*style).is_some(), "{style:?}");
     }
 }
 
 #[test]
 fn every_style_selects_its_study_in_the_handoffs_order() {
     for (style, study) in studies() {
-        assert_eq!(scene(style), Some(Scene::Study(study)), "{style:?}");
+        assert_eq!(scene(style), Some(study), "{style:?}");
     }
-    assert_eq!(scene(Ambient::Lock), Some(Scene::Study(Study::Alien(0))));
-    assert_eq!(scene(Ambient::Strata), Some(Scene::Study(Study::Alien(9))));
-    assert_eq!(scene(Ambient::Wayfinder), Some(Scene::Study(Study::Exo(0))));
-    assert_eq!(scene(Ambient::Cleavage), Some(Scene::Study(Study::Exo(15))));
+    assert_eq!(scene(Ambient::Lock), Some(Study::Alien(0)));
+    assert_eq!(scene(Ambient::Strata), Some(Study::Alien(9)));
+    assert_eq!(scene(Ambient::Wayfinder), Some(Study::Exo(0)));
+    assert_eq!(scene(Ambient::Cleavage), Some(Study::Exo(15)));
 }
 
 /// A study draws its floor first at every instant, and the floor is the same

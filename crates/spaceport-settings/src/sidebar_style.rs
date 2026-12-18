@@ -97,23 +97,13 @@ impl DeviceFooter {
 
 /// The ambient animation drawn behind the sidebar's rows, filling the whole
 /// panel rather than only the rows. Off unless asked for, so the sidebar paints
-/// exactly as it did without it. The four scenes the sidebar has always drawn
-/// come first; the alien instruments and the Exo Array follow them in the
-/// handoff's order.
+/// exactly as it did without it. Off comes first; the ten alien instruments and
+/// the sixteen Exo Array studies follow it in the handoff's order.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ambient {
     #[default]
     Off,
-    /// A nebula wash over the panel with stars of every size drifting through
-    /// it, glints among them and one shooting star a loop.
-    Starfield,
-    /// A woven mesh of flowing lines spanning the panel, with motes streaming
-    /// up through it.
-    Warp,
-    /// Rings centred on the panel that reach past its corners, with comets,
-    /// particles and a wedge of light turning over it.
-    Orbit,
     /// Three segmented rotors hunt for the same bearing, and when they align
     /// an iris closes around the central seal.
     Lock,
@@ -196,14 +186,10 @@ pub enum Ambient {
 }
 
 impl Ambient {
-    /// Every style, in the handoff's display order: off, the four scenes the
-    /// sidebar has always drawn, then the ten Alien Instruments studies and
-    /// the sixteen Exo Array studies.
+    /// Every style, in the handoff's display order: off, then the ten Alien
+    /// Instruments studies and the sixteen Exo Array studies.
     pub const ALL: &[Self] = &[
         Self::Off,
-        Self::Starfield,
-        Self::Warp,
-        Self::Orbit,
         Self::Lock,
         Self::Xenotype,
         Self::Fold,
@@ -236,9 +222,6 @@ impl Ambient {
     pub const fn message(self) -> &'static str {
         match self {
             Self::Off => "settings-sidebar-ambient-off",
-            Self::Starfield => "settings-sidebar-ambient-starfield",
-            Self::Warp => "settings-sidebar-ambient-warp",
-            Self::Orbit => "settings-sidebar-ambient-orbit",
             Self::Lock => "settings-sidebar-ambient-lock",
             Self::Xenotype => "settings-sidebar-ambient-xenotype",
             Self::Fold => "settings-sidebar-ambient-fold",
@@ -272,9 +255,6 @@ impl Ambient {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Off => "off",
-            Self::Starfield => "starfield",
-            Self::Warp => "warp",
-            Self::Orbit => "orbit",
             Self::Lock => "lock",
             Self::Xenotype => "xenotype",
             Self::Fold => "fold",

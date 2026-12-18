@@ -67,7 +67,7 @@ pub enum Report {
     /// The activity bar switch flipped to this.
     ActivityBar(bool),
     /// The ambient picker's control was clicked: the window opens the gallery
-    /// its thirty styles are picked in.
+    /// its twenty-seven styles are picked in.
     AmbientOpen,
     /// When the device footer is drawn.
     DeviceFooter(DeviceFooter),
@@ -306,7 +306,7 @@ impl<'a> Drawn<'a> {
     }
 
     /// The ambient scene's row: the scene in force, over the control that opens
-    /// the gallery, which lists all thirty.
+    /// the gallery, which lists all twenty-seven.
     fn ambient_row(&self, entry: &Entry) -> ui::Row<'a> {
         let on_report = self.on_report.clone();
         ui::row(self.look, entry).control(ambient::control(

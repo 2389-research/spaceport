@@ -1,11 +1,10 @@
 //! The ambient scene's picker: the row's control, and the gallery it opens.
 //!
-//! Thirty styles name invented instruments, which a four-way strip cannot hold
-//! and a bare name does not explain, so the row keeps a control showing the
-//! scene in force and the choice moves into a searchable gallery. The gallery
-//! lists every style as a tile under the three groups the handoff draws them
-//! in: the four Classic scenes, the ten Alien Instruments and the sixteen Exo
-//! Array studies in their four families.
+//! Twenty-seven styles are more than a four-way strip can hold, and a bare name
+//! does not explain them, so the row keeps a control showing the scene in force
+//! and the choice moves into a searchable gallery. The gallery lists every style
+//! as a tile under the three groups the handoff draws them in: Off alone, the ten
+//! Alien Instruments and the sixteen Exo Array studies in their four families.
 //!
 //! Every thumbnail is the style's own first frame, painted by
 //![`spaceport_sidebar::ambient::preview`] in the window's inks, so a light
@@ -60,9 +59,9 @@ const TILE_CORNER: f32 = 7.;
 /// How far clear of a preview the ring the scene in force carries is drawn, and
 /// how wide the ring is.
 const RING_OFFSET: f32 = 1.;
-/// The styles the sidebar has always drawn, which lead [`Ambient::ALL`].
-const CLASSIC: usize = 4;
-/// The Alien Instruments studies, which follow the classic scenes.
+/// The one style that leads [`Ambient::ALL`]: Off, which paints nothing.
+const OFF: usize = 1;
+/// The Alien Instruments studies, which follow Off.
 const ALIEN: usize = 10;
 /// How many Exo Array studies a family holds: the sixteen that close
 /// [`Ambient::ALL`] are listed four at a time.
@@ -83,29 +82,29 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     "settings-ambient-picker-search",
     "settings-ambient-picker-title",
     "settings-ambient-section-alien",
-    "settings-ambient-section-classic",
     "settings-ambient-section-exo",
+    "settings-ambient-section-off",
 ];
 
-/// A group of [`Ambient::ALL`]: the four scenes the sidebar has always drawn,
-/// the ten Alien Instruments studies, or the sixteen Exo Array ones.
+/// A group of [`Ambient::ALL`]: Off alone, the ten Alien Instruments studies, or
+/// the sixteen Exo Array ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Alien,
-    Classic,
     Exo,
+    Off,
 }
 
 impl Section {
     /// Every group, in the order the gallery lists them.
-    pub const ALL: &[Self] = &[Self::Classic, Self::Alien, Self::Exo];
+    pub const ALL: &[Self] = &[Self::Off, Self::Alien, Self::Exo];
 
     /// The message naming the group.
     const fn message(self) -> &'static str {
         match self {
             Self::Alien => "settings-ambient-section-alien",
-            Self::Classic => "settings-ambient-section-classic",
             Self::Exo => "settings-ambient-section-exo",
+            Self::Off => "settings-ambient-section-off",
         }
     }
 }
@@ -183,12 +182,12 @@ fn place(ambient: Ambient) -> usize {
 }
 
 /// The group `ambient` is listed under: its place in [`Ambient::ALL`], which
-/// holds the four classic scenes, the ten Alien Instruments, then the Exo Array
-/// four studies to a family.
+/// holds Off, the ten Alien Instruments, then the Exo Array four studies to a
+/// family.
 pub fn section(ambient: Ambient) -> Section {
     match place(ambient) {
-        place if place < CLASSIC => Section::Classic,
-        place if place < CLASSIC + ALIEN => Section::Alien,
+        place if place < OFF => Section::Off,
+        place if place < OFF + ALIEN => Section::Alien,
         _ => Section::Exo,
     }
 }
@@ -196,7 +195,7 @@ pub fn section(ambient: Ambient) -> Section {
 /// The Exo Array family `ambient` belongs to, or none for a style listed
 /// before the sixteen that are grouped.
 pub fn family(ambient: Ambient) -> Option<Family> {
-    let place = place(ambient).checked_sub(CLASSIC + ALIEN)?;
+    let place = place(ambient).checked_sub(OFF + ALIEN)?;
     let index = (place / EXO_FAMILY).min(Family::ALL.len() - 1);
     Family::ALL.get(index).copied()
 }
@@ -660,8 +659,8 @@ fn gallery_height(viewport_height: f32) -> f32 {
     (viewport_height - 300.).clamp(120., 336.)
 }
 
-/// The line above the gallery: how many styles the query left of the thirty
-/// there are, or how many there are while it is empty.
+/// The line above the gallery: how many styles the query left of the
+/// twenty-seven there are, or how many there are while it is empty.
 fn counted(values: &Values<'_>) -> String {
     let total = Ambient::ALL.len();
     if values.query.trim().is_empty() {

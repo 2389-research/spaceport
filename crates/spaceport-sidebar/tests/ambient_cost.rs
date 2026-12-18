@@ -19,12 +19,7 @@
 
 use gpui::{Bounds, Pixels, point, px, size};
 use spaceport_settings::Ambient;
-use spaceport_sidebar::ambient::{
-    Occupancy,
-    draw::Draw,
-    outline,
-    study::{self, Scene},
-};
+use spaceport_sidebar::ambient::{Occupancy, draw::Draw, outline, study};
 use std::{
     hint::black_box,
     time::{Duration, Instant},
@@ -105,14 +100,9 @@ impl Cost {
     }
 }
 
-/// The study a style draws. The sidebar's own three scenes are measured
-/// through [`spaceport_sidebar::ambient::marks`] instead, since they paint
-/// quads rather than paths.
+/// The study a style draws, or none for Off.
 fn study_of(ambient: Ambient) -> Option<study::Study> {
-    match study::scene(ambient)? {
-        Scene::Study(study) => Some(study),
-        Scene::Quad(_) => None,
-    }
+    study::scene(ambient)
 }
 
 /// The style's cost in `panel`: the geometry [`study::frame`] generates, and
@@ -286,29 +276,4 @@ fn what_reading_the_measurement_costs() {
         rows.len(),
         per_frame * 6.,
     );
-}
-
-/// The sidebar's own three scenes, which draw quads rather than paths: their
-/// cost is the marks they build plus one quad each.
-#[test]
-#[ignore = "a measurement, not a regression: run with --release --ignored --nocapture"]
-fn what_the_sidebar_scenes_cost() {
-    let ink = spaceport_sidebar::ambient::Ink {
-        star: 0x827e91,
-        accent: 0xd581ff,
-    };
-    for ambient in [Ambient::Starfield, Ambient::Warp, Ambient::Orbit] {
-        let mut elapsed = Duration::ZERO;
-        let mut count = 0;
-        for phase in 0..PHASES {
-            let started = Instant::now();
-            let marks =
-                spaceport_sidebar::ambient::marks(ambient, 232., 780., phase as f32 / 10., &ink);
-            elapsed += started.elapsed();
-            count = marks.len();
-            black_box(marks);
-        }
-        let per_frame = elapsed.as_secs_f64() * 1000. / PHASES as f64;
-        eprintln!("COST scene={ambient:?} marks={count} gen={per_frame:.3}ms");
-    }
 }

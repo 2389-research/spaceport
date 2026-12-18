@@ -1,6 +1,6 @@
 # Settings > Sidebar > Ambient scene: the picker that chooses one of the
-# thirty styles. The styles’ own names are in settings-sidebar.ftl; these are
-# the groups they are listed under and the words around them.
+# twenty-seven styles. The styles’ own names are in settings-sidebar.ftl;
+# these are the groups they are listed under and the words around them.
 
 settings-ambient-picker-title = Choose an ambient style
 settings-ambient-picker-search = Search styles
@@ -8,7 +8,7 @@ settings-ambient-picker-count = { $shown } of { $total } styles
 settings-ambient-picker-count-all = { $total } styles
 settings-ambient-picker-no-match = No styles match “{ $query }”.
 settings-ambient-picker-close = Close
-settings-ambient-section-classic = Classic
+settings-ambient-section-off = Off
 settings-ambient-section-alien = Alien Instruments
 settings-ambient-section-exo = Exo Array
 settings-ambient-family-optics = Optics

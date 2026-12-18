@@ -1,20 +1,18 @@
 # Ambient sidebar styles
 
-The sidebar can paint an optional scene behind its rows: a sky of stars over a
-nebula, an instrument turning in an empty room, an invented specimen under a
-scan plane. The scene is decoration. Nothing in it reads a workspace name, a
-device, a measurement or agent state.
+The sidebar can paint an optional scene behind its rows: an instrument turning
+in an empty room, an invented specimen under a scan plane. The scene is
+decoration. Nothing in it reads a workspace name, a device, a measurement or
+agent state.
 
-It is off unless asked for. Thirty styles are the `Ambient` enum in
-`crates/spaceport-settings/src/sidebar_style.rs:105`, listed in the handoff's
-order by `Ambient::ALL` (`crates/spaceport-settings/src/sidebar_style.rs:202`).
+It is off unless asked for. Twenty-seven styles are the `Ambient` enum in
+`crates/spaceport-settings/src/sidebar_style.rs:104`, listed in the handoff's
+order by `Ambient::ALL` (`crates/spaceport-settings/src/sidebar_style.rs:191`).
 
 ```text
 crates/spaceport-settings/src/sidebar_style.rs   the enum, its spellings and its messages
-crates/spaceport-sidebar/src/ambient.rs          the layer: loop, inks, floor, the three quad scenes
-crates/spaceport-sidebar/src/ambient/starfield.rs, warp.rs, orbit.rs
-                                                 the scenes the sidebar has always drawn
-crates/spaceport-sidebar/src/ambient/study.rs    which drawing a style asks for
+crates/spaceport-sidebar/src/ambient.rs          the layer: loop, inks, floor, the painter
+crates/spaceport-sidebar/src/ambient/study.rs    which study a style asks for
 crates/spaceport-sidebar/src/ambient/stage.rs    the gap a study is laid out in; the loop arithmetic
 crates/spaceport-sidebar/src/ambient/occupancy.rs what the sidebar's parts report as occupied
 crates/spaceport-sidebar/src/ambient/alien/      the ten Alien Instruments studies
@@ -46,20 +44,16 @@ it was laid out at, and the layer draws against what the frame before
 reported. A pinned host, a search field in place of a heading and a footer
 that appears move the gap without changing any row count.
 
-## The 30 styles
+## The 27 styles
 
-The four the sidebar has always offered, then the twenty-six the handoff
-ported. The spelling is what the config file takes, and the groups are the
-three the picker groups them by.
+Off, then the twenty-six studies the handoff ported. The spelling is what the
+config file takes, and the groups are the three the picker groups them by.
 
-### Classic
+### Off
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
 | Off | `off` | Nothing. The default. |
-| Starfield | `starfield` | A nebula wash over the panel, stars of every size drifting through it, glints among them and one shooting star a loop. |
-| Warp | `warp` | A woven mesh of flowing lines spanning the panel, with motes streaming up through it. |
-| Orbit | `orbit` | Rings centred on the panel that reach past its corners, with comets, particles and a wedge of light turning over it. |
 
 ### Alien Instruments
 
@@ -104,7 +98,7 @@ Sixteen instruments in four groups of four, from the Exo Array handoff.
 ## How to pick one
 
 **Settings → Sidebar → Ambient.** The row shows the style in force; clicking
-it opens a searchable gallery over all thirty styles, grouped Classic, Alien
+it opens a searchable gallery over all twenty-seven styles, grouped Off, Alien
 Instruments and Exo Array (with the four Exo families), the style in force
 checked; typing filters by name, section or family, the arrow keys step the
 tiles, Enter picks and Escape closes
@@ -125,7 +119,7 @@ Spaceport picks the change up as it watches those files, and
 the overrides file instead, run `spaceport config set sidebar.ambient strata`.
 
 Values are the lowercase spellings in the tables above, and nothing else. A
-value the loader does not know stops the file from loading: `"Starfield"`,
+value the loader does not know stops the file from loading: `"Lock"`,
 `"Phase Lock"`, `"sparkle"` and `""` are all refused
 (`crates/spaceport-settings/src/tests/ambient.rs`), and `spaceport config check`
 reports the file.
@@ -136,7 +130,7 @@ A frame is a pure function of the panel's size, the occupied bands and the
 loop's seconds. The geometry never reads the clock, the theme or the window,
 so a test can pin the shapes rather than the pixels.
 
-- One loop is 12 s (`LOOP`, `crates/spaceport-sidebar/src/ambient.rs:48`), and
+- One loop is 12 s (`LOOP`, `crates/spaceport-sidebar/src/ambient.rs:37`), and
   every time term in a scene is a whole number of turns in it, so the loop
   repeats without a seam.
 - A frame's phase is the loop's seconds rounded to a step of 1e-8 s and wrapped
@@ -151,7 +145,7 @@ so a test can pin the shapes rather than the pixels.
   first frame.
 - Every study starts with the floor: one wash at 0.05 opacity in the theme's
   accent over the whole panel, so no part of the panel is left flat
-  (`FLOOR`, `crates/spaceport-sidebar/src/ambient.rs:63`).
+  (`FLOOR`, `crates/spaceport-sidebar/src/ambient.rs:47`).
 - Everything after the floor is clipped to the gap: the largest run between
   the merged occupied bands, each side held 12 px clear of them, and a run
   within 2 px of the one held so far goes to the later one, so a split that
@@ -162,9 +156,8 @@ so a test can pin the shapes rather than the pixels.
   figure fades with the room it has. A gap at least 1.52 times the panel's
   width tall draws the figure with space round it; a shorter one draws it close
   to its width.
-- The three classic scenes draw their own quads over the whole panel in a
-  coarse grid, so the cost is a bounded number of quads a frame. A study draws
-  an ordered list of quads, strokes and fills instead.
+- A study draws an ordered list of quads, strokes and fills, so the cost is the
+  bounded number of shapes the handoff's `counts.json` caps.
 - Both inks come from the theme: the primary accent and the muted ink. No
   single shape shows more than 0.6 alpha, and a broad field stays well under
   that, so the rows over the scene keep their contrast.
@@ -193,13 +186,13 @@ Mockups:
 
 What the checks cover:
 
-- `cargo test -p spaceport-sidebar --lib` runs 330 tests: the stage and gap
+- `cargo test -p spaceport-sidebar --lib` covers the stage and gap
   arithmetic, the floor and clipping of every study, the 12 s seam, the same
   arguments giving the same frame, and each study's peak draw count against the
   handoff's `counts.json` (for example
   `ambient::alien::lock::tests::the_peaks_stay_near_the_handoffs_own_counts`).
-- `cargo test -p spaceport-settings --lib` parses all thirty spellings, checks
-  the default is `off`, and refuses malformed values.
+- `cargo test -p spaceport-settings --lib` parses all twenty-seven spellings,
+  checks the default is `off`, and refuses malformed values.
 - `cargo test -p spaceport-gpui --bin spaceport -- sidebar::` covers the scene:
   it exists only while a style is on, a study draws only in the gap the rows
   leave, it adds no accessibility node, an ambient tick repaints the scene and

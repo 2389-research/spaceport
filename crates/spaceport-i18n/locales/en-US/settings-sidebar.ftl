@@ -16,9 +16,6 @@ settings-sidebar-footer-always = Always
 settings-sidebar-footer-auto = Auto
 settings-sidebar-footer-never = Never
 settings-sidebar-ambient-off = Off
-settings-sidebar-ambient-starfield = Starfield
-settings-sidebar-ambient-warp = Warp grid
-settings-sidebar-ambient-orbit = Orbit sweep
 
 ## Ambient instrument studies: the ten invented displays.
 

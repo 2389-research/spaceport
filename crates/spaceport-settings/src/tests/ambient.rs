@@ -2,13 +2,10 @@ use super::*;
 use crate::Ambient;
 
 /// Every style with the spelling the file uses for it, in the handoff's
-/// display order: off, the four scenes the sidebar has always drawn, the ten
-/// Alien Instruments studies, then the sixteen Exo Array studies.
-const SPELLINGS: [(&str, Ambient); 30] = [
+/// display order: off, the ten Alien Instruments studies, then the sixteen Exo
+/// Array studies.
+const SPELLINGS: [(&str, Ambient); 27] = [
     ("off", Ambient::Off),
-    ("starfield", Ambient::Starfield),
-    ("warp", Ambient::Warp),
-    ("orbit", Ambient::Orbit),
     ("lock", Ambient::Lock),
     ("xenotype", Ambient::Xenotype),
     ("fold", Ambient::Fold),
@@ -64,6 +61,9 @@ fn malformed_ambient_values_are_refused() -> anyhow::Result<()> {
     for bad in [
         "\"sparkle\"",
         "\"Starfield\"",
+        "\"starfield\"",
+        "\"warp\"",
+        "\"orbit\"",
         "\"Phase Lock\"",
         "\"\"",
         "true",
