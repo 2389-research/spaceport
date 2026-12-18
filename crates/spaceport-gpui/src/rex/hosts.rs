@@ -457,6 +457,14 @@ fn update_in(dir: &Path, mutation: Mutation) -> Result<Vec<Host>, Error> {
     // The device this change is about, and whether the change removes it.
     let forgets = matches!(&mutation, Mutation::Forget { .. });
     let forgotten = mutation.target().to_owned();
+    // A readdress moves the device's saved layout with it: the layout belongs
+    // to the device, not to the address it was saved under.
+    let readdressed = match &mutation {
+        Mutation::Readdress { addressed, target } => {
+            Some((target.clone(), addressed.target.clone()))
+        }
+        _ => None,
+    };
     // Every refusal above and in `apply` happens before this write, so a
     // duplicate label, a missing device or an unreadable catalog leaves the
     // previous configuration exactly as it was.
@@ -470,6 +478,11 @@ fn update_in(dir: &Path, mutation: Mutation) -> Result<Vec<Host>, Error> {
         if let Err(error) = super::restore::forget_in(dir, &forgotten) {
             tracing::info!(%error, "Rex restore layout not pruned");
         }
+    }
+    if let Some((from, to)) = readdressed
+        && let Err(error) = super::restore::readdress_in(dir, &from, &to)
+    {
+        tracing::info!(%error, "Rex restore layout not moved");
     }
     Ok(hosts)
 }
