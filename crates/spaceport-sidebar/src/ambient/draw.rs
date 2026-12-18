@@ -114,6 +114,10 @@ pub struct G<'a> {
     /// The panel's width in panel pixels, which a rect is clipped against.
     w: f32,
     out: &'a mut Vec<Draw>,
+    /// The local points a curve is sampled into before they are converted: one
+    /// buffer for the whole frame, so a study's arcs and glyphs are collected
+    /// once each rather than twice.
+    scratch: Vec<(f32, f32)>,
 }
 
 impl<'a> G<'a> {
@@ -139,6 +143,7 @@ impl<'a> G<'a> {
             stage,
             w,
             out,
+            scratch: Vec::new(),
         }
     }
 
@@ -165,6 +170,45 @@ impl<'a> G<'a> {
             .iter()
             .map(|&(x, y)| (ox + scale * x, oy + scale * y))
             .collect();
+        self.push(points, a, width, ink);
+    }
+
+    /// `n` steps from 0 to 1 along `at`'s local points, drawn as one path
+    /// exactly as [`G::path`] draws the points a study collects itself: the same
+    /// samples, converted the same way, but collected in the frame's own buffer.
+    pub fn trace(
+        &mut self,
+        n: usize,
+        a: f32,
+        width: f32,
+        ink: Ink,
+        at: impl Fn(f32, usize) -> (f32, f32),
+    ) {
+        if a <= 0.001 {
+            return;
+        }
+        let n = n.max(1);
+        self.collect((0..=n).map(|i| at(i as f32 / n as f32, i)), a, width, ink);
+    }
+
+    /// `points`, in local units, sampled through the frame's buffer and pushed
+    /// as one draw.
+    fn collect(&mut self, points: impl Iterator<Item = (f32, f32)>, a: f32, width: f32, ink: Ink) {
+        let mut local = core::mem::take(&mut self.scratch);
+        local.clear();
+        local.extend(points);
+        let (scale, ox, oy) = (self.stage.scale, self.stage.x, self.stage.y);
+        let panel = local
+            .iter()
+            .map(|&(x, y)| (ox + scale * x, oy + scale * y))
+            .collect();
+        self.push(panel, a, width, ink);
+        self.scratch = local;
+    }
+
+    /// `points`, already in panel pixels, pushed as one draw: the opacity, the
+    /// stroke width and the ink a study's shape carries.
+    fn push(&mut self, points: Vec<(f32, f32)>, a: f32, width: f32, ink: Ink) {
         let alpha = if width > 0. {
             self.alpha(a)
         } else {
@@ -173,7 +217,7 @@ impl<'a> G<'a> {
         self.out.push(Draw::Path {
             points,
             width: if width > 0. {
-                (scale * width).max(HAIRLINE)
+                (self.stage.scale * width).max(HAIRLINE)
             } else {
                 0.
             },
@@ -220,24 +264,26 @@ impl<'a> G<'a> {
     /// drawing: at most sixteen to the radian, and never fewer than five.
     pub fn arc(&mut self, at: (f32, f32), r: f32, sweep: Sweep, a: f32, width: f32, ink: Ink) {
         let steps = (sweep.span.abs() * (4. + r.sqrt()).min(16.)).ceil().max(5.);
-        let points = arc_points(
-            at.0,
-            at.1,
-            r,
-            sweep.start,
-            sweep.span,
+        self.trace(
             steps as usize,
-            sweep.aspect,
+            a,
+            width,
+            ink,
+            arc_trace(at.0, at.1, r, sweep.start, sweep.span, sweep.aspect),
         );
-        self.path(&points, a, width, ink);
     }
 
     /// A lamp `r` across at `at`: four nested fills of falling opacity and a
     /// bright stud, so it reads as a glow rather than a disc.
     pub fn light(&mut self, at: (f32, f32), r: f32, a: f32, ink: Ink) {
         for (spread, share) in [(2., 0.045), (1., 0.1), (0.52, 0.21), (0.24, 0.49)] {
-            let ring = arc_points(at.0, at.1, r * spread, 0., TAU, 14, 1.);
-            self.path(&ring, a * share, 0., ink);
+            self.trace(
+                14,
+                a * share,
+                0.,
+                ink,
+                arc_trace(at.0, at.1, r * spread, 0., TAU, 1.),
+            );
         }
         self.dot(at, (r * 0.25).max(1.4), a, ink);
     }
@@ -281,8 +327,12 @@ impl<'a> G<'a> {
             )
         };
         let key = RUNE_STROKES[(id.unsigned_abs() % 12) as usize];
-        let glyph: Vec<(f32, f32)> = key.iter().map(|&point| place(RUNE_POINTS[point])).collect();
-        self.path(&glyph, a, (0.11 * r).max(0.76), ink);
+        // A glyph is its own points, not a sampled curve: `trace` draws one
+        // point per step plus the first, so a glyph of `key`'s length asks for
+        // one step fewer.
+        self.trace(key.len() - 1, a, (0.11 * r).max(0.76), ink, |_, i| {
+            place(RUNE_POINTS[key[i]])
+        });
         if id % 3 == 0 {
             return;
         }
@@ -308,10 +358,24 @@ pub fn arc_points(
     n: usize,
     aspect: f32,
 ) -> Vec<(f32, f32)> {
-    sample(n, |f, _| {
+    sample(n, arc_trace(x, y, r, start, sweep, aspect))
+}
+
+/// The same points [`arc_points`] makes, as the closure [`G::trace`] takes: the
+/// arc's formula in one place, so a study's own arcs and the ones it draws
+/// through the helper set are sampled alike.
+pub fn arc_trace(
+    x: f32,
+    y: f32,
+    r: f32,
+    start: f32,
+    sweep: f32,
+    aspect: f32,
+) -> impl Fn(f32, usize) -> (f32, f32) {
+    move |f, _| {
         let angle = start + sweep * f;
         (x + r * angle.cos(), y + r * aspect * angle.sin())
-    })
+    }
 }
 
 /// How an arc runs: where it starts, how far it sweeps, and how far its circle

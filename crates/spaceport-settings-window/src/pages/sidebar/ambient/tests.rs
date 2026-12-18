@@ -260,7 +260,7 @@ fn a_modified_key_is_left_to_the_field() {
     let mut picker = Picker::new(Ambient::Off);
     picker.key(&key("right"), 6);
     let moved = picker.selected();
-    for modified in ["shift-left", "cmd-left", "ctrl-home", "alt-end"] {
+    for modified in ["shift-left", "cmd-left", "ctrl-home", "alt-end", "fn-left"] {
         assert_eq!(picker.key(&key(modified), 6), None, "{modified}");
     }
     assert_eq!(picker.selected(), moved, "no modified key moved the keys");

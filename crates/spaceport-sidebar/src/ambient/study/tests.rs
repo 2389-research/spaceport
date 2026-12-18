@@ -60,8 +60,10 @@ fn studies() -> impl Iterator<Item = (Ambient, Study)> {
 }
 
 /// The rows the panel is cut into for the geometry below: a heading and two
-/// lists, with the space below the second list left for the study.
-const OCCUPIED: [(f32, f32); 3] = [(0., 26.), (26., 300.), (320., 460.)];
+/// lists, with the space below the second list left for the study. They are
+/// merged as `Occupancy` hands them over, so the heading and the list above it
+/// are one run.
+const OCCUPIED: [(f32, f32); 2] = [(0., 300.), (320., 460.)];
 
 #[test]
 fn off_draws_nothing_and_the_three_scenes_keep_their_own_path() {
@@ -165,6 +167,28 @@ fn the_gap_is_the_open_space_under_the_rows() {
         assert_eq!(drawn.clip().y, 472., "{style:?}");
         assert_eq!(drawn.clip().h, 168., "{style:?}");
         assert!(drawn.draws.len() > 1, "{style:?}");
+    }
+}
+
+/// A study keeps the gap the ambient layer last drew it in while the rows
+/// still leave that gap clear, and takes the rows' own gap once they reach it.
+#[test]
+fn a_study_keeps_the_gap_it_drew_in_while_the_rows_leave_it_clear() {
+    for (style, study) in studies() {
+        // Rows whose open run at 212..640 is taller than the held 472..640.
+        let held = frame_retaining(study, 232., 640., 3., &[(0., 200.)], Some((472., 640.)));
+        assert_eq!(
+            (held.stage.top, held.stage.bottom),
+            (472., 640.),
+            "{style:?}"
+        );
+        // A row now ends inside the held gap, so the study moves to 512..640.
+        let freed = frame_retaining(study, 232., 640., 3., &[(0., 500.)], Some((472., 640.)));
+        assert_eq!(
+            (freed.stage.top, freed.stage.bottom),
+            (512., 640.),
+            "{style:?}"
+        );
     }
 }
 
