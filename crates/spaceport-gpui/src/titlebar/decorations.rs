@@ -14,6 +14,30 @@ use gpui::{prelude::*, *};
 /// compositor tiles and snaps, so a maximized window has no gap.
 pub(crate) const INSET: f32 = 10.;
 
+/// The hairline [`frame`] draws just inside that band, on every edge the
+/// compositor has not tiled: the `border_*_1` the content is drawn inside.
+const BORDER: f32 = 1.;
+
+/// What [`frame`] takes off each side of the window it draws in, across and
+/// down, in pixels: [`INSET`] and [`BORDER`] on a side the compositor has not
+/// tiled, and nothing on one it has, since a tiled edge has no band or
+/// hairline. Both are zero on a server-decorated window, which draws no frame
+/// at all.
+///
+/// A child of the window's root is laid out in the window's size less this,
+/// so anything that sizes itself from [`Window::viewport_size`] — the platform
+/// reports the outer size on a client-decorated window — has to take it off.
+pub(crate) fn frame_inset(window: &Window) -> (f32, f32) {
+    let Decorations::Client { tiling } = window.window_decorations() else {
+        return (0., 0.);
+    };
+    let side = |tiled: bool| if tiled { 0. } else { INSET + BORDER };
+    (
+        side(tiling.left) + side(tiling.right),
+        side(tiling.top) + side(tiling.bottom),
+    )
+}
+
 /// Draws the frame around `content`: the shadow band, a hairline border, and
 /// resize handles on every edge the compositor has not tiled.
 pub(crate) fn frame(window: &mut Window, border: u32, content: impl IntoElement) -> Div {

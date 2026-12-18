@@ -113,6 +113,24 @@ pub(crate) fn open(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
     });
 }
 
+/// The size of the box the window's root is drawn in, across and down: the
+/// viewport less the chrome a client-decorated window draws around its
+/// content.
+///
+/// The page, its nav and the pickers over it are children of that root, so
+/// anything that sizes itself — the ambient gallery's grid and the columns its
+/// keys step by — reads the window from here rather than from
+/// [`Window::viewport_size`], which a compositor reports as the outer size on
+/// Wayland and X11 with client-side decorations.
+pub(in crate::settings_window) fn page_size(window: &Window) -> (f32, f32) {
+    let (across, down) = crate::titlebar::frame_inset(window);
+    let viewport = window.viewport_size();
+    (
+        (f32::from(viewport.width) - across).max(0.),
+        (f32::from(viewport.height) - down).max(0.),
+    )
+}
+
 /// The size and title of the singleton Settings window, with the app id that
 /// lets a hidden one be raised on Wayland.
 fn window_options(bounds: Bounds<Pixels>) -> WindowOptions {

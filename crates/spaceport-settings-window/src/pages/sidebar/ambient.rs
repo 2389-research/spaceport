@@ -57,6 +57,9 @@ const TILE: f32 = 104.;
 const GAP: f32 = 8.;
 /// The corner a tile and the lift it draws under a pointer are rounded by.
 const TILE_CORNER: f32 = 7.;
+/// How far clear of a preview the ring the scene in force carries is drawn, and
+/// how wide the ring is.
+const RING_OFFSET: f32 = 1.;
 /// The styles the sidebar has always drawn, which lead [`Ambient::ALL`].
 const CLASSIC: usize = 4;
 /// The Alien Instruments studies, which follow the classic scenes.
@@ -493,8 +496,9 @@ const CONTROL_THUMB: &str = "sidebar-ambient-thumb";
 const CHECK: &str = "settings-ambient-check";
 
 /// The box `ambient` is painted in: the scene's own first frame under a
-/// hairline, clipped to the box's corners, with `outline` drawn over the frame
-/// as the ring the scene in force carries.
+/// hairline, clipped to the box's corners, with `ring` drawn outside the box as
+/// the outline the scene in force carries, one pixel clear of it as the mockup
+/// draws it.
 ///
 /// The frame is painted in the look's inks, so a light window gets light
 /// previews, and it is a still: nothing here animates or reads the clock.
@@ -502,32 +506,47 @@ fn preview_thumb(
     ambient: Ambient,
     look: SettingsLook<'_>,
     selector: SharedString,
-    outline: Option<u32>,
+    ring: Option<u32>,
 ) -> Div {
     let ink = Ink::of(&look);
     div()
         .debug_selector(move || selector.to_string())
         .relative()
-        .rounded(px(corners::SMALL))
-        .overflow_hidden()
-        .child(
-            canvas(
-                |_, _, _| (),
-                move |bounds, _, window, _| scene::preview(ambient, &ink, bounds, window),
-            )
-            .size_full(),
-        )
         .child(
             div()
-                .absolute()
-                .inset_0()
+                .relative()
+                .size_full()
                 .rounded(px(corners::SMALL))
-                .border_1()
-                .border_color(match outline {
-                    Some(color) => rgb(color),
-                    None => rgb(0x000000).opacity(0.35),
-                }),
+                .overflow_hidden()
+                .child(
+                    canvas(
+                        |_, _, _| (),
+                        move |bounds, _, window, _| scene::preview(ambient, &ink, bounds, window),
+                    )
+                    .size_full(),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(corners::SMALL))
+                        .border_1()
+                        .border_color(rgb(0x000000).opacity(0.35)),
+                ),
         )
+        .when_some(ring, |thumb, color| {
+            thumb.child(
+                div()
+                    .absolute()
+                    .top(px(-RING_OFFSET))
+                    .bottom(px(-RING_OFFSET))
+                    .left(px(-RING_OFFSET))
+                    .right(px(-RING_OFFSET))
+                    .rounded(px(corners::SMALL + RING_OFFSET))
+                    .border_1()
+                    .border_color(rgb(color)),
+            )
+        })
 }
 
 /// The ambient picker over the page: a panel that lists the styles the

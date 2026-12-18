@@ -10,6 +10,7 @@ pub(crate) use tabs::{Ends, strip_height};
 
 pub(crate) use decorations::controls;
 pub(crate) use decorations::frame;
+pub(crate) use decorations::frame_inset;
 pub(crate) use decorations::show_controls;
 
 use crate::SpaceportWindow;

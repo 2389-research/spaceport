@@ -95,6 +95,7 @@ impl SettingsWindow {
         }
         let picker = self.controls.ambient.picker.as_ref()?;
         let query = self.controls.ambient.search.read(cx).text().to_owned();
+        let (width, height) = crate::settings_window::page_size(window);
         let view = cx.entity().downgrade();
         Some(
             ambient::picker(
@@ -104,8 +105,8 @@ impl SettingsWindow {
                     items: picker.items(),
                     query: &query,
                     selected: picker.selected(),
-                    viewport_height: f32::from(window.viewport_size().height),
-                    viewport_width: f32::from(window.viewport_size().width),
+                    viewport_height: height,
+                    viewport_width: width,
                 },
                 ambient::Supplied {
                     search: self.controls.ambient.search.clone().into_any_element(),
@@ -152,7 +153,8 @@ impl SettingsWindow {
         {
             return;
         }
-        let columns = ambient::columns(f32::from(window.viewport_size().width));
+        let (width, _) = crate::settings_window::page_size(window);
+        let columns = ambient::columns(width);
         let intent = self
             .controls
             .ambient

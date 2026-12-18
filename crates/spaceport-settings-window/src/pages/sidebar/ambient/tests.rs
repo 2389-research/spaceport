@@ -481,12 +481,25 @@ fn a_tile_picks_the_style_it_names(cx: &mut TestAppContext) {
     );
 }
 
-/// A light window draws the same gallery, its tiles and their previews, because
-/// nothing in the picker is a fixed colour: the panel, the borders and the inks
-/// each preview is painted in come from the theme.
+/// A light window draws the same gallery and the same previews, and the inks a
+/// preview is painted in are the ones that window's theme carries: nothing in
+/// the picker is a fixed colour.
 #[gpui::test]
-fn a_light_window_draws_the_gallery_in_its_own_inks(cx: &mut TestAppContext) {
-    let light = Theme::builtin("Atom One Light").expect("a bundled light theme");
+fn a_light_window_draws_the_same_gallery(cx: &mut TestAppContext) {
+    // The mockup's light tokens on a theme that needs nothing installed.
+    let light = Theme {
+        active: 0xe4e1d8,
+        background: 0xf7f6f2,
+        foreground: 0x23211d,
+        muted: 0x8a847a,
+        surface: 0xffffff,
+        ..Theme::default()
+    };
+    assert_ne!(
+        Ink::of(&light),
+        Ink::of(&Theme::default()),
+        "a light theme inks a preview differently"
+    );
     let (_, cx) = harness_in(cx, items(""), "", 0, light);
     assert!(cx.debug_bounds("settings-ambient-picker").is_some());
     for style in [Ambient::Starfield, Ambient::Strata, Ambient::Wayfinder] {

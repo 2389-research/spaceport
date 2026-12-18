@@ -241,6 +241,63 @@ fn the_gallery_takes_the_arrows_and_home_end_from_the_field(cx: &mut TestAppCont
     );
 }
 
+/// A client-decorated window — GNOME's Wayland session, or X11 without a
+/// window manager frame — draws its own shadow band and border around the page,
+/// so the box the gallery is laid out in is the viewport less that chrome. The
+/// grid and the keys both read the box, or every full row wraps a tile short of
+/// the row the arrows step.
+#[gpui::test]
+fn a_client_decorated_window_draws_the_rows_its_keys_step(cx: &mut TestAppContext) {
+    let (view, cx) = sidebar(cx);
+    let handle = cx.update(|window, _| window.window_handle());
+    let floating = Decorations::Client {
+        tiling: Tiling {
+            top: false,
+            left: false,
+            right: false,
+            bottom: false,
+        },
+    };
+    cx.simulate_window_decorations_change(handle, floating);
+    draw(cx);
+    open(cx);
+    let (page, _) = cx.update(|window, _| crate::settings_window::page_size(window));
+    assert_eq!(
+        page,
+        960. - 22.,
+        "the page is the viewport less the band and border it draws"
+    );
+    let columns = ambient::columns(page);
+    assert_eq!(columns, 6, "the page still holds six tiles");
+    // The ten Alien Instruments are the first group past the classic four: one
+    // full row, then the rest.
+    let tops: Vec<Pixels> = Ambient::ALL[4..14]
+        .iter()
+        .map(|style| {
+            cx.debug_bounds(Box::leak(
+                format!("settings-ambient-tile-{}", style.as_str()).into_boxed_str(),
+            ))
+            .unwrap_or_else(|| panic!("{style:?} is a tile"))
+            .top()
+        })
+        .collect();
+    assert_eq!(
+        tops.iter().filter(|top| **top == tops[0]).count(),
+        columns,
+        "the first row draws the columns the keys step: {tops:?}"
+    );
+    // The keys step by the columns the grid drew, from the same box.
+    cx.simulate_keystrokes("home");
+    draw(cx);
+    cx.simulate_keystrokes("down");
+    draw(cx);
+    assert_eq!(
+        selected(&view, cx),
+        columns,
+        "Down steps one drawn row of tiles"
+    );
+}
+
 /// Escape closes the gallery without setting a scene.
 #[gpui::test]
 fn escape_closes_without_picking(cx: &mut TestAppContext) {

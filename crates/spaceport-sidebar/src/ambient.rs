@@ -71,12 +71,12 @@ const WASH_STEP: f32 = 12.;
 /// drawn as small as 56 × 28, and a study fades a panel that short to its floor
 /// alone, so a preview is composed this tall and scaled into the box it is
 /// drawn in rather than composed at the box's own size.
-pub const PREVIEW_HEIGHT: f32 = stage::FULL_ROOM;
+pub(crate) const PREVIEW_HEIGHT: f32 = stage::FULL_ROOM;
 
 /// The width a preview is composed at: twice its height, the 2:1 box every
 /// thumbnail is drawn in and the handoff's own stills are, so scaling a frame
 /// into one of them distorts nothing.
-pub const PREVIEW_WIDTH: f32 = PREVIEW_HEIGHT * 2.;
+pub(crate) const PREVIEW_WIDTH: f32 = PREVIEW_HEIGHT * 2.;
 
 /// The narrowest a preview's stroke is drawn, in pixels: a shape scaled down to
 /// a thumbnail keeps its lines rather than thinning them away.
@@ -243,9 +243,12 @@ pub fn layer(ambient: Ambient, ink: Ink, occupancy: &Occupancy) -> Option<impl I
 /// show what a scene looks like before it is chosen. Off draws the panel's
 /// fill alone.
 ///
-/// The study's frame is composed at [`PREVIEW_WIDTH`] by [`PREVIEW_HEIGHT`]
-/// whatever `bounds` is and scaled into it, because a study fades a panel as
-/// short as a thumbnail to its floor alone. Nothing here reads the clock, so a
+/// `bounds` is the 2:1 box a thumbnail is drawn in, which is what a study's
+/// frame is composed at in miniature: it is laid out at [`PREVIEW_WIDTH`] by
+/// [`PREVIEW_HEIGHT`] and scaled to `bounds`' width, because a study fades a
+/// panel as short as a thumbnail to its floor alone. A box off that ratio is
+/// drawn at its width and its edges are cut, so a caller that sizes one from a
+/// layout keeps the 2:1 it was drawn for. Nothing here reads the clock, so a
 /// thumbnail is the still of the scene it names.
 pub fn preview(ambient: Ambient, ink: &Ink, bounds: Bounds<Pixels>, window: &mut Window) {
     if f32::from(bounds.size.width) <= 0. || f32::from(bounds.size.height) <= 0. {
