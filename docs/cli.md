@@ -675,8 +675,9 @@ run `spaceport config set tab_labels.agent_title true`.
 
 The ambient scene behind the sidebar's rows is a setting too:
 `spaceport config set sidebar.ambient beacon` picks one, `off` (the default)
-paints the plain sidebar, and `config get sidebar.ambient` reads back the style
-in force. `docs/ambient-styles.md` has the styles and what each draws.
+paints the plain sidebar, and a choice you have set is what
+`config get sidebar.ambient` reads back. `docs/ambient-styles.md` has the
+styles and what each draws.
 
 ### Default shortcuts
 

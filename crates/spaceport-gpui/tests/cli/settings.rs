@@ -86,12 +86,12 @@ fn config_set_refuses_an_ambient_style_the_loader_does_not_know() {
         "{read:?}"
     );
 
-    let json = isolated(
+    let reported = isolated(
         &["config", "get", "sidebar.ambient", "--json"],
         state.path(),
     );
-    assert_eq!(json.status.code(), Some(0), "{json:?}");
-    let json: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(reported.status.code(), Some(0), "{reported:?}");
+    let json: serde_json::Value = serde_json::from_slice(&reported.stdout).unwrap();
     assert_eq!(json["value"], "beacon", "{json}");
     assert_eq!(json["source"], "local", "{json}");
 
