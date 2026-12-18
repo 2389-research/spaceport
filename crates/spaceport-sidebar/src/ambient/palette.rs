@@ -11,10 +11,18 @@
 //! a duotone — cyan over amber, coral over cream — not a rainbow. The side is
 //! the one the handoff drew for a panel near the sidebar's own background:
 //! [`Palette::of_panel`] takes the nearer of the two, so a light theme gets the
-//! variant authored for a light panel on any desktop.
+//! variant authored for a light panel on any desktop. A user theme's panel can
+//! sit far from both of the backgrounds the handoff drew on, and an authored
+//! ink need not read there; [`Palette::of_panel`] lifts that ink's lightness
+//! until it does, so the table stays the handoff's while the drawing stays
+//! legible.
 
 use super::study::Study;
 use spaceport_settings::contrast;
+
+/// The contrast every ink keeps against the panel it is drawn on: the WCAG
+/// minimum for meaningful graphics, the ratio the theme's own marks keep.
+const RESCUE: f32 = 3.;
 
 /// The two inks one palette pair names: the figure itself, and the second hue
 /// its framing marks take.
@@ -40,19 +48,45 @@ const DARK_PANEL: u32 = 0x1c1c22;
 /// background.
 const LIGHT_PANEL: u32 = 0xe6e8ee;
 
+/// Which of a study's two variants a panel takes: the one the handoff drew for
+/// a panel of that light.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    Dark,
+    Light,
+}
+
 impl Palette {
-    /// The pair authored for a panel of `panel`'s colour: the light side's when
+    /// The side authored for a panel of `panel`'s colour: the light side's when
     /// that panel is nearer the light side's own background, the dark side's
     /// otherwise. Both backgrounds sit far apart, so the nearer one is a
     /// choice, not a threshold.
-    pub fn of_panel(self, panel: u32) -> Pair {
+    fn side(self, panel: u32) -> Side {
         let panel = contrast::luminance(panel);
         let dark = contrast::luminance(DARK_PANEL);
         let light = contrast::luminance(LIGHT_PANEL);
         if (panel - light).abs() < (panel - dark).abs() {
-            self.light
+            Side::Light
         } else {
-            self.dark
+            Side::Dark
+        }
+    }
+
+    /// The two inks to draw a study in on a panel of `panel`'s colour: the side
+    /// the panel takes, each ink lifted to [`RESCUE`] against that panel when
+    /// the authored colour would not read there, keeping its hue. The handoff
+    /// drew its variants on panels of its own, so a panel far from both of them
+    /// — a user theme's mid grey — can leave an ink short; an ink that already
+    /// reads keeps the handoff's value, so a panel on or near either reference
+    /// side is drawn exactly as authored.
+    pub fn of_panel(self, panel: u32) -> Pair {
+        let pair = match self.side(panel) {
+            Side::Dark => self.dark,
+            Side::Light => self.light,
+        };
+        Pair {
+            primary: contrast::ink(pair.primary, &[panel], RESCUE),
+            muted: contrast::ink(pair.muted, &[panel], RESCUE),
         }
     }
 }

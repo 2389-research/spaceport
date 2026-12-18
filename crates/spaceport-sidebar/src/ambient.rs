@@ -117,7 +117,8 @@ impl Ink {
     /// The inks `scene` draws its figure in when the config asks for `colours`:
     /// the theme's own pair, or, for [`AmbientColours::Own`], the palette the
     /// handoff authored for that study in the variant for the side of the
-    /// panel `theme` paints.
+    /// panel `theme` paints, an ink lifted where that panel is far enough from
+    /// both of the handoff's own to leave it short of 3:1.
     ///
     /// The blocked ink is the theme's either way, and a scene with no study —
     /// [`Scene::Beacon`], and the floor a style with no scene draws — keeps the
