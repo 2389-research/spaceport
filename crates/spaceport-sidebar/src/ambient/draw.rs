@@ -32,9 +32,16 @@ pub enum Ink {
     /// The theme's muted colour: the marks that frame it.
     Muted,
     /// The status colour the theme draws a blocked agent in: the blocked
-    /// beacon's one mark, and nothing else, so the scene's red means what a
-    /// blocked row's dot means.
+    /// beacon's one mark, and a blocked creature of the fleet garden, so the
+    /// scene's red means what a blocked row's dot means.
     Blocked,
+    /// The status colours the fleet garden draws a creature in, from the same
+    /// source the rows draw their own marks from: a working agent's, an idle
+    /// one's, a finished one's, and one whose state the daemon has not named.
+    Idle,
+    Working,
+    Done,
+    Unknown,
 }
 
 /// One shape a study draws, in panel pixels, in the order the painter draws

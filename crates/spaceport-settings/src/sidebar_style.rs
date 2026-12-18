@@ -97,9 +97,10 @@ impl DeviceFooter {
 
 /// The ambient animation drawn behind the sidebar's rows, filling the whole
 /// panel rather than only the rows. Off unless asked for, so the sidebar paints
-/// exactly as it did without it. Off comes first, then the beacon, the one
-/// scene that is not a ported study; the ten alien instruments and the
-/// sixteen Exo Array studies follow it in the handoff's order.
+/// exactly as it did without it. Off comes first, then the two scenes that read
+/// the fleet rather than an instrument the handoff drew — the blocked beacon and
+/// the fleet garden; the ten alien instruments and the sixteen Exo Array studies
+/// follow them in the handoff's order.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ambient {
@@ -110,6 +111,12 @@ pub enum Ambient {
     /// while the gap has no room for it: the scene answers whether anything
     /// needs you from across the room.
     Beacon,
+    /// One creature for each agent in the gap the rows leave, drawn in the
+    /// status the agent's row announces: working ones scurry, idle ones doze,
+    /// blocked ones raise a paw, and done ones fade. The pointer takes them —
+    /// hovering one highlights it and clicking one opens its row — and nothing
+    /// else of an agent reaches the scene: no name, no title, no terminal text.
+    Garden,
     /// Three segmented rotors hunt for the same bearing, and when they align
     /// an iris closes around the central seal.
     Lock,
@@ -192,11 +199,13 @@ pub enum Ambient {
 }
 
 impl Ambient {
-    /// Every style, in the handoff's display order: off, the beacon, then the
-    /// ten Alien Instruments studies and the sixteen Exo Array studies.
+    /// Every style, in the handoff's display order: off, the fleet's two
+    /// scenes, then the ten Alien Instruments studies and the sixteen Exo
+    /// Array studies.
     pub const ALL: &[Self] = &[
         Self::Off,
         Self::Beacon,
+        Self::Garden,
         Self::Lock,
         Self::Xenotype,
         Self::Fold,
@@ -230,6 +239,7 @@ impl Ambient {
         match self {
             Self::Off => "settings-sidebar-ambient-off",
             Self::Beacon => "settings-sidebar-ambient-beacon",
+            Self::Garden => "settings-sidebar-ambient-garden",
             Self::Lock => "settings-sidebar-ambient-lock",
             Self::Xenotype => "settings-sidebar-ambient-xenotype",
             Self::Fold => "settings-sidebar-ambient-fold",
@@ -264,6 +274,7 @@ impl Ambient {
         match self {
             Self::Off => "off",
             Self::Beacon => "beacon",
+            Self::Garden => "garden",
             Self::Lock => "lock",
             Self::Xenotype => "xenotype",
             Self::Fold => "fold",

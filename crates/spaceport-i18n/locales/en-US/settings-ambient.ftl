@@ -1,5 +1,5 @@
 # Settings > Sidebar > Ambient scene: the picker that chooses one of the
-# twenty-eight styles. The styles’ own names are in settings-sidebar.ftl;
+# twenty-nine styles. The styles’ own names are in settings-sidebar.ftl;
 # these are the groups they are listed under and the words around them.
 
 settings-ambient-picker-title = Choose an ambient style

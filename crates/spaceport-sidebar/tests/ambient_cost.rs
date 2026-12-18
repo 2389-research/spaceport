@@ -18,8 +18,9 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use gpui::{Bounds, Pixels, point, px, size};
+use spaceport_client::protocol::AgentStatus;
 use spaceport_settings::Ambient;
-use spaceport_sidebar::ambient::{Occupancy, draw::Draw, outline, study};
+use spaceport_sidebar::ambient::{Creature, Fleet, Occupancy, draw::Draw, outline, study};
 use std::{
     hint::black_box,
     time::{Duration, Instant},
@@ -60,10 +61,37 @@ const PHASES: usize = 120;
 /// How many times the loop above is walked; the quickest walk is reported.
 const SAMPLES: usize = 15;
 
-/// The blocked count a frame is measured at: the beacon lights its one mark for
-/// any count above zero, so it is measured lit, and the studies, which take no
-/// fleet state, ignore it.
-const BLOCKED: u32 = 2;
+/// The agents a frame is measured against: two blocked ones, so the beacon is
+/// measured lit rather than dark, and a cast of twelve in mixed states, which is
+/// what a fleet garden draws in the gap a sidebar with twelve agents leaves. The
+/// studies read none of it.
+fn fleet() -> Fleet {
+    let statuses = [
+        AgentStatus::Blocked,
+        AgentStatus::Blocked,
+        AgentStatus::Working,
+        AgentStatus::Working,
+        AgentStatus::Working,
+        AgentStatus::Working,
+        AgentStatus::Working,
+        AgentStatus::Idle,
+        AgentStatus::Idle,
+        AgentStatus::Idle,
+        AgentStatus::Done,
+        AgentStatus::Done,
+    ];
+    Fleet::new(
+        statuses
+            .iter()
+            .enumerate()
+            .map(|(index, status)| Creature {
+                endpoint: "local".into(),
+                pane: format!("p{index}").into(),
+                status: *status,
+            })
+            .collect(),
+    )
+}
 
 /// One style's cost over the loop, in milliseconds a frame.
 #[derive(Default)]
@@ -130,7 +158,7 @@ fn measure(scene: study::Scene, panel: &Panel) -> Cost {
                 panel.height,
                 seconds,
                 panel.bands,
-                BLOCKED,
+                &fleet(),
             );
             cost.gen_ms += started.elapsed().as_secs_f64() * 1000.;
             let clip = frame.clip();
@@ -166,7 +194,7 @@ fn measure(scene: study::Scene, panel: &Panel) -> Cost {
 /// The shapes one frame of `scene` makes in `panel`, for the counts beside the
 /// times.
 fn counts(scene: study::Scene, panel: &Panel) -> Cost {
-    let frame = study::frame(scene, panel.width, panel.height, 0., panel.bands, BLOCKED);
+    let frame = study::frame(scene, panel.width, panel.height, 0., panel.bands, &fleet());
     let (mut quads, mut strokes, mut fills, mut points) = (1, 0, 0, 0);
     for draw in &frame.draws {
         match draw {

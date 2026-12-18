@@ -203,7 +203,7 @@ type OnReport = dyn Fn(Report, &mut Window, &mut App);
 pub fn section(ambient: Ambient) -> Section {
     match scene::study::scene(ambient) {
         None => Section::Off,
-        Some(Scene::Beacon) => Section::Fleet,
+        Some(Scene::Beacon | Scene::Garden) => Section::Fleet,
         Some(Scene::Study(Study::Alien(_))) => Section::Alien,
         Some(Scene::Study(Study::Exo(_))) => Section::Exo,
     }

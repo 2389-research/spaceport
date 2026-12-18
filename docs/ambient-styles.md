@@ -1,22 +1,27 @@
 # Ambient sidebar styles
 
 The sidebar can paint an optional scene behind its rows: an instrument turning
-in an empty room, an invented specimen under a scan plane. The scenes are
-decoration, with one exception: the beacon reads the count of agents
-the daemon reports as blocked — a number, never a name — so a supervisor can
-see from across the room that something needs them. Nothing in the layer reads
-a workspace name, a device, a measurement or terminal content.
+in an empty room, an invented specimen under a scan plane, or a small garden
+living in the space under the rows. The scenes are decoration, with two
+exceptions that read the fleet: the beacon, which lights when any agent is
+blocked, and the garden, which lives a creature for every agent. Both read the
+daemon's snapshot — a status and the row it stands for, never a name — so a
+supervisor can see from across the room what the house is doing. Nothing in the
+layer reads a workspace name, a device, a measurement or terminal content.
 
-It is off unless asked for. Twenty-eight styles are the `Ambient` enum in
+It is off unless asked for. Twenty-nine styles are the `Ambient` enum in
 `crates/spaceport-settings/src/sidebar_style.rs`, listed by `Ambient::ALL` in
-the same file: off, the beacon, then the handoff's twenty-six studies
-in order.
+the same file: off, the fleet's two scenes, then the handoff's twenty-six
+studies in order.
 
 ```text
 crates/spaceport-settings/src/sidebar_style.rs   the enum, its spellings and its messages
 crates/spaceport-sidebar/src/ambient.rs          the layer: loop, inks, floor, the painter
-crates/spaceport-sidebar/src/ambient/study.rs    which scene a style asks for: a study, or the beacon
+crates/spaceport-sidebar/src/ambient/study.rs    which scene a style asks for: a study, the beacon or the garden
 crates/spaceport-sidebar/src/ambient/beacon.rs   the beacon: one lamp, lit only while an agent is blocked
+crates/spaceport-sidebar/src/ambient/fleet.rs    what a scene may read about the fleet
+crates/spaceport-sidebar/src/ambient/garden.rs   the garden: one creature for each agent
+crates/spaceport-sidebar/src/ambient/garden/    the playfield the garden takes the pointer with
 crates/spaceport-sidebar/src/ambient/stage.rs    the gap a study is laid out in; the loop arithmetic
 crates/spaceport-sidebar/src/ambient/occupancy.rs what the sidebar's parts report as occupied
 crates/spaceport-sidebar/src/ambient/palette.rs  the two hues each study was drawn in, dark and light
@@ -40,7 +45,10 @@ mounts it absolute over the panel, under the rows.
 - It is absolute over the whole panel, and the panel clips its overflow. A
   study's shapes go into a second box as tall as the gap the rows leave, and
   that box clips them too.
-- It takes no pointer events and makes no accessibility nodes.
+- It makes no accessibility nodes, and it takes no pointer events except over
+  the garden's own playfield: the box the frame is cut to is exactly the gap,
+  so everything the pointer does over a row is the row's, as it is with the
+  style off.
 - A style that draws nothing adds no element at all: `off` paints exactly what
   the sidebar painted before the layer existed.
 
@@ -49,11 +57,11 @@ it was laid out at, and the layer draws against what the frame before
 reported. A pinned host, a search field in place of a heading and a footer
 that appears move the gap without changing any row count.
 
-## The 28 styles
+## The 29 styles
 
-Off, the beacon, then the twenty-six studies the handoff ported. The
-spelling is what the config file takes, and the groups are the four the picker
-groups them by.
+Off, the fleet's two scenes, then the twenty-six studies the handoff ported.
+The spelling is what the config file takes, and the groups are the four the
+picker groups them by.
 
 ### Off
 
@@ -64,21 +72,26 @@ groups them by.
 ### Fleet
 
 Scenes that read the fleet's own state rather than the handoff's instruments.
-The beacon is the first: its one input is the count of blocked agents from the
-daemon's snapshot, so it answers one question and draws nothing else.
+The beacon answers one question — is anything blocked — and the garden is the
+fleet as a place: one creature per agent, in the status its row announces.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
 | Beacon | `beacon` | One small lamp in the gap, breathing in the blocked status ink while any agent is blocked, and nothing at all while none is. |
+| Garden | `garden` | One creature for each agent: working ones scurry and kick up dust, idle ones doze under a drifting z, blocked ones raise a paw under a ring that swells, and done ones fade. Hovering a creature rings it; clicking one opens its row. |
 
-The count comes from `SpaceportWindow::blocked_agents`
-(`crates/spaceport-gpui/src/sidebar/order.rs`): the agents in each connected
-host's snapshot, counted by status in the same snapshot the rows paint their
-dots from. It is the fleet's count and not the list's — the search box and the
-tag filters hide rows without hiding the state behind them — and a host with no
-live connection has a stale snapshot, so its agents leave the count until it
-answers again. The scene reads it on its own tick, so a status change lights the
-lamp without rebuilding a row.
+The fleet both scenes read comes from `SpaceportWindow::ambient_fleet`
+(`crates/spaceport-gpui/src/sidebar/order.rs`): each connected host's agents,
+one host after another, each in its daemon's own order, with the status the
+rows paint their dots from and the row a click opens. It is the fleet's and not
+the list's — the
+search box and the tag filters hide rows without hiding the state behind them —
+and a host with no live connection has a stale snapshot, so its agents leave the
+scene until it answers again. The scene reads it on its own tick, so a status
+change lights the lamp or turns a creature without rebuilding a row. A name, a
+title, a workspace label or any terminal text never reaches it
+(`crates/spaceport-sidebar/src/ambient/fleet.rs`), so no scene can draw a word
+the rows do not.
 
 The lamp is one small mark in the gap between the rows: a three-pixel core held
 at the layer's full strength, and a glow around it that breathes three times a
@@ -91,6 +104,32 @@ colour for a blocked agent (`spaceport_sidebar::agents::status_style`), never a
 literal of the scene's. A reduced-motion hold keeps the loop's first frame, which
 is the glow at its brightest, so a blocked agent still reads blocked with motion
 off.
+
+The garden lays a creature out on a lattice of cells two holds wide, so no two
+bodies merge and no two holds overlap however full the gap is. The cell a
+creature asks for is hashed from the pane it stands for, so the same fleet
+always lies out the same way, an agent keeps its place while other agents come
+and go, and nothing here needs a clock or a random stream: the frame is a pure
+function of the panel, the loop's seconds, the fleet and the pointer. Each
+creature is drawn in the status ink its row's dot is drawn in
+(`spaceport_sidebar::agents::status_style`), including an agent whose state the
+daemon has not named, and the ring under the pointer is the theme's own ink.
+Every state keeps its shape at every instant — the dust of a working creature,
+the z of a dozing one, the paw and ring of a blocked one and the dimness of a
+done one are drawn whether the loop moves or is held — so a reduced-motion hold
+still reads as the fleet's own display, with a finished agent resting dimmer
+than a dozing one. Past 32 agents, or past what the gap has cells for, the
+garden shows each host's creatures in turn so no host fills the gap alone.
+
+The one action is a click on a creature: it opens that agent's row, which is the
+visit the row's own click makes, so the garden is a pointer shortcut onto an
+action the list already has rather than a new surface. A click is a press and a
+release on the same creature, so a drag that began in the gap is nobody's. The
+gap has no hitbox of its own, so the pointer keeps its arrow over a creature:
+the hover ring is the only thing that says a creature can be clicked, and it is
+drawn at two fifths of the layer's ceiling. Nothing is sent to a session, no
+block is cleared, and no key reaches the garden: the terminal keeps the
+keyboard.
 
 ### Alien Instruments
 
@@ -155,9 +194,9 @@ light one — and takes the nearer. A light theme on a dark desktop therefore
 gets the light side, which is the one it was drawn for.
 
 The styles with no study keep the theme's inks whichever way the setting is
-set: `off` draws nothing at all, and the blocked beacon keeps the status red
-the rows draw a blocked agent in, because its mark is the fleet's state rather
-than an instrument the handoff drew.
+set: `off` draws nothing at all, and the beacon and the garden keep the status
+inks the rows draw an agent's dot in, because their figures are the fleet's
+state rather than an instrument the handoff drew.
 
 Every ink is composited at the same 0.6 alpha ceiling either way, so the rows
 over the scene keep the contrast they had. Measured across the bundled themes,
@@ -169,7 +208,7 @@ as written.
 ## How to pick one
 
 **Settings → Sidebar → Ambient.** The row shows the style in force; clicking
-it opens a searchable gallery over all twenty-eight styles, grouped Off, Fleet,
+it opens a searchable gallery over all twenty-nine styles, grouped Off, Fleet,
 Alien Instruments and Exo Array (with the four Exo families), the style in
 force checked; typing filters by name, section or family, the arrow keys step
 the tiles, Enter picks and Escape closes
@@ -225,6 +264,9 @@ so a test can pin the shapes rather than the pixels.
 - One loop is 12 s (`LOOP`, `crates/spaceport-sidebar/src/ambient.rs:37`), and
   every time term in a scene is a whole number of turns in it, so the loop
   repeats without a seam.
+- The garden's frame takes one input more than a study's: the fleet, and the
+  pointer over the playfield, both passed in by the layer. It reads no clock
+  either, so two frames of one fleet at one instant are the same frame.
 - A frame's phase is the loop's seconds rounded to a step of 1e-8 s and wrapped
   in the loop's 1.2e9 steps (`crates/spaceport-sidebar/src/ambient/stage.rs`),
   so the same instant always gives the same geometry, however the clock reached
@@ -272,7 +314,9 @@ so a test can pin the shapes rather than the pixels.
   sidebar rows are not rebuilt. The scene's own cost is its geometry and path
   build, measured per frame in `crates/spaceport-sidebar/tests/ambient_cost.rs`
   (mean 0.75 ms over the 26 studies at 232x780; Mind Map 1.87 ms, Cymatics
-  1.50 ms).
+  1.50 ms). The harness walks every style, so the garden's row is measured and
+  not estimated: twelve creatures cost 38 draws and 0.007 ms a frame, and a
+  pointer over one adds one ring.
 
 ## Sources, mockups and tests
 
@@ -288,6 +332,7 @@ Mockups:
 - [Alien Instruments](https://artifacts.folk-fujita.ts.net/p/spaceport-alien-instruments/)
 - [Exo Array](https://artifacts.folk-fujita.ts.net/p/spaceport-exo-array/)
 - [The ambient picker](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-picker/)
+- [The fleet garden](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-fleet-garden/)
 
 What the checks cover:
 
@@ -304,7 +349,16 @@ What the checks cover:
   clear fleet draws the frame an off layer makes, any blocked agent lights one
   bounded mark, the frame a reduced-motion hold keeps is the full mark, and the
   count only asks whether anything is blocked.
-- `cargo test -p spaceport-settings --lib` parses all twenty-eight spellings,
+- `cargo test -p spaceport-sidebar --lib ambient::garden` pins the garden: the
+  same fleet at the same instant is the same frame, a fleet that changed draws
+  another, an agent keeps its place while others come and go, a creature lives
+  where its pane places it, no two creatures share a cell, a fleet past the cap
+  shows every host and a gap with few cells only what it has room for, forty
+  agents stay inside the draw ceilings, the loop closes without a seam, a held
+  frame tells the four states apart with a finished creature below a dozing one,
+  no creature is drawn over a row, and the pointer marks only the creature it is
+  on.
+- `cargo test -p spaceport-settings --lib` parses all twenty-nine spellings,
   checks the default is `off`, and refuses malformed values; it does the same
   for `ambient_colours`'s two spellings, and checks a draft that changes only
   that key writes only that key.
@@ -313,6 +367,14 @@ What the checks cover:
   leave, it adds no accessibility node, an ambient tick repaints the scene and
   not the sidebar rows (`a_scene_frame_repaints_the_scene_and_not_the_sidebar_rows`),
   and both lists report the rows they paint (`the_lists_report_the_rows_they_paint`).
+  The garden's own window tests (`sidebar::tests::ambient_garden`) pin what the
+  pointer may do and what a held frame still knows. A press and a release on one
+  creature open its row; a press in the gap that lets go on a creature opens
+  nothing; a click on a row still selects the row's workspace; a click on empty
+  gap opens nothing. A hover under a held frame draws the scene and not the
+  rows, and a fleet that loses a creature under a held frame drops it, so a
+  click where it was opens nothing. Two snapshots that differ only in their
+  words are one frame.
 - `cargo test -p spaceport-settings-window --lib` covers the picker's groups,
   filter and keys, and the inks a thumbnail is painted in under either setting;
   the window-level tests open it, filter, pick and close.
