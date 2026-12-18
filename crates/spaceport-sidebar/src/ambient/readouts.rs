@@ -3,9 +3,13 @@
 //! readouts that fill the room the figure does not use. A study adds its own
 //! figure after these, so a panel reads as one instrument whatever is drawn on
 //! it.
+//!
+//! Every group here is an ornamental: each is drawn in one [`Part`] of its own,
+//! so `[sidebar] ambient_ornaments = "none"` takes the whole preamble away and
+//! leaves the study's figure on the floor.
 
 use super::{
-    draw::{G, Ink, Sweep, arc_trace},
+    draw::{G, Ink, Part, Sweep, arc_trace},
     stage::{TAU, hash, pulse, ramp},
 };
 
@@ -19,8 +23,8 @@ const SPARE_FULL: f32 = 60.;
 /// backlight, and the readouts, which fade in as the gap outgrows the study's
 /// span.
 pub(super) fn draw(g: &mut G<'_>) {
-    cues(g);
-    backlight(g);
+    g.part(Part::EdgeCues, cues);
+    g.part(Part::Backlight, backlight);
     let spare = ((g.unit_h - g.stage.span) / 2.).max(0.);
     let gain = ramp(SPARE_MIN, SPARE_FULL, spare);
     if gain > 0.001 {
@@ -92,15 +96,17 @@ fn backlight(g: &mut G<'_>) {
 fn readouts(g: &mut G<'_>, spare: f32, gain: f32) {
     let top = -g.unit_h / 2. + 19.;
     let base = g.unit_h / 2. - 19.;
-    edge_rows(g, top, base, gain);
+    g.part(Part::EdgeRows, |g| edge_rows(g, top, base, gain));
     let band = ramp(46., 97., spare);
     if band <= 0. {
         return;
     }
-    bus(g, spare, band);
-    channels(g, top, base, spare, (spare / 104.).min(1.), band);
+    g.part(Part::Bus, |g| bus(g, spare, band));
+    g.part(Part::Channels, |g| {
+        channels(g, top, base, spare, (spare / 104.).min(1.), band);
+    });
     if spare > 125. {
-        points(g, spare);
+        g.part(Part::Margins, |g| points(g, spare));
     }
 }
 

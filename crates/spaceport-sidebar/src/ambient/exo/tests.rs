@@ -4,7 +4,7 @@
 //! past the ambient ceiling or carries a shape that cannot be painted.
 
 use super::*;
-use crate::ambient::draw::Draw;
+use crate::ambient::draw::{Draw, Part};
 
 /// The panels the handoff checks every study in: the sidebar at its own width,
 /// a little wider, short and wide, tall and narrow, and large.
@@ -55,6 +55,7 @@ fn check(i: usize, w: f32, h: f32, bands: &[(f32, f32)], seconds: f32) {
         h,
         ink: Ink::Primary,
         alpha: crate::ambient::FLOOR,
+        part: Part::Floor,
     };
     assert_eq!(drawn.draws.first(), Some(&floor), "{at}");
     if !drawn.stage.animate {

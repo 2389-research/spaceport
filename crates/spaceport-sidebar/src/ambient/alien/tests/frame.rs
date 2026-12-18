@@ -75,6 +75,7 @@ fn the_first_draw_is_always_the_full_panel_floor() {
                 h,
                 ink: Ink::Primary,
                 alpha: crate::ambient::FLOOR,
+                part: Part::Floor,
             };
             assert_eq!(drawn.draws.first(), Some(&floor), "{i} {w}x{h} {bands:?}");
             if !animate {

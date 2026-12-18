@@ -19,8 +19,8 @@ use spaceport_settings::catalog::{self, Entry};
 use spaceport_settings::fields::{DropdownField, NumberField, Spacing};
 use spaceport_settings::preferences::Preference;
 use spaceport_settings::{
-    AgentIdleIcon, AgentsPlacement, Ambient, AmbientColours, DeviceFooter, FontConfig, LayoutMode,
-    QuietAfter, SelectMode,
+    AgentIdleIcon, AgentsPlacement, Ambient, AmbientColours, AmbientOrnaments, DeviceFooter,
+    FontConfig, LayoutMode, QuietAfter, SelectMode,
 };
 use std::rc::Rc;
 
@@ -54,6 +54,18 @@ const COLOURS: [(AmbientColours, &str); 2] = [
     ),
     (AmbientColours::Own, "settings-sidebar-ambient-colours-own"),
 ];
+/// What the ambient scene draws around its figure, with the message naming it:
+/// every part, as the default, then the figure alone.
+const ORNAMENTS: [(AmbientOrnaments, &str); 2] = [
+    (
+        AmbientOrnaments::All,
+        "settings-sidebar-ambient-ornaments-all",
+    ),
+    (
+        AmbientOrnaments::None,
+        "settings-sidebar-ambient-ornaments-none",
+    ),
+];
 /// Where a device's agents are listed, with the message naming it.
 const PLACEMENTS: [(AgentsPlacement, &str); 2] = [
     (AgentsPlacement::Panel, "settings-sidebar-placement-panel"),
@@ -77,6 +89,8 @@ pub enum Report {
     ActivityBar(bool),
     /// Whose colours the ambient scene draws in was switched to this.
     AmbientColours(AmbientColours),
+    /// What the ambient scene draws around its figure was switched to this.
+    AmbientOrnaments(AmbientOrnaments),
     /// The ambient picker's control was clicked: the window opens the gallery
     /// its twenty-seven styles are picked in.
     AmbientOpen,
@@ -132,6 +146,8 @@ pub struct Values<'a> {
     pub ambient: Ambient,
     /// Whose colours the ambient scene draws in.
     pub ambient_colours: AmbientColours,
+    /// What the ambient scene draws around its figure.
+    pub ambient_ornaments: AmbientOrnaments,
     /// Whether the gallery the ambient control opens is over the page.
     pub ambient_open: bool,
     /// When the device footer is drawn.
@@ -284,6 +300,14 @@ impl<'a> Drawn<'a> {
                 values.ready,
                 Report::AmbientColours,
             ),
+            self.segmented_row(
+                &catalog::SIDEBAR_AMBIENT_ORNAMENTS,
+                "sidebar-ambient-ornaments-control",
+                &choices(&ORNAMENTS),
+                values.ambient_ornaments,
+                values.ready,
+                Report::AmbientOrnaments,
+            ),
         ]);
         rows
     }
@@ -346,6 +370,7 @@ impl<'a> Drawn<'a> {
             self.look,
             self.values.ambient,
             self.values.ambient_colours,
+            self.values.ambient_ornaments,
             self.values.ready,
             self.values.ambient_open,
             move |window, cx| on_report(Report::AmbientOpen, window, cx),

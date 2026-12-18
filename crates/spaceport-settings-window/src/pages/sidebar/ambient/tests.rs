@@ -6,7 +6,7 @@
 use super::*;
 use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
-use spaceport_settings::{AmbientColours, Theme};
+use spaceport_settings::{AmbientColours, AmbientOrnaments, Theme};
 use std::{cell::RefCell, rc::Rc};
 
 /// Every report the picker made, in the order its controls made them.
@@ -34,6 +34,7 @@ impl Render for Harness {
         let values = Values {
             current: self.current,
             colours: AmbientColours::default(),
+            ornaments: AmbientOrnaments::default(),
             items: &self.items,
             query: &self.query,
             selected: self.selected,
@@ -515,6 +516,7 @@ fn the_count_names_what_the_query_left() {
         counted(&Values {
             current: Ambient::Off,
             colours: AmbientColours::default(),
+            ornaments: AmbientOrnaments::default(),
             items: &items(query),
             query,
             selected: 0,
@@ -541,6 +543,7 @@ fn the_count_names_what_the_query_left() {
         no_match(&Values {
             current: Ambient::Off,
             colours: AmbientColours::default(),
+            ornaments: AmbientOrnaments::default(),
             items: &items("hlarg"),
             query: "hlarg",
             selected: 0,

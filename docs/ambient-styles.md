@@ -261,7 +261,8 @@ nothing while it is open.
 ```toml
 [sidebar]
 ambient = "strata"
-ambient_colours = "own"   # "theme" (the default) or "own"
+ambient_colours = "own"      # "theme" (the default) or "own"
+ambient_ornaments = "none"   # "all" (the default) or "none"
 ```
 
 The file is the managed `<config root>/spaceport/config.toml`, with your
@@ -278,6 +279,15 @@ value the loader does not know stops the file from loading: `"Lock"`,
 reports the file. `ambient_colours` takes `"theme"` or `"own"` and refuses
 anything else, `"art"` and `"Own"` included; leave it out and the scene draws
 the theme's inks, exactly as it did before the key existed.
+
+`ambient_ornaments` takes `"all"` or `"none"` and refuses anything else. A
+study's frame is its floor, its own figure, and the ornamentals the handoff's
+instrument draws around it: the edge cues down the panel's edges, the backlight
+behind the figure, and the readouts that fill the room the figure does not use.
+`"all"` draws every part, which is what leaving the key out does, and `"none"`
+keeps the floor and the figure and drops the rest, before the painter cuts the
+frame to its clip. Settings lists the two under **Frames and readouts**, and
+the gallery paints its thumbnails with whichever is in force.
 
 ## How it renders
 
@@ -388,8 +398,12 @@ What the checks cover:
   on.
 - `cargo test -p spaceport-settings --lib` parses all twenty-nine spellings,
   checks the default is `off`, and refuses malformed values; it does the same
-  for `ambient_colours`'s two spellings, and checks a draft that changes only
-  that key writes only that key.
+  for `ambient_colours`'s and `ambient_ornaments`'s two spellings each, and
+  checks a draft that changes only one of those keys writes only that key.
+- `cargo test -p spaceport-sidebar --lib ambient::tests::ornaments` pins the
+  parts: every style's frame opens with the floor and carries a figure, `all`
+  keeps every frame exactly as the study drew it, `none` drops every ornamental
+  in every style, and a thumbnail is composed under the setting in force.
 - `cargo test -p spaceport-gpui --bin spaceport -- sidebar::` covers the scene:
   it exists only while a style is on, a study draws only in the gap the rows
   leave, it adds no accessibility node, an ambient tick repaints the scene and

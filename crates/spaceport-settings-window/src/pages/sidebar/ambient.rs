@@ -34,7 +34,7 @@ use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::{fl, message};
-use spaceport_settings::{Ambient, AmbientColours, corners};
+use spaceport_settings::{Ambient, AmbientColours, AmbientOrnaments, corners};
 use spaceport_sidebar::ambient::{
     self as scene, Ink,
     study::{Scene, Study},
@@ -474,6 +474,8 @@ pub struct Values<'a> {
     pub current: Ambient,
     /// Whose colours every thumbnail is painted in.
     pub colours: AmbientColours,
+    /// What every thumbnail draws around its figure, as the config asks.
+    pub ornaments: AmbientOrnaments,
     /// What the gallery lists, in the order it draws it.
     pub items: &'a [Item],
     /// The query the window's field holds, which the count and the no-match
@@ -520,6 +522,7 @@ pub fn control(
     look: SettingsLook<'_>,
     current: Ambient,
     colours: AmbientColours,
+    ornaments: AmbientOrnaments,
     enabled: bool,
     open: bool,
     on_open: impl Fn(&mut Window, &mut App) + 'static,
@@ -551,10 +554,17 @@ pub fn control(
                 .on_click(move |_, window, cx| on_open(window, cx))
         })
         .child(
-            preview_thumb(current, look, colours, CONTROL_THUMB.into(), None)
-                .w(px(THUMB_WIDTH))
-                .h(px(THUMB_HEIGHT))
-                .flex_none(),
+            preview_thumb(
+                current,
+                look,
+                colours,
+                ornaments,
+                CONTROL_THUMB.into(),
+                None,
+            )
+            .w(px(THUMB_WIDTH))
+            .h(px(THUMB_HEIGHT))
+            .flex_none(),
         )
         .child(div().flex_1().min_w_0().truncate().child(name))
         .child(
@@ -590,6 +600,7 @@ fn preview_thumb(
     ambient: Ambient,
     look: SettingsLook<'_>,
     colours: AmbientColours,
+    ornaments: AmbientOrnaments,
     selector: SharedString,
     ring: Option<u32>,
 ) -> Div {
@@ -606,7 +617,9 @@ fn preview_thumb(
                 .child(
                     canvas(
                         |_, _, _| (),
-                        move |bounds, _, window, _| scene::preview(ambient, &ink, bounds, window),
+                        move |bounds, _, window, _| {
+                            scene::preview(ambient, ornaments, &ink, bounds, window)
+                        },
                     )
                     .size_full(),
                 )
@@ -935,6 +948,7 @@ fn tile(
                 style,
                 look,
                 values.colours,
+                values.ornaments,
                 format!("settings-ambient-tile-{spelling}-thumb").into(),
                 current.then(|| look.primary()),
             )

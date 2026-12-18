@@ -41,7 +41,7 @@ use self::study::Scene;
 use gpui::{prelude::*, *};
 use spaceport_client::protocol::AgentStatus;
 use spaceport_motion::{AMBIENT_MAX_FPS, duration};
-use spaceport_settings::{Ambient, AmbientColours, Theme};
+use spaceport_settings::{Ambient, AmbientColours, AmbientOrnaments, Theme};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 /// Seconds one turn of every study takes. Each time term is a whole number of
@@ -82,11 +82,12 @@ const PREVIEW_HAIRLINE: f32 = 0.5;
 /// at all, so its thumbnail lights the mark for two blocked agents.
 const PREVIEW_BLOCKED: u32 = 2;
 
-/// The styles whose preview has been composed on this thread, in the order they
-/// were asked for.
-const PREVIEW_CACHE_LIMIT: usize = 40;
+/// The previews kept on this thread, in the order they were asked for: every
+/// style under each of the two settings a picker draws it in, so switching
+/// `ambient_ornaments` recomposes no tile of the gallery.
+const PREVIEW_CACHE_LIMIT: usize = 2 * Ambient::ALL.len();
 
-type PreviewCache = RefCell<Vec<(Ambient, Rc<Frame>)>>;
+type PreviewCache = RefCell<Vec<(Ambient, AmbientOrnaments, Rc<Frame>)>>;
 
 thread_local! {
     static PREVIEWS: PreviewCache = const { RefCell::new(Vec::new()) };
@@ -202,8 +203,14 @@ pub fn draws(ambient: Ambient) -> bool {
 /// with no room for its mark — paints nothing at all, not even the floor, so the
 /// panel reads exactly as it does with the style off while the scene keeps its
 /// own animation running and can light up the moment something blocks.
+///
+/// `ornaments` decides what of the frame reaches the canvas: with
+/// [`AmbientOrnaments::None`] the frame's ornamental parts are dropped as it is
+/// made, before the painter lists or cuts it, so the scene draws its floor and
+/// its figure and nothing about them.
 pub fn layer(
     ambient: Ambient,
+    ornaments: AmbientOrnaments,
     ink: Ink,
     fleet: Fleet,
     occupancy: &Occupancy,
@@ -240,7 +247,7 @@ pub fn layer(
                         touch: playfield.touch(),
                     })
                     .unwrap_or_default();
-                let drawn = seen.as_ref().filter(|_| paints).map(|seen| match scene {
+                let mut drawn = seen.as_ref().filter(|_| paints).map(|seen| match scene {
                     Scene::Garden => {
                         let garden = garden::played(
                             &fleet,
@@ -270,6 +277,11 @@ pub fn layer(
                         retained,
                     ),
                 });
+                // The draws whose part the config leaves out go before the
+                // painter lists the frame: a clip box is laid for what is left.
+                if let Some(frame) = &mut drawn {
+                    frame.retain_parts(ornaments);
+                }
                 // A scene that draws nothing leaves the panel bare rather than
                 // washing it with the floor, and is still measured: the gap the
                 // rows leave is what the next frame draws in.
@@ -341,14 +353,22 @@ pub fn layer(
 /// [`PREVIEW_HEIGHT`] and scaled to `bounds`' width, because a study fades a
 /// panel as short as a thumbnail to its floor alone. A box off that ratio is
 /// drawn at its width and its edges are cut, so a caller that sizes one from a
-/// layout keeps the 2:1 it was drawn for. Nothing here reads the clock, so a
+/// layout keeps the 2:1 it was drawn for. `ornaments` is what the config asks
+/// the scene to draw about its figure, so a thumbnail shows what picking the
+/// style would put behind the rows. Nothing here reads the clock, so a
 /// thumbnail is the still of the scene it names.
-pub fn preview(ambient: Ambient, ink: &Ink, bounds: Bounds<Pixels>, window: &mut Window) {
+pub fn preview(
+    ambient: Ambient,
+    ornaments: AmbientOrnaments,
+    ink: &Ink,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+) {
     if f32::from(bounds.size.width) <= 0. || f32::from(bounds.size.height) <= 0. {
         return;
     }
     paint_floor(ink, bounds, window);
-    if let Some(frame) = preview_frame(ambient) {
+    if let Some(frame) = preview_frame(ambient, ornaments) {
         paint_frame(
             &frame,
             ink,
@@ -380,35 +400,37 @@ pub(crate) fn preview_fleet(scene: Scene) -> Fleet {
     }
 }
 
-/// The first frame of `ambient` at preview size, composed once on this thread
-/// and shared from then on: the settings window draws a thumbnail for every
-/// style each time its picker is laid out, and the heaviest study makes some
-/// 1,300 draws.
+/// The first frame of `ambient` at preview size with the parts `ornaments`
+/// shows, composed once on this thread and shared from then on: the settings
+/// window draws a thumbnail for every style each time its picker is laid out,
+/// and the heaviest study makes some 1,300 draws.
 ///
 /// `None` for Off, which draws no scene.
-pub fn preview_frame(ambient: Ambient) -> Option<Rc<Frame>> {
+pub fn preview_frame(ambient: Ambient, ornaments: AmbientOrnaments) -> Option<Rc<Frame>> {
     let scene = study::scene(ambient)?;
     PREVIEWS.with(|previews| {
-        if let Some((_, frame)) = previews
+        if let Some((_, _, frame)) = previews
             .borrow()
             .iter()
-            .find(|(style, _)| *style == ambient)
+            .find(|(style, kept, _)| *style == ambient && *kept == ornaments)
         {
             return Some(frame.clone());
         }
-        let frame = Rc::new(study::frame(
+        let mut composed = study::frame(
             scene,
             PREVIEW_WIDTH,
             PREVIEW_HEIGHT,
             0.,
             &[],
             &preview_fleet(scene),
-        ));
+        );
+        composed.retain_parts(ornaments);
+        let frame = Rc::new(composed);
         let mut previews = previews.borrow_mut();
         if previews.len() >= PREVIEW_CACHE_LIMIT {
             previews.clear();
         }
-        previews.push((ambient, frame.clone()));
+        previews.push((ambient, ornaments, frame.clone()));
         Some(frame)
     })
 }
@@ -445,6 +467,7 @@ fn paint_frame(frame: &Frame, ink: &Ink, origin: Point<Pixels>, scale: f32, wind
                 h,
                 ink: colour,
                 alpha,
+                ..
             } => {
                 let quad = Bounds::new(at(*x, *y), size(px(*w * scale), px(*h * scale)));
                 window.paint_quad(fill(quad, rgb(shade(*colour)).opacity(*alpha)));

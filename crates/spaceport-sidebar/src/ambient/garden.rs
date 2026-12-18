@@ -31,7 +31,7 @@
 
 use super::{
     Frame,
-    draw::{self, Clip, Draw, Ink},
+    draw::{self, Clip, Draw, Ink, Part},
     fleet::{Creature, Fleet},
     stage::{self, Stage, TAU},
 };
@@ -244,6 +244,7 @@ pub fn played(
         h,
         ink: Ink::Primary,
         alpha: crate::ambient::FLOOR,
+        part: Part::Floor,
     });
     if fleet.agents().is_empty() {
         // A garden with no creature in it is not a garden to animate: nothing
@@ -582,6 +583,7 @@ fn quad(at: (f32, f32), side: f32, alpha: f32, ink: Ink, out: &mut Vec<Draw>) {
         h: side,
         ink,
         alpha,
+        part: Part::Figure,
     });
 }
 
@@ -595,6 +597,7 @@ fn stroke(points: &[(f32, f32)], width: f32, alpha: f32, ink: Ink, out: &mut Vec
         width,
         ink,
         alpha,
+        part: Part::Figure,
     });
 }
 
@@ -608,6 +611,7 @@ fn ring(at: (f32, f32), radius: f32, alpha: f32, ink: Ink, out: &mut Vec<Draw>) 
         width: 0.,
         ink,
         alpha,
+        part: Part::Figure,
     });
 }
 

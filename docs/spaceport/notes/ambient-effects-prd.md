@@ -1,8 +1,6 @@
 # Spaceport ambient sidebar effects — PRD
 
-*Product requirements for the ambient sidebar effects. The canonical rule text for the shipped styles stays `docs/ambient-styles.md`; the review mockups are on the artifact host.*
-
-**Status:** draft v1 — 2026-12-18. Owner: Clint Ecker. Carried by Gary B. Wexler (gary-b-wexler).
+**Status:** draft v2 — 2026-12-18 (D-5 corrected: the dynamic gap can be the Workspaces section's tail, as the app renders it with the hosts collapsed). Owner: Clint Ecker. Carried by Gary B. Wexler (gary-b-wexler).
 **What it covers:** the optional animated scene behind the Spaceport sidebar rows — the existing Alien Instruments / Exo Array families and fleet scenes, the three new handoff families (Duty Cycle, Far Reach, Night Shift), the ornaments preference, the locked ambient lane, and the rules for where the effect may draw.
 
 ---
@@ -57,10 +55,10 @@ Combined review with all 37 on one page, deep links and the sidebar/lane/ornamen
 ### R1 — Fleet reaction (Duty Cycle, Far Reach, Night Shift)
 The 37 new studies port from their `core.js` into `spaceport-sidebar`; the 30 fleet scenes read only the fleet census and load; status marks are category counts (blocked bars, working chevron, idle dash, done diamond, unknown square) in the theme's row inks; no identity, names, titles or terminal content. Empty fleet draws the floor only. (#1273, #1274–#1281, #1286–#1288, #1289, #1284, #1285)
 
-### R2 — Sidebar layout priority: the effect never renders between the sections
+### R2 — Sidebar layout: the gap is the largest free run the rows leave
 The real Spaceport sidebar is two flex sections sharing the height by the split (`sidebar_split`, default 0.5, dragged 0.1–0.9): the **Workspaces** section (heading, host headers, rows, `new / menu` footer pinned at its bottom) → 6 px split edge → **Agents** section (heading, rows top-aligned, scrollable inside) → `All Devices` device footer at the foot.
 
-- **Dynamic (default)**: the non-effect sections have priority — rows grow and push the visualisation out. The effect gets only the empty run **below the agents rows, above the device footer**. The Workspaces section's unused tail is **not** a gap: the effect **never** renders between the Workspaces and Agents sections, at any split. Rows filling the panel → floor only. (#1313)
+- **Dynamic (default)**: the non-effect sections have priority — rows grow and push the visualisation out; the effect takes the **largest free run the rows leave** (`stage::chosen_gap`: the roomiest run between the occupied bands, each side 12 px clear). With a short or collapsed Workspaces list (e.g. the three hosts collapsed) or a large split that run is the Workspaces section's tail above the `new / menu` footer — the effect renders there, between the Workspaces rows and the Agents heading, as the app does today. With a full tree it lands below the Agents rows, above the device footer. Rows filling the panel → floor only. It never overlaps a row. (#1313 withdrawn — the app's largest-free-run rule stands)
 - **Locked** (R3): the lane is a dedicated band at the panel's foot.
 
 ### R3 — Locked ambient lane (a dedicated height for the effect)
@@ -73,7 +71,7 @@ The real Spaceport sidebar is two flex sections sharing the height by the split 
 - **Vocabulary** (the Rust `Part` enum): `floor` and `figure` are **never** dropped; ornamental names: `edge-cues`, `backlight`, `edge-rows`, `bus`, `channels` (the shared Alien/Exo preamble in `ambient/readouts.rs`), `margins` (Duty Cycle), `atmosphere` (Far Reach `dust`, Night Shift `stars`), and each study's own dressing — rulers, tick strips, glyph runs, seals, plates, brackets, hatch, dot fields, tape.
 - **Every study declares its parts** (per-study manifest); a missing part fails the check. With ornaments **on** the frame is byte-identical to today (parity fixtures unchanged — part is additive metadata). With ornaments **off** only `floor` + `figure` + status marks remain.
 - **Preference**: `[sidebar] ambient_ornaments = "all"` (default) | `"none"`; `AmbientOrnaments` + `Preference::SidebarAmbientOrnaments`; Settings > Sidebar **"Frames and readouts"** control; `config get/set sidebar.ambient_ornaments`; picker previews follow it.
-- Mockup: the **Ornaments** toggle on all six review pages (Alien/Exo drop the preamble; Duty Cycle `margins`; Far Reach `dust`; Night Shift `stars`; plus each new study's own dressing — e.g. Night Shift `dispatch` drops its side rules, tick bars, tally ruler runs and seal: 429 → 137 draws; Duty Cycle `branchia` 350 → 189). Per-study table in the ornaments mockup pass report (the review pages' Ornaments toggle drops exactly these).
+- Mockup: the **Ornaments** toggle on all six review pages (Alien/Exo drop the preamble; Duty Cycle `margins`; Far Reach `dust`; Night Shift `stars`; plus each new study's own dressing — e.g. Night Shift `dispatch` drops its side rules, tick bars, tally ruler runs and seal: 429 → 137 draws; Duty Cycle `branchia` 350 → 189). Per-study table in `/tmp/handoffs/orn/REPORT.md`.
 - Issues: #1306 (parent), #1302 (parts + filter + pref), #1303 (Alien/Exo), #1304 (DC/FR/NS + handoff `core.js` contract), #1305 (docs).
 
 ### R5 — Picker, variants and names
@@ -108,7 +106,7 @@ Determinism (same inputs → same frame, 12 s loops, quantized phase); no names/
 | D-2 | Ambient studies stretch across the panel's width; room caps only the vertical scale. | Owner on a 332 px sidebar with ~50 % whitespace. |
 | D-3 | Night Shift supersedes Duty Cycle's dunnage/muster/brood (config keys kept; dunnage span 238). | Handoff edition: "supersedes the three fleet designs from Duty Cycle". |
 | D-4 | Mockups must show the real Spaceport sidebar (hosts, workspaces, agents, footers; flex split; scrolling). | Owner: previews need to look like the app. |
-| D-5 | The effect **never** renders between the Workspaces and Agents sections; dynamic gives rows priority and the effect takes only the run below the agents list; locked gives it a dedicated lane at the panel's foot. | Owner: "the effect drawing should never ever render IN BETWEEN the two agents/workspaces sections" · "agents always comes right after workspaces". |
+| D-5 | Dynamic: rows have priority and the effect takes the largest free run they leave — which can be the Workspaces section's tail above the `new / menu` footer (between the sections, when the workspace list is short or the hosts are collapsed) or the area below the agents rows; locked gives it a dedicated lane at the panel's foot. | The owner first read the app as never rendering between the sections; after seeing it render there with the hosts collapsed he corrected it (2026-12-18). The mock and #1313 were reverted to the app's actual rule. |
 | D-6 | The lane is a locked fixed height at the foot; sections scroll/clip inside their share; handle at the lane's upper edge; drag up grows the lane; double-click → dynamic. | Owner: "lock the size … then if the other sections are too long ya gotta scroll". |
 | D-7 | Ornaments: each study names its ornamentals and frames; user preference drops them (`all` / `none`). | Owner: boss wants the effect inhabiting the sidebar, not framed in; per-study dressing (rulers, seals, glyph runs) must be included. |
 | D-8 | No Release-Gate-Override: hold the batch, ship one gate-clean release on the next UTC day. | Owner: "why did you make another release so soon?" |
@@ -116,7 +114,7 @@ Determinism (same inputs → same frame, 12 s loops, quantized phase); no names/
 ## 9. Release and rollout
 
 - **Gate D80**: ≥ 8 user-visible changes, ≥ 2 new/faster or one breaking, **one release per UTC day**; an override is an explicit, recorded exception and is not used for feedback rounds.
-- **Order**: engine (#1273) → scene families (#1274–#1281, #1286–#1288) → picker sections (#1276, #1281, #1288) → parity harness (#1282) → docs (#1283); ornaments (#1302–#1305) and the lane/gap rules (#1307, #1313) follow as their own PRs.
+- **Order**: engine (#1273) → scene families (#1274–#1281, #1286–#1288) → picker sections (#1276, #1281, #1288) → parity harness (#1282) → docs (#1283); ornaments (#1302–#1305) and the locked lane (#1307; the gap-rule slice #1313 was withdrawn) follow as their own PRs.
 - **Status (2026-12-18)**: the mockups (six artifacts) are the reviewed design; the backlog slices above are filed; the next preview ships when the gate passes on a clean UTC day (v20261219.1 candidate: 20 user-visible, 11 new/faster at 2026-12-18 19:00Z).
 
 ## 10. Backlog map
@@ -134,7 +132,7 @@ Determinism (same inputs → same frame, 12 s loops, quantized phase); no names/
 | #1306 | Open | Ornaments parent (design) |
 | #1302–#1305 | Open | Parts + `ambient_ornaments` engine · Alien/Exo · DC/FR/NS · docs |
 | #1307 / #1308 | Open | The locked ambient lane (slice / parent) |
-| #1313 | Open | Dynamic gap below the agents list only |
+| #1313 | Closed | Withdrawn — the app's largest-free-run rule stands (owner correction) |
 | #1275 | Closed | Superseded by Night Shift |
 | #1249, #1250, #1252 | Closed | cycle command, config bookkeeping, contrast rescue (merged) |
 | #1246, #1247, #1248, #1251, #1253, #1254 | Open | Earlier fleet/switching/colour/garden slices |
@@ -151,6 +149,6 @@ Determinism (same inputs → same frame, 12 s loops, quantized phase); no names/
 
 - All 37 new scenes selectable; 66 styles; parity fixtures pass (Duty Cycle 1,536 · Far Reach 5,760 · Night Shift 2,880); `counts.json` peaks hold; `ambient_cost` within the ~2 ms budget.
 - Ornaments: every study has a manifest; `none` drops every ornamental part and leaves a non-empty figure; `all` is byte-identical to today.
-- Dynamic: a short workspace tree at split 60 %/90 % → the gap is below the agents rows or quiet; never inside the Workspaces section.
+- Dynamic: the gap is the largest free run the rows leave — the Workspaces tail when the list is short or collapsed (as in the app), the area below the agents rows when the tree fills its section; never overlapping a row; floor only when the rows fill the panel.
 - Lane: locked lane keeps its height across fleet changes and row scrolling; handle visible, draggable both ways, keyboard-operable, double-click resets; persisted.
 - No names/titles/pane identity/terminal content in any scene; no network/clock/random/storage/a11y in the layer; reduced-motion frame keeps the count marks.

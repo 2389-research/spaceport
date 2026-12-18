@@ -705,6 +705,11 @@ paints the plain sidebar, and `config get sidebar.ambient` reads the spelling
 in force — the default when nothing is set. `docs/ambient-styles.md` has the
 styles and what each draws.
 
+A scene draws its figure and, around it, the edge cues, backlight and readouts
+the study was drawn with. To keep the figure alone, run
+`spaceport config set sidebar.ambient_ornaments none`; `all` (the default)
+draws every part.
+
 ### Default shortcuts
 
 `keybinds list` prints each command's shortcuts as this build binds them, and

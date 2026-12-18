@@ -8,6 +8,7 @@
 use super::*;
 use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
+use spaceport_settings::AmbientOrnaments;
 use spaceport_settings::Theme;
 use spaceport_settings::Weight;
 use std::{cell::RefCell, rc::Rc};
@@ -108,6 +109,7 @@ fn values() -> Values<'static> {
         agents_placement: AgentsPlacement::Panel,
         ambient: Ambient::Off,
         ambient_colours: AmbientColours::default(),
+        ambient_ornaments: AmbientOrnaments::default(),
         ambient_open: false,
         device_footer: DeviceFooter::Always,
         hosts: hosts(),
@@ -302,6 +304,34 @@ fn each_scene_colour_reports_the_one_it_picks(cx: &mut TestAppContext) {
             assert!(
                 matches!(made, Some(Report::AmbientColours(picked)) if picked == *colours),
                 "{colours:?} reported {made:?}"
+            );
+        }
+    }
+}
+
+/// Each pair of ornament settings reports the one it picks, and the pair in
+/// force reports nothing: the row is on the sidebar page beside the scene's own
+/// colours.
+#[gpui::test]
+fn each_ornament_choice_reports_the_one_it_picks(cx: &mut TestAppContext) {
+    let (reports, cx) = harness(cx, values());
+    assert!(
+        cx.debug_bounds(catalog::SIDEBAR_AMBIENT_ORNAMENTS.id)
+            .is_some(),
+        "the frames and readouts row is drawn"
+    );
+    for (index, (ornaments, _)) in ORNAMENTS.iter().enumerate() {
+        click_named(cx, format!("sidebar-ambient-ornaments-control-{index}"));
+        let made = reported(&reports);
+        if *ornaments == values().ambient_ornaments {
+            assert!(
+                made.is_none(),
+                "{ornaments:?} reported a pick it already had"
+            );
+        } else {
+            assert!(
+                matches!(made, Some(Report::AmbientOrnaments(picked)) if picked == *ornaments),
+                "{ornaments:?} reported {made:?}"
             );
         }
     }
