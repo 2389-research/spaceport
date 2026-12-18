@@ -41,7 +41,7 @@ mod wayfinder;
 /// handoff's order — Wayfinder, Vigil, Occultation, Parallax, Facsimile,
 /// Splice, Colony, Peristalsis, Switchyard, Lexicon, Cymatics, Vector Hive,
 /// Shipwright, Flux Bridge, Knot Lab, Cleavage. A taller reserve draws the
-/// study larger, up to the width's own scale.
+/// study taller, up to the width's own scale.
 const SPANS: [f32; 16] = [
     254., 232., 275., 256., 300., 312., 270., 316., 285., 278., 241., 270., 302., 273., 248., 286.,
 ];
