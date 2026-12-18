@@ -9,6 +9,8 @@ daemon's snapshot — a status and the row it stands for, never a name — so a
 supervisor can see from across the room what the house is doing. Nothing in the
 layer reads a workspace name, a device, a measurement or terminal content.
 
+Product requirements for the ambient work — the three new handoff families, the gap rule, the locked ambient lane and the ornaments preference — are in [`docs/spaceport/notes/ambient-effects-prd.md`](spaceport/notes/ambient-effects-prd.md).
+
 It is off unless asked for. Twenty-nine styles are the `Ambient` enum in
 `crates/spaceport-settings/src/sidebar_style.rs`, listed by `Ambient::ALL` in
 the same file: off, the fleet's two scenes, then the handoff's twenty-six
