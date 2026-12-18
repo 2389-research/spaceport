@@ -211,16 +211,19 @@ fn a_status_mark_is_exempt_from_the_glow_and_a_faint_structure_is_not() {
 #[test]
 fn a_polygon_is_held_under_the_cap_before_the_painter_lifts_it() {
     let still = shift(0, 12);
-    // The cap comes first, as the handoff passes a fill's opacity already
-    // capped: a bright fill in a still room is the cap under the dim glow, and
-    // a status ink, which the glow leaves alone, is the cap itself.
-    assert!((still.fill(1., Ink::Primary) - POLYGON * 0.54).abs() < 1e-6);
+    // The cap comes before the glow, as it does in the handoff, which holds a
+    // polygon under its own ceiling before the gain: a broad wash is dimmed by
+    // a still fleet exactly as a stroke of the same opacity is.
+    let dim = still.opacity(POLYGON, Ink::Primary);
+    assert!((still.fill(1., Ink::Primary) - dim).abs() < 1e-6);
+    assert!(dim < POLYGON);
+    // A status ink is exempt from the glow, so its fill shows the cap itself.
     assert_eq!(still.fill(1., Ink::Working), POLYGON);
     // The cap is chosen so the gain lands under the quarter a broad wash may
     // show, which is why the painter's own fill ceiling never bites here.
     const { assert!(POLYGON * 1.13 < 0.25) };
-    // Drawn through the painter, a fill shows the cap, the dim glow, the gain
-    // and the stage's strength once each.
+    // Drawn through the painter, a fill shows the cap, the glow, the gain and
+    // the stage's strength once each.
     let stage = stage::stage(0, 232., 100., &[], false);
     let mut draws = Vec::new();
     let mut g = G::new(0, 232., 0., 0.5, stage, &mut draws);
@@ -230,7 +233,7 @@ fn a_polygon_is_held_under_the_cap_before_the_painter_lifts_it() {
     let Draw::Path { alpha: shown, .. } = drawn else {
         panic!("a fill, not a quad");
     };
-    let expected = POLYGON * 0.54 * 1.13 * stage.strength;
+    let expected = dim * 1.13 * stage.strength;
     assert!(
         (shown - expected).abs() < 1e-6,
         "the fill shows {shown}, not {expected}"

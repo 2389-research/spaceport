@@ -172,13 +172,11 @@ impl Census {
         }
     }
 
-    /// [`Census::opacity`] for a fill, held under [`POLYGON`]: a filled area is
-    /// broad, and the rows over it have to keep their contrast.
-    ///
-    /// The cap comes before the glow, as the handoff's `A()` takes a fill's
-    /// opacity already capped, so a fill drawn at more than [`POLYGON`] is still
-    /// dimmed by a still fleet rather than held at the cap whatever the room is
-    /// doing.
+    /// [`Census::opacity`] for a fill, held under [`POLYGON`] first: a filled
+    /// area is broad, and the rows over it have to keep their contrast. The cap
+    /// comes before the glow, as it does in the handoff, which holds a polygon
+    /// under its ceiling before the gain and leaves that ceiling to do the
+    /// keeping rather than the fleet's own brightness.
     pub(crate) fn fill(&self, a: f32, ink: Ink) -> f32 {
         self.opacity(a.min(POLYGON), ink)
     }

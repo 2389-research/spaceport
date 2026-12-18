@@ -429,7 +429,10 @@ pub(super) fn path(g: &mut G, bench: Bench, points: &[(f64, f64)], a: f64, width
         bench.census.fill(a as f32, ink)
     };
     let drawn = points.iter().map(|&at| bench.point(at)).collect::<Vec<_>>();
-    g.path(
+    // The handoff's floor is on a shape's own opacity, which the guard above
+    // already asked; the painter's own floor on the lit alpha would drop a
+    // faint mark the handoff's frame still holds (snowpack at the 60 px gap).
+    g.shaded(
         &drawn,
         alpha,
         if width > 0. { bench.width(width) } else { 0. },
@@ -462,7 +465,7 @@ pub(super) fn rect(g: &mut G, bench: Bench, at: (f64, f64), size: (f64, f64), a:
     if a <= 0.001 {
         return;
     }
-    g.rect(
+    g.shaded_rect(
         bench.point(at),
         bench.size(size),
         bench.census.opacity(a as f32, ink),

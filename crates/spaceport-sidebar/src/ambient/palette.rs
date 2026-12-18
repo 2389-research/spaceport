@@ -573,6 +573,112 @@ const FAR_REACH: [Palette; 20] = [
     },
 ];
 
+/// The ten Night Shift studies' palettes, in the family's own order: Rainfall,
+/// Nightline, Shoal, Dunnage, Landfall, Muster, Brood, Dispatch, Orchard and
+/// Galley.
+const NIGHT_SHIFT: [Palette; 10] = [
+    Palette {
+        dark: Pair {
+            primary: 0x9bccff,
+            muted: 0xffd682,
+        },
+        light: Pair {
+            primary: 0x00366a,
+            muted: 0x5b3200,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffbe86,
+            muted: 0x93f3ff,
+        },
+        light: Pair {
+            primary: 0x612507,
+            muted: 0x003f4c,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x7ef5e0,
+            muted: 0xffa0cf,
+        },
+        light: Pair {
+            primary: 0x004535,
+            muted: 0x722041,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x97ccff,
+            muted: 0xffbb7b,
+        },
+        light: Pair {
+            primary: 0x003d73,
+            muted: 0x602905,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x88e1fc,
+            muted: 0xffee9c,
+        },
+        light: Pair {
+            primary: 0x003967,
+            muted: 0x593100,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffe785,
+            muted: 0xa6beff,
+        },
+        light: Pair {
+            primary: 0x553500,
+            muted: 0x223976,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffadcc,
+            muted: 0xbfff77,
+        },
+        light: Pair {
+            primary: 0x721943,
+            muted: 0x304305,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffe0a0,
+            muted: 0xffa39d,
+        },
+        light: Pair {
+            primary: 0x5a3400,
+            muted: 0x732325,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xb6fa92,
+            muted: 0xffa8c2,
+        },
+        light: Pair {
+            primary: 0x174813,
+            muted: 0x6b1734,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffd389,
+            muted: 0x84f4da,
+        },
+        light: Pair {
+            primary: 0x613100,
+            muted: 0x00443c,
+        },
+    },
+];
+
 /// The Duty Cycle's ten, in the handoff's own order — Branchia, Detent, Caduceus,
 /// Dunnage, Sounding, Muster, Brood, Selvage, Umbra, Assay.
 const DUTY_CYCLE: [Palette; 10] = [
@@ -685,6 +791,7 @@ pub fn of(study: Study) -> Palette {
         Study::DutyCycle(index) => DUTY_CYCLE[index],
         Study::Exo(index) => EXO[index],
         Study::FarReach(index) => FAR_REACH[index],
+        Study::NightShift(index) => NIGHT_SHIFT[index],
     }
 }
 
