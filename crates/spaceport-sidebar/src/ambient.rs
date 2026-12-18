@@ -23,6 +23,7 @@ pub mod alien;
 pub mod beacon;
 mod census;
 pub mod draw;
+pub mod duty_cycle;
 pub mod exo;
 pub mod fleet;
 pub mod garden;
