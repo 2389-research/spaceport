@@ -37,10 +37,11 @@ pub enum Ink {
     Blocked,
     /// The status colours the fleet garden draws a creature in, from the same
     /// source the rows draw their own marks from: a working agent's, an idle
-    /// one's and a finished one's.
+    /// one's, a finished one's, and one whose state the daemon has not named.
     Idle,
     Working,
     Done,
+    Unknown,
 }
 
 /// One shape a study draws, in panel pixels, in the order the painter draws

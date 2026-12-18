@@ -10,6 +10,7 @@ const INK: Ink = Ink {
     working: 0xf9e2af,
     idle: 0xa6e3a1,
     done: 0x94e2d5,
+    unknown: 0x6c7086,
 };
 
 #[test]

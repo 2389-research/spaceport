@@ -10,19 +10,22 @@
 //! and the row an agent stands for, so no name, title or terminal text ever
 //! reaches it.
 //!
-//! A creature's place is its own. It is hashed from the pane it stands for, so
-//! the same fleet always lies out the same way, an agent keeps its place while
-//! other agents come and go, and two frames of one fleet are the same frame.
-//! Nothing here reads the clock: the caller passes the loop's seconds, the
+//! A creature's place is its own. It is hashed from the pane it stands for onto
+//! a lattice of cells two holds wide, so the same fleet always lies out the same
+//! way, an agent keeps its place while other agents come and go, two frames of
+//! one fleet are the same frame, and no two creatures merge however full the gap
+//! is. Nothing here reads the clock: the caller passes the loop's seconds, the
 //! panel's size, the runs its rows occupy, the fleet and the pointer, and the
 //! same arguments always give the same frame.
 //!
 //! The one thing the garden takes is the pointer, and only over the playfield,
 //! which is the gap the frame is cut to: a [`Playfield`] remembers where the
 //! pointer was and what the last frame drew, so the creature under it is
-//! highlighted and a release names the agent whose row a click selects. The
-//! layer declares no hitbox and stops no event, so the rows win every hit
-//! outside the gap exactly as they do with the style off.
+//! highlighted and a click on it names the agent whose row a click there
+//! selects. A click is a press and a release on the same creature, so a drag
+//! that began somewhere else in the gap is nobody's. The layer declares no
+//! hitbox and stops no event, so the rows win every hit outside the gap exactly
+//! as they do with the style off.
 
 use super::{
     Frame,
@@ -39,8 +42,9 @@ pub use playfield::Playfield;
 mod playfield;
 
 /// The most creatures the garden draws, whatever the fleet's size: a room with
-/// more agents than this shows the first of them in the order the rows list
-/// them rather than crowding the gap.
+/// more agents than this shows each host's agents in turn, so no host fills the
+/// gap alone, rather than crowding it. A gap with fewer cells than this shows
+/// as many creatures as it has room for.
 pub const MAX_CREATURES: usize = 32;
 
 /// The height the garden is composed for, in panel pixels: the room it draws at
@@ -52,14 +56,22 @@ const SPAN: f32 = 120.;
 const EDGE: f32 = 12.;
 
 /// Half the side of a creature's body, in panel pixels.
-const BODY: f32 = 3.;
+const BODY: f32 = 4.;
 
 /// How near the pointer has to be to a creature's spot to be on it, in panel
-/// pixels: a working creature scurries within this of where it lives.
-const HIT: f32 = 8.;
+/// pixels: a little wider than the body it marks, and no more, so a click lands
+/// on the creature it looks like it landed on.
+const HIT: f32 = 6.;
 
-/// How far a working creature scurries from its spot, in panel pixels.
-const SCURRY: f32 = 3.4;
+/// The side of one cell of the lattice the creatures are placed on, in panel
+/// pixels: two holds, so no two creatures' holds overlap however full the gap
+/// is and no pair of them merges into one blob.
+const PITCH: f32 = HIT * 2.;
+
+/// How far a working creature scurries from its spot, in panel pixels: half of
+/// what a cell has to spare about a body, so two neighbours' bodies never
+/// overlap even at the instant they pass each other.
+const SCURRY: f32 = 2.;
 
 /// How far a blocked creature's paw reaches above its body.
 const PAW: f32 = 4.6;
@@ -83,7 +95,7 @@ const DOWN: u64 = 2;
 const SPIN: u64 = 3;
 
 /// One frame of the garden: the draws a scene's frame carries, and the creatures
-/// they were drawn from, so a release can name the agent under the pointer.
+/// they were drawn from, so a click can name the agent under the pointer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Garden {
     pub frame: Frame,
@@ -109,6 +121,17 @@ impl Glyph {
 /// Whether `point` is on the spot at `place`, in panel pixels.
 fn near(place: (f32, f32), point: (f32, f32)) -> bool {
     away(place, point) <= HIT * HIT
+}
+
+/// The creature of `glyphs` that holds `point`, in panel pixels: the nearest
+/// one, so two creatures close together answer for the one the pointer is on.
+fn nearest(glyphs: &[Glyph], point: (f32, f32)) -> Option<usize> {
+    glyphs
+        .iter()
+        .enumerate()
+        .filter(|(_, glyph)| glyph.holds(point))
+        .min_by(|left, right| away(left.1.at, point).total_cmp(&away(right.1.at, point)))
+        .map(|(index, _)| index)
 }
 
 /// How far apart two points are, squared: what a hit test compares.
@@ -160,7 +183,16 @@ pub fn played(
         ink: Ink::Primary,
         alpha: crate::ambient::FLOOR,
     });
-    if fleet.agents().is_empty() || !stage.animate {
+    if fleet.agents().is_empty() {
+        // A garden with no creature in it is not a garden to animate: nothing
+        // in it moves, so it says so rather than ticking a still floor.
+        frame.stage.animate = false;
+        return Garden {
+            frame,
+            glyphs: Rc::from(Vec::new()),
+        };
+    }
+    if !stage.animate {
         return Garden {
             frame,
             glyphs: Rc::from(Vec::new()),
@@ -168,15 +200,6 @@ pub fn played(
     }
     let clip = frame.clip();
     let cast = cast(fleet, clip);
-    // The creature under the pointer, if one is: the nearest that holds it, so
-    // two creatures close together answer for the one the pointer is on.
-    let hovered = pointer.and_then(|point| {
-        cast.iter()
-            .enumerate()
-            .filter(|(_, (_, place))| near(*place, point))
-            .min_by(|left, right| away(left.1.1, point).total_cmp(&away(right.1.1, point)))
-            .map(|(index, _)| index)
-    });
     let glyphs: Rc<[Glyph]> = cast
         .iter()
         .map(|(creature, place)| Glyph {
@@ -185,6 +208,8 @@ pub fn played(
             at: *place,
         })
         .collect();
+    // The creature under the pointer, if one is.
+    let hovered = pointer.and_then(|point| nearest(&glyphs, point));
     let t = stage::phase(seconds);
     for (index, (creature, place)) in cast.iter().enumerate() {
         pose(
@@ -240,30 +265,84 @@ pub fn preview_fleet() -> Fleet {
 }
 
 /// Each creature of `fleet` and the spot it lives on, in the `clip` the garden
-/// is cut to, in the fleet's own order and no more than [`MAX_CREATURES`] of
-/// them.
+/// is cut to: each host's creatures in turn, and no more of them than
+/// [`MAX_CREATURES`] or the gap has cells for.
 ///
-/// A spot is hashed from the pane alone, so it is the agent's own: an agent
-/// keeps it while other agents come and go, and the same fleet always lies out
-/// the same way.
+/// A spot is a cell of a lattice laid over the inner gap, a whole [`PITCH`]
+/// clear of every other creature's, so no two bodies merge and no two holds
+/// overlap however full the gap is. The cell a creature asks for is hashed from
+/// the pane alone, so it is the agent's own: an agent keeps it while other
+/// agents come and go, and the same fleet always lies out the same way. A
+/// creature whose cell another one already holds takes the next free cell past
+/// it, which only happens when two panes hash to the same cell.
 fn cast(fleet: &Fleet, clip: Clip) -> Vec<(&Creature, (f32, f32))> {
     let inner = ((clip.w - EDGE * 2.).max(0.), (clip.h - EDGE * 2.).max(0.));
-    fleet
-        .agents()
-        .iter()
-        .take(MAX_CREATURES)
-        .map(|creature| {
-            let across = hash_of(&creature.pane, ACROSS);
-            let down = hash_of(&creature.pane, DOWN);
-            (
-                creature,
-                (
-                    clip.x + EDGE + across * inner.0,
-                    clip.y + EDGE + down * inner.1,
-                ),
-            )
-        })
-        .collect()
+    // Whole cells only, so every spot is inside the room the frame is cut to.
+    let across = ((inner.0 / PITCH).floor() as usize).max(1);
+    let down = ((inner.1 / PITCH).floor() as usize).max(1);
+    let cells = across * down;
+    let mut taken = vec![false; cells];
+    let mut cast = Vec::new();
+    for creature in in_turns(fleet.agents())
+        .into_iter()
+        .take(MAX_CREATURES.min(cells))
+    {
+        let asked = cell_of(&creature.pane, across, down);
+        // The next free cell past the one it asked for: a free cell is always
+        // within the turn, because no more creatures than cells are taken.
+        let mut cell = asked;
+        for step in 1..=cells {
+            if !taken[cell] {
+                break;
+            }
+            cell = (asked + step) % cells;
+        }
+        taken[cell] = true;
+        cast.push((creature, at_cell(clip, cell, across)));
+    }
+    cast
+}
+
+/// `agents`, each host's in turn rather than one host's all at once, so a fleet
+/// past the cap shows every host's agents instead of the first host's filling
+/// the gap. A host is a run of the fleet's own order, which is each host's
+/// agents one host after another.
+fn in_turns(agents: &[Creature]) -> Vec<&Creature> {
+    let mut hosts: Vec<&[Creature]> = Vec::new();
+    let mut start = 0;
+    for index in 1..=agents.len() {
+        let ends = index == agents.len() || agents[index].endpoint != agents[start].endpoint;
+        if ends {
+            hosts.push(&agents[start..index]);
+            start = index;
+        }
+    }
+    let longest = hosts.iter().map(|host| host.len()).max().unwrap_or(0);
+    let mut out = Vec::with_capacity(agents.len());
+    for turn in 0..longest {
+        for host in &hosts {
+            if let Some(agent) = host.get(turn) {
+                out.push(agent);
+            }
+        }
+    }
+    out
+}
+
+/// The cell of an `across` by `down` lattice the pane's two hashes land in.
+fn cell_of(pane: &str, across: usize, down: usize) -> usize {
+    let column = (hash_of(pane, ACROSS) * across as f32) as usize;
+    let row = (hash_of(pane, DOWN) * down as f32) as usize;
+    row * across + column
+}
+
+/// The middle of `cell` of an `across`-wide lattice in `clip`, in panel pixels.
+fn at_cell(clip: Clip, cell: usize, across: usize) -> (f32, f32) {
+    let (column, row) = (cell % across, cell / across);
+    (
+        clip.x + EDGE + (column as f32 + 0.5) * PITCH,
+        clip.y + EDGE + (row as f32 + 0.5) * PITCH,
+    )
 }
 
 /// One creature at `place`, drawn for the state it carries: a working one
@@ -294,13 +373,16 @@ fn pose(
         0.
     };
     let body = (place.0 + scurry, place.1);
+    // Every time term below is a whole number of turns of the loop, so the
+    // creature is at the loop's start exactly where the wrap left it: a
+    // half-turn term inverts there, which reads as a pop every twelve seconds.
     let light = match creature.status {
         AgentStatus::Working | AgentStatus::Blocked => 0.55,
-        AgentStatus::Idle => 0.34 * (0.75 + 0.25 * (0.5 * turn).cos()),
+        AgentStatus::Idle => 0.34 * (0.8 + 0.2 * turn.cos()),
         // A done creature fades through the loop rather than blinking out: it
-        // is at its clearest at the loop's start, which is the frame a
-        // reduced-motion hold keeps.
-        AgentStatus::Done => 0.16 + 0.3 * (1. - t),
+        // is at its dimmest at the loop's start, which is the frame a
+        // reduced-motion hold keeps, so finished work rests below resting work.
+        AgentStatus::Done => 0.16 + 0.15 * (0.5 - 0.5 * (TAU * t).cos()),
         AgentStatus::Unknown => 0.3,
     };
     let ink = match creature.status {
@@ -308,25 +390,25 @@ fn pose(
         AgentStatus::Blocked => Ink::Blocked,
         AgentStatus::Idle => Ink::Idle,
         AgentStatus::Done => Ink::Done,
-        AgentStatus::Unknown => Ink::Muted,
+        AgentStatus::Unknown => Ink::Unknown,
     };
     if hovered {
-        ring(place, HOVER, shade(stage, 0.2), Ink::Primary, out);
+        ring(place, HOVER, shade(stage, 0.4), Ink::Primary, out);
     }
     match creature.status {
         AgentStatus::Working => {
             // Dust behind the scurry, on its way back to the spot it lives on.
             for (back, lift) in [(1.6, 0.9), (2.5, -0.7)] {
                 let mote = (place.0 - scurry * back, place.1 + lift);
-                quad(mote, DUST, shade(stage, 0.18), Ink::Working, out);
+                quad(mote, DUST, shade(stage, 0.3), Ink::Working, out);
             }
         }
-        AgentStatus::Idle => zee(body, shade(stage, 0.4), Ink::Idle, out),
+        AgentStatus::Idle => zee(body, shade(stage, 0.5), Ink::Idle, out),
         AgentStatus::Blocked => {
             ring(
                 body,
                 RING * (1. + 0.12 * turn.sin()),
-                shade(stage, 0.2 + 0.12 * (0.5 + 0.5 * turn.sin())),
+                shade(stage, 0.25 + 0.12 * (0.5 + 0.5 * turn.sin())),
                 Ink::Blocked,
                 out,
             );
@@ -366,7 +448,7 @@ fn zee(body: (f32, f32), alpha: f32, ink: Ink, out: &mut Vec<Draw>) {
         let (from, to) = (zee[from], zee[to]);
         stroke(
             &[(x + from.0, y + from.1), (x + to.0, y + to.1)],
-            0.8,
+            1.2,
             alpha,
             ink,
             out,

@@ -10,7 +10,7 @@
 //! gap. Bright shapes are small, so the rows painted over them keep their
 //! contrast, and no accessibility node is made. The one style that takes the
 //! pointer is the fleet garden, and only over the gap: its creatures are
-//! highlighted under the pointer and a release opens the row the creature
+//! highlighted under the pointer and a click on one opens the row the creature
 //! stands for, while everything outside the gap is the rows' own.
 //!
 //! The app drives the loop on the synced motion clock at [`AMBIENT_MAX_FPS`],
@@ -108,6 +108,7 @@ pub struct Ink {
     pub working: u32,
     pub idle: u32,
     pub done: u32,
+    pub unknown: u32,
 }
 
 /// The colour the theme draws `status` in, from the row's own source.
@@ -129,6 +130,7 @@ impl Ink {
             working: status_ink(AgentStatus::Working, theme),
             idle: status_ink(AgentStatus::Idle, theme),
             done: status_ink(AgentStatus::Done, theme),
+            unknown: status_ink(AgentStatus::Unknown, theme),
         }
     }
 
@@ -413,6 +415,7 @@ fn paint_frame(frame: &Frame, ink: &Ink, origin: Point<Pixels>, scale: f32, wind
         draw::Ink::Working => ink.working,
         draw::Ink::Idle => ink.idle,
         draw::Ink::Done => ink.done,
+        draw::Ink::Unknown => ink.unknown,
     };
     let at = |x: f32, y: f32| origin + point(px((x - clip.x) * scale), px((y - clip.y) * scale));
     for draw in frame.draws.iter().skip(1) {
