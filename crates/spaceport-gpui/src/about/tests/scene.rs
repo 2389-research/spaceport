@@ -147,6 +147,19 @@ fn the_scene_keeps_frames_coming_unless_motion_is_reduced(cx: &mut TestAppContex
     }
 }
 
+/// The scene asks for no fewer than thirty frames a second, the floor the
+/// motion budget sets for a repeating scene: below that the demo's motion reads
+/// as stepping.
+#[test]
+fn the_scene_asks_for_the_window_floor_or_more() {
+    const {
+        assert!(
+            scene::FPS >= 30.,
+            "the scene asks for fewer than thirty frames a second"
+        );
+    }
+}
+
 /// A bidi control takes no room on the greeting's line, so the marquee must
 /// give it no glyph slot either: Fluent isolates the placeables in U+2068 and
 /// U+2069, and a pseudo-locale wraps the line again, and either would leave a

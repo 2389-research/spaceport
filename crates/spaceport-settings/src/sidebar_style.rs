@@ -97,7 +97,9 @@ impl DeviceFooter {
 
 /// The ambient animation drawn behind the sidebar's rows, filling the whole
 /// panel rather than only the rows. Off unless asked for, so the sidebar paints
-/// exactly as it did without it.
+/// exactly as it did without it. The four scenes the sidebar has always drawn
+/// come first; the alien instruments and the Exo Array follow them in the
+/// handoff's order.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ambient {
@@ -112,11 +114,159 @@ pub enum Ambient {
     /// Rings centred on the panel that reach past its corners, with comets,
     /// particles and a wedge of light turning over it.
     Orbit,
+    /// Three segmented rotors hunt for the same bearing, and when they align
+    /// an iris closes around the central seal.
+    Lock,
+    /// A scan plane moves through a translucent four-winged specimen, and each
+    /// membrane lights where it intersects the plane.
+    Xenotype,
+    /// A navigation computer folds a survey grid into a gravitational sink,
+    /// and a probe falls through the mesh and returns on the far side.
+    Fold,
+    /// A vertical writing system resolves into one large, shifting ideograph,
+    /// and the keys around it show fragments of its construction.
+    Rosetta,
+    /// A cluster of tracks converges in three dimensions, and drop lines show
+    /// each contact's altitude above the swept plane.
+    Intercept,
+    /// An exploded reactor turns around a suspended core, its decks sliding
+    /// together while the fuel column pulses.
+    Flux,
+    /// Two carrier waves beat against each other, and their interference
+    /// pattern appears in the spectrum beneath them.
+    Sideband,
+    /// A four-dimensional cage turns through itself, and its interior cells
+    /// pass through the outer frame to expose the next projection.
+    Hypercage,
+    /// A bifurcating neural circuit traces a signal through two lobes, and the
+    /// illuminated path splits and returns to the spine.
+    Mind,
+    /// A survey front crosses an isometric city of data columns, and the tall
+    /// returns lift out of the field to leave a moving section trace.
+    Strata,
+    /// A survey globe turns beneath three arcing routes, and tracking points
+    /// pass over the illuminated coastlines.
+    Wayfinder,
+    /// A synthetic iris samples the field in narrow radial strips, and two
+    /// calipers measure the pupil as it contracts.
+    Vigil,
+    /// A dark transit cuts a sharp crescent out of the illuminated disc, and a
+    /// comb below records how much light remains.
+    Occultation,
+    /// Successive frames of a rotating corridor converge on a distant vanishing
+    /// point, and depth marks travel toward the observer.
+    Parallax,
+    /// A biometric scanner reconstructs a long, unfamiliar face out of stacked
+    /// sections that turn with the loop.
+    Facsimile,
+    /// Two linked molecular rails wind round a common axis while a reader
+    /// advances along their rungs.
+    Splice,
+    /// A field of moving nuclei repartitions a translucent membrane, each
+    /// nucleus keeping the convex cell its distance to every neighbour gives
+    /// it.
+    Colony,
+    /// A chain of articulated plates bends round a travelling contraction, and
+    /// light races along the nerve cords either side of it.
+    Peristalsis,
+    /// Packets cross a dense bundle of curved signal paths between two banks of
+    /// sockets, and the output meters answer each arrival.
+    Switchyard,
+    /// Three curved drums carry a constructed alphabet past a reading gate, and
+    /// one glyph from each drum is enlarged along the centreline.
+    Lexicon,
+    /// A rosette of standing waves splits into lobes and recombines, while a
+    /// second trace shows the counter-rotating harmonic.
+    Cymatics,
+    /// A wave of activations crosses an addressable hexagonal array, and a
+    /// second front intersects it and lights the coincidence cells.
+    Hive,
+    /// An exploded plan drawing of a survey craft, its paired structures
+    /// sliding out along their guides around the hull's centreline.
+    Shipwright,
+    /// Field lines arc between two opposed magnetic poles, and a charge runs
+    /// along each line.
+    Bridge,
+    /// A closed trefoil cable winds over and under itself, turned in three
+    /// dimensions so the crossings read as depth.
+    Knot,
+    /// A faceted mineral turns inside a scanning frame, and a narrow band of
+    /// light marks the section plane where it crosses the surface.
+    Cleavage,
 }
 
 impl Ambient {
-    /// Every style, in the order the settings window shows them.
-    pub const ALL: &[Self] = &[Self::Off, Self::Starfield, Self::Warp, Self::Orbit];
+    /// Every style, in the handoff's display order: off, the four scenes the
+    /// sidebar has always drawn, then the ten Alien Instruments studies and
+    /// the sixteen Exo Array studies.
+    pub const ALL: &[Self] = &[
+        Self::Off,
+        Self::Starfield,
+        Self::Warp,
+        Self::Orbit,
+        Self::Lock,
+        Self::Xenotype,
+        Self::Fold,
+        Self::Rosetta,
+        Self::Intercept,
+        Self::Flux,
+        Self::Sideband,
+        Self::Hypercage,
+        Self::Mind,
+        Self::Strata,
+        Self::Wayfinder,
+        Self::Vigil,
+        Self::Occultation,
+        Self::Parallax,
+        Self::Facsimile,
+        Self::Splice,
+        Self::Colony,
+        Self::Peristalsis,
+        Self::Switchyard,
+        Self::Lexicon,
+        Self::Cymatics,
+        Self::Hive,
+        Self::Shipwright,
+        Self::Bridge,
+        Self::Knot,
+        Self::Cleavage,
+    ];
+
+    /// The message naming this style in the settings window.
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::Off => "settings-sidebar-ambient-off",
+            Self::Starfield => "settings-sidebar-ambient-starfield",
+            Self::Warp => "settings-sidebar-ambient-warp",
+            Self::Orbit => "settings-sidebar-ambient-orbit",
+            Self::Lock => "settings-sidebar-ambient-lock",
+            Self::Xenotype => "settings-sidebar-ambient-xenotype",
+            Self::Fold => "settings-sidebar-ambient-fold",
+            Self::Rosetta => "settings-sidebar-ambient-rosetta",
+            Self::Intercept => "settings-sidebar-ambient-intercept",
+            Self::Flux => "settings-sidebar-ambient-flux",
+            Self::Sideband => "settings-sidebar-ambient-sideband",
+            Self::Hypercage => "settings-sidebar-ambient-hypercage",
+            Self::Mind => "settings-sidebar-ambient-mind",
+            Self::Strata => "settings-sidebar-ambient-strata",
+            Self::Wayfinder => "settings-sidebar-ambient-wayfinder",
+            Self::Vigil => "settings-sidebar-ambient-vigil",
+            Self::Occultation => "settings-sidebar-ambient-occultation",
+            Self::Parallax => "settings-sidebar-ambient-parallax",
+            Self::Facsimile => "settings-sidebar-ambient-facsimile",
+            Self::Splice => "settings-sidebar-ambient-splice",
+            Self::Colony => "settings-sidebar-ambient-colony",
+            Self::Peristalsis => "settings-sidebar-ambient-peristalsis",
+            Self::Switchyard => "settings-sidebar-ambient-switchyard",
+            Self::Lexicon => "settings-sidebar-ambient-lexicon",
+            Self::Cymatics => "settings-sidebar-ambient-cymatics",
+            Self::Hive => "settings-sidebar-ambient-hive",
+            Self::Shipwright => "settings-sidebar-ambient-shipwright",
+            Self::Bridge => "settings-sidebar-ambient-bridge",
+            Self::Knot => "settings-sidebar-ambient-knot",
+            Self::Cleavage => "settings-sidebar-ambient-cleavage",
+        }
+    }
 
     /// The config spelling, which deserializing reads back.
     pub fn as_str(self) -> &'static str {
@@ -125,6 +275,32 @@ impl Ambient {
             Self::Starfield => "starfield",
             Self::Warp => "warp",
             Self::Orbit => "orbit",
+            Self::Lock => "lock",
+            Self::Xenotype => "xenotype",
+            Self::Fold => "fold",
+            Self::Rosetta => "rosetta",
+            Self::Intercept => "intercept",
+            Self::Flux => "flux",
+            Self::Sideband => "sideband",
+            Self::Hypercage => "hypercage",
+            Self::Mind => "mind",
+            Self::Strata => "strata",
+            Self::Wayfinder => "wayfinder",
+            Self::Vigil => "vigil",
+            Self::Occultation => "occultation",
+            Self::Parallax => "parallax",
+            Self::Facsimile => "facsimile",
+            Self::Splice => "splice",
+            Self::Colony => "colony",
+            Self::Peristalsis => "peristalsis",
+            Self::Switchyard => "switchyard",
+            Self::Lexicon => "lexicon",
+            Self::Cymatics => "cymatics",
+            Self::Hive => "hive",
+            Self::Shipwright => "shipwright",
+            Self::Bridge => "bridge",
+            Self::Knot => "knot",
+            Self::Cleavage => "cleavage",
         }
     }
 }

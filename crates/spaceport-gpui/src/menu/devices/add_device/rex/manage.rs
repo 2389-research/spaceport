@@ -1,6 +1,7 @@
 // ABOUTME: The saved Rex device panel: its name, address, automatic connection, order and removal.
 // ABOUTME: Refuse a change here first, then show the catalog the background write answered with.
 use super::{Devices, device_lines};
+use crate::rex::Monitor;
 use crate::rex::hosts::{self, Host, Mutation};
 use crate::search_input::SearchInput;
 use crate::{SpaceportWindow, i18n::fl};
@@ -47,7 +48,7 @@ impl Manage {
 /// that asked: a name or a switch keeps the device's address, and a checked
 /// address moves it to the record that answered.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Change {
+pub(in crate::menu) enum Change {
     Edit,
     Forget,
     Readdress { address: String },
@@ -308,6 +309,14 @@ impl SpaceportWindow {
             self.rex_device_error(fl!("add-device-rex-address-taken"), cx);
             return;
         }
+        // A readdress ends this device's live connection (its key stops
+        // matching anything saved), so the new address must not be one a
+        // connection is already open on: that would leave two live monitors
+        // for one server, and no row to disconnect the first from.
+        if Monitor::find(Some(&address), cx).is_some() {
+            self.rex_device_error(fl!("add-device-rex-address-connected"), cx);
+            return;
+        }
         self.write_rex_address(target, address, window, cx);
     }
 
@@ -419,7 +428,7 @@ impl SpaceportWindow {
     /// refusal leaves the saved device exactly as it was and says why. A panel
     /// that closed meanwhile still gets the saved list, and loses only the
     /// errors it is no longer there to show.
-    fn rex_device_written(
+    pub(in crate::menu) fn rex_device_written(
         &mut self,
         target: &str,
         change: Change,
@@ -462,7 +471,28 @@ impl SpaceportWindow {
                         window.focus(&self.menu.focus, cx);
                     }
                     self.disconnect_rex(target, cx);
-                } else if open && let Some(manage) = self.menu.rex_device.as_mut() {
+                }
+                if matches!(change, Change::Readdress { .. }) {
+                    // The saved layout belongs to the device, not the address
+                    // it was saved under: move it, so the next connect at the
+                    // new address offers the pane back instead of nothing,
+                    // and nothing stays behind under an address the catalog
+                    // no longer names. An entry that already sat at the new
+                    // address described the same server — the address step
+                    // proved that — so the pane this run's last save verified
+                    // is the one that keeps. The disk record catches up at
+                    // the next quit's capture, which writes only live
+                    // devices.
+                    if let Some(record) = cx.global_mut::<Devices>().restore.as_mut() {
+                        record.devices.retain(|saved| saved.target != *at);
+                        for saved in &mut record.devices {
+                            if saved.target == *target {
+                                saved.target = at.clone();
+                            }
+                        }
+                    }
+                }
+                if open && let Some(manage) = self.menu.rex_device.as_mut() {
                     // A panel that closed meanwhile still replaced the list;
                     // it has only stopped showing the saved name in.
                     manage.writing = false;
@@ -484,6 +514,26 @@ impl SpaceportWindow {
                         let focus = manage.input.read(cx).focus.clone();
                         window.focus(&focus, cx);
                     }
+                }
+                // A readdress the check proved: the saved record moved to the
+                // new address, so a connection that was open under the old one
+                // is not the device's connection any more — its key names an
+                // address nothing in the catalog answers for, which leaves it
+                // unreachable by the picker, unreconnectable, and unrecorded
+                // at quit (#1210). The address step verified that the new
+                // address answers as the SAME server under the same account,
+                // so ending the live connection here is not a service outage:
+                // the same server keeps running, and the row now offers
+                // Connect at the new address, which opens the same device
+                // again. Whether or not the panel that asked is still open:
+                // the connection is not the panel's. This follows Forget's
+                // proven path instead of re-keying the live monitor, because
+                // the observation and screen tasks hold the old key and no way
+                // to re-feed them from the held transport exists. A rename,
+                // reorder or automatic-connect toggle leaves the address
+                // alone, so the connection keeps running.
+                if matches!(change, Change::Readdress { .. }) {
+                    self.disconnect_rex(target, cx);
                 }
             }
             Err(error) => {

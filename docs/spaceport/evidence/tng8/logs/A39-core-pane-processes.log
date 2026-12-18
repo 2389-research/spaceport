@@ -1,0 +1,18 @@
+CARGO_TARGET_DIR=/Users/clint/code/spaceport/target cargo test --locked -p spaceport-gpui --bin spaceport -- core_terminals::tests::pane_processes
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `spaceport-gpui` (bin "spaceport" test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.26s
+     Running unittests src/main.rs (/Users/clint/code/spaceport/target/debug/build/spaceport-gpui/ee30689f23e3115e/out/spaceport-ee30689f23e3115e)
+
+running 5 tests
+test core_terminals::tests::pane_processes::a_core_panes_menu_offers_its_processes_only_with_a_pid_to_root_them ... ok
+test core_terminals::tests::pane_processes::a_tab_or_a_mirror_offers_no_processes ... ok
+test core_terminals::tests::pane_processes::the_menu_opens_the_pane_menus_process_page_over_the_core_terminal ... ok
+test core_terminals::tests::pane_processes::a_tab_that_no_longer_shows_the_terminal_stops_the_list ... ok
+test core_terminals::tests::pane_processes::the_page_lists_and_ends_the_tree_under_the_core_terminal ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 4760 filtered out; finished in 0.11s
+

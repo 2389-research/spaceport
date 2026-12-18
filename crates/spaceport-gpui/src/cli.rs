@@ -16,7 +16,10 @@ pub(crate) fn help_text() -> String {
         "Connects to Local and saved SSH hosts; never installs remote software.",
         "Starts the local Herdr daemon if needed; never stops it.",
         "Explicit --socket targets are attach-only and isolate the GUI to one existing daemon.",
-        "  --socket CLIENT_SOCKET  Attach only to that existing daemon",
+        "  --socket CLIENT_SOCKET  Attach only to that existing daemon, by a session's",
+        "                          herdr-client.sock; the herdr.sock `herdr status server`",
+        "                          prints beside it is Herdr's own, and this app cannot",
+        "                          attach to it",
         "  --help, -h              Print this without starting the GUI",
         "  --build-info            Print the executable's build identity without starting the GUI",
     ];

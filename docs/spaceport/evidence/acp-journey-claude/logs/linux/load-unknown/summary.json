@@ -1,0 +1,39 @@
+{
+  "started_utc": "2026-12-17T19:12:34Z",
+  "argv": [
+    "/home/clint/spaceport/target/debug/sheprd-acp",
+    "--load",
+    "00000000-0000-0000-0000-000000000000",
+    "claude"
+  ],
+  "sandbox": "/tmp/claude-journey/load-unknown",
+  "fixture": "/tmp/claude-journey/load-unknown/work/journey-note.txt",
+  "fixture_bytes": 45,
+  "environment": {
+    "HOME": "/tmp/claude-journey/load-unknown/home",
+    "TMPDIR": "/tmp/claude-journey/load-unknown/tmp"
+  },
+  "steps": [
+    {
+      "name": "01-launch",
+      "expect": "Claude ready",
+      "states": [
+        "working",
+        "done"
+      ],
+      "result": "fail",
+      "observed": "no `Claude ready` line; the screen showed: Claude exited / ! Earlier messages cannot be shown: no log holds this session / ! Claude exited with status 1."
+    },
+    {
+      "name": "02-quit",
+      "expect": "Ctrl+D",
+      "states": [
+        "clear"
+      ],
+      "result": "pass",
+      "observed": "Ctrl+D ended the program with status 0"
+    }
+  ],
+  "exit_status": 0,
+  "finished_utc": "2026-12-17T19:13:34Z"
+}

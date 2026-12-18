@@ -10,6 +10,7 @@ spaceport COMMAND ... [--json] [--window ID]
   workspace     Move the selected workspace up or down its sidebar list
   chat          Native views of sheprd-acp chats: start, list, show, or act on one
   briefing      One session the window lists: its status, opening it, or marking what was read
+  observe       The sessions this app has read, read-only, and one of them by its target
   notes         Notes kept on worktrees
   worktree      Mute or unmute the caller's worktree
   host          List the window's hosts, show one, or mute one
@@ -33,6 +34,11 @@ spaceport COMMAND ... [--json] [--window ID]
   integrations  Agent integrations and the agent skill
 
 Run `spaceport COMMAND --help` for one command's usage.
+
+Panes belong to their runtime's own CLI, not to these commands: `herdr` for a
+Herdr 1 workspace, tab, pane, agent or scrollback (`herdr pane read`), and
+`hc`, the herdr-core runtime CLI, for a herdr-core (Core) terminal (`hc ls`,
+`hc read`, `hc send`).
 
 Every command accepts --json, printing one JSON document (`events --follow`
 and `rex watch` write one object per line instead), and --window ID, acting in
@@ -82,13 +88,15 @@ spaceport ui statusbar [on|off|toggle]
 spaceport ui font-size +|-|reset|POINTS
 spaceport ui panel workspaces|overview
 spaceport ui agent-idle [--pane ID]
-    Read the agent idle time observed by this window.
+    Read the agent idle time observed by this window. A pane no agent runs in
+    is answered as such.
     For this window and session; settings are changed with `config`.
 
 === tab ===
 spaceport tab [list]
     The app's own tabs: pages, Devices, Core terminals.
-    Terminal tabs belong to Herdr: use `herdr tab`.
+    A tab's terminal belongs to its runtime's own CLI: `hc` for a herdr-core
+    (Core) terminal, `herdr` for a Herdr 1 one (`herdr tab`).
 spaceport tab focus|close ID
     Show a tab, switching to its workspace, or close it.
 
@@ -155,6 +163,23 @@ spaceport briefing mark PANE --through BOUNDARY
     interval twice moves nothing. A BOUNDARY from another window, connection
     or app run, or later than anything this window observed, is refused and
     moves nothing.
+
+=== observe ===
+spaceport observe sessions [--status STATUS] [--limit N] [--offset N]
+    The sessions this app has read across every window and every connected
+    host: each one's opaque target, its host, its workspace and tab, the agent
+    the daemon reports in that pane, and that agent's status. One page holds at
+    most 64 rows; a host the app could not read, and a window showing no Herdr
+    1 host, say so instead of leaving it out. Nothing is connected, focused,
+    typed into or changed, and an empty page states which hosts it could not
+    read.
+    STATUS keeps only rows whose daemon reported it: idle, working, blocked,
+    done or unknown.
+spaceport observe show TARGET
+    One session, by the target a page printed. A target is this app run's own
+    word for one row, so one from an earlier run, another window or before a
+    daemon restarted names no session and exits 5. Nothing is read from the
+    host again: the answer is the row the app already holds.
 
 === notes ===
 spaceport notes [list]
@@ -314,6 +339,8 @@ spaceport ports open PORT
 spaceport processes [--pane ID]
     The processes under a pane (default the caller's: HERDR_PANE_ID, else
     HC_TERMINAL_ID), with CPU and memory. Runs here; Spaceport need not run.
+    It asks the herdr CLI, which picks the daemon from this environment, so a
+    pane of another session needs HERDR_SESSION or a run from inside it.
 
 === config ===
 spaceport config [path]

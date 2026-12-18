@@ -1,0 +1,30 @@
+# Issue #1180: what clears a reported pane agent state
+
+Probe: `docs/investigations/report-agent-durability-1180.sh`
+Machine: macOS 26.7.1 (Darwin 24.6.0), arm64
+Runtime: Herdr `0.9.5`, sha256
+`1eb937793c3414a15ee1952c4bc1c9dd0cb2bf5601ac594a4e0016ccd50f94e6`
+Session: one private named session in a temporary directory under `/tmp`;
+every command ran under `env -i` with only that fixture's `HOME`, `PATH`,
+`TMPDIR`, `HERDR_TEST_TMPDIR` and `XDG_*`
+Fixture: workspace `w1` with two `--no-focus` tabs, every pane at a shell prompt
+
+The probe's output, verbatim:
+
+```
+herdr 0.9.5
+A. custom label on a pane at its shell prompt
+cleared at 630 ms -> unknown
+B. built-in label on a pane at its shell prompt
+still blocked after 40 polls (about 4 s nominal or longer)
+C. custom label with an agent session id
+cleared at 382 ms -> unknown
+D. report-agent-session, then report-agent
+cleared at 856 ms -> unknown
+E. custom label with a foreground command
+still blocked after 40 polls (about 4 s nominal or longer)
+F. the same report after Ctrl-C puts the shell back in front
+cleared at 507 ms -> unknown
+G. custom label, then a single read 1.5 s later (no polling)
+after 1.5 s: unknown / None
+```

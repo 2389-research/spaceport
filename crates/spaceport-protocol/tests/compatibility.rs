@@ -114,6 +114,23 @@ fn surface() -> PaneSurfaceFrame {
 }
 
 #[test]
+fn an_agent_status_is_spelled_the_same_on_the_wire_and_in_text() {
+    for status in [
+        AgentStatus::Idle,
+        AgentStatus::Working,
+        AgentStatus::Blocked,
+        AgentStatus::Done,
+        AgentStatus::Unknown,
+    ] {
+        assert_eq!(
+            serde_json::to_value(status).unwrap(),
+            serde_json::json!(status.as_str()),
+            "{status:?} is one word on the wire and in a command's text"
+        );
+    }
+}
+
+#[test]
 fn upstream_json_fixtures_and_future_values() {
     let hello: EndpointClientHello =
         serde_json::from_str(include_str!("fixtures/endpoint-hello-v1.json")).unwrap();

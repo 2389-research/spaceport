@@ -93,7 +93,12 @@ jobs:
         run: |
           test "$(rustc -vV | sed -n 's/^host: //p')" = "$TARGET"
       - name: Build the release binaries
-        run: cargo build --locked --release -p spaceport-gpui -p spaceport-acp --target "$TARGET"
+        # Linux packages are release builds: the channel, app ID and version a
+        # package carries come from this variable, never from a packaging
+        # default, so its desktop entry names the release identity.
+        run: |
+          SPACEPORT_PRODUCTION_VERSION="$VERSION" \
+            cargo build --locked --release -p spaceport-gpui -p spaceport-acp --target "$TARGET"
       - name: Smoke the actual CLI before packaging
         run: python3 scripts/release/smoke-cli.py "target/$TARGET/release/spaceport"
       - name: Smoke the helper CLI
@@ -226,8 +231,13 @@ jobs:
         run: |
           test "$(rustc -vV | sed -n 's/^host: //p')" = "$TARGET"
       - name: Build the release binaries
+        # Linux packages are release builds: the channel, app ID and version a
+        # package carries come from this variable, never from a packaging
+        # default, so its desktop entry names the release identity.
         # The app starts chats with sheprd-acp beside its executable.
-        run: cargo build --locked --release -p spaceport-gpui -p spaceport-acp --target "$TARGET"
+        run: |
+          SPACEPORT_PRODUCTION_VERSION="$VERSION" \
+            cargo build --locked --release -p spaceport-gpui -p spaceport-acp --target "$TARGET"
       - name: Smoke the actual CLI before packaging
         run: python3 scripts/release/smoke-cli.py "target/$TARGET/release/spaceport"
       - name: Smoke the helper CLI

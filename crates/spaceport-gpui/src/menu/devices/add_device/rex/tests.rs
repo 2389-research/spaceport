@@ -8,6 +8,8 @@ mod address;
 mod disconnect_destination;
 mod manage;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+mod readdress_live;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod reconnect_focus;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod recovery_request;

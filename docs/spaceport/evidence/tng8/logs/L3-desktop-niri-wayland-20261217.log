@@ -1,0 +1,180 @@
+# Session L desktop runs, 2026-12-17 — niri 26.04 Wayland on `tinyboi`
+
+The fixtures the sheet's session L names for a real desktop, at `b663b6f463`
+(origin/main tip, tree clean), on the owner's niri 26.04 Wayland session
+(`WAYLAND_DISPLAY=wayland-1`, `XDG_RUNTIME_DIR=/run/user/1000`, `DISPLAY`
+unset). Host: Fedora 44 Workstation, kernel 7.3.7-200.fc44.x86_64, x86_64.
+Runtime: the same digest-verified Herdr `0.9.5` `herdr-linux-x86_64` as the
+Xvfb runs. Every fixture made its own private sandbox, HOME and daemon; the
+windows appeared as niri tiles, and nothing of the operator's session or its
+daemons was addressed or stopped.
+
+Command prefix for all four runs (`--features integration-test`, serial):
+
+```sh
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 HERDR_TEST_TMPDIR=/tmp \
+  XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1
+export HERDR_TEST_BINARY=/home/clint/qualification/herdr
+unset DISPLAY
+cargo test --locked -p spaceport-gpui --features integration-test --test live_gui \
+  <filter> -- --ignored --exact --nocapture --test-threads=1
+```
+
+## L3a `native_application_menus`
+
+Its first build of this feature set took 3m47s on the host.
+
+```
+   Compiling spaceport-gpui v0.1.0 (/home/clint/code/spaceport-linux-qual/crates/spaceport-gpui)
+    Finished `test` profile [unoptimized] target(s) in 3m 47s
+     Running tests/live_gui.rs (target/debug/build/spaceport-gpui/4e32ca3f7138061f/out/live_gui-4e32ca3f7138061f)
+
+running 1 test
+test native_application_menus ... APPLICATION MENUS native PASS: menu bar geometry, native clicks and keyboard reachability at two widths
+
+gui.log (last 40 lines, at most 600 chars each):
+APPLICATION MENUS native PASS: menu bar geometry, native clicks and keyboard reachability at two widths
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 16.48s
+
+```
+
+## L3b `native_input_shutdown_terminal`, L3c `native_notifications`, L3d `native_gui_live`
+
+Raw output of `/tmp/run-L3-ways.sh`; each `+` line is that script's own trace.
+
+```
++ export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
++ CARGO_PROFILE_DEV_DEBUG=0
++ CARGO_INCREMENTAL=0
++ export HERDR_TEST_TMPDIR=/tmp XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1
++ HERDR_TEST_TMPDIR=/tmp
++ XDG_RUNTIME_DIR=/run/user/1000
++ WAYLAND_DISPLAY=wayland-1
++ export HERDR_TEST_BINARY=/home/clint/qualification/herdr
++ HERDR_TEST_BINARY=/home/clint/qualification/herdr
++ unset DISPLAY
++ cd /home/clint/code/spaceport-linux-qual
++ cargo test --locked -p spaceport-gpui --features integration-test --test live_gui native_input_shutdown_terminal -- --ignored --exact --nocapture --test-threads=1
+    Finished `test` profile [unoptimized] target(s) in 2.99s
+     Running tests/live_gui.rs (target/debug/build/spaceport-gpui/4e32ca3f7138061f/out/live_gui-4e32ca3f7138061f)
+
+running 1 test
+test native_input_shutdown_terminal ... INPUT shutdown ready: terminal
+
+gui.log (last 40 lines, at most 600 chars each):
+INPUT shutdown ready: terminal
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 3.92s
+
++ cargo test --locked -p spaceport-gpui --features integration-test --test live_gui native_notifications -- --ignored --exact --nocapture --test-threads=1
+    Finished `test` profile [unoptimized] target(s) in 1.70s
+     Running tests/live_gui.rs (target/debug/build/spaceport-gpui/4e32ca3f7138061f/out/live_gui-4e32ca3f7138061f)
+
+running 1 test
+test native_notifications ... NOTIFICATIONS native PASS: all four offline previews drawn at narrow/wide sizes; disabled/delayed policy bypass and inert offline command verified
+
+gui.log (last 40 lines, at most 600 chars each):
+NOTIFICATIONS native PASS: all four offline previews drawn at narrow/wide sizes; disabled/delayed policy bypass and inert offline command verified
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 4.97s
+
++ cargo test --locked -p spaceport-gpui --features integration-test --test live_gui native_gui_live -- --ignored --exact --nocapture --test-threads=1
+    Finished `test` profile [unoptimized] target(s) in 1.57s
+     Running tests/live_gui.rs (target/debug/build/spaceport-gpui/4e32ca3f7138061f/out/live_gui-4e32ca3f7138061f)
+
+running 1 test
+test native_gui_live ... isolated daemon pid=307363 dir=/tmp/h4b0a1-4c91b94-0
+GUI exited successfully; isolated daemon is still alive; cleaning up only owned children
+gui.log (last 40 lines, at most 600 chars each):
+GUI step 0 (initial painted surface) verified; waiting for Cmd-T new tab
+GUI step 1 (Cmd-T new tab) verified; waiting for Cmd-D right split
+GUI step 2 (Cmd-D right split) verified; waiting for Cmd-Shift-D below split
+GUI step 3 (Cmd-Shift-D below split) verified; waiting for previous tab
+GUI step 4 (previous tab) verified; waiting for next tab
+GUI step 5 (next tab) verified; waiting for Cmd-Shift-N workspace
+GUI step 6 (Cmd-Shift-N workspace) verified; waiting for workspace navigation
+GUI space switch verified: blank_frames=0 retained_paints=0 gap_observed_ms=142 observation_poll_ms=100
+GUI step 7 (workspace navigation) verified; waiting for return to full-width tab
+GUI step 8 (return to full-width tab) verified; waiting for text commit + Enter output
+GUI shell output verified (not command echo): HERDR_GUI_307380_OK
+GUI step 9 (text commit + Enter output) verified; waiting for native resize
+GUI native resize verified: ClientSurfaceSize { cols: 52, rows: 40 } -> ClientSurfaceSize { cols: 86, rows: 28 }
+GUI step 10 (native resize) verified; waiting for reconnect persisted state
+GUI step 11 (reconnect persisted state) verified; waiting for input after reconnect
+GUI input pipeline verified: frames=16 focus=true active=true probe=InputProbe { actions: 7, keys: 66, text: 64, compositions_discarded: 0 }
+GUI fresh input after reconnect verified: HERDR_GUI_307380_OK_RECONNECTED
+GUI step 12 (input after reconnect) verified; waiting for external workspace pushed to idle GUI
+GUI external workspace push verified: id=w3 revision=1 -> 2 command_to_observed_ms=94 response_to_observed_ms=63 bound_ms=3000 observation_poll_ms=100 unchanged_connection=true unchanged_focus=true no_refresh=true
+GUI second window verified: boot=307363-1797533999411563483 windows=2 first_space=w1 second_space=w2 second_panes=1 separate_inbox=true
+GUI integration PASS: same boot=307363-1797533999411563483, 3 workspaces / 4 tabs, persisted shell output after reconnect, external workspace pushed to idle GUI, second window on its own space
+daemon.log (last 40 lines, at most 600 chars each):
+herdr server running; you can use any herdr CLI command in another terminal.
+api socket: /tmp/h4b0a1-4c91b94-0/a.sock
+client socket: /tmp/h4b0a1-4c91b94-0/a-client.sock
+logs: /tmp/h4b0a1-4c91b94-0/config/herdr/herdr-server.log
+did you mean to open the Herdr TUI? run `herdr`; you do not need `herdr server`.
+config/herdr/herdr-server.log (last 40 lines, at most 600 chars each):
+2026-12-17T19:00:03.423997Z  INFO herdr::logging: spawning pane terminal event="pane.spawn.start" subsystem="pane" outcome="started" pane_id=4 rows=18 cols=23 scrollback_limit_bytes=10000000
+2026-12-17T19:00:03.426383Z  INFO herdr::logging: pane child spawned event="pane.spawned" subsystem="pane" outcome="ok" pane_id=4 pid=307607
+2026-12-17T19:00:03.426914Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T19:00:03.566461Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:00:03.566604Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:00:03.713762Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T19:00:03.714068Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T19:00:03.863899Z  INFO herdr::logging: spawning pane terminal event="pane.spawn.start" subsystem="pane" outcome="started" pane_id=5 rows=40 cols=51 scrollback_limit_bytes=10000000
+2026-12-17T19:00:03.866583Z  INFO herdr::logging: pane child spawned event="pane.spawned" subsystem="pane" outcome="ok" pane_id=5 pid=307617
+2026-12-17T19:00:03.867205Z  INFO herdr::logging: workspace created event="workspace.create" subsystem="workspace" outcome="ok" workspace_id="w2" pane_id=5
+2026-12-17T19:00:03.867240Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w2"
+2026-12-17T19:00:03.867252Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w2" tab_id="w2:t1"
+2026-12-17T19:00:04.012693Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w1"
+2026-12-17T19:00:04.012749Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T19:00:04.013009Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w1"
+2026-12-17T19:00:04.013078Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T19:00:04.189442Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:00:04.189651Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:00:05.152178Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:00:05.255038Z  INFO herdr::server::headless: client disconnected client_id=1
+2026-12-17T19:00:05.506967Z  INFO herdr::server::headless: client connected client_id=2 cols=86 rows=28 cell_width_px=8 cell_height_px=20 surface_active=true render_encoding=SemanticFrame
+2026-12-17T19:00:05.534758Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:00:06.531162Z  INFO herdr::server::headless: client connected client_id=3 cols=86 rows=28 cell_width_px=8 cell_height_px=20 surface_active=true render_encoding=SemanticFrame
+2026-12-17T19:00:06.546039Z  INFO herdr::logging: spawning pane terminal event="pane.spawn.start" subsystem="pane" outcome="started" pane_id=6 rows=28 cols=85 scrollback_limit_bytes=10000000
+2026-12-17T19:00:06.549095Z  INFO herdr::logging: pane child spawned event="pane.spawned" subsystem="pane" outcome="ok" pane_id=6 pid=307643
+2026-12-17T19:00:06.549757Z  INFO herdr::logging: workspace created event="workspace.create" subsystem="workspace" outcome="ok" workspace_id="w3" pane_id=6
+2026-12-17T19:00:06.549785Z  INFO herdr::logging: workspace renamed event="workspace.rename" subsystem="workspace" outcome="ok" workspace_id="w3"
+2026-12-17T19:00:08.372578Z  INFO herdr::server::headless: client connected client_id=4 cols=80 rows=24 cell_width_px=0 cell_height_px=0 surface_active=true render_encoding=SemanticFrame
+2026-12-17T19:00:08.543358Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:00:08.832883Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:00:09.056586Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w2"
+2026-12-17T19:00:09.056628Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w2" tab_id="w2:t1"
+2026-12-17T19:00:09.056733Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w2"
+2026-12-17T19:00:09.056760Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w2" tab_id="w2:t1"
+2026-12-17T19:00:09.106737Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w1"
+2026-12-17T19:00:09.106779Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:00:09.106884Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T19:00:09.242012Z  INFO herdr::server::headless: client disconnected client_id=3
+2026-12-17T19:00:09.262563Z  INFO herdr::server::headless: client disconnected client_id=2
+2026-12-17T19:00:09.265438Z  INFO herdr::server::headless: client disconnected client_id=4
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 10.30s
+
+```
+
+## Reading
+
+`native_application_menus` **passed** at this revision. On the earlier
+`29e9d3b05f` desktop run the same fixture reported "menu did not paint" and was
+filed as #430; it now reports painted menu-bar geometry, native clicks and
+keyboard reachability at two widths — an observed answer to #430's question on
+niri.
+
+`native_gui_live` completed its whole journey inside one niri tile: attach to
+the isolated daemon, twelve verified UI steps, shell output through the
+terminal, a verified native resize (52x40 → 86x28), reconnect with persisted
+state, a fresh input pipeline (7 actions, 66 keys, 64 text, 0 discarded
+compositions), an external workspace pushed to an idle GUI, and a second
+window on its own space — the same boot id throughout.

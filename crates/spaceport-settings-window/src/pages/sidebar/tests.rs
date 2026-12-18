@@ -107,6 +107,7 @@ fn values() -> Values<'static> {
         agent_idle_icon: AgentIdleIcon::default(),
         agents_placement: AgentsPlacement::Panel,
         ambient: Ambient::Off,
+        ambient_open: false,
         device_footer: DeviceFooter::Always,
         hosts: hosts(),
         layout: LayoutMode::default(),
@@ -255,23 +256,30 @@ fn each_device_footer_reports_the_one_it_picks(cx: &mut TestAppContext) {
     }
 }
 
-/// Each ambient style reports the one it picks, and the one in force reports
-/// nothing.
+/// The ambient row's control reports that it wants the gallery open, and names
+/// the scene in force on it. A window that cannot commit leaves it dim.
 #[gpui::test]
-fn each_ambient_style_reports_the_one_it_picks(cx: &mut TestAppContext) {
-    let (reports, cx) = harness(cx, values());
-    for (index, (ambient, _)) in AMBIENTS.iter().enumerate() {
-        click_named(cx, format!("sidebar-ambient-control-{index}"));
-        let made = reported(&reports);
-        if *ambient == values().ambient {
-            assert!(made.is_none(), "{ambient:?} saved the style in force");
-        } else {
-            assert!(
-                matches!(made, Some(Report::Ambient(picked)) if picked == *ambient),
-                "{ambient:?} reported {made:?}"
-            );
-        }
-    }
+fn the_ambient_control_asks_for_the_gallery(cx: &mut TestAppContext) {
+    let (reports, cx) = harness(
+        cx,
+        Values {
+            ambient: Ambient::Wayfinder,
+            ..values()
+        },
+    );
+    assert!(cx.debug_bounds("sidebar-ambient-control").is_some());
+    click(cx, "sidebar-ambient-control");
+    let made = reported(&reports);
+    assert!(matches!(made, Some(Report::AmbientOpen)), "{made:?}");
+    let (reports, cx) = harness(
+        cx,
+        Values {
+            ready: false,
+            ..values()
+        },
+    );
+    click(cx, "sidebar-ambient-control");
+    assert!(reported(&reports).is_none());
 }
 
 /// The agents' placement and their idle time each report the preference they
@@ -605,7 +613,7 @@ fn every_id_the_page_names_is_a_message() {
         .iter()
         .copied()
         .chain(SELECTS.iter().map(|(_, id)| *id))
-        .chain(AMBIENTS.iter().map(|(_, id)| *id))
+        .chain(Ambient::ALL.iter().map(|style| style.message()))
         .chain(FOOTERS.iter().map(|(_, id)| *id))
         .chain(PLACEMENTS.iter().map(|(_, id)| *id))
         .chain(QUIET.iter().map(|(_, id)| *id))

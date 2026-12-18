@@ -148,6 +148,15 @@
       "expect": "An unanswered event flood is refused at the local bound instead of growing without limit."
     },
     {
+      "id": "flood-quiet-peer",
+      "rx": ["RX20"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::flood::a_flooded_connection_cannot_delay_another_connections_read -- --exact",
+      "proofs": ["control::tests::flood::a_flooded_connection_cannot_delay_another_connections_read"],
+      "expect": "One connection's event flood stops at the local queue bound while a second connection's roster read completes on its own first reply."
+    },
+    {
       "id": "data-flood-bound",
       "rx": ["RX20"],
       "channel": "data",
@@ -221,10 +230,10 @@
       "rx": ["RX17", "RX19"],
       "channel": "control",
       "kind": "live",
-      "command": "bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --terminal",
+      "command": "SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex cargo test --locked -p spaceport-rex-client --all-features --test rex_fixture -- --exact --ignored restarting_the_fixture_reconciles_the_sessions_it_holds --nocapture",
       "proofs": [],
-      "reason": "Restarting a real server needs a Rex binary on a disposable macOS fixture; no server ran here.",
-      "expect": "After the fixture restarts, the client reports a new observation and creates only the shells it was asked for."
+      "reason": "Needs a Rex binary named by SPACEPORT_REX_TEST_BINARY on a disposable fixture; the test is built and ignored, and no server ran for this slice.",
+      "expect": "After the fixture restarts, the client ends the old observation, targets no stale session, and lists only the session it asked the restarted server for."
     },
     {
       "id": "pane-taken-by-second-client",

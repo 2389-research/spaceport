@@ -32,8 +32,8 @@ fn call<T>(op: T) -> crate::control::protocol::Call<T> {
 #[test]
 fn only_requests_the_protocol_says_wait_may_park() {
     use crate::control::protocol::{
-        app::Switch, briefing::BriefingOp, events::EventsOp, hosts::HostOp, settings::SettingsOp,
-        tabs::TabOp, work::WorkOp,
+        app::Switch, briefing::BriefingOp, events::EventsOp, hosts::HostOp, observe::ObserveOp,
+        settings::SettingsOp, tabs::TabOp, work::WorkOp,
     };
     for parks in [
         Request::Tab(call(TabOp::Devices)),
@@ -64,6 +64,13 @@ fn only_requests_the_protocol_says_wait_may_park() {
         })),
         Request::Briefing(call(BriefingOp::Open {
             pane_id: "w1:p1".into(),
+        })),
+        // A page and one row are both read from snapshots the app already
+        // holds, so neither waits for a host.
+        Request::Observe(call(ObserveOp::Sessions {
+            offset: 0,
+            limit: 8,
+            status: None,
         })),
         Request::Tab(call(TabOp::List {})),
         Request::Host(call(HostOp::Ports)),

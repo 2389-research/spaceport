@@ -1,0 +1,39 @@
+{
+  "started_utc": "2026-12-17T19:21:21Z",
+  "argv": [
+    "/home/clint/spaceport/target/debug/sheprd-acp",
+    "--resume",
+    "00000000-0000-0000-0000-000000000000",
+    "codex"
+  ],
+  "sandbox": "/tmp/codex-journey/resume-unknown",
+  "fixture": "/tmp/codex-journey/resume-unknown/work/journey-note.txt",
+  "fixture_bytes": 44,
+  "environment": {
+    "HOME": "/tmp/codex-journey/resume-unknown/home",
+    "TMPDIR": "/tmp/codex-journey/resume-unknown/tmp"
+  },
+  "steps": [
+    {
+      "name": "01-launch",
+      "expect": "Codex ready",
+      "states": [
+        "working",
+        "error"
+      ],
+      "result": "fail",
+      "observed": "no `Codex ready` line; the screen showed: Codex failed / ! Earlier messages cannot be shown: Codex transcript lookup without a descriptor requires a UUIDv7 session / ! Could not start the session: no rollout found for thread id 00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "02-quit",
+      "expect": "Ctrl+D",
+      "states": [
+        "clear"
+      ],
+      "result": "pass",
+      "observed": "Ctrl+D ended the program with status 0"
+    }
+  ],
+  "exit_status": 0,
+  "finished_utc": "2026-12-17T19:22:21Z"
+}

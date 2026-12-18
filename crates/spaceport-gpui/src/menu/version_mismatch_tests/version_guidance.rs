@@ -10,6 +10,7 @@ fn client_update_notice_preserves_product_and_host_data() {
         mismatch: VersionMismatch::ClientOutdated {
             server_version: Some("9.8.7".into()),
         },
+        other_socket: false,
     };
     for locale in [
         Locale::FALLBACK,

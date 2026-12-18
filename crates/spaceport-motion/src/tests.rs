@@ -53,9 +53,15 @@ fn a_toggle_opens_closes_and_starts_still() {
     assert!(shown > 0.9, "{shown}");
 }
 
-/// The ambient scene turns slower than a status mark: it rebuilds the whole
-/// sidebar per frame, so it stays the cheapest things the window animates.
+/// The ambient scene keeps the owner's floor for every sidebar effect: no
+/// slower than thirty frames a second, whatever else the window animates. A
+/// status mark keeps that floor too, and the ambient scene never asks for more
+/// than a mark, which would put it ahead of the rate marks are sized to.
 #[test]
-fn the_ambient_scene_turns_slower_than_a_mark() {
-    const { assert!(AMBIENT_MAX_FPS > 0. && AMBIENT_MAX_FPS < MARK_MAX_FPS) };
+fn the_ambient_scene_runs_at_a_sidebar_effect_rate() {
+    const {
+        assert!(AMBIENT_MAX_FPS >= 30.);
+        assert!(MARK_MAX_FPS >= 30.);
+        assert!(AMBIENT_MAX_FPS <= MARK_MAX_FPS);
+    };
 }

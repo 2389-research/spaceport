@@ -1,11 +1,13 @@
 # Rex failure harness — #1053
 
 **Every failure and load scenario #1053 names is listed once, with one command
-to run it. Nineteen of them are deterministic and run offline in this crate; the
+to run it. Twenty of them are deterministic and run offline in this crate; the
 other nine need a live fixture server, a native window or a physical event, and
 are `not_run` below with the reason and the command that would run them.**
-This slice starts no Rex server, socket, tunnel or window, and reads no personal
-daemon or configuration.
+The deterministic run itself starts no Rex server, socket, tunnel or window, and
+reads no personal daemon or configuration. The one live scenario with a built
+test, `fixture-restart-reconcile`, starts an isolated fixture server from
+`SPACEPORT_REX_TEST_BINARY` and stays `#[ignore]`d.
 
 The machine-readable index is
 [`rex-failure-scenarios.json`](rex-failure-scenarios.json); a test in
@@ -21,7 +23,7 @@ just test-rex-failures
 ```
 
 That is one `cargo test` over the crate's control, attachment, replay, watch and
-performance topics: 91 tests pass, the 3 live ones stay `#[ignore]`d, and the
+performance topics: 99 tests pass, the 3 live ones stay `#[ignore]`d, and the
 test run itself takes about a second. It starts no server, no socket, no window
 and reads no clock. It is the check to run after touching the control channel,
 the terminal attachment, a replay fault or the watch loop.
@@ -86,6 +88,10 @@ with no transport at all.
 - `control-event-flood` · RX20 · control — an unanswered event flood is refused
   at the local bound instead of growing without limit.
   `cargo test --locked -p spaceport-rex-client --all-features --lib tests::control::bounded_handoff_rejects_an_unanswered_event_flood -- --exact`
+- `flood-quiet-peer` · RX20 · control — one connection's event flood stops at the
+  local queue bound while a second connection's roster read completes on its own
+  first reply, with no event of the flood retained.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::flood::a_flooded_connection_cannot_delay_another_connections_read -- --exact`
 - `data-flood-bound` · RX20 · data — a full output batch yields to paint, still
   delivers the next frame, and cannot starve an unsent click.
   `cargo test --locked -p spaceport-rex-client --all-features --lib control::attachment::tests::`
@@ -118,9 +124,11 @@ that would produce the evidence; the reason says why it did not run here.
   Needs an ED25519 host key and `systemd-socket-activate` on the fixture.
   `bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/rex [user@]verified-test-host /run/user/UID/rex/server.sock --trust`
 - `fixture-restart-reconcile` · RX17 · RX19 · control — after the fixture
-  restarts, the client reports a new observation and creates only the shells it
-  was asked for. Needs a Rex binary on a disposable macOS fixture.
-  `bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --terminal`
+  restarts, the client ends the old observation, targets no stale session, and
+  lists only the session it asked the restarted server for. Built as an ignored
+  live test over `crates/test-support/rex.rs`; needs a Rex binary on a disposable
+  fixture, and the `--restore=true` half is not built yet.
+  `SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex cargo test --locked -p spaceport-rex-client --all-features --test rex_fixture -- --exact --ignored restarting_the_fixture_reconciles_the_sessions_it_holds --nocapture`
 - `pane-taken-by-second-client` · RX14 · RX18 · data — a block removed or taken
   by the second client stops input, and a replacement block receives nothing.
   Needs a second live client on one fixture session.
@@ -149,23 +157,29 @@ platform leg separately, so a replay that passes here says nothing about a
 
 ## Isolation contract
 
-Every live scenario above runs the probes in `docs/spaceport/tools/`, which hold
-one shape:
+Every live scenario above runs either the probes in `docs/spaceport/tools/` or the
+Rust fixture in `crates/test-support/rex.rs`
+([fixture scenarios](../tools/rex-fixture.md)). Both hold one shape:
 
-- A private root from `mktemp -d` under `/private/tmp`, created with `umask 077`,
-  holding the socket, the state directory, the logs and the identity file. It is
-  printed so the operator can inspect it, and never committed.
+- A private root, holding the socket, the state directory, the logs and the
+  identity file: `mktemp -d` under `/private/tmp` with `umask 077` for a probe, a
+  `0700` directory under the platform temporary directory for the Rust fixture. It
+  is printed so the operator can inspect it, and never committed.
 - A private `HOME`, `CFFIXED_USER_HOME`, `TMPDIR` and `XDG_*` tree inside that
   root, so no user configuration, credential or shell profile is read.
 - An explicit socket path and `--autostart=false`. Nothing connects to a default
   or discovered socket, and socket activation is refused.
 - `env -i` with a fixed `PATH`, and on macOS `sandbox-exec` denying network
-  except the fixture socket and denying writes outside the root.
+  except the fixture socket and denying writes outside the root. The Rust fixture
+  clears the environment the same way and restricts its socket to its owner, which
+  the client requires.
 - SSH with `BatchMode=yes`, `StrictHostKeyChecking=yes` against a private
   `UserKnownHostsFile`, no agent or X11 forwarding, `ControlMaster=no`, no
   configured forwards and no remote command.
-- Only the exact children a run started are killed and waited for. A fixture
-  server is stopped with `SIGTERM` and must leave no socket behind.
+- Only the exact children a run started are killed and waited for. A probe stops
+  its fixture server with `SIGTERM` and requires that it leave no socket behind;
+  the Rust fixture kills the child it started and unlinks the socket path it owns,
+  inside its own private root.
 - Herdr 1 and Herdr Core are never started by these scenarios. The one command
   that touches both runtimes is `probe-rex-macos.sh --mixed`, and Herdr
   regressions stay in the Herdr suites.
@@ -238,12 +252,13 @@ must not be recorded as Rex evidence.
 
 ## Verification
 
-- `just test-rex-failures` passed 91 tests with 3 ignored live ones in 1.0 s of
+- `just test-rex-failures` passed 99 tests with 3 ignored live ones in 1.0 s of
 test time, with no server or socket.
-- `cargo test --locked -p spaceport-rex-client` passed 98 tests with 2 ignored,
-  and `cargo test --locked -p spaceport-rex-client --all-features --lib` passed
-  173 tests with 6 ignored — the 6 are the live fixture tests these scenarios
-  record as `not_run`.
+- `cargo test --locked -p spaceport-rex-client` passed 99 tests with 2 ignored,
+  `cargo test --locked -p spaceport-rex-client --all-features` passed 190 tests
+  with 8 ignored, and its `rex_fixture` target passed 7 fixture-foundation tests
+  with the restart scenario ignored. The ignored ones are the live fixture tests
+  these scenarios record as `not_run`.
 - `cargo clippy --locked -p spaceport-rex-client --all-targets --all-features -- -D warnings`
   and the same command without `--all-features` passed, and so did
   `cargo fmt --all -- --check`.
@@ -256,4 +271,8 @@ test time, with no server or socket.
 
 The live and native rows above are the honest gap: this slice built the index,
 the commands, the isolation contract and the offline proofs, and it recorded the
-half that needs a server or a window as `not_run` rather than inferring it.
+half that needs a server or a window as `not_run` rather than inferring it. A
+later slice added the private server fixture in `crates/test-support/rex.rs` and
+the two scenarios built on it
+([fixture scenarios](../tools/rex-fixture.md)); it ran no server either, so
+`fixture-restart-reconcile` stays `not_run` with a built, ignored test behind it.

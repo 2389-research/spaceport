@@ -53,6 +53,7 @@ impl Fixture {
             },
             "Claude".to_owned(),
             None,
+            Some(dir.path().to_owned()),
         )
         .unwrap();
         Self {

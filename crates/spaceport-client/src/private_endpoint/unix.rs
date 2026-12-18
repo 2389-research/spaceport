@@ -24,10 +24,34 @@ use std::{
 
 pub struct Listener(UnixListener);
 
+/// The bytes `sockaddr_un::sun_path` holds, its trailing NUL included: 104
+/// on macOS and 108 on Linux.
+#[cfg(target_os = "macos")]
+pub const SOCKET_PATH_LIMIT: usize = 104;
+#[cfg(not(target_os = "macos"))]
+pub const SOCKET_PATH_LIMIT: usize = 108;
+
+/// Fails naming the length limit when `address` cannot fit a socket address.
+/// The system's own bind failure says only that the path is too long, not how
+/// long it may be.
+pub fn check_socket_path(address: &Path) -> io::Result<()> {
+    let length = address.as_os_str().len();
+    if length < SOCKET_PATH_LIMIT {
+        return Ok(());
+    }
+    Err(io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!(
+            "the socket path is {length} bytes; Unix socket addresses hold at most {SOCKET_PATH_LIMIT} bytes including the trailing NUL"
+        ),
+    ))
+}
+
 impl Listener {
     /// Listens at `address`, making its directory private to the user. An
     /// existing file there is left alone and the bind fails.
     pub fn bind(address: &Path) -> io::Result<Self> {
+        check_socket_path(address)?;
         if let Some(parent) = address.parent() {
             fs::create_dir_all(parent)?;
             fs::set_permissions(parent, fs::Permissions::from_mode(0o700))?;
@@ -52,6 +76,7 @@ impl Connection {
     /// Connects to `address`. A socket connects at once or not at all, so
     /// `timeout` only bounds a pipe on Windows.
     pub fn connect(address: &Path, _timeout: Duration) -> io::Result<Self> {
+        check_socket_path(address)?;
         Ok(Self(UnixStream::connect(address)?))
     }
 

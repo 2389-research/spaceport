@@ -100,6 +100,12 @@ def state_root() -> Path:
     return home() / ".local" / "state"
 
 
+def release_app_id() -> str:
+    """The app ID a release package reports, from the file the release builds read."""
+    root = Path(__file__).resolve().parents[2]
+    return (root / "crates/spaceport-gpui/macos-preview-app-id").read_text().strip()
+
+
 def windows_programs() -> Path:
     roaming = variable("APPDATA") or home() / "AppData" / "Roaming"
     return roaming / "Microsoft" / "Windows" / "Start Menu" / "Programs"
@@ -274,6 +280,18 @@ def surfaces() -> list[Surface]:
                 Path("/usr/share/applications/spaceport.development.desktop"),
             ),
             Surface(
+                "own-release-desktop-entry",
+                "own",
+                user / ".local" / "share" / "applications" / f"{release_app_id()}.desktop",
+                "the release package's desktop entry, when a person unpacks one here",
+            ),
+            Surface(
+                "own-release-system-desktop-entry",
+                "own",
+                Path(f"/usr/share/applications/{release_app_id()}.desktop"),
+                "the desktop entry a distribution package installs",
+            ),
+            Surface(
                 "inherited-desktop-entry",
                 "inherited",
                 user / ".local" / "share" / "applications" / "org.sheprd.Sheprd.desktop",
@@ -378,7 +396,7 @@ def package_files(root: Path) -> dict[str, str]:
         files = [root / name for name in ("Contents/Info.plist", "Contents/MacOS/spaceport", "Contents/MacOS/sheprd-acp")]
     else:
         files = [root / name for name in (
-            "bin/spaceport", "bin/sheprd-acp", "share/applications/spaceport.development.desktop",
+            "bin/spaceport", "bin/sheprd-acp", f"share/applications/{release_app_id()}.desktop",
             "share/icons/hicolor/scalable/apps/spaceport.svg",
         )]
     def status(path, expected):

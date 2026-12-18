@@ -4,9 +4,11 @@ This development branch builds one `spaceport` GUI and CLI executable. The
 [Spaceport task graph](spaceport/plan/tasks.json) tracks routes that still
 need work.
 
-`spaceport` is also a command line for the running app. Herdr's own
-`herdr` CLI drives the daemon: workspaces, terminal tabs, panes, agents,
-worktrees, and notifications. `spaceport COMMAND` covers what only this
+`spaceport` is also a command line for the running app. Each runtime's own
+CLI drives its panes. Herdr 1's `herdr` CLI drives that daemon's workspaces,
+terminal tabs, panes, agents, worktrees, and notifications, and herdr-core's
+`hc` CLI drives its Core terminals (`hc ls`, `hc read`, `hc send`).
+`spaceport COMMAND` covers what only this
 app knows or draws: its windows, its own tabs (Devices and Core
 terminals), the activity bar's sections, worktree notes, forwarded
 ports, and its settings.
@@ -40,7 +42,10 @@ shared `--json` and `--window` options, and the exit statuses below. The
 options that start the app itself follow it.
 `spaceport --build-info` prints the executable's build identity without
 starting the GUI, and `spaceport --socket CLIENT_SOCKET` starts it attached
-only to that existing daemon, discovering and starting no other.
+only to that existing daemon, discovering and starting no other. CLIENT_SOCKET
+is a session's `herdr-client.sock`: the `herdr.sock` that
+`herdr status server` prints beside it is Herdr's own socket, which this app
+cannot attach to.
 
 ## Options and output
 
@@ -126,7 +131,7 @@ Changing this preference never stops Core or its terminals.
 | `ui font-size +\|-\|reset\|POINTS` | The terminal font size for this session; POINTS is 8-48, and `larger`/`smaller` are `+`/`-` |
 | `ui workspaces [on\|off\|toggle]` | Expand or collapse the workspace list for this window and session. The Devices layout returns exit 8. |
 | `ui panel workspaces\|overview` | Show an activity bar section: Workspaces with the sidebar expanded, or Overview of what needs you on every host. Exits 8 when the activity bar is off (`[sidebar] activity_bar = false`) |
-| `ui agent-idle [--pane ID]` | Read this app’s idle estimate for a pane in the targeted workspace. Defaults to the caller’s pane, then the focused pane. JSON includes seconds and a lower-bound flag. Exits 4 when the app has no usable age. |
+| `ui agent-idle [--pane ID]` | Read this app’s idle estimate for a pane in the targeted workspace. Defaults to the caller’s pane, then the focused pane. JSON includes seconds and a lower-bound flag. Exits 5 when no agent is listed in that pane, and 4 when the app has no usable age. |
 | `workspace move up\|down` | Move the selected workspace one row up or down its sidebar list, as dragging its row does, carrying a worktree group with it. Herdr's CLI has no reorder: the daemon owns the order and the sidebar follows it, so a row already at that end stays where it is. `run move_workspace_up` asks the same. With Rex showing it exits 8: Rex lists its own workspaces and this app has verified no request that reorders them |
 | `run check-for-updates` | Open Sparkle’s native update check in an installed signed macOS build, preview or production; development, worktree and other-platform builds refuse it |
 | `run COMMAND` | Any app command by its `[keybindings]` name, as the palette runs it; an unknown name exits 5. A command that needs the daemon and reaches none exits 1 with the reason, such as no connected host, no focused target for that command in the snapshot, a window still activating a terminal, or an outgoing queue that would not take the request. With Rex showing, `new_workspace` exits 1 with the reason when the device is stale, when a request is already in flight, or when the window's setup pool is full, and answers a dispatched request with what was asked for rather than a workspace that exists. Any other workspace, tab or pane action Rex cannot run exits 8 with the sentence a person would read, which names the command and the need this app has not met; `next_pane`, `previous_pane` and the four `focus_*` directions step the selected pane here and answer that they ran |
@@ -183,7 +188,7 @@ not take it either.
 | `ports [list]` | Ports your workspace listens on, and forwards |
 | `ports forward\|unforward PORT` | Forward a port of the SSH host to this machine |
 | `ports open PORT` | Open `localhost:PORT` with the system handler; forwards a remote port before opening. Waits up to 20 seconds for a tunnel or forward before reporting the open result. A connection still pending at the deadline exits 7. A connection that ended or no longer belongs to this port exits 1 |
-| `processes [--pane ID]` | The processes under a pane, with CPU and memory (no app needed) |
+| `processes [--pane ID]` | The processes under a pane, with CPU and memory (no app needed). It asks the `herdr` CLI, which picks the daemon from this process's environment, so a pane of another session needs `HERDR_SESSION` or a run from inside that pane; a failed query exits 1 naming the daemon it asked and Herdr's own reason |
 
 ### Briefing
 
@@ -236,6 +241,48 @@ host for that pane exits 1 (`failed`) saying so. The reply says what was asked,
 and the window follows the snapshot that answers; `--json` answers with the
 `pane_id` it asked its host to focus. There is no `send`: this command never
 types into the terminal it opens.
+
+### Observed sessions
+
+`observe` reads the sessions this app has already read from its hosts and
+answers from that reading: it connects nothing, focuses nothing, types nothing
+and changes nothing. It says which sessions exist and what their daemons report
+about them, never what their terminals contain: for that, `herdr pane read`
+still owns the scrollback.
+
+A session is a pane of a connected host. Each row answers with an opaque
+`target`, the window it came from, the host and its label, the daemon boot and
+snapshot revision it was read as of, the pane, the workspace and tab labels the
+snapshot lists for it, the agent the daemon reports in that pane as the sidebar
+names it, and that agent's status in the daemon's own words: `idle`, `working`,
+`blocked`, `done` or `unknown`. It carries no prompt, terminal cell, path or
+draft.
+
+| Command | What it does |
+| --- | --- |
+| `observe sessions [--status STATUS] [--limit N] [--offset N]` | One page of the sessions every open window's hosts list, ordered by window, then host, then the snapshot's own pane order. `--status` keeps only rows the daemon reported that status for, so `--status blocked` is the agents waiting on a person. A page holds at most 64 rows; `--json` answers with `sessions`, `total`, `next` and `coverage` |
+| `observe show TARGET` | The one session a target from that page names |
+
+`coverage` is one row per host the app looked at, whether or not it offered a
+session: its `window`, its `host` (null when the window showed no Herdr 1 host),
+how many of its sessions the filter kept, and `unread` saying why it offered
+none: `disabled` for a host you turned off, `no_snapshot` for one the app has
+not read yet, and `no_host` for a window showing no Herdr 1 host at all, such
+as one holding only the app's own Core group. A short page therefore never reads
+as "nothing is running"; a host the app could not read is named as such, on the
+page and in the text output.
+
+A target is this app run's own word for one row, sixteen hexadecimal characters
+digested from the window, the host, the daemon boot and the pane. Nothing else
+resolves it, so a target from an earlier run of Spaceport, from another window,
+or from before that host's daemon restarted names no session: `observe show`
+exits 5 (`not_found`) and says to ask for a page again. A page of no rows, an
+offset past one million, and text that is not a target are refused as
+`invalid_request` (exit 1), and two rows that share one target as `ambiguous`
+(exit 1); none of them walks a window to answer. The command line refuses the
+first two as bad arguments (exit 2) before it sends anything. A page that
+matches nothing is still an answer (`total` 0) rather than an error, and
+`--window ID` narrows the walk to that one window.
 
 ### Rex
 
@@ -711,7 +758,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 53.
+instead, with no `op`. It reports the protocol version, currently 54.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.

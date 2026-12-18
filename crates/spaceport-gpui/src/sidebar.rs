@@ -47,7 +47,7 @@ pub(crate) use {
     rail::SidebarMode,
     render::NestedReveal,
     search::SidebarSearch,
-    view::SidebarView,
+    view::{AmbientView, SidebarView},
     workspaces::{workspace_entries, workspace_label},
 };
 
@@ -58,7 +58,7 @@ pub(crate) use spaceport_sidebar::order::step as sidebar_step;
 pub(crate) use spaceport_sidebar::reorder::{MoveBlock, Plan, WorkspaceDrag, resolve};
 pub(crate) use spaceport_sidebar::slide::SidebarSlide;
 
-pub(crate) use view::element as view_element;
+pub(crate) use view::{element as view_element, panel as view_panel};
 
 use agents::agents_sort;
 use metrics::*;

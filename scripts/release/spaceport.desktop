@@ -1,10 +1,11 @@
 [Desktop Entry]
 Type=Application
-# Spaceport's Linux application. Packaging installs it as `<app id>.desktop`
-# under share/applications — the id the build reports, spaceport.development
-# while packages carry the development identity — and the icon as
-# share/icons/hicolor/scalable/apps/spaceport.svg. StartupWMClass names the class
-# the app's window reports, which is that same id.
+# Spaceport's Linux application. Installers put it at
+# share/applications/<app id>.desktop, named for the app id the build reports,
+# and the icon at share/icons/hicolor/scalable/apps/spaceport.svg. StartupWMClass
+# names the class the app's window reports, which is that same id: a package
+# replaces the development id below with the release identity its executable
+# embeds.
 Name=Spaceport
 # A translation adds Comment[TAG]= under Comment, TAG being the app's
 # language tag with an underscore (Comment[pt_BR]=), as the Desktop Entry
