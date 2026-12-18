@@ -316,6 +316,18 @@ fn keeps_figure(top: f32, bottom: f32, bands: &[(f32, f32)], h: f32) -> bool {
         && bands.iter().all(|&(lo, hi)| hi <= top || lo >= bottom)
 }
 
+/// Whether the gap `top..bottom` still clears every band in `rows` by
+/// [`PROTECT`], which is what the ambient layer checks before offering a gap it
+/// held back to the stage: [`keeps_figure`] is overlap only, so a row that has
+/// since moved into the gap the layer still holds would be drawn over.
+///
+/// The clearance is against the rows alone, with nothing at the panel's edges:
+/// a gap runs to the panel's foot as the rows leave it.
+pub(super) fn clears_rows(top: f32, bottom: f32, rows: &[(f32, f32)]) -> bool {
+    rows.iter()
+        .all(|&(lo, hi)| hi + PROTECT <= top || lo >= bottom + PROTECT)
+}
+
 /// How far through the loop `time` seconds are, in 0..1: rounded to a step
 /// first, so a frame is the same at the same instant however it was reached,
 /// and wrapped, so the loop has no seam at its end.

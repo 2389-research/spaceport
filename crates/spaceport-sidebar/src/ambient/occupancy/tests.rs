@@ -82,11 +82,37 @@ fn a_frame_reads_what_the_frame_before_reported() {
 #[test]
 fn the_gap_the_layer_drew_in_is_kept_and_shared() {
     let occupancy = Occupancy::new();
-    assert_eq!(occupancy.retained_gap(), None);
+    assert_eq!(occupancy.retained_gap(&[]), None);
     occupancy.retain_gap((472., 640.));
-    assert_eq!(occupancy.clone().retained_gap(), Some((472., 640.)));
+    assert_eq!(occupancy.clone().retained_gap(&[]), Some((472., 640.)));
     occupancy.retain_gap((300., 400.));
-    assert_eq!(occupancy.retained_gap(), Some((300., 400.)));
+    assert_eq!(occupancy.retained_gap(&[]), Some((300., 400.)));
+}
+
+#[test]
+fn a_retained_gap_that_lost_its_clearance_is_refused() {
+    // The moved-row regression: a drag brought the row below the figure up to
+    // 368, so the gap the figure still holds stops four pixels short of the
+    // twelve the rows keep clear of it.
+    let occupancy = measured(&[(0., 188.), (368., 272.)]);
+    occupancy.begin();
+    let rows = occupancy.occupied().expect("the panel was reported").bands;
+    occupancy.retain_gap((200., 364.));
+    assert_eq!(occupancy.retained_gap(&rows), None);
+    // The same gap twelve pixels clear is still offered: the guard is the rows'
+    // own margin rather than a frame of slack either side of it.
+    occupancy.retain_gap((200., 356.));
+    assert_eq!(occupancy.retained_gap(&rows), Some((200., 356.)));
+}
+
+#[test]
+fn a_retained_gap_a_row_reaches_into_is_refused() {
+    // The agents list grew over the gap the figure held.
+    let occupancy = measured(&[(0., 500.)]);
+    occupancy.begin();
+    let rows = occupancy.occupied().expect("the panel was reported").bands;
+    occupancy.retain_gap((472., 640.));
+    assert_eq!(occupancy.retained_gap(&rows), None);
 }
 
 #[test]

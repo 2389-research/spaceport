@@ -21,6 +21,7 @@
 
 pub mod alien;
 pub mod beacon;
+mod census;
 pub mod draw;
 pub mod exo;
 pub mod fleet;
@@ -193,9 +194,9 @@ pub fn draws(ambient: Ambient) -> bool {
 /// panel with no room for a figure, or one nothing has measured yet — keeps the
 /// floor alone and gets no box to cut. The gap comes from what the sidebar
 /// measured on the frame before, and the gap the layer last drew a figure in is
-/// kept while it is still in contention with the roomiest run the rows leave,
-/// so a split does not move the figure until the rows free a clearly taller
-/// gap.
+/// kept while it is still clear of the rows and in contention with the roomiest
+/// run they leave, so a split does not move the figure until the rows free a
+/// clearly taller gap.
 ///
 /// A frame with nothing to draw — the blocked beacon with no agent blocked, or
 /// with no room for its mark — paints nothing at all, not even the floor, so the
@@ -221,7 +222,12 @@ pub fn layer(
                 // The canvas outlives this tick, so it takes its own handle on
                 // the measurement.
                 let measured = watched.clone();
-                let retained = watched.retained_gap();
+                // The gap the last frame drew in is offered again only while
+                // the rows still clear it: a row that moved into it would be
+                // drawn over otherwise.
+                let retained = seen
+                    .as_ref()
+                    .and_then(|seen| watched.retained_gap(&seen.bands));
                 let paints = scene.paints(&fleet);
                 // The pointer's place in the frame, and the creatures the frame
                 // is about to draw: the playfield keeps them, so the next hover

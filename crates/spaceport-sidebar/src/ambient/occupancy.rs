@@ -15,8 +15,10 @@
 //! The gap the layer last drew a study in is kept here beside the measurement:
 //! the layer hands it back to the stage on the next frame, so a split that
 //! changes which gap is largest does not move the figure while the runs it is
-//! choosing between are within a couple of pixels of each other.
+//! choosing between are within a couple of pixels of each other, and it hands it
+//! back only while the rows still leave it their own clearance.
 
+use super::stage;
 use gpui::{Bounds, Pixels};
 use std::{
     cell::{Cell, RefCell},
@@ -124,17 +126,22 @@ impl Occupancy {
     }
 
     /// The gap the ambient layer last drew a study in, in panel pixels from the
-    /// panel's top edge, or `None` before it has drawn one. The stage keeps it
-    /// only while it is still in contention with the roomiest run the rows
-    /// leave, so a gap that was chosen while the rows were longer is not drawn
-    /// in once they shrink.
-    pub(crate) fn retained_gap(&self) -> Option<(f32, f32)> {
-        self.retained.get()
+    /// panel's top edge, or `None` before it has drawn one or while the rows no
+    /// longer leave it the clearance `rows` gave it. The stage keeps a gap it is
+    /// offered only while it is still in contention with the roomiest run, so a
+    /// gap that was chosen while the rows were longer is not drawn in once they
+    /// shrink, and the clearance here is what stops a row that moved into a held
+    /// gap from being drawn over.
+    pub(crate) fn retained_gap(&self, rows: &[(f32, f32)]) -> Option<(f32, f32)> {
+        self.retained
+            .get()
+            .filter(|&(top, bottom)| stage::clears_rows(top, bottom, rows))
     }
 
     /// Remembers `gap`, in panel pixels from the panel's top edge, as the gap
     /// the ambient layer drew a study in: the stage holds it for the next frame
-    /// while it stays in contention with the roomiest run.
+    /// while it stays in contention with the roomiest run and the rows still
+    /// leave it [`retained_gap`](Self::retained_gap)'s clearance.
     pub(crate) fn retain_gap(&self, gap: (f32, f32)) {
         self.retained.set(Some(gap));
     }
