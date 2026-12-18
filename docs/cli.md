@@ -368,7 +368,13 @@ DEVICE on|off` saves whether Spaceport connects the device by itself after a
 restart, and `move DEVICE up|down` changes one device's place. `DEVICE` is a
 saved label or a saved address; a name that answers to one device's label and
 another's address is refused (exit 5) rather than guessed, and so is one the
-catalog does not hold. A rename whose `NAME` is empty, too long or carries a
+catalog does not hold. `readdress DEVICE ADDRESS` changes the device's address:
+the new address is opened once and must answer as the same Rex server under the
+same account, so a different server is refused and the saved record is left as
+it was. The label, place, automatic connection and the layout a restart would
+open follow the device, so they stay as they were, and the server's shells keep
+running. A running Spaceport applies the address when it next starts rather
+than changing a live connection now. A rename whose `NAME` is empty, too long or carries a
 control character is refused as bad arguments (exit 2) before any write, and a
 name another saved device answers to is refused as a conflict (exit 1). Every
 change is one record edit under the catalog's own

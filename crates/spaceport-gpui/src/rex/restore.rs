@@ -301,6 +301,33 @@ pub(crate) fn forget_in(dir: &Path, target: &str) -> Result<bool, Error> {
     Ok(true)
 }
 
+/// Run on the background executor, in the catalog's own directory. Moves one
+/// device's saved layout to the address it answers at now, so the next
+/// restart offers the pane back instead of nothing. An entry that already sat
+/// at `address` named the same server — the address step proved that — and is
+/// dropped in favour of the one being moved. A missing record, or one that
+/// names no such device, has nothing to move and is left as it is.
+pub(crate) fn readdress_in(dir: &Path, target: &str, address: &str) -> Result<bool, Error> {
+    if target == address {
+        return Ok(false);
+    }
+    let Some(mut record) = load_from(dir)? else {
+        return Ok(false);
+    };
+    if !record.devices.iter().any(|saved| saved.target == target) {
+        return Ok(false);
+    }
+    record.devices.retain(|saved| saved.target != address);
+    for saved in &mut record.devices {
+        if saved.target == target {
+            saved.target = address.to_owned();
+        }
+    }
+    record.saved_at = super::utc_seconds();
+    save_in(dir, &record)?;
+    Ok(true)
+}
+
 fn check_directory(dir: &Path) -> Result<bool, Error> {
     let meta = match fs::symlink_metadata(dir) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),

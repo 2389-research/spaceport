@@ -181,3 +181,79 @@ fn a_checked_address_for_a_device_that_is_gone_is_refused() -> anyhow::Result<()
     assert_eq!(fs::read(dir.join(FILE))?, before);
     Ok(())
 }
+
+/// One device's saved layout, as the quit that wrote the record left it.
+fn layout(target: &str) -> Value {
+    json!({
+        "pane": "b",
+        "pane_label": "docs",
+        "scroll": 0,
+        "tab": "w",
+        "target": target,
+        "workspace": "s",
+        "workspace_label": "studio",
+    })
+}
+
+#[test]
+fn a_readdress_moves_the_layout_a_restart_would_open() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("lab", "Lab"))?;
+    save_in(dir, &host("box", "Box"))?;
+    spaceport_state_file::write(
+        &dir.join("rex-restore.json"),
+        &json!({
+            "devices": [layout("lab"), layout("bench"), layout("box")],
+            "saved_at": 7,
+            "schema": "rex.restore.v1",
+        }),
+    )?;
+    update_in(
+        dir,
+        Mutation::Readdress {
+            addressed: addressed("bench"),
+            target: "lab".into(),
+        },
+    )?;
+    let record: Value = serde_json::from_slice(&fs::read(dir.join("rex-restore.json"))?)?;
+    let targets: Vec<&str> = record["devices"]
+        .as_array()
+        .map(|devices| {
+            devices
+                .iter()
+                .filter_map(|saved| saved["target"].as_str())
+                .collect()
+        })
+        .unwrap_or_else(|| panic!("the layout record holds devices"));
+    // The device's own entry moved to the address it answers at now; the
+    // entry that already named the new address was the same server's and
+    // gave way to it, and another device's layout is untouched.
+    assert_eq!(targets, vec!["bench", "box"]);
+    Ok(())
+}
+
+#[test]
+fn a_readdress_leaves_a_layout_record_that_names_another_device_as_it_was() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("lab", "Lab"))?;
+    spaceport_state_file::write(
+        &dir.join("rex-restore.json"),
+        &json!({
+            "devices": [layout("box")],
+            "saved_at": 7,
+            "schema": "rex.restore.v1",
+        }),
+    )?;
+    let before = fs::read(dir.join("rex-restore.json"))?;
+    update_in(
+        dir,
+        Mutation::Readdress {
+            addressed: addressed("bench"),
+            target: "lab".into(),
+        },
+    )?;
+    assert_eq!(fs::read(dir.join("rex-restore.json"))?, before);
+    Ok(())
+}
