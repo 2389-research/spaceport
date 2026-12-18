@@ -110,7 +110,8 @@ pub struct G<'a> {
     pub q: f32,
     /// The review control, from -1 to 1: the control doubled about its middle.
     pub m: f32,
-    /// The panel's width in local units.
+    /// The panel's width in local units: a readout at a share of it lands at
+    /// the same share across whichever panel the study is drawn in.
     pub unit_w: f32,
     /// The gap's height in local units.
     pub unit_h: f32,
@@ -142,8 +143,8 @@ impl<'a> G<'a> {
             t,
             q: TAU * t,
             m: control * 2. - 1.,
-            unit_w: w / stage.scale,
-            unit_h: stage.room / stage.scale,
+            unit_w: w / stage.scale_x,
+            unit_h: stage.room / stage.scale_y,
             stage,
             w,
             out,
@@ -169,12 +170,17 @@ impl<'a> G<'a> {
         if a <= 0.001 || p.len() < 2 {
             return;
         }
-        let (scale, ox, oy) = (self.stage.scale, self.stage.x, self.stage.y);
-        let points = p
-            .iter()
-            .map(|&(x, y)| (ox + scale * x, oy + scale * y))
-            .collect();
+        let points = p.iter().map(|&(x, y)| self.place(x, y)).collect();
         self.push(points, a, width, ink);
+    }
+
+    /// The panel point a local `(x, y)` lands on: the stage's scale across the
+    /// panel for `x`, its own down the gap for `y`.
+    fn place(&self, x: f32, y: f32) -> (f32, f32) {
+        (
+            self.stage.x + self.stage.scale_x * x,
+            self.stage.y + self.stage.scale_y * y,
+        )
     }
 
     /// `n` steps from 0 to 1 along `at`'s local points, drawn as one path
@@ -201,17 +207,16 @@ impl<'a> G<'a> {
         let mut local = core::mem::take(&mut self.scratch);
         local.clear();
         local.extend(points);
-        let (scale, ox, oy) = (self.stage.scale, self.stage.x, self.stage.y);
-        let panel = local
-            .iter()
-            .map(|&(x, y)| (ox + scale * x, oy + scale * y))
-            .collect();
+        let panel = local.iter().map(|&(x, y)| self.place(x, y)).collect();
         self.push(panel, a, width, ink);
         self.scratch = local;
     }
 
     /// `points`, already in panel pixels, pushed as one draw: the opacity, the
-    /// stroke width and the ink a study's shape carries.
+    /// stroke width and the ink a study's shape carries. A stroke keeps the
+    /// stage's vertical scale: a short gap already stretches every shape across,
+    /// and drawing the lines wider by the same share would thicken the figure
+    /// with the panel instead of stretching it.
     fn push(&mut self, points: Vec<(f32, f32)>, a: f32, width: f32, ink: Ink) {
         let alpha = if width > 0. {
             self.alpha(a)
@@ -221,7 +226,7 @@ impl<'a> G<'a> {
         self.out.push(Draw::Path {
             points,
             width: if width > 0. {
-                (self.stage.scale * width).max(HAIRLINE)
+                (self.stage.scale_y * width).max(HAIRLINE)
             } else {
                 0.
             },
@@ -242,11 +247,10 @@ impl<'a> G<'a> {
         if a <= 0.001 {
             return;
         }
-        let (scale, ox, oy) = (self.stage.scale, self.stage.x, self.stage.y);
-        let left = (ox + scale * at.0).max(0.);
-        let top = (oy + scale * at.1).max(self.stage.top);
-        let right = (ox + scale * (at.0 + size.0)).min(self.w);
-        let bottom = (oy + scale * (at.1 + size.1)).min(self.stage.bottom);
+        let (left, top) = self.place(at.0, at.1);
+        let (right, bottom) = self.place(at.0 + size.0, at.1 + size.1);
+        let (left, top) = (left.max(0.), top.max(self.stage.top));
+        let (right, bottom) = (right.min(self.w), bottom.min(self.stage.bottom));
         if right > left && bottom > top {
             self.out.push(Draw::Quad {
                 x: left,

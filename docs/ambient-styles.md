@@ -192,6 +192,16 @@ so a test can pin the shapes rather than the pixels.
   figure fades with the room it has. A gap at least 1.52 times the panel's
   width tall draws the figure with space round it; a shorter one draws it close
   to its width.
+- The studies are composed for a 232 px wide panel (`BASE_WIDTH`,
+  `crates/spaceport-sidebar/src/ambient/stage.rs`) and drawn across the width
+  the sidebar is set to, so a wider sidebar fills its own space rather than
+  leaving the study narrow in the middle of it. Down the panel the figure takes
+  that width's scale or the room's, whichever is smaller, so a short gap
+  stretches the figure across without letting it overrun the gap; a stroke
+  keeps the vertical scale, so its lines stay as fine as the gap allows.
+  Widening the sidebar past 232 px leaves the composition's own margin as the
+  only whitespace across the panel, and a 332 px sidebar with a short gap draws
+  about 92% of its width rather than 46%.
 - A study draws an ordered list of quads, strokes and fills, so the cost is the
   bounded number of shapes the handoff's `counts.json` caps.
 - Every ink comes from the theme: the primary accent, the muted ink, and the

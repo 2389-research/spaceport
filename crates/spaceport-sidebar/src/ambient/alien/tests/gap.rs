@@ -109,12 +109,15 @@ fn each_study_scales_its_own_span_into_the_gap() {
         spans,
         [232., 318., 245., 274., 240., 318., 239., 236., 300., 263.]
     );
-    // The taller study is drawn smaller in the same room, and the scale never
-    // asks for more than the room allows.
+    // The taller study is drawn shorter in the same room, and the vertical
+    // scale never asks for more than the room allows or the width's own scale.
     let room = 240.;
     let small = staged(1, 232., room, &[]);
-    assert!(small.scale < staged(0, 232., room, &[]).scale);
-    assert!(small.scale <= room / small.span);
-    assert!(small.scale <= 232. / 232.);
-    assert_eq!(staged(0, 0., 1., &[]).scale, 0.001);
+    assert!(small.scale_y < staged(0, 232., room, &[]).scale_y);
+    assert!(small.scale_y <= room / small.span);
+    assert!(small.scale_y <= 232. / 232.);
+    // The width's scale does not follow the room at all.
+    assert_eq!(small.scale_x, 232. / 232.);
+    let flat = staged(0, 0., 1., &[]);
+    assert_eq!((flat.scale_x, flat.scale_y), (0.001, 0.001));
 }

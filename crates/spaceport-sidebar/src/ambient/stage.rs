@@ -43,8 +43,9 @@ pub const BEACON_QUIET_ROOM: f32 = 12.;
 /// layout: below this the panel is crowded, and its figure is drawn closer.
 pub const WIDE_RATIO: f32 = 1.52;
 
-/// The width the studies are composed at, in logical pixels: [`Stage::scale`]
-/// is the panel's width against it, capped by the room.
+/// The width the studies are composed at, in logical pixels: [`Stage::scale_x`]
+/// is the panel's width against it, so a study fills a wider panel across, and
+/// [`Stage::scale_y`] is that same scale capped by the room.
 const BASE_WIDTH: f32 = 232.;
 
 /// The smallest scale a stage is drawn at, so a flat gap still yields finite
@@ -54,7 +55,7 @@ const MIN_SCALE: f32 = 0.001;
 /// The height each study is composed for, in logical pixels, in the review
 /// app's order — Phase Lock, Xenotype, Fold Engine, Rosetta, Intercept, Flux
 /// Stack, Sideband, Hypercage, Mind Map, Strata. A taller reserve draws the
-/// study larger, up to the width's own scale.
+/// study taller, up to the width's own scale.
 const SPANS: [f32; 10] = [232., 318., 245., 274., 240., 318., 239., 236., 300., 263.];
 
 /// The steps a second of the loop is measured in. A frame's phase is a whole
@@ -90,7 +91,9 @@ pub enum StageKind {
 }
 
 /// The room a study is given between the sidebar's occupied bands, and how it
-/// scales into it.
+/// scales into it: the panel's width sets both scales, and the room caps the
+/// vertical one, so a short gap in a wide panel stretches the figure across
+/// rather than holding it to its composed width.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stage {
     /// The top of the gap, in panel pixels from the panel's top edge.
@@ -106,9 +109,15 @@ pub struct Stage {
     pub strength: f32,
     /// Which layout the room admits.
     pub kind: StageKind,
-    /// Panel pixels per local unit of a study's own coordinates: 1 for the
-    /// blocked beacon, whose mark is laid out in panel pixels.
-    pub scale: f32,
+    /// Panel pixels per local unit across the panel: the panel's width over
+    /// the composed `BASE_WIDTH`, so the composed figure reaches the panel's
+    /// width wherever the sidebar is set. The blocked beacon lays its mark out
+    /// in panel pixels, so both its scales are 1.
+    pub scale_x: f32,
+    /// Panel pixels per local unit down the panel: the width's own scale, held
+    /// under what the room allows, so a short gap stretches the figure across
+    /// rather than letting it overrun the gap.
+    pub scale_y: f32,
     /// The height the study is composed for, in local pixels: [`BEACON_ROOM`]
     /// for the blocked beacon's mark.
     pub span: f32,
@@ -205,7 +214,8 @@ pub(super) fn stage_span_retaining(
         room,
         strength,
         kind,
-        scale: (w / BASE_WIDTH).min(room / span).max(MIN_SCALE),
+        scale_x: (w / BASE_WIDTH).max(MIN_SCALE),
+        scale_y: (w / BASE_WIDTH).min(room / span).max(MIN_SCALE),
         span,
         animate: !off && room > QUIET_ROOM,
         x: w / 2.,
@@ -217,10 +227,11 @@ pub(super) fn stage_span_retaining(
 /// lit on the beacon's own terms.
 ///
 /// A beacon is a lamp a few pixels across, not a figure composed for a study's
-/// span, so its mark is laid out in panel pixels at the middle of the gap
-/// (`scale` 1) and keeps that size however wide the panel or tall the room. Its
-/// strength ramps over [`BEACON_QUIET_ROOM`] to [`BEACON_ROOM`] — the gap its
-/// own glow spans — rather than over the 56 to 169 pixels a study fades across.
+/// span, so its mark is laid out in panel pixels at the middle of the gap —
+/// both scales 1 — and keeps that size however wide the panel or tall the
+/// room. Its strength ramps over [`BEACON_QUIET_ROOM`] to [`BEACON_ROOM`] —
+/// the gap its own glow spans — rather than over the 56 to 169 pixels a study
+/// fades across.
 ///
 /// `bands`, `off` and `retained` mean what they do for [`stage_retaining()`].
 pub(super) fn stage_beacon_retaining(
@@ -245,7 +256,8 @@ pub(super) fn stage_beacon_retaining(
         } else {
             StageKind::Quiet
         },
-        scale: 1.,
+        scale_x: 1.,
+        scale_y: 1.,
         span: BEACON_ROOM,
         animate: lit,
         x: w / 2.,

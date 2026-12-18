@@ -129,21 +129,27 @@ fn no_draw_after_the_floor_is_drawn_only_under_a_row() {
             for draw in drawn.draws.iter().skip(1) {
                 let (top, bottom, left, right) = bounds_of(draw);
                 let at = format!("{shown:?} at {step}: {draw:?}");
-                assert!(
-                    left >= clip.x - 1e-3 && right <= clip.x + clip.w + 1e-3,
-                    "{at}"
-                );
                 match draw {
                     // A quad is laid inside the gap, so it never needs the clip.
                     Draw::Quad { .. } => {
+                        assert!(
+                            left >= clip.x - 1e-3 && right <= clip.x + clip.w + 1e-3,
+                            "{at}"
+                        );
                         assert!(
                             top >= clip.y - 1e-3 && bottom <= clip.y + clip.h + 1e-3,
                             "{at}"
                         );
                     }
-                    // A stroke or fill may pass out of the gap; it must still
-                    // reach into it, or nothing of it is drawn at all.
+                    // A stroke or fill may pass out of the gap, and out of the
+                    // panel's width where its study is composed wider than the
+                    // base: it must still reach into the clip, or nothing of it
+                    // is drawn at all.
                     Draw::Path { .. } => {
+                        assert!(
+                            right > clip.x && left < clip.x + clip.w,
+                            "a draw outside the panel: {at}"
+                        );
                         assert!(
                             bottom > clip.y && top < clip.y + clip.h,
                             "a draw outside the gap: {at}"
@@ -179,6 +185,49 @@ fn the_gap_is_the_open_space_under_the_rows() {
         assert_eq!(drawn.clip().y, 472., "{style:?}");
         assert_eq!(drawn.clip().h, 168., "{style:?}");
         assert!(drawn.draws.len() > 1, "{style:?}");
+    }
+}
+
+/// A short gap holds the figure to the room it has down the panel and stretches
+/// it across the panel it was given: the owner's wide sidebar drew the study at
+/// its composed width in the middle of twice the space, so the width is now the
+/// figure's to use.
+#[test]
+fn a_wider_panel_stretches_the_figure_across_it() {
+    // Vector Hive, the study the wide sidebar was reported against.
+    let study = Scene::Study(Study::Exo(11));
+    let narrow = frame(study, 232., 640., 3., &OCCUPIED, 0);
+    let wide = frame(study, 400., 640., 3., &OCCUPIED, 0);
+    // The rows leave the same gap in both panels, shorter than the study's own
+    // span, so the vertical scale is the room's and the width does not move it.
+    assert_eq!(narrow.stage.room, wide.stage.room);
+    assert_eq!(narrow.stage.scale_y, wide.stage.scale_y);
+    let (narrow_top, narrow_bottom, narrow_left, narrow_right) = drawn_bounds(&narrow);
+    let (wide_top, wide_bottom, wide_left, wide_right) = drawn_bounds(&wide);
+    let (narrow_w, wide_w) = (232., 400.);
+    let share = wide_w / narrow_w;
+    let across = (wide_right - wide_left) / (narrow_right - narrow_left);
+    assert!(
+        (across - share).abs() < 1e-3,
+        "the figure was drawn {across} times as wide, not {share}"
+    );
+    let down = (wide_bottom - wide_top) - (narrow_bottom - narrow_top);
+    assert!(down.abs() < 1e-3, "the figure changed height by {down}");
+    // The composition's own margin is all the whitespace left: its outer mark
+    // sits the same small share in from each edge of the panel at both widths.
+    let insets = |w: f32, left: f32, right: f32| (left / w, (w - right) / w);
+    for (narrow_inset, wide_inset) in [
+        insets(narrow_w, narrow_left, narrow_right),
+        insets(wide_w, wide_left, wide_right),
+    ] {
+        assert!(
+            (narrow_inset - wide_inset).abs() < 1e-3,
+            "{narrow_inset} against {wide_inset}"
+        );
+        assert!(
+            narrow_inset < 0.05,
+            "{narrow_inset} of the panel is left bare"
+        );
     }
 }
 
@@ -240,6 +289,21 @@ fn a_study_in_open_space_reads_above_the_floor() {
         assert!(bright > FLOOR + 0.05, "{style:?} only reached {bright}");
         assert!(bright <= MAX_ALPHA, "{style:?} reached {bright}");
     }
+}
+
+/// The top, bottom, left and right of everything `frame` draws after its floor.
+fn drawn_bounds(frame: &Frame) -> (f32, f32, f32, f32) {
+    let mut bounds = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
+    for draw in frame.draws.iter().skip(1) {
+        let (top, bottom, left, right) = bounds_of(draw);
+        bounds = (
+            bounds.0.min(top),
+            bounds.1.max(bottom),
+            bounds.2.min(left),
+            bounds.3.max(right),
+        );
+    }
+    bounds
 }
 
 /// The left, right, top and bottom of `draw`'s own points.
