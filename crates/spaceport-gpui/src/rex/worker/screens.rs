@@ -181,6 +181,13 @@ impl Channel {
             guard: _guard,
         } = self;
         let mut pending: Option<Arc<Target>> = None;
+        // Requests sent whose answers have not come back, and ticks the
+        // channel has gone without answering while one is outstanding. A
+        // target change or a full request queue must not stop the count: the
+        // worker still owns an unanswered export either way. A stream that
+        // stops answering stops being live at the budget below.
+        let mut outstanding: u32 = 0;
+        let mut waiting: u32 = 0;
         loop {
             cx.background_executor()
                 .timer(Duration::from_millis(100))
@@ -200,6 +207,8 @@ impl Channel {
                     Ok(export) => {
                         let (requested, result) = export?;
                         *attempt = 0;
+                        outstanding = outstanding.saturating_sub(1);
+                        waiting = 0;
                         if pending
                             .as_ref()
                             .is_some_and(|request| Arc::ptr_eq(request, &requested))
@@ -216,7 +225,20 @@ impl Channel {
                         failed(device, cx);
                         return Ok(false);
                     }
-                    Err(TryRecvError::Empty) => {}
+                    Err(TryRecvError::Empty) => {
+                        if outstanding > 0 {
+                            waiting = waiting.saturating_add(1);
+                            if waiting == crate::rex::budget::SCREEN_STALL_TICKS
+                                && let Some(monitor) = Monitor::find_mut(device, cx)
+                                && monitor.screens.health == Some(Health::Live)
+                            {
+                                // The export went unanswered past its budget:
+                                // the last complete frame is not live cells
+                                // any more until a fresh one lands.
+                                monitor.screens.health = Some(Health::Stale);
+                            }
+                        }
+                    }
                 }
                 if pending.is_none()
                     && let Some(target) = target
@@ -224,6 +246,7 @@ impl Channel {
                     let request = Arc::new(target);
                     if send.try_send(request.clone()).is_ok() {
                         pending = Some(request);
+                        outstanding = outstanding.saturating_add(1);
                     }
                 }
                 Ok(true)

@@ -74,3 +74,5 @@ fn losing_sample_stream_does_not_disable_live_workspace_selection(cx: &mut gpui:
         assert!(!monitor.select(&("s".into(), "a".into()), crate::rex::tests::surface()));
     })
 }
+
+mod stall;
