@@ -178,8 +178,8 @@ fn the_gap_is_the_open_space_under_the_rows() {
 fn a_study_keeps_the_gap_it_drew_in_only_while_it_is_still_in_contention() {
     for (style, study) in studies() {
         // The row under the held 392..572 moved up four pixels to 580,
-        // leaving the held run 180 tall against a roomiest one of 176: a
-        // difference inside the tie, so the study stays where it is.
+        // leaving the held run 180 tall against a roomiest one of 176: the
+        // held gap is still the roomier one, so the study stays where it is.
         let held = frame_retaining(
             study,
             232.,
@@ -193,8 +193,8 @@ fn a_study_keeps_the_gap_it_drew_in_only_while_it_is_still_in_contention() {
             (392., 572.),
             "{style:?}"
         );
-        // The rows collapsed, leaving 212..640 at 428 tall: four times the held
-        // 472..640, so the study takes the run the rows freed.
+        // The rows collapsed, leaving 212..640 at 428 tall: more than twice the
+        // held 472..640, so the study takes the run the rows freed.
         let freed = frame_retaining(study, 232., 640., 3., &[(0., 200.)], Some((472., 640.)));
         assert_eq!(
             (freed.stage.top, freed.stage.bottom),

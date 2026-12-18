@@ -8,8 +8,9 @@ const PANEL: (f32, f32) = (232., 640.);
 fn a_retained_gap_holds_while_a_roomier_run_is_within_the_tie() {
     // A drag moved the row under the figure four pixels down to 368, so the
     // run the rows leave is 156 tall while the figure still holds a 164-tall
-    // gap they keep clear: a difference inside TIE, so the figure stays where
-    // it is rather than shrinking into the run the drag left.
+    // gap they keep clear: the held gap is still the roomier one, so the
+    // figure stays where it is rather than shrinking into the run the drag
+    // left.
     let stage = stage_retaining(
         0,
         PANEL.0,
@@ -23,10 +24,42 @@ fn a_retained_gap_holds_while_a_roomier_run_is_within_the_tie() {
 }
 
 #[test]
+fn a_retained_gap_within_the_tie_of_a_roomier_run_stays() {
+    // The run the rows leave is 156 tall and the held gap is 154: two short,
+    // exactly TIE, so the figure stays in the gap it drew in as a drag moves
+    // the row past it.
+    let stage = stage_retaining(
+        0,
+        PANEL.0,
+        PANEL.1,
+        &[(0., 188.), (368., 640.)],
+        false,
+        Some((202., 356.)),
+    );
+    assert_eq!((stage.top, stage.bottom), (202., 356.));
+    assert!(stage.animate);
+}
+
+#[test]
+fn a_retained_gap_a_taller_run_beats_by_more_than_the_tie_is_dropped() {
+    // Three short of the run the rows leave: outside TIE, so the figure moves
+    // into the roomier run.
+    let stage = stage_retaining(
+        0,
+        PANEL.0,
+        PANEL.1,
+        &[(0., 188.), (368., 640.)],
+        false,
+        Some((203., 356.)),
+    );
+    assert_eq!((stage.top, stage.bottom), (200., 356.));
+}
+
+#[test]
 fn a_retained_gap_a_roomier_run_beats_is_dropped() {
     // The workspaces list collapsed: the gap the figure holds under the rows is
-    // still clear of them and still roomy, but the panel leaves one four times
-    // as tall, so the figure fills that instead of staying small and low.
+    // still clear of them and still roomy, but the panel leaves one more than
+    // twice as tall, so the figure fills that instead of staying small and low.
     let stage = stage_retaining(
         0,
         PANEL.0,

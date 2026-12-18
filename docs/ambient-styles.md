@@ -140,7 +140,7 @@ so a test can pin the shapes rather than the pixels.
   every time term in a scene is a whole number of turns in it, so the loop
   repeats without a seam.
 - A frame's phase is the loop's seconds rounded to a step of 1e-8 s and wrapped
-  in the loop's 1.2e9 steps (`crates/spaceport-sidebar/src/ambient/stage.rs:173`),
+  in the loop's 1.2e9 steps (`crates/spaceport-sidebar/src/ambient/stage.rs`),
   so the same instant always gives the same geometry, however the clock reached
   it, and the loop has no seam at its end.
 - The layer asks for at most 60 frames a second (`AMBIENT_MAX_FPS`,
@@ -193,7 +193,7 @@ Mockups:
 
 What the checks cover:
 
-- `cargo test -p spaceport-sidebar --lib` runs 325 tests: the stage and gap
+- `cargo test -p spaceport-sidebar --lib` runs 330 tests: the stage and gap
   arithmetic, the floor and clipping of every study, the 12 s seam, the same
   arguments giving the same frame, and each study's peak draw count against the
   handoff's `counts.json` (for example
