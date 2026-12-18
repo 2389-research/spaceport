@@ -10,7 +10,7 @@ use spaceport_rex_client::{Error, Result, control};
 use spaceport_rex_runtime::{
     device::DeviceKey,
     epoch::Epoch,
-    subscription::{Delivered, Feed, Publisher, handoff},
+    subscription::{Delivered, Feed, Publisher, open},
 };
 #[cfg(target_os = "macos")]
 use std::{
@@ -62,11 +62,10 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
         screens::install(PathBuf::from(&path), cx);
     }
     // The preview socket is this observer's device: the runtime mints the
-    // generation and the monitor holds it, so this connection's rosters are the
-    // only ones it takes.
-    let epoch = Epoch::begin(DeviceKey::new(&path.to_string_lossy()));
-    cx.global_mut::<Monitor>().epoch = Some(epoch.clone());
-    let (send, receive) = handoff(epoch);
+    // generation and hands back the handoff with it, so the monitor holds the
+    // one epoch this connection's rosters carry.
+    let (epoch, send, receive) = open(DeviceKey::new(&path.to_string_lossy()));
+    cx.global_mut::<Monitor>().epoch = Some(epoch);
     let socket = std::io::stdin()
         .as_fd()
         .try_clone_to_owned()
@@ -117,8 +116,14 @@ pub(super) fn receive_observations(
             let delivered = match receive.latest() {
                 Some(delivered) => delivered,
                 // The observer that filled this handoff is gone without saying
-                // why: this connection is over all the same.
-                None if receive.closed() => Delivery::Ended(Error::Disconnected),
+                // why: this connection is over all the same. A contended slot
+                // and an empty one both read as `None`, so ask the slot once
+                // more before ending: a final complete roster the publisher
+                // filled after this take must be taken, not synthesized over.
+                None if receive.closed() => match receive.latest() {
+                    Some(delivered) => delivered,
+                    None => Delivery::Ended(Error::Disconnected),
+                },
                 None => continue,
             };
             let superseded = receive.superseded();

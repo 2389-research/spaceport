@@ -8,11 +8,16 @@
 //! [`Epoch`] of the connection that fills it, so the window can tell whether a
 //! delivery belongs to the connection a device holds now or to one it has left.
 //!
+//! A connection is opened as one unit with [`open`]: the runtime mints the
+//! generation, and the same call hands back the publishing half its streams
+//! fill and the half the window takes. The window never mints a generation of
+//! its own.
+//!
 //! A connection delivers a roster or the one report that ended it, and nothing
 //! in between: a partial frame is never published, so the last complete roster
 //! stands rather than a mixture.
 
-use crate::{Error, Result, epoch::Epoch};
+use crate::{Error, Result, device::DeviceKey, epoch::Epoch};
 use std::{
     sync::{
         Arc, Mutex, TryLockError,
@@ -24,7 +29,7 @@ use std::{
 
 /// Complete rosters a device may queue for the window: one slot the newest
 /// replaces. A flood costs one roster per device, never a growing backlog.
-pub const QUEUED_ROSTERS: usize = 1;
+pub(crate) const QUEUED_ROSTERS: usize = 1;
 
 /// How long the window waits for a connection's first roster before the
 /// attempt counts as lost, which is the deadline a verified device is saved
@@ -62,7 +67,7 @@ pub struct Feed<T, E> {
 
 /// The one handoff for connection `epoch`. A device holds one per connection
 /// and takes from it until the device is opened again.
-pub fn handoff<T, E>(epoch: Epoch) -> (Publisher<T, E>, Feed<T, E>) {
+fn handoff<T, E>(epoch: Epoch) -> (Publisher<T, E>, Feed<T, E>) {
     let latest = Latest::<T, E>::default();
     let superseded = Superseded::default();
     let (signal, receive) = mpsc::sync_channel(QUEUED_ROSTERS);
@@ -79,6 +84,21 @@ pub fn handoff<T, E>(epoch: Epoch) -> (Publisher<T, E>, Feed<T, E>) {
             superseded,
         },
     )
+}
+
+/// Open one connection to `device` as a unit: the generation the runtime mints
+/// for it, the publishing half its streams fill, and the half the window takes.
+/// The window compares the returned [`Epoch`] with the one a delivery carries
+/// and never mints one of its own, so a result from a connection the device has
+/// left cannot land.
+///
+/// The caller holds the epoch it was handed: a delivery is taken only while the
+/// device's epoch still carries it, and a delivery from a connection the device
+/// has left is dropped.
+pub fn open<T, E>(device: DeviceKey) -> (Epoch, Publisher<T, E>, Feed<T, E>) {
+    let epoch = Epoch::begin(device);
+    let (publisher, feed) = handoff(epoch.clone());
+    (epoch, publisher, feed)
 }
 
 impl<T, E> Publisher<T, E> {

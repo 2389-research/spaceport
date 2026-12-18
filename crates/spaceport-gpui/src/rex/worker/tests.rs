@@ -16,7 +16,8 @@ fn roster() -> Result<Roster> {
 
 /// One connection's handoff, stamped with the generation it delivers under.
 fn opened() -> (Publisher<Observation, Error>, Feed<Observation, Error>) {
-    handoff(Epoch::begin(DeviceKey::new("local://")))
+    let (_, publish, feed) = open(DeviceKey::new("local://"));
+    (publish, feed)
 }
 
 #[test]

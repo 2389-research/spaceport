@@ -424,15 +424,19 @@ impl Monitor {
         };
         // Only a device that answered before is opened again by the app: a
         // first attempt that verified nothing is the user's to retry from the
-        // picker.
+        // picker. The epoch names the device it was minted for, so the retry is
+        // scattered by the address the connection was opened on even when the
+        // window holds no target string (the preview device).
         if self.observation.is_some() {
-            self.retry.failed(
-                failure,
-                &spaceport_rex_runtime::device::DeviceKey::new(
-                    self.device.as_deref().unwrap_or_default(),
-                ),
-                std::time::Instant::now(),
+            let key = self.epoch.as_ref().map_or_else(
+                || {
+                    spaceport_rex_runtime::device::DeviceKey::new(
+                        self.device.as_deref().unwrap_or_default(),
+                    )
+                },
+                |epoch| epoch.device().clone(),
             );
+            self.retry.failed(failure, &key, std::time::Instant::now());
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if !self.retry.waiting() {

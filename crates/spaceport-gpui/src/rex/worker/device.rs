@@ -52,8 +52,7 @@ impl Ready {
         let screens = screens::Channel::start(control::Screens::open(screens, &pin)?)?;
         // The runtime mints this attempt's generation before either stream
         // starts, so everything they deliver is stamped with it.
-        let epoch = Epoch::begin(DeviceKey::new(target));
-        let (send, receive) = handoff(epoch.clone());
+        let (epoch, send, receive) = open(DeviceKey::new(target));
         std::thread::Builder::new()
             .name("rex-device".into())
             .spawn(move || {

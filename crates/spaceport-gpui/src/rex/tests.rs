@@ -11,7 +11,7 @@ use spaceport_rex_client::Error;
 use spaceport_rex_runtime::{
     device::DeviceKey,
     epoch::Epoch,
-    subscription::{Delivered, Feed, Publisher, handoff},
+    subscription::{Delivered, Feed, Publisher, open},
 };
 mod actions;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -174,7 +174,8 @@ fn a_delivery_from_a_replaced_connection_changes_nothing(cx: &mut gpui::TestAppC
         cx.set_global(crate::menu::devices::RexDevices::default());
         let mut monitor = Monitor::alongside_herdr();
         monitor.device = Some("lab".into());
-        monitor.epoch = Some(Epoch::begin(DeviceKey::new("lab")));
+        let (epoch, _, _) = open::<Observation, Error>(DeviceKey::new("lab"));
+        monitor.epoch = Some(epoch);
         monitor.publish(sample());
         monitor.screens.health = Some(Health::Live);
         monitor.register(cx);
@@ -221,8 +222,7 @@ fn observer(
     Feed<Observation, Error>,
     Epoch,
 ) {
-    let epoch = Epoch::begin(DeviceKey::new(target));
-    let (publish, feed) = handoff(epoch.clone());
+    let (epoch, publish, feed) = open(DeviceKey::new(target));
     (publish, feed, epoch)
 }
 
