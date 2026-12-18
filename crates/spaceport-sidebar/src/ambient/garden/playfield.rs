@@ -243,6 +243,13 @@ impl Playfield {
         if !press.is_some_and(|press| near(press, landed)) {
             return;
         }
+        // Under reduced motion the scene's clock is held at zero, so a touch
+        // stamped on its frame would never age and the held frame would keep
+        // the nudge or the ripple forever: leave no touch there. The row a
+        // click opens above still opens.
+        if cx.reduce_motion() {
+            return;
+        }
         let glyphs = self.glyphs.borrow();
         let touch = touch_of(&glyphs, landed, self.now.get());
         *self.touch.borrow_mut() = Some(touch);

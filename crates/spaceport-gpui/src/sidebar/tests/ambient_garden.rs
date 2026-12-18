@@ -434,6 +434,38 @@ fn a_press_and_release_in_the_gap_reach_the_cartridge(cx: &mut TestAppContext) {
     }
 }
 
+/// A click under reduced motion leaves no touch: the held frame's clock stays
+/// at zero, so a nudge or a ripple stamped on it would never age and the held
+/// frame would show it forever. A click on an empty spot of the gap opens no
+/// row and settles nothing; a later redraw of the held frame keeps that true.
+#[gpui::test]
+fn a_click_in_the_held_garden_leaves_no_touch(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (panel, cx) = drawn(&[AgentStatus::Idle, AgentStatus::Idle], cx);
+    let layer = cx
+        .debug_bounds("sidebar-ambient")
+        .expect("the scene is drawn");
+    let gap = cx
+        .debug_bounds("sidebar-ambient-gap")
+        .expect("the garden draws its creatures");
+    let corner = point(layer.left() + px(2.), gap.top() + px(2.));
+    cx.simulate_click(corner, Modifiers::default());
+    assert_eq!(
+        touch(&panel, cx),
+        None,
+        "a click in the held garden left a touch that can never settle"
+    );
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(panel.pending_navigation, None, "the gap opened a row");
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    assert_eq!(
+        touch(&panel, cx),
+        None,
+        "the held frame kept the click across a redraw"
+    );
+}
+
 /// A click on a creature is still the row's own visit and is the garden's too:
 /// it opens that agent's row exactly as it always has, and nudges the creature
 /// it landed on.
