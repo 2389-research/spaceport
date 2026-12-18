@@ -12,6 +12,7 @@ use crate::menu::Page;
 use crate::sidebar::layout_tests::{fixture_window, full_draw};
 use gpui::{Entity, TestAppContext, VisualTestContext, point, px, size};
 use spaceport_settings::Ambient;
+use spaceport_settings_window::pages::sidebar::ambient;
 use std::path::PathBuf;
 
 /// A window whose sidebar draws `ambient`, at a comfortable panel size.
@@ -315,6 +316,23 @@ fn node<'a>(tree: &'a serde_json::Value, id: &str) -> &'a serde_json::Value {
         .unwrap_or_else(|| panic!("{id} names a node in the tree"))
 }
 
+/// The style one Right steps to from `ambient`: the tile after it among the
+/// gallery's tiles, which is a step and not a jump to the end.
+fn stepped_from(ambient: Ambient) -> Ambient {
+    let tiles: Vec<Ambient> = ambient::items("")
+        .into_iter()
+        .filter_map(|item| match item {
+            ambient::Item::Tile(style) => Some(style),
+            _ => None,
+        })
+        .collect();
+    let index = tiles
+        .iter()
+        .position(|style| *style == ambient)
+        .unwrap_or_else(|| panic!("{ambient:?} is one of the gallery's tiles"));
+    tiles[index + 1]
+}
+
 /// The cursor the popover's keys step is announced as well as the Settings
 /// page's: the gallery takes the keyboard from the field on the first cursor
 /// key, so the tile it lands on is the list's active descendant — the node
@@ -350,8 +368,31 @@ fn the_popover_announces_the_cursor_its_keys_step(cx: &mut TestAppContext) {
         cursor["aria"]["selected"], true,
         "the cursor reads as the style the pick would keep"
     );
+    let stepped = stepped_from(Ambient::Lock);
+    assert_eq!(
+        cursor["aria"]["label"],
+        spaceport_i18n::message(stepped.message(), &[]),
+        "the cursor names the style one Right stepped to"
+    );
+}
+
+/// The popover hands the keys its gallery does not answer back to its field, so
+/// a reader who steps the cursor with the keys and then types filters the
+/// gallery again instead of typing into a list that takes nothing.
+#[gpui::test]
+fn the_popover_applies_the_keys_its_gallery_does_not_answer(cx: &mut TestAppContext) {
+    let (view, cx) = gallery_window(Ambient::Lock, cx);
+    open(&view, cx);
+    cx.simulate_keystrokes("down");
+    draw(cx);
+    cx.simulate_keystrokes("v");
+    draw(cx);
     assert!(
-        cursor["aria"]["label"].is_string(),
-        "the cursor names its style"
+        cx.debug_bounds("settings-ambient-tile-vigil").is_some(),
+        "the character the gallery handed back filtered the gallery"
+    );
+    assert!(
+        cx.debug_bounds("settings-ambient-tile-strata").is_none(),
+        "the query narrowed the gallery to the styles its character names"
     );
 }

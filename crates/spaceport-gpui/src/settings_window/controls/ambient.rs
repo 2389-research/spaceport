@@ -3,6 +3,7 @@
 //! pick commits.
 // i18n: migrated
 use super::*;
+use crate::ambient_picker::hand_back_to_field;
 use crate::search_input::{Changed, SearchInput};
 use spaceport_settings::Ambient;
 use spaceport_settings_window::look::SettingsLook;
@@ -160,9 +161,10 @@ impl SettingsWindow {
     /// reaches the field to filter with.
     ///
     /// The gallery answers its own keys while it holds the keyboard. Every other
-    /// key is the field's, so it hands the keyboard back: a reader who steps the
-    /// cursor and then goes on typing filters the gallery again instead of
-    /// stepping it.
+    /// key is the field's, and it was dispatched along the gallery's path, where
+    /// the field is not: it is handed back and applied to the field once, so a
+    /// reader who steps the cursor and then goes on typing filters the gallery
+    /// again instead of stepping it, and loses no key on the way.
     fn ambient_picker_key(
         &mut self,
         event: &KeyDownEvent,
@@ -184,9 +186,9 @@ impl SettingsWindow {
             .and_then(|picker| picker.key(event, columns));
         let Some(intent) = intent else {
             // A key the gallery has nothing for is the field's: it takes the
-            // keyboard back, and the query it types filters the gallery again.
-            let focus = self.controls.ambient.search.read(cx).focus.clone();
-            window.focus(&focus, cx);
+            // keyboard back, and the query it types or edits filters the gallery
+            // again.
+            hand_back_to_field(&self.controls.ambient.search.clone(), event, window, cx);
             return;
         };
         cx.stop_propagation();
