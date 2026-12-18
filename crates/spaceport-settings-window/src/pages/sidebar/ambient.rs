@@ -99,29 +99,35 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     "settings-ambient-picker-search",
     "settings-ambient-picker-title",
     "settings-ambient-section-alien",
+    "settings-ambient-section-duty-cycle",
     "settings-ambient-section-exo",
     "settings-ambient-section-fleet",
     "settings-ambient-section-off",
 ];
 
 /// A group of [`Ambient::ALL`]: Off alone, the fleet the beacon belongs to, the
-/// ten Alien Instruments studies, or the sixteen Exo Array ones.
+/// ten Alien Instruments studies, the sixteen Exo Array ones, or the Duty Cycle's
+/// ten.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Alien,
     Exo,
+    DutyCycle,
     Fleet,
     Off,
 }
 
 impl Section {
-    /// Every group, in the order the gallery lists them.
+    /// Every group, in the order the gallery lists them. A family whose styles
+    /// the picker does not offer yet is not listed: the gallery names a group to
+    /// hold its tiles, and a heading over none of them is a heading for nothing.
     pub const ALL: &[Self] = &[Self::Off, Self::Fleet, Self::Alien, Self::Exo];
 
     /// The message naming the group.
     const fn message(self) -> &'static str {
         match self {
             Self::Alien => "settings-ambient-section-alien",
+            Self::DutyCycle => "settings-ambient-section-duty-cycle",
             Self::Fleet => "settings-ambient-section-fleet",
             Self::Exo => "settings-ambient-section-exo",
             Self::Off => "settings-ambient-section-off",
@@ -206,6 +212,10 @@ pub fn section(ambient: Ambient) -> Section {
         Some(Scene::Beacon | Scene::Garden) => Section::Fleet,
         Some(Scene::Study(Study::Alien(_))) => Section::Alien,
         Some(Scene::Study(Study::Exo(_))) => Section::Exo,
+        // The Duty Cycle's seven ported studies have no style in [`Ambient`] yet,
+        // so nothing reaches this group: it joins [`Section::ALL`] when the picker
+        // offers its styles.
+        Some(Scene::Study(Study::DutyCycle(_))) => Section::DutyCycle,
     }
 }
 
