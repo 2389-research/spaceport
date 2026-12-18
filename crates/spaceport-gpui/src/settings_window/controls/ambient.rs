@@ -106,8 +106,8 @@ impl SettingsWindow {
                     items: picker.items(),
                     query: &query,
                     selected: picker.selected(),
-                    viewport_height: height,
-                    viewport_width: width,
+                    tile_width: ambient::tile_width(width),
+                    gallery_height: ambient::gallery_height(height),
                 },
                 ambient::Supplied {
                     search: self.controls.ambient.search.clone().into_any_element(),
@@ -130,9 +130,16 @@ impl SettingsWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.dismiss_ambient_picker(window, cx);
-        if let ambient::Report::Pick(style) = report {
-            self.set_ambient(style, cx);
+        match report {
+            // The Sidebar page shows the scene in its own row and previews on
+            // every other control, so the tile under the pointer needs nothing
+            // drawn here; the main window's popover draws the live sidebar.
+            ambient::Report::Preview(_) => {}
+            ambient::Report::Dismiss => self.dismiss_ambient_picker(window, cx),
+            ambient::Report::Pick(style) => {
+                self.dismiss_ambient_picker(window, cx);
+                self.set_ambient(style, cx);
+            }
         }
     }
 

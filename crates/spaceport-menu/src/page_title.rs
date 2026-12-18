@@ -31,6 +31,7 @@ pub fn name(page: Page) -> SharedString {
         Page::AddDevice => fl!("menu-page-add-device"),
         Page::AddWsl => fl!("menu-page-add-wsl-distribution"),
         Page::AgentSkill => fl!("menu-page-install-the-agent-skill"),
+        Page::AmbientStyle => fl!("menu-page-ambient-style"),
         Page::Application => fl!("menu-page-menu"),
         Page::Update => fl!("menu-page-update"),
         Page::CoreMenu => fl!("menu-page-tab-or-pane"),

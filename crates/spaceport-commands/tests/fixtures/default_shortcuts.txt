@@ -1,6 +1,9 @@
 about linux: -
 about macos: -
 about windows: -
+ambient_style linux: -
+ambient_style macos: -
+ambient_style windows: -
 back linux: ctrl-shift-[ ctrl-{
 back macos: cmd-[
 back windows: ctrl-shift-[ ctrl-{

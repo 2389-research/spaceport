@@ -11,6 +11,7 @@ mod actions;
 mod agent_entry;
 mod agent_skill;
 mod ago;
+mod ambient_picker;
 mod app;
 #[cfg(any(target_os = "macos", windows, test))]
 mod app_badge;

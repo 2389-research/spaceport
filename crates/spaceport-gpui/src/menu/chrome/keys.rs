@@ -50,6 +50,15 @@ impl SpaceportWindow {
                 return;
             }
         }
+        // The gallery takes its keys on the popover itself, in the capture
+        // phase, so the field it is typed into keeps the rest: a key that
+        // reaches here never came from inside the popover, and the gallery
+        // still answers it. Only the platform's text input comes through
+        // untouched.
+        if self.menu.page == Some(Page::AmbientStyle) {
+            self.ambient_picker_key(event, window, cx);
+            return;
+        }
         if self.menu.page == Some(Page::DeviceTheme) {
             self.device_theme_key(event, window, cx);
             return;

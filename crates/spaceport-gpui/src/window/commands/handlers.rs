@@ -202,6 +202,18 @@ impl SpaceportWindow {
         Run::Done
     }
 
+    /// The ambient gallery beside the sidebar, where a pick keeps only
+    /// `[sidebar] ambient`.
+    pub(super) fn command_ambient_style(
+        &mut self,
+        _command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Run {
+        self.open_ambient_picker(window, cx);
+        Run::Done
+    }
+
     pub(super) fn command_themes(
         &mut self,
         _command: Command,

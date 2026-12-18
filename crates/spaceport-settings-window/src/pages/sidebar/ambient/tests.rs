@@ -19,32 +19,59 @@ struct Harness {
     query: String,
     selected: usize,
     theme: Theme,
+    /// Whether the gallery is drawn as the main window's popover rather than
+    /// the Settings page's panel.
+    popover: bool,
 }
 
 impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let reports = self.reports.clone();
         let scroll = ScrollHandle::new();
-        div().size_full().child(picker(
-            SettingsLook::new(&self.theme, BASE_UI_SIZE),
-            Values {
-                current: self.current,
-                colours: AmbientColours::default(),
-                items: &self.items,
-                query: &self.query,
-                selected: self.selected,
-                viewport_height: 900.,
-                viewport_width: 960.,
+        let values = Values {
+            current: self.current,
+            colours: AmbientColours::default(),
+            items: &self.items,
+            query: &self.query,
+            selected: self.selected,
+            tile_width: match self.popover {
+                true => popover_tile_width(POPOVER_WIDTH),
+                false => tile_width(960.),
             },
-            Supplied {
-                search: div()
-                    .debug_selector(|| "search".into())
-                    .h(px(28.))
-                    .into_any_element(),
-                scroll: &scroll,
+            gallery_height: match self.popover {
+                true => popover_gallery_height(900.),
+                false => gallery_height(900.),
             },
-            move |report, _, _| reports.borrow_mut().push(report.clone()),
-        ))
+        };
+        let search = div()
+            .debug_selector(|| "search".into())
+            .h(px(28.))
+            .into_any_element();
+        let draw =
+            move |report: Report, _: &mut Window, _: &mut App| reports.borrow_mut().push(report);
+        let drawn = match self.popover {
+            true => popover(
+                SettingsLook::new(&self.theme, BASE_UI_SIZE),
+                values,
+                Supplied {
+                    search,
+                    scroll: &scroll,
+                },
+                draw,
+            )
+            .into_any_element(),
+            false => picker(
+                SettingsLook::new(&self.theme, BASE_UI_SIZE),
+                values,
+                Supplied {
+                    search,
+                    scroll: &scroll,
+                },
+                draw,
+            )
+            .into_any_element(),
+        };
+        div().size_full().child(drawn)
     }
 }
 
@@ -77,6 +104,25 @@ fn harness_in<'a>(
         query,
         selected,
         theme,
+        popover: false,
+    });
+    cx.simulate_resize(size(px(960.), px(900.)));
+    draw(cx);
+    (reports, cx)
+}
+
+/// The same gallery as the popover the main window opens beside the sidebar.
+fn popover_harness(cx: &mut TestAppContext) -> (Reports, &mut VisualTestContext) {
+    let reports = Reports::default();
+    let recorded = reports.clone();
+    let (_, cx) = cx.add_window_view(move |_, _| Harness {
+        reports: recorded,
+        current: Ambient::Wayfinder,
+        items: items(""),
+        query: String::new(),
+        selected: 0,
+        theme: Theme::default(),
+        popover: true,
     });
     cx.simulate_resize(size(px(960.), px(900.)));
     draw(cx);
@@ -117,7 +163,15 @@ fn placed(ambient: Ambient) -> usize {
 
 /// The last report, taken off the list.
 fn reported(reports: &Reports) -> Option<Report> {
-    reports.borrow_mut().pop()
+    // The last report that is not a preview, and the reports before it let go:
+    // a pointer resting on a tile previews it on its way to picking it.
+    let mut reports = reports.borrow_mut();
+    let last = reports
+        .iter()
+        .rposition(|report| !matches!(report, Report::Preview(_)))?;
+    let report = reports.remove(last);
+    reports.clear();
+    Some(report)
 }
 
 /// A key press of `key`, as the window hands one to the picker.
@@ -446,8 +500,8 @@ fn the_count_names_what_the_query_left() {
             items: &items(query),
             query,
             selected: 0,
-            viewport_height: 900.,
-            viewport_width: 960.,
+            tile_width: tile_width(960.),
+            gallery_height: gallery_height(900.),
         })
     };
     assert_eq!(
@@ -472,8 +526,8 @@ fn the_count_names_what_the_query_left() {
             items: &items("hlarg"),
             query: "hlarg",
             selected: 0,
-            viewport_height: 900.,
-            viewport_width: 960.,
+            tile_width: tile_width(960.),
+            gallery_height: gallery_height(900.),
         }),
         fl!("settings-ambient-picker-no-match", query = "hlarg")
     );
@@ -566,6 +620,59 @@ fn an_empty_query_says_so_and_the_panel_closes(cx: &mut TestAppContext) {
     assert!(matches!(reported(&reports), Some(Report::Dismiss)));
     click(cx, "settings-ambient-picker-close");
     assert!(matches!(reported(&reports), Some(Report::Dismiss)));
+}
+
+/// The main window opens the same gallery as a popover at its own width: the
+/// body the Settings panel draws, in a box narrow enough for the tiles to wrap
+/// at the columns its keys step, and a tile still picks the style it names.
+#[gpui::test]
+fn the_popover_draws_the_gallery_at_its_own_width(cx: &mut TestAppContext) {
+    let columns = popover_columns(POPOVER_WIDTH);
+    assert_eq!(columns, 3, "the popover wraps at three tiles a row");
+    let (reports, cx) = popover_harness(cx);
+    let panel = cx
+        .debug_bounds("sidebar-ambient-popover")
+        .expect("the popover draws");
+    assert_eq!(panel.size.width, px(POPOVER_WIDTH));
+    assert!(
+        cx.debug_bounds("settings-ambient-search").is_some(),
+        "the popover keeps the field that filters it"
+    );
+    // Every tile is the width the panel's grid shares out, and the first row
+    // holds the columns the keys step.
+    let tile = cx
+        .debug_bounds("settings-ambient-tile-vigil")
+        .expect("every style is a tile");
+    assert_eq!(tile.size.width, px(popover_tile_width(POPOVER_WIDTH)));
+    let alien: Vec<Ambient> = Ambient::ALL
+        .iter()
+        .copied()
+        .filter(|style| section(*style) == Section::Alien)
+        .collect();
+    let tops: Vec<Pixels> = alien
+        .iter()
+        .map(|style| {
+            cx.debug_bounds(selector(format_args!(
+                "settings-ambient-tile-{}",
+                style.as_str()
+            )))
+            .unwrap_or_else(|| panic!("{style:?} is a tile"))
+            .top()
+        })
+        .collect();
+    assert_eq!(
+        tops.iter().filter(|top| **top == tops[0]).count(),
+        columns,
+        "the popover's first row holds the columns its keys step: {tops:?}"
+    );
+    // The tile the gallery opens on is in view, and a click on it still picks
+    // the style it names.
+    click(cx, "settings-ambient-tile-off");
+    assert!(
+        matches!(reported(&reports), Some(Report::Pick(Ambient::Off))),
+        "{:?}",
+        reports.borrow()
+    );
 }
 
 /// Every id the picker names is a message, and the three that name their own

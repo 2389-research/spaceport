@@ -1,0 +1,231 @@
+//! The ambient gallery the main window opens beside the sidebar from the
+//! `ambient_style` command: the popover hangs past the sidebar, the keys draw
+//! the style they step to on the live sidebar before anything is written, a
+//! pick keeps only `[sidebar] ambient`, and a dismissal puts the style in force
+//! back with the config file left as it was.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use crate::SpaceportWindow;
+use crate::config::Config;
+use crate::controls::Command;
+use crate::menu::Page;
+use crate::sidebar::layout_tests::{fixture_window, full_draw};
+use gpui::{Entity, TestAppContext, VisualTestContext, point, px, size};
+use spaceport_settings::Ambient;
+use std::path::PathBuf;
+
+/// A window whose sidebar draws `ambient`, at a comfortable panel size.
+fn gallery_window(
+    ambient: Ambient,
+    cx: &mut TestAppContext,
+) -> (Entity<SpaceportWindow>, &mut VisualTestContext) {
+    let (view, cx) = cx.add_window_view(move |window, cx| {
+        let mut view = fixture_window(window, cx);
+        view.config.sidebar_style.ambient = ambient;
+        view
+    });
+    cx.simulate_resize(size(px(1000.), px(800.)));
+    cx.update(|window, _| window.activate_window());
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    (view, cx)
+}
+
+fn draw(cx: &mut VisualTestContext) {
+    cx.run_until_parked();
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+}
+
+/// Runs the command the gallery opens from, as the palette, a key or
+/// `spaceport run ambient_style` does.
+fn open(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
+    view.update_in(cx, |view, window, cx| {
+        view.command(Command::AmbientStyle, window, cx)
+    });
+    draw(cx);
+}
+
+/// The style the sidebar draws now, previewed or kept.
+fn ambient(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> Ambient {
+    view.read_with(cx, |view, _| view.config.sidebar_style.ambient)
+}
+
+/// The overrides file a pick writes, seeded with the style in force and a key
+/// no pick touches, and the text it held.
+fn seed(ambient: Ambient) -> (PathBuf, String) {
+    let path = Config::local_path().expect("the overrides path");
+    std::fs::create_dir_all(path.parent().expect("a parent directory")).expect("the config root");
+    let text = format!(
+        "[sidebar]\nambient = \"{}\"\nactivity_bar = true\n",
+        ambient.as_str()
+    );
+    std::fs::write(&path, &text).expect("the seeded overrides");
+    (path, text)
+}
+
+/// The command opens the gallery past the sidebar, and its field takes the
+/// typing that narrows it.
+#[gpui::test]
+fn the_command_opens_the_gallery_beside_the_sidebar(cx: &mut TestAppContext) {
+    let (view, cx) = gallery_window(Ambient::Off, cx);
+    assert!(
+        cx.debug_bounds("sidebar-ambient-popover").is_none(),
+        "the gallery opens closed"
+    );
+    open(&view, cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.menu.page, Some(Page::AmbientStyle))
+    });
+    let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
+    let popover = cx
+        .debug_bounds("sidebar-ambient-popover")
+        .expect("the gallery opens");
+    assert!(
+        popover.left() >= sidebar.right(),
+        "{popover:?} covers the sidebar it previews in {sidebar:?}"
+    );
+    assert!(
+        cx.debug_bounds("settings-ambient-gallery").is_some(),
+        "the gallery lists the styles"
+    );
+    assert!(cx.debug_bounds("settings-ambient-tile-off").is_some());
+    // The field that filters the gallery holds the keyboard the window opened
+    // it with.
+    cx.simulate_input("vigil");
+    draw(cx);
+    assert!(cx.debug_bounds("settings-ambient-tile-vigil").is_some());
+    assert!(
+        cx.debug_bounds("settings-ambient-tile-strata").is_none(),
+        "the query narrowed the gallery"
+    );
+}
+
+/// A right-to-left window hangs the gallery past the sidebar's other edge, so
+/// it never covers the scene it previews there either.
+#[gpui::test]
+fn a_right_to_left_window_opens_the_gallery_on_the_other_side(cx: &mut TestAppContext) {
+    let previous = crate::direction::current();
+    crate::direction::set(crate::direction::Direction::Rtl);
+    let (view, cx) = gallery_window(Ambient::Lock, cx);
+    open(&view, cx);
+    let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
+    let popover = cx
+        .debug_bounds("sidebar-ambient-popover")
+        .expect("the gallery opens");
+    crate::direction::set(previous);
+    assert!(
+        popover.right() <= sidebar.left(),
+        "{popover:?} covers the sidebar it previews in {sidebar:?}"
+    );
+}
+
+/// The whole contract of the gallery: the keys draw the style they step to on
+/// the live sidebar, a dismissal — Escape or a click outside — puts back the
+/// style that was in force and writes nothing at all, and a pick keeps that one
+/// style in `[sidebar] ambient` and nowhere else in the file.
+///
+/// Every phase is one test, because the overrides file a pick writes is the one
+/// this process resolves: two tests seeding it at once would race.
+#[gpui::test]
+fn the_gallery_previews_writes_one_key_and_never_saves_on_a_dismissal(cx: &mut TestAppContext) {
+    spaceport_client::isolate_config_home_for_tests();
+    let (path, opened) = seed(Ambient::Lock);
+    let (view, cx) = gallery_window(Ambient::Lock, cx);
+    let written = || std::fs::read_to_string(&path).expect("the overrides");
+    open(&view, cx);
+    assert!(
+        cx.debug_bounds("sidebar-ambient").is_some(),
+        "the scene in force draws behind the rows"
+    );
+    assert_eq!(written(), opened, "opening the gallery writes nothing");
+    // The keys draw what they step to on the live sidebar, before any pick.
+    cx.simulate_keystrokes("right");
+    draw(cx);
+    let preview = ambient(&view, cx);
+    assert_ne!(
+        preview,
+        Ambient::Lock,
+        "the key stepped off the style in force"
+    );
+    assert!(
+        cx.debug_bounds("sidebar-ambient").is_some(),
+        "the preview draws on the live sidebar"
+    );
+    assert_eq!(written(), opened, "a preview writes nothing");
+    // Escape gives the style in force back and writes nothing.
+    cx.simulate_keystrokes("escape");
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.menu.page.is_none(), "Escape closes the gallery")
+    });
+    assert_eq!(
+        ambient(&view, cx),
+        Ambient::Lock,
+        "the style in force is back"
+    );
+    assert_eq!(written(), opened, "a dismissal writes nothing");
+    // So does a click outside it.
+    open(&view, cx);
+    cx.simulate_keystrokes("right");
+    draw(cx);
+    assert_ne!(
+        ambient(&view, cx),
+        Ambient::Lock,
+        "the keys previewed a style"
+    );
+    let popover = cx
+        .debug_bounds("sidebar-ambient-popover")
+        .expect("the gallery is open");
+    cx.simulate_click(
+        point(popover.center().x, popover.bottom() + px(40.)),
+        Default::default(),
+    );
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.menu.page.is_none(), "the click closed the gallery")
+    });
+    assert_eq!(
+        ambient(&view, cx),
+        Ambient::Lock,
+        "the style in force is back"
+    );
+    assert_eq!(written(), opened, "a dismissal writes nothing");
+    // A pick keeps the style the keys reached, in that one key.
+    open(&view, cx);
+    cx.simulate_keystrokes("right");
+    draw(cx);
+    let picked = ambient(&view, cx);
+    assert_ne!(picked, Ambient::Lock, "the keys previewed a style");
+    cx.simulate_keystrokes("enter");
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.menu.page.is_none(), "the pick closes the gallery")
+    });
+    assert_eq!(
+        ambient(&view, cx),
+        picked,
+        "the pick keeps the previewed style"
+    );
+    let saved = written();
+    let changed: Vec<(&str, &str)> = opened
+        .lines()
+        .zip(saved.lines())
+        .filter(|(before, after)| before != after)
+        .collect();
+    assert_eq!(
+        changed,
+        [(
+            "ambient = \"lock\"",
+            format!("ambient = \"{}\"", picked.as_str()).as_str()
+        )],
+        "the pick rewrote one key: {saved}"
+    );
+    assert_eq!(
+        opened.lines().count(),
+        saved.lines().count(),
+        "the pick added no key: {saved}"
+    );
+    assert!(
+        saved.contains("activity_bar = true"),
+        "the pick left the rest of the table alone: {saved}"
+    );
+}

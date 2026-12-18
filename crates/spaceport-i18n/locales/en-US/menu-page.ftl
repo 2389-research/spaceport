@@ -4,6 +4,7 @@ menu-page-about-herdr-ui = About Spaceport
 menu-page-add-device = Add device
 menu-page-add-wsl-distribution = Add WSL distribution
 menu-page-install-the-agent-skill = Install the agent skill
+menu-page-ambient-style = Ambient style
 menu-page-menu = Menu
 menu-page-update = Update
 menu-page-close = Close

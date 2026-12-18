@@ -3,6 +3,7 @@
 # `$number` is the workspace, tab, or agent a numbered command focuses.
 
 commands-about = About Spaceport
+commands-ambient-style = Ambient Style
 commands-back = Back
 commands-clear-pane = Clear Pane
 commands-close-pane = Close Pane

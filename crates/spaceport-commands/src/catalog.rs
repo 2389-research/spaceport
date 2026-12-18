@@ -269,6 +269,9 @@ catalog! {
     Keybinds, "keybindings", "commands-keybindings", mac: ["cmd-/"], linux: ["ctrl-shift-/", "ctrl-?"];
     Sessions, "sessions", "commands-sessions", mac: ["cmd-shift-s"], linux: ["ctrl-shift-s"];
     Themes, "themes", "commands-themes", mac: [], linux: [];
+    /// Opens the ambient gallery beside the sidebar, where a pick keeps only
+    /// `[sidebar] ambient`.
+    AmbientStyle, "ambient_style", "commands-ambient-style", mac: [], linux: [];
     WorkspacePicker, "workspace_picker", "commands-workspace-picker",
         mac: ["cmd-p"], linux: ["ctrl-alt-shift-p"];
     Palette, "command_palette", "commands-command-palette",

@@ -178,6 +178,16 @@ thumbnail is painted in the inks in force, so the gallery shows the colours a
 style would be drawn in before it is picked. **Scene colours**, the row under
 it, switches between the theme's inks and the study's own.
 
+**The Ambient Style command.** The catalog's `ambient_style` row — the
+palette's *Ambient Style*, a shortcut bound under `[keybindings] ambient_style`
+(none by default), or `spaceport run ambient_style` — opens the same gallery as
+an undimmed popover just past the sidebar's edge, so the scene being changed
+stays in view. Moving through the tiles with the arrow keys, or resting the
+pointer on one, draws that style on the live sidebar at once; Enter or a click
+keeps it by writing only `[sidebar] ambient`. Escape, a click outside the
+popover, or its close button puts back the style that was in force when it
+opened and writes nothing, as closing the Settings gallery does.
+
 **The config file.** Set the style under `[sidebar]`:
 
 ```toml

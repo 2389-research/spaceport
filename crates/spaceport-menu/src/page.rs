@@ -12,6 +12,9 @@ pub enum Page {
     AddWsl,
     /// The one-time offer to install the agent skill for browser tabs.
     AgentSkill,
+    /// The ambient gallery beside the sidebar, which previews and keeps a
+    /// style without opening Settings.
+    AmbientStyle,
     /// The Linux window's application menu, from the native menu definitions.
     Application,
     ConfirmClose,
@@ -99,7 +102,8 @@ impl Page {
     pub fn pointer_anchored(self) -> bool {
         matches!(
             self,
-            Self::Workspace
+            Self::AmbientStyle
+                | Self::Workspace
                 | Self::CoreWorkspaceActions
                 | Self::CoreMenu
                 | Self::RenameCore
