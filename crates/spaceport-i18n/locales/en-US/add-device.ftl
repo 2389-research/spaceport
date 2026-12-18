@@ -57,6 +57,7 @@ add-device-rex-address-title = Change address
 # under the same account, or this record is not that device.
 add-device-rex-address-note = Spaceport checks the new address before it saves anything: it must answer as the same Rex server under the same account as { $device }. To reach a different server, add it as a new device instead.
 add-device-rex-address-taken = Another saved device already uses this address.
+add-device-rex-address-connected = A connection is already open at that address. Disconnect it, then change the address again.
 add-device-rex-address-changed = That address answered as a different Rex server or account. Nothing was changed; add it as a new device instead.
 add-device-rex-address-unreached = Could not check that address. Nothing was changed. Check the address, the server and access.
 add-device-rex-address-submit = Verify and save
