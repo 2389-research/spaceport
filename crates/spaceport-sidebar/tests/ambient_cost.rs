@@ -300,7 +300,6 @@ fn what_a_tick_of_each_cartridge_costs() {
         for tick in 0..TICKS {
             let seconds = tick as f32 / AMBIENT_MAX_FPS;
             let at = pointer_at(panel, tick);
-            let pointer = Some(at);
             let started = Instant::now();
             let played = garden::played(
                 &fleet,
@@ -308,7 +307,10 @@ fn what_a_tick_of_each_cartridge_costs() {
                 panel.height,
                 seconds,
                 panel.bands,
-                pointer,
+                garden::Input {
+                    at: Some(at),
+                    touch: None,
+                },
                 None,
             );
             elapsed += started.elapsed().as_secs_f64() * 1000.;

@@ -264,7 +264,18 @@ fn replay(script: &Script) -> Digest {
                 Input::Onto(pane) => pointer = place_of(&glyphs, pane),
             }
         }
-        let garden = played(&fleet, W, H, tick as f32 * TICK, BANDS, pointer, None);
+        let garden = played(
+            &fleet,
+            W,
+            H,
+            tick as f32 * TICK,
+            BANDS,
+            crate::ambient::garden::Input {
+                at: pointer,
+                touch: None,
+            },
+            None,
+        );
         digest.fold(&garden);
         glyphs = garden.glyphs;
     }
