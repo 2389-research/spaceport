@@ -1,18 +1,22 @@
 # Ambient sidebar styles
 
 The sidebar can paint an optional scene behind its rows: an instrument turning
-in an empty room, an invented specimen under a scan plane. The scene is
-decoration. Nothing in it reads a workspace name, a device, a measurement or
-agent state.
+in an empty room, an invented specimen under a scan plane. The scenes are
+decoration, with one exception: the blocked beacon reads the count of agents
+the daemon reports as blocked — a number, never a name — so a supervisor can
+see from across the room that something needs them. Nothing in the layer reads
+a workspace name, a device, a measurement or terminal content.
 
-It is off unless asked for. Twenty-seven styles are the `Ambient` enum in
-`crates/spaceport-settings/src/sidebar_style.rs:104`, listed in the handoff's
-order by `Ambient::ALL` (`crates/spaceport-settings/src/sidebar_style.rs:191`).
+It is off unless asked for. Twenty-eight styles are the `Ambient` enum in
+`crates/spaceport-settings/src/sidebar_style.rs`, listed by `Ambient::ALL` in
+the same file: off, the blocked beacon, then the handoff's twenty-six studies
+in order.
 
 ```text
 crates/spaceport-settings/src/sidebar_style.rs   the enum, its spellings and its messages
 crates/spaceport-sidebar/src/ambient.rs          the layer: loop, inks, floor, the painter
-crates/spaceport-sidebar/src/ambient/study.rs    which study a style asks for
+crates/spaceport-sidebar/src/ambient/study.rs    which scene a style asks for: a study, or the beacon
+crates/spaceport-sidebar/src/ambient/beacon.rs   the blocked beacon: one mark, lit only while an agent is blocked
 crates/spaceport-sidebar/src/ambient/stage.rs    the gap a study is laid out in; the loop arithmetic
 crates/spaceport-sidebar/src/ambient/occupancy.rs what the sidebar's parts report as occupied
 crates/spaceport-sidebar/src/ambient/alien/      the ten Alien Instruments studies
@@ -44,16 +48,38 @@ it was laid out at, and the layer draws against what the frame before
 reported. A pinned host, a search field in place of a heading and a footer
 that appears move the gap without changing any row count.
 
-## The 27 styles
+## The 28 styles
 
-Off, then the twenty-six studies the handoff ported. The spelling is what the
-config file takes, and the groups are the three the picker groups them by.
+Off, the blocked beacon, then the twenty-six studies the handoff ported. The
+spelling is what the config file takes, and the groups are the four the picker
+groups them by.
 
 ### Off
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
 | Off | `off` | Nothing. The default. |
+
+### Fleet weather
+
+Scenes that read the fleet's own state rather than the handoff's instruments.
+The blocked beacon is the first: its one input is the count of blocked agents
+from the daemon's snapshot, so it answers one question and draws nothing else.
+
+| Style | Config spelling | What it draws |
+| --- | --- | --- |
+| Blocked Beacon | `beacon` | One small mark in the gap, breathing in the blocked status ink while any agent is blocked, and nothing at all while none is. |
+
+The count comes from `SpaceportWindow::blocked_agents`
+(`crates/spaceport-gpui/src/sidebar/order.rs`): the agents in each host the
+sidebar lists, counted by status in the same snapshot the rows paint their dots
+from. The scene reads it on its own tick, so a status change lights the mark
+without rebuilding a row. With nothing blocked the layer paints nothing at all,
+not even the floor, and the panel reads exactly as it does with the style off.
+The blocked ink is the theme's own status colour for a blocked agent
+(`spaceport_sidebar::agents::status_style`), never a literal of the scene's. A
+reduced-motion hold keeps the loop's first frame, which is the mark at its
+brightest, so a blocked agent still reads blocked with motion off.
 
 ### Alien Instruments
 
@@ -98,8 +124,9 @@ Sixteen instruments in four groups of four, from the Exo Array handoff.
 ## How to pick one
 
 **Settings → Sidebar → Ambient.** The row shows the style in force; clicking
-it opens a searchable gallery over all twenty-seven styles, grouped Off, Alien
-Instruments and Exo Array (with the four Exo families), the style in force
+it opens a searchable gallery over all twenty-eight styles, grouped Off, Fleet
+weather, Alien Instruments and Exo Array (with the four Exo families), the
+style in force
 checked; typing filters by name, section or family, the arrow keys step the
 tiles, Enter picks and Escape closes
 (`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`).
@@ -158,9 +185,10 @@ so a test can pin the shapes rather than the pixels.
   to its width.
 - A study draws an ordered list of quads, strokes and fills, so the cost is the
   bounded number of shapes the handoff's `counts.json` caps.
-- Both inks come from the theme: the primary accent and the muted ink. No
-  single shape shows more than 0.6 alpha, and a broad field stays well under
-  that, so the rows over the scene keep their contrast.
+- Every ink comes from the theme: the primary accent, the muted ink, and the
+  status colour the rows draw a blocked agent in, which only the blocked
+  beacon's mark uses. No single shape shows more than 0.6 alpha, and a broad
+  field stays well under that, so the rows over the scene keep their contrast.
 - Every study is drawn at the control's neutral 0.5, the setting its reference
   frames use. The review app's gesture knobs are not part of Spaceport.
 - While a style is on, the ambient view repaints a frame per tick; the cached
@@ -191,7 +219,11 @@ What the checks cover:
   arguments giving the same frame, and each study's peak draw count against the
   handoff's `counts.json` (for example
   `ambient::alien::lock::tests::the_peaks_stay_near_the_handoffs_own_counts`).
-- `cargo test -p spaceport-settings --lib` parses all twenty-seven spellings,
+  The beacon's own tests (`ambient::beacon::tests`) pin its four promises: a
+  clear fleet draws the frame an off layer makes, any blocked agent lights one
+  bounded mark, the frame a reduced-motion hold keeps is the full mark, and the
+  count only asks whether anything is blocked.
+- `cargo test -p spaceport-settings --lib` parses all twenty-eight spellings,
   checks the default is `off`, and refuses malformed values.
 - `cargo test -p spaceport-gpui --bin spaceport -- sidebar::` covers the scene:
   it exists only while a style is on, a study draws only in the gap the rows

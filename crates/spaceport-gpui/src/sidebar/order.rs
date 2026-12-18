@@ -9,7 +9,7 @@ use crate::{
     endpoint::{Endpoint, HostView},
     state::LiveState,
 };
-use spaceport_client::protocol::ClientShellAgent;
+use spaceport_client::protocol::{AgentStatus, ClientShellAgent};
 
 pub(crate) use spaceport_sidebar::order::Row;
 
@@ -22,6 +22,18 @@ impl SpaceportWindow {
             .into_iter()
             .filter(|(_, endpoint)| self.device_visible(&endpoint.id))
             .map(|(index, endpoint)| (index, endpoint, self.live_of(index)))
+    }
+
+    /// How many agents the sidebar's rows have as blocked, from each listed
+    /// host's daemon snapshot. It is the blocked beacon's only input, so the
+    /// scene is drawn from a count and never from a name, a title or terminal
+    /// text, and a host the sidebar hides asks nothing of it.
+    pub(super) fn blocked_agents(&self) -> u32 {
+        self.listed_hosts()
+            .filter_map(|(_, _, live)| live.snapshot.as_deref())
+            .flat_map(|snapshot| snapshot.agents.iter())
+            .filter(|agent| agent.agent_status == AgentStatus::Blocked)
+            .count() as u32
     }
 
     /// Whether the expanded list arranges its hosts under tag sections, which
@@ -91,7 +103,7 @@ impl SpaceportWindow {
             live.status.is_connected()
                 && live.snapshot.as_deref().is_some_and(|snapshot| {
                     snapshot.agents.iter().any(|agent| {
-                        agent.agent_status == spaceport_client::protocol::AgentStatus::Idle
+                        agent.agent_status == AgentStatus::Idle
                             && live.agent_idle(&agent.pane_id).is_some()
                     })
                 })

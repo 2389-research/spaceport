@@ -17,6 +17,12 @@ settings-sidebar-footer-auto = Auto
 settings-sidebar-footer-never = Never
 settings-sidebar-ambient-off = Off
 
+## Ambient fleet weather: the one scene that reads the agents rather than the
+## handoff's instruments. It lights a single mark while any agent is blocked,
+## and shows nothing while none is.
+
+settings-sidebar-ambient-beacon = Blocked Beacon
+
 ## Ambient instrument studies: the ten invented displays.
 
 settings-sidebar-ambient-lock = Phase Lock

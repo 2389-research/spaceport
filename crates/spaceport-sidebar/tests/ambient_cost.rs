@@ -60,6 +60,11 @@ const PHASES: usize = 120;
 /// How many times the loop above is walked; the quickest walk is reported.
 const SAMPLES: usize = 15;
 
+/// The blocked count a frame is measured at: the blocked beacon lights its one
+/// mark for any count above zero, so it is measured lit, and the studies, which
+/// take no fleet state, ignore it.
+const BLOCKED: u32 = 2;
+
 /// One style's cost over the loop, in milliseconds a frame.
 #[derive(Default)]
 struct Cost {
@@ -100,18 +105,18 @@ impl Cost {
     }
 }
 
-/// The study a style draws, or none for Off.
-fn study_of(ambient: Ambient) -> Option<study::Study> {
+/// The scene a style draws, or none for Off.
+fn scene_of(ambient: Ambient) -> Option<study::Scene> {
     study::scene(ambient)
 }
 
-/// The style's cost in `panel`: the geometry [`study::frame`] generates, and
+/// The scene's cost in `panel`: the geometry [`study::frame`] generates, and
 /// the paths [`outline`] builds from it, over one loop of the animation.
 ///
 /// The loop is walked [`SAMPLES`] times and the quickest walk reported, since
 /// another process on the machine only ever adds to a sample: a minimum is the
 /// one statistic a noisy machine cannot inflate.
-fn measure(study: study::Study, panel: &Panel) -> Cost {
+fn measure(scene: study::Scene, panel: &Panel) -> Cost {
     let origin = point(px(0.), px(0.));
     let mut best: Option<Cost> = None;
     for _ in 0..SAMPLES {
@@ -119,7 +124,14 @@ fn measure(study: study::Study, panel: &Panel) -> Cost {
         for phase in 0..PHASES {
             let seconds = phase as f32 / 10.;
             let started = Instant::now();
-            let frame = study::frame(study, panel.width, panel.height, seconds, panel.bands);
+            let frame = study::frame(
+                scene,
+                panel.width,
+                panel.height,
+                seconds,
+                panel.bands,
+                BLOCKED,
+            );
             cost.gen_ms += started.elapsed().as_secs_f64() * 1000.;
             let clip = frame.clip();
             for draw in black_box(&frame).draws.iter().skip(1) {
@@ -151,10 +163,10 @@ fn measure(study: study::Study, panel: &Panel) -> Cost {
     best.expect("a sample")
 }
 
-/// The shapes one frame of `study` makes in `panel`, for the counts beside the
+/// The shapes one frame of `scene` makes in `panel`, for the counts beside the
 /// times.
-fn counts(study: study::Study, panel: &Panel) -> Cost {
-    let frame = study::frame(study, panel.width, panel.height, 0., panel.bands);
+fn counts(scene: study::Scene, panel: &Panel) -> Cost {
+    let frame = study::frame(scene, panel.width, panel.height, 0., panel.bands, BLOCKED);
     let (mut quads, mut strokes, mut fills, mut points) = (1, 0, 0, 0);
     for draw in &frame.draws {
         match draw {
@@ -191,10 +203,10 @@ fn what_a_frame_of_each_style_costs() {
         );
         let mut worst = (Ambient::Off, Cost::default());
         for &ambient in Ambient::ALL {
-            let Some(study) = study_of(ambient) else {
+            let Some(scene) = scene_of(ambient) else {
                 continue;
             };
-            let cost = measure(study, panel).counted_by(counts(study, panel));
+            let cost = measure(scene, panel).counted_by(counts(scene, panel));
             eprintln!(
                 "COST   style={ambient:?} gen={:.3}ms stroke={:.3}ms fill={:.3}ms total={:.3}ms core60={:.1}% draws={} quads={} strokes={} fills={} points={}",
                 cost.gen_ms,
@@ -232,7 +244,7 @@ fn what_a_panel_with_no_room_costs() {
         height: 780.,
         bands: &[(0., 780.)],
     };
-    let cost = measure(study_of(Ambient::Lock).expect("a study"), &panel);
+    let cost = measure(scene_of(Ambient::Lock).expect("a study"), &panel);
     eprintln!(
         "COST quiet gen={:.4}ms build={:.4}ms draws={}",
         cost.gen_ms,

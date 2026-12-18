@@ -22,15 +22,19 @@ const FILL_CEILING: f32 = 0.25;
 /// washed panel, not a black one.
 const GAIN: f32 = 1.13;
 
-/// Which of the panel's two inks a draw uses: `paint.js`'s `c` index into the
-/// theme's inks. Distinct from [`crate::ambient::Ink`], which holds the two
-/// colours themselves.
+/// Which of the panel's inks a draw uses: `paint.js`'s `c` index into the
+/// theme's inks, and the one the fleet weather adds for the state it reports.
+/// Distinct from [`crate::ambient::Ink`], which holds the colours themselves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ink {
     /// The theme's primary accent: the figure itself.
     Primary,
     /// The theme's muted colour: the marks that frame it.
     Muted,
+    /// The status colour the theme draws a blocked agent in: the blocked
+    /// beacon's one mark, and nothing else, so the scene's red means what a
+    /// blocked row's dot means.
+    Blocked,
 }
 
 /// One shape a study draws, in panel pixels, in the order the painter draws

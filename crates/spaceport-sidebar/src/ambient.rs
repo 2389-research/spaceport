@@ -1,7 +1,7 @@
 //! An optional ambient scene behind the sidebar: one of the studies ported from
-//! the handoff's instrument packages, filling the whole panel, including the
-//! empty space under the rows, so the sidebar reads as a lit room rather than as
-//! a list on a page.
+//! the handoff's instrument packages, or the blocked beacon that reads the
+//! fleet, filling the whole panel, including the empty space under the rows, so
+//! the sidebar reads as a lit room rather than as a list on a page.
 //!
 //! A study is a pure function of the panel's size and the loop's time, so a
 //! frame depends on nothing before it and a test can pin the shapes rather than
@@ -17,6 +17,7 @@
 //! scene and leaves the rows' cached view alone.
 
 pub mod alien;
+pub mod beacon;
 pub mod draw;
 pub mod exo;
 pub mod occupancy;
@@ -28,6 +29,7 @@ pub use occupancy::Occupancy;
 
 use self::draw::{Clip, Draw, Frame};
 use gpui::{prelude::*, *};
+use spaceport_client::protocol::AgentStatus;
 use spaceport_motion::{AMBIENT_MAX_FPS, duration};
 use spaceport_settings::{Ambient, Theme};
 use std::{cell::RefCell, rc::Rc, time::Duration};
@@ -62,6 +64,11 @@ pub(crate) const PREVIEW_WIDTH: f32 = PREVIEW_HEIGHT * 2.;
 /// a thumbnail keeps its lines rather than thinning them away.
 const PREVIEW_HAIRLINE: f32 = 0.5;
 
+/// The blocked count a preview shows the beacon at: the style's still has to
+/// show what it looks like, and the beacon with nothing blocked draws nothing
+/// at all, so its thumbnail lights the mark for two blocked agents.
+const PREVIEW_BLOCKED: u32 = 2;
+
 /// The styles whose preview has been composed on this thread, in the order they
 /// were asked for.
 const PREVIEW_CACHE_LIMIT: usize = 40;
@@ -73,18 +80,25 @@ thread_local! {
 }
 
 /// The panel's own colours, shown faintly: the muted ink for a study's secondary
-/// ink and the primary accent for its primary one.
+/// ink, the primary accent for its primary one, and the status ink the rows
+/// draw a blocked agent in for the blocked beacon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ink {
     pub star: u32,
     pub accent: u32,
+    pub blocked: u32,
 }
 
 impl Ink {
     pub fn of(theme: &Theme) -> Self {
+        // The row's own source for the colour, never a literal of the scene's
+        // own: a blocked mark reads in the red the status dot does, darkened
+        // for light chrome the same way.
+        let (_, _, blocked) = crate::agents::status_style(AgentStatus::Blocked, theme);
         Self {
             star: theme.muted,
             accent: theme.primary(),
+            blocked,
         }
     }
 }
@@ -103,15 +117,16 @@ pub fn animation() -> Animation {
         .with_max_fps(AMBIENT_MAX_FPS)
 }
 
-/// Whether `ambient` draws anything at all: a ported study, and nothing when it
-/// is off.
+/// Whether `ambient` draws anything at all: a study or the beacon, and nothing
+/// when it is off.
 pub fn draws(ambient: Ambient) -> bool {
     study::scene(ambient).is_some()
 }
 
 /// The scene behind the sidebar's rows, filling the panel it is given, or
 /// none when the ambient animation is off. It takes no pointer events and
-/// makes no accessibility nodes.
+/// makes no accessibility nodes, and it reads the fleet only as the `blocked`
+/// count of agents the rows list, which the blocked beacon alone draws from.
 ///
 /// A study draws its floor over the whole panel and everything after the floor
 /// into a box as tall as `occupancy`'s gap at its top, so the panel's own
@@ -123,8 +138,18 @@ pub fn draws(ambient: Ambient) -> bool {
 /// kept while it is still in contention with the roomiest run the rows leave,
 /// so a split does not move the figure until the rows free a clearly taller
 /// gap.
-pub fn layer(ambient: Ambient, ink: Ink, occupancy: &Occupancy) -> Option<impl IntoElement> {
-    let study = study::scene(ambient)?;
+///
+/// A frame with nothing to draw — the blocked beacon with no agent blocked —
+/// paints nothing at all, not even the floor, so the panel reads exactly as it
+/// does with the style off while the scene keeps its own animation running and
+/// can light up the moment something blocks.
+pub fn layer(
+    ambient: Ambient,
+    ink: Ink,
+    blocked: u32,
+    occupancy: &Occupancy,
+) -> Option<impl IntoElement> {
+    let scene = study::scene(ambient)?;
     let seen = occupancy.occupied();
     let watched = occupancy.clone();
     Some(
@@ -138,23 +163,31 @@ pub fn layer(ambient: Ambient, ink: Ink, occupancy: &Occupancy) -> Option<impl I
                 // the measurement.
                 let measured = watched.clone();
                 let retained = watched.retained_gap();
-                let drawn = seen.as_ref().map(|seen| {
+                let paints = scene.paints(blocked);
+                let drawn = seen.as_ref().filter(|_| paints).map(|seen| {
                     study::frame_retaining(
-                        study,
+                        scene,
                         seen.width,
                         seen.height,
                         seconds,
                         &seen.bands,
+                        blocked,
                         retained,
                     )
                 });
+                // A scene that draws nothing leaves the panel bare rather than
+                // washing it with the floor, and is still measured: the gap the
+                // rows leave is what the next frame draws in.
+                let bare = !paints || drawn.as_ref().is_some_and(|frame| frame.draws.is_empty());
                 layer
                     .child(
                         canvas(
                             |_, _, _| (),
                             move |bounds, _, window, _| {
                                 measured.see_panel(bounds);
-                                paint_floor(&ink, bounds, window);
+                                if !bare {
+                                    paint_floor(&ink, bounds, window);
+                                }
                             },
                         )
                         .size_full(),
@@ -230,9 +263,9 @@ pub fn preview(ambient: Ambient, ink: &Ink, bounds: Bounds<Pixels>, window: &mut
 /// style each time its picker is laid out, and the heaviest study makes some
 /// 1,300 draws.
 ///
-/// `None` for Off, which draws no study.
+/// `None` for Off, which draws no scene.
 pub fn preview_frame(ambient: Ambient) -> Option<Rc<Frame>> {
-    let study = study::scene(ambient)?;
+    let scene = study::scene(ambient)?;
     PREVIEWS.with(|previews| {
         if let Some((_, frame)) = previews
             .borrow()
@@ -241,7 +274,14 @@ pub fn preview_frame(ambient: Ambient) -> Option<Rc<Frame>> {
         {
             return Some(frame.clone());
         }
-        let frame = Rc::new(study::frame(study, PREVIEW_WIDTH, PREVIEW_HEIGHT, 0., &[]));
+        let frame = Rc::new(study::frame(
+            scene,
+            PREVIEW_WIDTH,
+            PREVIEW_HEIGHT,
+            0.,
+            &[],
+            PREVIEW_BLOCKED,
+        ));
         let mut previews = previews.borrow_mut();
         if previews.len() >= PREVIEW_CACHE_LIMIT {
             previews.clear();
@@ -267,6 +307,7 @@ fn paint_frame(frame: &Frame, ink: &Ink, origin: Point<Pixels>, scale: f32, wind
     let shade = |shade: draw::Ink| match shade {
         draw::Ink::Primary => ink.accent,
         draw::Ink::Muted => ink.star,
+        draw::Ink::Blocked => ink.blocked,
     };
     let at = |x: f32, y: f32| origin + point(px((x - clip.x) * scale), px((y - clip.y) * scale));
     for draw in frame.draws.iter().skip(1) {
