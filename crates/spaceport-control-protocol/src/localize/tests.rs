@@ -28,6 +28,7 @@ fn system_and_app_text_is_shown_as_it_is() {
     assert_verbatim(&[
         Error::Io(io()),
         Error::Json(serde_json::from_str::<u8>("x").unwrap_err()),
+        Error::Presence(crate::presence::Error::Tampered),
         Error::Rejected {
             code: ErrorCode::NotFound,
             message: "no such tab".into(),
