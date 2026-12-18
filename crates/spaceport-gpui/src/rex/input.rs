@@ -444,7 +444,8 @@ impl SpaceportWindow {
         let mailbox = link.mailbox.clone();
         // A restored pane comes back at the history offset the last quit
         // recorded. The attachment clamps it to the history the server still
-        // holds, so an offset past the end lands at the oldest row.
+        // holds, so an offset past the end lands at the oldest row, and the
+        // pane's own status says the rows behind it are gone.
         if let Some(offset) = restore_scroll {
             // A failed attachment drops the queued command. Keep the offset until first paint.
             link.send(worker::Command::ScrollTo(u64::from(offset)));

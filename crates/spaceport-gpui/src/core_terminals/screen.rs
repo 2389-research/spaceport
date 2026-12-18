@@ -27,6 +27,13 @@ pub(crate) struct Screen {
     pub(crate) failure: Option<String>,
     pub(crate) frame: Option<Arc<FrameData>>,
     pub(crate) graphics: Option<Arc<Graphics>>,
+    /// Whether the last scroll asked for history further back than this pane
+    /// holds, which the attachment answered by landing on its oldest row. The
+    /// history compared is this pane's own, so the rows behind it are either
+    /// ones the server forgot or ones this client's snapshot budget dropped.
+    /// A pane's next scroll clears it: the note describes where the pane came
+    /// back to, not what its history holds now.
+    pub(crate) history_expired: bool,
     /// The key events the program asked for beyond typed text.
     pub(crate) keys: KeyReporting,
     /// Whether the program reads the mouse, so presses go to it.

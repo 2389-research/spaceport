@@ -5,8 +5,8 @@
 
 use crate::core_terminals::worker::{self, Command};
 use spaceport_backend::{
-    Backend, ClientPaneInputEvent, FrameData, Refusal, Role, Size, SurfaceUpdate, Terminal,
-    TerminalId,
+    Backend, ClientPaneInputEvent, FrameData, PaneSurfaceScrollMetrics, Refusal, Role, Size,
+    SurfaceUpdate, Terminal, TerminalId,
 };
 use std::{
     sync::{Arc, Mutex},
@@ -28,6 +28,8 @@ struct Scripted {
     fail_resize: bool,
     /// What the host turns a resize down with, while it stays attached.
     refusal: Arc<Mutex<Option<Refusal>>>,
+    /// Rows of local history the terminal holds for a scroll to reach.
+    history: Arc<Mutex<u64>>,
     defer: Option<String>,
     writing: Option<std::sync::mpsc::Sender<()>>,
     write: Option<std::sync::mpsc::SyncSender<()>>,
@@ -91,6 +93,22 @@ impl Terminal for ScriptedTerminal {
 
     fn resize_refused(&self, _: &Failure) -> Option<Refusal> {
         *self.0.refusal.lock().unwrap()
+    }
+
+    fn scroll_metrics(&mut self) -> Option<PaneSurfaceScrollMetrics> {
+        Some(PaneSurfaceScrollMetrics {
+            offset_from_bottom: 0,
+            max_offset_from_bottom: *self.0.history.lock().unwrap(),
+            viewport_rows: 24,
+        })
+    }
+
+    fn scroll_to(&mut self, offset: u64) {
+        self.0
+            .received
+            .lock()
+            .unwrap()
+            .push(Command::ScrollTo(offset));
     }
 
     fn focus(&mut self, focused: bool) -> Result<(), Failure> {
@@ -366,6 +384,39 @@ fn a_deferred_write_keeps_its_place_and_polls_output() {
         &received.lock().unwrap()[1..],
         &[text("first"), text("ab"), text("\r")]
     );
+}
+
+#[test]
+fn a_scroll_past_the_history_says_those_rows_are_gone() {
+    let backend = Scripted::default();
+    *backend.history.lock().unwrap() = 12;
+    let received = backend.received.clone();
+    let link = worker::spawn(
+        backend,
+        TerminalId::new("t1").unwrap(),
+        size(80, 24),
+        Role::Active,
+    )
+    .unwrap();
+    // A restart asks for the offset the last quit recorded, and the attachment
+    // still receives it: it is the one that clamps.
+    link.send(Command::ScrollTo(40));
+    let screen = until(|| link.mailbox.take().filter(|screen| screen.history_expired));
+    assert!(screen.history_expired);
+    assert_eq!(
+        received.lock().unwrap().last(),
+        Some(&Command::ScrollTo(40))
+    );
+    // The oldest row the pane holds is a row it can still reach.
+    link.send(Command::ScrollTo(12));
+    let screen = until(|| link.mailbox.take().filter(|screen| !screen.history_expired));
+    assert!(!screen.history_expired);
+    // A scroll of the user's own leaves the note with the offset it described.
+    link.send(Command::ScrollTo(40));
+    until(|| link.mailbox.take().filter(|screen| screen.history_expired));
+    link.send(Command::ScrollBy(-3));
+    let screen = until(|| link.mailbox.take().filter(|screen| !screen.history_expired));
+    assert!(!screen.history_expired);
 }
 
 #[test]
