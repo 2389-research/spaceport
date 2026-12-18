@@ -12,7 +12,10 @@ use crate::state::{ConnectionStatus, LiveState};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use spaceport_client::{ConnectTarget, protocol::AgentStatus};
 use spaceport_settings::{Ambient, AmbientColours};
-use spaceport_sidebar::ambient::study::{self, Scene};
+use spaceport_sidebar::ambient::{
+    Creature, Fleet,
+    study::{self, Scene},
+};
 use spaceport_sidebar::device_scope::DeviceScope;
 use spaceport_widgets::direction::Direction;
 use std::{sync::Arc, time::Duration};
@@ -302,7 +305,7 @@ fn a_study_draws_only_in_the_gap_the_rows_leave(cx: &mut TestAppContext) {
             occupied.height,
             0.,
             &occupied.bands,
-            0,
+            &Fleet::default(),
         );
         // `layer` boxes only a frame that draws something above its floor, so a
         // floor-only frame keeps an empty canvas and no gap to check.
@@ -365,7 +368,7 @@ fn the_lists_report_the_rows_they_paint(cx: &mut TestAppContext) {
         occupied.height,
         0.,
         &occupied.bands,
-        0,
+        &Fleet::default(),
     );
     let clip = drawn.clip();
     for list in 0..2 {
@@ -407,6 +410,16 @@ fn the_lists_report_the_rows_they_paint(cx: &mut TestAppContext) {
     }
 }
 
+/// A fleet with one blocked agent: what lights the beacon's one mark, and what
+/// the garden draws a single raised paw for.
+fn blocked() -> Fleet {
+    Fleet::new(vec![Creature {
+        endpoint: LOCAL.into(),
+        pane: "p0".into(),
+        status: AgentStatus::Blocked,
+    }])
+}
+
 /// The scene `style` draws.
 fn scene_of(style: Ambient) -> Scene {
     study::scene(style).unwrap_or_else(|| panic!("{style:?} draws no scene"))
@@ -445,7 +458,7 @@ fn a_study_moves_to_the_roomiest_gap_a_collapsed_list_leaves(cx: &mut TestAppCon
         occupied.height,
         0.,
         &occupied.bands,
-        0,
+        &Fleet::default(),
     )
     .clip();
     let gap = cx
@@ -493,7 +506,7 @@ fn the_blocked_beacon_lights_only_while_an_agent_is_blocked(cx: &mut TestAppCont
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
     run_frames(cx, 2, Duration::from_millis(20));
     assert_eq!(
-        cx.update(|_, cx| panel.read(cx).blocked_agents()),
+        cx.update(|_, cx| panel.read(cx).ambient_fleet().blocked()),
         0,
         "the fixture's agents are all working"
     );
@@ -516,7 +529,7 @@ fn the_blocked_beacon_lights_only_while_an_agent_is_blocked(cx: &mut TestAppCont
         occupied.height,
         0.,
         &occupied.bands,
-        1,
+        &blocked(),
     );
     assert!(
         drawn.draws.len() > 1,
@@ -532,7 +545,10 @@ fn the_blocked_beacon_lights_only_while_an_agent_is_blocked(cx: &mut TestAppCont
     });
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
     run_frames(cx, 3, Duration::from_millis(20));
-    assert_eq!(cx.update(|_, cx| panel.read(cx).blocked_agents()), 1);
+    assert_eq!(
+        cx.update(|_, cx| panel.read(cx).ambient_fleet().blocked()),
+        1
+    );
     assert!(
         cx.debug_bounds("sidebar-ambient-gap").is_some(),
         "a blocked agent lights the mark"
@@ -585,7 +601,7 @@ fn the_blocked_count_ignores_the_sidebar_filters_and_a_dead_socket(cx: &mut Test
     });
     cx.simulate_resize(size(px(1000.), px(800.)));
     assert_eq!(
-        cx.update(|_, cx| panel.read(cx).blocked_agents()),
+        cx.update(|_, cx| panel.read(cx).ambient_fleet().blocked()),
         2,
         "a disconnected host's stale snapshot counts nothing"
     );
@@ -602,7 +618,7 @@ fn the_blocked_count_ignores_the_sidebar_filters_and_a_dead_socket(cx: &mut Test
         );
         assert!(view.device_visible(DISCONNECTED), "the dead host is listed");
         assert_eq!(
-            view.blocked_agents(),
+            view.ambient_fleet().blocked(),
             2,
             "hiding the host an agent blocks on cannot darken the beacon"
         );

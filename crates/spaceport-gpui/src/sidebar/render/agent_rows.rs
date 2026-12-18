@@ -308,14 +308,16 @@ impl SpaceportWindow {
         }))
     }
 
-    /// Visits the agent `pane` of `endpoint` because a person clicked its row.
+    /// Visits the agent `pane` of `endpoint` because a person clicked its row,
+    /// or the creature of the fleet garden that stands for it: the cartridge is
+    /// a pointer shortcut onto this visit and not an action of its own.
     ///
     /// A selection is the one visit the saved entry choice answers for, and
     /// this build draws no Briefing, so the choice keeps the pane the row
     /// opened before the choice existed. A window that draws one opens it where
     /// this opens the pane (#752). An explicit Terminal shortcut and a restored
     /// window never come through here, so no choice moves them.
-    fn visit_agent(&mut self, endpoint: &str, pane: &str, cx: &mut Context<Self>) {
+    pub(crate) fn visit_agent(&mut self, endpoint: &str, pane: &str, cx: &mut Context<Self>) {
         if crate::agent_entry::opens_pane(
             &self.config,
             AgentVisit::Selection,

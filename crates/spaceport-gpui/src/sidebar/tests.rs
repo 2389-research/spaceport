@@ -31,6 +31,7 @@ const STATUSES: [AgentStatus; 5] = [
 mod agent_activity;
 mod agent_order;
 mod ambient;
+mod ambient_garden;
 mod ambient_picker;
 mod hierarchy;
 mod listing;

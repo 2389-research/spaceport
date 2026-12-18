@@ -8,7 +8,10 @@
 //! the pixels. It draws an ordered list of quads, strokes and fills, laid in the
 //! gap the panel's rows leave, and everything after its floor is cut to that
 //! gap. Bright shapes are small, so the rows painted over them keep their
-//! contrast; nothing takes the pointer, and no accessibility node is made.
+//! contrast, and no accessibility node is made. The one style that takes the
+//! pointer is the fleet garden, and only over the gap: its creatures are
+//! highlighted under the pointer and a release opens the row the creature
+//! stands for, while everything outside the gap is the rows' own.
 //!
 //! The app drives the loop on the synced motion clock at [`AMBIENT_MAX_FPS`],
 //! so QA > Slow Animations slows it with every other motion and GPUI holds
@@ -20,15 +23,19 @@ pub mod alien;
 pub mod beacon;
 pub mod draw;
 pub mod exo;
+pub mod fleet;
+pub mod garden;
 pub mod occupancy;
 mod palette;
 mod readouts;
 pub mod stage;
 pub mod study;
 
+pub use fleet::{Creature, Fleet};
 pub use occupancy::Occupancy;
 
 use self::draw::{Clip, Draw, Frame};
+use self::garden::Playfield;
 use self::study::Scene;
 use gpui::{prelude::*, *};
 use spaceport_client::protocol::AgentStatus;
@@ -85,10 +92,11 @@ thread_local! {
 }
 
 /// The two inks a scene draws in, shown faintly — the muted one for a study's
-/// secondary ink, the primary for its primary one — and the status ink the rows
-/// draw a blocked agent in, which only the blocked beacon's mark uses. [`of`]
-/// takes the two inks from the theme; [`for_scene`] gives a study the colours
-/// the handoff authored for it when the config asks for them.
+/// secondary ink, the primary for its primary one — and the status inks the rows
+/// draw their own marks in, which the fleet's scenes read: the blocked beacon's
+/// one mark, and the fleet garden's creatures. [`of`] takes the inks from the
+/// theme; [`for_scene`] gives a study the colours the handoff authored for it
+/// when the config asks for them.
 ///
 /// [`of`]: Ink::of
 /// [`for_scene`]: Ink::for_scene
@@ -97,20 +105,30 @@ pub struct Ink {
     pub star: u32,
     pub accent: u32,
     pub blocked: u32,
+    pub working: u32,
+    pub idle: u32,
+    pub done: u32,
+}
+
+/// The colour the theme draws `status` in, from the row's own source.
+fn status_ink(status: AgentStatus, theme: &Theme) -> u32 {
+    crate::agents::status_style(status, theme).2
 }
 
 impl Ink {
-    /// The theme's own two inks, whatever the scene: what
-    /// [`Ink::for_scene`] falls back to.
+    /// The theme's own two inks and the theme's status inks, whatever the
+    /// scene: what [`Ink::for_scene`] falls back to.
     pub fn of(theme: &Theme) -> Self {
         // The row's own source for the colour, never a literal of the scene's
         // own: a blocked mark reads in the red the status dot does, darkened
         // for light chrome the same way.
-        let (_, _, blocked) = crate::agents::status_style(AgentStatus::Blocked, theme);
         Self {
             star: theme.muted,
             accent: theme.primary(),
-            blocked,
+            blocked: status_ink(AgentStatus::Blocked, theme),
+            working: status_ink(AgentStatus::Working, theme),
+            idle: status_ink(AgentStatus::Idle, theme),
+            done: status_ink(AgentStatus::Done, theme),
         }
     }
 
@@ -119,10 +137,11 @@ impl Ink {
     /// handoff authored for that study in the variant for the side of the
     /// panel `theme` paints.
     ///
-    /// The blocked ink is the theme's either way, and a scene with no study —
-    /// [`Scene::Beacon`], and the floor a style with no scene draws — keeps the
-    /// theme's pair: the beacon's red means what a blocked row's dot means, and
-    /// there is no authored colour for it to wear instead.
+    /// The status inks are the theme's either way, and a scene with no study —
+    /// [`Scene::Beacon`], [`Scene::Garden`], and the floor a style with no scene
+    /// draws — keeps the theme's pair: the fleet's states mean what the rows'
+    /// own dots mean, and there is no authored colour for them to wear
+    /// instead.
     pub fn for_scene(theme: &Theme, scene: Option<Scene>, colours: AmbientColours) -> Self {
         let inks = Self::of(theme);
         match (scene, colours) {
@@ -131,7 +150,7 @@ impl Ink {
                 Self {
                     star: pair.muted,
                     accent: pair.primary,
-                    blocked: inks.blocked,
+                    ..inks
                 }
             }
             _ => inks,
@@ -160,13 +179,13 @@ pub fn draws(ambient: Ambient) -> bool {
 }
 
 /// The scene behind the sidebar's rows, filling the panel it is given, or
-/// none when the ambient animation is off. It takes no pointer events and
-/// makes no accessibility nodes, and it reads the fleet only as the `blocked`
-/// count of agents the rows list, which the blocked beacon alone draws from.
+/// none when the ambient animation is off. It makes no accessibility nodes and
+/// paints no hitbox of its own, and it reads the fleet as the state of the
+/// agents the rows list rather than as any text about them.
 ///
-/// A study draws its floor over the whole panel and everything after the floor
+/// A scene draws its floor over the whole panel and everything after the floor
 /// into a box as tall as `occupancy`'s gap at its top, so the panel's own
-/// clipping cuts the shapes that reach past it: nothing of a study is ever
+/// clipping cuts the shapes that reach past it: nothing of a scene is ever
 /// drawn over a heading or a row. A frame with nothing above its floor — a
 /// panel with no room for a figure, or one nothing has measured yet — keeps the
 /// floor alone and gets no box to cut. The gap comes from what the sidebar
@@ -182,8 +201,9 @@ pub fn draws(ambient: Ambient) -> bool {
 pub fn layer(
     ambient: Ambient,
     ink: Ink,
-    blocked: u32,
+    fleet: Fleet,
     occupancy: &Occupancy,
+    playfield: Option<Playfield>,
 ) -> Option<impl IntoElement> {
     let scene = study::scene(ambient)?;
     let seen = occupancy.occupied();
@@ -199,17 +219,36 @@ pub fn layer(
                 // the measurement.
                 let measured = watched.clone();
                 let retained = watched.retained_gap();
-                let paints = scene.paints(blocked);
-                let drawn = seen.as_ref().filter(|_| paints).map(|seen| {
-                    study::frame_retaining(
+                let paints = scene.paints(&fleet);
+                // The pointer's place in the frame, and the creatures the frame
+                // is about to draw: the playfield keeps them, so the next hover
+                // or release is hit against what is on screen.
+                let pointer = playfield.as_ref().and_then(Playfield::at);
+                let drawn = seen.as_ref().filter(|_| paints).map(|seen| match scene {
+                    Scene::Garden => {
+                        let garden = garden::played(
+                            &fleet,
+                            seen.width,
+                            seen.height,
+                            seconds,
+                            &seen.bands,
+                            pointer,
+                            retained,
+                        );
+                        if let Some(playfield) = &playfield {
+                            playfield.note(garden.glyphs.clone());
+                        }
+                        garden.frame
+                    }
+                    _ => study::frame_retaining(
                         scene,
                         seen.width,
                         seen.height,
                         seconds,
                         &seen.bands,
-                        blocked,
+                        &fleet,
                         retained,
-                    )
+                    ),
                 });
                 // A scene that draws nothing leaves the panel bare rather than
                 // washing it with the floor, and is still measured: the gap the
@@ -245,9 +284,15 @@ pub fn layer(
                                     .h(px(clip.h))
                                     .overflow_hidden()
                                     .child(
-                                        canvas(
-                                            |_, _, _| (),
+                                        canvas(|_, _, _| (), {
+                                            let playfield = playfield.clone();
                                             move |bounds, _, window, _| {
+                                                // The pointer is taken only
+                                                // over this box, which is the
+                                                // gap the rows left.
+                                                if let Some(playfield) = &playfield {
+                                                    playfield.watch(bounds, clip, window);
+                                                }
                                                 paint_frame(
                                                     &frame,
                                                     &ink,
@@ -255,8 +300,8 @@ pub fn layer(
                                                     1.,
                                                     window,
                                                 );
-                                            },
-                                        )
+                                            }
+                                        })
                                         .size_full(),
                                     ),
                             )
@@ -294,6 +339,27 @@ pub fn preview(ambient: Ambient, ink: &Ink, bounds: Bounds<Pixels>, window: &mut
     }
 }
 
+/// The fleet a thumbnail is drawn from: the live one never reaches a still, and
+/// a style whose figure is the fleet's needs a fleet to show what it looks like
+/// at all. The beacon lights its one mark for [`PREVIEW_BLOCKED`] blocked
+/// agents, the garden poses the small mixed cast of [`garden::preview_fleet`],
+/// and a ported study reads none of it.
+pub(crate) fn preview_fleet(scene: Scene) -> Fleet {
+    match scene {
+        Scene::Garden => garden::preview_fleet(),
+        Scene::Beacon => Fleet::new(
+            (0..PREVIEW_BLOCKED)
+                .map(|index| Creature {
+                    endpoint: "preview".into(),
+                    pane: format!("blocked-{index}").into(),
+                    status: AgentStatus::Blocked,
+                })
+                .collect(),
+        ),
+        Scene::Study(_) => Fleet::default(),
+    }
+}
+
 /// The first frame of `ambient` at preview size, composed once on this thread
 /// and shared from then on: the settings window draws a thumbnail for every
 /// style each time its picker is laid out, and the heaviest study makes some
@@ -316,7 +382,7 @@ pub fn preview_frame(ambient: Ambient) -> Option<Rc<Frame>> {
             PREVIEW_HEIGHT,
             0.,
             &[],
-            PREVIEW_BLOCKED,
+            &preview_fleet(scene),
         ));
         let mut previews = previews.borrow_mut();
         if previews.len() >= PREVIEW_CACHE_LIMIT {
@@ -344,6 +410,9 @@ fn paint_frame(frame: &Frame, ink: &Ink, origin: Point<Pixels>, scale: f32, wind
         draw::Ink::Primary => ink.accent,
         draw::Ink::Muted => ink.star,
         draw::Ink::Blocked => ink.blocked,
+        draw::Ink::Working => ink.working,
+        draw::Ink::Idle => ink.idle,
+        draw::Ink::Done => ink.done,
     };
     let at = |x: f32, y: f32| origin + point(px((x - clip.x) * scale), px((y - clip.y) * scale));
     for draw in frame.draws.iter().skip(1) {

@@ -7,6 +7,9 @@ const INK: Ink = Ink {
     star: 0x827e91,
     accent: 0xd581ff,
     blocked: 0xf38ba8,
+    working: 0xf9e2af,
+    idle: 0xa6e3a1,
+    done: 0x94e2d5,
 };
 
 #[test]
@@ -19,10 +22,12 @@ fn the_scene_reads_its_time_from_the_animation() {
 #[test]
 fn off_builds_no_layer_and_a_study_builds_one() {
     let measured = Occupancy::new();
-    assert!(layer(Ambient::Off, INK, 0, &measured).is_none());
-    assert!(layer(Ambient::Lock, INK, 0, &measured).is_some());
-    assert!(layer(Ambient::Strata, INK, 0, &measured).is_some());
-    assert!(layer(Ambient::Beacon, INK, 0, &measured).is_some());
+    let fleet = Fleet::default();
+    assert!(layer(Ambient::Off, INK, fleet.clone(), &measured, None).is_none());
+    assert!(layer(Ambient::Lock, INK, fleet.clone(), &measured, None).is_some());
+    assert!(layer(Ambient::Strata, INK, fleet.clone(), &measured, None).is_some());
+    assert!(layer(Ambient::Beacon, INK, fleet.clone(), &measured, None).is_some());
+    assert!(layer(Ambient::Garden, INK, fleet, &measured, None).is_some());
 }
 
 /// A light theme, made of the handoff's own light tokens on a theme that needs
@@ -94,7 +99,7 @@ fn a_study_draws_its_own_colours_when_asked() {
 #[test]
 fn the_styles_without_a_study_keep_the_theme_s_inks() {
     let theme = Theme::default();
-    for style in [Ambient::Off, Ambient::Beacon] {
+    for style in [Ambient::Off, Ambient::Beacon, Ambient::Garden] {
         assert_eq!(
             Ink::for_scene(&theme, study::scene(style), AmbientColours::Own),
             Ink::of(&theme),
@@ -125,7 +130,7 @@ fn every_study_has_a_preview_of_its_own_first_frame() {
                 PREVIEW_HEIGHT,
                 0.,
                 &[],
-                PREVIEW_BLOCKED
+                &preview_fleet(scene)
             )
             .draws,
             "{style:?} is its frame at the loop's start"

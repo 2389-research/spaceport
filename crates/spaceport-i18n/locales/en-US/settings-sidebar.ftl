@@ -17,11 +17,12 @@ settings-sidebar-footer-auto = Auto
 settings-sidebar-footer-never = Never
 settings-sidebar-ambient-off = Off
 
-## Ambient fleet: the one scene that reads the agents rather than the handoff's
-## instruments. It lights one lamp while any agent is blocked, and shows nothing
-## while none is.
+## Ambient fleet: the two scenes that read the agents rather than the handoff's
+## instruments. The beacon lights one lamp while any agent is blocked and shows
+## nothing while none is; the garden lives a creature for each agent.
 
 settings-sidebar-ambient-beacon = Beacon
+settings-sidebar-ambient-garden = Garden
 
 ## Ambient instrument studies: the ten invented displays.
 

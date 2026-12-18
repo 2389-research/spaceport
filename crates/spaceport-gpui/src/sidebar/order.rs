@@ -10,6 +10,7 @@ use crate::{
     state::LiveState,
 };
 use spaceport_client::protocol::{AgentStatus, ClientShellAgent};
+use spaceport_sidebar::ambient;
 
 pub(crate) use spaceport_sidebar::order::Row;
 
@@ -27,32 +28,43 @@ impl SpaceportWindow {
     /// How many agents the fleet has blocked: each connected host's daemon
     /// snapshot counted by status, whatever the sidebar's own filters show.
     ///
-    /// The count is the fleet's and not the list's. The search box filters the
-    /// rows, not the state of the rooms behind them, so hiding a host cannot
-    /// darken the beacon while an agent on it is blocked; and a host with no
-    /// live connection has a stale snapshot, whose agents ask nothing of the
-    /// count until it answers again. It is the blocked beacon's only input, so
-    /// the scene is drawn from a count and never from a name, a title or
-    /// terminal text.
-    pub(super) fn blocked_agents(&self) -> u32 {
-        self.hosts()
-            .map(|(_, _, live)| live)
-            .filter(|live| live.status.is_connected())
-            .filter_map(|live| live.snapshot.as_deref())
-            .flat_map(|snapshot| snapshot.agents.iter())
-            .filter(|agent| agent.agent_status == AgentStatus::Blocked)
-            .count() as u32
+    /// The fleet is the whole window's and not the list's. The search box
+    /// filters the rows, not the state of the rooms behind them, so hiding a
+    /// host cannot darken the beacon while an agent on it is blocked, nor hide
+    /// its creature from the garden; and a host with no live connection has a
+    /// stale snapshot, whose agents ask nothing of either scene until it answers
+    /// again.
+    ///
+    /// What a scene may read is what the rows already show: the daemon's state
+    /// for the agent and the row it stands for. No name, title, workspace label
+    /// or terminal text is copied into it, so no scene can draw anything the
+    /// rows do not.
+    pub(super) fn ambient_fleet(&self) -> ambient::Fleet {
+        ambient::Fleet::new(
+            self.hosts()
+                .filter(|(_, _, live)| live.status.is_connected())
+                .filter_map(|(_, endpoint, live)| Some((endpoint, live.snapshot.as_deref()?)))
+                .flat_map(|(endpoint, snapshot)| {
+                    snapshot.agents.iter().map(move |agent| (endpoint, agent))
+                })
+                .map(|(endpoint, agent)| ambient::Creature {
+                    endpoint: endpoint.id.as_str().into(),
+                    pane: agent.pane_id.as_str().into(),
+                    status: agent.agent_status,
+                })
+                .collect(),
+        )
     }
 
     /// The inks the ambient scene draws in: the theme's own two, or, under
     /// `[sidebar] ambient_colours = "own"`, the colours the handoff authored for
     /// the study in force on the side of the panel this window's theme paints.
     /// The blocked beacon keeps the theme's status red either way.
-    pub(super) fn ambient_ink(&self) -> spaceport_sidebar::ambient::Ink {
+    pub(super) fn ambient_ink(&self) -> ambient::Ink {
         let style = &self.config.sidebar_style;
-        spaceport_sidebar::ambient::Ink::for_scene(
+        ambient::Ink::for_scene(
             &self.theme,
-            spaceport_sidebar::ambient::study::scene(style.ambient),
+            ambient::study::scene(style.ambient),
             style.ambient_colours,
         )
     }

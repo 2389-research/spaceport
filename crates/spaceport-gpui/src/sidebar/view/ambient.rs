@@ -10,18 +10,24 @@
 //!
 //! The view fills the panel the rows sit in and lays the panel's own colour
 //! before the scene, because the rows paint over it: a scene has to read as the
-//! panel's light rather than as a picture on nothing. It takes no pointer
-//! events and makes no accessibility node.
+//! panel's light rather than as a picture on nothing. It makes no accessibility
+//! node, and the one style it takes the pointer with — the fleet garden — is
+//! handed a playfield of its own and the fleet the window's hosts report, so a
+//! hover draws this view again and a click opens the row a creature stands for.
 
 use crate::window::SpaceportWindow;
 use gpui::{
-    AnyElement, AnyView, Context, Empty, Entity, StyleRefinement, WeakEntity, Window, div,
+    AnyElement, AnyView, App, Context, Empty, Entity, StyleRefinement, WeakEntity, Window, div,
     prelude::*,
 };
 use spaceport_sidebar::ambient;
 
 pub(crate) struct AmbientView {
     window: WeakEntity<SpaceportWindow>,
+    /// What the fleet garden keeps between frames: the pointer, its press and
+    /// the creatures the last frame drew. Built the first time a style that
+    /// takes the pointer draws, so an off layer holds none of it.
+    playfield: Option<ambient::garden::Playfield>,
     /// How many frames this view has drawn, for the re-render budget a scene
     /// with rows over it has to keep.
     #[cfg(test)]
@@ -32,9 +38,46 @@ impl AmbientView {
     pub(crate) fn new(window: WeakEntity<SpaceportWindow>) -> Self {
         Self {
             window,
+            playfield: None,
             #[cfg(test)]
             renders: 0,
         }
+    }
+
+    /// The creatures the garden's last frame drew, for a test that drives the
+    /// pointer onto one.
+    #[cfg(test)]
+    pub(crate) fn garden_glyphs(&self) -> Vec<ambient::garden::Glyph> {
+        self.playfield
+            .as_ref()
+            .map(|playfield| playfield.noted().to_vec())
+            .unwrap_or_default()
+    }
+
+    /// The playfield the garden takes the pointer with, made once and shared
+    /// into every frame's animation from then on. It reports through this view,
+    /// which draws again when the pointer comes to another creature or leaves
+    /// one, and through the window, whose row selection a click on a creature
+    /// takes.
+    fn playfield(&mut self, cx: &mut Context<Self>) -> ambient::garden::Playfield {
+        if let Some(playfield) = &self.playfield {
+            return playfield.clone();
+        }
+        let me = cx.entity().downgrade();
+        let host = self.window.clone();
+        let playfield = ambient::garden::Playfield::new(
+            move |cx: &mut App| {
+                let _ = me.update(cx, |_, cx| cx.notify());
+            },
+            move |endpoint: &str, pane: &str, window: &mut Window, cx: &mut App| {
+                let _ = host.update(cx, |view, cx| {
+                    view.visit_agent(endpoint, pane, cx);
+                    window.focus(&view.focus, cx);
+                });
+            },
+        );
+        self.playfield = Some(playfield.clone());
+        playfield
     }
 }
 
@@ -44,6 +87,24 @@ impl Render for AmbientView {
         {
             self.renders += 1;
         }
+        // A style that takes the pointer is given a playfield for it; every
+        // other style, and a closed window, is handed none.
+        let playfield = self
+            .window
+            .read_with(cx, |view, _| {
+                ambient::garden::draws(view.config.sidebar_style.ambient)
+            })
+            .unwrap_or(false)
+            .then(|| self.playfield(cx));
+        // Only the scenes that draw from the fleet read a snapshot for it: a
+        // study's figure is the loop's, and reads nothing of the house.
+        let reads_fleet = self
+            .window
+            .read_with(cx, |view, _| {
+                ambient::study::scene(view.config.sidebar_style.ambient)
+                    .is_some_and(ambient::study::Scene::reads_fleet)
+            })
+            .unwrap_or(false);
         // A closed window leaves nothing to draw.
         self.window
             .update(cx, |view, _| {
@@ -57,8 +118,13 @@ impl Render for AmbientView {
                     .children(ambient::layer(
                         view.config.sidebar_style.ambient,
                         view.ambient_ink(),
-                        view.blocked_agents(),
+                        if reads_fleet {
+                            view.ambient_fleet()
+                        } else {
+                            ambient::Fleet::default()
+                        },
                         &view.ambient_occupancy,
+                        playfield,
                     ))
                     .into_any_element()
             })
