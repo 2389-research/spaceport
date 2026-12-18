@@ -23,7 +23,9 @@ under D58/D71 and stay `not_run`, and no scenario leg moved because of this roll
 | `codex-macos` | codex | 0.76.0 | `sheprd-acp codex`: native `codex app-server` | macos-15.7.1-arm64 | no | [acp-journey-codex.md](acp-journey-codex.md) Run 2 (codex cannot start on the host) |
 | `pi-macos` | pi | 1.10.0 | `sheprd-acp pi`: native `pi --mode rpc` with the restricted trim-pictures extension | macos-15.7.1-arm64 | no | [acp-journey-pi.md](acp-journey-pi.md) |
 
-Never run: **pi on linux-x86_64** (the record is macOS only; listed `unqualified`).
+Never run: **pi on linux-x86_64** (the record is macOS only; listed `unqualified`). The
+matrix has no Windows cell: Windows is not named out of scope, and the validator does
+not enforce never-run entries, so this line is the record of the gap.
 
 Each cell records its commit, fixture path, driver command, evidence file and capture
 directory in `plan/acceptance.json`. The evidence files carry the pinned inputs (OS,
@@ -54,7 +56,8 @@ Statuses as recorded in the cells (`unsupported` is the contract's claim in
 
 What the passing steps show: the program launches a real adapter and draws its ready
 line with the adapter's own model/mode line; a prompt with one attached file is sent as
-one turn; a signed-out refusal is shown in the adapter's own words (Claude: `Not logged
+one turn, or queued when the adapter never started (`codex-macos`); a signed-out
+refusal is shown in the adapter's own words (Claude: `Not logged
 in · Please run /login`; Codex: `401 Unauthorized` from `api.openai.com`; Pi: its
 `/login` message) and the refusal holds the queue; a queued follow-up waits behind it
 and Esc cancels it; Claude on macOS resumes its own session from Claude's log.
@@ -64,14 +67,18 @@ and Esc cancels it; Claude on macOS resumes its own session from Claude's log.
 Every step that needs a model reply is `blocked` on a disposable credential: the only
 sign-in on either host is the operator's own home, which the issues exclude. On
 `codex-macos`, codex 0.76.0 cannot start at all (launcher ENOENT), so launch and
-refusal are `blocked` there. `close_ui` is `not_run` everywhere because no Spaceport
+refusal are `blocked` there. Two steps are blocked by other prerequisites before the
+credential even matters: `stop_resume` needs a running turn and the Spaceport desktop
+window (`spaceport chat stop|resume`), and `disconnect_reconnect` needs a running turn
+and a second connected client. `close_ui` is `not_run` everywhere because no Spaceport
 window was opened; `recover_unknown` is `not_run` everywhere because nothing produced a
 lost delivery.
 
 To qualify a cell: (1) give the fixture a disposable credential for that adapter on
 that platform, then re-run its driver; (2) open the Spaceport desktop window to cover
 `close_ui` and `spaceport chat stop|resume`; (3) produce a lost delivery to cover
-`recover_unknown`. The evidence files list the exact command for each.
+`recover_unknown`; (4) connect a second client to cover `disconnect_reconnect`. The
+evidence files list the exact command for each.
 
 ## What this does not claim
 
