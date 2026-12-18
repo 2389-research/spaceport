@@ -82,10 +82,14 @@ fn a_scenario_names_the_platform_and_the_local_transport() {
 }
 
 /// An executable inside the fixture's own root, for the probe to run.
+///
+/// Written through the shared fixture writer, never by this process: these tests
+/// fork children from sibling threads, and a fork that lands while the script is
+/// open for writing leaves a writer alive in the child until its own exec, which
+/// makes the probe's exec fail with `ETXTBSY` on Linux.
 fn script(fixture: &RexFixture, name: &str, body: &str) -> PathBuf {
     let path = fixture.dir.join(name);
-    fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    test_executable::write(&path, format!("#!/bin/sh\n{body}\n"), 0o755).unwrap();
     path
 }
 
