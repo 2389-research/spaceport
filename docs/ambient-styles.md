@@ -82,8 +82,9 @@ fleet as a place: one creature per agent, in the status its row announces.
 
 The fleet both scenes read comes from `SpaceportWindow::ambient_fleet`
 (`crates/spaceport-gpui/src/sidebar/order.rs`): each connected host's agents,
-in the host's order and the daemon's, with the status the rows paint their dots
-from and the row a click opens. It is the fleet's and not the list's — the
+one host after another, each in its daemon's own order, with the status the
+rows paint their dots from and the row a click opens. It is the fleet's and not
+the list's — the
 search box and the tag filters hide rows without hiding the state behind them —
 and a host with no live connection has a stale snapshot, so its agents leave the
 scene until it answers again. The scene reads it on its own tick, so a status
@@ -104,23 +105,31 @@ literal of the scene's. A reduced-motion hold keeps the loop's first frame, whic
 is the glow at its brightest, so a blocked agent still reads blocked with motion
 off.
 
-The garden lays a creature out by hashing the pane it stands for, so the same
-fleet always lies out the same way, an agent keeps its place while other agents
-come and go, and nothing here needs a clock or a random stream: the frame is a
-pure function of the panel, the loop's seconds, the fleet and the pointer. Each
+The garden lays a creature out on a lattice of cells two holds wide, so no two
+bodies merge and no two holds overlap however full the gap is. The cell a
+creature asks for is hashed from the pane it stands for, so the same fleet
+always lies out the same way, an agent keeps its place while other agents come
+and go, and nothing here needs a clock or a random stream: the frame is a pure
+function of the panel, the loop's seconds, the fleet and the pointer. Each
 creature is drawn in the status ink its row's dot is drawn in
-(`spaceport_sidebar::agents::status_style`), and the ring under the pointer is
-the theme's own ink. Every state keeps its shape at every instant — the dust of
-a working creature, the z of a dozing one, the paw and ring of a blocked one and
-the dimness of a done one are drawn whether the loop moves or is held — so a
-reduced-motion hold still reads as the fleet's own display. Past 32 agents the
-garden draws the first of them rather than crowding the gap.
+(`spaceport_sidebar::agents::status_style`), including an agent whose state the
+daemon has not named, and the ring under the pointer is the theme's own ink.
+Every state keeps its shape at every instant — the dust of a working creature,
+the z of a dozing one, the paw and ring of a blocked one and the dimness of a
+done one are drawn whether the loop moves or is held — so a reduced-motion hold
+still reads as the fleet's own display, with a finished agent resting dimmer
+than a dozing one. Past 32 agents, or past what the gap has cells for, the
+garden shows each host's creatures in turn so no host fills the gap alone.
 
 The one action is a click on a creature: it opens that agent's row, which is the
 visit the row's own click makes, so the garden is a pointer shortcut onto an
-action the list already has rather than a new surface. Nothing is sent to a
-session, no block is cleared, and no key reaches the garden: the terminal keeps
-the keyboard.
+action the list already has rather than a new surface. A click is a press and a
+release on the same creature, so a drag that began in the gap is nobody's. The
+gap has no hitbox of its own, so the pointer keeps its arrow over a creature:
+the hover ring is the only thing that says a creature can be clicked, and it is
+drawn at two fifths of the layer's ceiling. Nothing is sent to a session, no
+block is cleared, and no key reaches the garden: the terminal keeps the
+keyboard.
 
 ### Alien Instruments
 
@@ -305,9 +314,9 @@ so a test can pin the shapes rather than the pixels.
   sidebar rows are not rebuilt. The scene's own cost is its geometry and path
   build, measured per frame in `crates/spaceport-sidebar/tests/ambient_cost.rs`
   (mean 0.75 ms over the 26 studies at 232x780; Mind Map 1.87 ms, Cymatics
-  1.50 ms). The garden is the cheapest style by an order of magnitude: twelve
-  creatures cost 38 draws and 0.007 ms a frame, and a pointer over one adds one
-  ring.
+  1.50 ms). The harness walks every style, so the garden's row is measured and
+  not estimated: twelve creatures cost 38 draws and 0.007 ms a frame, and a
+  pointer over one adds one ring.
 
 ## Sources, mockups and tests
 
@@ -343,9 +352,12 @@ What the checks cover:
 - `cargo test -p spaceport-sidebar --lib ambient::garden` pins the garden: the
   same fleet at the same instant is the same frame, a fleet that changed draws
   another, an agent keeps its place while others come and go, a creature lives
-  where its pane places it, forty agents stay inside the draw ceilings, a held
-  frame tells the four states apart, no creature is drawn over a row, and the
-  pointer marks only the creature it is on.
+  where its pane places it, no two creatures share a cell, a fleet past the cap
+  shows every host and a gap with few cells only what it has room for, forty
+  agents stay inside the draw ceilings, the loop closes without a seam, a held
+  frame tells the four states apart with a finished creature below a dozing one,
+  no creature is drawn over a row, and the pointer marks only the creature it is
+  on.
 - `cargo test -p spaceport-settings --lib` parses all twenty-nine spellings,
   checks the default is `off`, and refuses malformed values; it does the same
   for `ambient_colours`'s two spellings, and checks a draft that changes only
@@ -355,11 +367,14 @@ What the checks cover:
   leave, it adds no accessibility node, an ambient tick repaints the scene and
   not the sidebar rows (`a_scene_frame_repaints_the_scene_and_not_the_sidebar_rows`),
   and both lists report the rows they paint (`the_lists_report_the_rows_they_paint`).
-  The garden's own window tests (`sidebar::tests::ambient_garden`) click a
-  creature and read the row it opens, click a row with the garden on and read
-  the workspace it still selects, click empty playfield and read nothing, hover
-  a creature under a held frame and find the rows' view untouched, and hand it
-  two snapshots that differ only in their words to find one frame.
+  The garden's own window tests (`sidebar::tests::ambient_garden`) pin what the
+  pointer may do and what a held frame still knows. A press and a release on one
+  creature open its row; a press in the gap that lets go on a creature opens
+  nothing; a click on a row still selects the row's workspace; a click on empty
+  gap opens nothing. A hover under a held frame draws the scene and not the
+  rows, and a fleet that loses a creature under a held frame drops it, so a
+  click where it was opens nothing. Two snapshots that differ only in their
+  words are one frame.
 - `cargo test -p spaceport-settings-window --lib` covers the picker's groups,
   filter and keys, and the inks a thumbnail is painted in under either setting;
   the window-level tests open it, filter, pick and close.

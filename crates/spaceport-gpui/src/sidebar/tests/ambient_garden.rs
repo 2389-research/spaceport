@@ -7,7 +7,10 @@
 use crate::SpaceportWindow;
 use crate::sidebar::layout_tests::{fixture_window, full_draw, run_frames, snapshot};
 use crate::state::ConnectionStatus;
-use gpui::{Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point, px, size};
+use gpui::{
+    Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point, px,
+    size,
+};
 use spaceport_client::protocol::{AgentStatus, ClientShellSnapshot};
 use spaceport_settings::Ambient;
 use spaceport_sidebar::ambient::garden;
@@ -289,5 +292,120 @@ fn two_snapshots_differing_only_in_their_words_draw_one_frame(cx: &mut TestAppCo
             None
         ),
         "the garden drew the words"
+    );
+}
+
+/// A click is a press and a release on the same creature: a press in the gap
+/// that happens to let go over a creature is not a click on it, so a drag never
+/// navigates and never moves the focus a deliberate row click would.
+#[gpui::test]
+fn a_press_in_the_gap_and_a_release_on_a_creature_open_nothing(cx: &mut TestAppContext) {
+    let (panel, cx) = drawn(&[AgentStatus::Idle, AgentStatus::Idle], cx);
+    let layer = cx
+        .debug_bounds("sidebar-ambient")
+        .expect("the scene is drawn");
+    let gap = cx
+        .debug_bounds("sidebar-ambient-gap")
+        .expect("the garden draws its creatures");
+    let corner = point(layer.left() + px(2.), gap.top() + px(2.));
+    let at = creature_at(&panel, "p0", cx);
+    cx.simulate_mouse_down(corner, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(
+            panel.pending_navigation, None,
+            "a drag from the gap opened a row"
+        );
+    });
+}
+
+/// A press and a release on the same creature is the click it looks like, so
+/// requiring both has not taken the garden's one action away.
+#[gpui::test]
+fn a_press_and_a_release_on_one_creature_open_its_row(cx: &mut TestAppContext) {
+    let (panel, cx) = drawn(&[AgentStatus::Idle, AgentStatus::Idle], cx);
+    let at = creature_at(&panel, "p1", cx);
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(
+            panel.pending_navigation,
+            Some(crate::NavigationTarget::Pane("p1".into()))
+        );
+    });
+}
+
+/// A fleet change reaches a garden that is not drawing: under reduced motion
+/// the scene holds its first frame, so without the fleet's own notify it kept a
+/// creature whose row had gone, and a click on it opened a pane that was gone
+/// with the row.
+#[gpui::test]
+fn a_held_garden_drops_a_creature_whose_row_went_away(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (panel, cx) = drawn(&[AgentStatus::Idle, AgentStatus::Idle], cx);
+    let dead = creature_at(&panel, "p1", cx);
+    // The held frame settles, so no frame of the animation is left to draw and
+    // only the fleet's own notify can reach the garden.
+    run_frames(cx, 3, Duration::from_millis(150));
+    let (rows, scene) = counts(&panel, cx);
+    assert!(
+        creatures(&panel, cx).iter().any(|glyph| glyph.pane == "p1"),
+        "the garden drew no creature for p1"
+    );
+
+    cx.update(|_, cx| {
+        let listing = panel.read(cx).live.snapshot.clone().expect("a snapshot");
+        let mut pruned: ClientShellSnapshot = (*listing).clone();
+        pruned.agents.retain(|agent| agent.pane_id != "p1");
+        panel.update(cx, |panel, cx| {
+            panel.live.snapshot = Some(Arc::new(pruned));
+            panel.see_ambient_fleet(cx);
+        });
+    });
+    run_frames(cx, 2, Duration::from_millis(150));
+    let (rows_after, scene_after) = counts(&panel, cx);
+    assert!(
+        scene_after > scene,
+        "the fleet change drew no frame: {scene} -> {scene_after}"
+    );
+    assert_eq!(rows_after, rows, "the fleet change redrew the rows");
+    panel.read_with(cx, |panel, cx| {
+        assert!(
+            !panel
+                .ambient_view
+                .read(cx)
+                .garden_glyphs()
+                .iter()
+                .any(|glyph| glyph.pane == "p1"),
+            "the held garden kept a creature whose row had gone"
+        );
+    });
+
+    cx.simulate_click(dead, Modifiers::default());
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(
+            panel.pending_navigation, None,
+            "a click opened a pane that was gone"
+        );
+    });
+}
+
+/// A style that leaves the garden drops the playfield with it, so the scene
+/// that replaces it holds no creature and nothing of the pointer.
+#[gpui::test]
+fn leaving_the_garden_drops_its_playfield(cx: &mut TestAppContext) {
+    let (panel, cx) = drawn(&[AgentStatus::Idle, AgentStatus::Idle], cx);
+    assert!(
+        !creatures(&panel, cx).is_empty(),
+        "the garden drew no creature"
+    );
+    panel.update(cx, |panel, cx| {
+        panel.config.sidebar_style.ambient = Ambient::Beacon;
+        cx.notify();
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    assert!(
+        creatures(&panel, cx).is_empty(),
+        "the playfield outlived the garden"
     );
 }

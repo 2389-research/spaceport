@@ -1,6 +1,6 @@
 //! What the garden keeps between frames to take the pointer: where the pointer
-//! last was over its playfield, whether a press is held, and the creatures the
-//! last frame drew, so a release can name the agent under it.
+//! last was over its playfield, the creature a press is held on, and the
+//! creatures the last frame drew, so a click can name the agent under it.
 //!
 //! The state is kept the way the sidebar's own measurement is: in cells a cheap
 //! clone shares by handle, because the animation that draws the frame takes an
@@ -11,14 +11,16 @@
 //! the box the frame is cut to is the gap the rows left, so everything the
 //! pointer does outside it is left to the rows, and nothing here stops an event.
 //! The last drawn frame's creatures are hit against the pointer's own place, so a
-//! hover highlights the creature under it and a release over one reports the pair
-//! of ids the row's own click opens.
+//! hover highlights the creature under it and a click on one reports the pair of
+//! ids the row's own click opens. A click is a press and a release on the same
+//! creature: a press anywhere else in the gap is nobody's, and neither is a drag
+//! that stops over a creature.
 
-use super::{Glyph, away};
+use super::Glyph;
 use crate::ambient::draw::Clip;
 use gpui::{
     App, Bounds, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Point, Window,
+    Point, SharedString, Window,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -27,8 +29,8 @@ use std::{
 
 /// How the garden reports what the pointer did, as its window supplies it: the
 /// view draws again when the pointer comes to another creature or leaves one, so
-/// a held frame still answers the pointer, and a release on a creature reports
-/// the agent whose row a click selects.
+/// a held frame still answers the pointer, and a press and a release on one
+/// creature report the agent whose row a click selects.
 type Moved = dyn Fn(&mut App);
 type Picked = dyn Fn(&str, &str, &mut Window, &mut App);
 
@@ -40,8 +42,9 @@ pub struct Playfield {
     /// Where the pointer was over the playfield, in panel pixels, or `None`
     /// while it is anywhere else.
     at: Rc<Cell<Option<(f32, f32)>>>,
-    /// Whether a press that began over the playfield is still held.
-    pressed: Rc<Cell<bool>>,
+    /// The pane whose creature the press began on, or `None` while no press is
+    /// held on one: a click is a press and a release on the same creature.
+    pressed: Rc<Cell<Option<SharedString>>>,
     /// The creatures the last frame drew, in the order it drew them.
     glyphs: Rc<RefCell<Rc<[Glyph]>>>,
     moved: Rc<Moved>,
@@ -56,7 +59,7 @@ impl Playfield {
     ) -> Self {
         Self {
             at: Rc::new(Cell::new(None)),
-            pressed: Rc::new(Cell::new(false)),
+            pressed: Rc::new(Cell::new(None)),
             glyphs: Rc::new(RefCell::new(Rc::from(Vec::new()))),
             moved: Rc::new(moved),
             picked: Rc::new(picked),
@@ -84,12 +87,8 @@ impl Playfield {
     /// The creature under `point`, in panel pixels: the nearest one whose spot
     /// holds it.
     pub fn under(&self, point: (f32, f32)) -> Option<Glyph> {
-        self.glyphs
-            .borrow()
-            .iter()
-            .filter(|glyph| glyph.holds(point))
-            .min_by(|left, right| away(left.at, point).total_cmp(&away(right.at, point)))
-            .cloned()
+        let glyphs = self.glyphs.borrow();
+        super::nearest(&glyphs, point).map(|index| glyphs[index].clone())
     }
 
     /// Takes the pointer for one frame: `gap` is the box the frame is cut to, in
@@ -120,25 +119,37 @@ impl Playfield {
             if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
                 return;
             }
-            held.pressed
-                .set(held.panel_point(gap, clip, event.position).is_some());
+            // A press belongs to the creature it lands on and to nothing else,
+            // so a drag that began in the gap is not a click on whatever it
+            // happens to stop over.
+            held.pressed.set(
+                held.panel_point(gap, clip, event.position)
+                    .and_then(|point| held.under(point))
+                    .map(|glyph| glyph.pane),
+            );
         });
         let released = self.clone();
         window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
             if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
                 return;
             }
-            // A release anywhere ends the press: a gesture that began over the
-            // playfield and let go over a row is the row's, not a creature's.
-            if !released.pressed.replace(false) {
-                return;
-            }
-            let Some(point) = released.panel_point(gap, clip, event.position) else {
+            // A release ends the press wherever it lands. A click is a press
+            // and a release on the same creature: a release over a row is the
+            // row's, one over another creature is not the press's to take, and
+            // one in empty gap is nobody's.
+            let Some(pressed) = released.pressed.take() else {
                 return;
             };
-            if let Some(glyph) = released.under(point) {
-                (released.picked)(&glyph.endpoint, &glyph.pane, window, cx);
+            let Some(glyph) = released
+                .panel_point(gap, clip, event.position)
+                .and_then(|point| released.under(point))
+            else {
+                return;
+            };
+            if glyph.pane != pressed {
+                return;
             }
+            (released.picked)(&glyph.endpoint, &glyph.pane, window, cx);
         });
     }
 

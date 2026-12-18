@@ -39,7 +39,7 @@ impl SpaceportWindow {
     /// for the agent and the row it stands for. No name, title, workspace label
     /// or terminal text is copied into it, so no scene can draw anything the
     /// rows do not.
-    pub(super) fn ambient_fleet(&self) -> ambient::Fleet {
+    pub(crate) fn ambient_fleet(&self) -> ambient::Fleet {
         ambient::Fleet::new(
             self.hosts()
                 .filter(|(_, _, live)| live.status.is_connected())

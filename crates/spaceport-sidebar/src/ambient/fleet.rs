@@ -28,8 +28,8 @@ pub struct Creature {
     pub status: AgentStatus,
 }
 
-/// The agents a scene draws from, in the order the window lists them: each
-/// host's, and each host's daemon's own order.
+/// The agents a scene draws from, in the order the daemon reports them: each
+/// connected host's, one host after another, each in its own daemon's order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fleet {
     agents: Vec<Creature>,
