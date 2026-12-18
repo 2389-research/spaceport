@@ -8,6 +8,7 @@ use super::super::{
     sidebar_width,
 };
 use super::header::header;
+use super::lane;
 use super::measure::SidebarMeasure;
 use super::rows::SidebarRows;
 use super::settle::SidebarSettled;
@@ -253,6 +254,27 @@ impl SpaceportWindow {
                             }),
                     )
             })
+            // The locked ambient lane sits at the panel's foot, above the device
+            // footer: the sections share the rest by the split, and the scene
+            // draws in the lane's own run. A dynamic lane claims no height and
+            // is not measured, so its frames read the gap the rows leave.
+            .when(m.agents_panel, |sidebar| {
+                let lane = self
+                    .sidebar_ambient_lane
+                    .map(|chosen| lane::clamped(chosen, self.ambient_lane_panel(), font, m.look));
+                let height = lane.unwrap_or(0.);
+                let body = div()
+                    .debug_selector(|| "sidebar-ambient-lane".into())
+                    .relative()
+                    .flex_none()
+                    .w_full()
+                    .h(px(height))
+                    .child(self.sidebar_ambient_lane_edge(theme, lane.unwrap_or(lane::MIN), cx));
+                match lane {
+                    Some(_) => sidebar.child(self.measured_lane(body)),
+                    None => sidebar.child(body),
+                }
+            })
             .when(!m.rex, |sidebar| {
                 if self.device_footer_shown() {
                     sidebar.child(self.occupied(self.render_device_footer(cx)))
@@ -264,7 +286,13 @@ impl SpaceportWindow {
             .child(
                 canvas(
                     |_, _, _| (),
-                    move |bounds, _, window, _| {
+                    move |bounds, _, window, cx| {
+                        // The panel's own height, for a lane drag and its clamp:
+                        // the sections and the lane share the body the canvas
+                        // fills.
+                        let _ = view.update(cx, |this, _| {
+                            this.sidebar_height_px.set(f32::from(bounds.size.height));
+                        });
                         // Capture globally so dragging continues outside the narrow divider,
                         // and terminal handlers never receive the resize gesture's release.
                         let moving = view.clone();
@@ -322,6 +350,31 @@ impl SpaceportWindow {
                                                         / height)
                                                         .clamp(0.1, 0.9),
                                                 );
+                                            }
+                                            SidebarDrag::Lane => {
+                                                let footer = if !rex && this.device_footer_shown() {
+                                                    DEVICE_FOOTER_HEIGHT
+                                                } else {
+                                                    0.
+                                                };
+                                                let panel = (f32::from(bounds.size.height)
+                                                    - footer)
+                                                    .max(1.);
+                                                let look = crate::sidebar::layout::for_config(
+                                                    &this.config,
+                                                    this.fill().mark(),
+                                                );
+                                                // The lane's foot is the panel's foot,
+                                                // so its height is what the pointer
+                                                // leaves above it.
+                                                let chosen = panel
+                                                    - f32::from(event.position.y - bounds.origin.y);
+                                                this.sidebar_ambient_lane = Some(lane::clamped(
+                                                    chosen,
+                                                    panel,
+                                                    &this.config.sidebar,
+                                                    look,
+                                                ));
                                             }
                                         }
                                         cx.stop_propagation();

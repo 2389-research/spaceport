@@ -19,16 +19,32 @@ impl SpaceportWindow {
     /// `element`, laid out exactly as it would be alone, reported to this
     /// window's ambient layer as a run of the panel the sidebar fills.
     pub(super) fn occupied(&self, element: impl IntoElement) -> Measured {
-        occupied(element, &self.ambient_occupancy)
+        measured(element, &self.ambient_occupancy, Reported::Run)
+    }
+
+    /// `element`, laid out exactly as it would be alone, reported to this
+    /// window's ambient layer as the locked ambient lane it draws in rather
+    /// than as an occupied run.
+    pub(super) fn measured_lane(&self, element: impl IntoElement) -> Measured {
+        measured(element, &self.ambient_occupancy, Reported::Lane)
     }
 }
 
+/// What a reported element says about itself: an occupied run the scene keeps
+/// clear, or the locked lane the scene draws in.
+#[derive(Clone, Copy)]
+enum Reported {
+    Run,
+    Lane,
+}
+
 /// `element`, laid out exactly as it would be alone, reported to `occupancy` as
-/// a run of the panel its rows fill.
-fn occupied(element: impl IntoElement, occupancy: &Occupancy) -> Measured {
+/// a run of the panel its rows fill, or as the lane the scene draws in.
+fn measured(element: impl IntoElement, occupancy: &Occupancy, reported: Reported) -> Measured {
     Measured {
         inner: element.into_any_element(),
         occupancy: occupancy.clone(),
+        reported,
     }
 }
 
@@ -36,6 +52,7 @@ fn occupied(element: impl IntoElement, occupancy: &Occupancy) -> Measured {
 pub(super) struct Measured {
     inner: AnyElement,
     occupancy: Occupancy,
+    reported: Reported,
 }
 
 impl Element for Measured {
@@ -70,7 +87,10 @@ impl Element for Measured {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        self.occupancy.see(bounds);
+        match self.reported {
+            Reported::Run => self.occupancy.see(bounds),
+            Reported::Lane => self.occupancy.see_lane(bounds),
+        }
         self.inner.prepaint(window, cx);
     }
 

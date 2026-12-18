@@ -69,6 +69,11 @@ pub(crate) const DEVICE_FOOTER_HEIGHT: f32 = 40.;
 
 #[derive(Clone, Copy)]
 pub(crate) enum SidebarDrag {
-    Width { start: f32, width: f32 },
+    Width {
+        start: f32,
+        width: f32,
+    },
     Split,
+    /// The locked ambient lane's height, dragged from its upper edge.
+    Lane,
 }

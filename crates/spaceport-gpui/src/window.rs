@@ -137,6 +137,9 @@ pub(crate) struct SpaceportWindow {
     /// stored session. Until then the daemon's `ui.agent_panel_sort` decides,
     /// including after a config reload, as upstream's manual override does.
     pub(crate) agent_sort_modified: bool,
+    /// The ambient lane grip's keyboard focus, so arrows step the lane while it
+    /// holds the keyboard rather than moving between controls.
+    pub(crate) ambient_lane_focus: FocusHandle,
     /// The runs of the panel the sidebar's own parts fill, as the ambient layer
     /// behind its rows last measured them.
     pub(crate) ambient_occupancy: spaceport_sidebar::ambient::Occupancy,
@@ -315,10 +318,19 @@ pub(crate) struct SpaceportWindow {
     pub(crate) sessions_anchor: std::rc::Rc<std::cell::Cell<Point<Pixels>>>,
     pub(crate) settings: crate::settings_panel::SettingsPanel,
     pub(super) shift_taps: double_shift::ShiftTaps,
+    /// The locked ambient lane's height, in pixels above the device footer;
+    /// `None` keeps the lane dynamic, in the largest gap the rows leave.
+    pub(crate) sidebar_ambient_lane: Option<f32>,
+    /// Whether the user set the lane before a stored one arrived, which the
+    /// stored value then leaves alone.
+    pub(crate) sidebar_ambient_lane_modified: bool,
     pub(crate) sidebar_drag: Option<sidebar::SidebarDrag>,
     /// Whether the last spaces list render was folded to its headers for a
     /// lifted device, whose geometry the next frame must not pin from.
     pub(crate) sidebar_folded: std::cell::Cell<bool>,
+    /// The sidebar's height, in pixels, from the last frame it laid out: the
+    /// panel a lane drag and its clamp are read against.
+    pub(crate) sidebar_height_px: std::cell::Cell<f32>,
     pub(crate) sidebar_modified: bool,
     pub(crate) sidebar_nested_reveal: sidebar::NestedReveal,
     /// A spaces row revealed last frame, which the next render moves out from
@@ -532,6 +544,9 @@ impl SpaceportWindow {
         }
         if !self.sidebar_split_modified {
             self.sidebar_split = chrome.sidebar_split;
+        }
+        if !self.sidebar_ambient_lane_modified {
+            self.sidebar_ambient_lane = chrome.sidebar_ambient_lane;
         }
         // A device dragged before the stored order loaded keeps its place.
         if self.device_order.is_empty() {

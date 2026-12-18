@@ -162,7 +162,27 @@ pub fn played(
     pointer: Option<(f32, f32)>,
     retained: Option<(f32, f32)>,
 ) -> Garden {
-    let stage = stage::stage_span_retaining(SPAN, w, h, bands, false, retained);
+    played_in(fleet, w, h, seconds, bands, pointer, retained, None)
+}
+
+/// [`played`] in the fixed `lane` gap a locked ambient lane gives, in panel
+/// pixels from the panel's top edge, rather than in the roomiest run the rows
+/// leave.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "2026-12-18: a garden frame's six inputs; the retained gap and the locked lane are the seventh and eighth"
+)]
+pub fn played_in(
+    fleet: &Fleet,
+    w: f32,
+    h: f32,
+    seconds: f32,
+    bands: &[(f32, f32)],
+    pointer: Option<(f32, f32)>,
+    retained: Option<(f32, f32)>,
+    lane: Option<(f32, f32)>,
+) -> Garden {
+    let stage = stage::stage_span_retaining_in(SPAN, w, h, bands, false, retained, lane);
     let mut frame = Frame {
         stage,
         draws: Vec::new(),
@@ -235,7 +255,21 @@ pub fn frame(
     bands: &[(f32, f32)],
     retained: Option<(f32, f32)>,
 ) -> Frame {
-    played(fleet, w, h, seconds, bands, None, retained).frame
+    frame_in(fleet, w, h, seconds, bands, retained, None)
+}
+
+/// [`frame`] in the fixed `lane` gap a locked ambient lane gives, in panel
+/// pixels from the panel's top edge.
+pub fn frame_in(
+    fleet: &Fleet,
+    w: f32,
+    h: f32,
+    seconds: f32,
+    bands: &[(f32, f32)],
+    retained: Option<(f32, f32)>,
+    lane: Option<(f32, f32)>,
+) -> Frame {
+    played_in(fleet, w, h, seconds, bands, None, retained, lane).frame
 }
 
 /// The fleet a thumbnail is drawn from: the settings window shows what a style

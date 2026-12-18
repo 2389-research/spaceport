@@ -30,6 +30,7 @@ impl SpaceportWindow {
                 activity_last_opened: self.activity.last_opened().clone(),
                 sidebar_width: self.sidebar_width,
                 sidebar_split: self.sidebar_split,
+                sidebar_ambient_lane: self.sidebar_ambient_lane,
                 agent_sort: self.agent_sort_modified.then_some(self.agent_sort),
                 device_order: self.device_order.clone(),
                 // The file belongs to this window's own host; the folds of

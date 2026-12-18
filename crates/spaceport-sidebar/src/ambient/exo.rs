@@ -92,7 +92,7 @@ pub fn frame(
 /// roomiest run the rows leave.
 #[allow(
     clippy::too_many_arguments,
-    reason = "2026-12-17: the frame's seven inputs are the handoff's contract; the retained gap is the eighth"
+    reason = "2026-12-18: the frame's seven inputs are the handoff's contract; the retained gap is the eighth"
 )]
 pub(super) fn frame_retaining(
     i: usize,
@@ -104,15 +104,36 @@ pub(super) fn frame_retaining(
     off: bool,
     retained: Option<(f32, f32)>,
 ) -> Frame {
+    frame_retaining_in(i, w, h, seconds, bands, control, off, retained, None)
+}
+
+/// The same frame in the fixed `lane` gap a locked ambient lane gives, in panel
+/// pixels from the panel's top edge.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "2026-12-18: the frame's seven inputs are the handoff's contract; the retained gap and the locked lane are the eighth and ninth"
+)]
+pub(super) fn frame_retaining_in(
+    i: usize,
+    w: f32,
+    h: f32,
+    seconds: f32,
+    bands: &[(f32, f32)],
+    control: f32,
+    off: bool,
+    retained: Option<(f32, f32)>,
+    lane: Option<(f32, f32)>,
+) -> Frame {
     // An index past the table is not a study: it lays out at the first one's
     // span rather than panicking on a caller's arithmetic.
-    let stage = stage::stage_span_retaining(
+    let stage = stage::stage_span_retaining_in(
         SPANS.get(i).copied().unwrap_or(SPANS[0]),
         w,
         h,
         bands,
         off,
         retained,
+        lane,
     );
     let mut draws = Vec::new();
     if off || w <= 0. || h <= 0. {

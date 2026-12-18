@@ -1,10 +1,78 @@
-//! The sidebar's resizable edges: its width on the end edge, and the split
-//! between the spaces and agents sections.
+//! The sidebar's resizable edges: its width on the end edge, the split between
+//! the spaces and agents sections, and the locked ambient lane's upper edge.
 use super::super::SidebarDrag;
-use crate::{SpaceportWindow, config::Theme, direction::Logical, panel_resize::Grip};
+use super::lane;
+use crate::i18n::fl;
+use crate::{
+    SpaceportWindow, config::Theme, direction::Logical, panel_resize::Grip,
+    window::chrome_focus::Region,
+};
 use gpui::{prelude::*, *};
 
 impl SpaceportWindow {
+    /// The ambient lane's upper edge: dragged to fix the lane's height, a
+    /// double-click to return it to the dynamic gap, and arrows to step it.
+    pub(super) fn sidebar_ambient_lane_edge(
+        &self,
+        theme: &Theme,
+        height: f32,
+        cx: &mut Context<Self>,
+    ) -> Grip {
+        let mut band = div()
+            .id("sidebar-ambient-lane-resize")
+            .debug_selector(|| "sidebar-ambient-lane-resize".into())
+            // The band sits on the lane's upper edge, above its own height, so
+            // a dynamic lane's zero height still offers a handle above the
+            // footer rather than over it.
+            .absolute()
+            .top(px(-lane::GRIP))
+            .left_0()
+            .right_0()
+            .h(px(lane::GRIP))
+            .cursor(CursorStyle::ResizeUpDown)
+            .border_b_1()
+            .border_color(rgb(theme.active))
+            .role(Role::Slider)
+            .aria_label(fl!("sidebar-ambient-lane-label"))
+            .aria_value(fl!("sidebar-ambient-lane-value", height = height as i64))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.sidebar_ambient_lane_modified = true;
+                    if event.click_count == 2 {
+                        this.sidebar_drag = None;
+                        this.sidebar_ambient_lane = None;
+                        this.save_chrome();
+                    } else {
+                        // The grip is drawn while the lane is dynamic too, so
+                        // pressing it locks the lane at the height it shows.
+                        this.sidebar_ambient_lane = Some(height);
+                        this.sidebar_drag = Some(SidebarDrag::Lane);
+                    }
+                    cx.notify();
+                }),
+            )
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                let delta = match event.keystroke.key.as_str() {
+                    "up" => lane::STEP,
+                    "down" => -lane::STEP,
+                    _ => return,
+                };
+                this.adjust_ambient_lane(delta);
+                cx.stop_propagation();
+                cx.notify();
+            }));
+        // Only the region's own keyboard makes the grip focusable, as it makes
+        // every other control a tab stop; a click in the terminal never hands
+        // the keyboard here.
+        if self.chrome_region == Some(Region::Sidebar) {
+            band = band.track_focus(&self.ambient_lane_focus);
+        }
+        Grip::new(Axis::Vertical, self.chrome_stop(Region::Sidebar, band))
+            .dragging(matches!(self.sidebar_drag, Some(SidebarDrag::Lane)))
+    }
+
     /// The line between the spaces and agents sections, dragged to share the
     /// height between them; a double-click shares it evenly again.
     pub(super) fn sidebar_split_edge(&self, theme: &Theme, cx: &mut Context<Self>) -> Grip {

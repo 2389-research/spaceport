@@ -18,6 +18,7 @@ pub(super) mod header;
 pub(super) mod idle_badge;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 mod inbox;
+mod lane;
 mod measure;
 mod nested_agents;
 mod occupied;

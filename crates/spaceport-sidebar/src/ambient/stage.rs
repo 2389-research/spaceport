@@ -7,7 +7,7 @@
 //! same frame again on reveal without restarting anything. Nothing here reads
 //! the clock: [`phase`] takes the loop's seconds as an argument. The height a
 //! family's studies are composed for is the caller's: [`stage()`] reads the
-//! alien ten's table here, and [`stage_span_retaining()`] takes the span of the
+//! alien ten's table here, and [`stage_span_retaining_in()`] takes the span of the
 //! family it lays out.
 
 /// Pixels kept clear on each side of an occupied band, so no mark of a study
@@ -132,7 +132,7 @@ pub struct Stage {
 /// The gap the sidebar's occupied `bands` leave in a `w` by `h` panel, and how
 /// the alien study `i` fills it: `i` indexes the ten spans below, the heights
 /// the alien instruments are composed for. A family with a table of its own —
-/// the Exo Array's sixteen — asks [`stage_span_retaining()`] for the same gap
+/// the Exo Array's sixteen — asks [`stage_span_retaining_in()`] for the same gap
 /// with its own span.
 ///
 /// `bands` are the occupied runs as `(top, bottom)` pairs, in panel order from
@@ -167,34 +167,61 @@ pub(super) fn stage_retaining(
     off: bool,
     retained: Option<(f32, f32)>,
 ) -> Stage {
+    stage_retaining_in(i, w, h, bands, off, retained, None)
+}
+
+/// [`stage_retaining`] in a fixed `lane` gap when the sidebar locks one: the
+/// side panel's ambient lane takes the whole stage rather than the roomiest run
+/// its rows leave, while the room's strength and scales still read the lane's
+/// height.
+pub(super) fn stage_retaining_in(
+    i: usize,
+    w: f32,
+    h: f32,
+    bands: &[(f32, f32)],
+    off: bool,
+    retained: Option<(f32, f32)>,
+    lane: Option<(f32, f32)>,
+) -> Stage {
     // An index past the table is not a study: it lays out at the first one's
     // span rather than panicking on a caller's arithmetic.
-    stage_span_retaining(
+    stage_span_retaining_in(
         SPANS.get(i).copied().unwrap_or(SPANS[0]),
         w,
         h,
         bands,
         off,
         retained,
+        lane,
     )
 }
 
-/// The same gap for a study composed at a `span` of local pixels' height,
-/// whatever family it belongs to: the rule is the panel's, not a study's, so
-/// the Exo Array's sixteen instruments lay out exactly as the alien ten do.
-/// The span comes from the caller's own family's table.
+/// The gap for a study composed at a `span` of local pixels' height, whatever
+/// family it belongs to: the rule is the panel's, not a study's, so the Exo
+/// Array's sixteen instruments lay out exactly as the alien ten do. The span
+/// comes from the caller's own family's table.
 ///
-/// `bands`, `off` and `retained` mean what they do for [`stage_retaining()`]:
-/// the roomiest run wins unless the retained one is still within [`TIE`] of it.
-pub(super) fn stage_span_retaining(
+/// The gap is the roomiest run the `bands` leave in a `h` tall panel, unless the
+/// sidebar locked an ambient `lane`, whose own `top` and `bottom` are the stage's
+/// instead. `retained` keeps the gap the ambient layer last drew in while it is
+/// still within [`TIE`] of the roomiest run.
+pub(super) fn stage_span_retaining_in(
     span: f32,
     w: f32,
     h: f32,
     bands: &[(f32, f32)],
     off: bool,
     retained: Option<(f32, f32)>,
+    lane: Option<(f32, f32)>,
 ) -> Stage {
-    let (top, bottom) = chosen_gap(bands, h, retained);
+    let gap = lane.unwrap_or_else(|| chosen_gap(bands, h, retained));
+    stage_from_room(span, w, gap, off)
+}
+
+/// The stage a study of `span` fills in the `top..bottom` gap of a panel,
+/// whether the rows left it or a locked lane fixed it: the room's strength,
+/// scales, and kind all read the gap it was given.
+fn stage_from_room(span: f32, w: f32, (top, bottom): (f32, f32), off: bool) -> Stage {
     let room = bottom - top;
     let strength = ramp(QUIET_ROOM, FULL_ROOM, room);
     let kind = if off {
@@ -233,15 +260,17 @@ pub(super) fn stage_span_retaining(
 /// the gap its own glow spans — rather than over the 56 to 169 pixels a study
 /// fades across.
 ///
-/// `bands`, `off` and `retained` mean what they do for [`stage_retaining()`].
-pub(super) fn stage_beacon_retaining(
+/// `bands`, `off` and `retained` mean what they do for [`stage_retaining()`],
+/// and a locked `lane` is the stage's gap as it is for a study.
+pub(super) fn stage_beacon_retaining_in(
     w: f32,
     h: f32,
     bands: &[(f32, f32)],
     off: bool,
     retained: Option<(f32, f32)>,
+    lane: Option<(f32, f32)>,
 ) -> Stage {
-    let (top, bottom) = chosen_gap(bands, h, retained);
+    let (top, bottom) = lane.unwrap_or_else(|| chosen_gap(bands, h, retained));
     let room = bottom - top;
     let lit = !off && room > BEACON_QUIET_ROOM;
     Stage {

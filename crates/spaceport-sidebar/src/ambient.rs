@@ -196,7 +196,8 @@ pub fn draws(ambient: Ambient) -> bool {
 /// measured on the frame before, and the gap the layer last drew a figure in is
 /// kept while it is still clear of the rows and in contention with the roomiest
 /// run they leave, so a split does not move the figure until the rows free a
-/// clearly taller gap.
+/// clearly taller gap. When the sidebar locks an ambient lane, the stage is that
+/// lane's own run rather than the roomiest gap the rows leave.
 ///
 /// A frame with nothing to draw — the blocked beacon with no agent blocked, or
 /// with no room for its mark — paints nothing at all, not even the floor, so the
@@ -233,9 +234,12 @@ pub fn layer(
                 // is about to draw: the playfield keeps them, so the next hover
                 // or release is hit against what is on screen.
                 let pointer = playfield.as_ref().and_then(Playfield::at);
+                // The lane the sidebar locked, if any: a study draws in it
+                // rather than in the roomiest run the rows leave.
+                let lane = seen.as_ref().and_then(|seen| seen.lane);
                 let drawn = seen.as_ref().filter(|_| paints).map(|seen| match scene {
                     Scene::Garden => {
-                        let garden = garden::played(
+                        let garden = garden::played_in(
                             &fleet,
                             seen.width,
                             seen.height,
@@ -243,13 +247,14 @@ pub fn layer(
                             &seen.bands,
                             pointer,
                             retained,
+                            lane,
                         );
                         if let Some(playfield) = &playfield {
                             playfield.note(garden.glyphs.clone());
                         }
                         garden.frame
                     }
-                    _ => study::frame_retaining(
+                    _ => study::frame_retaining_in(
                         scene,
                         seen.width,
                         seen.height,
@@ -257,6 +262,7 @@ pub fn layer(
                         &seen.bands,
                         &fleet,
                         retained,
+                        lane,
                     ),
                 });
                 // A scene that draws nothing leaves the panel bare rather than

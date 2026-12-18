@@ -74,9 +74,23 @@ pub fn frame_retaining(
     blocked: u32,
     retained: Option<(f32, f32)>,
 ) -> Frame {
+    frame_retaining_in(w, h, seconds, bands, blocked, retained, None)
+}
+
+/// The same frame in the fixed `lane` gap a locked ambient lane gives, in panel
+/// pixels from the panel's top edge.
+pub fn frame_retaining_in(
+    w: f32,
+    h: f32,
+    seconds: f32,
+    bands: &[(f32, f32)],
+    blocked: u32,
+    retained: Option<(f32, f32)>,
+    lane: Option<(f32, f32)>,
+) -> Frame {
     // Nothing blocked is the off layer's own stage, so a frame from a clear
     // fleet reports the style as drawing nothing rather than as a quiet gap.
-    let stage = stage::stage_beacon_retaining(w, h, bands, blocked == 0, retained);
+    let stage = stage::stage_beacon_retaining_in(w, h, bands, blocked == 0, retained, lane);
     let mut draws = Vec::new();
     if blocked == 0 || !stage.animate || w <= 0. || h <= 0. {
         return Frame { stage, draws };
