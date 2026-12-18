@@ -48,6 +48,8 @@ const INSET: f32 = 20.;
 /// The panel's padding, and the padding the gallery keeps inside it.
 const PADDING: f32 = 16.;
 const GRID_PAD: f32 = 2.;
+/// The width of the panel's border, which its content is drawn inside.
+const BORDER: f32 = 1.;
 /// The narrowest a tile is drawn, and the gap the grid leaves between two: a
 /// row shares its width between the tiles it holds, as the mockup's
 /// `minmax(104px, 1fr)` tracks do.
@@ -285,9 +287,11 @@ pub fn tile_width(width: f32) -> f32 {
 }
 
 /// The width the gallery's grid has in a window `width` pixels wide: the nav,
-/// the panel's insets and padding, and the grid's own padding taken off.
+/// the panel's insets, border and padding, and the grid's own padding taken
+/// off. The columns and the tile width both come from it, so the row the grid
+/// draws is the row the keys step.
 fn grid_width(width: f32) -> f32 {
-    width - NAV - INSET * 2. - PADDING * 2. - GRID_PAD * 2.
+    width - NAV - INSET * 2. - BORDER * 2. - PADDING * 2. - GRID_PAD * 2.
 }
 
 /// The open picker: what the query left, the tile the keys are on and the

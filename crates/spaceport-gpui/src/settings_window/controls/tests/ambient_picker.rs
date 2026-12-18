@@ -84,10 +84,9 @@ fn the_control_and_every_tile_show_their_scene(cx: &mut TestAppContext) {
                 format!("settings-ambient-tile-{}-thumb", style.as_str()).into_boxed_str(),
             ))
             .unwrap_or_else(|| panic!("{style:?} draws no preview"));
-        assert_eq!(
-            thumb.size.height * 2.,
-            thumb.size.width,
-            "{style:?} draws its preview off a 2:1 box"
+        assert!(
+            (thumb.size.height * 2. - thumb.size.width).abs() <= px(1.),
+            "{style:?} draws its preview off a 2:1 box: {thumb:?}"
         );
     }
     // The window opens on Off, so Off's tile is the one carrying the check.

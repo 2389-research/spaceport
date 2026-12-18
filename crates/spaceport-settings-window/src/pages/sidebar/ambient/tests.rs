@@ -302,10 +302,16 @@ fn a_query_that_leaves_nothing_still_closes() {
 fn the_columns_are_the_tiles_a_window_fits() {
     assert_eq!(columns(960.), 6);
     assert_eq!(
-        columns(704. + NAV + INSET * 2. + PADDING * 2. + GRID_PAD * 2.),
+        columns(704. + NAV + INSET * 2. + BORDER * 2. + PADDING * 2. + GRID_PAD * 2.),
         6
     );
-    assert_eq!(columns(700.), 4);
+    // Four tiles and the gaps between them are the least a grid holds four in.
+    assert_eq!(
+        columns(
+            TILE * 4. + GAP * 3. + NAV + INSET * 2. + BORDER * 2. + PADDING * 2. + GRID_PAD * 2.
+        ),
+        4
+    );
     assert_eq!(columns(0.), 1);
     assert_eq!(columns(f32::NAN), 1);
 }
@@ -315,7 +321,6 @@ fn the_columns_are_the_tiles_a_window_fits() {
 /// the least a tile takes.
 #[test]
 fn the_tiles_share_the_grid_the_columns_draw() {
-    assert_eq!(tile_width(960.), 110.);
     for width in [960., 1200., 700., 640., 0.] {
         let columns = columns(width);
         let drawn = columns as f32 * tile_width(width) + GAP * (columns - 1) as f32;
@@ -324,8 +329,76 @@ fn the_tiles_share_the_grid_the_columns_draw() {
             drawn <= grid_width(width).max(TILE) + 1e-3,
             "{width} draws past its grid"
         );
+        // One more tile would not fit, so the row the grid draws is the row
+        // the keys step.
+        assert!(
+            drawn + GAP + TILE > grid_width(width).max(TILE) + 1e-3,
+            "{width} holds another tile than the keys count"
+        );
     }
+    assert!(
+        (tile_width(960.) - 110.).abs() < 0.5,
+        "six tiles at the window's own size are the mockup's 110"
+    );
     assert_eq!(tile_width(f32::NAN), TILE);
+}
+
+/// The row the grid draws is the row the keys step: a window's own width lays
+/// its columns on one line of tiles.
+#[gpui::test]
+fn the_grid_draws_the_columns_the_keys_step(cx: &mut TestAppContext) {
+    // One line of tiles, with none of the headings a group draws above them.
+    let listed: Vec<Item> = items("")
+        .into_iter()
+        .filter(|item| matches!(item, Item::Tile(_)))
+        .collect();
+    let (_, cx) = harness(cx, listed, "", 0);
+    let columns = columns(960.);
+    assert_eq!(columns, 6);
+    let tops: Vec<Pixels> = Ambient::ALL
+        .iter()
+        .take(columns)
+        .map(|style| {
+            cx.debug_bounds(selector(format_args!(
+                "settings-ambient-tile-{}",
+                style.as_str()
+            )))
+            .unwrap_or_else(|| panic!("{style:?} is a tile"))
+            .top()
+        })
+        .collect();
+    assert!(
+        tops.windows(2).all(|pair| pair[0] == pair[1]),
+        "the first {columns} tiles share a line: {tops:?}"
+    );
+    let next = cx
+        .debug_bounds(selector(format_args!(
+            "settings-ambient-tile-{}",
+            Ambient::ALL[columns].as_str()
+        )))
+        .unwrap_or_else(|| panic!("the tile past the first row is drawn"));
+    assert!(next.top() > tops[0], "the next tile starts a row");
+    // The gallery the query leaves alone draws the same line inside a group:
+    // the ten Alien Instruments are six tiles and then four.
+    let (_, cx) = harness(cx, items("alien"), "alien", 0);
+    let rows: Vec<Pixels> = Ambient::ALL[CLASSIC..CLASSIC + ALIEN]
+        .iter()
+        .map(|style| {
+            cx.debug_bounds(selector(format_args!(
+                "settings-ambient-tile-{}",
+                style.as_str()
+            )))
+            .unwrap_or_else(|| panic!("{style:?} is a tile"))
+            .top()
+        })
+        .collect();
+    let breaks = rows.windows(2).filter(|pair| pair[0] != pair[1]).count();
+    assert_eq!(breaks, 1, "one line breaks the ten: {rows:?}");
+    assert_eq!(
+        rows.iter().filter(|top| **top == rows[0]).count(),
+        columns,
+        "the first line holds a row of tiles: {rows:?}"
+    );
 }
 
 /// The line above the gallery counts what the query left of the thirty there
@@ -395,10 +468,9 @@ fn a_tile_picks_the_style_it_names(cx: &mut TestAppContext) {
                 style.as_str()
             )))
             .unwrap_or_else(|| panic!("{style:?} has no preview"));
-        assert_eq!(
-            thumb.size.height * 2.,
-            thumb.size.width,
-            "{style:?} draws its preview off a 2:1 box"
+        assert!(
+            (thumb.size.height * 2. - thumb.size.width).abs() <= px(1.),
+            "{style:?} draws its preview off a 2:1 box: {thumb:?}"
         );
     }
     click(cx, "settings-ambient-tile-starfield");
