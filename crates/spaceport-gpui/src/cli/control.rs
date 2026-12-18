@@ -12,6 +12,7 @@ mod preset;
 mod rex;
 mod rex_devices;
 mod settings;
+mod share;
 mod tabs;
 mod work;
 mod workspace;
@@ -28,6 +29,7 @@ pub use settings::{
     CaffeineCommand, ConfigCommand, IntegrationsCommand, KeybindsCommand, LanguageCommand,
     SoundCommand, ThemeCommand,
 };
+pub use share::ShareCommand;
 pub use spaceport_control_protocol::protocol::{
     RexOp,
     app::{AppOp, UiOp, WindowOp},
@@ -71,6 +73,8 @@ pub enum ControlCommand {
     Briefing(BriefingOp),
     /// `observe`: what this app has read of the sessions its hosts list.
     Observe(ObserveOp),
+    /// `share`: the peers this instance can see, read-only and by counts alone.
+    Share(ShareCommand),
     /// `notes` and `worktree` send the same family's operations, as `host`
     /// and `ports` do; each prints its answer its own way.
     Notes(WorkOp),
@@ -212,6 +216,12 @@ pub(crate) const FAMILIES: &[Family] = &[
         summary: "The sessions this app has read, read-only, and one of them by its target",
         usage: observe::OBSERVE_USAGE,
         parse: observe::observe,
+    },
+    Family {
+        name: "share",
+        summary: "The peers sharing this machine, by counts alone",
+        usage: share::SHARE_USAGE,
+        parse: |args| share::share(args).map(ControlCommand::Share),
     },
     Family {
         name: "notes",

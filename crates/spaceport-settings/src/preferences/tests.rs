@@ -34,6 +34,7 @@ fn targeted_preferences_round_trip_and_reset_without_erasing_unknown_toml() -> a
         Preference::TerminalPadding(Axis::X, Sides::new(7.5, 7.5).expect("in band")),
         Preference::TerminalPadding(Axis::Y, Sides::new(4., 6.).expect("in band")),
         Preference::Feature(Feature::SidebarHoverMenu, true),
+        Preference::ShareEnabled(true),
     ] {
         Config::save_preference_path(edit, &path)?;
     }
@@ -56,6 +57,7 @@ fn targeted_preferences_round_trip_and_reset_without_erasing_unknown_toml() -> a
             ("show_core_groups", false),
             ("show_device_icons", false),
             ("smooth_scroll", false),
+            ("share_enabled", true),
         ],
     );
     assert_eq!(table["layout"].as_str(), Some("orca"));

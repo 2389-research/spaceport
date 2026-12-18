@@ -65,6 +65,7 @@ mod save_queue;
 mod settings_catalog;
 mod settings_drafts;
 mod settings_sections;
+mod share_flag;
 mod sidebar_draft;
 mod sidebar_scope;
 mod sidebar_search;
