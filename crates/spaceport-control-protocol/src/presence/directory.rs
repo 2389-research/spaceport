@@ -34,6 +34,7 @@ const SUFFIX: &str = ".presence";
 pub struct Poll {
     records: Vec<PresenceRecord>,
     unreadable: usize,
+    expired: usize,
     skipped: usize,
 }
 
@@ -50,6 +51,13 @@ impl Poll {
     /// does not match the bytes it covers.
     pub fn unreadable(&self) -> usize {
         self.unreadable
+    }
+
+    /// How many records stood when they were written and had passed their
+    /// window at the moment this poll was given: silence at expiry is
+    /// revocation, so an expired record is counted and not listed.
+    pub fn expired(&self) -> usize {
+        self.expired
     }
 
     /// How many entries past [`MAX_RECORDS`] this poll did not read.
@@ -71,9 +79,12 @@ pub trait Directory {
     /// instance that left nothing is already withdrawn.
     fn withdraw(&self, instance: InstanceKey) -> Result<(), Error>;
 
-    /// Every record a peer left here, read this moment. Nothing is remembered
-    /// between polls: a record withdrawn is gone from the next one.
-    fn poll(&self) -> Result<Poll, Error>;
+    /// Every record a peer left here that stands at `now`: the moment is the
+    /// caller's, so no directory reads a clock of its own. Nothing is
+    /// remembered between polls: a record withdrawn is gone from the next one,
+    /// and one whose window has passed is counted in [`Poll::expired`] rather
+    /// than listed.
+    fn poll(&self, now: u64) -> Result<Poll, Error>;
 }
 
 /// A [`Directory`] in one local directory: one file per instance, named for the
@@ -155,7 +166,7 @@ impl Directory for RecordDirectory {
         }
     }
 
-    fn poll(&self) -> Result<Poll, Error> {
+    fn poll(&self, now: u64) -> Result<Poll, Error> {
         let entries = match fs::read_dir(&self.root) {
             Ok(entries) => entries,
             // A directory nothing has published to holds no peers, which is not
@@ -183,12 +194,28 @@ impl Directory for RecordDirectory {
         };
         let mut newest: BTreeMap<InstanceKey, PresenceRecord> = BTreeMap::new();
         for name in names.iter().take(MAX_RECORDS) {
-            let Ok(Some(record)) = self.read(name) else {
-                // A file this build cannot read is not a peer, and one of them
-                // does not hide the rest.
-                poll.unreadable += 1;
-                continue;
+            let record = match self.read(name) {
+                Ok(Some(record)) => record,
+                Ok(None) => {
+                    // A file this build cannot read is not a peer, and one of
+                    // them does not hide the rest.
+                    poll.unreadable += 1;
+                    continue;
+                }
+                // A record withdrawn between listing the directory and opening
+                // its file is gone, not unreadable.
+                Err(Error::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+                    continue;
+                }
+                Err(_) => {
+                    poll.unreadable += 1;
+                    continue;
+                }
             };
+            if record.presence().expires_at <= now {
+                poll.expired += 1;
+                continue;
+            }
             let instance = record.presence().instance;
             // One file per instance is what a publish writes; two files naming
             // one instance leave the newest sequence standing.

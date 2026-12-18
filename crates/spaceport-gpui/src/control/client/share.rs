@@ -11,7 +11,10 @@ use serde_json::{Value, json};
 use spaceport_control_protocol::presence::{
     Counts, Directory, InstanceKey, MAX_RECORDS, Poll, PresenceRecord, RecordDirectory,
 };
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 pub(in crate::control::client) fn share(command: ShareCommand) -> crate::Result<Output> {
     let ShareCommand::List = command;
@@ -20,7 +23,15 @@ pub(in crate::control::client) fn share(command: ShareCommand) -> crate::Result<
     if !crate::config::Config::load_startup()?.share_enabled {
         return off();
     }
-    answer(&directory()?)
+    answer(&directory()?, now())
+}
+
+/// Unix seconds now: the moment the answer stands at. The directory reads no
+/// clock of its own, so a record's window is judged against this.
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 /// The answer for an instance that shares nothing, which is every instance
@@ -39,11 +50,11 @@ fn directory() -> crate::Result<PathBuf> {
     Ok(state.join("share"))
 }
 
-/// One poll of `root`, printed as the peers it lists. Counts are the whole of
-/// what a peer may show here: no name, pane, path or command.
-fn answer(root: &Path) -> crate::Result<Output> {
+/// One poll of `root` at `now`, printed as the peers it lists. Counts are the
+/// whole of what a peer may show here: no name, pane, path or command.
+fn answer(root: &Path, now: u64) -> crate::Result<Output> {
     let poll = RecordDirectory::in_directory(root)
-        .poll()
+        .poll(now)
         .map_err(|error| crate::control::Error::Rejected {
             code: ErrorCode::Failed,
             message: error.to_string(),
@@ -73,6 +84,12 @@ fn text(poll: &Poll, rows: &[String], root: &Path) -> String {
         text.push_str(&format!(
             "\n{} was not a readable record",
             files(poll.unreadable())
+        ));
+    }
+    if poll.expired() > 0 {
+        text.push_str(&format!(
+            "\n{} had expired and was left out",
+            records(poll.expired())
         ));
     }
     if poll.skipped() > 0 {
@@ -111,6 +128,7 @@ fn data(poll: &Poll, root: &Path) -> Value {
         "directory": root.display().to_string(),
         "peers": peers,
         "refused": poll.unreadable(),
+        "expired": poll.expired(),
         "skipped": poll.skipped(),
     })
 }
@@ -164,6 +182,14 @@ fn peers(count: usize) -> String {
         "1 peer".into()
     } else {
         format!("{count} peers")
+    }
+}
+
+fn records(count: usize) -> String {
+    if count == 1 {
+        "1 record".into()
+    } else {
+        format!("{count} records")
     }
 }
 

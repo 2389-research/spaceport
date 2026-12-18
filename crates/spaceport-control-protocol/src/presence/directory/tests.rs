@@ -43,6 +43,14 @@ fn record(key: &SigningKey, sequence: u64, counts: Counts) -> PresenceRecord {
     PresenceRecord::sign(presence, key).unwrap_or_else(|error| failed("a record signed", error))
 }
 
+/// The same claim, standing until `expires_at` rather than the fixture's
+/// window: one instance's record can lapse while a peer's still stands.
+fn record_until(key: &SigningKey, counts: Counts, expires_at: u64) -> PresenceRecord {
+    let mut presence = *record(key, 1, counts).presence();
+    presence.expires_at = expires_at;
+    PresenceRecord::sign(presence, key).unwrap_or_else(|error| failed("a record signed", error))
+}
+
 /// The file one instance's record is read from, named as a publish names it.
 fn entry(directory: &RecordDirectory, instance: InstanceKey) -> PathBuf {
     directory.root().join(format!("{instance}{SUFFIX}"))
@@ -59,7 +67,12 @@ fn publish(directory: &RecordDirectory, record: &PresenceRecord) {
 }
 
 fn poll(directory: &dyn Directory) -> Poll {
-    match directory.poll() {
+    poll_at(directory, NOW)
+}
+
+/// A poll taken at `now`, which the fixtures set rather than the clock.
+fn poll_at(directory: &dyn Directory, now: u64) -> Poll {
+    match directory.poll(now) {
         Ok(poll) => poll,
         Err(error) => failed("a poll read the directory", error),
     }
@@ -263,4 +276,48 @@ fn a_directory_past_the_limit_is_read_up_to_it_and_the_rest_counted() {
     let poll = poll(&directory);
     assert_eq!(poll.skipped(), 1);
     assert_eq!(poll.records().len() + poll.unreadable(), MAX_RECORDS);
+}
+
+#[test]
+fn a_record_whose_window_has_passed_is_counted_and_left_out() {
+    let (_temp, directory) = directory();
+    let one = signing();
+    let two = signing();
+    publish(&directory, &record(&one, 1, counts(1, 0, 1)));
+    publish(
+        &directory,
+        &record_until(&two, counts(2, 0, 2), NOW + WINDOW + 60),
+    );
+
+    // A second before the first window closes, both claims stand.
+    assert_eq!(poll_at(&directory, NOW + WINDOW - 1).records().len(), 2);
+    // At that second silence is revocation: the lapsed claim is counted, never
+    // listed, and the record beside it still stands.
+    let poll = poll_at(&directory, NOW + WINDOW);
+    assert_eq!(seen(&poll), vec![(two.instance(), counts(2, 0, 2))]);
+    assert_eq!(poll.expired(), 1);
+    assert_eq!(poll.unreadable(), 0);
+}
+
+/// A file that leaves between listing the directory and opening it fails to
+/// open with `NotFound`: it is gone, not unreadable. A dangling link is that
+/// race made deterministic.
+#[cfg(unix)]
+#[test]
+fn a_record_that_leaves_between_listing_and_opening_is_gone_not_unreadable() {
+    let (_temp, directory) = directory();
+    let one = signing();
+    publish(&directory, &record(&one, 1, counts(1, 0, 1)));
+    std::os::unix::fs::symlink(
+        directory.root().join("gone"),
+        directory
+            .root()
+            .join(format!("{}.presence", "f".repeat(64))),
+    )
+    .unwrap_or_else(|error| failed("a dangling entry", error));
+
+    let poll = poll(&directory);
+    assert_eq!(seen(&poll), vec![(one.instance(), counts(1, 0, 1))]);
+    assert_eq!(poll.unreadable(), 0);
+    assert_eq!(poll.expired(), 0);
 }

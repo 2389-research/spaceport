@@ -43,9 +43,10 @@ fn published(root: &Path, records: &[(SigningKey, PresenceRecord)]) {
     }
 }
 
-/// What a person sees when this instance shares and reads `root`.
+/// What a person sees when this instance shares and reads `root`, at the
+/// moment the fixtures were issued rather than the clock's.
 fn answer(root: &Path) -> Output {
-    super::answer(root).unwrap()
+    super::answer(root, NOW).unwrap()
 }
 
 #[test]
@@ -104,6 +105,7 @@ fn the_json_answer_is_the_counts_and_the_key_it_was_signed_with() {
                 "agents": { "working": 2, "blocked": 0, "done": 1, "idle": 0, "unknown": 0 },
             }],
             "refused": 0,
+            "expired": 0,
             "skipped": 0,
         })
     );
@@ -164,5 +166,30 @@ fn sharing_off_reads_nothing_and_says_how_to_turn_it_on() {
     );
     assert_eq!(output.json["sharing"], false);
     assert_eq!(output.json["read_only"], true);
+    assert_eq!(output.json["peers"], json!([]));
+}
+
+#[test]
+fn a_record_whose_window_has_passed_is_not_a_peer() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("share");
+    let one = signing();
+    let lapsed = record(&one, counts(2, 0, 1, 2));
+    published(&root, &[(one, lapsed)]);
+
+    // One second past the window the claim stands no more: silence at expiry
+    // is revocation, so the row leaves and the answer says how many left.
+    let output = super::answer(&root, NOW + WINDOW).unwrap();
+    assert_eq!(
+        output.text,
+        format!(
+            "This Spaceport shares counts only. Nothing here can be changed.\n\
+             No peers yet.\n0 peers · read-only\n1 record had expired and was left out\n\
+             directory {}",
+            root.display()
+        )
+    );
+    assert_eq!(output.status, exit::NOTHING);
+    assert_eq!(output.json["expired"], 1);
     assert_eq!(output.json["peers"], json!([]));
 }
