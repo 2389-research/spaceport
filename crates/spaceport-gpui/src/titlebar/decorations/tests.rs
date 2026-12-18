@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 // Named imports, not `super::*`: the parent glob-imports gpui, whose `test`
 // attribute would then shadow the built-in one that `#[gpui::test]` expands to.
-use super::{Buttons, framed, render_controls, selector};
+use super::{Buttons, frame_inset, framed, render_controls, selector};
 use gpui::{
     Bounds, Context, Decorations, InteractiveElement, IntoElement, Modifiers, ParentElement,
     Pixels, Render, ResizeEdge, Styled, TestAppContext, Tiling, VisualTestContext, Window, div,
@@ -153,6 +153,38 @@ fn maximized_window_fills_the_surface(cx: &mut TestAppContext) {
     for edge in EDGES {
         assert!(cx.debug_bounds(selector(edge)).is_none(), "{edge:?}");
     }
+}
+
+/// The band the frame takes off the window is what a child of its root has
+/// less room than the viewport reports: both sides on a floating window, none
+/// on a tiled edge, and nothing at all without a frame.
+#[gpui::test]
+fn the_frame_keeps_its_band_off_only_the_edges_it_draws(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, Decorations::Server, ALL);
+    assert_eq!(cx.update(|window, _| frame_inset(window)), (0., 0.));
+    let handle = cx.update(|window, _| window.window_handle());
+    cx.simulate_window_decorations_change(handle, FLOATING);
+    assert_eq!(
+        cx.update(|window, _| frame_inset(window)),
+        (22., 22.),
+        "the band and the hairline on each side"
+    );
+    cx.simulate_window_decorations_change(
+        handle,
+        Decorations::Client {
+            tiling: Tiling {
+                top: true,
+                left: true,
+                right: false,
+                bottom: false,
+            },
+        },
+    );
+    assert_eq!(
+        cx.update(|window, _| frame_inset(window)),
+        (11., 11.),
+        "a tiled edge draws no band"
+    );
 }
 
 #[gpui::test]

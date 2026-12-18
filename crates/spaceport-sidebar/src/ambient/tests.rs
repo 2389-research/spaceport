@@ -321,3 +321,48 @@ fn the_comets_leave_a_trail_behind_their_heads() {
     );
     assert!(heads >= 1, "no comet head is in the panel");
 }
+
+/// A preview is the style's own first frame at the size a study draws at full
+/// strength, so a thumbnail shows the scene rather than the floor a panel as
+/// short as the thumbnail itself would leave.
+#[test]
+fn every_study_has_a_preview_of_its_own_first_frame() {
+    for &style in Ambient::ALL {
+        let frame = preview_frame(style);
+        let Some(Scene::Study(study)) = study::scene(style) else {
+            assert!(frame.is_none(), "{style:?} has no study frame");
+            continue;
+        };
+        let frame = frame.unwrap_or_else(|| panic!("{style:?} has no preview"));
+        assert_eq!(
+            frame.draws,
+            study::frame(study, PREVIEW_WIDTH, PREVIEW_HEIGHT, 0., &[]).draws,
+            "{style:?} is its frame at the loop's start"
+        );
+        assert_eq!(
+            frame.stage.strength, 1.,
+            "{style:?} is drawn at full strength"
+        );
+        assert!(
+            frame.stage.animate && frame.draws.len() > 1,
+            "{style:?} drew its floor alone"
+        );
+    }
+}
+
+/// The preview box is 2:1, like the boxes every thumbnail is drawn in, so
+/// scaling a frame into one of them distorts nothing.
+#[test]
+fn the_preview_box_is_two_to_one() {
+    assert_eq!(PREVIEW_WIDTH, PREVIEW_HEIGHT * 2.);
+    assert_eq!(PREVIEW_HEIGHT, stage::FULL_ROOM);
+}
+
+/// A style's frame is composed once and shared from then on: the settings
+/// window draws a thumbnail for every style on each of its redraws.
+#[test]
+fn a_preview_is_composed_once() {
+    let first = preview_frame(Ambient::Strata).expect("a study");
+    let second = preview_frame(Ambient::Strata).expect("a study");
+    assert!(Rc::ptr_eq(&first, &second), "the frame was composed again");
+}

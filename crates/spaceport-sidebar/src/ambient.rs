@@ -41,7 +41,7 @@ use self::{
 use gpui::{prelude::*, *};
 use spaceport_motion::{AMBIENT_MAX_FPS, duration};
 use spaceport_settings::{Ambient, Theme};
-use std::time::Duration;
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
 /// Seconds one turn of every scene takes. Each time term is a whole number of
 /// turns in it, so the loop repeats without a seam.
@@ -65,6 +65,32 @@ pub const FLOOR: f32 = 0.05;
 /// The cell a broad field is drawn in, in pixels: the field is smooth, and at
 /// this step it fills the panel edge to edge in a bounded number of quads.
 const WASH_STEP: f32 = 12.;
+
+/// The height a preview is composed at, in pixels: [`stage::FULL_ROOM`], the
+/// shortest panel a study draws its figure in at full strength. A thumbnail is
+/// drawn as small as 56 × 28, and a study fades a panel that short to its floor
+/// alone, so a preview is composed this tall and scaled into the box it is
+/// drawn in rather than composed at the box's own size.
+pub(crate) const PREVIEW_HEIGHT: f32 = stage::FULL_ROOM;
+
+/// The width a preview is composed at: twice its height, the 2:1 box every
+/// thumbnail is drawn in and the handoff's own stills are, so scaling a frame
+/// into one of them distorts nothing.
+pub(crate) const PREVIEW_WIDTH: f32 = PREVIEW_HEIGHT * 2.;
+
+/// The narrowest a preview's stroke is drawn, in pixels: a shape scaled down to
+/// a thumbnail keeps its lines rather than thinning them away.
+const PREVIEW_HAIRLINE: f32 = 0.5;
+
+/// The styles whose preview has been composed on this thread, in the order they
+/// were asked for.
+const PREVIEW_CACHE_LIMIT: usize = 40;
+
+type PreviewCache = RefCell<Vec<(Ambient, Rc<Frame>)>>;
+
+thread_local! {
+    static PREVIEWS: PreviewCache = const { RefCell::new(Vec::new()) };
+}
 
 /// The panel's own colours, shown faintly: the muted ink for the stars and the
 /// primary accent for the washes, the mesh and the orbits.
@@ -197,6 +223,7 @@ pub fn layer(ambient: Ambient, ink: Ink, occupancy: &Occupancy) -> Option<impl I
                                                             &frame,
                                                             &ink,
                                                             bounds.origin,
+                                                            1.,
                                                             window,
                                                         );
                                                     },
@@ -210,6 +237,71 @@ pub fn layer(ambient: Ambient, ink: Ink, occupancy: &Occupancy) -> Option<impl I
                 }
             }),
     )
+}
+
+/// Paints `ambient` as a thumbnail in `bounds`: the panel's fill and the
+/// style's own frame with the loop at its start, so the settings window can
+/// show what a scene looks like before it is chosen. Off draws the panel's
+/// fill alone.
+///
+/// `bounds` is the 2:1 box a thumbnail is drawn in, which is what a study's
+/// frame is composed at in miniature: it is laid out at [`PREVIEW_WIDTH`] by
+/// [`PREVIEW_HEIGHT`] and scaled to `bounds`' width, because a study fades a
+/// panel as short as a thumbnail to its floor alone. A box off that ratio is
+/// drawn at its width and its edges are cut, so a caller that sizes one from a
+/// layout keeps the 2:1 it was drawn for. Nothing here reads the clock, so a
+/// thumbnail is the still of the scene it names.
+pub fn preview(ambient: Ambient, ink: &Ink, bounds: Bounds<Pixels>, window: &mut Window) {
+    if f32::from(bounds.size.width) <= 0. || f32::from(bounds.size.height) <= 0. {
+        return;
+    }
+    match study::scene(ambient) {
+        // Off: the panel's own fill, and nothing over it.
+        None => paint_floor(ink, bounds, window),
+        // The sidebar's three scenes lay their own floor before anything else.
+        Some(Scene::Quad(style)) => paint(style, ink, bounds, 0., window),
+        Some(Scene::Study(_)) => {
+            paint_floor(ink, bounds, window);
+            if let Some(frame) = preview_frame(ambient) {
+                paint_frame(
+                    &frame,
+                    ink,
+                    bounds.origin,
+                    f32::from(bounds.size.width) / PREVIEW_WIDTH,
+                    window,
+                );
+            }
+        }
+    }
+}
+
+/// The first frame of `ambient` at preview size, composed once on this thread
+/// and shared from then on: the settings window draws a thumbnail for every
+/// style each time its picker is laid out, and the heaviest study makes some
+/// 1,300 draws.
+///
+/// `None` for Off and the sidebar's own three scenes, which draw as marks
+/// rather than as a study's frame.
+pub fn preview_frame(ambient: Ambient) -> Option<Rc<Frame>> {
+    let Scene::Study(study) = study::scene(ambient)? else {
+        return None;
+    };
+    PREVIEWS.with(|previews| {
+        if let Some((_, frame)) = previews
+            .borrow()
+            .iter()
+            .find(|(style, _)| *style == ambient)
+        {
+            return Some(frame.clone());
+        }
+        let frame = Rc::new(study::frame(study, PREVIEW_WIDTH, PREVIEW_HEIGHT, 0., &[]));
+        let mut previews = previews.borrow_mut();
+        if previews.len() >= PREVIEW_CACHE_LIMIT {
+            previews.clear();
+        }
+        previews.push((ambient, frame.clone()));
+        Some(frame)
+    })
 }
 
 /// Paints the quads of the sidebar's own scene `bounds` covers, `t` seconds
@@ -231,16 +323,16 @@ fn paint_floor(ink: &Ink, panel: Bounds<Pixels>, window: &mut Window) {
 
 /// Paints `frame`'s draws after the floor into a canvas whose top-left corner is
 /// `origin`, which is where the frame's clip begins: the draws are moved the
-/// same way, so their own pixels and the panel's stay the same distance apart.
-/// Whatever passes outside the canvas is cut by it, as the handoff's clip cuts
-/// it.
-fn paint_frame(frame: &Frame, ink: &Ink, origin: Point<Pixels>, window: &mut Window) {
+/// same way and scaled by `scale`, so their own pixels and the panel's stay the
+/// same distance apart. Whatever passes outside the canvas is cut by it, as the
+/// handoff's clip cuts it.
+fn paint_frame(frame: &Frame, ink: &Ink, origin: Point<Pixels>, scale: f32, window: &mut Window) {
     let clip = frame.clip();
     let shade = |shade: draw::Ink| match shade {
         draw::Ink::Primary => ink.accent,
         draw::Ink::Muted => ink.star,
     };
-    let at = |x: f32, y: f32| origin + point(px(x - clip.x), px(y - clip.y));
+    let at = |x: f32, y: f32| origin + point(px((x - clip.x) * scale), px((y - clip.y) * scale));
     for draw in frame.draws.iter().skip(1) {
         match draw {
             Draw::Quad {
@@ -251,13 +343,13 @@ fn paint_frame(frame: &Frame, ink: &Ink, origin: Point<Pixels>, window: &mut Win
                 ink: colour,
                 alpha,
             } => {
-                let quad = Bounds::new(at(*x, *y), size(px(*w), px(*h)));
+                let quad = Bounds::new(at(*x, *y), size(px(*w * scale), px(*h * scale)));
                 window.paint_quad(fill(quad, rgb(shade(*colour)).opacity(*alpha)));
             }
             Draw::Path {
                 ink: colour, alpha, ..
             } => {
-                if let Some(path) = outline(draw, origin, clip) {
+                if let Some(path) = placed(draw, origin, clip, scale) {
                     window.paint_path(path, rgb(shade(*colour)).opacity(*alpha));
                 }
             }
@@ -272,15 +364,30 @@ fn paint_frame(frame: &Frame, ink: &Ink, origin: Point<Pixels>, window: &mut Win
 /// `None` for a quad, which paints as one rectangle, and for a path that cannot
 /// be built, which paints nothing either way.
 pub fn outline(draw: &Draw, origin: Point<Pixels>, clip: Clip) -> Option<Path> {
+    placed(draw, origin, clip, 1.)
+}
+
+/// [`outline`] for a draw laid out `scale` times its frame's pixels, as a
+/// preview in a box smaller than the frame it was composed in: a stroke keeps
+/// at least [`PREVIEW_HAIRLINE`] pixels so a thumbnail still reads.
+fn placed(draw: &Draw, origin: Point<Pixels>, clip: Clip, scale: f32) -> Option<Path> {
     let Draw::Path { points, width, .. } = draw else {
         return None;
     };
-    let mut path = if *width > 0. {
-        stroke(*width)
+    let width = width * scale;
+    // A scaled-down preview keeps its lines at least this wide, where the
+    // frame's own hairline would thin them away along with the shape.
+    let drawn = if scale < 1. {
+        width.max(PREVIEW_HAIRLINE)
+    } else {
+        width
+    };
+    let mut path = if width > 0. {
+        stroke(drawn)
     } else {
         PathBuilder::fill()
     };
-    let at = |x: f32, y: f32| origin + point(px(x - clip.x), px(y - clip.y));
+    let at = |x: f32, y: f32| origin + point(px((x - clip.x) * scale), px((y - clip.y) * scale));
     let mut steps = points.iter();
     if let Some(&(x, y)) = steps.next() {
         path.move_to(at(x, y));
@@ -288,7 +395,7 @@ pub fn outline(draw: &Draw, origin: Point<Pixels>, clip: Clip) -> Option<Path> {
     for &(x, y) in steps {
         path.line_to(at(x, y));
     }
-    if *width <= 0. {
+    if width <= 0. {
         // A fill closes its outline, as `ctx.fill()` does.
         path.close();
     }
