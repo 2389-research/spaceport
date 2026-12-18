@@ -5,7 +5,7 @@
 //! and a result from the one before it must not change what the window holds
 //! (RX04). [`Epoch::begin`] is the only way to make a generation, and it is
 //! reachable only from inside this crate, so the window can compare an epoch and
-//! never invent one: a connection is opened through [`subscription::open`], which
+//! never invent one: a connection is opened through [`crate::subscription::open`], which
 //! mints the generation and hands the window the half it takes from.
 
 use crate::device::DeviceKey;
