@@ -369,6 +369,17 @@ pub(crate) fn update(mutation: Mutation) -> Result<Vec<Host>, Error> {
     update_in(&directory()?, mutation)
 }
 
+/// Run on the background executor, under the catalog's own lock. The addresses
+/// the catalog opens by itself, which are the only ones a saved layout may
+/// name.
+pub(super) fn automatic_targets(dir: &Path) -> Result<Vec<String>, Error> {
+    Ok(read_hosts(dir)?
+        .into_iter()
+        .filter(|host| host.automatic)
+        .map(|host| host.target)
+        .collect())
+}
+
 fn check_directory(dir: &Path) -> Result<bool, Error> {
     let meta = match fs::symlink_metadata(dir) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
@@ -413,7 +424,10 @@ fn read_hosts(dir: &Path) -> Result<Vec<Host>, Error> {
     Ok(hosts)
 }
 
-fn save_in(dir: &Path, host: &Host) -> Result<(), Error> {
+/// Run on the background executor. Adds one record to the catalog in `dir`,
+/// keeping the records already there, so the tests beside the saved layout
+/// place a catalog without writing its shape themselves.
+pub(super) fn save_in(dir: &Path, host: &Host) -> Result<(), Error> {
     host.validate()?;
     fs::DirBuilder::new()
         .recursive(true)
