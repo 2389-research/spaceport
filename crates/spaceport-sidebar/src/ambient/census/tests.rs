@@ -106,7 +106,10 @@ fn an_empty_fleet_counts_nothing() {
 #[test]
 fn every_status_the_daemon_reports_has_a_place() {
     // A status the priority table missed would be a fleet of agents counted
-    // nowhere, which no test of a mixed fleet would notice.
+    // nowhere, which no test of a mixed fleet would notice. The match below is
+    // exhaustive over `AgentStatus` on purpose: a variant the daemon adds is a
+    // compile error here, naming this test as the place to teach the census
+    // about it.
     for status in [
         AgentStatus::Blocked,
         AgentStatus::Working,
@@ -114,6 +117,13 @@ fn every_status_the_daemon_reports_has_a_place() {
         AgentStatus::Done,
         AgentStatus::Unknown,
     ] {
+        match status {
+            AgentStatus::Blocked
+            | AgentStatus::Working
+            | AgentStatus::Idle
+            | AgentStatus::Done
+            | AgentStatus::Unknown => {}
+        }
         let counted = census(&fleet_of(&[status]));
         assert_eq!(counted.count(status), 1, "{status:?}");
         assert_eq!(counted.slots(), [status], "{status:?}");

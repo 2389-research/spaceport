@@ -11,11 +11,15 @@
 //! Nothing here reads the clock or the window: a scene passes the loop's angle
 //! in, and the same arguments always give the same numbers.
 
-#![allow(
-    dead_code,
-    reason = "2026-12-18: the Duty Cycle (#1274), Far Reach (#1277-#1281) and Night
-Shift (#1286) scenes read this when their slices land; the sweep drops the allow
-then. Carried by #1273"
+#![cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "2026-12-18: the Duty Cycle (#1274), Far Reach (#1277-#1281) and Night
+Shift (#1286) scenes read this when their slices land; the first use flags the
+expect, and the attribute is dropped when the last of the three trains lands.
+Carried by #1273"
+    )
 )]
 
 use super::{draw::Ink, fleet::Fleet, stage::ramp};
@@ -77,7 +81,10 @@ const SHALLOW: f32 = 110.;
 /// The composed span the reclaim is level at: a study composed for this height
 /// is drawn at the room's own scale in a shallow gap, and a taller one a little
 /// larger, because a study's figure is drawn smaller than the span it is
-/// composed for and a shallow gap has that margin to spend.
+/// composed for and a shallow gap has that margin to spend. A span between
+/// [`SHALLOW`] and this shrinks in a shallow gap (its reclaim is `span/LEVEL <
+/// 1`) — the figure never overdraws the room, but a family composed that short
+/// is outside what this constant describes.
 const LEVEL: f32 = 210.;
 
 /// The fleet counted by status: how many agents stand in each state, the
