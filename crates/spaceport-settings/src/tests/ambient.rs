@@ -171,3 +171,55 @@ fn malformed_ambient_colours_are_refused() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// `ambient_ornaments` spells its two values the way the file does, and a
+/// config that never names it draws every part of a scene, as every config did
+/// before the key existed.
+#[test]
+fn ambient_ornaments_default_to_all_and_parse_its_two_spellings() -> anyhow::Result<()> {
+    use crate::AmbientOrnaments;
+    for config in [
+        Config::default(),
+        Config::parse("")?,
+        Config::parse(DEFAULT_CONFIG)?,
+        Config::parse("[sidebar]\nambient = \"lock\"")?,
+    ] {
+        assert_eq!(
+            config.sidebar_style.ambient_ornaments,
+            AmbientOrnaments::All
+        );
+        assert_eq!(config.sidebar_style.ambient_ornaments.as_str(), "all");
+    }
+    for (spelling, ornaments) in [
+        ("all", AmbientOrnaments::All),
+        ("none", AmbientOrnaments::None),
+    ] {
+        assert_eq!(ornaments.as_str(), spelling);
+        assert_eq!(
+            Config::parse(&format!("[sidebar]\nambient_ornaments = \"{spelling}\""))?
+                .sidebar_style
+                .ambient_ornaments,
+            ornaments
+        );
+    }
+    assert_eq!(AmbientOrnaments::default(), AmbientOrnaments::All);
+    Ok(())
+}
+
+#[test]
+fn malformed_ambient_ornaments_are_refused() -> anyhow::Result<()> {
+    for bad in [
+        "\"every\"",
+        "\"figures\"",
+        "\"All\"",
+        "\"None\"",
+        "\"\"",
+        "true",
+        "0",
+        "[]",
+    ] {
+        let parsed = Config::parse(&format!("[sidebar]\nambient_ornaments = {bad}"));
+        assert!(parsed.is_err(), "{bad} parsed as {parsed:?}");
+    }
+    Ok(())
+}

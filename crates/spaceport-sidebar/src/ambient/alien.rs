@@ -8,7 +8,10 @@
 //! share — the edge cues, the backlight and the readouts that fill the room the
 //! figure does not use — is [`readouts`](super::readouts)'s.
 
-use super::{draw::G, readouts, stage};
+use super::{
+    draw::{G, Part},
+    readouts, stage,
+};
 
 /// The frame a caller paints, its shapes, and the stage they are laid out in.
 /// The helpers the studies draw with stay in [`draw`](super::draw) and
@@ -96,6 +99,7 @@ pub(super) fn frame_retaining(
         h,
         ink: Ink::Primary,
         alpha: crate::ambient::FLOOR,
+        part: Part::Floor,
     });
     if !stage.animate {
         return Frame { stage, draws };

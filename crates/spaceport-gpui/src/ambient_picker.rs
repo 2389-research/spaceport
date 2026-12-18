@@ -297,6 +297,7 @@ impl SpaceportWindow {
                 // previewed: a tile's ring is where the keys are.
                 current: ambient.baseline,
                 colours: self.config.sidebar_style.ambient_colours,
+                ornaments: self.config.sidebar_style.ambient_ornaments,
                 items: ambient.picker.items(),
                 query: &query,
                 selected: ambient.picker.selected(),

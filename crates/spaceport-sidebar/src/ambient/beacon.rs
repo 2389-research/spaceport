@@ -22,7 +22,7 @@
 
 use super::{
     Frame,
-    draw::{self, Draw, Ink},
+    draw::{self, Draw, Ink, Part},
     stage::{self, Stage, TAU},
 };
 
@@ -89,6 +89,7 @@ pub fn frame_retaining(
         h,
         ink: Ink::Primary,
         alpha: crate::ambient::FLOOR,
+        part: Part::Floor,
     });
     mark(stage, seconds, &mut draws);
     Frame { stage, draws }
@@ -119,6 +120,7 @@ fn mark(stage: Stage, seconds: f32, draws: &mut Vec<Draw>) {
         h: CORE * 2.,
         ink: Ink::Blocked,
         alpha: crate::ambient::MAX_ALPHA,
+        part: Part::Figure,
     });
 }
 
@@ -130,6 +132,7 @@ fn ring(at: (f32, f32), radius: f32, alpha: f32) -> Draw {
         width: 0.,
         ink: Ink::Blocked,
         alpha,
+        part: Part::Figure,
     }
 }
 

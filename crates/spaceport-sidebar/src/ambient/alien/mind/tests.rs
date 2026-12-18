@@ -5,7 +5,7 @@
 
 use super::super::{StageKind, frame};
 use super::*;
-use crate::ambient::draw::Draw;
+use crate::ambient::draw::{Draw, Part};
 use crate::ambient::stage::stage;
 use crate::ambient::{FLOOR, LOOP, MAX_ALPHA};
 
@@ -156,6 +156,7 @@ fn the_floor_comes_first_and_every_mark_keeps_the_ceiling() {
                     h,
                     ink: Ink::Primary,
                     alpha: FLOOR,
+                    part: Part::Floor,
                 };
                 assert_eq!(frame.draws.first(), Some(&floor), "{w}x{h} {bands:?}");
                 for draw in &frame.draws {
@@ -199,6 +200,7 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
                 h: 640.,
                 ink: Ink::Primary,
                 alpha: FLOOR,
+                part: Part::Floor,
             }]
         );
     }
