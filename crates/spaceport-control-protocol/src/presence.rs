@@ -39,7 +39,7 @@ mod key;
 #[cfg(test)]
 mod tests;
 
-pub use directory::{Directory, MAX_RECORDS, Poll, RecordDirectory};
+pub use directory::{Directory, Error as DirectoryError, MAX_RECORDS, Poll, RecordDirectory};
 pub use error::Error;
 pub use key::SigningKey;
 
