@@ -158,10 +158,11 @@ A user theme's panel can sit far from both of those backgrounds, and neither
 side's inks were picked for it. An authored ink that would fall short of 3:1
 against such a panel — the WCAG minimum for meaningful graphics — is lifted in
 OKLCH lightness, keeping its hue and moving only as far as it must to reach
-3:1, the same rule the theme's own marks follow (`contrast::ink`). Panels on or
-near either reference side are left exactly as authored, so all 104 values the
-handoff wrote are drawn as written on every bundled theme; only a panel far
-from both takes the rescue.
+3:1 (`contrast::ink`; the standard setting's 3:1, whatever the contrast setting
+asks of the chrome's own marks). A panel the handoff drew on, and every bundled
+theme's, is left exactly as authored, so all 104 values the handoff wrote are
+drawn as written on every bundled theme; a panel a side's ink falls short on
+takes the rescue, whichever side it is nearer.
 
 The styles with no study keep the theme's inks whichever way the setting is
 set: `off` draws nothing at all, and the blocked beacon keeps the status red

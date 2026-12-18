@@ -21,7 +21,8 @@ use super::study::Study;
 use spaceport_settings::contrast;
 
 /// The contrast every ink keeps against the panel it is drawn on: the WCAG
-/// minimum for meaningful graphics, the ratio the theme's own marks keep.
+/// minimum for meaningful graphics, the standard setting's 3:1 whatever the
+/// contrast setting asks of the chrome's own marks.
 const RESCUE: f32 = 3.;
 
 /// The two inks one palette pair names: the figure itself, and the second hue
@@ -77,8 +78,9 @@ impl Palette {
     /// the authored colour would not read there, keeping its hue. The handoff
     /// drew its variants on panels of its own, so a panel far from both of them
     /// — a user theme's mid grey — can leave an ink short; an ink that already
-    /// reads keeps the handoff's value, so a panel on or near either reference
-    /// side is drawn exactly as authored.
+    /// reads keeps the handoff's value. A panel the handoff drew on, and every
+    /// bundled theme's, is drawn exactly as authored; a panel a side's ink falls
+    /// short on takes the rescue, whichever side it is nearer.
     pub fn of_panel(self, panel: u32) -> Pair {
         let pair = match self.side(panel) {
             Side::Dark => self.dark,
