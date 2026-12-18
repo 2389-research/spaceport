@@ -22,6 +22,9 @@ struct Harness {
     /// Whether the gallery is drawn as the main window's popover rather than
     /// the Settings page's panel.
     popover: bool,
+    /// The gallery's own keyboard, which the window focuses when its keys step
+    /// into the list.
+    gallery: FocusHandle,
 }
 
 impl Render for Harness {
@@ -47,6 +50,12 @@ impl Render for Harness {
             .debug_selector(|| "search".into())
             .h(px(28.))
             .into_any_element();
+        let keys = || Keys {
+            focus: self.gallery.clone(),
+            // The window answers the gallery's keys; here only the a11y tree
+            // they leave behind is read.
+            on_key_down: Box::new(|_: &KeyDownEvent, _: &mut Window, _: &mut App| {}),
+        };
         let draw =
             move |report: Report, _: &mut Window, _: &mut App| reports.borrow_mut().push(report);
         let drawn = match self.popover {
@@ -56,6 +65,7 @@ impl Render for Harness {
                 Supplied {
                     search,
                     scroll: &scroll,
+                    keys: keys(),
                 },
                 draw,
             )
@@ -66,6 +76,7 @@ impl Render for Harness {
                 Supplied {
                     search,
                     scroll: &scroll,
+                    keys: keys(),
                 },
                 draw,
             )
@@ -97,7 +108,7 @@ fn harness_in<'a>(
     let reports = Reports::default();
     let recorded = reports.clone();
     let query = query.to_owned();
-    let (_, cx) = cx.add_window_view(move |_, _| Harness {
+    let (_, cx) = cx.add_window_view(move |_, cx| Harness {
         reports: recorded,
         current: Ambient::Wayfinder,
         items,
@@ -105,6 +116,7 @@ fn harness_in<'a>(
         selected,
         theme,
         popover: false,
+        gallery: cx.focus_handle(),
     });
     cx.simulate_resize(size(px(960.), px(900.)));
     draw(cx);
@@ -115,7 +127,7 @@ fn harness_in<'a>(
 fn popover_harness(cx: &mut TestAppContext) -> (Reports, &mut VisualTestContext) {
     let reports = Reports::default();
     let recorded = reports.clone();
-    let (_, cx) = cx.add_window_view(move |_, _| Harness {
+    let (_, cx) = cx.add_window_view(move |_, cx| Harness {
         reports: recorded,
         current: Ambient::Wayfinder,
         items: items(""),
@@ -123,6 +135,7 @@ fn popover_harness(cx: &mut TestAppContext) -> (Reports, &mut VisualTestContext)
         selected: 0,
         theme: Theme::default(),
         popover: true,
+        gallery: cx.focus_handle(),
     });
     cx.simulate_resize(size(px(960.), px(900.)));
     draw(cx);
@@ -735,4 +748,96 @@ fn a_preview_takes_the_inks_the_setting_asks_for() {
             );
         }
     }
+}
+
+/// The last frame's accessibility tree, drawn with accessibility on.
+fn drawn_tree(cx: &mut VisualTestContext) -> serde_json::Value {
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    let json = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .unwrap_or_else(|| panic!("accessibility was activated, so the tree exists"));
+    serde_json::from_str(&json).unwrap_or_else(|_| panic!("the tree is JSON"))
+}
+
+/// The node of `tree` that holds the keyboard, as the tile a screen reader
+/// hears as focused names it.
+fn node<'a>(tree: &'a serde_json::Value, id: &str) -> &'a serde_json::Value {
+    tree["nodes"]
+        .get(id)
+        .unwrap_or_else(|| panic!("{id} names a node in the tree"))
+}
+
+/// The keys move a cursor whose tile nothing announced, so a reader heard the
+/// arrows in silence (reported against #1218 and #1219). The gallery is the
+/// container the cursor lives in, and the window hands it the keyboard when its
+/// keys step out of the field: that is what lets the tile they are on name
+/// itself the list's active descendant, which is the node assistive technology
+/// announces.
+#[gpui::test]
+fn the_gallery_names_the_cursor_for_assistive_technology(cx: &mut TestAppContext) {
+    let cursor = Ambient::Wayfinder;
+    let reports = Reports::default();
+    let recorded = reports.clone();
+    let (view, cx) = cx.add_window_view(move |_, cx| Harness {
+        reports: recorded,
+        current: cursor,
+        items: items(""),
+        query: String::new(),
+        selected: placed(cursor),
+        theme: Theme::default(),
+        popover: false,
+        gallery: cx.focus_handle(),
+    });
+    cx.simulate_resize(size(px(960.), px(900.)));
+    cx.simulate_accessibility_activation();
+    draw(cx);
+    // The window hands the gallery the keyboard the first time its keys step.
+    let gallery = view.read_with(cx, |harness, _| harness.gallery.clone());
+    cx.update(|window, cx| window.focus(&gallery, cx));
+    let tree = drawn_tree(cx);
+
+    let dialog = tree["nodes"]
+        .as_object()
+        .unwrap_or_else(|| panic!("the tree holds nodes"))
+        .values()
+        .find(|node| node["aria"]["role"] == "Dialog")
+        .unwrap_or_else(|| panic!("the panel is announced as a dialog"));
+    assert_eq!(
+        dialog["aria"]["label"], "Ambient scene",
+        "the dialog names what it chooses"
+    );
+
+    let list = tree["gpui_focus"]
+        .as_str()
+        .map(|id| node(&tree, id))
+        .unwrap_or_else(|| panic!("the gallery holds the keyboard"));
+    assert_eq!(
+        list["aria"]["role"], "ListBox",
+        "the gallery the cursor lives in is the focused container"
+    );
+    assert!(
+        list["aria"]["label"].is_string(),
+        "the gallery names what it lists"
+    );
+
+    let active = tree["active_descendant_focus"]
+        .as_str()
+        .map(|id| node(&tree, id))
+        .unwrap_or_else(|| panic!("the keys' cursor is announced"));
+    assert_eq!(
+        active["aria"]["role"], "ListBoxOption",
+        "the cursor is one of the list's options"
+    );
+    assert_eq!(
+        active["aria"]["label"],
+        message(cursor.message(), &[]),
+        "the cursor names its style"
+    );
+    assert_eq!(
+        active["aria"]["selected"], true,
+        "the cursor reads as the chosen style"
+    );
 }

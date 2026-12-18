@@ -317,3 +317,64 @@ fn escape_closes_without_picking(cx: &mut TestAppContext) {
         Ambient::Off
     );
 }
+
+/// The tile the keys are on is only announced while the gallery holds the
+/// keyboard, so the first key that steps the cursor hands it over from the
+/// field; a key the gallery does not take — a character — hands it back, so a
+/// reader can go on filtering the gallery it stepped.
+#[gpui::test]
+fn the_keys_hand_the_gallery_the_keyboard_and_typing_hands_it_back(cx: &mut TestAppContext) {
+    let (view, cx) = sidebar(cx);
+    open(cx);
+    cx.update(|window, cx| {
+        let view = view.read(cx);
+        assert!(
+            view.controls
+                .ambient
+                .search
+                .read(cx)
+                .focus
+                .is_focused(window),
+            "the field takes the query the gallery opens on"
+        );
+        assert!(
+            !view.controls.ambient.gallery.is_focused(window),
+            "the gallery opens without the keyboard"
+        );
+    });
+    cx.simulate_keystrokes("down");
+    draw(cx);
+    cx.update(|window, cx| {
+        assert!(
+            view.read(cx).controls.ambient.gallery.is_focused(window),
+            "the gallery holds the keyboard the cursor lives in"
+        );
+    });
+    assert_eq!(
+        selected(&view, cx),
+        ambient::columns(960.),
+        "the key stepped the cursor and handed the gallery the keyboard with it"
+    );
+    // A key the gallery has nothing for is the field's, which takes the
+    // keyboard back and filters the gallery with it.
+    cx.simulate_input("igil");
+    draw(cx);
+    assert!(cx.debug_bounds("settings-ambient-tile-vigil").is_some());
+    assert!(
+        cx.debug_bounds("settings-ambient-tile-strata").is_none(),
+        "the query narrowed the gallery again: {}",
+        query(&view, cx)
+    );
+    cx.update(|window, cx| {
+        assert!(
+            view.read(cx)
+                .controls
+                .ambient
+                .search
+                .read(cx)
+                .focus
+                .is_focused(window),
+            "the field holds the keyboard it is typed into again"
+        );
+    });
+}

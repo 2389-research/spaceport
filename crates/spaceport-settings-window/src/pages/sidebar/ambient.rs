@@ -19,11 +19,16 @@
 //! that query left and where its keys are — as it owns a dropdown. This module
 //! draws them and reports the pick or the dismissal the window answers with.
 //!
-//! Typing in the field filters the gallery, so the field keeps the keyboard for
-//! the gallery's whole life; the keys that move and pick are the ones the field
-//! leaves alone (Enter, Escape) and the ones the window takes from it in the
-//! capture phase (the arrows, Home and End), which is why [`Picker::key`] is
-//! handed those and nothing else.
+//! Typing in the field filters the gallery, so the field keeps the keyboard
+//! while its query is typed. The arrows, Home and End are the gallery's keys,
+//! and the field takes them as caret moves, so the window captures them on the
+//! field's own wrapper before the field sees them; a key that steps the cursor
+//! hands the keyboard to the gallery, which then owns every key [`Picker::key`]
+//! answers, and a key no tile answers hands it back to the field to type with.
+//! The gallery holds the keyboard while the keys are in it so that the tile
+//! they are on can name itself its active descendant, which is how assistive
+//! technology hears the cursor move. [`Picker::key`] is handed the gallery's
+//! keys and nothing else.
 
 use crate::look::SettingsLook;
 use crate::ui;
@@ -448,6 +453,19 @@ pub struct Supplied<'a> {
     /// Where the window scrolled the gallery last, which it reads back to keep
     /// the tile its keys step to in view.
     pub scroll: &'a ScrollHandle,
+    /// The gallery's own keyboard, which the window focuses when its keys step
+    /// out of the field and answers with [`Picker::key`].
+    pub keys: Keys,
+}
+
+/// What the window does with a key pressed on the gallery.
+pub type OnKeyDown = dyn Fn(&KeyDownEvent, &mut Window, &mut App);
+
+/// The gallery's own keyboard: the focus it holds while the cursor keys are in
+/// it, and the window's answer to them.
+pub struct Keys {
+    pub focus: FocusHandle,
+    pub on_key_down: Box<OnKeyDown>,
 }
 
 /// The values one render of the picker draws.
@@ -617,9 +635,10 @@ fn preview_thumb(
 }
 
 /// The ambient picker over the page: a panel that lists the styles the
-/// window's field filtered, and a click outside it that closes it. The window
-/// listens on it in the capture phase, so the keys [`Picker::key`] takes reach
-/// it before the field they are pressed in would keep them.
+/// window's field filtered, and a click outside it that closes it. The field
+/// listens on its own wrapper in the capture phase, so the keys [`Picker::key`]
+/// takes reach the gallery before the field they are pressed in would keep
+/// them.
 pub fn picker(
     look: SettingsLook<'_>,
     values: Values<'_>,
@@ -659,7 +678,7 @@ fn panel(
     values: &Values<'_>,
     supplied: Supplied<'_>,
     on_report: &Rc<OnReport>,
-) -> impl IntoElement {
+) -> Stateful<Div> {
     div()
         .absolute()
         .top(px(64.))
@@ -668,6 +687,10 @@ fn panel(
         .occlude()
         .id("settings-ambient-picker")
         .debug_selector(|| "settings-ambient-picker".into())
+        // The picker is one modal choice over the page, so it is announced as
+        // the dialog that makes it and named for what it chooses.
+        .role(Role::Dialog)
+        .aria_label(fl!("settings-sidebar-ambient"))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .p(px(PADDING))
         .rounded(px(corners::PANEL))
@@ -704,6 +727,11 @@ fn body(
     supplied: Supplied<'_>,
     on_report: &Rc<OnReport>,
 ) -> Div {
+    let Supplied {
+        search,
+        scroll,
+        keys,
+    } = supplied;
     div()
         .flex()
         .flex_col()
@@ -713,7 +741,7 @@ fn body(
         .child(
             div()
                 .debug_selector(|| "settings-ambient-search".into())
-                .child(supplied.search),
+                .child(search),
         )
         .child(ui::note(look, counted(values)))
         .when(
@@ -728,7 +756,7 @@ fn body(
                 )
             },
         )
-        .child(gallery(look, values, supplied.scroll, on_report))
+        .child(gallery(look, values, keys, scroll, on_report))
 }
 
 /// What the panel chooses, and the button that closes it without picking.
@@ -783,18 +811,28 @@ fn no_match(values: &Values<'_>) -> String {
 /// style, wrapped into the rows the window is wide enough for. Everything it
 /// draws is a direct child of the scroll, so the window can bring the tile its
 /// keys are on into view.
+///
+/// The gallery is the composite that owns the cursor: it holds the keyboard
+/// while its keys are in it, which is what lets the tile the keys are on name
+/// itself the list's active descendant and be announced.
 fn gallery(
     look: SettingsLook<'_>,
     values: &Values<'_>,
+    keys: Keys,
     scroll: &ScrollHandle,
     on_report: &Rc<OnReport>,
 ) -> impl IntoElement {
+    let Keys { focus, on_key_down } = keys;
     let width = values.tile_width;
     let height = values.gallery_height;
     let mut drawn = 0;
     let mut grid = div()
         .id("settings-ambient-gallery")
         .debug_selector(|| "settings-ambient-gallery".into())
+        .role(Role::ListBox)
+        .aria_label(fl!("settings-sidebar-ambient"))
+        .track_focus(&focus)
+        .on_key_down(move |event, window, cx| on_key_down(event, window, cx))
         .h(px(height))
         .overflow_y_scroll()
         .track_scroll(scroll)
@@ -864,7 +902,8 @@ fn tile(
         .debug_selector(move || format!("settings-ambient-tile-{spelling}"))
         .role(Role::ListBoxOption)
         .aria_label(name.clone())
-        .aria_selected(current)
+        .aria_selected(selected || current)
+        .when(selected, |tile| tile.aria_active_descendant())
         .group(group.clone())
         .relative()
         .flex()
