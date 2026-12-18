@@ -272,6 +272,9 @@ catalog! {
     /// Opens the ambient gallery beside the sidebar, where a pick keeps only
     /// `[sidebar] ambient`.
     AmbientStyle, "ambient_style", "commands-ambient-style", mac: [], linux: [];
+    /// Steps the sidebar to the next ambient style, wrapping from the last back
+    /// to off, and keeps only `[sidebar] ambient`.
+    CycleAmbientStyle, "cycle_ambient_style", "commands-cycle-ambient-style", mac: [], linux: [];
     WorkspacePicker, "workspace_picker", "commands-workspace-picker",
         mac: ["cmd-p"], linux: ["ctrl-alt-shift-p"];
     Palette, "command_palette", "commands-command-palette",

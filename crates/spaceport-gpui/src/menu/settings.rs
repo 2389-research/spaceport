@@ -519,6 +519,7 @@ fn keybind_section(command: Command) -> usize {
         | Command::Sessions
         | Command::Themes
         | Command::AmbientStyle
+        | Command::CycleAmbientStyle
         | Command::Palette
         | Command::ResumePalette
         | Command::Detach

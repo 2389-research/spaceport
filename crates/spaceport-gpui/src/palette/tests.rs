@@ -7,6 +7,7 @@ use spaceport_client::protocol::ClientShellCommandAction;
 
 mod agent_filter;
 mod background_ranking;
+mod command_rows;
 mod core_rows;
 mod en_xa;
 mod frecency_ranking;

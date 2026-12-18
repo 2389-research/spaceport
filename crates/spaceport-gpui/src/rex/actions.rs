@@ -108,9 +108,8 @@ pub(crate) fn route(command: Command) -> Route {
         | TabNumber(_) | PreviousAgent | NextAgent | AgentNumber(_) | ToggleSidebar
         | ToggleStatusBar | FocusNextRegion | FocusPreviousRegion | ToggleZenMode
         | DevicesOverview | IncreaseFontSize | DecreaseFontSize | ResetFontSize | Settings
-        | Logs | Keybinds | Sessions | Themes | AmbientStyle | WorkspacePicker | Palette
-        | ResumePalette | Quit | CheckForUpdates | About | ToggleFullScreen | CloseWindow => {
-            Route::Local
-        }
+        | Logs | Keybinds | Sessions | Themes | AmbientStyle | CycleAmbientStyle
+        | WorkspacePicker | Palette | ResumePalette | Quit | CheckForUpdates | About
+        | ToggleFullScreen | CloseWindow => Route::Local,
     }
 }

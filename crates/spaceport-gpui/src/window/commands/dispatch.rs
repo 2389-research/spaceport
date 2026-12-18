@@ -95,6 +95,10 @@ const ROWS: &[Row] = &[
         run: SpaceportWindow::command_ambient_style,
     },
     Row {
+        takes: |command| matches!(command, Command::CycleAmbientStyle),
+        run: SpaceportWindow::command_cycle_ambient_style,
+    },
+    Row {
         takes: |command| matches!(command, Command::Settings),
         run: SpaceportWindow::command_settings,
     },
