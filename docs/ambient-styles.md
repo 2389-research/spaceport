@@ -182,11 +182,16 @@ it, switches between the theme's inks and the study's own.
 palette's *Ambient Style*, a shortcut bound under `[keybindings] ambient_style`
 (none by default), or `spaceport run ambient_style` — opens the same gallery as
 an undimmed popover just past the sidebar's edge, so the scene being changed
-stays in view. Moving through the tiles with the arrow keys, or resting the
-pointer on one, draws that style on the live sidebar at once; Enter or a click
-keeps it by writing only `[sidebar] ambient`. Escape, a click outside the
-popover, or its close button puts back the style that was in force when it
-opened and writes nothing, as closing the Settings gallery does.
+stays in view. With the sidebar collapsed away entirely
+(`ui.sidebar_collapsed_mode = "hidden"`), opening the gallery brings the
+sidebar back, the way its own toggle does, so the scene it previews is on
+screen; it stays shown once the gallery closes. Zen mode's chrome is not the
+gallery's to bring back, so there it opens at the window's start edge. Moving
+through the tiles with the arrow keys, or resting the pointer on one, draws
+that style on the live sidebar at once; Enter or a click keeps it by writing
+only `[sidebar] ambient`. Escape, a click outside the popover, or its close
+button puts back the style that was in force when it opened and writes
+nothing, as closing the Settings gallery does.
 
 **The config file.** Set the style under `[sidebar]`:
 

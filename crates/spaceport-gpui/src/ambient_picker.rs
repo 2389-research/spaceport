@@ -4,7 +4,8 @@
 //!
 //! It is the Settings window's gallery at a smaller width, opened by the
 //! `ambient_style` command as a popover past the sidebar's end edge, so the
-//! scene being changed stays on screen. Moving through the tiles draws the
+//! scene being changed stays on screen and a sidebar the collapsed mode took
+//! away entirely is shown again with it. Moving through the tiles draws the
 //! style under the keys or the pointer on the live sidebar at once, a pick
 //! writes `[sidebar] ambient` and nothing else, and every dismissal puts back
 //! the style that was in force when the gallery opened without writing: the
@@ -43,6 +44,9 @@ impl SpaceportWindow {
             return;
         }
         self.menu.page = Some(Page::AmbientStyle);
+        // A sidebar collapsed away is brought back before the anchor is taken,
+        // so the gallery hangs beside the scene it previews.
+        self.reveal_sidebar(window, cx);
         self.menu.anchor = ambient_anchor(self, window);
         let current = self.config.sidebar_style.ambient;
         let search = cx.new(SearchInput::new);
@@ -68,6 +72,20 @@ impl SpaceportWindow {
             _changed: changed,
         });
         window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    /// Brings back a sidebar that its collapsed mode took away entirely, so the
+    /// style the gallery previews is on screen beside it. The same toggle the
+    /// sidebar's own button runs shows it, and a sidebar the window already
+    /// shows keeps its place. Zen mode's chrome is not the gallery's to bring
+    /// back, so there the gallery keeps the window's edge.
+    fn reveal_sidebar(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let width = f32::from(window.viewport_size().width);
+        if self.zen_layout() || self.sidebar_column_width(width).is_some() {
+            return;
+        }
+        self.toggle_sidebar();
         cx.notify();
     }
 

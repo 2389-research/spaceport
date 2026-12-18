@@ -49,6 +49,28 @@ fn ambient(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> Ambien
     view.read_with(cx, |view, _| view.config.sidebar_style.ambient)
 }
 
+/// A window whose collapsed mode took the sidebar away entirely, as
+/// `ui.sidebar_collapsed_mode = "hidden"` leaves it: no column beside the
+/// terminal and no bar holding it.
+fn hidden_gallery_window(
+    ambient: Ambient,
+    cx: &mut TestAppContext,
+) -> (Entity<SpaceportWindow>, &mut VisualTestContext) {
+    let (view, cx) = gallery_window(ambient, cx);
+    view.update(cx, |view, cx| {
+        view.settings.shared = Some(
+            crate::herdr_settings::Settings::parse_text(
+                "[ui]\nsidebar_collapsed_mode = 'hidden'\n",
+            )
+            .expect("the shared settings"),
+        );
+        view.sidebar_visible = false;
+        cx.notify();
+    });
+    draw(cx);
+    (view, cx)
+}
+
 /// The overrides file a pick writes, seeded with the style in force and a key
 /// no pick touches, and the text it held.
 fn seed(ambient: Ambient) -> (PathBuf, String) {
@@ -97,6 +119,54 @@ fn the_command_opens_the_gallery_beside_the_sidebar(cx: &mut TestAppContext) {
         cx.debug_bounds("settings-ambient-tile-strata").is_none(),
         "the query narrowed the gallery"
     );
+}
+
+/// Opening the gallery with the sidebar collapsed away brings it back, so the
+/// style the keys step to is on screen beside the gallery, and a sidebar the
+/// window already shows keeps its place.
+#[gpui::test]
+fn opening_with_a_hidden_sidebar_brings_it_back_to_preview_on(cx: &mut TestAppContext) {
+    let (view, cx) = hidden_gallery_window(Ambient::Lock, cx);
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.sidebar_column_width(1000.).is_none(),
+            "the collapsed mode took the whole column away"
+        )
+    });
+    assert!(cx.debug_bounds("sidebar").is_none(), "the sidebar is gone");
+    assert!(
+        cx.debug_bounds("sidebar-ambient").is_none(),
+        "so is the scene it paints"
+    );
+    open(&view, cx);
+    let sidebar = cx
+        .debug_bounds("sidebar")
+        .expect("the gallery brought the sidebar back");
+    assert_eq!(sidebar.left(), px(0.), "the column is where it belongs");
+    let anchor = view.read_with(cx, |view, _| view.menu.anchor);
+    assert!(
+        anchor.x >= sidebar.right(),
+        "{anchor:?} leaves the gallery beside the column in {sidebar:?}"
+    );
+    let popover = cx
+        .debug_bounds("sidebar-ambient-popover")
+        .expect("the gallery opens");
+    assert!(
+        popover.left() >= sidebar.right(),
+        "{popover:?} covers the sidebar it previews in {sidebar:?}"
+    );
+    assert!(
+        cx.debug_bounds("sidebar-ambient").is_some(),
+        "the scene in force draws on screen behind the rows"
+    );
+    // A sidebar the window already shows keeps its place: reopening the
+    // gallery moves neither the column nor the gallery's anchor.
+    cx.simulate_keystrokes("escape");
+    draw(cx);
+    let shown = cx.debug_bounds("sidebar").expect("the sidebar stays shown");
+    open(&view, cx);
+    assert_eq!(cx.debug_bounds("sidebar"), Some(shown));
+    assert_eq!(view.read_with(cx, |view, _| view.menu.anchor), anchor);
 }
 
 /// A right-to-left window hangs the gallery past the sidebar's other edge, so
