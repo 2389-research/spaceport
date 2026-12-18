@@ -20,7 +20,7 @@
 //! clear of every creature. A press in empty gap that wanders is a drag, and a
 //! drag leaves neither.
 
-use super::{Glyph, Touch, near, nearest};
+use super::{Glyph, Input, Touch, near, nearest};
 use crate::ambient::draw::Clip;
 use gpui::{
     App, Bounds, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
@@ -143,6 +143,21 @@ impl Playfield {
     /// is hit against what is on screen.
     pub fn note(&self, glyphs: Rc<[Glyph]>) {
         *self.glyphs.borrow_mut() = glyphs;
+    }
+
+    /// The frame drew `glyphs` and settled its click at `seconds`: keep the
+    /// creatures for the pointer, and spend a touch with nothing left to draw.
+    pub fn drew(&self, glyphs: Rc<[Glyph]>, seconds: f32) {
+        self.note(glyphs);
+        self.settle(seconds);
+    }
+
+    /// This frame's [`Input`]: where the pointer is and the click it is settling.
+    pub fn input(&self) -> Input {
+        Input {
+            at: self.at(),
+            touch: self.touch(),
+        }
     }
 
     /// The creatures the last frame drew, in the order it drew them: what the

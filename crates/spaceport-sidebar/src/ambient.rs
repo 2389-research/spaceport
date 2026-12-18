@@ -236,17 +236,8 @@ pub fn layer(
                     .as_ref()
                     .and_then(|seen| watched.retained_gap(&seen.bands));
                 let paints = scene.paints(&fleet);
-                // The pointer's place in the frame, the click it is settling
-                // and the creatures the frame is about to draw: the playfield
-                // keeps them, so the next hover or release is hit against what
-                // is on screen and the frame after a click draws it.
-                let input = playfield
-                    .as_ref()
-                    .map(|playfield| garden::Input {
-                        at: playfield.at(),
-                        touch: playfield.touch(),
-                    })
-                    .unwrap_or_default();
+                // The pointer's place and the click the frame is settling.
+                let input = playfield.as_ref().map_or_default(Playfield::input);
                 let mut drawn = seen.as_ref().filter(|_| paints).map(|seen| match scene {
                     Scene::Garden => {
                         let garden = garden::played(
@@ -259,11 +250,7 @@ pub fn layer(
                             retained,
                         );
                         if let Some(playfield) = &playfield {
-                            playfield.note(garden.glyphs.clone());
-                            // The frame has drawn the click it settled; one
-                            // that has nothing left is spent here rather than
-                            // kept for the loop to draw again.
-                            playfield.settle(seconds);
+                            playfield.drew(garden.glyphs.clone(), seconds);
                         }
                         garden.frame
                     }
@@ -277,14 +264,11 @@ pub fn layer(
                         retained,
                     ),
                 });
-                // The draws whose part the config leaves out go before the
-                // painter lists the frame: a clip box is laid for what is left.
+                // Drop the parts the config leaves out before the frame is cut.
                 if let Some(frame) = &mut drawn {
                     frame.retain_parts(ornaments);
                 }
-                // A scene that draws nothing leaves the panel bare rather than
-                // washing it with the floor, and is still measured: the gap the
-                // rows leave is what the next frame draws in.
+                // A scene with nothing to draw leaves the panel bare, not washed.
                 let bare = !paints || drawn.as_ref().is_some_and(|frame| frame.draws.is_empty());
                 layer
                     .child(
