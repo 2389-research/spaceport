@@ -8,6 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 
 mod forced_exit;
 mod forget;
+mod merge;
 
 fn probe() -> Value {
     json!({

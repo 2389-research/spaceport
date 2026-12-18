@@ -273,7 +273,76 @@ fn live(host: &Host, cx: &App) -> Option<Saved> {
 /// Run on the background executor. Replaces the record atomically, so a
 /// forced exit during the write leaves the previous one whole.
 pub(crate) fn save(record: &Record) -> Result<(), Error> {
-    save_in(&directory()?, record)
+    merge_in(&directory()?, record)
+}
+
+/// Run on the background executor, in the catalog's own directory. Saves the
+/// layout a quit captured, reconciled with the catalog and the record as they
+/// stand now, so a `rex devices` command another process ran during the
+/// session is not undone by this write. The catalog's own lock is held across
+/// that read and the one atomic replace, which is what makes its answer whole.
+pub(crate) fn merge_in(dir: &Path, captured: &Record) -> Result<(), Error> {
+    captured.validate()?;
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)?;
+    if !check_directory(dir)? {
+        return Err(Error::UnsafePath);
+    }
+    // The catalog inode changes on every atomic replace, so the stable
+    // directory the catalog's own edits lock is what orders this read.
+    let lock = fs::File::open(dir)?;
+    lock.lock()?;
+    let automatic = match super::hosts::automatic_targets(dir) {
+        Ok(targets) => targets,
+        Err(error) => {
+            // A catalog this cannot read is no witness of a decision taken
+            // elsewhere, so the captured layout is saved as a replace always
+            // did rather than failing the save outright.
+            tracing::info!(%error, "Rex device catalog not reconciled");
+            return save_in(dir, captured);
+        }
+    };
+    // A record another Spaceport wrote, or one the disk tore, is nothing to
+    // restore: this save replaces it, as a replace always did.
+    let disk = load_from(dir).unwrap_or(None);
+    save_in(dir, &reconciled(captured, &automatic, disk))
+}
+
+/// The record this save writes: the captured entries for the devices the
+/// catalog still opens by itself, and the entries on disk the capture never
+/// named. An entry both name keeps the captured one, whose pane the running
+/// app watched first hand, and a captured entry the catalog no longer opens is
+/// stale evidence of a decision taken elsewhere. A disk entry the capture
+/// never named outlives an automatic switch taken without the app (nothing
+/// prunes it here); it never opens by itself, and a manual reconnect may
+/// reopen its pane. The save's own stamp orders the merged record.
+fn reconciled(captured: &Record, automatic: &[String], disk: Option<Record>) -> Record {
+    let opened = |target: &str| automatic.iter().any(|address| address == target);
+    let named = |target: &str| captured.devices.iter().any(|saved| saved.target == target);
+    let mut devices: Vec<Saved> = captured
+        .devices
+        .iter()
+        .filter(|saved| opened(&saved.target))
+        .cloned()
+        .collect();
+    // A readdress moves the record to the new address and drops the stale one,
+    // so this is what keeps the moved pane a capture never saw.
+    for saved in disk.map(|record| record.devices).unwrap_or_default() {
+        if !named(&saved.target) {
+            devices.push(saved);
+        }
+    }
+    // The record holds no more than this, and a full catalog merged with a full
+    // record can outgrow it. Drop what the running app did not watch rather
+    // than refusing the save, which would leave no layout at all.
+    devices.truncate(MAX_DEVICES);
+    Record {
+        devices,
+        saved_at: super::utc_seconds(),
+        schema: SCHEMA.to_owned(),
+    }
 }
 
 /// Run on the background executor. A missing record, one a newer Spaceport
