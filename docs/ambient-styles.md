@@ -239,9 +239,10 @@ the palette's *Cycle Ambient Style*, a shortcut bound under
 the list above, wrapping from the last back to off, so repeated calls walk the
 whole set without opening the gallery. It reads the style in force from the
 window it runs in and keeps the next one through the write a pick takes, so it
-touches `[sidebar] ambient` and nothing else. A gallery left open is dismissed
-first, which puts back the style it had not kept, so a cycle always steps from
-the style the file holds.
+touches `[sidebar] ambient` and nothing else. Like every command, it runs
+only when no menu page holds the window: the palette and prefix chords close
+the gallery before dispatching, while a bound shortcut or `spaceport run` does
+nothing while it is open.
 
 **The config file.** Set the style under `[sidebar]`:
 
