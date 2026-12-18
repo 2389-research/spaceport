@@ -315,6 +315,15 @@ impl<'a> G<'a> {
         self.scratch = local;
     }
 
+    /// [`G::path`] without the guard on `a`, for a family that asks the
+    /// handoff's guard of a shape's own opacity before the fleet lifts it: the
+    /// glow can take a mark the handoff still drew under the threshold, and
+    /// dropping it would drop a draw the handoff's own frame holds.
+    pub fn shaded(&mut self, p: &[(f32, f32)], a: f32, width: f32, ink: Ink) {
+        let points = p.iter().map(|&(x, y)| self.place(x, y)).collect();
+        self.push(points, a, width, ink);
+    }
+
     /// `points`, already in panel pixels, pushed as one draw: the opacity, the
     /// stroke width and the ink a study's shape carries. A stroke keeps the
     /// stage's vertical scale: a short gap already stretches every shape across,
@@ -351,10 +360,26 @@ impl<'a> G<'a> {
         if a <= 0.001 {
             return;
         }
+        self.shaded_rect(at, size, a, ink);
+    }
+
+    /// [`G::rect`] without the guard on `a`, for a family that asks the
+    /// handoff's guard of a shape's own opacity before the fleet lifts it: the
+    /// glow can take a mark the handoff still drew under the threshold, and
+    /// dropping it would drop a draw the handoff's own frame holds.
+    pub(super) fn shaded_rect(&mut self, at: (f32, f32), size: (f32, f32), a: f32, ink: Ink) {
         let (left, top) = self.place(at.0, at.1);
         let (right, bottom) = self.place(at.0 + size.0, at.1 + size.1);
-        let (left, top) = (left.max(0.), top.max(self.stage.top));
-        let (right, bottom) = (right.min(self.w), bottom.min(self.stage.bottom));
+        self.quad((left, top), (right - left, bottom - top), a, ink);
+    }
+
+    /// A rectangle already in panel pixels, clipped to the panel and the gap.
+    fn quad(&mut self, at: (f32, f32), size: (f32, f32), a: f32, ink: Ink) {
+        let (left, top) = (at.0.max(0.), at.1.max(self.stage.top));
+        let (right, bottom) = (
+            (at.0 + size.0).min(self.w),
+            (at.1 + size.1).min(self.stage.bottom),
+        );
         if right > left && bottom > top {
             self.out.push(Draw::Quad {
                 x: left,
@@ -526,7 +551,7 @@ impl Sweep {
 
 /// The vertices of the hexagonal grid the studies' script is built on, unit
 /// scale, at the top and running clockwise round the ring before the middle.
-const RUNE_POINTS: [[f32; 2]; 9] = [
+pub(super) const RUNE_POINTS: [[f32; 2]; 9] = [
     [0., -1.],
     [0.76, -0.52],
     [0.76, 0.52],
@@ -540,7 +565,7 @@ const RUNE_POINTS: [[f32; 2]; 9] = [
 
 /// The stroke orders of the script's twelve glyphs, each a walk over
 /// [`RUNE_POINTS`].
-const RUNE_STROKES: [&[usize]; 12] = [
+pub(super) const RUNE_STROKES: [&[usize]; 12] = [
     &[5, 0, 1, 6, 4, 3],
     &[0, 3, 2, 6, 5],
     &[4, 2, 1, 5, 4, 6, 0],

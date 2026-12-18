@@ -42,6 +42,11 @@ use spaceport_sidebar::ambient::{
 use spaceport_widgets::{direction::Logical, focus};
 use std::rc::Rc;
 
+mod grid;
+
+pub use self::grid::{columns, tile_width};
+use self::grid::{columns_in, tile_in};
+
 /// The selector the row's control keeps, which the app's native checks click.
 const CONTROL: &str = "sidebar-ambient-control";
 /// How wide the box the row's control draws the scene in force in is, and how
@@ -101,22 +106,30 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     "settings-ambient-section-alien",
     "settings-ambient-section-exo",
     "settings-ambient-section-fleet",
+    "settings-ambient-section-night-shift",
     "settings-ambient-section-off",
 ];
 
 /// A group of [`Ambient::ALL`]: Off alone, the fleet the beacon belongs to, the
-/// ten Alien Instruments studies, or the sixteen Exo Array ones.
+/// ten Alien Instruments studies, the sixteen Exo Array ones, or the Night Shift.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Alien,
     Exo,
     Fleet,
+    NightShift,
     Off,
 }
 
 impl Section {
     /// Every group, in the order the gallery lists them.
-    pub const ALL: &[Self] = &[Self::Off, Self::Fleet, Self::Alien, Self::Exo];
+    pub const ALL: &[Self] = &[
+        Self::Off,
+        Self::Fleet,
+        Self::Alien,
+        Self::Exo,
+        Self::NightShift,
+    ];
 
     /// The message naming the group.
     const fn message(self) -> &'static str {
@@ -124,6 +137,7 @@ impl Section {
             Self::Alien => "settings-ambient-section-alien",
             Self::Fleet => "settings-ambient-section-fleet",
             Self::Exo => "settings-ambient-section-exo",
+            Self::NightShift => "settings-ambient-section-night-shift",
             Self::Off => "settings-ambient-section-off",
         }
     }
@@ -206,6 +220,7 @@ pub fn section(ambient: Ambient) -> Section {
         Some(Scene::Beacon | Scene::Garden) => Section::Fleet,
         Some(Scene::Study(Study::Alien(_))) => Section::Alien,
         Some(Scene::Study(Study::Exo(_))) => Section::Exo,
+        Some(Scene::Study(Study::NightShift(_))) => Section::NightShift,
     }
 }
 
@@ -284,45 +299,6 @@ fn tiled(items: &[Item], index: usize) -> Option<Ambient> {
 /// `index` moved `steps` on among `count` tiles, wrapping at either end.
 fn stepped(index: usize, steps: isize, count: usize) -> usize {
     (index as isize + steps).rem_euclid(count as isize) as usize
-}
-
-/// How many tiles a grid `grid` pixels wide lays on one row: the count the
-/// arrow keys step a row at a time, which is the wrap the grid draws, since
-/// every tile is at least [`TILE`] wide with a [`GAP`] between two.
-fn columns_in(grid: f32) -> usize {
-    if !(grid.is_finite() && grid > 0.) {
-        return 1;
-    }
-    (((grid + GAP) / (TILE + GAP)).floor() as usize).max(1)
-}
-
-/// The width one tile takes in a grid `grid` pixels wide: the columns it fits
-/// share the grid between them, so a row fills the panel the way the mockup's
-/// `minmax(104px, 1fr)` tracks do, and no tile is drawn narrower than [`TILE`].
-fn tile_in(grid: f32) -> f32 {
-    let columns = columns_in(grid) as f32;
-    let grid = grid.max(TILE);
-    ((grid - GAP * (columns - 1.)) / columns).max(TILE)
-}
-
-/// How many tiles a Settings window `width` pixels wide lays on one row: the
-/// count the arrow keys step a row at a time, which is the wrap the grid draws,
-/// since every tile is at least [`TILE`] wide with a [`GAP`] between two.
-pub fn columns(width: f32) -> usize {
-    columns_in(grid_width(width))
-}
-
-/// The width one tile takes in a Settings window `width` pixels wide.
-pub fn tile_width(width: f32) -> f32 {
-    tile_in(grid_width(width))
-}
-
-/// The width the gallery's grid has in a Settings window `width` pixels wide:
-/// the nav, the panel's insets, border and padding, and the grid's own padding
-/// taken off. The columns and the tile width both come from it, so the row the
-/// grid draws is the row the keys step.
-fn grid_width(width: f32) -> f32 {
-    width - NAV - INSET * 2. - BORDER * 2. - PADDING * 2. - GRID_PAD * 2.
 }
 
 /// The open picker: what the query left, the tile the keys are on and the

@@ -12,6 +12,7 @@ settings-ambient-section-off = Off
 settings-ambient-section-fleet = Fleet
 settings-ambient-section-alien = Alien Instruments
 settings-ambient-section-exo = Exo Array
+settings-ambient-section-night-shift = Night Shift
 settings-ambient-family-optics = Optics
 settings-ambient-family-xenobiology = Xenobiology
 settings-ambient-family-signals = Signals

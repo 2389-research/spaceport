@@ -3,6 +3,7 @@
 //! the columns the grid draws, a tile picks the style it names, and a click
 //! outside the panel or on its close button dismisses it.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
+use super::grid::grid_width;
 use super::*;
 use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
@@ -209,7 +210,15 @@ fn the_gallery_lists_every_style_under_its_group() {
             _ => None,
         })
         .collect();
-    assert_eq!(headings, Section::ALL.to_vec());
+    // A group whose styles have not landed yet lists no heading, because the
+    // gallery skips a group with no tile in it: the Night Shift's group is
+    // listed by the picker slice that gives it styles to draw.
+    let with_styles: Vec<Section> = Section::ALL
+        .iter()
+        .copied()
+        .filter(|group| Ambient::ALL.iter().any(|style| section(*style) == *group))
+        .collect();
+    assert_eq!(headings, with_styles);
     let captions: Vec<Family> = listed
         .iter()
         .filter_map(|item| match item {
@@ -240,12 +249,25 @@ fn every_style_has_one_group_and_only_the_exo_array_has_families() {
     assert_eq!(section(Ambient::Cleavage), Section::Exo);
     assert_eq!(family(Ambient::Beacon), None);
     assert_eq!(family(Ambient::Lock), None);
-    for listed in Section::ALL {
+    // Every group holds the styles whose scene names it. The Night Shift's own
+    // styles land with the picker slice that draws them, so its group holds none
+    // yet and borrows none from another: a style's group comes from the scene it
+    // draws and never from its neighbours in [`Ambient::ALL`].
+    for listed in Section::ALL
+        .iter()
+        .copied()
+        .filter(|group| *group != Section::NightShift)
+    {
         assert!(
-            Ambient::ALL.iter().any(|style| section(*style) == *listed),
+            Ambient::ALL.iter().any(|style| section(*style) == listed),
             "{listed:?} lists no style"
         );
     }
+    assert!(
+        !Ambient::ALL
+            .iter()
+            .any(|style| section(*style) == Section::NightShift)
+    );
     for style in Ambient::ALL {
         let group = section(*style);
         assert!(Section::ALL.contains(&group), "{style:?}");
