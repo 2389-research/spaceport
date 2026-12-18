@@ -30,6 +30,8 @@ pub use windows::{IDENTIFICATION, default_owner_sid, integrity_rid};
 pub use windows::{owner_sid, user_sid};
 
 pub use platform::{Closer, Connection, Listener, Reader, Writer};
+#[cfg(unix)]
+pub use platform::{SOCKET_PATH_LIMIT, check_socket_path};
 
 /// Removes what a listener left at `address`; a pipe needs nothing removed.
 pub fn release(address: &Path) {

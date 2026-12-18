@@ -6,6 +6,7 @@ mod app;
 mod briefing;
 mod chat;
 mod hosts;
+mod observe;
 mod plain;
 mod preset;
 mod rex;
@@ -33,6 +34,7 @@ pub use spaceport_control_protocol::protocol::{
     briefing::BriefingOp,
     chat::ChatOp,
     hosts::HostOp,
+    observe::{ObserveOp, Target},
     tabs::TabOp,
     work::WorkOp,
     workspace::WorkspaceOp,
@@ -67,6 +69,8 @@ pub enum ControlCommand {
     /// `briefing`: what the window's reading says about one session, and the
     /// terminal one row of it names.
     Briefing(BriefingOp),
+    /// `observe`: what this app has read of the sessions its hosts list.
+    Observe(ObserveOp),
     /// `notes` and `worktree` send the same family's operations, as `host`
     /// and `ports` do; each prints its answer its own way.
     Notes(WorkOp),
@@ -202,6 +206,12 @@ pub(crate) const FAMILIES: &[Family] = &[
         summary: "One session the window lists: its status, opening it, or marking what was read",
         usage: briefing::BRIEFING_USAGE,
         parse: briefing::briefing,
+    },
+    Family {
+        name: "observe",
+        summary: "The sessions this app has read, read-only, and one of them by its target",
+        usage: observe::OBSERVE_USAGE,
+        parse: observe::observe,
     },
     Family {
         name: "notes",

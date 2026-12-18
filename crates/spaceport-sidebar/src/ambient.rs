@@ -1,30 +1,47 @@
 //! An optional ambient scene behind the sidebar: a sky of stars over a nebula
 //! wash, a woven mesh of flowing lines, and a radar sweep over rings that reach
-//! past the panel's corners. Each scene fills the whole panel, including the
-//! empty space under the rows, so the sidebar reads as a lit room rather than
-//! as a list on a page.
+//! past the panel's corners, or one of the studies ported from the handoff's
+//! instrument packages. Each fills the whole panel, including the empty space
+//! under the rows, so the sidebar reads as a lit room rather than as a list on a
+//! page.
 //!
-//! Each scene is a pure function of the panel's size and the loop's time, so a
+//! A scene is a pure function of the panel's size and the loop's time, so a
 //! frame depends on nothing before it and a test can pin the shapes rather than
-//! the pixels. Every shape is an axis-aligned rectangle: a broad field is drawn
-//! as a coarse grid of cells whose alpha falls off with it, so the whole panel
-//! is a bounded number of quads a frame. Bright shapes are small, so the rows
-//! painted over them keep their contrast; nothing takes the pointer, and no
-//! accessibility node is made.
+//! the pixels. The sidebar's own three scenes are axis-aligned rectangles: a
+//! broad field is drawn as a coarse grid of cells whose alpha falls off with it,
+//! so the whole panel is a bounded number of quads a frame. A study draws an
+//! ordered list of quads, strokes and fills instead, laid in the gap the panel's
+//! rows leave, and everything after its floor is cut to that gap. Either way
+//! bright shapes are small, so the rows painted over them keep their contrast;
+//! nothing takes the pointer, and no accessibility node is made.
 //!
 //! The app drives the loop on the synced motion clock at [`AMBIENT_MAX_FPS`],
 //! so QA > Slow Animations slows it with every other motion and GPUI holds
-//! the first frame under reduced motion. Off by default; while a style is on,
-//! the sidebar's cached view rebuilds a frame per tick.
+//! the first frame under reduced motion. Off by default; a style that is on
+//! draws in a view of its own under the sidebar's rows, so a tick repaints the
+//! scene and leaves the rows' cached view alone.
 
+pub mod alien;
+pub mod draw;
+pub mod exo;
+pub mod occupancy;
 mod orbit;
+mod readouts;
+pub mod stage;
 mod starfield;
+pub mod study;
 mod warp;
 
+pub use occupancy::Occupancy;
+
+use self::{
+    draw::{Clip, Draw, Frame},
+    study::Scene,
+};
 use gpui::{prelude::*, *};
 use spaceport_motion::{AMBIENT_MAX_FPS, duration};
 use spaceport_settings::{Ambient, Theme};
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::time::Duration;
 
 /// Seconds one turn of every scene takes. Each time term is a whole number of
 /// turns in it, so the loop repeats without a seam.
@@ -91,39 +108,112 @@ pub fn animation() -> Animation {
         .with_max_fps(AMBIENT_MAX_FPS)
 }
 
+/// Whether `ambient` draws anything at all: one of the sidebar's own scenes or
+/// a ported study, and nothing when it is off.
+pub fn draws(ambient: Ambient) -> bool {
+    study::scene(ambient).is_some()
+}
+
 /// The scene behind the sidebar's rows, filling the panel it is given, or
 /// none when the ambient animation is off. It takes no pointer events and
 /// makes no accessibility nodes.
-pub fn layer(ambient: Ambient, ink: Ink) -> Option<impl IntoElement> {
-    if ambient == Ambient::Off {
-        return None;
-    }
-    let clock = Rc::new(Cell::new(0.));
-    let reading = clock.clone();
+///
+/// A study draws its floor over the whole panel and everything after the floor
+/// into a box as tall as `occupancy`'s gap at its top, so the panel's own
+/// clipping cuts the shapes that reach past it: nothing of a study is ever
+/// drawn over a heading or a row. A frame with nothing above its floor — a
+/// panel with no room for a figure, or one nothing has measured yet — keeps the
+/// floor alone and gets no box to cut. The gap comes from what the sidebar
+/// measured on the frame before, and the gap the layer last drew a figure in is
+/// kept while it is still in contention with the roomiest run the rows leave,
+/// so a split does not move the figure until the rows free a clearly taller
+/// gap.
+pub fn layer(ambient: Ambient, ink: Ink, occupancy: &Occupancy) -> Option<impl IntoElement> {
+    let scene = study::scene(ambient)?;
+    let seen = occupancy.occupied();
+    let watched = occupancy.clone();
     Some(
         div()
             .debug_selector(|| "sidebar-ambient".into())
             .absolute()
             .inset_0()
-            .child(
-                canvas(
-                    |_, _, _| (),
-                    move |bounds, _, window, _| paint(ambient, &ink, bounds, reading.get(), window),
-                )
-                .size_full()
-                .with_animation(
-                    "sidebar-ambient",
-                    animation(),
-                    move |layer, delta| {
-                        clock.set(time(delta));
+            .with_animation("sidebar-ambient", animation(), move |layer, delta| {
+                let seconds = time(delta);
+                match scene {
+                    Scene::Quad(style) => layer.child(
+                        canvas(
+                            |_, _, _| (),
+                            move |bounds, _, window, _| paint(style, &ink, bounds, seconds, window),
+                        )
+                        .size_full(),
+                    ),
+                    Scene::Study(study) => {
+                        // The canvas outlives this tick, so it takes its own
+                        // handle on the measurement.
+                        let measured = watched.clone();
+                        let retained = watched.retained_gap();
+                        let drawn = seen.as_ref().map(|seen| {
+                            study::frame_retaining(
+                                study,
+                                seen.width,
+                                seen.height,
+                                seconds,
+                                &seen.bands,
+                                retained,
+                            )
+                        });
                         layer
-                    },
-                ),
-            ),
+                            .child(
+                                canvas(
+                                    |_, _, _| (),
+                                    move |bounds, _, window, _| {
+                                        measured.see_panel(bounds);
+                                        paint_floor(&ink, bounds, window);
+                                    },
+                                )
+                                .size_full(),
+                            )
+                            // A frame that draws only the floor has no figure
+                            // to cut, so it gets no box on an empty canvas.
+                            .when_some(
+                                drawn.filter(|frame| frame.draws.len() > 1),
+                                |layer, frame| {
+                                    watched.retain_gap((frame.stage.top, frame.stage.bottom));
+                                    let clip = frame.clip();
+                                    layer.child(
+                                        div()
+                                            .debug_selector(|| "sidebar-ambient-gap".into())
+                                            .absolute()
+                                            .top(px(clip.y))
+                                            .left_0()
+                                            .right_0()
+                                            .h(px(clip.h))
+                                            .overflow_hidden()
+                                            .child(
+                                                canvas(
+                                                    |_, _, _| (),
+                                                    move |bounds, _, window, _| {
+                                                        paint_frame(
+                                                            &frame,
+                                                            &ink,
+                                                            bounds.origin,
+                                                            window,
+                                                        );
+                                                    },
+                                                )
+                                                .size_full(),
+                                            ),
+                                    )
+                                },
+                            )
+                    }
+                }
+            }),
     )
 }
 
-/// Paints the scene `bounds` covers, `t` seconds into the loop.
+/// Paints the quads of the sidebar's own scene `bounds` covers, `t` seconds
+/// into the loop.
 pub fn paint(ambient: Ambient, ink: &Ink, bounds: Bounds<Pixels>, t: f32, window: &mut Window) {
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     for mark in marks(ambient, width, height, t, ink) {
@@ -133,18 +223,104 @@ pub fn paint(ambient: Ambient, ink: &Ink, bounds: Bounds<Pixels>, t: f32, window
     }
 }
 
-/// Every shape the scene draws in a panel `width` by `height` pixels, `t`
-/// seconds into the loop. Off draws nothing, and a panel with no room draws
-/// nothing either.
+/// Paints the glow a study lays over the whole `panel` before anything else: no
+/// part of the panel is left flat, and the rows' contrast comes from it too.
+fn paint_floor(ink: &Ink, panel: Bounds<Pixels>, window: &mut Window) {
+    window.paint_quad(fill(panel, rgb(ink.accent).opacity(FLOOR)));
+}
+
+/// Paints `frame`'s draws after the floor into a canvas whose top-left corner is
+/// `origin`, which is where the frame's clip begins: the draws are moved the
+/// same way, so their own pixels and the panel's stay the same distance apart.
+/// Whatever passes outside the canvas is cut by it, as the handoff's clip cuts
+/// it.
+fn paint_frame(frame: &Frame, ink: &Ink, origin: Point<Pixels>, window: &mut Window) {
+    let clip = frame.clip();
+    let shade = |shade: draw::Ink| match shade {
+        draw::Ink::Primary => ink.accent,
+        draw::Ink::Muted => ink.star,
+    };
+    let at = |x: f32, y: f32| origin + point(px(x - clip.x), px(y - clip.y));
+    for draw in frame.draws.iter().skip(1) {
+        match draw {
+            Draw::Quad {
+                x,
+                y,
+                w,
+                h,
+                ink: colour,
+                alpha,
+            } => {
+                let quad = Bounds::new(at(*x, *y), size(px(*w), px(*h)));
+                window.paint_quad(fill(quad, rgb(shade(*colour)).opacity(*alpha)));
+            }
+            Draw::Path {
+                ink: colour, alpha, ..
+            } => {
+                if let Some(path) = outline(draw, origin, clip) {
+                    window.paint_path(path, rgb(shade(*colour)).opacity(*alpha));
+                }
+            }
+        }
+    }
+}
+
+/// The outline a study's `Draw::Path` paints into a canvas whose top-left
+/// corner is `origin`, moved so the frame's `clip` begins there: the painter's
+/// own conversion, so what it hands GPUI is what a measurement builds.
+///
+/// `None` for a quad, which paints as one rectangle, and for a path that cannot
+/// be built, which paints nothing either way.
+pub fn outline(draw: &Draw, origin: Point<Pixels>, clip: Clip) -> Option<Path> {
+    let Draw::Path { points, width, .. } = draw else {
+        return None;
+    };
+    let mut path = if *width > 0. {
+        stroke(*width)
+    } else {
+        PathBuilder::fill()
+    };
+    let at = |x: f32, y: f32| origin + point(px(x - clip.x), px(y - clip.y));
+    let mut steps = points.iter();
+    if let Some(&(x, y)) = steps.next() {
+        path.move_to(at(x, y));
+    }
+    for &(x, y) in steps {
+        path.line_to(at(x, y));
+    }
+    if *width <= 0. {
+        // A fill closes its outline, as `ctx.fill()` does.
+        path.close();
+    }
+    path.build().ok()
+}
+
+/// A stroke `width` pixels wide, round-joined as the handoff's `paint.js` draws
+/// its lines, so a turning figure's corners read as one line rather than as a
+/// burr.
+fn stroke(width: f32) -> PathBuilder {
+    PathBuilder::stroke(px(width)).with_style(PathStyle::Stroke(StrokeOptions {
+        line_width: width,
+        line_join: LineJoin::Round,
+        ..StrokeOptions::default()
+    }))
+}
+
+/// Every shape the sidebar's own scene draws in a panel `width` by `height`
+/// pixels, `t` seconds into the loop. Off draws nothing, and a panel with no
+/// room draws nothing either. A study draws through [`study::frame`] instead:
+/// its draws are strokes and fills as well as quads, so none of them is a mark.
 pub fn marks(ambient: Ambient, width: f32, height: f32, t: f32, ink: &Ink) -> Vec<Mark> {
     if width <= 0. || height <= 0. {
         return Vec::new();
     }
     match ambient {
-        Ambient::Off => Vec::new(),
         Ambient::Starfield => starfield::marks(width, height, t, ink),
         Ambient::Warp => warp::marks(width, height, t, ink),
         Ambient::Orbit => orbit::marks(width, height, t, ink),
+        // The ported studies draw strokes and fills through the engine's
+        // frame, not as marks: none of them is a quad.
+        _ => Vec::new(),
     }
 }
 

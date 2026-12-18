@@ -24,6 +24,8 @@ use spaceport_settings::{
 };
 use std::rc::Rc;
 
+pub mod ambient;
+
 /// The messages naming the page's sections.
 const LAYOUT: &str = "settings-sidebar-section-layout";
 const SPACING: &str = "settings-sidebar-section-spacing";
@@ -36,13 +38,6 @@ const SELECTS: [(SelectMode, &str); 3] = [
     (SelectMode::Row, "settings-sidebar-select-row"),
     (SelectMode::Group, "settings-sidebar-select-group"),
     (SelectMode::GroupDim, "settings-sidebar-select-group-dim"),
-];
-/// Each ambient style, with the message naming it.
-const AMBIENTS: [(Ambient, &str); 4] = [
-    (Ambient::Off, "settings-sidebar-ambient-off"),
-    (Ambient::Starfield, "settings-sidebar-ambient-starfield"),
-    (Ambient::Warp, "settings-sidebar-ambient-warp"),
-    (Ambient::Orbit, "settings-sidebar-ambient-orbit"),
 ];
 /// Each way the device footer is drawn, with the message naming it.
 const FOOTERS: [(DeviceFooter, &str); 3] = [
@@ -71,8 +66,9 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[HOSTS_EMPTY, HOST_TINT, LAYOUT, SPACIN
 pub enum Report {
     /// The activity bar switch flipped to this.
     ActivityBar(bool),
-    /// The ambient scene switched to this style.
-    Ambient(Ambient),
+    /// The ambient picker's control was clicked: the window opens the gallery
+    /// its thirty styles are picked in.
+    AmbientOpen,
     /// When the device footer is drawn.
     DeviceFooter(DeviceFooter),
     /// The dropdown the window has open asks for this.
@@ -123,6 +119,8 @@ pub struct Values<'a> {
     pub agents_placement: AgentsPlacement,
     /// The ambient scene drawn behind the sidebar rows.
     pub ambient: Ambient,
+    /// Whether the gallery the ambient control opens is over the page.
+    pub ambient_open: bool,
     /// When the device footer is drawn.
     pub device_footer: DeviceFooter,
     /// The hosts to colour, in the order the page lists them.
@@ -307,16 +305,17 @@ impl<'a> Drawn<'a> {
         ]
     }
 
-    /// The ambient scene's segmented control, reporting the style picked.
+    /// The ambient scene's row: the scene in force, over the control that opens
+    /// the gallery, which lists all thirty.
     fn ambient_row(&self, entry: &Entry) -> ui::Row<'a> {
-        self.segmented_row(
-            entry,
-            "sidebar-ambient-control",
-            &choices(&AMBIENTS),
+        let on_report = self.on_report.clone();
+        ui::row(self.look, entry).control(ambient::control(
+            self.look,
             self.values.ambient,
             self.values.ready,
-            Report::Ambient,
-        )
+            self.values.ambient_open,
+            move |window, cx| on_report(Report::AmbientOpen, window, cx),
+        ))
     }
 
     /// The local choices in the same order `inputs::picked` reads them.

@@ -50,6 +50,7 @@ fn fake(
         },
         "Claude".to_owned(),
         None,
+        Some(dir.path().to_owned()),
     )
     .unwrap();
     (requests, reporter, dir)

@@ -73,6 +73,13 @@ def packaged_executables():
     return package.EXECUTABLES
 
 
+def _release_common():
+    spec = importlib.util.spec_from_file_location("release_common", ROOT / "scripts/release/_release_common.py")
+    common = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(common)
+    return common
+
+
 def install_iscc(destination):
     destination = destination.resolve()
     with tempfile.TemporaryDirectory() as temp:
@@ -275,9 +282,8 @@ def app_user_model_id():
     return define("AppUserModelID")
 
 
-# The build record cli.rs embeds in every executable, whatever the channel: the
-# app ID, version and profile the binary was built with.
-IDENTITY_PREFIX = b"\0SPACEPORT_PREVIEW_V1\n"
+# The build record cli/build_info.rs embeds in every executable, whatever the
+# channel, is read by scripts/release/_release_common.py for every packager.
 
 
 def embedded_app_id(path):
@@ -287,21 +293,8 @@ def embedded_app_id(path):
     executing the program, as scripts/release/preview-identity.py does for a
     bundle.
     """
-    data = path.read_bytes()
-    found = set()
-    offset = data.find(IDENTITY_PREFIX)
-    while offset != -1:
-        start = offset + len(IDENTITY_PREFIX)
-        end = data.find(b"\0", start, start + 512)
-        if end == -1:
-            raise ValueError(f"{path.name} has no complete build identity record")
-        for line in data[start:end].decode("utf-8", "replace").splitlines():
-            if line.startswith("id="):
-                found.add(line.removeprefix("id="))
-        offset = data.find(IDENTITY_PREFIX, start)
-    if len(found) != 1:
-        raise ValueError(f"{path.name} carries {len(found)} build identities: {sorted(found)}")
-    return found.pop()
+    common = _release_common()
+    return common.embedded_identity(path)["id"]
 
 
 def shell_identity(app):

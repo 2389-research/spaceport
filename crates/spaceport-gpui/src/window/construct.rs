@@ -42,7 +42,9 @@ impl SpaceportWindow {
         window.focus(&focus, cx);
         let weak = cx.weak_entity();
         let startup = Startup::of(cx);
-        let sidebar_view = cx.new(|_| sidebar::SidebarView::new(weak, startup.indicators));
+        let ambient_view = cx.new(|_| sidebar::AmbientView::new(weak.clone()));
+        let sidebar_view = cx
+            .new(|_| sidebar::SidebarView::new(weak, ambient_view.downgrade(), startup.indicators));
         let hosts = vec![cx.entity_id(), sidebar_view.entity_id()];
         let mark_layer = cx.new(|cx| crate::mark_layer::MarkLayer::new(window, hosts, cx));
         let effects = Self::window_effects(window, cx, &focus);
@@ -102,6 +104,8 @@ impl SpaceportWindow {
             agent_section_folds: [sidebar::AgentSection::Quiet].into(),
             agent_sort: preferences::AgentSort::default(),
             agent_sort_modified: false,
+            ambient_occupancy: spaceport_sidebar::ambient::Occupancy::new(),
+            ambient_view,
             arrival: None,
             backdrop: Default::default(),
             bell: crate::bell::Bell::default(),

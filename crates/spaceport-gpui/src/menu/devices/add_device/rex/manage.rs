@@ -1,6 +1,7 @@
-// ABOUTME: The saved Rex device panel: its name, automatic connection, order and removal.
+// ABOUTME: The saved Rex device panel: its name, address, automatic connection, order and removal.
 // ABOUTME: Refuse a change here first, then show the catalog the background write answered with.
 use super::{Devices, device_lines};
+use crate::rex::Monitor;
 use crate::rex::hosts::{self, Host, Mutation};
 use crate::search_input::SearchInput;
 use crate::{SpaceportWindow, i18n::fl};
@@ -9,20 +10,25 @@ use spaceport_widgets::{accessibility, controls::checkbox_row};
 
 /// Which question the panel is asking about the device it was opened for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Step {
+pub(in crate::menu) enum Step {
     /// Its name, automatic connection and place in the saved list.
     Manage,
+    /// The address it is reached at, which is checked before it is saved.
+    Address,
     /// Confirming that the saved device should be forgotten.
     Forget,
 }
 
 /// One saved device, open in the panel that changes it. The label is a name
-/// and the target is the identity: they are shown separately and only the
-/// label is ever edited.
+/// and the target is the identity: they are shown separately, and changing one
+/// never changes the other.
 pub(in crate::menu) struct Manage {
     pub(super) target: String,
     pub(super) label: String,
     pub(super) input: Entity<SearchInput>,
+    /// The address typed in the panel's own step. It is checked against its
+    /// server before anything is written, so it never lands in a record first.
+    pub(super) address: Entity<SearchInput>,
     pub(super) step: Step,
     /// A catalog write this panel began, still running. The panel takes no
     /// keys until it answers, so one change is written at a time.
@@ -38,6 +44,16 @@ impl Manage {
     }
 }
 
+/// What a running write was asked for, so its answer is applied to the panel
+/// that asked: a name or a switch keeps the device's address, and a checked
+/// address moves it to the record that answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::menu) enum Change {
+    Edit,
+    Forget,
+    Readdress { address: String },
+}
+
 /// Why a catalog write was refused, in the panel's words. Matched by variant,
 /// never by its message: the log's sentence is not the panel's.
 fn save_failure(error: &hosts::Error) -> String {
@@ -45,6 +61,18 @@ fn save_failure(error: &hosts::Error) -> String {
         hosts::Error::Conflict => fl!("add-device-rex-label-taken"),
         hosts::Error::Missing => fl!("add-device-rex-missing"),
         _ => fl!("add-device-rex-store"),
+    }
+}
+
+/// Why a checked address was refused. An address is not a name, so every
+/// refusal here says what the check found rather than what the name wanted.
+fn address_failure(error: &hosts::Error) -> String {
+    match error {
+        hosts::Error::Conflict => fl!("add-device-rex-address-taken"),
+        hosts::Error::Identity => fl!("add-device-rex-address-changed"),
+        hosts::Error::Invalid => fl!("add-device-rex-invalid"),
+        hosts::Error::Missing => fl!("add-device-rex-missing"),
+        _ => fl!("add-device-rex-address-unreached"),
     }
 }
 
@@ -102,11 +130,17 @@ impl SpaceportWindow {
             input.set_placeholder(&host.target, cx);
             input.set_text_selected(&host.label, cx);
         });
+        let address = cx.new(SearchInput::new);
+        address.update(cx, |input, cx| {
+            input.set_appearance(self.config.ui.clone(), self.theme.clone(), cx);
+            input.set_placeholder(&fl!("add-device-rex-placeholder"), cx);
+        });
         window.focus(&input.read(cx).focus.clone(), cx);
         self.menu.rex_device = Some(Manage {
             target: host.target,
             label: host.label,
             input,
+            address,
             step: Step::Manage,
             writing: false,
             error: None,
@@ -120,8 +154,9 @@ impl SpaceportWindow {
         cx.notify();
     }
 
-    /// Keys for the open panel. Its name field takes typing and composition
-    /// itself; only the panel's submit and cancel keys are the panel's.
+    /// Keys for the open panel. The field a step draws takes typing and
+    /// composition itself; only the panel's submit and cancel keys are the
+    /// panel's.
     pub(in crate::menu) fn rex_device_key(
         &mut self,
         event: &KeyDownEvent,
@@ -138,17 +173,26 @@ impl SpaceportWindow {
             window.prevent_default();
             return;
         }
-        let (step, composing) = (manage.step, manage.input.read(cx).is_composing());
+        let (step, composing) = (
+            manage.step,
+            match manage.step {
+                Step::Address => manage.address.read(cx).is_composing(),
+                Step::Manage | Step::Forget => manage.input.read(cx).is_composing(),
+            },
+        );
         let key = event.keystroke.key.as_str();
-        if step == Step::Manage && (composing || !matches!(key, "enter" | "escape")) {
+        if matches!(step, Step::Manage | Step::Address)
+            && (composing || !matches!(key, "enter" | "escape"))
+        {
             return;
         }
         cx.stop_propagation();
         window.prevent_default();
         match (key, step) {
             ("enter", Step::Manage) => self.rename_rex_device(window, cx),
+            ("enter", Step::Address) => self.check_rex_address(window, cx),
             ("enter", Step::Forget) => self.forget_rex_device(window, cx),
-            ("escape", Step::Forget) => self.ask_rex_forget(false, window, cx),
+            ("escape", Step::Address | Step::Forget) => self.set_rex_step(Step::Manage, window, cx),
             ("escape", Step::Manage) => self.close_rex_device(window, cx),
             _ => {}
         }
@@ -196,22 +240,105 @@ impl SpaceportWindow {
         self.write_rex_device(Mutation::Rename { label, target }, window, cx);
     }
 
-    fn ask_rex_forget(&mut self, ask: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// Moves the panel to `step`. The field a step types into takes the keys, and
+    /// a step that only asks a question takes the panel's own focus.
+    fn set_rex_step(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
+        let panel_focus = self.menu.focus.clone();
         let Some(manage) = self.menu.rex_device.as_mut() else {
             return;
         };
-        manage.step = if ask { Step::Forget } else { Step::Manage };
+        manage.step = step;
         manage.error = None;
-        // The name field is drawn only while the panel offers a name, so the
-        // keys follow the step: confirming takes the panel's own focus, and
-        // changing one's mind gives the field back.
-        let focus = if ask {
-            self.menu.focus.clone()
-        } else {
-            manage.input.read(cx).focus.clone()
+        let focus = match step {
+            Step::Manage => manage.input.read(cx).focus.clone(),
+            Step::Address => manage.address.read(cx).focus.clone(),
+            Step::Forget => panel_focus,
         };
         window.focus(&focus, cx);
         cx.notify();
+    }
+
+    /// Opens the address step with the saved address in the field, so a change
+    /// starts from what the record holds rather than from an empty box.
+    fn ask_rex_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(manage) = self.menu.rex_device.as_ref() else {
+            return;
+        };
+        let (target, address) = (manage.target.clone(), manage.address.clone());
+        address.update(cx, |input, cx| input.set_text_selected(&target, cx));
+        self.set_rex_step(Step::Address, window, cx);
+    }
+
+    /// What the address field holds, unless it is still composing: a field mid
+    /// composition has nothing to check yet.
+    fn typed_rex_address(&self, cx: &App) -> Option<String> {
+        let manage = self.menu.rex_device.as_ref()?;
+        if manage.address.read(cx).is_composing() {
+            return None;
+        }
+        Some(manage.address.read(cx).text().to_owned())
+    }
+
+    /// Checks the typed address against its server and saves only what answered.
+    fn check_rex_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(manage) = &self.menu.rex_device else {
+            return;
+        };
+        let target = manage.target.clone();
+        let Some(typed) = self.typed_rex_address(cx) else {
+            return;
+        };
+        // The same rule the Add Device form runs, so the two cannot disagree
+        // about what an address is.
+        let Ok(address) = hosts::address(&typed) else {
+            self.rex_device_error(fl!("add-device-rex-invalid"), cx);
+            return;
+        };
+        // The address the device already has is nothing to check.
+        if address == target {
+            self.set_rex_step(Step::Manage, window, cx);
+            return;
+        }
+        // An address another saved row answers to is refused here, before the
+        // check opens anything. The catalog checks again under its own lock in
+        // case another window saved that address meanwhile.
+        if cx
+            .try_global::<Devices>()
+            .is_some_and(|devices| devices.hosts.iter().any(|host| host.target == address))
+        {
+            self.rex_device_error(fl!("add-device-rex-address-taken"), cx);
+            return;
+        }
+        // A readdress ends this device's live connection (its key stops
+        // matching anything saved), so the new address must not be one a
+        // connection is already open on: that would leave two live monitors
+        // for one server, and no row to disconnect the first from.
+        if Monitor::find(Some(&address), cx).is_some() {
+            self.rex_device_error(fl!("add-device-rex-address-connected"), cx);
+            return;
+        }
+        self.write_rex_address(target, address, window, cx);
+    }
+
+    /// One background job: read the new address, then write the record it
+    /// proved. Nothing between the two reads the panel's own state, so a check
+    /// that fails cannot leave half a change behind.
+    fn write_rex_address(
+        &mut self,
+        target: String,
+        address: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (checking, typed) = (target.clone(), address.clone());
+        let job = cx.background_spawn(async move {
+            let addressed = hosts::readdress(&checking, &typed)?;
+            hosts::update(Mutation::Readdress {
+                addressed,
+                target: checking,
+            })
+        });
+        self.await_rex_device_write(target, Change::Readdress { address }, job, window, cx);
     }
 
     fn forget_rex_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -262,19 +389,35 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(manage) = self.menu.rex_device.as_mut() else {
-            return;
-        };
         let target = mutation.target().to_owned();
-        let forgets = matches!(mutation, Mutation::Forget { .. });
-        manage.writing = true;
-        manage.error = None;
-        cx.notify();
+        let change = match mutation {
+            Mutation::Forget { .. } => Change::Forget,
+            _ => Change::Edit,
+        };
         let job = cx.background_spawn(async move { hosts::update(mutation) });
+        self.await_rex_device_write(target, change, job, window, cx);
+    }
+
+    /// Holds the panel while `job` runs and hands its answer to the panel that
+    /// asked, so one change is written at a time and no key reaches a device the
+    /// catalog is already rewriting.
+    fn await_rex_device_write(
+        &mut self,
+        target: String,
+        change: Change,
+        job: Task<Result<Vec<Host>, hosts::Error>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(manage) = self.menu.rex_device.as_mut() {
+            manage.writing = true;
+            manage.error = None;
+        }
+        cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                this.rex_device_written(&target, forgets, result, window, cx)
+                this.rex_device_written(&target, change, result, window, cx)
             });
         })
         .detach();
@@ -285,10 +428,10 @@ impl SpaceportWindow {
     /// refusal leaves the saved device exactly as it was and says why. A panel
     /// that closed meanwhile still gets the saved list, and loses only the
     /// errors it is no longer there to show.
-    fn rex_device_written(
+    pub(in crate::menu) fn rex_device_written(
         &mut self,
         target: &str,
-        forgets: bool,
+        change: Change,
         result: Result<Vec<Host>, hosts::Error>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -298,16 +441,27 @@ impl SpaceportWindow {
             .rex_device
             .as_ref()
             .is_some_and(|manage| manage.target == target);
+        // Where the device sits now: a checked address replaces the record at
+        // the address that answered, so the panel follows it there.
+        let at = match &change {
+            Change::Readdress { address } => address.clone(),
+            Change::Edit | Change::Forget => target.to_owned(),
+        };
         match result {
             Ok(saved) => {
-                let renamed = saved
-                    .iter()
-                    .find(|host| host.target == target)
-                    .map(|host| host.label.clone());
-                let devices = cx.global_mut::<Devices>();
-                devices.hosts = saved;
-                devices.error = None;
-                if forgets {
+                {
+                    let devices = cx.global_mut::<Devices>();
+                    devices.hosts = saved;
+                    devices.error = None;
+                }
+                let remembered = cx.try_global::<Devices>().and_then(|devices| {
+                    devices
+                        .hosts
+                        .iter()
+                        .find(|host| host.target == at)
+                        .map(|host| host.label.clone())
+                });
+                if change == Change::Forget {
                     // The saved device is gone, whether or not the panel that
                     // asked is still open: its view detaches and its
                     // reconnects stop. Its server and shells keep running,
@@ -317,20 +471,78 @@ impl SpaceportWindow {
                         window.focus(&self.menu.focus, cx);
                     }
                     self.disconnect_rex(target, cx);
-                } else if open && let Some(manage) = self.menu.rex_device.as_mut() {
+                }
+                if matches!(change, Change::Readdress { .. }) {
+                    // The saved layout belongs to the device, not the address
+                    // it was saved under: move it, so the next connect at the
+                    // new address offers the pane back instead of nothing,
+                    // and nothing stays behind under an address the catalog
+                    // no longer names. An entry that already sat at the new
+                    // address described the same server — the address step
+                    // proved that — so the pane this run's last save verified
+                    // is the one that keeps. The disk record catches up at
+                    // the next quit's capture, which writes only live
+                    // devices.
+                    if let Some(record) = cx.global_mut::<Devices>().restore.as_mut() {
+                        record.devices.retain(|saved| saved.target != *at);
+                        for saved in &mut record.devices {
+                            if saved.target == *target {
+                                saved.target = at.clone();
+                            }
+                        }
+                    }
+                }
+                if open && let Some(manage) = self.menu.rex_device.as_mut() {
                     // A panel that closed meanwhile still replaced the list;
                     // it has only stopped showing the saved name in.
                     manage.writing = false;
                     manage.error = None;
-                    if let Some(label) = renamed {
+                    if let Some(label) = remembered {
                         manage.label = label;
                     }
+                    if let Change::Readdress { address } = &change {
+                        // The device is saved at the address that checked: the
+                        // panel shows that address from now on, and offers the
+                        // name and the switches again rather than the field it
+                        // has already used.
+                        manage.target = address.clone();
+                        manage.step = Step::Manage;
+                        let fallback = address.clone();
+                        manage
+                            .input
+                            .update(cx, |input, cx| input.set_placeholder(&fallback, cx));
+                        let focus = manage.input.read(cx).focus.clone();
+                        window.focus(&focus, cx);
+                    }
+                }
+                // A readdress the check proved: the saved record moved to the
+                // new address, so a connection that was open under the old one
+                // is not the device's connection any more — its key names an
+                // address nothing in the catalog answers for, which leaves it
+                // unreachable by the picker, unreconnectable, and unrecorded
+                // at quit (#1210). The address step verified that the new
+                // address answers as the SAME server under the same account,
+                // so ending the live connection here is not a service outage:
+                // the same server keeps running, and the row now offers
+                // Connect at the new address, which opens the same device
+                // again. Whether or not the panel that asked is still open:
+                // the connection is not the panel's. This follows Forget's
+                // proven path instead of re-keying the live monitor, because
+                // the observation and screen tasks hold the old key and no way
+                // to re-feed them from the held transport exists. A rename,
+                // reorder or automatic-connect toggle leaves the address
+                // alone, so the connection keeps running.
+                if matches!(change, Change::Readdress { .. }) {
+                    self.disconnect_rex(target, cx);
                 }
             }
             Err(error) => {
                 if open && let Some(manage) = self.menu.rex_device.as_mut() {
                     manage.writing = false;
-                    manage.error = Some(save_failure(&error));
+                    manage.error = Some(match change {
+                        Change::Readdress { .. } => address_failure(&error),
+                        Change::Edit | Change::Forget => save_failure(&error),
+                    });
                 }
             }
         }
@@ -369,6 +581,42 @@ impl SpaceportWindow {
             return div();
         };
         let theme = &self.theme;
+        let body = match manage.step {
+            Step::Manage => self.rex_device_manage_body(cx),
+            Step::Address => self.rex_device_address_body(cx),
+            Step::Forget => self.rex_device_forget_body(cx),
+        };
+        let footer = self.rex_device_footer(cx);
+        div()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .child(
+                div()
+                    .flex_none()
+                    .p(px(16.))
+                    .border_b_1()
+                    .border_color(rgb(theme.active))
+                    .text_size(px(self.config.ui.size * 1.35))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(match manage.step {
+                        Step::Manage => fl!("add-device-rex-manage-title"),
+                        Step::Address => fl!("add-device-rex-address-title"),
+                        Step::Forget => fl!("add-device-rex-forget-title"),
+                    }),
+            )
+            .child(body)
+            .child(footer)
+    }
+
+    /// The panel's two ways out, worded for the step that is open: a step that
+    /// asks something goes back to the device, and the device goes back to the
+    /// picker. Neither button does anything while a write is running.
+    fn rex_device_footer(&self, cx: &mut Context<Self>) -> Div {
+        let Some(manage) = &self.menu.rex_device else {
+            return div();
+        };
+        let theme = &self.theme;
         let (cancel, submit) = match manage.step {
             Step::Manage => (
                 fl!("host-menu-close"),
@@ -376,6 +624,14 @@ impl SpaceportWindow {
                     fl!("host-menu-renaming")
                 } else {
                     fl!("host-menu-rename-submit")
+                },
+            ),
+            Step::Address => (
+                fl!("host-menu-cancel"),
+                if manage.writing {
+                    fl!("add-device-rex-address-checking")
+                } else {
+                    fl!("add-device-rex-address-submit")
                 },
             ),
             Step::Forget => (
@@ -387,11 +643,7 @@ impl SpaceportWindow {
                 },
             ),
         };
-        let body = match manage.step {
-            Step::Manage => self.rex_device_manage_body(cx),
-            Step::Forget => self.rex_device_forget_body(cx),
-        };
-        let footer = div()
+        div()
             .debug_selector(|| "rex-device-footer".into())
             .flex_none()
             .p(px(16.))
@@ -408,17 +660,12 @@ impl SpaceportWindow {
                     true,
                 )
                 .on_click(cx.listener(|this, _, window, cx| {
-                    // Escape's own step: a confirmation goes back to the
-                    // device, and the device goes back to the picker.
-                    let forgetting = this
-                        .menu
-                        .rex_device
-                        .as_ref()
-                        .is_some_and(|manage| manage.forgetting());
-                    if forgetting {
-                        this.ask_rex_forget(false, window, cx);
-                    } else {
-                        this.close_rex_device(window, cx);
+                    // Escape's own step: a question goes back to the device,
+                    // and the device goes back to the picker.
+                    let step = this.menu.rex_device.as_ref().map(|manage| manage.step);
+                    match step {
+                        Some(Step::Manage) | None => this.close_rex_device(window, cx),
+                        Some(_) => this.set_rex_step(Step::Manage, window, cx),
                     }
                 })),
             )
@@ -435,38 +682,15 @@ impl SpaceportWindow {
                 })
                 .when(!manage.writing, |button| {
                     button.on_click(cx.listener(|this, _, window, cx| {
-                        let forgetting = this
-                            .menu
-                            .rex_device
-                            .as_ref()
-                            .is_some_and(|manage| manage.forgetting());
-                        if forgetting {
-                            this.forget_rex_device(window, cx);
-                        } else {
-                            this.rename_rex_device(window, cx);
+                        let step = this.menu.rex_device.as_ref().map(|manage| manage.step);
+                        match step {
+                            Some(Step::Address) => this.check_rex_address(window, cx),
+                            Some(Step::Forget) => this.forget_rex_device(window, cx),
+                            Some(Step::Manage) | None => this.rename_rex_device(window, cx),
                         }
                     }))
                 }),
-            );
-        div()
-            .flex()
-            .flex_col()
-            .min_h_0()
-            .child(
-                div()
-                    .flex_none()
-                    .p(px(16.))
-                    .border_b_1()
-                    .border_color(rgb(theme.active))
-                    .text_size(px(self.config.ui.size * 1.35))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(match manage.step {
-                        Step::Manage => fl!("add-device-rex-manage-title"),
-                        Step::Forget => fl!("add-device-rex-forget-title"),
-                    }),
             )
-            .child(body)
-            .child(footer)
     }
 
     /// The name, the identity it never changes and the reason a write was
@@ -558,14 +782,13 @@ impl SpaceportWindow {
             .child(
                 panel_button(
                     theme,
-                    ("rex-device-forget", "rex-device-forget"),
-                    fl!("add-device-rex-forget"),
+                    ("rex-device-address", "rex-device-address"),
+                    fl!("add-device-rex-change-address"),
                     !manage.writing,
                 )
-                .text_color(crate::menu::danger(theme))
                 .when(!manage.writing, |button| {
                     button.on_click(
-                        cx.listener(|this, _, window, cx| this.ask_rex_forget(true, window, cx)),
+                        cx.listener(|this, _, window, cx| this.ask_rex_address(window, cx)),
                     )
                 }),
             )
@@ -573,7 +796,64 @@ impl SpaceportWindow {
                 div()
                     .text_size(muted)
                     .text_color(rgb(theme.muted))
+                    .child(fl!("add-device-rex-address-hint")),
+            )
+            .child(
+                panel_button(
+                    theme,
+                    ("rex-device-forget", "rex-device-forget"),
+                    fl!("add-device-rex-forget"),
+                    !manage.writing,
+                )
+                .text_color(crate::menu::danger(theme))
+                .when(!manage.writing, |button| {
+                    button.on_click(cx.listener(|this, _, window, cx| {
+                        this.set_rex_step(Step::Forget, window, cx)
+                    }))
+                }),
+            )
+            .child(
+                div()
+                    .text_size(muted)
+                    .text_color(rgb(theme.muted))
                     .child(fl!("add-device-rex-forget-hint")),
+            )
+    }
+
+    /// What the address step changes: the address the device is reached at, and
+    /// the check that has to pass before it is saved.
+    fn rex_device_address_body(&self, cx: &mut Context<Self>) -> Div {
+        let Some(manage) = &self.menu.rex_device else {
+            return div();
+        };
+        let theme = &self.theme;
+        let muted = px(self.config.ui.size * 0.85);
+        let field = if manage.writing {
+            div()
+                .child(manage.address.read(cx).text().to_owned())
+                .into_any_element()
+        } else {
+            manage.address.clone().into_any_element()
+        };
+        self.rex_device_identity(cx)
+            .child(
+                div()
+                    .debug_selector(|| "rex-device-address-field".into())
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(fl!("add-device-rex-address"))
+                    .child(field),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "rex-device-address-note".into())
+                    .text_size(muted)
+                    .text_color(rgb(theme.muted))
+                    .child(fl!(
+                        "add-device-rex-address-note",
+                        device = manage.label.clone(),
+                    )),
             )
     }
 

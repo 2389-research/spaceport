@@ -9,19 +9,21 @@
 
 mod activity;
 mod naming;
+mod sequence;
 
 use std::{
     io::{BufRead, BufReader, Read, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, PoisonError},
     thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
 use serde_json::{Value, json};
 
 use crate::{Error, Result, session::Activity};
 use activity::{ActivityReport, Event};
+use sequence::Sequence;
 
 /// The report source, so Herdr can tell these reports from its own detection.
 const SOURCE: &str = "herdr-acp";
@@ -89,13 +91,20 @@ pub(crate) struct Reporter {
 
 impl Reporter {
     /// Starts reporting for `target`; `endpoint` is the token Sheprd finds the
-    /// chat by, absent when the chat does not listen.
-    pub(crate) fn start(target: Target, display: String, endpoint: Option<String>) -> Result<Self> {
+    /// chat by, absent when the chat does not listen, and `state` is
+    /// Spaceport's state directory, where the pane's report sequence numbers
+    /// are kept, or none when this process cannot name it.
+    pub(crate) fn start(
+        target: Target,
+        display: String,
+        endpoint: Option<String>,
+        state: Option<PathBuf>,
+    ) -> Result<Self> {
         let mailbox = Arc::new((Mutex::new(Mailbox::default()), Condvar::new()));
         let shared = Arc::clone(&mailbox);
         let handle = thread::Builder::new()
             .name("herdr-report".to_owned())
-            .spawn(move || run(&target, &display, endpoint.as_deref(), &shared))?;
+            .spawn(move || run(&target, &display, endpoint.as_deref(), state, &shared))?;
         Ok(Self {
             handle: Some(handle),
             mailbox,
@@ -123,9 +132,10 @@ fn run(
     target: &Target,
     display: &str,
     endpoint: Option<&str>,
+    state: Option<PathBuf>,
     mailbox: &(Mutex<Mailbox>, Condvar),
 ) {
-    let mut seq = Sequence::default();
+    let mut seq = Sequence::for_pane(state.as_deref(), &target.pane);
     // Until the token reaches Herdr, the native view cannot find the chat.
     // A failed announcement is sent again after `RETRY`.
     let mut announced = false;
@@ -286,23 +296,6 @@ fn report_state(target: &Target, state: &str, seq: &mut Sequence) -> Result<()> 
     Ok(())
 }
 
-/// Report sequence numbers that keep increasing across restarts in one pane,
-/// since Herdr ignores a report older than the last one from its source.
-#[derive(Default)]
-struct Sequence(u64);
-
-impl Sequence {
-    fn next(&mut self) -> u64 {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| {
-                u64::try_from(elapsed.as_micros()).unwrap_or(u64::MAX)
-            });
-        self.0 = now.max(self.0 + 1);
-        self.0
-    }
-}
-
 /// Renames the pane's tab to `label` when its label now is one this chat
 /// may replace, and, with `alone`, only while the chat is its one pane;
 /// whether the tab has `label` afterwards.
@@ -374,7 +367,7 @@ fn numbered_label(target: &Target, tab: &Value, tab_id: &str) -> Result<Option<S
 }
 
 /// Calls `method` and returns its result.
-fn call(socket: &std::path::Path, method: &str, params: Value) -> Result<Value> {
+fn call(socket: &Path, method: &str, params: Value) -> Result<Value> {
     let mut stream = connect(socket)?;
     let request = json!({"id": format!("herdr-acp-{method}"), "method": method, "params": params});
     let mut line = serde_json::to_vec(&request).map_err(Error::Encode)?;
@@ -392,7 +385,7 @@ fn call(socket: &std::path::Path, method: &str, params: Value) -> Result<Value> 
 
 /// Herdr's API endpoint: a socket on Unix, and on Windows the named pipe
 /// Herdr derives from the same path, which `spaceport_client::Stream` maps alike.
-fn connect(socket: &std::path::Path) -> Result<spaceport_client::Stream> {
+fn connect(socket: &Path) -> Result<spaceport_client::Stream> {
     // Only the Windows stream needs `&mut` to set its timeouts.
     #[cfg_attr(unix, allow(unused_mut))]
     let mut stream = spaceport_client::Stream::connect(socket)?;

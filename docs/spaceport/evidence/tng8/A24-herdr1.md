@@ -18,3 +18,20 @@ attestation; the leg stays `not_run` until the sheet's remaining halves run.
 A24's full scenario (a daemon that disappears mid-session, stale-projection
 suppression across a restart — the A53 rule) ran only through the fixture's
 own offline/reconnect steps. The `core` leg has not run.
+
+## 2026-12-17 — the stopped card and the offline paths at `b663b6f463`
+
+Two runs on `tinyboi` ([L1-L2](logs/L1-L2-fedora44-xvfb-20261217.log),
+[L3](logs/L3-desktop-niri-wayland-20261217.log)):
+
+- The shutdown fixture's stopped window held `Herdr stopped` with no workspace
+  and an empty content area for 32,490 ms, and the card painted its title and
+  start action at 640 and 900 (OCR-verified), so the outage is shown as an
+  outage rather than as stale content.
+- `native_notifications` verified its offline command is inert on Wayland.
+
+Still missing for A24's pass rule: a mutation attempted while stopped being
+*refused* with a recorded CLI exit code (`H6`'s
+`explicit_socket_shutdown_keeps_attach_only_retry`, which this session did not
+run), a saved-file listing showing no transcript under the state directory,
+and the `core` leg. The leg stays `not_run`.

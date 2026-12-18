@@ -22,3 +22,22 @@ fn a_stale_socket_is_replaced() {
     drop(UnixDatagram::bind(&address.path).unwrap());
     Server::bind(&address.path).unwrap();
 }
+
+#[test]
+fn a_path_over_the_socket_address_limit_names_the_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut root = dir.path().to_owned();
+    while root.as_os_str().len() <= spaceport_client::private_endpoint::SOCKET_PATH_LIMIT {
+        root.push("long-component");
+    }
+    let path = root.join("control.sock");
+    let error = Server::bind(&path).err().unwrap();
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "the socket path is {} bytes; Unix socket addresses hold at most {} bytes including the trailing NUL",
+            path.as_os_str().len(),
+            spaceport_client::private_endpoint::SOCKET_PATH_LIMIT
+        )
+    );
+}

@@ -1,0 +1,1 @@
+Private GUI exited. Replacement survived GUI exit, then exited on its own TERM.

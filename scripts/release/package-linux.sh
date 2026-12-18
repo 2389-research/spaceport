@@ -15,6 +15,10 @@ for companion in "${companions[@]}"; do
 done
 out=$(cd -- "$4" && pwd)/Spaceport-$1-$2.tar.gz
 new_output "$out"
+# Every format ships this archive, so the release identity the executable
+# embeds - never a packaging default - names the desktop entry. A development
+# build is refused here rather than installed as a release.
+app_id=$(python3 "$release_root/scripts/release/release-app-id.py" "$3") || fail 'Could not read the release build identity'
 selection=$(python3 "$release_root/scripts/release/build-icon.py" linux "$3")
 icon=${selection%$'\n'*}
 icon_path=${selection##*$'\n'}
@@ -33,9 +37,13 @@ for companion in "${companions[@]}"; do
     chmod 755 "$root/bin/$companion"
 done
 cp "$icon" "$root/$icon_path"
-# The desktop entry names its own installed file after the app id the window
-# reports, which packages carry as spaceport.development.
-cp "$release_root/scripts/release/spaceport.desktop" "$root/share/applications/spaceport.development.desktop"
+# The desktop entry is installed as `<app id>.desktop` and reports that same id
+# as the class its window sets, so launchers match the running app.
+cp "$release_root/scripts/release/spaceport.desktop" "$root/share/applications/$app_id.desktop"
+entry=$root/share/applications/$app_id.desktop
+sed -e "s|^StartupWMClass=.*|StartupWMClass=$app_id|" "$entry" > "$entry.tmp"
+mv "$entry.tmp" "$entry"
+grep -qx "StartupWMClass=$app_id" "$entry" || fail 'The desktop entry did not take the package app id'
 cp "$release_root/crates/spaceport-protocol/LICENSE-APACHE" "$release_root/crates/spaceport-protocol/NOTICE.md" "$root/share/licenses/spaceport/"
 cp "$release_root/LICENSE" "$release_root/NOTICE" "$release_root/assets/icons/LICENSE-octicons" "$root/share/licenses/spaceport/"
 cp "$5" "$root/share/licenses/spaceport/THIRD-PARTY-NOTICES.txt"

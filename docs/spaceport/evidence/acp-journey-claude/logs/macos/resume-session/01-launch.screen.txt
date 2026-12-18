@@ -1,0 +1,40 @@
+ Claude ready · Use the default model (currently Opus 5.5) (recommended) · Auto · Ask First
+› Answer with the single word READY.
+
+› <file path="/tmp/claude-journey/macos-run1/work/journey-note.txt">
+  The fixture note for the Claude ACP journey.
+
+  </file>
+
+  Not logged in · Please run /login
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│Ask Claude…                                                                                                           │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+Enter send · Alt+Enter newline · Esc cancel · Shift+Tab mode · Ctrl+O settings · Ctrl+D quit

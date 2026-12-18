@@ -1,6 +1,6 @@
 # Verification and agent-ergonomic acceptance
 
-Record Herdr 1 and Core separately in `plan/acceptance.json`. Record each applicable Rex client separately for RX scenarios. Begin each leg at `not_run`. A pass covers only that leg. The package validator checks references and data shapes. It cannot certify Spaceport behavior.
+Record Herdr 1 and Core separately in `plan/acceptance.json`. Record each applicable Rex client separately for RX scenarios. Begin each leg at `not_run`. A pass covers only that leg. The `adapter_journeys` cells record the ACP chat adapters (Claude, Codex, Pi) per version and platform; a cell is qualified only when every journey step is passed or unsupported, and unqualified combinations are listed. The package validator checks references and data shapes. It cannot certify Spaceport behavior.
 
 ## Evidence levels
 

@@ -136,6 +136,42 @@ fn a_second_listener_cannot_take_the_address() {
 
 #[cfg(unix)]
 #[test]
+fn a_path_over_the_socket_address_limit_names_the_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut path = dir.path().to_owned();
+    while path.as_os_str().len() <= SOCKET_PATH_LIMIT {
+        path.push("long-component");
+    }
+    path.push("p.sock");
+    let error = Listener::bind(&path).err().unwrap();
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    let expected = format!(
+        "the socket path is {} bytes; Unix socket addresses hold at most {SOCKET_PATH_LIMIT} bytes including the trailing NUL",
+        path.as_os_str().len()
+    );
+    assert_eq!(error.to_string(), expected);
+    assert_eq!(
+        Connection::connect(&path, WAIT).err().unwrap().to_string(),
+        expected
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_at_the_socket_address_limit_minus_one_binds() {
+    let dir = tempfile::Builder::new()
+        .prefix("h")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let target = SOCKET_PATH_LIMIT - 1;
+    let name_length = target - dir.path().as_os_str().len() - 1;
+    let path = dir.path().join("p".repeat(name_length));
+    assert_eq!(path.as_os_str().len(), target);
+    let _listener = Listener::bind(&path).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
 fn the_socket_and_its_directory_are_private() {
     use std::os::unix::fs::PermissionsExt;
     let address = address();

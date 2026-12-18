@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use std::os::unix::fs::{PermissionsExt, symlink};
 
 mod forget;
+mod readdress;
 mod resolve;
 
 fn probe() -> Value {

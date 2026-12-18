@@ -1,0 +1,222 @@
+# Ambient sidebar styles
+
+The sidebar can paint an optional scene behind its rows: a sky of stars over a
+nebula, an instrument turning in an empty room, an invented specimen under a
+scan plane. The scene is decoration. Nothing in it reads a workspace name, a
+device, a measurement or agent state.
+
+It is off unless asked for. Thirty styles are the `Ambient` enum in
+`crates/spaceport-settings/src/sidebar_style.rs:105`, listed in the handoff's
+order by `Ambient::ALL` (`crates/spaceport-settings/src/sidebar_style.rs:202`).
+
+```text
+crates/spaceport-settings/src/sidebar_style.rs   the enum, its spellings and its messages
+crates/spaceport-sidebar/src/ambient.rs          the layer: loop, inks, floor, the three quad scenes
+crates/spaceport-sidebar/src/ambient/starfield.rs, warp.rs, orbit.rs
+                                                 the scenes the sidebar has always drawn
+crates/spaceport-sidebar/src/ambient/study.rs    which drawing a style asks for
+crates/spaceport-sidebar/src/ambient/stage.rs    the gap a study is laid out in; the loop arithmetic
+crates/spaceport-sidebar/src/ambient/occupancy.rs what the sidebar's parts report as occupied
+crates/spaceport-sidebar/src/ambient/alien/      the ten Alien Instruments studies
+crates/spaceport-sidebar/src/ambient/exo/        the sixteen Exo Array studies
+crates/spaceport-sidebar/src/ambient/draw.rs     the ordered draws a study makes
+crates/spaceport-gpui/src/sidebar/view/ambient.rs  the view that paints the scene behind the rows
+crates/spaceport-gpui/src/sidebar/render/frame.rs  the sidebar frame; opens the occupancy measurement
+```
+
+## What the layer is
+
+The layer is an element painted behind the sidebar's rows, in the space the
+rows, headings, the search field, the split edge and the footers leave. It is
+painted by its own child view beside the cached rows
+(`crates/spaceport-gpui/src/sidebar/view/ambient.rs`), so every row reads over
+it and a 60 fps ambient tick repaints the scene without rebuilding the sidebar
+rows. `crates/spaceport-sidebar/src/ambient.rs` builds the layer; the view
+mounts it absolute over the panel, under the rows.
+
+- It is absolute over the whole panel, and the panel clips its overflow. A
+  study's shapes go into a second box as tall as the gap the rows leave, and
+  that box clips them too.
+- It takes no pointer events and makes no accessibility nodes.
+- A style that draws nothing adds no element at all: `off` paints exactly what
+  the sidebar painted before the layer existed.
+
+The gap is measured, not inferred. Each part of the sidebar reports the bounds
+it was laid out at, and the layer draws against what the frame before
+reported. A pinned host, a search field in place of a heading and a footer
+that appears move the gap without changing any row count.
+
+## The 30 styles
+
+The four the sidebar has always offered, then the twenty-six the handoff
+ported. The spelling is what the config file takes, and the groups are the
+three the picker groups them by.
+
+### Classic
+
+| Style | Config spelling | What it draws |
+| --- | --- | --- |
+| Off | `off` | Nothing. The default. |
+| Starfield | `starfield` | A nebula wash over the panel, stars of every size drifting through it, glints among them and one shooting star a loop. |
+| Warp | `warp` | A woven mesh of flowing lines spanning the panel, with motes streaming up through it. |
+| Orbit | `orbit` | Rings centred on the panel that reach past its corners, with comets, particles and a wedge of light turning over it. |
+
+### Alien Instruments
+
+Ten invented information displays, from the Alien Instruments handoff.
+
+| Style | Config spelling | What it draws |
+| --- | --- | --- |
+| Phase Lock | `lock` | Three segmented rotors hunt for the same bearing, and when they align an iris closes around the central seal. |
+| Xenotype | `xenotype` | A scan plane moves through a translucent four-winged specimen, and each membrane lights where it intersects the plane. |
+| Fold Engine | `fold` | A navigation computer folds a survey grid into a gravitational sink, and a probe falls through the mesh and returns on the far side. |
+| Rosetta | `rosetta` | A vertical writing system resolves into one large, shifting ideograph, and the keys around it show fragments of its construction. |
+| Intercept | `intercept` | A cluster of tracks converges in three dimensions, and drop lines show each contact's altitude above the swept plane. |
+| Flux Stack | `flux` | An exploded reactor turns around a suspended core, its decks sliding together while the fuel column pulses. |
+| Sideband | `sideband` | Two carrier waves beat against each other, and their interference pattern appears in the spectrum beneath them. |
+| Hypercage | `hypercage` | A four-dimensional cage turns through itself, and its interior cells pass through the outer frame to expose the next projection. |
+| Mind Map | `mind` | A bifurcating neural circuit traces a signal through two lobes, and the illuminated path splits and returns to the spine. |
+| Strata | `strata` | A survey front crosses an isometric city of data columns, and the tall returns lift out of the field to leave a moving section trace. |
+
+### Exo Array
+
+Sixteen instruments in four groups of four, from the Exo Array handoff.
+
+| Group | Style | Config spelling | What it draws |
+| --- | --- | --- | --- |
+| Optics | Wayfinder | `wayfinder` | A survey globe turns beneath three arcing routes, and tracking points pass over the illuminated coastlines. |
+| Optics | Vigil | `vigil` | A synthetic iris samples the field in narrow radial strips, and two calipers measure the pupil as it contracts. |
+| Optics | Occultation | `occultation` | A dark transit cuts a sharp crescent out of the illuminated disc, and a comb below records how much light remains. |
+| Optics | Parallax | `parallax` | Successive frames of a rotating corridor converge on a distant vanishing point, and depth marks travel toward the observer. |
+| Xenobiology | Facsimile | `facsimile` | A biometric scanner reconstructs a long, unfamiliar face out of stacked sections that turn with the loop. |
+| Xenobiology | Splice | `splice` | Two linked molecular rails wind round a common axis while a reader advances along their rungs. |
+| Xenobiology | Colony | `colony` | A field of moving nuclei repartitions a translucent membrane, each nucleus keeping the convex cell its distance to every neighbour gives it. |
+| Xenobiology | Peristalsis | `peristalsis` | A chain of articulated plates bends round a travelling contraction, and light races along the nerve cords either side of it. |
+| Signals | Switchyard | `switchyard` | Packets cross a dense bundle of curved signal paths between two banks of sockets, and the output meters answer each arrival. |
+| Signals | Lexicon | `lexicon` | Three curved drums carry a constructed alphabet past a reading gate, and one glyph from each drum is enlarged along the centreline. |
+| Signals | Cymatics | `cymatics` | A rosette of standing waves splits into lobes and recombines, while a second trace shows the counter-rotating harmonic. |
+| Signals | Vector Hive | `hive` | A wave of activations crosses an addressable hexagonal array, and a second front intersects it and lights the coincidence cells. |
+| Engineering | Shipwright | `shipwright` | An exploded plan drawing of a survey craft, its paired structures sliding out along their guides around the hull's centreline. |
+| Engineering | Flux Bridge | `bridge` | Field lines arc between two opposed magnetic poles, and a charge runs along each line. |
+| Engineering | Knot Lab | `knot` | A closed trefoil cable winds over and under itself, turned in three dimensions so the crossings read as depth. |
+| Engineering | Cleavage | `cleavage` | A faceted mineral turns inside a scanning frame, and a narrow band of light marks the section plane where it crosses the surface. |
+
+## How to pick one
+
+**Settings → Sidebar → Ambient.** The row shows the style in force; clicking
+it opens a searchable gallery over all thirty styles, grouped Classic, Alien
+Instruments and Exo Array (with the four Exo families), the style in force
+checked; typing filters by name, section or family, the arrow keys step the
+tiles, Enter picks and Escape closes
+(`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`).
+
+**The config file.** Set the style under `[sidebar]`:
+
+```toml
+[sidebar]
+ambient = "strata"
+```
+
+The file is the managed `<config root>/spaceport/config.toml`, with your
+overrides in `config.local.toml` beside it; `spaceport config path` prints
+both. Leave the key out, or set it to `off`, for the plain sidebar. A running
+Spaceport picks the change up as it watches those files, and
+`spaceport config reload` rereads them at once. To write the same value into
+the overrides file instead, run `spaceport config set sidebar.ambient strata`.
+
+Values are the lowercase spellings in the tables above, and nothing else. A
+value the loader does not know stops the file from loading: `"Starfield"`,
+`"Phase Lock"`, `"sparkle"` and `""` are all refused
+(`crates/spaceport-settings/src/tests/ambient.rs`), and `spaceport config check`
+reports the file.
+
+## How it renders
+
+A frame is a pure function of the panel's size, the occupied bands and the
+loop's seconds. The geometry never reads the clock, the theme or the window,
+so a test can pin the shapes rather than the pixels.
+
+- One loop is 12 s (`LOOP`, `crates/spaceport-sidebar/src/ambient.rs:48`), and
+  every time term in a scene is a whole number of turns in it, so the loop
+  repeats without a seam.
+- A frame's phase is the loop's seconds rounded to a step of 1e-8 s and wrapped
+  in the loop's 1.2e9 steps (`crates/spaceport-sidebar/src/ambient/stage.rs`),
+  so the same instant always gives the same geometry, however the clock reached
+  it, and the loop has no seam at its end.
+- The layer asks for at most 60 frames a second (`AMBIENT_MAX_FPS`,
+  `crates/spaceport-motion/src/lib.rs:43`). The About box's own scene is the
+  one that stays at 30 (`crates/spaceport-gpui/src/about/scene.rs:36`). Frames
+  come from the app's motion clock, so QA > Slow Animations slows the scene
+  tenfold like every other motion, and reduced motion stops it, holding the
+  first frame.
+- Every study starts with the floor: one wash at 0.05 opacity in the theme's
+  accent over the whole panel, so no part of the panel is left flat
+  (`FLOOR`, `crates/spaceport-sidebar/src/ambient.rs:63`).
+- Everything after the floor is clipped to the gap: the largest run between
+  the merged occupied bands, each side held 12 px clear of them, and a run
+  within 2 px of the one held so far goes to the later one, so a split that
+  lands in one place does not flicker between two
+  (`crates/spaceport-sidebar/src/ambient/stage.rs:15`). Nothing of a study is
+  drawn over a heading or a row.
+- A gap of 56 px or less shows the floor alone. Between 56 and 169 px the
+  figure fades with the room it has. A gap at least 1.52 times the panel's
+  width tall draws the figure with space round it; a shorter one draws it close
+  to its width.
+- The three classic scenes draw their own quads over the whole panel in a
+  coarse grid, so the cost is a bounded number of quads a frame. A study draws
+  an ordered list of quads, strokes and fills instead.
+- Both inks come from the theme: the primary accent and the muted ink. No
+  single shape shows more than 0.6 alpha, and a broad field stays well under
+  that, so the rows over the scene keep their contrast.
+- Every study is drawn at the control's neutral 0.5, the setting its reference
+  frames use. The review app's gesture knobs are not part of Spaceport.
+- While a style is on, the ambient view repaints a frame per tick; the cached
+  sidebar rows are not rebuilt. The scene's own cost is its geometry and path
+  build, measured per frame in `crates/spaceport-sidebar/tests/ambient_cost.rs`
+  (mean 0.75 ms over the 26 studies at 232x780; Mind Map 1.87 ms, Cymatics
+  1.50 ms).
+
+## Sources, mockups and tests
+
+The scenes are ports of two handoff packages, **Alien Instruments** (ten
+studies) and **Exo Array** (sixteen, in four groups). Each package ships a
+README with the port rules, `counts.json` with the peak quads, paths and path
+vertices per study, `check.cjs` regenerating the numeric fixtures, and packs
+of briefs, videos and reduced-motion stills. Its swatches and DOM rows are
+illustrative, not native captures.
+
+Mockups:
+
+- [Alien Instruments](https://artifacts.folk-fujita.ts.net/p/spaceport-alien-instruments/)
+- [Exo Array](https://artifacts.folk-fujita.ts.net/p/spaceport-exo-array/)
+- [The ambient picker](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-picker/)
+
+What the checks cover:
+
+- `cargo test -p spaceport-sidebar --lib` runs 330 tests: the stage and gap
+  arithmetic, the floor and clipping of every study, the 12 s seam, the same
+  arguments giving the same frame, and each study's peak draw count against the
+  handoff's `counts.json` (for example
+  `ambient::alien::lock::tests::the_peaks_stay_near_the_handoffs_own_counts`).
+- `cargo test -p spaceport-settings --lib` parses all thirty spellings, checks
+  the default is `off`, and refuses malformed values.
+- `cargo test -p spaceport-gpui --bin spaceport -- sidebar::` covers the scene:
+  it exists only while a style is on, a study draws only in the gap the rows
+  leave, it adds no accessibility node, an ambient tick repaints the scene and
+  not the sidebar rows (`a_scene_frame_repaints_the_scene_and_not_the_sidebar_rows`),
+  and both lists report the rows they paint (`the_lists_report_the_rows_they_paint`).
+- `cargo test -p spaceport-settings-window --lib` covers the picker's groups,
+  filter and keys; the window-level tests open it, filter, pick and close.
+
+## Current caveats
+
+- The gap comes from the frame before, so a resize shows one frame at the old
+  gap before it settles.
+- The ignoring release benchmark `tests/ambient_cost.rs` measures shape
+  generation plus path building, not rasterisation: a native frame-time profile
+  on a real 40-workspace sidebar is still to be taken (a debug fixture measures
+  the ambient tick at 2.36 ms mean against 7.1–8.6 ms for a sidebar rebuild).
+  Stroking paths costs far more than the geometry (fills are much cheaper).
+- Native light and dark captures are still to be taken, along with native text
+  contrast, focus behavior, screen-reader output and hit testing. The handoff's
+  browser run only proves the web study.

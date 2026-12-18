@@ -41,3 +41,66 @@ path, including one live CLI route; the palette, the shortcut and the dialog
 were never opened, and no refusal was compared between the CLI and a dialog.
 The leg stays `not_run` until the `M·M8`/`W·W1` cross-check records the
 four-path table.
+
+## Linux native menu fixture (L·L3 rerun, 2026-12-17)
+
+`native_application_menus` passed on the developer desktop `tinyboi` (niri
+26.04 Wayland, Herdr 0.9.5) at 1200 px and 360 px, with the three
+`native_input_shutdown_*` fixtures — see
+[`logs/L4-niri-wayland-desktop-20261217.log`](logs/L4-niri-wayland-desktop-20261217.log).
+The fixture had to draw the frames it measures (`dc760223c`); #430's cover fix
+in `render_application_menu` was present. This covers the native menu bar's
+click and keyboard reachability on Linux; it does not produce the four-path
+table the row asks for, so the leg stays `not_run`.
+
+## Windows capture, 2026-12-17 (session `W`, CI)
+
+Session `W`'s machine, the `windows-native` job, ran the GUI half of the
+dispatch path; the sibling `windows` job of the same run carried the catalog
+and CLI tests natively. Partial: the four-path table is still unrecorded.
+
+| Field | Value |
+| --- | --- |
+| Revision | `0103c49283e893f3659b98da0587829f872d6ccb` (merge of PR #1170, `main`) |
+| Run | [50109061521](https://github.com/2389-research/spaceport/actions/runs/50109061521), `push` to `main`, 2026-12-17 |
+| Jobs | `Windows native GUI (windows-2025)` job `154501265033` and `Windows native GUI (windows-11-arm)` job `154501265077`; `Windows check (windows-2025, default)` job `154501265068` (`cargo test --locked --workspace --no-fail-fast`) |
+| Runtime | Herdr `0.9.5`, `herdr-windows-x86_64.zip`, sha256 `d2c6c9c971c43a0bfdde8c692a9a1a7a45c3e4807cd01ae45662b4734fac1cbf`, through `HERDR_TEST_BINARY`; the catalog and CLI tests need no daemon |
+| Commands | `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui -- --ignored --nocapture --test-threads=1`; `cargo test --locked --workspace --no-fail-fast` |
+| Logs | [`logs/W-windows-native-2025.log`](logs/W-windows-native-2025.log), [`logs/W-windows-check-2025-summary.log`](logs/W-windows-check-2025-summary.log) |
+
+### What the log shows
+
+On windows-2025, default features:
+
+- `spaceport` binary suite: **4064 passed, 0 failed, 3 ignored**, including 39
+  `cli::tests::*` lines (argument parsing, the `--` separator form, help and
+  version precedence, per-subcommand arity, usage errors rendered as JSON). The
+  `spaceport-acp` binary adds 12 more `cli::tests::*` for its own executable,
+  making 51 across the job.
+- `tests\cli.rs` (the executable CLI): **16 passed, 0 failed**.
+- `spaceport-commands`: **30 passed, 0 failed**.
+- `native_local_controls` **passed on both runners**: it dispatches
+  `Command::Keybinds`, `Command::Themes` and `Command::About` through the
+  window's own command entry point at 800 px and 360 px, checks each opens its
+  page, then cancels with Escape and checks the popup closed with no leaked
+  text, key or action and with focus kept.
+- The UI Automation tree read back from the live window names the chrome the
+  commands act on: the menu bar with items `Spaceport`, `File`, `Edit`, `View`,
+  `Terminal`, `Window`; `Settings`; `New workspace`; `Devices: All Devices,
+  connected`; `New tab`, `Split`, `Tab actions`; and the status bar's `Theme`,
+  `Shortcuts`, `Report issue`. (The log wraps the dynamic values in bidi
+  isolation marks; the names above are the same strings with those removed.)
+
+### What the Windows capture still does not prove
+
+The pass rule wants one command reached from GUI, palette, shortcut and CLI
+with the same typed request, and one refusal (bad target, ambiguous name)
+producing the same exit code from the CLI and the same message in a dialog.
+Nothing here invoked the palette, compared a shortcut's dispatch against its
+CLI twin, or produced a refusal in both places: the GUI half dispatched three
+commands programmatically, and the CLI half were separate headless tests. The
+tree naming a control is not a check that activating it is equivalent to its
+CLI route. The Windows run is default features only, so its 39 app
+`cli::tests::*` lines are that feature set's population and are not compared to
+the 64 the macOS headless record counted. The leg stays `not_run` until
+`M·M8`/`W` record the four-path table.

@@ -1,16 +1,16 @@
 // ABOUTME: Select the identity a build is compiled with: development, macOS preview or production.
-// ABOUTME: No build takes a signed identity unless its build script asked for one.
+// ABOUTME: No build takes a release identity unless its build script asked for one.
 
 /// The channel of an ordinary development build.
 pub const DEVELOPMENT: &str = "development";
 /// The channel of the signed macOS preview route.
 pub const MACOS_PREVIEW: &str = "macos-preview";
-/// The channel of a signed macOS production release.
+/// The channel of a production release: signed for macOS, packaged for Linux.
 pub const PRODUCTION: &str = "production";
 
-/// Preview and production ship as one signed app identity, so the bundle ID the
-/// OS sees never decides which channel a copy follows; the channel does.
-const SIGNED_APP_ID: &str = include_str!("macos-preview-app-id");
+/// Release channels ship one app identity, so the ID the OS sees never decides
+/// which channel a copy follows; the channel does.
+const RELEASE_APP_ID: &str = include_str!("macos-preview-app-id");
 
 /// What a build was asked to be: the one identity request its build script read.
 #[derive(Debug, PartialEq, Eq)]
@@ -42,20 +42,33 @@ pub fn select<'a>(requested: Requested<'a>, target_os: &str) -> Option<Identity<
             version: "dev",
         });
     };
-    if target_os != "macos" || !signed_version(version) {
+    if !requested.ships_release_identity(target_os) || !release_version(version) {
         return None;
     }
     Some(Identity {
         channel,
-        app_id: app_id(SIGNED_APP_ID)?,
+        app_id: app_id(RELEASE_APP_ID)?,
         version,
     })
 }
 
-/// A signed release version, `YYYYMMDD.COUNTER`: every part positive, no
-/// leading zeros, nothing around it. Previews and production share it so one
-/// version orders both channels.
-fn signed_version(version: &str) -> bool {
+impl Requested<'_> {
+    /// The targets a release channel builds for. The macOS preview is a signed
+    /// app bundle Sparkle updates; the production channel also covers Linux
+    /// packages, which update through their distribution's own tooling.
+    fn ships_release_identity(&self, target_os: &str) -> bool {
+        match self {
+            Self::Development => false,
+            Self::MacosPreview(_) => target_os == "macos",
+            Self::Production(_) => matches!(target_os, "macos" | "linux"),
+        }
+    }
+}
+
+/// A release version, `YYYYMMDD.COUNTER`: every part positive, no leading
+/// zeros, nothing around it. The preview and production channels, and the Linux
+/// packages built as production, share one version space.
+fn release_version(version: &str) -> bool {
     let Some((date, counter)) = version.split_once('.') else {
         return false;
     };

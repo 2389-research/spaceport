@@ -16,6 +16,20 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "scripts/release"
 VERSION = "20260920.3"
+RELEASE_APP_ID = (ROOT / "crates/spaceport-gpui/macos-preview-app-id").read_text().strip()
+DEVELOPMENT_APP_ID = (ROOT / "crates/spaceport-gpui/development-app-id").read_text().strip()
+# The executable's build record, as crates/spaceport-gpui/src/cli/build_info.rs
+# embeds it: what a packager reads instead of running the program.
+BUILD_RECORD = b"\0HERDR_BUILD_IDENTITY_V1\nworktree=0\nbranch=\npr=\n\0"
+IDENTITY = b"\0SPACEPORT_PREVIEW_V1\nid={}\nversion={}\nprofile=release\nchannel={}\n\0"
+
+
+def record(app_id, channel, version=VERSION):
+    """The app identity record the build script compiles into the executable."""
+    return IDENTITY.replace(b"{}", app_id.encode(), 1).replace(b"{}", version.encode(), 1).replace(
+        b"{}", channel.encode(), 1)
+
+
 TARGETS = ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu")
 EXTENSIONS = ("deb", "rpm", "pkg.tar.zst")
 # Records each invocation and writes a placeholder package, or fails for the
@@ -52,11 +66,14 @@ class LinuxDistroTests(unittest.TestCase):
         self.nfpm.chmod(0o755)
         self.env = {"PATH": os.environ["PATH"], "HOME": str(self.work), "FAKE_NFPM_LOG": str(self.log)}
         self.binary = self.work / "spaceport"
-        # package-linux.sh reads the release build identity the binary embeds.
-        self.binary.write_bytes(b"not executable\0HERDR_BUILD_IDENTITY_V1\nworktree=0\nbranch=\npr=\n\0")
+        self.identity(RELEASE_APP_ID, "production")
         (self.work / "sheprd-acp").write_bytes(b"chat program")
         self.notices = self.work / "notices.txt"
         self.notices.write_text("Third-party license text\n")
+
+    def identity(self, app_id, channel, version=VERSION):
+        """Write a binary carrying the two build records packaging reads."""
+        self.binary.write_bytes(BUILD_RECORD + record(app_id, channel, version))
 
     def archive(self, target, directory=None):
         directory = directory or self.work / target
@@ -199,12 +216,76 @@ class LinuxDistroTests(unittest.TestCase):
         for image in images:
             self.assertRegex(image, r"^[a-z]+:[a-z0-9.]+@sha256:[0-9a-f]{64}$")
 
-    def test_archive_installs_the_spaceport_desktop_entry(self):
+    def test_archive_installs_the_release_desktop_entry(self):
         archive = self.archive(TARGETS[0])
         root = archive.name.removesuffix(".tar.gz")
         with tarfile.open(archive) as source:
-            entry = source.extractfile(f"{root}/share/applications/spaceport.development.desktop").read()
-        self.assertEqual(entry, (SCRIPTS / "spaceport.desktop").read_bytes())
+            names = source.getnames()
+            entry = source.extractfile(
+                f"{root}/share/applications/{RELEASE_APP_ID}.desktop").read().decode()
+        self.assertIn(f"{root}/share/applications/{RELEASE_APP_ID}.desktop", names)
+        self.assertNotIn(f"{root}/share/applications/{DEVELOPMENT_APP_ID}.desktop", names)
+        self.assertIn(f"StartupWMClass={RELEASE_APP_ID}\n", entry)
+        self.assertNotIn(DEVELOPMENT_APP_ID, entry)
+        # Everything else the entry says is the source template's.
+        template = (SCRIPTS / "spaceport.desktop").read_text().splitlines()
+        self.assertEqual(entry.splitlines(), [
+            f"StartupWMClass={RELEASE_APP_ID}" if line.startswith("StartupWMClass=") else line
+            for line in template
+        ])
+
+    def test_a_development_build_is_refused_before_packaging(self):
+        self.identity(DEVELOPMENT_APP_ID, "development", "dev")
+        output = self.work / "refused"
+        output.mkdir()
+        result = subprocess.run(["bash", str(SCRIPTS / "package-linux.sh"), VERSION, TARGETS[0],
+                                 str(self.binary), str(output), str(self.notices)],
+                                env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("development app identity", result.stderr)
+        self.assertEqual(list(output.iterdir()), [])
+
+    def rewritten_archive(self, name, replace):
+        """The release archive with `replace` applied to every name and file."""
+        target = TARGETS[0]
+        prefix = f"Spaceport-{VERSION}-{target}"
+        with tarfile.open(self.archive(target)) as source:
+            members = [(member, source.extractfile(member).read() if member.isfile() else None)
+                       for member in source.getmembers()]
+        directory = self.work / name
+        directory.mkdir()
+        path = directory / f"{prefix}.tar.gz"
+        with tarfile.open(path, "w:gz") as output:
+            for member, data in members:
+                member.name = replace(member.name)
+                if data is None:
+                    output.addfile(member)
+                    continue
+                # latin-1 carries every byte unchanged through the rewrite.
+                body = replace(data.decode("latin-1")).encode("latin-1")
+                member.size = len(body)
+                output.addfile(member, io.BytesIO(body))
+        return directory, path
+
+    def test_an_archive_carrying_the_development_identity_is_refused(self):
+        # A hand-assembled archive can bypass package-linux.sh; the .deb, .rpm
+        # and Arch packages must still not install a development identity.
+        def development(value):
+            return value.replace(RELEASE_APP_ID, DEVELOPMENT_APP_ID)
+
+        directory, path = self.rewritten_archive("development-identity", development)
+        result = self.package(TARGETS[0], path, success=False)
+        self.assertIn("development app identity", result.stderr)
+        self.assertEqual([p.name for p in directory.iterdir()], [path.name])
+
+    def test_a_desktop_entry_not_named_for_the_binary_identity_is_refused(self):
+        def renamed(value):
+            return value.replace(f"{RELEASE_APP_ID}.desktop", "other.desktop")
+
+        directory, path = self.rewritten_archive("mismatched-entry", renamed)
+        result = self.package(TARGETS[0], path, success=False)
+        self.assertIn(f"does not install share/applications/{RELEASE_APP_ID}.desktop", result.stderr)
+        self.assertEqual([p.name for p in directory.iterdir()], [path.name])
 
     @unittest.skipUnless(os.environ.get("HERDR_TEST_NFPM"), "set HERDR_TEST_NFPM to a real nfpm")
     def test_real_nfpm_writes_each_format(self):

@@ -1,0 +1,41 @@
+# L5b `native_sidebar` alone, 2026-12-17 — niri 26.04 Wayland on `tinyboi`
+
+The one fixture the L5 sweep failed, run alone with `--exact` in the same
+environment as [L3](L3-desktop-niri-wayland-20261217.log) and
+[L5](L5-sweep-desktop-niri-wayland-20261217.log), at `b663b6f463`:
+
+```sh
+cargo test --locked -p spaceport-gpui --features integration-test --test live_gui \
+  native_sidebar -- --ignored --exact --nocapture --test-threads=1
+```
+
+```
+    Finished `test` profile [unoptimized] target(s) in 1.61s
+     Running tests/live_gui.rs (target/debug/build/spaceport-gpui/4e32ca3f7138061f/out/live_gui-4e32ca3f7138061f)
+
+running 1 test
+test native_sidebar ... SIDEBAR native paint FAIL: native paint probe "sidebar-child": child glyphs clipped: sidebar-child
+SIDEBAR native symbol cascade: symbol cascade skipped (no Nerd Font installed)
+SIDEBAR native bidi: isolation marks take no room; Hebrew in visual order; en-XB "semeht 838 fo 838"
+SIDEBAR native glyphs FAIL: native paint probe "sidebar-child": child glyphs clipped: sidebar-child
+
+gui.log (last 40 lines, at most 600 chars each):
+SIDEBAR native paint FAIL: native paint probe "sidebar-child": child glyphs clipped: sidebar-child
+SIDEBAR native symbol cascade: symbol cascade skipped (no Nerd Font installed)
+SIDEBAR native bidi: isolation marks take no room; Hebrew in visual order; en-XB "semeht 838 fo 838"
+SIDEBAR native glyphs FAIL: native paint probe "sidebar-child": child glyphs clipped: sidebar-child
+
+thread 'native_sidebar' (346263) panicked at crates/spaceport-gpui/tests/live_gui.rs:474:5:
+native sidebar failed: exit status: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    native_sidebar
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 37 filtered out; finished in 6.04s
+
+error: test failed, to rerun pass `-p spaceport-gpui --test live_gui`
+```

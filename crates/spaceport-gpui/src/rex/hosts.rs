@@ -3,12 +3,14 @@
 // ABOUTME: Edit one saved device at a time under the catalog's own lock, and only write what validated.
 use serde::{Deserialize, Serialize};
 use spaceport_remote::setup::device_label;
-use spaceport_rex_client::{Object, control::Pin, device::Target, ssh};
+use spaceport_rex_client::{Object, control::Pin, device, device::Target, ssh};
 use std::{
     fs, io,
     os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
 };
+
+mod verify;
 
 const FILE: &str = "rex-hosts.json";
 const MAX_HOSTS: usize = 64;
@@ -132,6 +134,29 @@ impl Host {
         self == &observed
     }
 
+    /// Whether `other` is this device reached another way: the same Rex server
+    /// under the same account. A changed address may change how the device is
+    /// reached and nothing else, so this is what the new one has to answer.
+    fn answers_like(&self, other: &Self) -> bool {
+        self.account == other.account && self.host_id == other.host_id
+    }
+
+    /// The record a new address verified as, keeping the switches this panel
+    /// owns and the name the device is saved under. The identity is the one
+    /// the new address answered, never the one the old address was saved with.
+    fn readdressed(&self, addressed: Host) -> Result<Self, Error> {
+        if !addressed.answers_like(self) {
+            return Err(Error::Identity);
+        }
+        let readdressed = Self {
+            automatic: self.automatic,
+            label: self.label.clone(),
+            ..addressed
+        };
+        readdressed.validate()?;
+        Ok(readdressed)
+    }
+
     /// The same device under another name. The label is a label: the target and
     /// the verified identity it was saved from stay as they are.
     fn renamed(&self, typed: &str) -> Result<Self, Error> {
@@ -211,6 +236,38 @@ pub(crate) fn save(host: &Host) -> Result<(), Error> {
     save_in(&directory()?, host)
 }
 
+/// The saved address `typed` becomes: written the one way every Rex address is
+/// written, and refused when it is not one a device can be reached at. The Add
+/// Device form and a changed address run this same rule, so no panel accepts
+/// what the form would refuse.
+pub(crate) fn address(typed: &str) -> Result<String, Error> {
+    let address = device::address(typed.trim());
+    if Target::parse(&address).is_none() {
+        return Err(Error::Invalid);
+    }
+    Ok(address)
+}
+
+/// Run on the background executor, before anything is written. The saved device
+/// `target` under the address `typed`: the same Rex server under the same
+/// account, read once from the new address itself. A different server is a
+/// different device, so this refuses rather than carrying the old identity over
+/// to a new one. `update` saves what this answers; a check that fails leaves the
+/// saved record alone.
+pub(crate) fn readdress(target: &str, typed: &str) -> Result<Host, Error> {
+    readdress_at(&directory()?, target, typed)
+}
+
+fn readdress_at(dir: &Path, target: &str, typed: &str) -> Result<Host, Error> {
+    let saved = resolve_in(&load_from(dir)?, target)?;
+    let address = address(typed)?;
+    let addressed = Host::new(&address, &saved.label, &verify::address(&address)?)?;
+    if !addressed.answers_like(&saved) {
+        return Err(Error::Identity);
+    }
+    Ok(addressed)
+}
+
 /// Run on the background executor. The saved device a command line named by
 /// its label or its address. A name that answers to one device's label and
 /// another's address is refused rather than guessed, because the two are
@@ -231,11 +288,14 @@ fn resolve_in(hosts: &[Host], device: &str) -> Result<Host, Error> {
 }
 
 /// One change to a saved device, applied under the catalog's lock so it reads
-/// what is on disk now rather than what the window last saw.
+/// what is on disk now rather than what the window last saw. `Readdress`
+/// replaces the record at its `target` with the `addressed` record a checked
+/// address answered with, which `readdress` built.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Mutation {
     Forget { target: String },
     Move { target: String, up: bool },
+    Readdress { addressed: Host, target: String },
     Rename { label: String, target: String },
     SetAutomatic { on: bool, target: String },
 }
@@ -246,6 +306,7 @@ impl Mutation {
         match self {
             Self::Forget { target }
             | Self::Move { target, .. }
+            | Self::Readdress { target, .. }
             | Self::Rename { target, .. }
             | Self::SetAutomatic { target, .. } => target,
         }
@@ -273,6 +334,17 @@ impl Mutation {
                 if let Some(other) = other {
                     hosts.swap(index, other);
                 }
+            }
+            Self::Readdress { addressed, .. } => {
+                let readdressed = hosts[index].readdressed(addressed)?;
+                if hosts
+                    .iter()
+                    .enumerate()
+                    .any(|(other, saved)| other != index && readdressed.conflicts(saved))
+                {
+                    return Err(Error::Conflict);
+                }
+                hosts[index] = readdressed;
             }
             Self::Rename { label, .. } => {
                 let renamed = hosts[index].renamed(&label)?;

@@ -602,11 +602,16 @@ pub(crate) fn fixture_window(
     window: &mut Window,
     cx: &mut Context<SpaceportWindow>,
 ) -> SpaceportWindow {
+    let ambient_view = {
+        let weak = cx.weak_entity();
+        cx.new(|_| crate::sidebar::AmbientView::new(weak))
+    };
     let sidebar_view = {
         let weak = cx.weak_entity();
         cx.new(|_| {
             crate::sidebar::SidebarView::new(
                 weak,
+                ambient_view.downgrade(),
                 super::agents::Indicators::new(
                     None,
                     crate::config::StatusIcons::default(),
@@ -788,6 +793,8 @@ pub(crate) fn fixture_window(
         agent_section_folds: [super::AgentSection::Quiet].into(),
         agent_sort: Default::default(),
         agent_sort_modified: false,
+        ambient_occupancy: spaceport_sidebar::ambient::Occupancy::new(),
+        ambient_view,
         #[cfg(feature = "integration-test")]
         input_probe: crate::smoke::InputProbe::default(),
         sidebar_scroll: Default::default(),

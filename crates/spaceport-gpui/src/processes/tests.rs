@@ -374,3 +374,25 @@ fn usage_is_shown_from_a_processs_third_listing() {
     assert_eq!(list(&[]), [] as [bool; 0]);
     assert_eq!(list(&[reused]), [false]);
 }
+
+#[test]
+fn a_query_refusal_names_the_daemon_it_asked_and_the_pane() {
+    let error = Error::Query {
+        daemon: Daemon::Session("work".into()),
+        pane: "w1:p3".into(),
+        source: spaceport_client::Error::Io(std::io::Error::other("no daemon answered")),
+    };
+    let said = error.to_string();
+    assert!(said.contains("Herdr session \"work\""), "{said}");
+    assert!(said.contains("w1:p3"), "{said}");
+    // Herdr's own reason rides along, so an operator can act on it.
+    assert!(said.contains("no daemon answered"), "{said}");
+
+    // A caller outside Herdr names no session, so the refusal names the one
+    // the herdr CLI picked for itself and says how to name the pane's own.
+    let anonymous = Daemon::Default;
+    assert_eq!(
+        anonymous.to_string(),
+        "the Herdr session this environment names"
+    );
+}

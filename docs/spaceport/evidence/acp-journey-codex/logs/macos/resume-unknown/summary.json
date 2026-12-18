@@ -1,0 +1,39 @@
+{
+  "started_utc": "2026-12-17T19:49:34Z",
+  "argv": [
+    "/Users/clint/code/spaceport/target/debug/sheprd-acp",
+    "--resume",
+    "00000000-0000-0000-0000-000000000000",
+    "codex"
+  ],
+  "sandbox": "/tmp/codex-journey-macos/rs",
+  "fixture": "/tmp/codex-journey-macos/rs/work/journey-note.txt",
+  "fixture_bytes": 44,
+  "environment": {
+    "HOME": "/tmp/codex-journey-macos/rs/home",
+    "TMPDIR": "/tmp/codex-journey-macos/rs/tmp"
+  },
+  "steps": [
+    {
+      "name": "01-launch",
+      "expect": "Codex ready",
+      "states": [
+        "working",
+        "done"
+      ],
+      "result": "fail",
+      "observed": "no `Codex ready` line; the screen showed: Codex exited / ! Earlier messages cannot be shown: Codex transcript lookup without a descriptor requires a UUIDv7 session / ! Codex exited with status 1."
+    },
+    {
+      "name": "02-quit",
+      "expect": "Ctrl+D",
+      "states": [
+        "clear"
+      ],
+      "result": "pass",
+      "observed": "Ctrl+D ended the program with status 0"
+    }
+  ],
+  "exit_status": 0,
+  "finished_utc": "2026-12-17T19:50:34Z"
+}

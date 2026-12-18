@@ -1,0 +1,49 @@
+CARGO_TARGET_DIR=/Users/clint/code/spaceport/target HERDR_CORE_TEST_BINARY=/Users/clint/.local/bin/herdr-core HERDR_TEST_TMPDIR=/tmp cargo test --locked -p spaceport-core-client live -- --ignored --nocapture
+   Compiling spaceport-i18n v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-i18n)
+   Compiling spaceport-protocol v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-protocol)
+   Compiling spaceport-chat-protocol v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-chat-protocol)
+   Compiling spaceport-backend v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-backend)
+   Compiling spaceport-client v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-client)
+   Compiling spaceport-terminal v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-terminal)
+   Compiling spaceport-core-client v0.1.0 (/Users/clint/code/worktrees/spaceport/pi-worktree-4b0facc8-c89c-4a7b-9d7e-2d698b452a8b-s0-0/crates/spaceport-core-client)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.88s
+     Running unittests src/lib.rs (/Users/clint/code/spaceport/target/debug/build/spaceport-core-client/f312b4db1dda2a08/out/spaceport_core_client-f312b4db1dda2a08)
+
+running 18 tests
+test tests::live::resize::a_private_core_orders_observer_resize_before_replacement_paint ... ok
+test tests::live::lifecycle::a_terminal_survives_detach_and_another_client_reattaches ... ok
+test tests::live::observer::observer_input_and_resize_leave_the_program_for_its_active_view ... ok
+64 subscriptions open at once, then released in 126.624875ms
+  baseline: 9936 KiB RSS, 19 descriptors, 8 threads, 10ms CPU
+  peak:     10288 KiB RSS, 19 descriptors, 8 threads, 10ms CPU
+  final:    10288 KiB RSS, 19 descriptors, 8 threads, 10ms CPU
+  used:     0ns CPU (0.00% of one core)
+test tests::live::a_real_core_runs_streams_and_stores ... ok
+test tests::live::machines::a_real_core_stages_distinct_binary_files_for_one_terminal ... ok
+test tests::live::a_real_core_through_the_backend_traits ... ok
+test tests::live::observation::reported_status_and_unreported_process_are_distinct ... ok
+test tests::live::resources::a_private_core_holds_sixty_four_subscription_streams ... ok
+test tests::live::machines::a_real_core_does_not_save_a_refused_machine ... ok
+test tests::live::file_read::a_real_core_reads_only_text_from_the_renamed_machine_id ... ok
+test tests::live::remote_terminal::run_and_attach_route_to_selected_remote_session_by_id ... ok
+test tests::live::termination::killing_one_address_keeps_same_labeled_terminal_and_other_views ... ok
+test connection::tests::live::real_core_late_streams_close_without_ending_the_terminal ... ok
+test tests::live::start::a_start_brings_up_a_core_the_client_then_joins ... ok
+test tests::live::remote_document::remote_document_reloads_by_core_id_after_hub_and_machine_reconnect ... ok
+test tests::live::machines::a_real_core_aggregates_a_fixture_machine ... ok
+12 connect/attach/inspect/release/reconnect rounds in 1.465969125s
+  baseline: 11456 KiB RSS, 18 descriptors, 8 threads, 10ms CPU
+  peak:     12000 KiB RSS, 19 descriptors, 8 threads, 20ms CPU
+  final:    12000 KiB RSS, 18 descriptors, 8 threads, 20ms CPU
+  used:     10ms CPU (0.68% of one core)
+test tests::live::resources::a_private_core_returns_to_baseline_across_reconnects ... ok
+resident KiB after each of 96 rounds: [11600, 11616, 11648, 11680, 11696, 11696, 11712, 11712, 11712, 11712, 11712, 11712, 11712, 11712, 11712, 11712, 11712, 11712, 11712, 11712, 11712, 11712, 11920, 11936, 12000, 12000, 12016, 12016, 12048, 12048, 12048, 12128, 12128, 12128, 12128, 12128, 12128, 12128, 12128, 12128, 12128, 12128, 12128, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12112, 12128, 12128, 12128, 12128, 12128, 12144, 12144, 12144, 12160, 12160, 12160, 12160, 12160, 12160, 12160, 12160, 12160, 12160, 12160, 12160, 12160, 12160]
+96 attach/inspect/release rounds in 11.587845625s
+  baseline: 11552 KiB RSS, 19 descriptors, 8 threads, 10ms CPU
+  peak:     12160 KiB RSS, 19 descriptors, 8 threads, 50ms CPU
+  final:    12160 KiB RSS, 19 descriptors, 6 threads, 50ms CPU
+  used:     40ms CPU (0.35% of one core)
+test tests::live::resources::a_private_core_holds_no_growth_across_attach_and_inspection_cycles ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 106 filtered out; finished in 12.06s
+

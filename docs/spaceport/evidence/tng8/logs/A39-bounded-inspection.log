@@ -1,0 +1,115 @@
+CARGO_TARGET_DIR=/Users/clint/code/spaceport/target cargo test --locked -p spaceport-gpui --bin spaceport -- processes:: listening_ports:: port_forward::tests
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `spaceport-gpui` (bin "spaceport" test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running unittests src/main.rs (/Users/clint/code/spaceport/target/debug/build/spaceport-gpui/ee30689f23e3115e/out/spaceport-ee30689f23e3115e)
+
+running 102 tests
+test control::client::local::processes::tests::the_callers_core_terminal_is_reported_on_when_no_pane_is_named ... ok
+test control::client::local::processes::tests::a_named_pane_is_reported_on_whatever_the_environment_says ... ok
+test control::client::local::processes::tests::with_neither_a_pane_nor_a_caller_it_refuses_as_before ... ok
+test control::client::local::processes::tests::unmeasured_cpu_shows_a_dash ... ok
+test control::client::local::processes::tests::the_tree_reads_indented_with_usage_and_totals ... ok
+test listening_ports::tests::a_bad_target_never_starts_ssh ... ok
+test control::client::local::processes::tests::sampling_waits_for_measured_cpu_or_returns_the_latest ... ok
+test control::client::local::processes::tests::coverage::the_cli_states_how_many_processes_it_did_not_list ... ok
+test listening_ports::tests::a_host_without_tools_says_so ... ok
+test listening_ports::tests::a_local_daemon_owns_the_api_socket_beside_its_client_socket ... ok
+test listening_ports::tests::a_dead_tunnel_is_forgotten ... ok
+test listening_ports::tests::a_tunnel_keeps_its_local_port_while_it_is_free ... ok
+test listening_ports::tests::a_tunnel_finished_after_its_port_closed_is_dropped ... ok
+test listening_ports::tests::a_tunnel_is_ready_once_ssh_prints_its_line ... ok
+test listening_ports::tests::closing_a_tunnel_still_opening_drops_its_result ... ok
+test listening_ports::tests::core_terminals::a_core_terminal_address_is_read_only_to_its_bound ... ok
+test listening_ports::tests::core_terminals::a_core_terminal_keeps_its_lowest_ports_only ... ok
+test listening_ports::tests::core_terminals::a_core_terminals_ports_come_from_the_scan_of_this_computer ... ok
+test listening_ports::tests::core_terminals::a_core_terminals_ports_follow_the_latest_scan ... ok
+test listening_ports::tests::core_terminals::a_herdr_pane_inside_a_core_terminal_is_its_workspace ... ok
+test listening_ports::tests::core_terminals::a_herdr_pane_still_lists_under_its_workspace ... ok
+test listening_ports::tests::core_terminals::a_server_in_a_core_terminal_lists_under_its_terminal ... ok
+test listening_ports::tests::core_terminals::a_tunnel_lives_while_a_core_terminal_listens_on_its_port ... ok
+test listening_ports::tests::core_terminals::an_agent_in_a_core_terminal_is_no_port_row ... ok
+test listening_ports::tests::core_terminals::the_step_names_the_core_terminal_each_listener_runs_in ... ok
+test listening_ports::tests::each_workspace_keeps_its_lowest_ports_only ... ok
+test listening_ports::tests::closing_all_tunnels_kills_every_child_and_drops_late_results ... ok
+test listening_ports::tests::excluded_processes::a_command_line_is_read_only_to_its_bound ... ok
+test listening_ports::tests::excluded_processes::agent_listeners_do_not_create_a_workspace_port_row ... ok
+test listening_ports::tests::excluded_processes::an_agent_does_not_hide_another_process_on_the_same_port ... ok
+test listening_ports::tests::excluded_processes::an_agent_is_known_by_its_name_without_a_command_line ... ok
+test listening_ports::tests::excluded_processes::hiding_an_agent_leaves_its_workspaces_own_port_row ... ok
+test listening_ports::tests::excluded_processes::servers_an_agent_starts_remain_visible ... ok
+test listening_ports::tests::excluded_processes::the_step_carries_a_bounded_command_line_for_each_listener ... ok
+test listening_ports::tests::a_local_port_is_never_handed_back_to_a_previous_remote_port ... ok
+test listening_ports::tests::en_xa::every_port_hint_is_a_message_under_en_xa ... ok
+test listening_ports::tests::forward_reuse::a_port_no_running_forward_reaches_is_still_tunnelled ... ok
+test listening_ports::tests::listeners_belong_to_the_workspace_their_process_names ... ok
+test listening_ports::tests::listeners_name_the_daemon_whose_pane_started_them ... ok
+test listening_ports::tests::local_ports_open_where_they_listen ... ok
+test listening_ports::tests::malformed_and_untrusted_lines_are_dropped ... ok
+test listening_ports::tests::only_a_different_scan_changes_what_is_shown ... ok
+test listening_ports::tests::an_attempt_cancelled_before_its_child_exists_kills_it_on_arrival ... ok
+test listening_ports::tests::forward_reuse::a_port_click_opens_the_listening_forward_of_that_port ... ok
+test listening_ports::tests::retain_reports_when_a_dead_tunnel_is_pruned ... ok
+test listening_ports::tests::seeded_hosts_are_looked_up_by_workspace_and_forgotten_when_dropped ... ok
+test listening_ports::tests::shell_errors::a_failed_scan_names_the_host_shell_not_usage ... ok
+test listening_ports::tests::ss_addresses_parse_like_lsof_ones ... ok
+test listening_ports::tests::closing_all_kills_a_tunnel_that_is_still_connecting ... ok
+test listening_ports::tests::ssh_links::a_first_tunnel_prefers_the_servers_own_port ... ok
+test listening_ports::tests::ssh_links::a_port_another_remote_port_last_used_is_not_preferred ... ok
+test listening_ports::tests::ssh_links::a_tunnel_lasts_only_while_its_port_listens_at_the_address_it_dials ... ok
+test listening_ports::tests::ssh_links::every_remote_port_opens_through_a_tunnel ... ok
+test listening_ports::tests::ssh_ending_before_its_forward_is_bound_reports_why ... ok
+test core_terminals::tests::pane_processes::a_tab_or_a_mirror_offers_no_processes ... ok
+test core_terminals::tests::pane_processes::a_core_panes_menu_offers_its_processes_only_with_a_pid_to_root_them ... ok
+test listening_ports::tests::forward_reuse::a_port_click_waits_for_a_forward_that_is_still_connecting ... ok
+test listening_ports::tests::tunnel_attempts::a_stale_failure_leaves_the_replacement_attempt_wanted ... ok
+test listening_ports::tests::tunnel_attempts::opening_attempts_are_bounded_and_release_capacity_after_cancellation ... ok
+test listening_ports::tests::tunnel_attempts::a_retry_keeps_the_open_tunnel_until_its_replacement_succeeds ... ok
+test listening_ports::tests::two_sessions_on_one_host_keep_their_own_ports ... ok
+test listening_ports::tests::wsl_hosts::a_distribution_is_only_scanned_from_windows ... ok
+test listening_ports::tests::tunnels_close_with_their_port_and_never_open_twice ... ok
+test pane_menu::processes::tests::numbers_and_reports_read_as_sentences ... ok
+test port_forward::tests::a_running_port_is_not_forwarded_twice_but_an_ended_one_restarts ... ok
+test port_forward::tests::only_a_running_forward_of_that_host_and_port_can_be_reused ... ok
+test port_forward::tests::reports_move_a_forward_to_listening_then_ended_and_say_so ... ok
+test port_forward::tests::reuse::a_listening_forward_is_reused_only_while_its_master_runs ... ok
+test port_forward::tests::reuse::a_listening_forward_without_a_handle_is_reused_only_in_tests ... ok
+test port_forward::tests::reuse::a_starting_forward_is_reused_whatever_its_master ... ok
+test port_forward::tests::reuse::an_ended_forward_is_never_reused ... ok
+test listening_ports::tests::quitting_kills_a_finished_tunnel_still_on_its_way_to_the_window ... ok
+test port_forward::tests::stopping_removes_only_the_named_forward_and_hosts_that_leave_lose_theirs ... ok
+test port_forward::tests::the_number_of_forwards_is_bounded ... ok
+test processes::tests::a_foreground_job_beside_the_programs_pid_is_what_runs ... ok
+test processes::tests::a_kill_is_checked_against_the_process_chosen_and_the_pane ... ok
+test processes::tests::a_query_refusal_names_the_daemon_it_asked_and_the_pane ... ok
+test processes::tests::a_watch_reports_a_stopped_worker_and_a_busy_one ... ok
+test core_terminals::tests::pane_processes::the_menu_opens_the_pane_menus_process_page_over_the_core_terminal ... ok
+test processes::tests::only_daemons_on_this_machine_are_watched ... ok
+test processes::tests::process_text_is_bounded_and_has_no_control_characters ... ok
+test processes::tests::reused_pids_forming_a_cycle_do_not_loop ... ok
+test processes::tests::the_cli_is_asked_about_exactly_one_pane_of_its_session ... ok
+test listening_ports::tests::closing_a_connecting_port_by_hand_or_when_it_unlists_kills_its_child ... ok
+test processes::tests::the_row_limit_still_counts_hidden_processes_in_the_totals ... ok
+test processes::tests::usage_is_shown_from_a_processs_third_listing ... ok
+test processes::tests::the_tree_is_the_roots_descendants_depth_first_oldest_first ... ok
+test i18n::errors::tests::listening_ports::every_listening_ports_variant_has_a_message ... ok
+test listening_ports::tests::tunnel_attempts::a_stale_success_is_reaped_and_leaves_the_replacement_wanted ... ok
+test i18n::errors::tests::listening_ports::every_tunnel_variant_has_a_message ... ok
+test processes::tests::kill_signals_only_the_exact_process_chosen ... ok
+test sidebar::layout_tests::listening_ports::listening_ports_ride_under_their_row_without_resizing_it ... ok
+test pane_menu::processes::tests::choosing_confirming_and_ending_exact_processes ... ok
+test core_terminals::tests::pane_processes::a_tab_that_no_longer_shows_the_terminal_stops_the_list ... ok
+test core_terminals::tests::pane_processes::the_page_lists_and_ends_the_tree_under_the_core_terminal ... ok
+test listening_ports::tests::status_bar::listening_ports_are_vertically_centered_in_the_status_bar ... ok
+test processes::tests::a_core_pid_lists_its_own_tree_and_kills_nothing_outside_it ... ok
+test i18n::errors::tests::processes::every_processes_variant_has_a_message ... ok
+test listening_ports::tests::another_process_on_the_port_is_never_taken_for_the_tunnel ... ok
+test listening_ports::tests::this_machine_lists_a_socket_this_process_holds ... ok
+test listening_ports::tests::repeated_scans::repeated_scans_add_missing_directories_once ... ok
+test listening_ports::tests::a_tunnel_can_be_closed_by_hand_and_reopens_on_its_old_port ... ok
+
+test result: ok. 102 passed; 0 failed; 0 ignored; 0 measured; 4663 filtered out; finished in 5.01s
+

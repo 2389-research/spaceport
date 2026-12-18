@@ -11,6 +11,7 @@ mod rex_agents;
 mod rex_attention;
 mod rex_lines;
 mod rex_receipt;
+mod runtime_cli;
 mod tab_help;
 mod theme_fallback;
 mod transport;

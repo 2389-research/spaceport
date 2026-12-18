@@ -1,0 +1,1241 @@
+# Job log: ci.yml "Windows native GUI (windows-2025)", job 154501265033
+# Run 50109061521 (push to main), commit 0103c49283e893f3659b98da0587829f872d6ccb,
+# 2026-12-17T17:05:40Z-17:08:11Z, conclusion success.
+# Source: gh api repos/2389-research/spaceport/actions/jobs/154501265033/logs
+# Edited only by removing ANSI colour codes and adding this header.
+
+2026-12-17T17:05:41.3934923Z Current runner version: '2.339.0'
+2026-12-17T17:05:41.3943145Z Runner name: 'blacksmith-4vcpu-windows-2025-7od73a66a3o5flqo'
+2026-12-17T17:05:41.3943889Z Runner group name: 'blacksmith scale sets - blacksmith-4vcpu-windows-2025'
+2026-12-17T17:05:41.3944687Z Machine name: 'BLACKSMITH-WIN'
+2026-12-17T17:05:41.3949389Z ##[group]GITHUB_TOKEN Permissions
+2026-12-17T17:05:41.3951206Z Contents: read
+2026-12-17T17:05:41.3951618Z Metadata: read
+2026-12-17T17:05:41.3952004Z ##[endgroup]
+2026-12-17T17:05:41.3953576Z Secret source: Actions
+2026-12-17T17:05:41.3954180Z Cache mode: write
+2026-12-17T17:05:41.3954621Z Prepare workflow directory
+2026-12-17T17:05:41.4331444Z Prepare all required actions
+2026-12-17T17:05:41.4388479Z Getting action download info
+2026-12-17T17:05:41.8731481Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-17T17:05:42.1503919Z Download action repository 'Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0' (SHA:d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+2026-12-17T17:05:43.3439397Z Setting BLACKSMITH_ACTIONS_RESULTS_URL to https://results-receiver.actions.githubusercontent.com/
+2026-12-17T17:05:43.3497496Z Complete job name: Windows native GUI (windows-2025)
+2026-12-17T17:05:43.5172704Z A job started hook has been configured by the self-hosted runner administrator
+2026-12-17T17:05:43.8036988Z ##[group]Run 'C:\setup.ps1'
+2026-12-17T17:05:43.8157684Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-17T17:05:43.8159666Z env:
+2026-12-17T17:05:43.8160457Z   BLACKSMITH_RUNNER_MESSAGE_WAIT_MS: 378
+2026-12-17T17:05:43.8161509Z   BLACKSMITH_RUNNER_ACQUIRE_JOB_MS: 908
+2026-12-17T17:05:43.8162535Z   BLACKSMITH_CHECK_RUN_ID: 154501265033
+2026-12-17T17:05:43.8163768Z   BLACKSMITH_JOB_DISPLAY_NAME: Windows native GUI (windows-2025)
+2026-12-17T17:05:43.8165291Z   GITHUB_ACTIONS_CACHE_MODE: write
+2026-12-17T17:05:43.8166180Z ##[endgroup]
+2026-12-17T17:05:45.8651218Z Starting Blacksmith setup for Windows VM...
+2026-12-17T17:05:46.4379355Z 
+2026-12-17T17:05:46.4669743Z Enabling Blacksmith transparent cache
+2026-12-17T17:05:46.4721372Z Starting NGINX cache proxy...
+2026-12-17T17:05:46.6578373Z NGINX cache proxy started
+2026-12-17T17:05:46.8712115Z Transparent cache setup initiated
+2026-12-17T17:05:46.8715320Z Running adoption reporting and SSH setup...
+2026-12-17T17:05:46.9260906Z GitHub adoption metrics: duration=23324ms, currentTime=1797527146918ms, creationTime=1797527123594ms
+2026-12-17T17:05:46.9261982Z Reporting GitHub adoption metrics to internal metrics endpoint: duration=23324ms
+2026-12-17T17:05:46.9370132Z GitHub adoption metrics reported successfully to internal metrics endpoint
+2026-12-17T17:05:47.4112459Z Adoption reporting completed successfully
+2026-12-17T17:05:47.4140351Z Starting logging daemon (blacksmithd for logs)...
+2026-12-17T17:05:47.5434936Z Started blacksmithd with PID: 10156
+2026-12-17T17:05:47.5436787Z Logging daemon (blacksmithd for logs) started
+2026-12-17T17:05:47.5442683Z Starting results daemon (blacksmithd for results)...
+2026-12-17T17:05:47.5549749Z Started blacksmithd with PID: 10200
+2026-12-17T17:05:47.5552057Z Results daemon (blacksmithd for results) started
+2026-12-17T17:05:47.5555419Z 
+2026-12-17T17:05:47.5560527Z ----------------------------------------
+2026-12-17T17:05:47.5584997Z View this job: https://app.blacksmith.sh/2389-research/runs/50109061521/jobs/154501265033
+2026-12-17T17:05:47.5598776Z VM ID: blacksmith-4vcpu-windows-2025-7od73a66a3o5flqo
+2026-12-17T17:05:47.5602471Z Host: production-192.240.236.169-x8664
+2026-12-17T17:05:47.5606399Z Host Agent PID: 806488
+2026-12-17T17:05:47.5607431Z Host Agent Git SHA: f1f0da02a
+2026-12-17T17:05:47.5616043Z Host CPU Manufacturer: AuthenticAMD
+2026-12-17T17:05:47.5616321Z Blacksmith Host Generation: gen 2
+2026-12-17T17:05:47.5617025Z Petname: production-obliging-fish-6fb571df
+2026-12-17T17:05:47.5629367Z Region: us-west
+2026-12-17T17:05:47.5641689Z Rootfs Version: windows25-full-x64-260817
+2026-12-17T17:05:47.5643193Z Setup completed successfully
+2026-12-17T17:05:51.9428736Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-17T17:05:51.9433507Z with:
+2026-12-17T17:05:51.9433686Z   persist-credentials: false
+2026-12-17T17:05:51.9433893Z   repository: 2389-research/spaceport
+2026-12-17T17:05:51.9435820Z   token: ***
+2026-12-17T17:05:51.9436035Z   ssh-strict: true
+2026-12-17T17:05:51.9436256Z   ssh-user: git
+2026-12-17T17:05:51.9436394Z   clean: true
+2026-12-17T17:05:51.9436544Z   sparse-checkout-cone-mode: true
+2026-12-17T17:05:51.9436745Z   fetch-depth: 1
+2026-12-17T17:05:51.9436965Z   fetch-tags: false
+2026-12-17T17:05:51.9437113Z   show-progress: true
+2026-12-17T17:05:51.9437265Z   lfs: false
+2026-12-17T17:05:51.9437423Z   submodules: false
+2026-12-17T17:05:51.9437629Z   set-safe-directory: true
+2026-12-17T17:05:51.9437810Z   allow-unsafe-pr-checkout: false
+2026-12-17T17:05:51.9438037Z env:
+2026-12-17T17:05:51.9438229Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-17T17:05:51.9438454Z   BLACKSMITH_RUNNER_MESSAGE_WAIT_MS: 378
+2026-12-17T17:05:51.9438669Z   BLACKSMITH_RUNNER_ACQUIRE_JOB_MS: 908
+2026-12-17T17:05:51.9438870Z   GITHUB_REPO_NAME: 2389-research/spaceport
+2026-12-17T17:05:51.9439119Z ##[endgroup]
+2026-12-17T17:05:52.3463695Z Syncing repository: 2389-research/spaceport
+2026-12-17T17:05:52.3464545Z ##[group]Getting Git version info
+2026-12-17T17:05:52.3464783Z Working directory is 'C:\runner\_work\spaceport\spaceport'
+2026-12-17T17:05:52.3799878Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-17T17:05:52.4376652Z git version 2.55.0.windows.4
+2026-12-17T17:05:52.4416827Z ##[endgroup]
+2026-12-17T17:05:52.4431218Z Temporarily overriding HOME='C:\runner\_work\_temp\82347e38-c0a2-4044-8cd3-db22e237695a' before making global git config changes
+2026-12-17T17:05:52.4431679Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-17T17:05:52.4437910Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory C:\runner\_work\spaceport\spaceport
+2026-12-17T17:05:52.4681325Z Deleting the contents of 'C:\runner\_work\spaceport\spaceport'
+2026-12-17T17:05:52.4684962Z ##[group]Determining repository object format
+2026-12-17T17:05:52.4686710Z ##[endgroup]
+2026-12-17T17:05:52.4687054Z ##[group]Initializing the repository
+2026-12-17T17:05:52.4692867Z [command]"C:\Program Files\Git\bin\git.exe" init C:\runner\_work\spaceport\spaceport
+2026-12-17T17:05:52.4974295Z Initialized empty Git repository in C:/runner/_work/spaceport/spaceport/.git/
+2026-12-17T17:05:52.5007640Z [command]"C:\Program Files\Git\bin\git.exe" remote add origin https://github.com/2389-research/spaceport
+2026-12-17T17:05:52.5306784Z ##[endgroup]
+2026-12-17T17:05:52.5307243Z ##[group]Disabling automatic garbage collection
+2026-12-17T17:05:52.5307768Z [command]"C:\Program Files\Git\bin\git.exe" config --local gc.auto 0
+2026-12-17T17:05:52.5569265Z ##[endgroup]
+2026-12-17T17:05:52.5569616Z ##[group]Setting up auth
+2026-12-17T17:05:52.5569901Z Removing SSH command configuration
+2026-12-17T17:05:52.5582002Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-17T17:05:52.5837846Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-17T17:05:53.1284377Z Removing HTTP extra header
+2026-12-17T17:05:53.1292819Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-17T17:05:53.1540319Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-17T17:05:53.6579327Z Removing includeIf entries pointing to credentials config files
+2026-12-17T17:05:53.6594897Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-17T17:05:53.6877276Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-17T17:05:54.1381325Z [command]"C:\Program Files\Git\bin\git.exe" config --file C:\runner\_work\_temp\git-credentials-bd77bc54-9f4a-4e03-9244-17fbebb28c32.config http.https://github.com/.extraheader "AUTHORIZATION: basic ***"
+2026-12-17T17:05:54.1576791Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:C:/runner/_work/spaceport/spaceport/.git.path C:\runner\_work\_temp\git-credentials-bd77bc54-9f4a-4e03-9244-17fbebb28c32.config
+2026-12-17T17:05:54.1769215Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:C:/runner/_work/spaceport/spaceport/.git/worktrees/*.path C:\runner\_work\_temp\git-credentials-bd77bc54-9f4a-4e03-9244-17fbebb28c32.config
+2026-12-17T17:05:54.1964730Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-bd77bc54-9f4a-4e03-9244-17fbebb28c32.config
+2026-12-17T17:05:54.2159568Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-bd77bc54-9f4a-4e03-9244-17fbebb28c32.config
+2026-12-17T17:05:54.2365480Z ##[endgroup]
+2026-12-17T17:05:54.2365748Z ##[group]Fetching the repository
+2026-12-17T17:05:54.2374885Z [command]"C:\Program Files\Git\bin\git.exe" -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +0103c49283e893f3659b98da0587829f872d6ccb:refs/remotes/origin/main
+2026-12-17T17:05:56.3504073Z From https://github.com/2389-research/spaceport
+2026-12-17T17:05:56.3504512Z  * [new ref]         0103c49283e893f3659b98da0587829f872d6ccb -> origin/main
+2026-12-17T17:05:56.3551013Z [command]"C:\Program Files\Git\bin\git.exe" branch --list --remote origin/main
+2026-12-17T17:05:56.3775675Z   origin/main
+2026-12-17T17:05:56.3818903Z [command]"C:\Program Files\Git\bin\git.exe" rev-parse refs/remotes/origin/main
+2026-12-17T17:05:56.4035482Z 0103c49283e893f3659b98da0587829f872d6ccb
+2026-12-17T17:05:56.4070847Z ##[endgroup]
+2026-12-17T17:05:56.4071174Z ##[group]Determining the checkout info
+2026-12-17T17:05:56.4071457Z ##[endgroup]
+2026-12-17T17:05:56.4078629Z [command]"C:\Program Files\Git\bin\git.exe" sparse-checkout disable
+2026-12-17T17:05:56.4386078Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset-all extensions.worktreeConfig
+2026-12-17T17:05:56.4667120Z ##[group]Checking out the ref
+2026-12-17T17:05:56.4675353Z [command]"C:\Program Files\Git\bin\git.exe" checkout --progress --force -B main refs/remotes/origin/main
+2026-12-17T17:05:57.9383181Z Updating files:  13% (779/5750)
+2026-12-17T17:05:58.0393953Z Updating files:  14% (805/5750)
+2026-12-17T17:05:58.0769249Z Updating files:  15% (863/5750)
+2026-12-17T17:05:58.1217404Z Updating files:  16% (920/5750)
+2026-12-17T17:05:58.1622337Z Updating files:  17% (978/5750)
+2026-12-17T17:05:58.2075743Z Updating files:  18% (1035/5750)
+2026-12-17T17:05:58.2485912Z Updating files:  19% (1093/5750)
+2026-12-17T17:05:58.2865897Z Updating files:  20% (1150/5750)
+2026-12-17T17:05:58.3286384Z Updating files:  21% (1208/5750)
+2026-12-17T17:05:58.3711251Z Updating files:  22% (1265/5750)
+2026-12-17T17:05:58.4985550Z Updating files:  23% (1323/5750)
+2026-12-17T17:05:58.5183660Z Updating files:  24% (1380/5750)
+2026-12-17T17:05:58.5414511Z Updating files:  24% (1407/5750)
+2026-12-17T17:05:58.6881494Z Updating files:  25% (1438/5750)
+2026-12-17T17:05:59.2744590Z Updating files:  26% (1495/5750)
+2026-12-17T17:05:59.4986275Z Updating files:  27% (1553/5750)
+2026-12-17T17:05:59.5285216Z Updating files:  28% (1610/5750)
+2026-12-17T17:05:59.5605796Z Updating files:  28% (1629/5750)
+2026-12-17T17:05:59.6074382Z Updating files:  29% (1668/5750)
+2026-12-17T17:05:59.6521104Z Updating files:  30% (1725/5750)
+2026-12-17T17:05:59.6946760Z Updating files:  31% (1783/5750)
+2026-12-17T17:05:59.7346449Z Updating files:  32% (1840/5750)
+2026-12-17T17:05:59.8048657Z Updating files:  33% (1898/5750)
+2026-12-17T17:05:59.8496685Z Updating files:  34% (1955/5750)
+2026-12-17T17:05:59.8899307Z Updating files:  35% (2013/5750)
+2026-12-17T17:05:59.9221316Z Updating files:  36% (2070/5750)
+2026-12-17T17:06:00.0310061Z Updating files:  37% (2128/5750)
+2026-12-17T17:06:00.0980032Z Updating files:  38% (2185/5750)
+2026-12-17T17:06:00.1424201Z Updating files:  39% (2243/5750)
+2026-12-17T17:06:00.1846353Z Updating files:  40% (2300/5750)
+2026-12-17T17:06:00.2299090Z Updating files:  41% (2358/5750)
+2026-12-17T17:06:00.2715384Z Updating files:  42% (2415/5750)
+2026-12-17T17:06:00.3153127Z Updating files:  43% (2473/5750)
+2026-12-17T17:06:00.3574102Z Updating files:  44% (2530/5750)
+2026-12-17T17:06:00.3975094Z Updating files:  45% (2588/5750)
+2026-12-17T17:06:00.4408247Z Updating files:  46% (2645/5750)
+2026-12-17T17:06:00.4811584Z Updating files:  47% (2703/5750)
+2026-12-17T17:06:00.5216457Z Updating files:  48% (2760/5750)
+2026-12-17T17:06:00.5266946Z Updating files:  49% (2818/5750)
+2026-12-17T17:06:00.5778699Z Updating files:  49% (2825/5750)
+2026-12-17T17:06:00.6252601Z Updating files:  50% (2875/5750)
+2026-12-17T17:06:00.6690265Z Updating files:  51% (2933/5750)
+2026-12-17T17:06:00.7105175Z Updating files:  52% (2990/5750)
+2026-12-17T17:06:00.7570734Z Updating files:  53% (3048/5750)
+2026-12-17T17:06:00.8000428Z Updating files:  54% (3105/5750)
+2026-12-17T17:06:00.8531717Z Updating files:  55% (3163/5750)
+2026-12-17T17:06:00.8876499Z Updating files:  56% (3220/5750)
+2026-12-17T17:06:00.9111563Z Updating files:  57% (3278/5750)
+2026-12-17T17:06:00.9348597Z Updating files:  58% (3335/5750)
+2026-12-17T17:06:00.9637904Z Updating files:  59% (3393/5750)
+2026-12-17T17:06:00.9998025Z Updating files:  60% (3450/5750)
+2026-12-17T17:06:01.0286804Z Updating files:  61% (3508/5750)
+2026-12-17T17:06:01.0618074Z Updating files:  62% (3565/5750)
+2026-12-17T17:06:01.0973219Z Updating files:  63% (3623/5750)
+2026-12-17T17:06:01.1677573Z Updating files:  64% (3680/5750)
+2026-12-17T17:06:01.2103908Z Updating files:  65% (3738/5750)
+2026-12-17T17:06:01.2503427Z Updating files:  66% (3795/5750)
+2026-12-17T17:06:01.2825435Z Updating files:  67% (3853/5750)
+2026-12-17T17:06:01.3190210Z Updating files:  68% (3910/5750)
+2026-12-17T17:06:01.3545687Z Updating files:  69% (3968/5750)
+2026-12-17T17:06:01.4030384Z Updating files:  70% (4025/5750)
+2026-12-17T17:06:01.4419266Z Updating files:  71% (4083/5750)
+2026-12-17T17:06:01.4917344Z Updating files:  72% (4140/5750)
+2026-12-17T17:06:01.5381025Z Updating files:  73% (4198/5750)
+2026-12-17T17:06:01.5681175Z Updating files:  73% (4245/5750)
+2026-12-17T17:06:01.6616862Z Updating files:  74% (4255/5750)
+2026-12-17T17:06:01.7306379Z Updating files:  75% (4313/5750)
+2026-12-17T17:06:01.7712119Z Updating files:  76% (4370/5750)
+2026-12-17T17:06:01.8531346Z Updating files:  77% (4428/5750)
+2026-12-17T17:06:01.9390316Z Updating files:  78% (4485/5750)
+2026-12-17T17:06:02.0153978Z Updating files:  79% (4543/5750)
+2026-12-17T17:06:02.0674448Z Updating files:  80% (4600/5750)
+2026-12-17T17:06:02.0997701Z Updating files:  81% (4658/5750)
+2026-12-17T17:06:02.1411305Z Updating files:  82% (4715/5750)
+2026-12-17T17:06:02.1680216Z Updating files:  83% (4773/5750)
+2026-12-17T17:06:02.2013210Z Updating files:  84% (4830/5750)
+2026-12-17T17:06:02.2395641Z Updating files:  85% (4888/5750)
+2026-12-17T17:06:02.2846789Z Updating files:  86% (4945/5750)
+2026-12-17T17:06:02.3236587Z Updating files:  87% (5003/5750)
+2026-12-17T17:06:02.3564985Z Updating files:  88% (5060/5750)
+2026-12-17T17:06:02.3880845Z Updating files:  89% (5118/5750)
+2026-12-17T17:06:02.4218456Z Updating files:  90% (5175/5750)
+2026-12-17T17:06:02.4685075Z Updating files:  91% (5233/5750)
+2026-12-17T17:06:02.5049128Z Updating files:  92% (5290/5750)
+2026-12-17T17:06:02.5464091Z Updating files:  93% (5348/5750)
+2026-12-17T17:06:02.5609896Z Updating files:  94% (5405/5750)
+2026-12-17T17:06:02.6297065Z Updating files:  94% (5412/5750)
+2026-12-17T17:06:02.6967691Z Updating files:  95% (5463/5750)
+2026-12-17T17:06:02.7299613Z Updating files:  96% (5520/5750)
+2026-12-17T17:06:02.7677881Z Updating files:  97% (5578/5750)
+2026-12-17T17:06:02.8067075Z Updating files:  98% (5635/5750)
+2026-12-17T17:06:02.8421378Z Updating files:  99% (5693/5750)
+2026-12-17T17:06:02.8421658Z Updating files: 100% (5750/5750)
+2026-12-17T17:06:02.8421850Z Updating files: 100% (5750/5750), done.
+2026-12-17T17:06:02.8590859Z Switched to a new branch 'main'
+2026-12-17T17:06:02.8601471Z branch 'main' set up to track 'origin/main'.
+2026-12-17T17:06:02.8710921Z ##[endgroup]
+2026-12-17T17:06:02.8941794Z [command]"C:\Program Files\Git\bin\git.exe" log -1 --format=%H
+2026-12-17T17:06:02.9120244Z 0103c49283e893f3659b98da0587829f872d6ccb
+2026-12-17T17:06:02.9157362Z ##[group]Removing auth
+2026-12-17T17:06:02.9157690Z Removing SSH command configuration
+2026-12-17T17:06:02.9165480Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-17T17:06:02.9450305Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-17T17:06:03.4442972Z Removing HTTP extra header
+2026-12-17T17:06:03.4452684Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-17T17:06:03.4786966Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-17T17:06:03.8629094Z Removing includeIf entries pointing to credentials config files
+2026-12-17T17:06:03.8635098Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-17T17:06:03.8800769Z includeif.gitdir:C:/runner/_work/spaceport/spaceport/.git.path
+2026-12-17T17:06:03.8801132Z includeif.gitdir:C:/runner/_work/spaceport/spaceport/.git/worktrees/*.path
+2026-12-17T17:06:03.8801409Z includeif.gitdir:/github/workspace/.git.path
+2026-12-17T17:06:03.8801687Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-17T17:06:03.8830193Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:C:/runner/_work/spaceport/spaceport/.git.path
+2026-12-17T17:06:03.8997272Z C:\runner\_work\_temp\git-credentials-bd77bc54-9f4a-4e03-9244-17fbebb28c32.config
+2026-12-17T17:06:03.9030066Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:C:/runner/_work/spaceport/spaceport/.git.path C\:\\runner\\_work\\_temp\\git\-credentials\-bd77bc54\-9f4a\-4e03\-9244\-17fbebb28c32\.config
+2026-12-17T17:06:03.9311272Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:C:/runner/_work/spaceport/spaceport/.git/worktrees/*.path
+2026-12-17T17:06:03.9508789Z C:\runner\_work\_temp\git-credentials-bd77bc54-9f4a-4e03-9244-17fbebb28c32.config
+2026-12-17T17:06:03.9544848Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:C:/runner/_work/spaceport/spaceport/.git/worktrees/*.path C\:\\runner\\_work\\_temp\\git\-credentials\-bd77bc54\-9f4a\-4e03\-9244\-17fbebb28c32\.config
+2026-12-17T17:06:03.9772971Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-17T17:06:04.0047614Z /github/runner_temp/git-credentials-bd77bc54-9f4a-4e03-9244-17fbebb28c32.config
+2026-12-17T17:06:04.0089572Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-bd77bc54\-9f4a\-4e03\-9244\-17fbebb28c32\.config
+2026-12-17T17:06:04.0372104Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-17T17:06:04.0549105Z /github/runner_temp/git-credentials-bd77bc54-9f4a-4e03-9244-17fbebb28c32.config
+2026-12-17T17:06:04.0581408Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-bd77bc54\-9f4a\-4e03\-9244\-17fbebb28c32\.config
+2026-12-17T17:06:04.0788728Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-17T17:06:04.5343173Z Removing credentials config 'C:\runner\_work\_temp\git-credentials-bd77bc54-9f4a-4e03-9244-17fbebb28c32.config'
+2026-12-17T17:06:04.5360793Z ##[endgroup]
+2026-12-17T17:06:04.5747857Z ##[group]Run rustup show
+2026-12-17T17:06:04.5748098Z rustup show
+2026-12-17T17:06:04.5758380Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-17T17:06:04.5758828Z env:
+2026-12-17T17:06:04.5759253Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-17T17:06:04.5759552Z   BLACKSMITH_RUNNER_MESSAGE_WAIT_MS: 378
+2026-12-17T17:06:04.5759874Z   BLACKSMITH_RUNNER_ACQUIRE_JOB_MS: 908
+2026-12-17T17:06:04.5760205Z   GITHUB_REPO_NAME: 2389-research/spaceport
+2026-12-17T17:06:04.5760517Z ##[endgroup]
+2026-12-17T17:06:04.6883726Z Default host: x86_64-pc-windows-msvc
+2026-12-17T17:06:04.6884180Z rustup home:  C:\Users\runneradmin\.rustup
+2026-12-17T17:06:04.6884409Z 
+2026-12-17T17:06:04.6936277Z info: syncing channel updates for 1.100.0-x86_64-pc-windows-msvc
+2026-12-17T17:06:04.8988534Z info: latest update on 2026-11-12 for version 1.100.0 (0ef1bc386 2026-11-09)
+2026-12-17T17:06:04.8993050Z info: downloading 5 components
+2026-12-17T17:06:12.9851225Z installed toolchains
+2026-12-17T17:06:12.9868291Z --------------------
+2026-12-17T17:06:12.9868597Z stable-x86_64-pc-windows-msvc (default)
+2026-12-17T17:06:12.9868846Z 
+2026-12-17T17:06:12.9868982Z active toolchain
+2026-12-17T17:06:12.9869219Z ----------------
+2026-12-17T17:06:12.9869474Z name: 1.100.0-x86_64-pc-windows-msvc
+2026-12-17T17:06:12.9869942Z active because: overridden by 'C:\runner\_work\spaceport\spaceport\rust-toolchain.toml'
+2026-12-17T17:06:12.9870656Z installed targets:
+2026-12-17T17:06:12.9870995Z   x86_64-pc-windows-msvc
+2026-12-17T17:06:13.0731880Z ##[group]Run Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+2026-12-17T17:06:13.0732209Z with:
+2026-12-17T17:06:13.0732844Z   key: native-windows-2025
+2026-12-17T17:06:13.0733060Z   save-if: true
+2026-12-17T17:06:13.0733223Z   prefix-key: v0-rust
+2026-12-17T17:06:13.0733397Z   add-job-id-key: true
+2026-12-17T17:06:13.0733594Z   add-rust-environment-hash-key: true
+2026-12-17T17:06:13.0733807Z   cache-targets: true
+2026-12-17T17:06:13.0733989Z   cache-all-crates: false
+2026-12-17T17:06:13.0734230Z   cache-workspace-crates: false
+2026-12-17T17:06:13.0734428Z   cache-provider: github
+2026-12-17T17:06:13.0734598Z   cache-bin: true
+2026-12-17T17:06:13.0734764Z   lookup-only: false
+2026-12-17T17:06:13.0734915Z   cmd-format: {0}
+2026-12-17T17:06:13.0735066Z env:
+2026-12-17T17:06:13.0735222Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-17T17:06:13.0735409Z   BLACKSMITH_RUNNER_MESSAGE_WAIT_MS: 378
+2026-12-17T17:06:13.0735606Z   BLACKSMITH_RUNNER_ACQUIRE_JOB_MS: 908
+2026-12-17T17:06:13.0735867Z   GITHUB_REPO_NAME: 2389-research/spaceport
+2026-12-17T17:06:13.0736062Z ##[endgroup]
+2026-12-17T17:06:14.5297492Z ##[group]Cache Configuration
+2026-12-17T17:06:14.5297746Z Cache Provider:
+2026-12-17T17:06:14.5297905Z     github
+2026-12-17T17:06:14.5298056Z Workspaces:
+2026-12-17T17:06:14.5298225Z     C:\runner\_work\spaceport\spaceport
+2026-12-17T17:06:14.5298422Z Cache Paths:
+2026-12-17T17:06:14.5298585Z     C:\Users\runneradmin\.cargo\bin
+2026-12-17T17:06:14.5298790Z     C:\Users\runneradmin\.cargo\.crates.toml
+2026-12-17T17:06:14.5299058Z     C:\Users\runneradmin\.cargo\.crates2.json
+2026-12-17T17:06:14.5299288Z     C:\Users\runneradmin\.cargo\registry
+2026-12-17T17:06:14.5299517Z     C:\Users\runneradmin\.cargo\git
+2026-12-17T17:06:14.5299764Z     C:\runner\_work\spaceport\spaceport\target
+2026-12-17T17:06:14.5299995Z Restore Key:
+2026-12-17T17:06:14.5300251Z     v0-rust-native-windows-2025-windows-native-Windows_NT-x64-34081e52
+2026-12-17T17:06:14.5300561Z Cache Key:
+2026-12-17T17:06:14.5300797Z     v0-rust-native-windows-2025-windows-native-Windows_NT-x64-34081e52-94b97f36
+2026-12-17T17:06:14.5301064Z .. Prefix:
+2026-12-17T17:06:14.5301278Z   - v0-rust-native-windows-2025-windows-native-Windows_NT-x64
+2026-12-17T17:06:14.5301525Z .. Environment considered:
+2026-12-17T17:06:14.5301694Z   - Rust Versions:
+2026-12-17T17:06:14.5301924Z     - 1.100.0 x86_64-pc-windows-msvc 0ef1bc386059596dada8fb65b50425aab2ea637a
+2026-12-17T17:06:14.5302236Z     - 1.97.1 x86_64-pc-windows-msvc 8bab26f4f68e0e26f0bb7960be334d5b520ea452
+2026-12-17T17:06:14.5302481Z   - CARGO_INCREMENTAL
+2026-12-17T17:06:14.5302655Z   - CARGO_PROFILE_DEV_DEBUG
+2026-12-17T17:06:14.5302838Z .. Lockfiles considered:
+2026-12-17T17:06:14.5303037Z   - C:\runner\_work\spaceport\spaceport\Cargo.lock
+2026-12-17T17:06:14.5303317Z   - C:\runner\_work\spaceport\spaceport\crates\embed-resource\Cargo.toml
+2026-12-17T17:06:14.5303622Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-acp\Cargo.toml
+2026-12-17T17:06:14.5303941Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-activation\Cargo.toml
+2026-12-17T17:06:14.5304249Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-ago\Cargo.toml
+2026-12-17T17:06:14.5304611Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-backend\Cargo.toml
+2026-12-17T17:06:14.5304926Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-browser\Cargo.toml
+2026-12-17T17:06:14.5305237Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-chat-core\Cargo.toml
+2026-12-17T17:06:14.5305684Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-chat-protocol\Cargo.toml
+2026-12-17T17:06:14.5306037Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-client\Cargo.toml
+2026-12-17T17:06:14.5306354Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-commands\Cargo.toml
+2026-12-17T17:06:14.5306689Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-control-protocol\Cargo.toml
+2026-12-17T17:06:14.5463192Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-core-client\Cargo.toml
+2026-12-17T17:06:14.5463823Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-diagnostics\Cargo.toml
+2026-12-17T17:06:14.5464147Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-endpoint\Cargo.toml
+2026-12-17T17:06:14.5464457Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-gpui\Cargo.toml
+2026-12-17T17:06:14.5464792Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-i18n\Cargo.toml
+2026-12-17T17:06:14.5465083Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-icons\Cargo.toml
+2026-12-17T17:06:14.5467549Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-keymap\Cargo.toml
+2026-12-17T17:06:14.5467899Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-launcher\Cargo.toml
+2026-12-17T17:06:14.5468230Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-lenient\Cargo.toml
+2026-12-17T17:06:14.5468536Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-live\Cargo.toml
+2026-12-17T17:06:14.5468850Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-menu\Cargo.toml
+2026-12-17T17:06:14.5469182Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-motion\Cargo.toml
+2026-12-17T17:06:14.5469489Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-osc52\Cargo.toml
+2026-12-17T17:06:14.5469811Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-palette\Cargo.toml
+2026-12-17T17:06:14.5470153Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-panes\Cargo.toml
+2026-12-17T17:06:14.5470467Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-protocol\Cargo.toml
+2026-12-17T17:06:14.5470791Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-release-notes\Cargo.toml
+2026-12-17T17:06:14.5471119Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-remote\Cargo.toml
+2026-12-17T17:06:14.5471419Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-reorder\Cargo.toml
+2026-12-17T17:06:14.5471738Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-rex-client\Cargo.toml
+2026-12-17T17:06:14.5472076Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-settings-window\Cargo.toml
+2026-12-17T17:06:14.5472409Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-settings\Cargo.toml
+2026-12-17T17:06:14.5472715Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-sidebar\Cargo.toml
+2026-12-17T17:06:14.5473026Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-sound\Cargo.toml
+2026-12-17T17:06:14.5473482Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-state-file\Cargo.toml
+2026-12-17T17:06:14.5473806Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-terminal\Cargo.toml
+2026-12-17T17:06:14.5474121Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-textfield\Cargo.toml
+2026-12-17T17:06:14.5474430Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-truncate\Cargo.toml
+2026-12-17T17:06:14.5474772Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-web-url\Cargo.toml
+2026-12-17T17:06:14.5475098Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-widgets\Cargo.toml
+2026-12-17T17:06:14.5475395Z   - C:\runner\_work\spaceport\spaceport\crates\spaceport-words\Cargo.toml
+2026-12-17T17:06:14.5475682Z   - C:\runner\_work\spaceport\spaceport\rust-toolchain.toml
+2026-12-17T17:06:14.5476091Z ##[endgroup]
+2026-12-17T17:06:14.5476203Z 
+2026-12-17T17:06:14.5476290Z ... Restoring cache ...
+2026-12-17T17:06:14.7767504Z Cache hit for: v0-rust-native-windows-2025-windows-native-Windows_NT-x64-34081e52-94b97f36
+2026-12-17T17:06:15.8168207Z Received 327155712 of 697661509 (46.9%), 306.8 MBs/sec
+2026-12-17T17:06:16.8276918Z Received 671088640 of 697661509 (96.2%), 316.2 MBs/sec
+2026-12-17T17:06:16.8880370Z Received 697661509 of 697661509 (100.0%), 318.8 MBs/sec
+2026-12-17T17:06:16.8887355Z Cache Size: ~665 MB (697661509 B)
+2026-12-17T17:06:16.8964448Z [command]"C:\Program Files\Git\usr\bin\tar.exe" -xf C:/runner/_work/_temp/7a854b81-94ef-44ae-bf46-7415d512276a/cache.tzst -P -C C:/runner/_work/spaceport/spaceport --force-local --use-compress-program "zstd -d"
+2026-12-17T17:06:32.9320889Z Cache restored successfully
+2026-12-17T17:06:32.9792804Z Restored from cache key "v0-rust-native-windows-2025-windows-native-Windows_NT-x64-34081e52-94b97f36" full match: true.
+2026-12-17T17:06:33.1353125Z ##[group]Run echo "HERDR_TEST_BINARY=$(python scripts/install-herdr-windows.py "$RUNNER_TEMP/herdr")" >> "$GITHUB_ENV"
+2026-12-17T17:06:33.1354426Z echo "HERDR_TEST_BINARY=$(python scripts/install-herdr-windows.py "$RUNNER_TEMP/herdr")" >> "$GITHUB_ENV"
+2026-12-17T17:06:33.1363473Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-17T17:06:33.1363793Z env:
+2026-12-17T17:06:33.1364032Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-17T17:06:33.1364341Z   BLACKSMITH_RUNNER_MESSAGE_WAIT_MS: 378
+2026-12-17T17:06:33.1364564Z   BLACKSMITH_RUNNER_ACQUIRE_JOB_MS: 908
+2026-12-17T17:06:33.1364798Z   GITHUB_REPO_NAME: 2389-research/spaceport
+2026-12-17T17:06:33.1365028Z   CACHE_ON_FAILURE: false
+2026-12-17T17:06:33.1365200Z   CARGO_INCREMENTAL: 0
+2026-12-17T17:06:33.1365365Z ##[endgroup]
+2026-12-17T17:06:34.1274979Z ##[group]Run pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/set-display-resolution.ps1
+2026-12-17T17:06:34.1275491Z pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/set-display-resolution.ps1
+2026-12-17T17:06:34.1281740Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-17T17:06:34.1281986Z env:
+2026-12-17T17:06:34.1282139Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-17T17:06:34.1282322Z   BLACKSMITH_RUNNER_MESSAGE_WAIT_MS: 378
+2026-12-17T17:06:34.1282510Z   BLACKSMITH_RUNNER_ACQUIRE_JOB_MS: 908
+2026-12-17T17:06:34.1282706Z   GITHUB_REPO_NAME: 2389-research/spaceport
+2026-12-17T17:06:34.1282894Z   CACHE_ON_FAILURE: false
+2026-12-17T17:06:34.1283058Z   CARGO_INCREMENTAL: 0
+2026-12-17T17:06:34.1283251Z   HERDR_TEST_BINARY: C:\runner\_work\_temp\herdr\herdr.exe
+2026-12-17T17:06:34.1283456Z ##[endgroup]
+2026-12-17T17:06:35.0798281Z Current display: 1024x768
+2026-12-17T17:06:35.0962656Z ChangeDisplaySettings returned 0; display is now 1920x1080
+2026-12-17T17:06:35.1937902Z ##[group]Run skip=()
+2026-12-17T17:06:35.1938296Z skip=()
+2026-12-17T17:06:35.1938684Z if [[ $RUNNER == windows-11-arm ]]; then skip=(--skip native_gui_live); fi
+2026-12-17T17:06:35.1939148Z cargo test --locked -p spaceport-gpui --features integration-test --test live_gui -- --ignored --nocapture --test-threads=1 "${skip[@]}"
+2026-12-17T17:06:35.1946198Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-17T17:06:35.1946460Z env:
+2026-12-17T17:06:35.1946622Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-17T17:06:35.1946805Z   BLACKSMITH_RUNNER_MESSAGE_WAIT_MS: 378
+2026-12-17T17:06:35.1947007Z   BLACKSMITH_RUNNER_ACQUIRE_JOB_MS: 908
+2026-12-17T17:06:35.1947207Z   GITHUB_REPO_NAME: 2389-research/spaceport
+2026-12-17T17:06:35.1947408Z   CACHE_ON_FAILURE: false
+2026-12-17T17:06:35.1947576Z   CARGO_INCREMENTAL: 0
+2026-12-17T17:06:35.1947771Z   HERDR_TEST_BINARY: C:\runner\_work\_temp\herdr\herdr.exe
+2026-12-17T17:06:35.1948061Z   RUNNER: windows-2025
+2026-12-17T17:06:35.1948218Z ##[endgroup]
+2026-12-17T17:06:35.3413511Z     Updating crates.io index
+2026-12-17T17:06:44.6930583Z    Compiling spaceport-i18n v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-i18n)
+2026-12-17T17:06:44.7024969Z    Compiling spaceport-lenient v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-lenient)
+2026-12-17T17:06:44.7041999Z    Compiling embed-resource v3.0.11 (C:\runner\_work\spaceport\spaceport\crates\embed-resource)
+2026-12-17T17:06:44.7120028Z    Compiling spaceport-motion v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-motion)
+2026-12-17T17:06:44.7643900Z    Compiling gpui v0.3.0
+2026-12-17T17:06:44.7829820Z    Compiling spaceport-osc52 v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-osc52)
+2026-12-17T17:06:44.8016262Z    Compiling spaceport-reorder v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-reorder)
+2026-12-17T17:06:44.8567472Z    Compiling spaceport-gpui v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-gpui)
+2026-12-17T17:06:44.8917725Z    Compiling spaceport-words v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-words)
+2026-12-17T17:06:44.9746385Z    Compiling spaceport-ago v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-ago)
+2026-12-17T17:06:45.8040013Z    Compiling spaceport-protocol v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-protocol)
+2026-12-17T17:06:45.8045511Z    Compiling spaceport-chat-protocol v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-chat-protocol)
+2026-12-17T17:06:46.0408475Z    Compiling spaceport-web-url v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-web-url)
+2026-12-17T17:06:46.1640499Z    Compiling spaceport-state-file v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-state-file)
+2026-12-17T17:06:47.5519933Z    Compiling spaceport-client v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-client)
+2026-12-17T17:06:47.5520383Z    Compiling spaceport-backend v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-backend)
+2026-12-17T17:06:47.6874334Z    Compiling spaceport-terminal v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-terminal)
+2026-12-17T17:06:48.1955727Z    Compiling spaceport-panes v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-panes)
+2026-12-17T17:06:48.2970959Z    Compiling spaceport-rex-client v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-rex-client)
+2026-12-17T17:06:49.4621325Z    Compiling spaceport-commands v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-commands)
+2026-12-17T17:06:49.7556245Z    Compiling spaceport-settings v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-settings)
+2026-12-17T17:06:51.0472845Z    Compiling spaceport-activation v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-activation)
+2026-12-17T17:06:51.3789900Z    Compiling spaceport-release-notes v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-release-notes)
+2026-12-17T17:06:51.4443405Z    Compiling spaceport-remote v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-remote)
+2026-12-17T17:06:51.6947979Z    Compiling spaceport-truncate v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-truncate)
+2026-12-17T17:06:51.9046307Z    Compiling spaceport-diagnostics v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-diagnostics)
+2026-12-17T17:06:52.2431929Z    Compiling spaceport-core-client v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-core-client)
+2026-12-17T17:06:52.6875244Z    Compiling spaceport-control-protocol v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-control-protocol)
+2026-12-17T17:06:54.0529089Z    Compiling spaceport-sound v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-sound)
+2026-12-17T17:06:54.5982322Z    Compiling spaceport-live v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-live)
+2026-12-17T17:06:54.9974877Z    Compiling spaceport-chat-core v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-chat-core)
+2026-12-17T17:06:55.7764051Z    Compiling spaceport-palette v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-palette)
+2026-12-17T17:06:56.2363792Z    Compiling spaceport-icons v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-icons)
+2026-12-17T17:06:56.5773056Z    Compiling spaceport-widgets v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-widgets)
+2026-12-17T17:06:56.6305399Z    Compiling gpui_renderer_d3d11 v0.3.0
+2026-12-17T17:06:56.8688259Z    Compiling spaceport-browser v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-browser)
+2026-12-17T17:06:57.2344527Z    Compiling gpui_platform_windows v0.3.0
+2026-12-17T17:06:58.3141783Z    Compiling spaceport-textfield v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-textfield)
+2026-12-17T17:06:59.3645107Z    Compiling gpui_platform v0.3.0
+2026-12-17T17:06:59.4002818Z    Compiling spaceport-settings-window v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-settings-window)
+2026-12-17T17:06:59.5462249Z    Compiling spaceport-menu v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-menu)
+2026-12-17T17:07:00.4415992Z    Compiling spaceport-sidebar v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-sidebar)
+2026-12-17T17:07:00.5896783Z    Compiling spaceport-keymap v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-keymap)
+2026-12-17T17:07:01.3033907Z    Compiling spaceport-endpoint v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-endpoint)
+2026-12-17T17:07:32.0201376Z     Finished `test` profile [unoptimized] target(s) in 56.75s
+2026-12-17T17:07:32.0692336Z      Running tests\live_gui.rs (target\debug\build\spaceport-gpui/f044ce4844801ff5\out\live_gui-f044ce4844801ff5.exe)
+2026-12-17T17:07:32.0789686Z 
+2026-12-17T17:07:32.0790190Z running 8 tests
+2026-12-17T17:07:40.5058487Z CHAT START native case locale=en-US theme=dark width=480 error=disconnected text=⁨Spaceport⁩ is not connected
+2026-12-17T17:07:40.5059406Z CHAT START native case locale=en-US theme=dark width=480 error=missing text=⁨sheprd-acp.exe⁩ was not found beside ⁨Spaceport⁩ or on PATH
+2026-12-17T17:07:40.5060281Z CHAT START native case locale=en-US theme=dark width=480 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5063323Z CHAT START native case locale=en-US theme=dark width=900 error=disconnected text=⁨Spaceport⁩ is not connected
+2026-12-17T17:07:40.5064097Z CHAT START native case locale=en-US theme=dark width=900 error=missing text=⁨sheprd-acp.exe⁩ was not found beside ⁨Spaceport⁩ or on PATH
+2026-12-17T17:07:40.5064730Z CHAT START native case locale=en-US theme=dark width=900 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5065322Z CHAT START native case locale=en-US theme=light width=480 error=disconnected text=⁨Spaceport⁩ is not connected
+2026-12-17T17:07:40.5065931Z CHAT START native case locale=en-US theme=light width=480 error=missing text=⁨sheprd-acp.exe⁩ was not found beside ⁨Spaceport⁩ or on PATH
+2026-12-17T17:07:40.5066572Z CHAT START native case locale=en-US theme=light width=480 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5067130Z CHAT START native case locale=en-US theme=light width=900 error=disconnected text=⁨Spaceport⁩ is not connected
+2026-12-17T17:07:40.5067711Z CHAT START native case locale=en-US theme=light width=900 error=missing text=⁨sheprd-acp.exe⁩ was not found beside ⁨Spaceport⁩ or on PATH
+2026-12-17T17:07:40.5068341Z CHAT START native case locale=en-US theme=light width=900 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5068988Z CHAT START native case locale=en-XA theme=dark width=480 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+2026-12-17T17:07:40.5069647Z CHAT START native case locale=en-XA theme=dark width=480 error=missing text=[⁨sheprd-acp.exe⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+2026-12-17T17:07:40.5070549Z CHAT START native case locale=en-XA theme=dark width=480 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp.exe⁩]
+2026-12-17T17:07:40.5071154Z CHAT START native case locale=en-XA theme=dark width=900 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+2026-12-17T17:07:40.5071805Z CHAT START native case locale=en-XA theme=dark width=900 error=missing text=[⁨sheprd-acp.exe⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+2026-12-17T17:07:40.5072443Z CHAT START native case locale=en-XA theme=dark width=900 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp.exe⁩]
+2026-12-17T17:07:40.5073050Z CHAT START native case locale=en-XA theme=light width=480 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+2026-12-17T17:07:40.5073679Z CHAT START native case locale=en-XA theme=light width=480 error=missing text=[⁨sheprd-acp.exe⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+2026-12-17T17:07:40.5074361Z CHAT START native case locale=en-XA theme=light width=480 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp.exe⁩]
+2026-12-17T17:07:40.5075460Z CHAT START native case locale=en-XA theme=light width=900 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+2026-12-17T17:07:40.5077158Z CHAT START native case locale=en-XA theme=light width=900 error=missing text=[⁨sheprd-acp.exe⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+2026-12-17T17:07:40.5078347Z CHAT START native case locale=en-XA theme=light width=900 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp.exe⁩]
+2026-12-17T17:07:40.5079009Z CHAT START native case locale=en-XB theme=dark width=480 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+2026-12-17T17:07:40.5079852Z CHAT START native case locale=en-XB theme=dark width=480 error=missing text=⁨sheprd-acp.exe⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+2026-12-17T17:07:40.5080844Z CHAT START native case locale=en-XB theme=dark width=480 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5081628Z CHAT START native case locale=en-XB theme=dark width=900 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+2026-12-17T17:07:40.5082505Z CHAT START native case locale=en-XB theme=dark width=900 error=missing text=⁨sheprd-acp.exe⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+2026-12-17T17:07:40.5083575Z CHAT START native case locale=en-XB theme=dark width=900 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5086871Z CHAT START native case locale=en-XB theme=light width=480 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+2026-12-17T17:07:40.5091436Z CHAT START native case locale=en-XB theme=light width=480 error=missing text=⁨sheprd-acp.exe⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+2026-12-17T17:07:40.5092161Z CHAT START native case locale=en-XB theme=light width=480 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5093354Z CHAT START native case locale=en-XB theme=light width=900 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+2026-12-17T17:07:40.5094006Z CHAT START native case locale=en-XB theme=light width=900 error=missing text=⁨sheprd-acp.exe⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+2026-12-17T17:07:40.5094699Z CHAT START native case locale=en-XB theme=light width=900 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5095163Z CHAT START native PASS: 36 flashes; focus preserved
+2026-12-17T17:07:40.5095385Z 
+2026-12-17T17:07:40.5095545Z gui.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:07:40.5096134Z CHAT START native case locale=en-US theme=dark width=480 error=disconnected text=⁨Spaceport⁩ is not connected
+2026-12-17T17:07:40.5097343Z CHAT START native case locale=en-US theme=dark width=480 error=missing text=⁨sheprd-acp.exe⁩ was not found beside ⁨Spaceport⁩ or on PATH
+2026-12-17T17:07:40.5098309Z CHAT START native case locale=en-US theme=dark width=480 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5098916Z CHAT START native case locale=en-US theme=dark width=900 error=disconnected text=⁨Spaceport⁩ is not connected
+2026-12-17T17:07:40.5111136Z CHAT START native case locale=en-US theme=dark width=900 error=missing text=⁨sheprd-acp.exe⁩ was not found beside ⁨Spaceport⁩ or on PATH
+2026-12-17T17:07:40.5112943Z CHAT START native case locale=en-US theme=dark width=900 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5113675Z CHAT START native case locale=en-US theme=light width=480 error=disconnected text=⁨Spaceport⁩ is not connected
+2026-12-17T17:07:40.5114336Z CHAT START native case locale=en-US theme=light width=480 error=missing text=⁨sheprd-acp.exe⁩ was not found beside ⁨Spaceport⁩ or on PATH
+2026-12-17T17:07:40.5115000Z CHAT START native case locale=en-US theme=light width=480 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5116577Z CHAT START native case locale=en-US theme=light width=900 error=disconnected text=⁨Spaceport⁩ is not connected
+2026-12-17T17:07:40.5117438Z CHAT START native case locale=en-US theme=light width=900 error=missing text=⁨sheprd-acp.exe⁩ was not found beside ⁨Spaceport⁩ or on PATH
+2026-12-17T17:07:40.5118112Z CHAT START native case locale=en-US theme=light width=900 error=pending text=⁨Spaceport⁩ is still looking for ⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5118958Z CHAT START native case locale=en-XA theme=dark width=480 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+2026-12-17T17:07:40.5119977Z CHAT START native case locale=en-XA theme=dark width=480 error=missing text=[⁨sheprd-acp.exe⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+2026-12-17T17:07:40.5120897Z CHAT START native case locale=en-XA theme=dark width=480 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp.exe⁩]
+2026-12-17T17:07:40.5122203Z CHAT START native case locale=en-XA theme=dark width=900 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+2026-12-17T17:07:40.5123508Z CHAT START native case locale=en-XA theme=dark width=900 error=missing text=[⁨sheprd-acp.exe⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+2026-12-17T17:07:40.5125750Z CHAT START native case locale=en-XA theme=dark width=900 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp.exe⁩]
+2026-12-17T17:07:40.5126621Z CHAT START native case locale=en-XA theme=light width=480 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+2026-12-17T17:07:40.5127990Z CHAT START native case locale=en-XA theme=light width=480 error=missing text=[⁨sheprd-acp.exe⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+2026-12-17T17:07:40.5128963Z CHAT START native case locale=en-XA theme=light width=480 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp.exe⁩]
+2026-12-17T17:07:40.5130081Z CHAT START native case locale=en-XA theme=light width=900 error=disconnected text=[⁨Spaceport⁩ īīş ƞǿǿŧ ƈǿǿƞƞḗḗƈŧḗḗḓ]
+2026-12-17T17:07:40.5131030Z CHAT START native case locale=en-XA theme=light width=900 error=missing text=[⁨sheprd-acp.exe⁩ ẇȧȧş ƞǿǿŧ ƒǿǿŭŭƞḓ ƀḗḗşīīḓḗḗ ⁨Spaceport⁩ ǿǿř ǿǿƞ ƤȦȦŦĦ]
+2026-12-17T17:07:40.5132392Z CHAT START native case locale=en-XA theme=light width=900 error=pending text=[⁨Spaceport⁩ īīş şŧīīŀŀ ŀǿǿǿǿķīīƞɠ ƒǿǿř ⁨sheprd-acp.exe⁩]
+2026-12-17T17:07:40.5133063Z CHAT START native case locale=en-XB theme=dark width=480 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+2026-12-17T17:07:40.5134092Z CHAT START native case locale=en-XB theme=dark width=480 error=missing text=⁨sheprd-acp.exe⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+2026-12-17T17:07:40.5134763Z CHAT START native case locale=en-XB theme=dark width=480 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5135555Z CHAT START native case locale=en-XB theme=dark width=900 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+2026-12-17T17:07:40.5136423Z CHAT START native case locale=en-XB theme=dark width=900 error=missing text=⁨sheprd-acp.exe⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+2026-12-17T17:07:40.5153430Z CHAT START native case locale=en-XB theme=dark width=900 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5155360Z CHAT START native case locale=en-XB theme=light width=480 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+2026-12-17T17:07:40.5156470Z CHAT START native case locale=en-XB theme=light width=480 error=missing text=⁨sheprd-acp.exe⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+2026-12-17T17:07:40.5157317Z CHAT START native case locale=en-XB theme=light width=480 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5157928Z CHAT START native case locale=en-XB theme=light width=900 error=disconnected text=⁨Spaceport⁩‮ is not connected‬
+2026-12-17T17:07:40.5160015Z CHAT START native case locale=en-XB theme=light width=900 error=missing text=⁨sheprd-acp.exe⁩‮ was not found beside ‬⁨Spaceport⁩‮ or on PATH‬
+2026-12-17T17:07:40.5160838Z CHAT START native case locale=en-XB theme=light width=900 error=pending text=⁨Spaceport⁩‮ is still looking for ‬⁨sheprd-acp.exe⁩
+2026-12-17T17:07:40.5161291Z CHAT START native PASS: 36 flashes; focus preserved
+2026-12-17T17:07:40.5161667Z isolated daemon pid=7916 dir=C:\Users\RUNNER~1\AppData\Local\Temp\h6f4-1e45d120-1
+2026-12-17T17:07:40.5167654Z test chat_start::native_chat_start_errors ... ok
+2026-12-17T17:07:43.1874498Z GUI exited successfully; isolated daemon is still alive; cleaning up only owned children
+2026-12-17T17:07:43.2065671Z gui.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:07:43.2076061Z GUI step 0 (initial painted surface) verified; waiting for Cmd-T new tab
+2026-12-17T17:07:43.2281885Z GUI step 1 (Cmd-T new tab) verified; waiting for Cmd-D right split
+2026-12-17T17:07:43.2286563Z GUI step 2 (Cmd-D right split) verified; waiting for Cmd-Shift-D below split
+2026-12-17T17:07:43.2297270Z GUI step 3 (Cmd-Shift-D below split) verified; waiting for previous tab
+2026-12-17T17:07:43.2340985Z GUI step 4 (previous tab) verified; waiting for next tab
+2026-12-17T17:07:43.2365754Z GUI step 5 (next tab) verified; waiting for Cmd-Shift-N workspace
+2026-12-17T17:07:43.2369726Z GUI step 6 (Cmd-Shift-N workspace) verified; waiting for workspace navigation
+2026-12-17T17:07:43.2370246Z GUI space switch verified: blank_frames=0 retained_paints=1 gap_observed_ms=116 observation_poll_ms=100
+2026-12-17T17:07:43.2370824Z GUI step 7 (workspace navigation) verified; waiting for return to full-width tab
+2026-12-17T17:07:43.2372864Z GUI step 8 (return to full-width tab) verified; waiting for text commit + Enter output
+2026-12-17T17:07:43.2373505Z GUI shell output verified (not command echo): HERDR_GUI_6468_OK
+2026-12-17T17:07:43.2374488Z GUI step 9 (text commit + Enter output) verified; waiting for native resize
+2026-12-17T17:07:43.2375800Z GUI native resize verified: ClientSurfaceSize { cols: 112, rows: 34 } -> ClientSurfaceSize { cols: 88, rows: 28 }
+2026-12-17T17:07:43.2376414Z GUI step 10 (native resize) verified; waiting for reconnect persisted state
+2026-12-17T17:07:43.2376817Z GUI step 11 (reconnect persisted state) verified; waiting for input after reconnect
+2026-12-17T17:07:43.2377353Z GUI input pipeline verified: frames=15 focus=true active=true probe=InputProbe { actions: 7, keys: 62, text: 60, compositions_discarded: 0 }
+2026-12-17T17:07:43.2377842Z GUI fresh input after reconnect verified: HERDR_GUI_6468_OK_RECONNECTED
+2026-12-17T17:07:43.2378261Z GUI step 12 (input after reconnect) verified; waiting for external workspace pushed to idle GUI
+2026-12-17T17:07:43.2378940Z GUI external workspace push verified: id=w3 revision=1 -> 2 command_to_observed_ms=95 response_to_observed_ms=86 bound_ms=3000 observation_poll_ms=100 unchanged_connection=true unchanged_focus=true no_refresh=true
+2026-12-17T17:07:43.2379820Z GUI second window verified: boot=7916-1797527260584269400 windows=2 first_space=w1 second_space=w2 second_panes=1 separate_inbox=true
+2026-12-17T17:07:43.2380644Z GUI integration PASS: same boot=7916-1797527260584269400, 3 workspaces / 4 tabs, persisted shell output after reconnect, external workspace pushed to idle GUI, second window on its own space
+2026-12-17T17:07:43.2382356Z daemon.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:07:43.2383619Z herdr server running; you can use any herdr CLI command in another terminal.
+2026-12-17T17:07:43.2386740Z api socket: C:\Users\RUNNER~1\AppData\Local\Temp\h6f4-1e45d120-1\a.sock
+2026-12-17T17:07:43.2387979Z client socket: C:\Users\RUNNER~1\AppData\Local\Temp\h6f4-1e45d120-1\a-client.sock
+2026-12-17T17:07:43.2389267Z logs: C:\Users\RUNNER~1\AppData\Local\Temp\h6f4-1e45d120-1\config\herdr\herdr-server.log
+2026-12-17T17:07:43.2391466Z did you mean to open the Herdr TUI? run `herdr`; you do not need `herdr server`.
+2026-12-17T17:07:43.2392812Z config/herdr/herdr-server.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:07:43.2393876Z 2026-12-17T17:07:40.999318Z  INFO herdr::logging: spawning pane terminal event="pane.spawn.start" subsystem="pane" outcome="started" pane_id=3 rows=32 cols=53 scrollback_limit_bytes=10000000
+2026-12-17T17:07:43.2394712Z 2026-12-17T17:07:41.005641Z  INFO herdr::logging: pane child spawned event="pane.spawned" subsystem="pane" outcome="ok" pane_id=3 pid=1564
+2026-12-17T17:07:43.2395299Z 2026-12-17T17:07:41.005822Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T17:07:43.2395861Z 2026-12-17T17:07:41.109248Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T17:07:43.2396520Z 2026-12-17T17:07:41.133312Z  INFO herdr::logging: spawning pane terminal event="pane.spawn.start" subsystem="pane" outcome="started" pane_id=4 rows=15 cols=53 scrollback_limit_bytes=10000000
+2026-12-17T17:07:43.2397192Z 2026-12-17T17:07:41.139681Z  INFO herdr::logging: pane child spawned event="pane.spawned" subsystem="pane" outcome="ok" pane_id=4 pid=3620
+2026-12-17T17:07:43.2397862Z 2026-12-17T17:07:41.139827Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T17:07:43.2398523Z 2026-12-17T17:07:41.250375Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T17:07:43.2399157Z 2026-12-17T17:07:41.250484Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T17:07:43.2399813Z 2026-12-17T17:07:41.359537Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T17:07:43.2400368Z 2026-12-17T17:07:41.359609Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T17:07:43.2401033Z 2026-12-17T17:07:41.473079Z  INFO herdr::logging: spawning pane terminal event="pane.spawn.start" subsystem="pane" outcome="started" pane_id=5 rows=34 cols=111 scrollback_limit_bytes=10000000
+2026-12-17T17:07:43.2401704Z 2026-12-17T17:07:41.479774Z  INFO herdr::logging: pane child spawned event="pane.spawned" subsystem="pane" outcome="ok" pane_id=5 pid=4700
+2026-12-17T17:07:43.2402299Z 2026-12-17T17:07:41.480201Z  INFO herdr::logging: workspace created event="workspace.create" subsystem="workspace" outcome="ok" workspace_id="w2" pane_id=5
+2026-12-17T17:07:43.2403132Z 2026-12-17T17:07:41.480214Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w2"
+2026-12-17T17:07:43.2403709Z 2026-12-17T17:07:41.480220Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w2" tab_id="w2:t1"
+2026-12-17T17:07:43.2404299Z 2026-12-17T17:07:41.595105Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w1"
+2026-12-17T17:07:43.2404867Z 2026-12-17T17:07:41.595136Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T17:07:43.2405433Z 2026-12-17T17:07:41.595190Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w1"
+2026-12-17T17:07:43.2406035Z 2026-12-17T17:07:41.595195Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t2"
+2026-12-17T17:07:43.2406583Z 2026-12-17T17:07:41.719867Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T17:07:43.2407261Z 2026-12-17T17:07:41.719942Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T17:07:43.2408015Z 2026-12-17T17:07:42.368618Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T17:07:43.2408781Z 2026-12-17T17:07:42.418588Z  INFO herdr::server::headless: client connected client_id=3 cols=88 rows=28 cell_width_px=8 cell_height_px=20 surface_active=true render_encoding=SemanticFrame
+2026-12-17T17:07:43.2409502Z 2026-12-17T17:07:42.421203Z  INFO herdr::server::headless: client disconnected client_id=2
+2026-12-17T17:07:43.2410039Z 2026-12-17T17:07:42.433651Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T17:07:43.2410697Z 2026-12-17T17:07:42.751131Z  INFO herdr::server::headless: client connected client_id=4 cols=88 rows=28 cell_width_px=8 cell_height_px=20 surface_active=true render_encoding=SemanticFrame
+2026-12-17T17:07:43.2411518Z 2026-12-17T17:07:42.756478Z  INFO herdr::logging: spawning pane terminal event="pane.spawn.start" subsystem="pane" outcome="started" pane_id=6 rows=28 cols=87 scrollback_limit_bytes=10000000
+2026-12-17T17:07:43.2412183Z 2026-12-17T17:07:42.762318Z  INFO herdr::logging: pane child spawned event="pane.spawned" subsystem="pane" outcome="ok" pane_id=6 pid=356
+2026-12-17T17:07:43.2412952Z 2026-12-17T17:07:42.762671Z  INFO herdr::logging: workspace created event="workspace.create" subsystem="workspace" outcome="ok" workspace_id="w3" pane_id=6
+2026-12-17T17:07:43.2413570Z 2026-12-17T17:07:42.762681Z  INFO herdr::logging: workspace renamed event="workspace.rename" subsystem="workspace" outcome="ok" workspace_id="w3"
+2026-12-17T17:07:43.2414219Z 2026-12-17T17:07:42.879794Z  INFO herdr::server::headless: client connected client_id=5 cols=80 rows=24 cell_width_px=0 cell_height_px=0 surface_active=true render_encoding=SemanticFrame
+2026-12-17T17:07:43.2414871Z 2026-12-17T17:07:42.897277Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w1" tab_id="w1:t1"
+2026-12-17T17:07:43.2415431Z 2026-12-17T17:07:43.022904Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w2"
+2026-12-17T17:07:43.2416085Z 2026-12-17T17:07:43.022927Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w2" tab_id="w2:t1"
+2026-12-17T17:07:43.2416746Z 2026-12-17T17:07:43.022958Z  INFO herdr::logging: workspace focused event="workspace.focus" subsystem="workspace" outcome="ok" workspace_id="w2"
+2026-12-17T17:07:43.2417312Z 2026-12-17T17:07:43.023039Z  INFO herdr::logging: tab focused event="tab.focus" subsystem="tab" outcome="ok" workspace_id="w2" tab_id="w2:t1"
+2026-12-17T17:07:43.2417800Z 2026-12-17T17:07:43.138662Z  INFO herdr::server::headless: client disconnected client_id=3
+2026-12-17T17:07:43.2418191Z 2026-12-17T17:07:43.138803Z  INFO herdr::server::headless: client disconnected client_id=4
+2026-12-17T17:07:43.2418582Z 2026-12-17T17:07:43.141097Z  INFO herdr::server::headless: client disconnected client_id=5
+2026-12-17T17:07:43.2926909Z test native_gui_live ... ok
+2026-12-17T17:07:44.7616093Z ABOUT native PASS: Spaceport and upstream attribution glyphs, narrow layouts and focus
+2026-12-17T17:07:44.7616781Z LOCAL CONTROLS native PASS: local actions, popup isolation and focus at two sizes
+2026-12-17T17:07:44.7617159Z 
+2026-12-17T17:07:44.7617345Z gui.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:07:44.7617816Z ABOUT native PASS: Spaceport and upstream attribution glyphs, narrow layouts and focus
+2026-12-17T17:07:44.7618431Z LOCAL CONTROLS native PASS: local actions, popup isolation and focus at two sizes
+2026-12-17T17:07:46.1339763Z ABOUT native PASS: Spaceport and upstream attribution glyphs, narrow layouts and focus
+2026-12-17T17:07:46.1340516Z LOCAL CONTROLS native PASS: local actions, popup isolation and focus at two sizes
+2026-12-17T17:07:46.1341132Z 
+2026-12-17T17:07:46.1341490Z gui.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:07:46.1342548Z ABOUT native PASS: Spaceport and upstream attribution glyphs, narrow layouts and focus
+2026-12-17T17:07:46.1343027Z LOCAL CONTROLS native PASS: local actions, popup isolation and focus at two sizes
+2026-12-17T17:07:46.1355807Z test native_local_controls ... ok
+2026-12-17T17:07:46.6982546Z NOTIFICATIONS native PASS: all four offline previews drawn at narrow/wide sizes; disabled/delayed policy bypass and inert offline command verified
+2026-12-17T17:07:46.6983080Z test native_notifications ... ok
+2026-12-17T17:07:46.6986322Z 
+2026-12-17T17:07:46.6989682Z gui.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:07:46.7006919Z NOTIFICATIONS native PASS: all four offline previews drawn at narrow/wide sizes; disabled/delayed policy bypass and inert offline command verified
+2026-12-17T17:07:46.9618403Z SHARED SETTINGS native PASS: one unreadable value kept its default beside a value that still applied
+2026-12-17T17:07:46.9618731Z 
+2026-12-17T17:07:46.9618988Z gui.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:07:46.9619450Z SHARED SETTINGS native PASS: one unreadable value kept its default beside a value that still applied
+2026-12-17T17:07:46.9636856Z test native_shared_settings_fallback ... ok
+2026-12-17T17:07:58.0699393Z SIDEBAR native symbol cascade: symbol cascade skipped (no Nerd Font installed)
+2026-12-17T17:07:58.0700377Z SIDEBAR native bidi: isolation marks take no room; Hebrew in visual order; en-XB "semeht 838 fo 838"
+2026-12-17T17:07:58.0700684Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0701540Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0702174Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0702416Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0703123Z SIDEBAR frame=0 input="herdr" PaintedText { bounds: Bounds { origin: Point { x: 90px, y: 123px }, size: Size { 173px × 16px } }, mask: Bounds { origin: Point { x: 90px, y: 123px }, size: Size { 173px × 16px } }, cached: "herdr", glyph_text: "herdr", width: 35.15625px, clipped: false }
+2026-12-17T17:07:58.0704184Z SIDEBAR frame=0 input="main" PaintedText { bounds: Bounds { origin: Point { x: 72px, y: 139px }, size: Size { 191px × 16px } }, mask: Bounds { origin: Point { x: 72px, y: 139px }, size: Size { 191px × 16px } }, cached: "main", glyph_text: "main", width: 28.125px, clipped: false }
+2026-12-17T17:07:58.0705181Z SIDEBAR frame=0 input="1256789" PaintedText { bounds: Bounds { origin: Point { x: 72px, y: 219px }, size: Size { 191px × 16px } }, mask: Bounds { origin: Point { x: 72px, y: 219px }, size: Size { 191px × 16px } }, cached: "1256789", glyph_text: "1256789", width: 49.21875px, clipped: false }
+2026-12-17T17:07:58.0706482Z SIDEBAR frame=0 input="herdr-gpui-sidebar-rendering-regression-investigation" PaintedText { bounds: Bounds { origin: Point { x: 90px, y: 163px }, size: Size { 173px × 16px } }, mask: Bounds { origin: Point { x: 90px, y: 163px }, size: Size { 173px × 16px } }, cached: "herdr-gpui-sidebar-rend…", glyph_text: "herdr-gpui-sidebar-rend…", width: 168.75px, clipped: false }
+2026-12-17T17:07:58.0707907Z SIDEBAR frame=0 input="fix/sidebar-label-width-and-overflow-regression" PaintedText { bounds: Bounds { origin: Point { x: 72px, y: 179px }, size: Size { 191px × 16px } }, mask: Bounds { origin: Point { x: 72px, y: 179px }, size: Size { 191px × 16px } }, cached: "fix/sidebar-label-width-an…", glyph_text: "fix/sidebar-label-width-an…", width: 189.84375px, clipped: false }
+2026-12-17T17:07:58.0708825Z SIDEBAR verified frame=0 mode=Classic { density: Comfortable, style: Flat } viewport=Size { 1200px × 780px } clipped=0
+2026-12-17T17:07:58.0709298Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0709519Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0709760Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0709988Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0710199Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0710410Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0710783Z SIDEBAR verified frame=1 mode=Classic { density: Comfortable, style: Flat } viewport=Size { 1200px × 852px } clipped=0
+2026-12-17T17:07:58.0711116Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0711337Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0711553Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0711779Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0712161Z SIDEBAR verified frame=2 mode=Classic { density: Comfortable, style: Flat } viewport=Size { 1200px × 852px } clipped=0
+2026-12-17T17:07:58.0712488Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0712711Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0712923Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0713148Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0713528Z SIDEBAR verified frame=3 mode=Classic { density: Comfortable, style: Flat } viewport=Size { 1200px × 852px } clipped=0
+2026-12-17T17:07:58.0713851Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0714077Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0714459Z SIDEBAR verified frame=4 mode=Classic { density: Comfortable, style: Flat } viewport=Size { 640px × 472px } clipped=0
+2026-12-17T17:07:58.0715131Z SIDEBAR verified frame=5 mode=Classic { density: Comfortable, style: Flat } viewport=Size { 640px × 472px } clipped=0
+2026-12-17T17:07:58.0715704Z SIDEBAR verified frame=6 mode=Classic { density: Comfortable, style: Flat } viewport=Size { 640px × 472px } clipped=0
+2026-12-17T17:07:58.0716026Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0716261Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0716472Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0716690Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0717074Z SIDEBAR verified frame=7 mode=Classic { density: Comfortable, style: Flat } viewport=Size { 1000px × 722px } clipped=0
+2026-12-17T17:07:58.0717398Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0717627Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0717844Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0718066Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0718465Z SIDEBAR verified frame=8 mode=Classic { density: Comfortable, style: Flat } viewport=Size { 1000px × 722px } clipped=0
+2026-12-17T17:07:58.0718791Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0719019Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0719231Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0719452Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0719867Z SIDEBAR verified frame=9 mode=Classic { density: Comfortable, style: Flat } viewport=Size { 1000px × 722px } clipped=0
+2026-12-17T17:07:58.0720212Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0720434Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0720642Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0720835Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0721197Z SIDEBAR verified frame=10 mode=Classic { density: Comfortable, style: Flat } viewport=Size { 800px × 672px } clipped=0
+2026-12-17T17:07:58.0721539Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0721736Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0722086Z SIDEBAR verified frame=11 mode=Classic { density: Comfortable, style: Flat } viewport=Size { 800px × 672px } clipped=0
+2026-12-17T17:07:58.0722415Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0722603Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0722828Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0723209Z SIDEBAR verified frame=12 mode=Classic { density: Normal, style: Flat } viewport=Size { 800px × 672px } clipped=0
+2026-12-17T17:07:58.0723516Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0723740Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0723961Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0724191Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0724398Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0724624Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0724998Z SIDEBAR verified frame=13 mode=Classic { density: Normal, style: Flat } viewport=Size { 1200px × 852px } clipped=0
+2026-12-17T17:07:58.0725312Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0725529Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0725734Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0725956Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0726320Z SIDEBAR verified frame=14 mode=Classic { density: Normal, style: Flat } viewport=Size { 1200px × 852px } clipped=0
+2026-12-17T17:07:58.0726625Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0726848Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0727056Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0727274Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0727731Z SIDEBAR verified frame=15 mode=Classic { density: Normal, style: Flat } viewport=Size { 1200px × 852px } clipped=0
+2026-12-17T17:07:58.0728109Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0728336Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0728709Z SIDEBAR verified frame=16 mode=Classic { density: Normal, style: Flat } viewport=Size { 640px × 472px } clipped=0
+2026-12-17T17:07:58.0729291Z SIDEBAR verified frame=17 mode=Classic { density: Normal, style: Flat } viewport=Size { 640px × 472px } clipped=0
+2026-12-17T17:07:58.0729785Z SIDEBAR verified frame=18 mode=Classic { density: Normal, style: Flat } viewport=Size { 640px × 472px } clipped=0
+2026-12-17T17:07:58.0730118Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0730335Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0730548Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0730769Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0731135Z SIDEBAR verified frame=19 mode=Classic { density: Normal, style: Flat } viewport=Size { 1000px × 722px } clipped=0
+2026-12-17T17:07:58.0731454Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0731676Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0731889Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0732103Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0732460Z SIDEBAR verified frame=20 mode=Classic { density: Normal, style: Flat } viewport=Size { 1000px × 722px } clipped=0
+2026-12-17T17:07:58.0732775Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0732990Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0733195Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0733410Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0733765Z SIDEBAR verified frame=21 mode=Classic { density: Normal, style: Flat } viewport=Size { 1000px × 722px } clipped=0
+2026-12-17T17:07:58.0734066Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0734295Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0734502Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0734720Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0734923Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0735142Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0735515Z SIDEBAR verified frame=22 mode=Classic { density: Normal, style: Flat } viewport=Size { 800px × 672px } clipped=0
+2026-12-17T17:07:58.0735828Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0736042Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0736252Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0736469Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0736829Z SIDEBAR verified frame=23 mode=Classic { density: Normal, style: Flat } viewport=Size { 800px × 672px } clipped=0
+2026-12-17T17:07:58.0737140Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0737362Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0737577Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0737803Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0738172Z SIDEBAR verified frame=24 mode=Classic { density: Compact, style: Flat } viewport=Size { 800px × 672px } clipped=0
+2026-12-17T17:07:58.0738491Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0738712Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0738925Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0739154Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0739373Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0739595Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0740030Z SIDEBAR verified frame=25 mode=Classic { density: Compact, style: Flat } viewport=Size { 1200px × 852px } clipped=0
+2026-12-17T17:07:58.0740437Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0740721Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0740935Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0741152Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0741518Z SIDEBAR verified frame=26 mode=Classic { density: Compact, style: Flat } viewport=Size { 1200px × 852px } clipped=0
+2026-12-17T17:07:58.0741824Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0742045Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0742272Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0742501Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0742867Z SIDEBAR verified frame=27 mode=Classic { density: Compact, style: Flat } viewport=Size { 1200px × 852px } clipped=0
+2026-12-17T17:07:58.0743171Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0743394Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0743604Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0743820Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0744049Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0744280Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0744665Z SIDEBAR verified frame=28 mode=Classic { density: Compact, style: Flat } viewport=Size { 640px × 472px } clipped=0
+2026-12-17T17:07:58.0744982Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0745197Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0745407Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0745862Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0749420Z SIDEBAR verified frame=29 mode=Classic { density: Compact, style: Flat } viewport=Size { 640px × 472px } clipped=0
+2026-12-17T17:07:58.0750007Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0750425Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0750699Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0750957Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0751349Z SIDEBAR verified frame=30 mode=Classic { density: Compact, style: Flat } viewport=Size { 640px × 472px } clipped=0
+2026-12-17T17:07:58.0751672Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0751911Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0752128Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0752354Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0752581Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0752817Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0753216Z SIDEBAR verified frame=31 mode=Classic { density: Compact, style: Flat } viewport=Size { 1000px × 722px } clipped=0
+2026-12-17T17:07:58.0753542Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0753942Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0754298Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0754619Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0755276Z SIDEBAR verified frame=32 mode=Classic { density: Compact, style: Flat } viewport=Size { 1000px × 722px } clipped=0
+2026-12-17T17:07:58.0755719Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0757688Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0759730Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0760182Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0760755Z SIDEBAR verified frame=33 mode=Classic { density: Compact, style: Flat } viewport=Size { 1000px × 722px } clipped=0
+2026-12-17T17:07:58.0761088Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0761414Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0761661Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0761961Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0762764Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0763290Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0764011Z SIDEBAR verified frame=34 mode=Classic { density: Compact, style: Flat } viewport=Size { 800px × 672px } clipped=0
+2026-12-17T17:07:58.0765603Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0767202Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0767950Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0768335Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0768768Z SIDEBAR verified frame=35 mode=Classic { density: Compact, style: Flat } viewport=Size { 800px × 672px } clipped=0
+2026-12-17T17:07:58.0770827Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0771067Z SIDEBAR child verified: sidebar-child-with-a-long…
+2026-12-17T17:07:58.0771489Z SIDEBAR verified frame=36 mode=Classic { density: Comfortable, style: Rounded } viewport=Size { 800px × 672px } clipped=0
+2026-12-17T17:07:58.0771877Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0772129Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0772347Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0772680Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0773092Z SIDEBAR verified frame=37 mode=Classic { density: Comfortable, style: Rounded } viewport=Size { 1200px × 1012px } clipped=0
+2026-12-17T17:07:58.0773544Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0773768Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0773978Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0774204Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0774606Z SIDEBAR verified frame=38 mode=Classic { density: Comfortable, style: Rounded } viewport=Size { 1200px × 1012px } clipped=0
+2026-12-17T17:07:58.0774951Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0775181Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0775429Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0775699Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0776212Z SIDEBAR verified frame=39 mode=Classic { density: Comfortable, style: Rounded } viewport=Size { 1200px × 1012px } clipped=0
+2026-12-17T17:07:58.0776750Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0777069Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0777490Z SIDEBAR verified frame=40 mode=Classic { density: Comfortable, style: Rounded } viewport=Size { 640px × 632px } clipped=0
+2026-12-17T17:07:58.0778012Z SIDEBAR verified frame=41 mode=Classic { density: Comfortable, style: Rounded } viewport=Size { 640px × 632px } clipped=0
+2026-12-17T17:07:58.0778542Z SIDEBAR verified frame=42 mode=Classic { density: Comfortable, style: Rounded } viewport=Size { 640px × 632px } clipped=0
+2026-12-17T17:07:58.0778898Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0779143Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0779374Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0779741Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0780159Z SIDEBAR verified frame=43 mode=Classic { density: Comfortable, style: Rounded } viewport=Size { 1000px × 882px } clipped=0
+2026-12-17T17:07:58.0780519Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0780743Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0780961Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0781183Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0781577Z SIDEBAR verified frame=44 mode=Classic { density: Comfortable, style: Rounded } viewport=Size { 1000px × 882px } clipped=0
+2026-12-17T17:07:58.0781931Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0782245Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0782473Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0782698Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0783537Z SIDEBAR verified frame=45 mode=Classic { density: Comfortable, style: Rounded } viewport=Size { 1000px × 882px } clipped=0
+2026-12-17T17:07:58.0784044Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0784451Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0784717Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0785072Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0785396Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0785700Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0786188Z SIDEBAR verified frame=46 mode=Classic { density: Comfortable, style: Rounded } viewport=Size { 800px × 832px } clipped=0
+2026-12-17T17:07:58.0786653Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0786878Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0787170Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0787476Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0787934Z SIDEBAR verified frame=47 mode=Classic { density: Comfortable, style: Rounded } viewport=Size { 800px × 832px } clipped=0
+2026-12-17T17:07:58.0788349Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0788577Z SIDEBAR child verified: sidebar-child-with…
+2026-12-17T17:07:58.0788788Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0789033Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0789440Z SIDEBAR verified frame=48 mode=Classic { density: Normal, style: Rounded } viewport=Size { 800px × 832px } clipped=0
+2026-12-17T17:07:58.0789870Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0790112Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0790346Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0790582Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0790799Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0791033Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0791453Z SIDEBAR verified frame=49 mode=Classic { density: Normal, style: Rounded } viewport=Size { 1200px × 1012px } clipped=0
+2026-12-17T17:07:58.0791856Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0792100Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0792334Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0792565Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0792958Z SIDEBAR verified frame=50 mode=Classic { density: Normal, style: Rounded } viewport=Size { 1200px × 1012px } clipped=0
+2026-12-17T17:07:58.0793298Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0793528Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0793743Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0794007Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0794401Z SIDEBAR verified frame=51 mode=Classic { density: Normal, style: Rounded } viewport=Size { 1200px × 1012px } clipped=0
+2026-12-17T17:07:58.0794934Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0795266Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0795483Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0795686Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0796060Z SIDEBAR verified frame=52 mode=Classic { density: Normal, style: Rounded } viewport=Size { 640px × 632px } clipped=0
+2026-12-17T17:07:58.0796394Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0796845Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0797237Z SIDEBAR verified frame=53 mode=Classic { density: Normal, style: Rounded } viewport=Size { 640px × 632px } clipped=0
+2026-12-17T17:07:58.0797593Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0797863Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0798227Z SIDEBAR verified frame=54 mode=Classic { density: Normal, style: Rounded } viewport=Size { 640px × 632px } clipped=0
+2026-12-17T17:07:58.0798854Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0799159Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0799385Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0799606Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0799873Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0800287Z SIDEBAR verified frame=55 mode=Classic { density: Normal, style: Rounded } viewport=Size { 1000px × 882px } clipped=0
+2026-12-17T17:07:58.0800630Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0800863Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0801192Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0801546Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0801935Z SIDEBAR verified frame=56 mode=Classic { density: Normal, style: Rounded } viewport=Size { 1000px × 882px } clipped=0
+2026-12-17T17:07:58.0802370Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0802602Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0802822Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0803061Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0803632Z SIDEBAR verified frame=57 mode=Classic { density: Normal, style: Rounded } viewport=Size { 1000px × 882px } clipped=0
+2026-12-17T17:07:58.0804117Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0804539Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0804753Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0804978Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0805200Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0805426Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0805806Z SIDEBAR verified frame=58 mode=Classic { density: Normal, style: Rounded } viewport=Size { 800px × 832px } clipped=0
+2026-12-17T17:07:58.0806124Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0806436Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0806729Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0806948Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0807317Z SIDEBAR verified frame=59 mode=Classic { density: Normal, style: Rounded } viewport=Size { 800px × 832px } clipped=0
+2026-12-17T17:07:58.0807647Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0807870Z SIDEBAR child verified: sidebar-child-with-a-l…
+2026-12-17T17:07:58.0808077Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0808305Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0808683Z SIDEBAR verified frame=60 mode=Classic { density: Compact, style: Rounded } viewport=Size { 800px × 832px } clipped=0
+2026-12-17T17:07:58.0809006Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0809229Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0809444Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0809729Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0809951Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0810172Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0810565Z SIDEBAR verified frame=61 mode=Classic { density: Compact, style: Rounded } viewport=Size { 1200px × 1012px } clipped=0
+2026-12-17T17:07:58.0810891Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0811117Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0811328Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0811547Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0811928Z SIDEBAR verified frame=62 mode=Classic { density: Compact, style: Rounded } viewport=Size { 1200px × 1012px } clipped=0
+2026-12-17T17:07:58.0812334Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0812555Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0812761Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0813160Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0813635Z SIDEBAR verified frame=63 mode=Classic { density: Compact, style: Rounded } viewport=Size { 1200px × 1012px } clipped=0
+2026-12-17T17:07:58.0813956Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0814238Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0814463Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0814737Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0815061Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0815401Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0815776Z SIDEBAR verified frame=64 mode=Classic { density: Compact, style: Rounded } viewport=Size { 640px × 632px } clipped=0
+2026-12-17T17:07:58.0816101Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0816321Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0816542Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0816777Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0817155Z SIDEBAR verified frame=65 mode=Classic { density: Compact, style: Rounded } viewport=Size { 640px × 632px } clipped=0
+2026-12-17T17:07:58.0817480Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0817701Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0817909Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0818137Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0818507Z SIDEBAR verified frame=66 mode=Classic { density: Compact, style: Rounded } viewport=Size { 640px × 632px } clipped=0
+2026-12-17T17:07:58.0818830Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0819053Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0819264Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0819479Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0819739Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0819971Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0820448Z SIDEBAR verified frame=67 mode=Classic { density: Compact, style: Rounded } viewport=Size { 1000px × 882px } clipped=0
+2026-12-17T17:07:58.0820888Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0821127Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0821347Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0821569Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0821948Z SIDEBAR verified frame=68 mode=Classic { density: Compact, style: Rounded } viewport=Size { 1000px × 882px } clipped=0
+2026-12-17T17:07:58.0822268Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0822486Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0822696Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0822921Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0823314Z SIDEBAR verified frame=69 mode=Classic { density: Compact, style: Rounded } viewport=Size { 1000px × 882px } clipped=0
+2026-12-17T17:07:58.0823651Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0823875Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0824085Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0824306Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0824655Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0824868Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0825247Z SIDEBAR verified frame=70 mode=Classic { density: Compact, style: Rounded } viewport=Size { 800px × 832px } clipped=0
+2026-12-17T17:07:58.0825566Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0825786Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0826004Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0826223Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0827545Z SIDEBAR verified frame=71 mode=Classic { density: Compact, style: Rounded } viewport=Size { 800px × 832px } clipped=0
+2026-12-17T17:07:58.0827965Z SIDEBAR verified layout=superset
+2026-12-17T17:07:58.0828157Z SIDEBAR verified layout=orca
+2026-12-17T17:07:58.0828351Z SIDEBAR verified layout=minimal
+2026-12-17T17:07:58.0828632Z ABOUT native PASS: Spaceport and upstream attribution glyphs, narrow layouts and focus
+2026-12-17T17:07:58.0829554Z SIDEBAR native PASS: symbol cascade skipped (no Nerd Font installed); 72/72 Menlo draws (the rest larger than the display), flat and rounded normal/compact/comfortable layouts at 4 sizes, collapse/expand, menu isolation, profile popup, right-click dialogs and Unicode fields at 2 sizes; host routing, disabled selection, scoped repositories, resized host/agent glyphs, independent scroll and decoy key window
+2026-12-17T17:07:58.0830437Z 
+2026-12-17T17:07:58.0830553Z gui.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:07:58.0830949Z SIDEBAR verified frame=65 mode=Classic { density: Compact, style: Rounded } viewport=Size { 640px × 632px } clipped=0
+2026-12-17T17:07:58.0831299Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0831534Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0831753Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0831983Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0832364Z SIDEBAR verified frame=66 mode=Classic { density: Compact, style: Rounded } viewport=Size { 640px × 632px } clipped=0
+2026-12-17T17:07:58.0832693Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0832917Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0833135Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0833370Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0833587Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0833812Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0834209Z SIDEBAR verified frame=67 mode=Classic { density: Compact, style: Rounded } viewport=Size { 1000px × 882px } clipped=0
+2026-12-17T17:07:58.0834538Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0834762Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0834981Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0835208Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0835596Z SIDEBAR verified frame=68 mode=Classic { density: Compact, style: Rounded } viewport=Size { 1000px × 882px } clipped=0
+2026-12-17T17:07:58.0835928Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0836156Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0836765Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0837198Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0837626Z SIDEBAR verified frame=69 mode=Classic { density: Compact, style: Rounded } viewport=Size { 1000px × 882px } clipped=0
+2026-12-17T17:07:58.0838178Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0838619Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0839264Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0841749Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0842049Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0842638Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0843289Z SIDEBAR verified frame=70 mode=Classic { density: Compact, style: Rounded } viewport=Size { 800px × 832px } clipped=0
+2026-12-17T17:07:58.0843697Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0845236Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0845494Z SIDEBAR child verified: sidebar-child
+2026-12-17T17:07:58.0845824Z SIDEBAR child verified: sidebar-child-with-a-lon…
+2026-12-17T17:07:58.0846264Z SIDEBAR verified frame=71 mode=Classic { density: Compact, style: Rounded } viewport=Size { 800px × 832px } clipped=0
+2026-12-17T17:07:58.0847355Z SIDEBAR verified layout=superset
+2026-12-17T17:07:58.0847643Z SIDEBAR verified layout=orca
+2026-12-17T17:07:58.0847833Z SIDEBAR verified layout=minimal
+2026-12-17T17:07:58.0848122Z ABOUT native PASS: Spaceport and upstream attribution glyphs, narrow layouts and focus
+2026-12-17T17:07:58.0849136Z SIDEBAR native PASS: symbol cascade skipped (no Nerd Font installed); 72/72 Menlo draws (the rest larger than the display), flat and rounded normal/compact/comfortable layouts at 4 sizes, collapse/expand, menu isolation, profile popup, right-click dialogs and Unicode fields at 2 sizes; host routing, disabled selection, scoped repositories, resized host/agent glyphs, independent scroll and decoy key window
+2026-12-17T17:07:58.0850409Z test native_sidebar ... ok
+2026-12-17T17:07:58.3764090Z SIDEBAR native symbol cascade: symbol cascade skipped (no Nerd Font installed)
+2026-12-17T17:07:58.3765341Z SIDEBAR native bidi: isolation marks take no room; Hebrew in visual order; en-XB "semeht 838 fo 838"
+2026-12-17T17:07:58.3766521Z SIDEBAR native paint FAIL: native paint probe "sidebar-child": child label width: actual 127px, expected 179px
+2026-12-17T17:07:58.3767497Z SIDEBAR native glyphs FAIL: native paint probe "sidebar-child": child label width: actual 127px, expected 179px
+2026-12-17T17:07:58.3767934Z 
+2026-12-17T17:07:58.3768077Z gui.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:07:58.3768503Z SIDEBAR native symbol cascade: symbol cascade skipped (no Nerd Font installed)
+2026-12-17T17:07:58.3769067Z SIDEBAR native bidi: isolation marks take no room; Hebrew in visual order; en-XB "semeht 838 fo 838"
+2026-12-17T17:07:58.3769746Z SIDEBAR native paint FAIL: native paint probe "sidebar-child": child label width: actual 127px, expected 179px
+2026-12-17T17:07:58.3770377Z SIDEBAR native glyphs FAIL: native paint probe "sidebar-child": child label width: actual 127px, expected 179px
+2026-12-17T17:07:58.3791675Z test native_sidebar_probe_failure_exits_without_aborting ... ok
+2026-12-17T17:07:58.9405894Z RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":220.0,"y":129.0,"width":1058.0,"height":549.0}}
+2026-12-17T17:07:58.9420781Z RICH CHAT READY case=conversation theme=dark width=1280 height=860 hold_ms=0
+2026-12-17T17:07:58.9421110Z RICH CHAT native fixture PASS
+2026-12-17T17:07:58.9428073Z 
+2026-12-17T17:07:58.9428884Z gui.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:07:58.9429776Z RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":220.0,"y":129.0,"width":1058.0,"height":549.0}}
+2026-12-17T17:07:58.9430538Z RICH CHAT READY case=conversation theme=dark width=1280 height=860 hold_ms=0
+2026-12-17T17:07:58.9430994Z RICH CHAT native fixture PASS
+2026-12-17T17:07:59.4979291Z RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":160.0,"y":129.0,"width":484.0,"height":549.0}}
+2026-12-17T17:07:59.4979778Z RICH CHAT READY case=conversation theme=dark width=650 height=860 hold_ms=0
+2026-12-17T17:07:59.4980066Z RICH CHAT native fixture PASS
+2026-12-17T17:07:59.4980215Z 
+2026-12-17T17:07:59.4980369Z gui.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:07:59.4980694Z RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":160.0,"y":129.0,"width":484.0,"height":549.0}}
+2026-12-17T17:07:59.4981042Z RICH CHAT READY case=conversation theme=dark width=650 height=860 hold_ms=0
+2026-12-17T17:07:59.4981298Z RICH CHAT native fixture PASS
+2026-12-17T17:08:00.0050508Z RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":220.0,"y":129.0,"width":1058.0,"height":549.0}}
+2026-12-17T17:08:00.0051133Z RICH CHAT READY case=conversation theme=light width=1280 height=860 hold_ms=0
+2026-12-17T17:08:00.0051604Z RICH CHAT native fixture PASS
+2026-12-17T17:08:00.0052014Z 
+2026-12-17T17:08:00.0052319Z gui.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:08:00.0052801Z RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":220.0,"y":129.0,"width":1058.0,"height":549.0}}
+2026-12-17T17:08:00.0053333Z RICH CHAT READY case=conversation theme=light width=1280 height=860 hold_ms=0
+2026-12-17T17:08:00.0054330Z RICH CHAT native fixture PASS
+2026-12-17T17:08:00.5156372Z RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":160.0,"y":129.0,"width":484.0,"height":549.0}}
+2026-12-17T17:08:00.5156773Z RICH CHAT READY case=conversation theme=light width=650 height=860 hold_ms=0
+2026-12-17T17:08:00.5157176Z RICH CHAT native fixture PASS
+2026-12-17T17:08:00.5157382Z 
+2026-12-17T17:08:00.5157500Z gui.log (last 40 lines, at most 600 chars each):
+2026-12-17T17:08:00.5157810Z RICH CHAT GEOMETRY {"max_width":800,"viewport":{"x":160.0,"y":129.0,"width":484.0,"height":549.0}}
+2026-12-17T17:08:00.5158159Z RICH CHAT READY case=conversation theme=light width=650 height=860 hold_ms=0
+2026-12-17T17:08:00.5158416Z RICH CHAT native fixture PASS
+2026-12-17T17:08:00.5170081Z test preview_branding::native_preview_branding ... ok
+2026-12-17T17:08:00.5170273Z 
+2026-12-17T17:08:00.5170451Z test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 28.44s
+2026-12-17T17:08:00.5170676Z 
+2026-12-17T17:08:00.5487775Z ##[group]Run cargo test --locked -p spaceport-gpui --features integration-test --test accessibility_windows ui_automation_names_the_chrome_and_ctrl_f6_reaches_it -- --ignored --exact --nocapture --test-threads=1
+2026-12-17T17:08:00.5488650Z cargo test --locked -p spaceport-gpui --features integration-test --test accessibility_windows ui_automation_names_the_chrome_and_ctrl_f6_reaches_it -- --ignored --exact --nocapture --test-threads=1
+2026-12-17T17:08:00.5496216Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-17T17:08:00.5496473Z env:
+2026-12-17T17:08:00.5496630Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-17T17:08:00.5496816Z   BLACKSMITH_RUNNER_MESSAGE_WAIT_MS: 378
+2026-12-17T17:08:00.5497016Z   BLACKSMITH_RUNNER_ACQUIRE_JOB_MS: 908
+2026-12-17T17:08:00.5497218Z   GITHUB_REPO_NAME: 2389-research/spaceport
+2026-12-17T17:08:00.5497416Z   CACHE_ON_FAILURE: false
+2026-12-17T17:08:00.5497578Z   CARGO_INCREMENTAL: 0
+2026-12-17T17:08:00.5497802Z   HERDR_TEST_BINARY: C:\runner\_work\_temp\herdr\herdr.exe
+2026-12-17T17:08:00.5498026Z ##[endgroup]
+2026-12-17T17:08:01.1513648Z    Compiling spaceport-gpui v0.1.0 (C:\runner\_work\spaceport\spaceport\crates\spaceport-gpui)
+2026-12-17T17:08:01.6695353Z     Finished `test` profile [unoptimized] target(s) in 1.03s
+2026-12-17T17:08:01.7222295Z      Running tests\accessibility_windows.rs (target\debug\build\spaceport-gpui/bfd5cdf8347747db\out\accessibility_windows-bfd5cdf8347747db.exe)
+2026-12-17T17:08:01.7332273Z 
+2026-12-17T17:08:01.7332847Z running 1 test
+2026-12-17T17:08:01.7362390Z isolated daemon pid=9088 dir=C:\Users\RUNNER~1\AppData\Local\Temp\h878-2bc41618-0
+2026-12-17T17:08:02.6351429Z Window ': h878-2bc41618-0' [Window, Transform]
+2026-12-17T17:08:02.6351777Z   MenuBar 'Menu bar' [Invoke, Selection]
+2026-12-17T17:08:02.6352163Z     MenuItem 'Spaceport' [Collapsed]
+2026-12-17T17:08:02.6352447Z     MenuItem 'File' [Collapsed]
+2026-12-17T17:08:02.6352766Z     MenuItem 'Edit' [Collapsed]
+2026-12-17T17:08:02.6353040Z     MenuItem 'View' [Collapsed]
+2026-12-17T17:08:02.6353323Z     MenuItem 'Terminal' [Collapsed]
+2026-12-17T17:08:02.6353629Z     MenuItem 'Window' [Collapsed]
+2026-12-17T17:08:02.6353927Z   Button 'Back' [disabled]
+2026-12-17T17:08:02.6354195Z   Button 'Forward' [disabled]
+2026-12-17T17:08:02.6354488Z   Tab 'Activity' [Selection]
+2026-12-17T17:08:02.6354928Z     TabItem 'Workspaces' [selected=True]
+2026-12-17T17:08:02.6355187Z     TabItem 'Overview' [selected=False]
+2026-12-17T17:08:02.6355510Z     Button 'Settings' [Invoke]
+2026-12-17T17:08:02.6355795Z   Button 'Sidebar' [Expanded]
+2026-12-17T17:08:02.6356066Z   Group 'Sidebar' []
+2026-12-17T17:08:02.6356331Z     Edit 'Search workspaces' [Value]
+2026-12-17T17:08:02.6356633Z     Button 'Workspaces' [Expanded]
+2026-12-17T17:08:02.6356837Z     List 'Workspaces' []
+2026-12-17T17:08:02.6357145Z       ListItem 'h878-2bc41618-0' [selected=True]
+2026-12-17T17:08:02.6357355Z     Button 'New workspace' [Invoke]
+2026-12-17T17:08:02.6357659Z     Button 'Menu' [Invoke]
+2026-12-17T17:08:02.6358440Z     Button 'Sort agents: ⁨priority⁩' [Invoke]
+2026-12-17T17:08:02.6358648Z     List 'Agents' []
+2026-12-17T17:08:02.6358979Z     Button 'Devices: ⁨All Devices⁩, connected' [Invoke]
+2026-12-17T17:08:02.6359409Z   Tab 'Tabs' [Selection]
+2026-12-17T17:08:02.6359611Z     TabItem '1' [selected=True]
+2026-12-17T17:08:02.6359955Z       Button 'Close tab' [Invoke]
+2026-12-17T17:08:02.6360227Z   Button 'New tab' [Invoke]
+2026-12-17T17:08:02.6360502Z   Button 'Split' [Invoke]
+2026-12-17T17:08:02.6360761Z   Button 'Tab actions' [Invoke]
+2026-12-17T17:08:02.6363322Z   Document 'Terminal' [Value, Text]
+2026-12-17T17:08:02.6363545Z   StatusBar 'Status bar' []
+2026-12-17T17:08:02.6363869Z     Button 'Keep the display awake' [toggle=Off]
+2026-12-17T17:08:02.6364169Z     Button 'Theme' [Invoke]
+2026-12-17T17:08:02.6364426Z     Button 'Shortcuts' [Invoke]
+2026-12-17T17:08:02.6364700Z     Button 'Report issue' [Invoke]
+2026-12-17T17:08:02.6366767Z     Text 'Version ⁨dev⁩' []
+2026-12-17T17:08:02.6366979Z 
+2026-12-17T17:08:06.9386368Z Window ': h878-2bc41618-0' [Window, Transform]
+2026-12-17T17:08:06.9388302Z   MenuBar 'Menu bar' [Invoke, Selection]
+2026-12-17T17:08:06.9388617Z     MenuItem 'Spaceport' [Collapsed]
+2026-12-17T17:08:06.9388904Z     MenuItem 'File' [Collapsed]
+2026-12-17T17:08:06.9389173Z     MenuItem 'Edit' [Collapsed]
+2026-12-17T17:08:06.9389449Z     MenuItem 'View' [Collapsed]
+2026-12-17T17:08:06.9389717Z     MenuItem 'Terminal' [Collapsed]
+2026-12-17T17:08:06.9390038Z     MenuItem 'Window' [Collapsed]
+2026-12-17T17:08:06.9390291Z   Button 'Back' [disabled]
+2026-12-17T17:08:06.9390776Z   Button 'Forward' [disabled]
+2026-12-17T17:08:06.9391026Z   Tab 'Activity' [Selection]
+2026-12-17T17:08:06.9391280Z     TabItem 'Workspaces' [selected=True]
+2026-12-17T17:08:06.9391553Z     TabItem 'Overview' [selected=False]
+2026-12-17T17:08:06.9391832Z     Button 'Settings' [Invoke]
+2026-12-17T17:08:06.9392356Z   Button 'Sidebar' [Expanded]
+2026-12-17T17:08:06.9392546Z   Group 'Sidebar' []
+2026-12-17T17:08:06.9392720Z     Edit 'Search workspaces' [Value]
+2026-12-17T17:08:06.9392988Z     Button 'Workspaces' [Expanded]
+2026-12-17T17:08:06.9393318Z     List 'Workspaces' []
+2026-12-17T17:08:06.9393697Z       ListItem 'h878-2bc41618-0' [selected=True]
+2026-12-17T17:08:06.9393899Z     Button 'New workspace' [Invoke]
+2026-12-17T17:08:06.9394458Z     Button 'Menu' [Invoke]
+2026-12-17T17:08:06.9394994Z     Button 'Sort agents: ⁨priority⁩' [Invoke]
+2026-12-17T17:08:06.9395298Z     List 'Agents' []
+2026-12-17T17:08:06.9395634Z     Button 'Devices: ⁨All Devices⁩, connected' [Invoke]
+2026-12-17T17:08:06.9395949Z   Tab 'Tabs' [Selection]
+2026-12-17T17:08:06.9396183Z     TabItem '1' [selected=True]
+2026-12-17T17:08:06.9396418Z       Button 'Close tab' [Invoke]
+2026-12-17T17:08:06.9397762Z   Button 'New tab' [Invoke]
+2026-12-17T17:08:06.9398245Z   Button 'Split' [Invoke]
+2026-12-17T17:08:06.9398493Z   Button 'Tab actions' [Invoke]
+2026-12-17T17:08:06.9398765Z   Document 'Terminal' [Value, Text]
+2026-12-17T17:08:06.9399800Z   StatusBar 'Status bar' []
+2026-12-17T17:08:06.9400381Z     Button 'Keep the display awake' [toggle=Off]
+2026-12-17T17:08:06.9401065Z     Button 'Theme' [Invoke]
+2026-12-17T17:08:06.9401341Z     Button 'Shortcuts' [Invoke]
+2026-12-17T17:08:06.9401823Z     Button 'Report issue' [Invoke]
+2026-12-17T17:08:06.9402435Z     Text 'Version ⁨dev⁩' []
+2026-12-17T17:08:06.9402730Z focus after ^{F6} -> Button 'Sidebar' [Expanded]
+2026-12-17T17:08:06.9403051Z focus after {TAB} -> TabItem '1' [selected=True]
+2026-12-17T17:08:06.9403401Z focus after ^{F6} -> TabItem 'Workspaces' [selected=True]
+2026-12-17T17:08:06.9403787Z focus after ^{F6} -> Button 'Keep the display awake' [toggle=Off]
+2026-12-17T17:08:06.9404156Z focus after +{TAB} -> Button 'Report issue' [Invoke]
+2026-12-17T17:08:06.9404944Z focus after {ESC} -> Document 'Terminal' [Value, Text]
+2026-12-17T17:08:06.9405303Z focus after ^+{F6} -> Button 'Keep the display awake' [toggle=Off]
+2026-12-17T17:08:06.9405558Z 
+2026-12-17T17:08:07.0181201Z test ui_automation_names_the_chrome_and_ctrl_f6_reaches_it ... ok
+2026-12-17T17:08:07.0181450Z 
+2026-12-17T17:08:07.0181634Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 5.28s
+2026-12-17T17:08:07.0181858Z 
+2026-12-17T17:08:07.0564385Z Post job cleanup.
+2026-12-17T17:08:07.1591876Z Cache up-to-date.
+2026-12-17T17:08:07.1832059Z Post job cleanup.
+2026-12-17T17:08:07.3096995Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-17T17:08:07.3335100Z git version 2.55.0.windows.4
+2026-12-17T17:08:07.3392971Z Temporarily overriding HOME='C:\runner\_work\_temp\1b31a5dd-c08e-49be-9773-81460074061a' before making global git config changes
+2026-12-17T17:08:07.3393677Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-17T17:08:07.3400209Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory C:\runner\_work\spaceport\spaceport
+2026-12-17T17:08:07.3676388Z Removing SSH command configuration
+2026-12-17T17:08:07.3687718Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-17T17:08:07.3981369Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-17T17:08:07.8543234Z Removing HTTP extra header
+2026-12-17T17:08:07.8551284Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-17T17:08:07.8828307Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-17T17:08:08.3203888Z Removing includeIf entries pointing to credentials config files
+2026-12-17T17:08:08.3213306Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-17T17:08:08.3403086Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-17T17:08:08.7932542Z A job completed hook has been configured by the self-hosted runner administrator
+2026-12-17T17:08:08.8099405Z ##[group]Run 'C:\job_completed.ps1'
+2026-12-17T17:08:08.8189922Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-17T17:08:08.8190168Z env:
+2026-12-17T17:08:08.8190342Z   BLACKSMITH_RUNNER_MESSAGE_WAIT_MS: 378
+2026-12-17T17:08:08.8190533Z   BLACKSMITH_RUNNER_ACQUIRE_JOB_MS: 908
+2026-12-17T17:08:08.8190713Z   BLACKSMITH_CHECK_RUN_ID: 154501265033
+2026-12-17T17:08:08.8190944Z   BLACKSMITH_JOB_DISPLAY_NAME: Windows native GUI (windows-2025)
+2026-12-17T17:08:08.8191173Z   GITHUB_ACTIONS_CACHE_MODE: write
+2026-12-17T17:08:08.8191351Z ##[endgroup]
+2026-12-17T17:08:09.0876133Z SSH not enabled for this VM (BLACKSMITH_SSH_PORT not set). Exiting.
+2026-12-17T17:08:09.1475060Z Cleaning up orphan processes
+2026-12-17T17:08:09.1563691Z Terminate orphan process: pid (10032) (nginx)
+2026-12-17T17:08:09.1602511Z Terminate orphan process: pid (10084) (nginx)
+2026-12-17T17:08:09.1637170Z Terminate orphan process: pid (10092) (conhost)
+2026-12-17T17:08:09.1832726Z Terminate orphan process: pid (9660) (vctip)

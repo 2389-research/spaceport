@@ -61,7 +61,7 @@ Times, 200 mark frames after 10 warm-up frames, microseconds per frame:
 
 So a mirrored group's picture was 21-43% of the whole mark frame's CPU: the
 larger group cost three quarters as much again as everything else the frame did.
-At the mark's 20 fps that is 2.1-5.9 ms of CPU per second, 0.2-0.6% of one core
+At the mark's 60 fps that is 6.2-17.8 ms of CPU per second, 0.6-1.8% of one core
 per mirrored or parked group, with every group of a split laid on top of that.
 The cost is linear in cells (2.9x the cells, 2.85x the time).
 
