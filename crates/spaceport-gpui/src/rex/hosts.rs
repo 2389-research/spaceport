@@ -127,7 +127,7 @@ impl Host {
     }
 
     /// The label and launch setting belong to the client. All other fields bind the server.
-    pub(super) fn same_device(&self, other: &Self) -> bool {
+    pub(crate) fn same_device(&self, other: &Self) -> bool {
         let mut observed = other.clone();
         observed.automatic = self.automatic;
         observed.label.clone_from(&self.label);

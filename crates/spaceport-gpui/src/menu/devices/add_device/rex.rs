@@ -435,6 +435,36 @@ impl Devices {
     }
 }
 
+/// Whether the catalog still holds the record a saved device's connect was
+/// started from. A rename or an automatic switch leaves the device as it was;
+/// an address move or a forget does not.
+fn still_saved(devices: &Devices, host: &Host) -> bool {
+    devices.hosts.iter().any(|held| held.same_device(host))
+}
+
+/// What a connect's answer becomes once the catalog has had its say: a new
+/// device is remembered and opens; a saved one opens only while the record it
+/// was dialed from is still the catalog's. A record that moved or was
+/// forgotten while the connection ran authorizes nothing, so its answer must
+/// not put the retired address back into the catalog or open it.
+fn settle(
+    devices: &mut Devices,
+    result: Result<Ready, Refusal>,
+    saved: bool,
+) -> Result<Ready, Refusal> {
+    match result {
+        Ok(ready) if !saved || still_saved(devices, &ready.host) => {
+            devices.remember(ready.host.clone());
+            Ok(ready)
+        }
+        Ok(_) => Err(Refusal::new(
+            Failure::ChangedIdentity,
+            fl!("add-device-rex-saved-changed"),
+        )),
+        Err(refusal) => Err(refusal),
+    }
+}
+
 fn can_install(ready: &Ready, reconnecting: bool, cx: &App) -> bool {
     match Monitor::find(Some(&ready.host.target), cx) {
         None => !reconnecting,
@@ -621,6 +651,7 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         let add = opening.adds();
+        let saved_device = opening.saved.is_some();
         let Opening {
             keys,
             label,
@@ -637,24 +668,21 @@ impl SpaceportWindow {
         let job = cx.background_spawn(open_rex(target, label, saved, add, ticket.clone()));
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
-            let current = app.update(|cx| {
+            let outcome = app.update(|cx| {
                 let devices = cx.global_mut::<Devices>();
                 if !devices
                     .pending
                     .as_ref()
                     .is_some_and(|pending| pending.matches(&ticket))
                 {
-                    return false;
+                    return None;
                 }
                 devices.pending = None;
-                if let Ok(ready) = &result {
-                    devices.remember(ready.host.clone());
-                }
-                true
+                Some(settle(devices, result, saved_device))
             });
-            if !current {
+            let Some(result) = outcome else {
                 return;
-            }
+            };
             let _ = this.update_in(cx, |this, window, cx| {
                 if add
                     && !matches!(this.menu.device_setup.as_ref().map(|f|&f.step),
