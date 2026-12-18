@@ -255,7 +255,10 @@ impl SearchInput {
         }
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    /// The field's keys, for the owner of a key the field did not receive
+    /// because it was dispatched while something else held focus: an edit is
+    /// applied, and a key the field has no edit for does nothing.
+    pub fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         // Let the OS consume composition keys, including picker navigation/accept/dismiss.
         if self.is_composing() {
             return;

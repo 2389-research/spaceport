@@ -396,7 +396,12 @@ size = 12
 # An optional scene painted behind the sidebar's rows: "off" paints exactly
 # what the sidebar drew before the scene existed. The other styles and what
 # each draws are in docs/ambient-styles.md; Settings lists them all.
-# ambient = "off"
+ambient = "off"
+
+# Whose inks that scene draws in: "theme", the theme's accent and muted colour,
+# or "own", the two hues the study was drawn in. The blocking beacon keeps the
+# theme's red either way.
+ambient_colours = "theme"
 
 # A colour per host, keyed by the host's name in the sidebar, as #rgb or
 # #rrggbb. It washes the host's header, its workspace rows, and its agents'
