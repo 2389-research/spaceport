@@ -193,6 +193,16 @@ handoff drew its variants on — `#1c1c22` for the dark side, `#e6e8ee` for the
 light one — and takes the nearer. A light theme on a dark desktop therefore
 gets the light side, which is the one it was drawn for.
 
+A user theme's panel can sit far from both of those backgrounds, and neither
+side's inks were picked for it. An authored ink that would fall short of 3:1
+against such a panel — the WCAG minimum for meaningful graphics — is lifted in
+OKLCH lightness, keeping its hue and moving only as far as it must to reach
+3:1 (`contrast::ink`; the standard setting's 3:1, whatever the contrast setting
+asks of the chrome's own marks). A panel the handoff drew on, and every bundled
+theme's, is left exactly as authored, so all 104 values the handoff wrote are
+drawn as written on every bundled theme; a panel a side's ink falls short on
+takes the rescue, whichever side it is nearer.
+
 The styles with no study keep the theme's inks whichever way the setting is
 set: `off` draws nothing at all, and the beacon and the garden keep the status
 inks the rows draw an agent's dot in, because their figures are the fleet's
@@ -201,9 +211,9 @@ state rather than an instrument the handoff drew.
 Every ink is composited at the same 0.6 alpha ceiling either way, so the rows
 over the scene keep the contrast they had. Measured across the bundled themes,
 the worst an authored ink composites to over its own sidebar panel is 2.33:1
-(Material), and every theme passes 2:1. There is no contrast rescue in this
-slice: a user theme whose panel sits far from both of the handoff's is drawn
-as written.
+(Material), and every theme passes 2:1. The rescue reaches only an ink the
+panel would otherwise leave unreadable, so a bundled theme is drawn exactly as
+the handoff wrote it.
 
 ## How to pick one
 
@@ -342,8 +352,12 @@ What the checks cover:
   handoff's `counts.json` (for example
   `ambient::alien::lock::tests::the_peaks_stay_near_the_handoffs_own_counts`).
   It also pins the ported colours: every study's four values against the
-  handoff's own table, the side the panel's light picks, and that every style
-  draws the theme's inks under the default setting
+  handoff's own table, the side the panel's light picks, that every style
+  draws the theme's inks under the default setting, and that the rescue moves
+  an authored ink only on a panel far from both reference sides — all 104
+  values stay as written on every bundled theme, a mid-grey panel lifts the
+  inks that fall short of 3:1 there while keeping their hue, and a panel on
+  either reference side is untouched
   (`ambient::palette::tests`, `ambient::tests::every_style_draws_the_theme_s_inks_by_default`).
   The beacon's own tests (`ambient::beacon::tests`) pin its four promises: a
   clear fleet draws the frame an off layer makes, any blocked agent lights one

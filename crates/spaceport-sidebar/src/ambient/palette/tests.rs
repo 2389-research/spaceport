@@ -295,25 +295,120 @@ fn every_study_s_two_inks_differ() {
 #[test]
 fn the_side_is_the_one_authored_for_the_panel_s_own_light() {
     let palette = of(Study::Alien(9));
-    assert_eq!(palette.of_panel(DARK_PANEL), palette.dark);
-    assert_eq!(palette.of_panel(LIGHT_PANEL), palette.light);
+    assert_eq!(palette.side(DARK_PANEL), Side::Dark);
+    assert_eq!(palette.side(LIGHT_PANEL), Side::Light);
     let dark = contrast::luminance(DARK_PANEL);
     let light = contrast::luminance(LIGHT_PANEL);
     assert!(dark < light, "the handoff's dark panel is the darker one");
-    assert_eq!(palette.of_panel(0x000000), palette.dark, "black is dark");
-    assert_eq!(palette.of_panel(0xffffff), palette.light, "white is light");
+    assert_eq!(palette.side(0x000000), Side::Dark, "black is dark");
+    assert_eq!(palette.side(0xffffff), Side::Light, "white is light");
     // The walk from black to white crosses the two sides once, so a panel is
     // never left undecided and no mid-grey takes a side out of order.
-    let sides: Vec<Pair> = (0..=16)
-        .map(|step| palette.of_panel(step * 0xff / 16 * 0x0001_0101))
+    let sides: Vec<Side> = (0..=16)
+        .map(|step| palette.side(step * 0xff / 16 * 0x0001_0101))
         .collect();
-    assert_eq!(sides.first(), Some(&palette.dark));
-    assert_eq!(sides.last(), Some(&palette.light));
+    assert_eq!(sides.first(), Some(&Side::Dark));
+    assert_eq!(sides.last(), Some(&Side::Light));
     assert_eq!(
         sides.windows(2).filter(|pair| pair[0] != pair[1]).count(),
         1,
         "the sides change once on the way from black to white"
     );
+}
+
+/// The side's own pair, as the handoff authored it.
+fn authored(palette: Palette, side: Side) -> Pair {
+    match side {
+        Side::Dark => palette.dark,
+        Side::Light => palette.light,
+    }
+}
+
+/// A panel on either of the backgrounds the handoff drew on takes that side's
+/// values exactly, because every authored ink already reaches 3:1 there: the
+/// rescue has nothing to do on the panels the handoff itself used.
+#[test]
+fn a_panel_on_either_reference_side_draws_the_authored_values() {
+    for (panel, side) in [(DARK_PANEL, Side::Dark), (LIGHT_PANEL, Side::Light)] {
+        for (study, name, ..) in HANDOFF {
+            let palette = of(study);
+            let pair = authored(palette, side);
+            assert_eq!(palette.of_panel(panel), pair, "{name} {side:?}");
+            for ink in [pair.primary, pair.muted] {
+                let ratio = contrast::ratio(ink, panel);
+                assert!(ratio >= RESCUE, "{name} {side:?} {ink:06x} reads {ratio}");
+            }
+        }
+    }
+}
+
+/// The rescue leaves the app's own themes alone: all hundred and four values the
+/// handoff authored are drawn as written on every theme the app ships, so a
+/// theme that already reads keeps the handoff's colours rather than a lifted
+/// ink that happens to be near them.
+#[test]
+fn every_authored_value_is_drawn_unchanged_on_every_builtin_theme() {
+    assert_eq!(
+        HANDOFF.len() * 4,
+        104,
+        "the handoff authored a hundred and four values"
+    );
+    for name in Theme::BUILTIN_NAMES {
+        let theme = Theme::builtin(name).unwrap_or_else(|| panic!("missing theme {name}"));
+        let panel = theme.sidebar_background();
+        for (study, study_name, ..) in HANDOFF {
+            let palette = of(study);
+            assert_eq!(
+                palette.of_panel(panel),
+                authored(palette, palette.side(panel)),
+                "{name} draws {study_name} in a colour the handoff did not author"
+            );
+        }
+    }
+}
+
+/// A panel far from both of the backgrounds the handoff drew on can leave an
+/// authored ink short of the ratio a mark needs. The rescue lifts exactly the
+/// inks that fall short — to the least movement that reads, keeping the hue —
+/// and leaves the ones that already read as they are.
+#[test]
+fn a_panel_far_from_both_sides_lifts_the_inks_that_would_not_read() {
+    // Mid grey: near neither of the handoff's two backgrounds.
+    let panel = 0x808080;
+    let dark = contrast::luminance(DARK_PANEL);
+    let light = contrast::luminance(LIGHT_PANEL);
+    let mid = contrast::luminance(panel);
+    assert!(
+        mid - dark > 0.1 && light - mid > 0.1,
+        "{panel:06x} is not far from both sides"
+    );
+    let mut lifted = 0;
+    for (study, name, ..) in HANDOFF {
+        let palette = of(study);
+        let pair = authored(palette, palette.side(panel));
+        let drawn = palette.of_panel(panel);
+        for (old, new) in [(pair.primary, drawn.primary), (pair.muted, drawn.muted)] {
+            let ratio = contrast::ratio(new, panel);
+            assert!(
+                ratio >= RESCUE,
+                "{name} {old:06x} -> {new:06x} reads {ratio}"
+            );
+            if contrast::ratio(old, panel) >= RESCUE {
+                assert_eq!(new, old, "{name} moved an ink that already read");
+                continue;
+            }
+            lifted += 1;
+            assert_ne!(new, old, "{name} did not lift {old:06x}");
+            // The least movement that reads, not a run at the pole.
+            assert!(ratio < RESCUE + 0.5, "{name} {new:06x} reads {ratio}");
+            let turn = (contrast::hue_degrees(new) - contrast::hue_degrees(old)).abs();
+            assert!(
+                turn < 3.,
+                "{name} {old:06x} -> {new:06x} turned {turn} degrees"
+            );
+        }
+    }
+    assert!(lifted > 0, "no ink fell short on mid grey");
 }
 
 /// The app's own themes pick the side this way: the built-in dark sidebar takes
