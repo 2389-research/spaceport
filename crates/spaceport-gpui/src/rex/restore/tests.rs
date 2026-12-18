@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use spaceport_control_protocol::protocol::rex::Failure;
 use std::os::unix::fs::PermissionsExt;
 
+mod forced_exit;
 mod forget;
 
 fn probe() -> Value {
