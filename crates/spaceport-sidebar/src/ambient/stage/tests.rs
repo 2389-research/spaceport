@@ -118,14 +118,44 @@ fn the_roomiest_gap_takes_the_later_run_on_a_near_tie() {
 fn a_wide_panel_scales_a_roomy_study_with_its_width() {
     // A gap taller than the study, in a panel wider than the 232 pixels the
     // studies are composed at: the figure grows with the panel, so widening the
-    // sidebar draws it larger rather than leaving it at its base width.
+    // sidebar draws it larger rather than leaving it at its base width. The
+    // room is roomier than the width, so both axes take the width's scale.
     let wide = 400.;
     let stage = stage_retaining(0, wide, 1344., &[(0., 200.), (1304., 1344.)], false, None);
     assert_eq!((stage.top, stage.bottom), (212., 1292.));
     assert_eq!(stage.kind, StageKind::Wide);
+    let width = wide / 232.;
     assert!(
-        (stage.scale - wide / 232.).abs() < 1e-6,
-        "scale {} is not the panel's width over the base",
-        stage.scale
+        (stage.scale_x - width).abs() < 1e-6 && (stage.scale_y - width).abs() < 1e-6,
+        "scales {} and {} are not the panel's width over the base",
+        stage.scale_x,
+        stage.scale_y
     );
+}
+
+#[test]
+fn a_short_gap_in_a_wide_panel_stretches_the_study_across_it() {
+    // The owner's case: a wide sidebar with a short gap. The room the gap has
+    // against the study's span is all the height it can take, but the panel is
+    // wider than the study is composed at, so the figure stretches across the
+    // width it was given rather than sitting narrow in the middle of it.
+    let wide = 400.;
+    let stage = stage_retaining(0, wide, 232., &[], false, None);
+    assert_eq!(stage.room, 232.);
+    assert_eq!(stage.scale_x, wide / 232.);
+    assert_eq!(stage.scale_y, 1.);
+    assert!(stage.scale_x > stage.scale_y);
+}
+
+#[test]
+fn a_roomy_gap_takes_the_widths_scale_down_the_panel_too() {
+    // The vertical scale is the width's own, held under what the room allows: a
+    // gap with room to spare keeps the two axes equal, and a short one only
+    // ever shortens the vertical.
+    let roomy = stage_retaining(0, 232., 640., &[], false, None);
+    assert_eq!((roomy.scale_x, roomy.scale_y), (1., 1.));
+    let short = stage_retaining(1, 232., 240., &[], false, None);
+    assert_eq!(short.scale_x, 1.);
+    assert!((short.scale_y - 240. / short.span).abs() < 1e-6);
+    assert!(short.scale_y < short.scale_x);
 }
