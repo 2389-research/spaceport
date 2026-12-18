@@ -7,7 +7,7 @@
 //! seconds, the panel's size, the runs its rows occupy and the fleet, and the
 //! same arguments always give the same frame.
 
-use super::{alien, beacon, draw::Frame, exo, fleet::Fleet, garden};
+use super::{alien, beacon, draw::Frame, exo, far_reach, fleet::Fleet, garden};
 use spaceport_settings::Ambient;
 
 /// The control the app draws every study at: the handoff's neutral setting, so
@@ -26,6 +26,11 @@ pub enum Study {
     /// Facsimile, Splice, Colony, Peristalsis, Switchyard, Lexicon, Cymatics,
     /// Vector Hive, Shipwright, Flux Bridge, Knot Lab and Cleavage.
     Exo(usize),
+    /// The Far Reach's twenty: the five Habitats studies first — Pelagia,
+    /// Tempest, Snowpack, Roost and Fenlight — then the Workshop, Commons and
+    /// Exterior ones as their slices land. Unlike the other two families, every
+    /// one of them is drawn from the fleet's census.
+    FarReach(usize),
 }
 
 /// What one ambient style draws: a study the handoff ported, the blocked
@@ -44,10 +49,14 @@ pub enum Scene {
 
 impl Scene {
     /// Whether the scene draws from the fleet at all: the two scenes that are
-    /// the fleet's own state. A study's figure is the loop's, so a window
-    /// drawing one reads no snapshot for it.
+    /// the fleet's own state, and the Far Reach's studies, whose figures are
+    /// drawn from the census. An Alien or Exo study's figure is the loop's, so a
+    /// window drawing one reads no snapshot for it.
     pub fn reads_fleet(self) -> bool {
-        matches!(self, Self::Beacon | Self::Garden)
+        matches!(
+            self,
+            Self::Beacon | Self::Garden | Self::Study(Study::FarReach(_))
+        )
     }
 
     /// Whether the scene paints anything at all for `fleet`: a ported study
@@ -135,6 +144,9 @@ pub fn frame_retaining(
         }
         Scene::Study(Study::Exo(i)) => {
             exo::frame_retaining(i, width, height, seconds, bands, CONTROL, false, retained)
+        }
+        Scene::Study(Study::FarReach(i)) => {
+            far_reach::frame_retaining(i, width, height, seconds, bands, fleet, retained)
         }
         Scene::Beacon => {
             beacon::frame_retaining(width, height, seconds, bands, fleet.blocked(), retained)

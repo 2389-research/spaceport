@@ -11,17 +11,6 @@
 //! Nothing here reads the clock or the window: a scene passes the loop's angle
 //! in, and the same arguments always give the same numbers.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "2026-12-18: the Duty Cycle (#1274), Far Reach (#1277-#1281) and Night
-Shift (#1286) scenes read this when their slices land; the first use flags the
-expect, and the attribute is dropped when the last of the three trains lands.
-Carried by #1273"
-    )
-)]
-
 use super::{draw::Ink, fleet::Fleet, stage::ramp};
 use spaceport_client::protocol::AgentStatus;
 
@@ -185,8 +174,13 @@ impl Census {
 
     /// [`Census::opacity`] for a fill, held under [`POLYGON`]: a filled area is
     /// broad, and the rows over it have to keep their contrast.
+    ///
+    /// The cap comes before the glow, as the handoff's `A()` takes a fill's
+    /// opacity already capped, so a fill drawn at more than [`POLYGON`] is still
+    /// dimmed by a still fleet rather than held at the cap whatever the room is
+    /// doing.
     pub(crate) fn fill(&self, a: f32, ink: Ink) -> f32 {
-        self.opacity(a, ink).min(POLYGON)
+        self.opacity(a.min(POLYGON), ink)
     }
 }
 

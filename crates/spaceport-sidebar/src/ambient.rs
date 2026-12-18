@@ -24,6 +24,7 @@ pub mod beacon;
 mod census;
 pub mod draw;
 pub mod exo;
+pub mod far_reach;
 pub mod fleet;
 pub mod garden;
 pub mod occupancy;
