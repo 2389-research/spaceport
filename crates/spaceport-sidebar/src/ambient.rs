@@ -229,10 +229,17 @@ pub fn layer(
                     .as_ref()
                     .and_then(|seen| watched.retained_gap(&seen.bands));
                 let paints = scene.paints(&fleet);
-                // The pointer's place in the frame, and the creatures the frame
-                // is about to draw: the playfield keeps them, so the next hover
-                // or release is hit against what is on screen.
-                let pointer = playfield.as_ref().and_then(Playfield::at);
+                // The pointer's place in the frame, the click it is settling
+                // and the creatures the frame is about to draw: the playfield
+                // keeps them, so the next hover or release is hit against what
+                // is on screen and the frame after a click draws it.
+                let input = playfield
+                    .as_ref()
+                    .map(|playfield| garden::Input {
+                        at: playfield.at(),
+                        touch: playfield.touch(),
+                    })
+                    .unwrap_or_default();
                 let drawn = seen.as_ref().filter(|_| paints).map(|seen| match scene {
                     Scene::Garden => {
                         let garden = garden::played(
@@ -241,11 +248,15 @@ pub fn layer(
                             seen.height,
                             seconds,
                             &seen.bands,
-                            pointer,
+                            input,
                             retained,
                         );
                         if let Some(playfield) = &playfield {
                             playfield.note(garden.glyphs.clone());
+                            // The frame has drawn the click it settled; one
+                            // that has nothing left is spent here rather than
+                            // kept for the loop to draw again.
+                            playfield.settle(seconds);
                         }
                         garden.frame
                     }
@@ -300,7 +311,7 @@ pub fn layer(
                                                 // over this box, which is the
                                                 // gap the rows left.
                                                 if let Some(playfield) = &playfield {
-                                                    playfield.watch(bounds, clip, window);
+                                                    playfield.watch(bounds, clip, seconds, window);
                                                 }
                                                 paint_frame(
                                                     &frame,

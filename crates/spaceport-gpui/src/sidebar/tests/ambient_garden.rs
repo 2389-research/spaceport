@@ -93,6 +93,49 @@ fn counts(panel: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> (usize
     })
 }
 
+/// The click the garden's playfield is still settling, as it keeps it.
+fn touch(panel: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> Option<garden::Touch> {
+    panel.read_with(cx, |panel, cx| panel.ambient_view.read(cx).garden_touch())
+}
+
+/// Where the playfield's press landed, in the frame's own pixels.
+fn press(panel: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> Option<(f32, f32)> {
+    panel.read_with(cx, |panel, cx| panel.ambient_view.read(cx).garden_press())
+}
+
+/// Where the playfield's last release landed, in the frame's own pixels.
+fn release(panel: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> Option<(f32, f32)> {
+    panel.read_with(cx, |panel, cx| panel.ambient_view.read(cx).garden_release())
+}
+
+/// Where `at`, in window pixels, is in the frame's own pixels: what the
+/// playfield reports for a press or a release there.
+fn panel_point(at: Point<Pixels>, cx: &mut VisualTestContext) -> (f32, f32) {
+    let layer = cx
+        .debug_bounds("sidebar-ambient")
+        .expect("the scene is drawn");
+    let gap = cx
+        .debug_bounds("sidebar-ambient-gap")
+        .expect("the garden draws its creatures");
+    // The gap's own top in the frame's pixels, which is where its box begins.
+    let clip = f32::from(gap.top() - layer.top());
+    (
+        f32::from(at.x - layer.left()),
+        f32::from(at.y - gap.top()) + clip,
+    )
+}
+
+/// Every edge the playfield reports lands where the pointer did, within a
+/// pixel: the frame's own pixels are the panel's, offset by the gap's top.
+fn assert_edge(edge: Option<(f32, f32)>, at: Point<Pixels>, cx: &mut VisualTestContext) {
+    let wanted = panel_point(at, cx);
+    let edge = edge.expect("the pointer reached the playfield");
+    assert!(
+        (edge.0 - wanted.0).abs() < 1. && (edge.1 - wanted.1).abs() < 1.,
+        "the edge landed at {edge:?} rather than {wanted:?}"
+    );
+}
+
 /// A click on a creature opens the row that creature stands for, and nothing
 /// else: the garden's one action is the row's own visit, reached by pointer.
 #[gpui::test]
@@ -356,6 +399,117 @@ fn a_press_and_a_release_on_one_creature_open_its_row(cx: &mut TestAppContext) {
     });
 }
 
+/// A press inside the gap reaches the cartridge with its own place, and the
+/// release that ends it is the playfield's other edge: a press and a release
+/// there and back is a ripple where it landed, and the press is spent by the
+/// release that pairs with it.
+#[gpui::test]
+fn a_press_and_release_in_the_gap_reach_the_cartridge(cx: &mut TestAppContext) {
+    let (panel, cx) = drawn(&[AgentStatus::Idle, AgentStatus::Idle], cx);
+    let layer = cx
+        .debug_bounds("sidebar-ambient")
+        .expect("the scene is drawn");
+    let gap = cx
+        .debug_bounds("sidebar-ambient-gap")
+        .expect("the garden draws its creatures");
+    let corner = point(layer.left() + px(2.), gap.top() + px(2.));
+    cx.simulate_mouse_down(corner, MouseButton::Left, Modifiers::default());
+    assert_edge(press(&panel, cx), corner, cx);
+    assert_eq!(
+        release(&panel, cx),
+        None,
+        "the release edge moved before the release"
+    );
+    assert_eq!(touch(&panel, cx), None, "a press alone left a click");
+
+    cx.simulate_mouse_up(corner, MouseButton::Left, Modifiers::default());
+    assert_eq!(press(&panel, cx), None, "the press outlived its release");
+    assert_edge(release(&panel, cx), corner, cx);
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(panel.pending_navigation, None, "the gap opened a row");
+    });
+    match touch(&panel, cx) {
+        Some(garden::Touch::Ripple { place, .. }) => assert_edge(Some(place), corner, cx),
+        other => panic!("the click in the gap left {other:?}"),
+    }
+}
+
+/// A click on a creature is still the row's own visit and is the garden's too:
+/// it opens that agent's row exactly as it always has, and nudges the creature
+/// it landed on.
+#[gpui::test]
+fn a_click_on_a_creature_opens_its_row_and_nudges_it(cx: &mut TestAppContext) {
+    let (panel, cx) = drawn(&[AgentStatus::Idle, AgentStatus::Idle], cx);
+    let at = creature_at(&panel, "p1", cx);
+    cx.simulate_click(at, Modifiers::default());
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(
+            panel.pending_navigation,
+            Some(crate::NavigationTarget::Pane("p1".into())),
+            "the creature's click stopped opening its row"
+        );
+    });
+    match touch(&panel, cx) {
+        Some(garden::Touch::Nudge { pane, .. }) => assert_eq!(pane, "p1"),
+        other => panic!("the click on a creature left {other:?}"),
+    }
+}
+
+/// A row keeps every click outside the gap: the workspace row selects as it
+/// always has, and the playfield saw nothing of it — not even a press, because
+/// both edges landed outside the gap.
+#[gpui::test]
+fn a_click_on_a_row_leaves_the_playfield_nothing(cx: &mut TestAppContext) {
+    let (panel, cx) = drawn(&[AgentStatus::Idle, AgentStatus::Idle], cx);
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let row = cx
+        .debug_bounds("row-herdr")
+        .expect("the fixture's first workspace row is drawn")
+        .center();
+    cx.simulate_click(row, Modifiers::default());
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(
+            panel.pending_navigation,
+            Some(crate::NavigationTarget::Workspace("w0".into())),
+            "the row did not take its own click"
+        );
+    });
+    assert_eq!(
+        (press(&panel, cx), release(&panel, cx)),
+        (None, None),
+        "a row's click reached the playfield"
+    );
+    assert_eq!(
+        touch(&panel, cx),
+        None,
+        "a row's click left a click in the gap"
+    );
+}
+
+/// A press that wanders is a drag, not a click: it leaves the garden as it was,
+/// however the release happened to land.
+#[gpui::test]
+fn a_drag_from_the_gap_leaves_no_click(cx: &mut TestAppContext) {
+    let (panel, cx) = drawn(&[AgentStatus::Idle, AgentStatus::Idle], cx);
+    let layer = cx
+        .debug_bounds("sidebar-ambient")
+        .expect("the scene is drawn");
+    let gap = cx
+        .debug_bounds("sidebar-ambient-gap")
+        .expect("the garden draws its creatures");
+    let corner = point(layer.left() + px(2.), gap.top() + px(2.));
+    cx.simulate_mouse_down(corner, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(
+        corner + point(px(40.), px(40.)),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    assert_eq!(touch(&panel, cx), None, "a drag left a click in the gap");
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(panel.pending_navigation, None, "a drag opened a row");
+    });
+}
+
 /// A fleet change reaches a garden that is not drawing: under reduced motion
 /// the scene holds its first frame, so without the fleet's own notify it kept a
 /// creature whose row had gone, and a click on it opened a pane that was gone
@@ -412,13 +566,27 @@ fn a_held_garden_drops_a_creature_whose_row_went_away(cx: &mut TestAppContext) {
 }
 
 /// A style that leaves the garden drops the playfield with it, so the scene
-/// that replaces it holds no creature and nothing of the pointer.
+/// that replaces it holds no creature and nothing of the pointer or of a click.
 #[gpui::test]
 fn leaving_the_garden_drops_its_playfield(cx: &mut TestAppContext) {
     let (panel, cx) = drawn(&[AgentStatus::Idle, AgentStatus::Idle], cx);
     assert!(
         !creatures(&panel, cx).is_empty(),
         "the garden drew no creature"
+    );
+    let layer = cx
+        .debug_bounds("sidebar-ambient")
+        .expect("the scene is drawn");
+    let gap = cx
+        .debug_bounds("sidebar-ambient-gap")
+        .expect("the garden draws its creatures");
+    cx.simulate_click(
+        point(layer.left() + px(2.), gap.top() + px(2.)),
+        Modifiers::default(),
+    );
+    assert!(
+        touch(&panel, cx).is_some(),
+        "the click never reached the garden"
     );
     panel.update(cx, |panel, cx| {
         panel.config.sidebar_style.ambient = Ambient::Beacon;
@@ -428,5 +596,39 @@ fn leaving_the_garden_drops_its_playfield(cx: &mut TestAppContext) {
     assert!(
         creatures(&panel, cx).is_empty(),
         "the playfield outlived the garden"
+    );
+    assert_eq!(touch(&panel, cx), None, "a click outlived the garden");
+}
+
+/// A click is spent once it has settled: it is drawn by the frames after it and
+/// dropped by the frame past its second, so the loop's own repeat twelve seconds
+/// later cannot draw it a second time.
+#[gpui::test]
+fn a_click_is_spent_once_it_has_settled(cx: &mut TestAppContext) {
+    let (panel, cx) = drawn(&[AgentStatus::Idle, AgentStatus::Idle], cx);
+    let layer = cx
+        .debug_bounds("sidebar-ambient")
+        .expect("the scene is drawn");
+    let gap = cx
+        .debug_bounds("sidebar-ambient-gap")
+        .expect("the garden draws its creatures");
+    cx.simulate_click(
+        point(layer.left() + px(2.), gap.top() + px(2.)),
+        Modifiers::default(),
+    );
+    assert!(
+        touch(&panel, cx).is_some(),
+        "the click never reached the garden"
+    );
+    // A second and a half of the loop, in frames the animation still draws.
+    run_frames(cx, 5, Duration::from_millis(300));
+    assert_eq!(touch(&panel, cx), None, "the click outlived its second");
+    // The loop repeats every twelve seconds, and a click kept past its own
+    // second would be drawn again there.
+    run_frames(cx, 25, Duration::from_millis(500));
+    assert_eq!(
+        touch(&panel, cx),
+        None,
+        "the loop drew a spent click a second time"
     );
 }
