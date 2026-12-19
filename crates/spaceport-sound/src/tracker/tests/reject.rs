@@ -182,3 +182,12 @@ fn an_instrument_volume_above_the_range_is_refused() {
     bytes[20 + 25] = 65;
     assert!(matches!(decode(&bytes), Err(Error::Volume { volume: 65 })));
 }
+
+#[test]
+fn a_header_tempo_that_disagrees_with_the_f_command_is_refused() {
+    let mut bytes = module();
+    // The reference player reads this byte; a module whose header tempo and
+    // `F` command disagree would play at a different rate here than in the kit.
+    bytes[1087] = bytes[1087].wrapping_add(1);
+    assert!(matches!(decode(&bytes), Err(Error::Tempo)));
+}

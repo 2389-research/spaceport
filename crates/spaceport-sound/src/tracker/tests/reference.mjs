@@ -116,7 +116,9 @@ function level(samples) {
 }
 
 const scores = [];
-for (const file of readdirSync(MUSIC).sort()) {
+for (const file of readdirSync(MUSIC)
+  .filter((name) => name.endsWith(".mod"))
+  .sort()) {
   const bytes = readFileSync(new URL(file, MUSIC));
   const title = bytes
     .subarray(0, 20)

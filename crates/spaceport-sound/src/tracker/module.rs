@@ -9,6 +9,9 @@ use super::error::Error;
 
 /// The fixed part of a module: name, instrument headers, order list and tag.
 const HEADER: usize = 1084;
+/// The tempo byte the reference player reads, three bytes into the first
+/// pattern. Every supplied module writes the same tempo here as its `F` command.
+const BPM: usize = 1087;
 /// Where the four-byte tag sits, past the 128-byte order list.
 const TAG: usize = 1080;
 const TAG_NAME: &[u8; 4] = b"M.K.";
@@ -123,7 +126,7 @@ impl<'a> Module<'a> {
         let samples = &bytes[patterns_end..];
         let instruments = read_instruments(bytes, samples.len())?;
         let cells = read_cells(bytes, orders)?;
-        let tempo = read_tempo(&cells)?;
+        let tempo = read_tempo(&cells, bytes[BPM])?;
         Ok(Self {
             cells,
             instruments,
@@ -235,7 +238,7 @@ fn effect(effect: u8, param: u8) -> Result<Effect, Error> {
 
 /// The one tempo a song's `F` commands ask for. Speed six is the player's, so a
 /// song that asks for another tempo, or for none, is not one it follows.
-fn read_tempo(cells: &[Cell]) -> Result<u8, Error> {
+fn read_tempo(cells: &[Cell], header: u8) -> Result<u8, Error> {
     let mut tempo = None;
     for cell in cells.iter().filter(|cell| cell.effect == Effect::Tempo) {
         match tempo {
@@ -244,7 +247,12 @@ fn read_tempo(cells: &[Cell]) -> Result<u8, Error> {
             Some(_) => {}
         }
     }
-    tempo.ok_or(Error::Tempo)
+    // The reference player reads this byte, so a module whose `F` commands and
+    // header disagree would play at a different rate here than in the kit.
+    match tempo {
+        Some(param) if param == header => Ok(param),
+        _ => Err(Error::Tempo),
+    }
 }
 
 /// The big-endian word a module writes at `at`.
