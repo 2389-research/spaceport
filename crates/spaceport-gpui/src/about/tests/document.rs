@@ -150,12 +150,6 @@ fn a_switch_moves_no_row_at_a_fixed_size(cx: &mut TestAppContext) {
             cx.notify();
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        eprintln!(
-            "transport {:?} picker {:?} label {:?}",
-            cx.debug_bounds("about-transport"),
-            cx.debug_bounds("about-picker"),
-            view.read_with(cx, |view, _| view.about.scene_label())
-        );
         for (row, was) in ROWS.iter().zip(&before) {
             assert_eq!(bounds(cx, row), *was, "{row} moved on a {palette:?} switch");
         }
