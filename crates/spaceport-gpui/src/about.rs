@@ -23,11 +23,12 @@ mod effects;
 mod keys;
 mod mark;
 mod nfo;
-// The foundation lands before any scene reads it: every item in it is for the
-// scenes of slice 2b on, so nothing here is used yet.
+// The foundation lands before any scene reads it: the rasters, the lettering,
+// the score strips, the frame and the ticker are for the scenes of slice 3, so
+// nothing here is used yet.
 #[allow(
     dead_code,
-    reason = "2026-12-19: the render foundation lands once, for the scenes that draw on it from slice 2b on"
+    reason = "2026-12-19: the render foundation lands once, for the scenes that draw on it from slice 3 on"
 )]
 mod render;
 mod scene;

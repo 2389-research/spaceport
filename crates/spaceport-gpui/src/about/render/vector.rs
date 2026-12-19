@@ -190,6 +190,27 @@ pub(in crate::about) fn arc(
     }
 }
 
+/// A diamond of `radius` units around `centre`: the four straight segments
+/// between its corners.
+pub(in crate::about) fn diamond(
+    surface: &mut Surface,
+    centre: Pos,
+    radius: f32,
+    colour: Rgba,
+    alpha: f32,
+) {
+    for corner in 0..4 {
+        let from = polar(centre.x, centre.y, radius, corner as f32 * math::TAU / 4.);
+        let to = polar(
+            centre.x,
+            centre.y,
+            radius,
+            (corner + 1) as f32 * math::TAU / 4.,
+        );
+        seg(surface, from, to, colour, alpha);
+    }
+}
+
 /// The whole circle of `radius` units around `centre`.
 pub(in crate::about) fn ring(
     surface: &mut Surface,
