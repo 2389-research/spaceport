@@ -159,3 +159,54 @@ fn a_roomy_gap_takes_the_widths_scale_down_the_panel_too() {
     assert!((short.scale_y - 240. / short.span).abs() < 1e-6);
     assert!(short.scale_y < short.scale_x);
 }
+
+#[test]
+fn a_locked_lane_is_the_stage_whatever_runs_the_rows_leave() {
+    // The lane the sidebar fixed wins over the roomiest run the rows leave,
+    // even one taller than it: the figure holds the lane's own top and bottom.
+    let lane = (472., 632.);
+    let held = stage_span_retaining_in(
+        232.,
+        PANEL.0,
+        PANEL.1,
+        &[(0., 100.), (200., 300.)],
+        false,
+        None,
+        Some(lane),
+    );
+    assert_eq!((held.top, held.bottom, held.room), (472., 632., 160.));
+    assert!(held.animate);
+    let beaten = stage_span_retaining_in(
+        232.,
+        PANEL.0,
+        PANEL.1,
+        &[(0., 300.)],
+        false,
+        Some((0., 600.)),
+        Some(lane),
+    );
+    assert_eq!((beaten.top, beaten.bottom), lane);
+}
+
+#[test]
+fn a_lane_at_the_quiet_room_shows_the_floor_alone() {
+    // The lane's room still drives the strength and the scales: at the quiet
+    // threshold there is no figure to draw, whatever the width.
+    let stage = stage_span_retaining_in(232., 232., 640., &[], false, None, Some((500., 556.)));
+    assert_eq!(stage.room, QUIET_ROOM);
+    assert_eq!(stage.kind, StageKind::Quiet);
+    assert!(!stage.animate);
+    assert_eq!(stage.strength, 0.);
+    assert_eq!(stage.scale_x, 1.);
+    assert!((stage.scale_y - QUIET_ROOM / 232.).abs() < 1e-6);
+}
+
+#[test]
+fn the_beacon_lights_its_mark_in_the_locked_lane() {
+    let stage =
+        stage_beacon_retaining_in(232., 640., &[(0., 300.)], false, None, Some((500., 600.)));
+    assert_eq!((stage.top, stage.bottom), (500., 600.));
+    assert_eq!(stage.kind, StageKind::Lit);
+    assert_eq!(stage.strength, 1.);
+    assert!(stage.animate);
+}

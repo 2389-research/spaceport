@@ -90,7 +90,7 @@ const CONTROL: f32 = 0.5;
 /// Nothing here reads the clock: the caller passes the loop's seconds, and the
 /// same arguments always give the same frame.
 pub fn frame(i: usize, w: f32, h: f32, seconds: f32, bands: &[(f32, f32)], fleet: &Fleet) -> Frame {
-    frame_retaining(i, w, h, seconds, bands, fleet, None)
+    frame_retaining_in(i, w, h, seconds, bands, fleet, None, None)
 }
 
 /// The same frame, keeping `retained` — the gap the ambient layer last drew a
@@ -100,7 +100,7 @@ pub fn frame(i: usize, w: f32, h: f32, seconds: f32, bands: &[(f32, f32)], fleet
     clippy::too_many_arguments,
     reason = "2026-12-18: the frame's six inputs are the handoff's contract; the retained gap is the seventh"
 )]
-pub(super) fn frame_retaining(
+pub(super) fn frame_retaining_in(
     i: usize,
     w: f32,
     h: f32,
@@ -108,16 +108,18 @@ pub(super) fn frame_retaining(
     bands: &[(f32, f32)],
     fleet: &Fleet,
     retained: Option<(f32, f32)>,
+    lane: Option<(f32, f32)>,
 ) -> Frame {
     // An index past the table is not a study: it lays out at the first one's
     // span rather than panicking on a caller's arithmetic.
-    let stage = stage::stage_span_retaining(
+    let stage = stage::stage_span_retaining_in(
         SPANS.get(i).copied().unwrap_or(SPANS[0]),
         w,
         h,
         bands,
         false,
         retained,
+        lane,
     );
     let mut draws = Vec::new();
     if w <= 0. || h <= 0. {

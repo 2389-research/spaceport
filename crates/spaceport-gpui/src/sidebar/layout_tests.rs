@@ -31,6 +31,8 @@ mod agent_sections;
 #[cfg(test)]
 mod agents_header;
 #[cfg(test)]
+mod ambient_lane;
+#[cfg(test)]
 mod compact_agent_names;
 #[cfg(test)]
 mod compact_status;
@@ -781,7 +783,10 @@ pub(crate) fn fixture_window(
         wheel: WheelAccumulator::default(),
         sidebar_width: None,
         sidebar_workspaces_expanded: true,
+        sidebar_ambient_lane: None,
+        sidebar_ambient_lane_modified: false,
         sidebar_drag: None,
+        sidebar_height_px: Default::default(),
         workspace_drag: None,
         device_drag: None,
         device_order: Vec::new(),
@@ -794,6 +799,7 @@ pub(crate) fn fixture_window(
         agent_sort: Default::default(),
         agent_sort_modified: false,
         ambient_occupancy: spaceport_sidebar::ambient::Occupancy::new(),
+        ambient_lane_focus: cx.focus_handle(),
         ambient_view,
         #[cfg(feature = "integration-test")]
         input_probe: crate::smoke::InputProbe::default(),

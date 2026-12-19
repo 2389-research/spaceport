@@ -56,6 +56,10 @@ sidebar-label = Sidebar
 sidebar-workspaces-label = Workspaces
 sidebar-devices-label = Devices
 sidebar-agents-label = Agents
+# The draggable height of the ambient lane at the panel's foot, and the height
+# a screen reader hears for it.
+sidebar-ambient-lane-label = Ambient lane height
+sidebar-ambient-lane-value = { $height } pixels
 # Shown in place of the agents list when it is empty.
 sidebar-no-agents = no agents
 sidebar-no-matching-agents = no matching agents

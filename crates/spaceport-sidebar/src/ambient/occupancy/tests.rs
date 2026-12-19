@@ -154,3 +154,18 @@ fn a_row_scrolled_past_its_lists_edge_is_not_occupied() {
         Some(vec![(80., 100.)])
     );
 }
+
+#[test]
+fn a_locked_lane_is_reported_beside_the_runs_and_not_as_one() {
+    let occupancy = measured(&[(0., 100.)]);
+    occupancy.see_lane(run(472., 160.));
+    occupancy.begin();
+    let occupied = occupancy.occupied().expect("the panel was reported");
+    assert_eq!(occupied.bands, vec![(0., 100.)]);
+    assert_eq!(occupied.lane, Some((472., 632.)));
+    // A frame that reports no lane claims none: a dynamic sidebar reads the
+    // gap its rows leave.
+    occupancy.begin();
+    let occupied = occupancy.occupied().expect("the panel was reported");
+    assert_eq!(occupied.lane, None);
+}

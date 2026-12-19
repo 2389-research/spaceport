@@ -34,9 +34,10 @@ pub enum Study {
     Exo(usize),
     /// The Far Reach's twenty: the five Habitats studies first — Pelagia,
     /// Tempest, Snowpack, Roost and Fenlight — then the five Workshop ones —
-    /// Hotwork, Brocade, Grist, Rinse and Resonance — and the Commons and
-    /// Exterior ones as their slices land. Unlike the other two families, every
-    /// one of them is drawn from the fleet's census.
+    /// Hotwork, Brocade, Grist, Rinse and Resonance — the five Commons ones —
+    /// Carillon, Stacks, Bunting, Stillwater and Concourse — and the Exterior
+    /// ones as their slice lands. Unlike the other two families, every one of
+    /// them is drawn from the fleet's census.
     FarReach(usize),
     /// The Night Shift's ten: Rainfall, Nightline, Shoal, Dunnage, Landfall,
     /// Muster, Brood, Dispatch, Orchard and Galley. Each draws the fleet rather
@@ -161,26 +162,61 @@ pub fn frame_retaining(
     fleet: &Fleet,
     retained: Option<(f32, f32)>,
 ) -> Frame {
+    frame_retaining_in(scene, width, height, seconds, bands, fleet, retained, None)
+}
+
+/// The same frame in the fixed `lane` gap a locked ambient lane gives, in panel
+/// pixels from the panel's top edge, rather than in the roomiest run the rows
+/// leave.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "2026-12-18: the frame's seven inputs; the locked lane is the eighth"
+)]
+pub fn frame_retaining_in(
+    scene: Scene,
+    width: f32,
+    height: f32,
+    seconds: f32,
+    bands: &[(f32, f32)],
+    fleet: &Fleet,
+    retained: Option<(f32, f32)>,
+    lane: Option<(f32, f32)>,
+) -> Frame {
     match scene {
-        Scene::Study(Study::Alien(i)) => {
-            alien::frame_retaining(i, width, height, seconds, bands, CONTROL, false, retained)
-        }
-        Scene::Study(Study::DutyCycle(i)) => {
-            duty_cycle::frame_retaining(i, width, height, seconds, bands, CONTROL, false, retained)
-        }
-        Scene::Study(Study::Exo(i)) => {
-            exo::frame_retaining(i, width, height, seconds, bands, CONTROL, false, retained)
-        }
+        Scene::Study(Study::Alien(i)) => alien::frame_retaining_in(
+            i, width, height, seconds, bands, CONTROL, false, retained, lane,
+        ),
+        Scene::Study(Study::DutyCycle(i)) => duty_cycle::frame_retaining_in(
+            i, width, height, seconds, bands, CONTROL, false, retained, lane,
+        ),
+        Scene::Study(Study::Exo(i)) => exo::frame_retaining_in(
+            i, width, height, seconds, bands, CONTROL, false, retained, lane,
+        ),
         Scene::Study(Study::FarReach(i)) => {
-            far_reach::frame_retaining(i, width, height, seconds, bands, fleet, retained)
+            far_reach::frame_retaining_in(i, width, height, seconds, bands, fleet, retained, lane)
         }
         Scene::Study(Study::NightShift(i)) => {
-            night_shift::frame_retaining(i, width, height, seconds, bands, fleet, retained)
+            night_shift::frame_retaining_in(i, width, height, seconds, bands, fleet, retained, lane)
         }
-        Scene::Beacon => {
-            beacon::frame_retaining(width, height, seconds, bands, fleet.blocked(), retained)
-        }
-        Scene::Garden => garden::frame(fleet, width, height, seconds, bands, retained),
+        Scene::Beacon => beacon::frame_retaining_in(
+            width,
+            height,
+            seconds,
+            bands,
+            fleet.blocked(),
+            retained,
+            lane,
+        ),
+        Scene::Garden => garden::frame_in(
+            fleet,
+            width,
+            height,
+            seconds,
+            bands,
+            garden::Input::default(),
+            retained,
+            lane,
+        ),
     }
 }
 

@@ -31,7 +31,10 @@ use super::{
 mod auger;
 mod bench;
 mod brocade;
+mod bunting;
 mod buoyancy;
+mod carillon;
+mod concourse;
 mod fenlight;
 mod grist;
 mod hotwork;
@@ -43,6 +46,8 @@ mod rinse;
 mod roost;
 mod seine;
 mod snowpack;
+mod stacks;
+mod stillwater;
 mod tempest;
 
 /// The height each study is composed for, in local pixels, in the handoff's
@@ -58,30 +63,30 @@ const SPANS: [f32; 20] = [
 /// One study: the frame it draws in and the fleet's bench it draws on.
 type Study = fn(&mut G, bench::Bench);
 
-/// The study at each index, in the handoff's order. The five Habitats, Workshop
-/// and Exterior studies are ported; an index that is [`None`] yet draws the
-/// floor alone, and the slices that follow fill it.
+/// The study at each index, in the handoff's order. The five Habitats, Workshop,
+/// Commons and Exterior studies are ported; every one of the twenty draws its
+/// figure.
 const STUDIES: [Option<Study>; 20] = [
-    Some(pelagia::plot),   // Pelagia
-    Some(tempest::plot),   // Tempest
-    Some(snowpack::plot),  // Snowpack
-    Some(roost::plot),     // Roost
-    Some(fenlight::plot),  // Fenlight
-    Some(hotwork::plot),   // Hotwork
-    Some(brocade::plot),   // Brocade
-    Some(grist::plot),     // Grist
-    Some(rinse::plot),     // Rinse
-    Some(resonance::plot), // Resonance
-    None,                  // Carillon
-    None,                  // Stacks
-    None,                  // Bunting
-    None,                  // Stillwater
-    None,                  // Concourse
-    Some(regatta::plot),   // Regatta
-    Some(buoyancy::plot),  // Buoyancy
-    Some(seine::plot),     // Seine
-    Some(auger::plot),     // Auger
-    Some(pennon::plot),    // Pennon
+    Some(pelagia::plot),    // Pelagia
+    Some(tempest::plot),    // Tempest
+    Some(snowpack::plot),   // Snowpack
+    Some(roost::plot),      // Roost
+    Some(fenlight::plot),   // Fenlight
+    Some(hotwork::plot),    // Hotwork
+    Some(brocade::plot),    // Brocade
+    Some(grist::plot),      // Grist
+    Some(rinse::plot),      // Rinse
+    Some(resonance::plot),  // Resonance
+    Some(carillon::plot),   // Carillon
+    Some(stacks::plot),     // Stacks
+    Some(bunting::plot),    // Bunting
+    Some(stillwater::plot), // Stillwater
+    Some(concourse::plot),  // Concourse
+    Some(regatta::plot),    // Regatta
+    Some(buoyancy::plot),   // Buoyancy
+    Some(seine::plot),      // Seine
+    Some(auger::plot),      // Auger
+    Some(pennon::plot),     // Pennon
 ];
 
 /// The control every Far Reach study is drawn at: the handoff's own studies read
@@ -96,7 +101,7 @@ const CONTROL: f32 = 0.5;
 /// same arguments always give the same frame, which is what lets the handoff's
 /// own frames be compared against these.
 pub fn frame(i: usize, w: f32, h: f32, seconds: f32, bands: &[(f32, f32)], fleet: &Fleet) -> Frame {
-    frame_retaining(i, w, h, seconds, bands, fleet, None)
+    frame_retaining_in(i, w, h, seconds, bands, fleet, None, None)
 }
 
 /// The same frame, keeping `retained` — the gap the ambient layer last drew a
@@ -106,7 +111,11 @@ pub fn frame(i: usize, w: f32, h: f32, seconds: f32, bands: &[(f32, f32)], fleet
 /// Off never reaches a study: [`super::study::scene`] answers [`None`] for it, so
 /// the stage is asked for the animating one and a gap with no room for a figure
 /// fades its own strength away instead.
-pub(super) fn frame_retaining(
+#[allow(
+    clippy::too_many_arguments,
+    reason = "2026-12-18: the frame's seven inputs are the handoff's contract; the locked lane is the eighth"
+)]
+pub(super) fn frame_retaining_in(
     i: usize,
     w: f32,
     h: f32,
@@ -114,16 +123,18 @@ pub(super) fn frame_retaining(
     bands: &[(f32, f32)],
     fleet: &Fleet,
     retained: Option<(f32, f32)>,
+    lane: Option<(f32, f32)>,
 ) -> Frame {
     // An index past the table is not a study: it lays out at the first one's span
     // rather than panicking on a caller's arithmetic.
-    let stage = stage::stage_span_retaining(
+    let stage = stage::stage_span_retaining_in(
         SPANS.get(i).copied().unwrap_or(SPANS[0]),
         w,
         h,
         bands,
         false,
         retained,
+        lane,
     );
     let mut draws = Vec::new();
     if w <= 0. || h <= 0. {

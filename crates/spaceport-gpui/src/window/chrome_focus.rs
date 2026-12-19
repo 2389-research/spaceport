@@ -145,11 +145,18 @@ impl SpaceportWindow {
         let modifiers = event.keystroke.modifiers;
         let plain = modifiers == Modifiers::default();
         let shift = modifiers == Modifiers::shift();
+        // The ambient lane's grip is a slider: its arrows step the lane, so the
+        // region leaves them to it rather than moving between controls.
+        let stepping_lane = self.ambient_lane_focus.is_focused(window);
         match event.keystroke.key.as_str() {
             "tab" if plain => window.focus_next(cx),
             "tab" if shift => window.focus_prev(cx),
-            "down" if plain && region == Region::Sidebar => window.focus_next(cx),
-            "up" if plain && region == Region::Sidebar => window.focus_prev(cx),
+            "down" if plain && region == Region::Sidebar && !stepping_lane => {
+                window.focus_next(cx);
+            }
+            "up" if plain && region == Region::Sidebar && !stepping_lane => {
+                window.focus_prev(cx);
+            }
             "escape" if plain => {
                 self.chrome_region = None;
                 window.focus(&self.focus, cx);
