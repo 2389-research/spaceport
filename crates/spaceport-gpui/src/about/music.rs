@@ -7,6 +7,10 @@
 //! silent, and closing the box takes the sound with it on the same teardown
 //! route as the stage's picture.
 //!
+//! The level the song plays at is the box's own, set by the transport's volume
+//! row from the 45 an open starts on and never saved: it is the reader's for as
+//! long as the box is open, and the next open is silent and at 45 again.
+//!
 //! One box across every window of the app is heard at a time: a window that asks
 //! for sound takes it from the window that had it ([`Owner`]), and the window it
 //! was taken from finds its toggle off. A device that goes away, or a score that
@@ -17,7 +21,7 @@ use super::catalog::Scene;
 use super::session::{AboutSession, Stopped};
 use crate::{SpaceportWindow, menu::Page};
 use gpui::{prelude::*, *};
-use spaceport_sound::music::{Music as Stream, START_VOLUME, Song};
+use spaceport_sound::music::{Music as Stream, Song};
 use spaceport_sound::tracker::Loop;
 use std::sync::Arc;
 
@@ -196,14 +200,26 @@ impl Music {
     }
 
     /// Plays `score` for `pending`'s scene from `at` seconds of the box's own
-    /// clock, so the picture and the score are one phase. Answers whether the
-    /// sound took it.
-    pub(crate) fn play(&mut self, pending: Decoding, score: Arc<Loop>, at: f64) -> bool {
-        let Some(song) = self.stream.play(score, at, START_VOLUME) else {
+    /// clock, so the picture and the score are one phase, at `volume` percent.
+    /// Answers whether the sound took it.
+    pub(crate) fn play(
+        &mut self,
+        pending: Decoding,
+        score: Arc<Loop>,
+        at: f64,
+        volume: u8,
+    ) -> bool {
+        let Some(song) = self.stream.play(score, at, volume) else {
             return false;
         };
         self.song = Some((pending.scene, song));
         true
+    }
+
+    /// Plays the song at `volume` percent from now on. A song that is not playing
+    /// yet plays at the level it is asked for when it starts.
+    pub(crate) fn set_volume(&self, volume: u8) {
+        self.stream.set_volume(volume);
     }
 
     /// The fault the device reported since the last frame, if any: the box clears
@@ -250,10 +266,17 @@ impl Music {
     }
 
     /// What this open has been asked to play, for the tests that hold the box to
-    /// the level and the second it asked for.
+    /// the second it asked for.
     #[cfg(test)]
     pub(crate) fn asked(&self) -> &[spaceport_sound::music::Asked] {
         self.stream.asked()
+    }
+
+    /// The levels this open set while a song played, for the tests that hold the
+    /// volume row to the sound.
+    #[cfg(test)]
+    pub(crate) fn levels(&self) -> Vec<u8> {
+        self.stream.levels()
     }
 }
 
@@ -299,6 +322,23 @@ impl SpaceportWindow {
             self.about_music.stop();
             Owner::release(cx, window);
         }
+        cx.notify();
+    }
+
+    /// Sets the level the box's music plays at, and the song that is playing with
+    /// it. The level is the box's own: nothing else about the picture moves, and
+    /// nothing is saved.
+    pub(super) fn set_about_volume(&mut self, volume: u8, cx: &mut Context<Self>) {
+        self.about.set_volume(volume);
+        self.about_music.set_volume(self.about.volume);
+        cx.notify();
+    }
+
+    /// Moves the level one [`VOLUME_STEP`](super::session::VOLUME_STEP) up or down:
+    /// what the volume row's arrow keys do while the row holds them.
+    pub(super) fn step_about_volume(&mut self, up: bool, cx: &mut Context<Self>) {
+        self.about.step_volume(up);
+        self.about_music.set_volume(self.about.volume);
         cx.notify();
     }
 
@@ -362,7 +402,8 @@ impl SpaceportWindow {
         match decoded {
             Ok(score) => {
                 let at = self.about.scene_time.seconds();
-                if !self.about_music.play(pending, Arc::new(score), at) {
+                let volume = self.about.volume;
+                if !self.about_music.play(pending, Arc::new(score), at, volume) {
                     self.about.music_stopped(Stopped::Device, None);
                     Owner::release(cx, window);
                 }

@@ -40,6 +40,20 @@ fn a_level_above_the_hosts_cap_is_clamped() {
     assert_eq!(music.asked()[0].volume, MAX_VOLUME);
 }
 
+/// The level a song is set to is the level a song plays at: the handle records
+/// what it was asked for, clamped to the loudest this process plays, and a song
+/// already playing is told the same.
+#[test]
+fn a_level_is_the_level_the_song_plays_at() {
+    let mut music = Music::new();
+    let score = Arc::new(counting(64));
+    music.play(Arc::clone(&score), 0., START_VOLUME).unwrap();
+    music.set_volume(60);
+    music.set_volume(u8::MAX);
+    assert_eq!(music.levels(), vec![60, MAX_VOLUME]);
+    assert_eq!(music.asked()[0].volume, START_VOLUME);
+}
+
 /// A score with no frames is no song: the box is answered with nothing and
 /// nothing is asked for.
 #[test]

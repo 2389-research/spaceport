@@ -4,44 +4,7 @@
 use super::*;
 use crate::about::session::Stopped;
 use spaceport_sound::music::{Fault, START_VOLUME};
-use spaceport_sound::tracker::{Loop, RATE};
-
-/// A score for a test to answer a decode with: a tenth of a second of one level,
-/// so the box has a loop to play without decoding a module.
-fn score() -> Loop {
-    Loop {
-        left: vec![0.5; RATE as usize / 10],
-        right: vec![0.5; RATE as usize / 10],
-    }
-}
-
-/// A box the reader has asked for sound, whose score has arrived: the press, the
-/// decode's answer, the frame that starts the song.
-fn playing(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
-    view.update(cx, |view, cx| {
-        view.toggle_about_music(cx);
-        view.follow_about_music(cx);
-        let pending = view.about_music.pending().expect("nothing was decoded");
-        view.finish_about_song(pending, Ok(score()), cx);
-    });
-}
-
-/// One frame of the box's clocks, as the window's own frame runs them: the sound
-/// in line with the box, then the clocks the sound drives.
-fn frame(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext, seconds: f64) {
-    view.update(cx, |view, cx| {
-        view.follow_about_music(cx);
-        let open = view.about.token();
-        view.about.tick(open, seconds, view.about_music.heard());
-    });
-}
-
-/// The box, opened on the ordinary route at the reference's size and drawn once.
-fn open(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
-    cx.simulate_resize(size(px(505.), px(627.)));
-    open_document(view, cx);
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-}
+use spaceport_sound::tracker::RATE;
 
 /// The box's ten scores are the ones it ships, and the module a scene names is
 /// the score its picker row plays: every scene's bytes decode, and to the loop
@@ -76,7 +39,7 @@ fn about_score_spec() -> &'static str {
 #[gpui::test]
 fn opening_the_box_plays_nothing(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    open(&view, cx);
+    open_the_box(&view, cx);
     frame(&view, cx, 0.5);
     view.read_with(cx, |view, _| {
         assert!(view.about.music_off, "the box opened with sound on");
@@ -92,7 +55,7 @@ fn opening_the_box_plays_nothing(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_music_toggle_plays_the_scene_score(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    open(&view, cx);
+    open_the_box(&view, cx);
     frame(&view, cx, 2.);
     cx.simulate_keystrokes("m");
     view.read_with(cx, |view, _| {
@@ -128,7 +91,7 @@ fn the_music_toggle_plays_the_scene_score(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_clock_follows_the_sound_through_a_pause(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    open(&view, cx);
+    open_the_box(&view, cx);
     playing(&view, cx);
 
     // Two tenths of a second presented: the picture is where the sound is.
@@ -171,7 +134,7 @@ fn the_clock_follows_the_sound_through_a_pause(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_selection_restarts_the_song_and_reselecting_does_nothing(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    open(&view, cx);
+    open_the_box(&view, cx);
     playing(&view, cx);
     view.update(cx, |view, _| view.about_music.present(RATE as u64));
     frame(&view, cx, 0.5);
@@ -259,7 +222,7 @@ fn a_second_window_takes_the_sound_from_the_first(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_device_that_fails_says_so_and_never_retries(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    open(&view, cx);
+    open_the_box(&view, cx);
     playing(&view, cx);
     let asked = view.read_with(cx, |view, _| view.about_music.asked().len());
     view.update(cx, |view, _| view.about_music.fail(Fault::Lost));
@@ -298,7 +261,7 @@ fn a_device_that_fails_says_so_and_never_retries(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_score_that_will_not_decode_says_so(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    open(&view, cx);
+    open_the_box(&view, cx);
     cx.simulate_keystrokes("m");
     view.update(cx, |view, cx| view.follow_about_music(cx));
     view.update(cx, |view, cx| {
@@ -328,7 +291,7 @@ fn a_score_that_will_not_decode_says_so(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_score_that_arrives_after_the_close_is_discarded(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    open(&view, cx);
+    open_the_box(&view, cx);
     let pending = view.update(cx, |view, cx| {
         view.toggle_about_music(cx);
         view.follow_about_music(cx);
@@ -343,7 +306,7 @@ fn a_score_that_arrives_after_the_close_is_discarded(cx: &mut TestAppContext) {
         assert!(view.about_music.asked().is_empty(), "a closed box played");
     });
     // The next open is silent: consent is per open, and nothing of it survives.
-    open(&view, cx);
+    open_the_box(&view, cx);
     view.read_with(cx, |view, _| {
         assert!(
             view.about.music_off,
@@ -359,7 +322,7 @@ fn a_score_that_arrives_after_the_close_is_discarded(cx: &mut TestAppContext) {
 #[gpui::test]
 fn closing_the_box_takes_the_sound_with_it(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    open(&view, cx);
+    open_the_box(&view, cx);
     playing(&view, cx);
     cx.update(|window, cx| view.update(cx, |view, cx| view.dismiss_menu(window, cx)));
     let window = view.entity_id();
@@ -378,7 +341,7 @@ fn closing_the_box_takes_the_sound_with_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_superseded_score_is_discarded(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    open(&view, cx);
+    open_the_box(&view, cx);
     // Two decodes asked for in one frame, as a reader who moves on before the
     // first score arrives leaves them: the box is on the second scene only.
     let (left, wanted) = view.update(cx, |view, _| {
@@ -412,7 +375,7 @@ fn a_superseded_score_is_discarded(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_change_of_look_never_restarts_the_song(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    open(&view, cx);
+    open_the_box(&view, cx);
     playing(&view, cx);
     view.update(cx, |view, _| view.about_music.present(RATE as u64 / 5));
     frame(&view, cx, 0.5);

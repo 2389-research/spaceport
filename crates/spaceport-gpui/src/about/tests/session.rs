@@ -24,20 +24,34 @@ fn every_open_takes_a_fresh_token() {
     assert_eq!(first.scene, second.scene);
 }
 
-/// Every control acts in a box whose process may play a sound: the arrows and
-/// the picker choose the scene the live stage draws, motion pauses it, the
-/// options and the expansion are the page's own surfaces, and Music is the
-/// reader's consent to the score. A process that may play no sound at all is the
-/// one case where a control says it cannot act.
+/// Every control acts in a box whose reader has asked for sound and whose
+/// process may play it: the arrows and the picker choose the scene the live stage
+/// draws, motion pauses it, the options and the expansion are the page's own
+/// surfaces, Music is the consent to the score and the volume row sets its level.
+/// The two that need a song to act say so where there is none, and a process that
+/// may play no sound at all is the case where the Music toggle says so too.
 #[test]
-fn the_music_toggle_acts_where_the_process_may_play() {
-    let session = open();
-    let offered: Vec<_> = Control::ALL
-        .into_iter()
-        .filter(|control| control.enabled(&session))
-        .collect();
-    assert_eq!(offered, Control::ALL);
-    assert!(!Control::Music.enabled(&mute(session)));
+fn the_controls_act_where_the_box_can_honour_them() {
+    let mut session = open();
+    let offered = |session: &AboutSession| {
+        Control::ALL
+            .into_iter()
+            .filter(|control| control.enabled(session))
+            .collect::<Vec<_>>()
+    };
+    // A box that opened silent has no level to set.
+    assert_eq!(
+        offered(&session),
+        Control::ALL
+            .into_iter()
+            .filter(|control| *control != Control::Volume)
+            .collect::<Vec<_>>()
+    );
+    assert!(!Control::Volume.enabled(&session));
+    // With the reader's consent every control acts, the volume row included.
+    session.start_music();
+    assert_eq!(offered(&session), Control::ALL);
+    assert!(!Control::Music.enabled(&mute(session.clone())));
 }
 
 /// The same session in a process that may play no sound at all.
@@ -52,6 +66,7 @@ fn mute(mut session: AboutSession) -> AboutSession {
 #[test]
 fn tab_walks_the_stops_the_document_offers() {
     let mut session = open();
+    session.start_music();
     let mut walked = Vec::new();
     for _ in 0..Field::ALL.len() {
         session.focused = session.step(false);
@@ -66,6 +81,12 @@ fn tab_walks_the_stops_the_document_offers() {
         session.focused = session.step(true);
     }
     assert_eq!(session.focused, at);
+
+    // A box with the music off has no level to set, so its volume row keeps no
+    // stop: a stop that does nothing is a stop that lies.
+    session.stop_music(None);
+    session.focused = Field::Music;
+    assert_eq!(session.step(false), Field::Copy);
 
     session.focused = Field::Expand;
     session.toggle_expanded();

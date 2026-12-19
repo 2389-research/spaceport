@@ -112,6 +112,9 @@ pub struct Music {
     /// What this handle has been asked to play, in a build that plays nothing.
     #[cfg(any(test, feature = "test-support"))]
     asked: Vec<Asked>,
+    /// The levels it was asked to play at, in the same build.
+    #[cfg(any(test, feature = "test-support"))]
+    levels: std::sync::Mutex<Vec<u8>>,
 }
 
 impl Default for Music {
@@ -129,6 +132,8 @@ impl Music {
             sender: None,
             #[cfg(any(test, feature = "test-support"))]
             asked: Vec::new(),
+            #[cfg(any(test, feature = "test-support"))]
+            levels: std::sync::Mutex::new(Vec::new()),
         }
     }
 
@@ -170,12 +175,17 @@ impl Music {
             .then_some(song)
     }
 
-    /// Plays the song after this one at `volume` percent, on the host's volume
-    /// curve. A song that is not playing yet plays at the level it is asked for
-    /// when it starts.
+    /// Plays the song now playing, and every song after it, at `volume` percent
+    /// on the host's volume curve. A song that is not playing yet plays at the
+    /// level it is asked for when it starts.
     pub fn set_volume(&self, volume: u8) {
+        let volume = volume.min(MAX_VOLUME);
+        #[cfg(any(test, feature = "test-support"))]
+        if let Ok(mut levels) = self.levels.lock() {
+            levels.push(volume);
+        }
         if let Some(sender) = &self.sender {
-            let _ = sender.try_send(Command::Volume(volume.min(MAX_VOLUME)));
+            let _ = sender.try_send(Command::Volume(volume));
         }
     }
 
@@ -190,6 +200,16 @@ impl Music {
     #[cfg(any(test, feature = "test-support"))]
     pub fn asked(&self) -> &[Asked] {
         &self.asked
+    }
+
+    /// The levels this handle was asked to play at, in a build that plays
+    /// nothing, for the tests that hold the box's volume row to it.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn levels(&self) -> Vec<u8> {
+        self.levels
+            .lock()
+            .map(|levels| levels.clone())
+            .unwrap_or_default()
     }
 
     /// Reports `fault` as the device would, so a test reads the box's answer to a

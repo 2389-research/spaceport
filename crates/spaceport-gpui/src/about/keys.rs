@@ -3,7 +3,9 @@
 //! Left and Right for the previous and next scene, 1–9 and 0 for a scene by its
 //! picker number, V for the treatment, H for the lettering, Space for the
 //! drawing's motion, M for the sound, F to expand and return, and Escape to
-//! unwind the page's surfaces before the box itself closes.
+//! unwind the page's surfaces before the box itself closes. The arrows are the
+//! volume row's while that row holds the keyboard: a slider under the reader's
+//! keys steps, and the scene does not move under it.
 //!
 //! The page owns these keys because the box is a menu page: the overlay hands
 //! every key to the page first, and a key the page does not spend falls through
@@ -62,14 +64,19 @@ impl SpaceportWindow {
                 self.toggle_about_music(cx);
                 self.spend(window, cx);
             }
-            // The arrows walk the catalog's display order, as the picker menu
-            // lists it, and wrap at both ends.
+            // The arrows step the volume while the volume row holds the
+            // keyboard, and otherwise walk the catalog's display order, as the
+            // picker menu lists it, wrapping at both ends.
             "left" if plain => {
-                self.about.skip(false);
+                if !self.about_volume_key(false, cx) {
+                    self.about.skip(false);
+                }
                 self.spend(window, cx);
             }
             "right" if plain => {
-                self.about.skip(true);
+                if !self.about_volume_key(true, cx) {
+                    self.about.skip(true);
+                }
                 self.spend(window, cx);
             }
             // 1 to 9 count up from the first scene, and 0 is the tenth: the
@@ -171,6 +178,17 @@ impl SpaceportWindow {
         let direction = if key.ends_with("up") { 1. } else { -1. };
         reading.set_offset(reading.offset() + point(px(0.), distance * direction));
         cx.notify();
+    }
+
+    /// Steps the volume one step up or down while the volume row holds the
+    /// keyboard, and answers whether it was that row's key: the arrows are the
+    /// scene's everywhere else, and for a box with no song to set the level of.
+    fn about_volume_key(&mut self, up: bool, cx: &mut Context<Self>) -> bool {
+        if self.about.focused != Field::Volume || !Field::Volume.available(&self.about) {
+            return false;
+        }
+        self.step_about_volume(up, cx);
+        true
     }
 
     /// Copies the version alone, and says so in the row's own words: success

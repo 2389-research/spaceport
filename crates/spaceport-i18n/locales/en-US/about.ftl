@@ -58,6 +58,9 @@ about-transport-music-off = Music off
 about-transport-music-on = Music on
 # Where this process may play no sound at all, whichever way the toggle stands.
 about-transport-music-unavailable = Music off, unavailable
+# The level the box's own music plays at: the value the row is set to is what a
+# screen reader hears, because a slider's own number is read beside its name.
+about-transport-volume = Music volume, { $percent }%
 # The numbered scene menu the picker opens over the artwork.
 about-picker = Scenes
 

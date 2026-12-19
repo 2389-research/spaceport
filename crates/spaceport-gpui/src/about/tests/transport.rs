@@ -1,10 +1,10 @@
 //! The transport row and the page's keyboard: what each control does, what the
-//! one that cannot act says about itself, how much of the picker's name the row
-//! draws at each width, and the order Tab and Escape take through the box.
+//! ones that cannot act say about themselves, how much of the picker's name the
+//! row draws at each width, and the order Tab and Escape take through the box.
 
 use super::*;
 use crate::about::document::TRANSPORT;
-use crate::about::transport::{Words, transport_height, words};
+use crate::about::transport::{SHELL, VOLUME, Words, transport_height, words};
 
 /// Draws the box on the ordinary route at the reference's size.
 fn draw(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
@@ -78,14 +78,30 @@ fn the_pages_own_surfaces_work(cx: &mut TestAppContext) {
 fn tab_walks_the_stops_the_box_offers(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
     draw(&view, cx);
+    // A box that opened silent has no level to set, so the volume row keeps no
+    // stop: Tab visits every other stop and never lands on it.
+    let offered: Vec<Field> = Field::ALL
+        .into_iter()
+        .filter(|stop| *stop != Field::Volume)
+        .collect();
+    let mut quiet = Vec::new();
+    for _ in 0..offered.len() {
+        cx.simulate_keystrokes("tab");
+        quiet.push(view.read_with(cx, |view, _| view.about.focused));
+    }
+    assert_eq!(quiet, offered);
+
+    // With the reader's consent the row is a stop of its own, after Music.
+    cx.simulate_keystrokes("m");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    view.update(cx, |view, _| view.about.focused = Field::Ok);
     let mut walked = Vec::new();
     for _ in 0..Field::ALL.len() {
         cx.simulate_keystrokes("tab");
         walked.push(view.read_with(cx, |view, _| view.about.focused));
     }
     assert_eq!(walked, Field::ALL);
-    // Every one of those stops is a control the stage can honour in a process
-    // that may play a sound.
+    // Every one of those stops is a control the stage can honour.
     for stop in walked {
         assert!(
             stop.available(&view.read_with(cx, |view, _| view.about.clone())),
@@ -178,8 +194,10 @@ fn the_display_options_stay_over_the_artwork(cx: &mut TestAppContext) {
 }
 
 /// A control the still cannot honour is not announced as something a screen
-/// reader can act on, and the two that can act are: the difference has to be in
-/// the node each one builds, not only in how it looks.
+/// reader can act on, and the ones that can act are: the difference has to be in
+/// the node each one builds, not only in how it looks. The volume row is a
+/// slider rather than a button, so it announces a level to move and the value it
+/// stands at instead of an action to run.
 #[gpui::test]
 fn the_controls_announce_themselves_as_they_behave(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
@@ -188,16 +206,26 @@ fn the_controls_announce_themselves_as_they_behave(cx: &mut TestAppContext) {
         .update(|window, _| window.debug_a11y_tree_json())
         .unwrap_or_else(|| panic!("accessibility was not activated"));
     let session = view.read_with(cx, |view, _| view.about.clone());
-    for control in Control::ALL {
+    for control in Control::ALL
+        .into_iter()
+        .filter(|control| *control != Control::Volume)
+    {
         let label = control.label(&session);
-        let node = tree
-            .split("\"accesskit_id\": \"")
-            .skip(1)
-            .find(|node| node.contains(format!("\"label\": \"{label}\"").as_str()))
-            .unwrap_or_else(|| panic!("{control:?} is not announced"));
+        let node = node_named(&tree, &label);
         let acts = node.contains("\"on_action\"");
         assert_eq!(acts, control.enabled(&session), "{control:?}: {node}");
     }
+    let slider = node_named(&tree, &Control::Volume.label(&session));
+    assert!(slider.contains("\"role\": \"Slider\""), "{slider}");
+    assert!(slider.contains("\"numeric_value\": 45.0"), "{slider}");
+}
+
+/// The accessibility node whose name is `label`.
+fn node_named<'a>(tree: &'a str, label: &str) -> &'a str {
+    tree.split("\"accesskit_id\": \"")
+        .skip(1)
+        .find(|node| node.contains(format!("\"label\": \"{label}\"").as_str()))
+        .unwrap_or_else(|| panic!("{label} is not announced"))
 }
 
 /// The row keeps the reference's 34 px floor and grows with the text instead of
@@ -267,7 +295,13 @@ fn the_ok_says_so_while_it_holds_the_keyboard(cx: &mut TestAppContext) {
     let left = bounds(cx, "about-close");
     assert_ne!(left.size, held.size, "OK is drawn the same focused or not");
 
-    for _ in 1..Field::ALL.len() {
+    let stops = view.read_with(cx, |view, _| {
+        Field::ALL
+            .into_iter()
+            .filter(|stop| stop.available(&view.about))
+            .count()
+    });
+    for _ in 1..stops {
         cx.simulate_keystrokes("tab");
     }
     cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -351,20 +385,30 @@ fn the_picker_drops_the_tempo_before_the_name(cx: &mut TestAppContext) {
         let session = &view.about;
         // The same row at a smaller type has room for the tempo, and a narrower
         // one has room for neither the tempo nor the scene's name.
-        assert_eq!(words(520., text / 2.5, session), Words::Full);
-        assert_eq!(words(456., text, session), Words::NoTempo);
+        assert_eq!(words(700., text / 2.5, session), Words::Full);
+        assert_eq!(words(700., text, session), Words::Full);
+        assert_eq!(words(560., text, session), Words::NoTempo);
         assert_eq!(words(300., text, session), Words::Slot);
-        assert!(words(456., text, session).label(session) != session.scene_label());
+        assert!(words(560., text, session).label(session) != session.scene_label());
+        // The volume row's track and its shell come out of the picker's room:
+        // the panel's own row shows the slot, and the same row with the track's
+        // place given back shows the scene's name without its tempo.
+        let panel = 466.;
+        assert_eq!(words(panel, text, session), Words::Slot);
+        assert_eq!(words(panel + VOLUME + SHELL, text, session), Words::NoTempo);
     });
 }
 
 /// A row too narrow for the whole name draws fewer words and still announces
-/// all of them: the name a screen reader hears never depends on the width.
+/// all of them, at every width and every text size: the name a screen reader
+/// hears never depends on how much of it the row has room to draw. The transport
+/// is compact at the panel's own width once the volume row is in it, so the
+/// picker draws its slot there and says the whole name regardless.
 #[gpui::test]
 fn a_shortened_picker_keeps_its_accessible_name(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    let mut widths = Vec::new();
-    for width in [900., 320.] {
+    for (width, text) in [(900., 13.), (505., 13.), (320., 20.)] {
+        view.update(cx, |view, _| view.config.ui.size = text);
         cx.simulate_resize(size(px(width), px(627.)));
         open_document(&view, cx);
         cx.simulate_accessibility_activation();
@@ -376,12 +420,18 @@ fn a_shortened_picker_keeps_its_accessible_name(cx: &mut TestAppContext) {
             .update(|window, _| window.debug_a11y_tree_json())
             .unwrap_or_else(|| panic!("accessibility was not activated"));
         assert!(tree.contains(&full), "{width}: {full} is not announced");
-        widths.push(bounds(cx, "about-picker").size.width);
+        // What it draws is the slot, inside the row it is drawn in.
+        let slot = view.read_with(cx, |view, _| view.about.slot_label());
+        let drawn = bounds(cx, "about-picker");
+        let row = bounds(cx, "about-transport");
+        assert!(
+            drawn.size.width <= row.size.width
+                && drawn.left() >= row.left()
+                && drawn.right() <= row.right(),
+            "{width}: the picker left the row"
+        );
+        assert!(drawn.size.width > px(0.), "{width}: {slot} drew nothing");
     }
-    assert!(
-        widths[1] < widths[0],
-        "the narrow row drew the whole name anyway: {widths:?}"
-    );
 }
 
 /// The box's own keys drive the picture: V swaps the treatment, H the lettering,

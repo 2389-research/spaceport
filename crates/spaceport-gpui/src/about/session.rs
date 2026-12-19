@@ -24,10 +24,18 @@ use super::catalog::Scene;
 use super::demos::Demo;
 use crate::i18n::fl;
 use gpui::ScrollHandle;
+use spaceport_sound::MAX_VOLUME;
+use spaceport_sound::music::START_VOLUME;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Bumped by every open, so two opens of the box never share a token.
 static OPENS: AtomicU64 = AtomicU64::new(0);
+
+/// How far one press of the volume row, one arrow key or one step of a drag
+/// moves the box's own music: a twentieth of the range, so the whole of it is
+/// twenty presses and every level the reference's slider can name is on the grid
+/// its 45% start sits on.
+pub(crate) const VOLUME_STEP: u8 = 5;
 
 // keep-sorted start
 /// The box's scene clock and its module clock: the seconds a drawing has run
@@ -48,6 +56,7 @@ pub(crate) enum Control {
     Pause,
     Picker,
     Previous,
+    Volume,
 }
 
 /// What the last copy of the version did.
@@ -86,6 +95,7 @@ pub(crate) enum Field {
     Tint,
     Upstream,
     Vector,
+    Volume,
     Website,
 }
 
@@ -158,8 +168,8 @@ impl Stopped {
 }
 
 impl Control {
-    /// Every control the transport row draws, in the order it draws them.
-    pub(crate) const ALL: [Self; 7] = [
+    /// Every control the transport row offers, in the order it draws them.
+    pub(crate) const ALL: [Self; 8] = [
         Self::Previous,
         Self::Picker,
         Self::Next,
@@ -167,15 +177,25 @@ impl Control {
         Self::Options,
         Self::Expand,
         Self::Music,
+        Self::Volume,
     ];
 
-    /// Whether the stage can honour this control. Every control but the Music
-    /// toggle can always act: the arrows and the picker choose a scene the live
-    /// stage draws, motion pauses it, and the options and the expansion are the
-    /// page's own surfaces. Music needs a process that may play a sound at all,
-    /// and says so where it cannot.
+    /// The controls the row draws as one glyph each: every control but the
+    /// picker, which draws a name beside its caret, and the volume row, which
+    /// draws a track and a thumb.
+    pub(crate) const GLYPHS: usize = Self::ALL.len() - 2;
+
+    /// Whether the stage can honour this control. The arrows and the picker
+    /// choose a scene the live stage draws, motion pauses it, and the options and
+    /// the expansion are the page's own surfaces, so they always act. Music needs
+    /// a process that may play a sound at all, and the volume row needs a song to
+    /// set the level of: both say so where they cannot.
     pub(crate) fn enabled(self, session: &AboutSession) -> bool {
-        !matches!(self, Self::Music) || session.sound
+        match self {
+            Self::Music => session.sound,
+            Self::Volume => !session.music_off,
+            _ => true,
+        }
     }
 }
 
@@ -223,6 +243,7 @@ impl Field {
             Self::Tint => "about-palette-tint",
             Self::Upstream => "about-upstream-repository",
             Self::Vector => "about-style-vector",
+            Self::Volume => "about-volume",
             Self::Website => "about-website",
         }
     }
@@ -252,7 +273,8 @@ impl Field {
             | Self::Pixel
             | Self::Previous
             | Self::Tint
-            | Self::Vector => None,
+            | Self::Vector
+            | Self::Volume => None,
         }
     }
 
@@ -266,6 +288,7 @@ impl Field {
             Self::Pause => Some(Control::Pause),
             Self::Picker => Some(Control::Picker),
             Self::Previous => Some(Control::Previous),
+            Self::Volume => Some(Control::Volume),
             Self::Copy
             | Self::FullColor
             | Self::GroundDark
@@ -293,7 +316,7 @@ impl Field {
 
     /// Every stop of the page's keyboard, in the order Tab walks them: the
     /// transport's row from its left, the copy affordance, every link and OK.
-    pub(crate) const ALL: [Self; 14] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::Previous,
         Self::Picker,
         Self::Next,
@@ -301,6 +324,7 @@ impl Field {
         Self::Options,
         Self::Expand,
         Self::Music,
+        Self::Volume,
         Self::Copy,
         Self::Repository,
         Self::Website,
@@ -440,6 +464,9 @@ pub(crate) struct AboutSession {
     pub(crate) stopped: Option<Stopped>,
     /// The treatment the stage draws in.
     pub(crate) style: Style,
+    /// The level About's music plays at, as a percent of its own level: the
+    /// reader's own, local to the box, and never saved.
+    pub(crate) volume: u8,
 }
 
 impl Default for AboutSession {
@@ -468,6 +495,7 @@ impl Default for AboutSession {
             sound: true,
             stopped: None,
             style: Style::default(),
+            volume: START_VOLUME,
         }
     }
 }
@@ -739,6 +767,23 @@ impl AboutSession {
         self.paused = !self.paused;
     }
 
+    /// Plays the box's music at `volume` percent, clamped to the loudest this
+    /// process plays at.
+    pub(crate) fn set_volume(&mut self, volume: u8) {
+        self.volume = volume.min(MAX_VOLUME);
+    }
+
+    /// Moves the volume one [`VOLUME_STEP`] up or down, and no further than
+    /// either end of its range.
+    pub(crate) fn step_volume(&mut self, up: bool) {
+        let stepped = if up {
+            self.volume.saturating_add(VOLUME_STEP)
+        } else {
+            self.volume.saturating_sub(VOLUME_STEP)
+        };
+        self.set_volume(stepped);
+    }
+
     /// The reader asked for sound: the box clears whatever it last said about
     /// the music stopping, and the song plays from the instant the picture
     /// shows.
@@ -799,4 +844,14 @@ impl AboutSession {
     pub(crate) fn preview_on(&mut self, ground: Ground) {
         self.ground = ground;
     }
+}
+
+/// The level `fraction` of the way along the volume row names, snapped to the
+/// step the keyboard moves by and clamped to the loudest this process plays.
+/// The row's own pointer reads it, so a drag lands on the same levels the keys
+/// do.
+pub(crate) fn volume_at(fraction: f32) -> u8 {
+    let step = f32::from(VOLUME_STEP);
+    let level = fraction.clamp(0., 1.) * f32::from(MAX_VOLUME) / step;
+    ((level.round() * step) as u8).min(MAX_VOLUME)
 }

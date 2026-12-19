@@ -22,6 +22,7 @@ mod selection;
 mod session;
 mod stage;
 mod transport;
+mod volume;
 mod wordmark;
 
 /// Opens the box on the legacy route with `demo` pinned: the legacy fixtures
@@ -47,6 +48,44 @@ fn open_document(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
             view.about.route = Route::Document;
         })
     });
+}
+
+/// A score for a test to answer a decode with: a tenth of a second of one level,
+/// so the box has a loop to play without decoding a module.
+fn score() -> spaceport_sound::tracker::Loop {
+    let frames = spaceport_sound::tracker::RATE as usize / 10;
+    spaceport_sound::tracker::Loop {
+        left: vec![0.5; frames],
+        right: vec![0.5; frames],
+    }
+}
+
+/// A box the reader has asked for sound, whose score has arrived: the press, the
+/// decode's answer, the frame that starts the song.
+fn playing(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
+    view.update(cx, |view, cx| {
+        view.toggle_about_music(cx);
+        view.follow_about_music(cx);
+        let pending = view.about_music.pending().expect("nothing was decoded");
+        view.finish_about_song(pending, Ok(score()), cx);
+    });
+}
+
+/// One frame of the box's clocks, as the window's own frame runs them: the sound
+/// in line with the box, then the clocks the sound drives.
+fn frame(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext, seconds: f64) {
+    view.update(cx, |view, cx| {
+        view.follow_about_music(cx);
+        let open = view.about.token();
+        view.about.tick(open, seconds, view.about_music.heard());
+    });
+}
+
+/// The box, opened on the ordinary route at the reference's size and drawn once.
+fn open_the_box(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
+    cx.simulate_resize(size(px(505.), px(627.)));
+    open_document(view, cx);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
 /// The window text size this window sets its document at.
