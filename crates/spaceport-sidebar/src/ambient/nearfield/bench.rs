@@ -355,6 +355,42 @@ pub(super) fn fill(g: &mut G, bench: Bench, p: &[(f64, f64)], a: f64, ink: Ink) 
     path(g, bench, p, a, 0., ink);
 }
 
+/// The points `p` with the first repeated at the end, so a stroke closes the
+/// shape it traces: `core.js`'s `closed()`.
+pub(super) fn closed(p: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let mut edge = Vec::with_capacity(p.len() + 1);
+    edge.extend_from_slice(p);
+    if let Some(&first) = p.first() {
+        edge.push(first);
+    }
+    edge
+}
+
+/// The filled bar between the two stations `across` and the two `along` the
+/// machine: `core.js`'s `bar()`, the sleeve a piston runs in.
+pub(super) fn bar(
+    g: &mut G,
+    bench: Bench,
+    stock: Stock,
+    across: (f64, f64),
+    along: (f64, f64),
+    a: f64,
+    ink: Ink,
+) {
+    fill(
+        g,
+        bench,
+        &[
+            stock.at(across.0, along.0),
+            stock.at(across.1, along.0),
+            stock.at(across.1, along.1),
+            stock.at(across.0, along.1),
+        ],
+        a,
+        ink,
+    );
+}
+
 /// One straight stroke from `from` to `to`.
 pub(super) fn line(
     g: &mut G,
@@ -417,8 +453,8 @@ impl Arc {
 
     /// The arc of `span` radians from `start`, with its sine term scaled by
     /// `aspect`: the sector a fan is cut on, and how a ring is drawn in
-    /// perspective.
-    pub(super) fn sweep(at: (f64, f64), r: f64, start: f64, span: f64, aspect: f64) -> Self {
+    /// perspective. Named `sector` beside `sweep`, the method that re-cuts a ring.
+    pub(super) fn sector(at: (f64, f64), r: f64, start: f64, span: f64, aspect: f64) -> Self {
         Self {
             at,
             r,
@@ -433,6 +469,16 @@ impl Arc {
     /// than a bow, and the handoff says which.
     pub(super) fn steps(self, steps: usize) -> Self {
         Self { steps, ..self }
+    }
+
+    /// The part of the same circle from `start` through `span` radians: the rim
+    /// of a dial, which is drawn round a share of the turn rather than all of it.
+    pub(super) fn sweep(self, start: f64, span: f64) -> Self {
+        Self {
+            start,
+            span,
+            ..self
+        }
     }
 }
 
@@ -463,11 +509,7 @@ pub(super) fn plate(
     width: f64,
 ) {
     fill(g, bench, p, a, ink);
-    let mut edge = Vec::with_capacity(p.len() + 1);
-    edge.extend_from_slice(p);
-    if let Some(&first) = p.first() {
-        edge.push(first);
-    }
+    let edge = closed(p);
     if ink != Ink::Primary && ink != Ink::Muted {
         path(g, bench, &edge, 0.55, width + 1.23, Ink::Primary);
     }

@@ -89,7 +89,7 @@ fn fan(g: &mut G, h: Bench) {
         arc(
             g,
             h,
-            Arc::sweep(
+            Arc::sector(
                 (0., 70.),
                 22. * i as f64,
                 -std::f64::consts::FRAC_PI_2 - 1.04,

@@ -259,6 +259,24 @@ poses, because a still of an empty fleet would be the floor alone.
 | Orchard | `orchard` | A trellised fruit tree carries one graft for every agent the fleet lists, its crown and taproot sharing one stem. |
 | Galley | `galley` | A line of stockpots on a foundry tender's range, one dumpling in the broth for every agent the fleet lists, the vats heating as they work. |
 
+## What a fleet scene reads
+
+Far Reach and Night Shift are drawn from one reading of the fleet, the census
+in `crates/spaceport-sidebar/src/ambient/census.rs`: how many agents stand in
+each state, never which agent or which pane. The five states are counted in
+one order — blocked, working, idle, done, and one the daemon has not named —
+and the marks a scene lays out follow it, so a blocked agent is placed before
+a working one however the fleet happens to list them. A scene lists at most
+forty marks; past that the marks saturate in that order while the load still
+reads the whole fleet, so a room this full does not read as busier than it is.
+The load is mostly the share of the fleet working and partly the working count
+against a dozen busy agents, the handoff's own peak, and it sets the glow a
+faint structural mark is drawn at and the sway a figure crosses between its
+slow and its fast harmonics. A status mark is exempt from both: it says what a
+row's dot says. Nothing here reads a name, a title, a pane or terminal text,
+so a fleet whose agents were renamed draws the same frame, and an empty fleet
+counts nothing at all, so its room is the floor alone.
+
 ## Scene colours: the theme's, or the study's own
 
 Each scene is drawn in two inks. Which two is the `[sidebar] ambient_colours`
@@ -302,6 +320,70 @@ the worst an authored ink composites to over its own sidebar panel is 2.33:1
 (Material), and every theme passes 2:1. The rescue reaches only an ink the
 panel would otherwise leave unreadable, so a bundled theme is drawn exactly as
 the handoff wrote it.
+
+## The parts of a frame
+
+Every shape a study draws belongs to a group of the frame, and the group is a
+`Part` (`crates/spaceport-sidebar/src/ambient/draw.rs`). A study tags a run of
+its shapes once with `G::part(Part::EdgeCues, |g| …)` rather than each one;
+scopes nest, and a shape drawn outside one is the figure. There are eleven
+names: two every frame keeps, and nine a config can drop.
+
+| Part | What it draws |
+| --- | --- |
+| `floor` | The glow over the whole panel that every frame opens with. |
+| `figure` | What the frame is about: the study's own shapes and, in the two census families, the marks that stand for agents. |
+| `edge-cues` | The scale of bars down both edges of the panel. |
+| `backlight` | The rings and vanes behind the figure. |
+| `edge-rows` | The glyph run, the bar run and the rule at each end of the panel. |
+| `bus` | The branches that carry the figure's marks toward each edge. |
+| `channels` | The channel above and the one below the figure, and the rails along a tall gap. |
+| `margins` | The indexed runs a generous gap earns out in the margins. |
+| `atmosphere` | The haze a study lays over its own room: the Far Reach's dust, the Night Shift's star field. |
+| `plate` | The bed a study sits its figure on, where it draws one: a horizon, a skyline, a moon, a deck, the ground a tree stands in. |
+| `hud` | The readout a study overlays on its figure, where it draws one: hatching, ticks, rules, a tally, a seal. |
+
+The Rust enum spells these `Part::Floor`, `Part::Figure`, `Part::EdgeCues` and
+so on. Floor and figure are the two `Part::shows` keeps whatever the config
+says; the other nine are `Part::ORNAMENTALS`, in the order above. The
+vocabulary is closed: a study that needs a new group adds a `Part` variant and,
+if a config may drop it, a place in `Part::ORNAMENTALS`, rather than naming its
+own kind of shape.
+
+Which names a frame carries is the study's. The preamble Alien Instruments and
+Exo Array draw before their figure tags `edge-cues`, `backlight`, `edge-rows`,
+`bus`, `channels` and `margins`; the Duty Cycle's shared margin rule tags
+`margins`; the Far Reach tags `atmosphere` for its dust and the Night Shift for
+its stars; and both census families tag the scenery drawn round a figure
+`plate` and the measure laid over it `hud`
+(`crates/spaceport-sidebar/src/ambient/readouts.rs`, `…/exo/readouts.rs`,
+`…/duty_cycle/margins.rs` and the census families' own modules). Where the
+handoff names its own dressing — a skyline, a hatch, a tally, a seal — the
+port names the group the dressing belongs to and not the dressing itself: the
+vocabulary is the enum's, and every draw carries one.
+
+`[sidebar] ambient_ornaments = "none"` drops the nine ornamentals and keeps the
+floor and the figure. The filter is the last step before the painter cuts the
+frame to its clip (`Frame::retain_parts`), so a dropped shape never reaches the
+canvas, and `all` returns before it looks at the list, so today's frame stays
+byte-for-byte the one the study drew. Not every study draws every part: a
+study the handoff gave no furniture — Brocade, Seine and Shoal — reads the
+same either way, and so does Brood in a panel whose incubators are linked.
+**Frames and readouts**, the row under Ambient in Settings → Sidebar, lists
+the two as **All** and **None**; the config spells them `all`, the default,
+and `none`, so `spaceport config set sidebar.ambient_ornaments none` is the
+same write from the command line (`docs/cli.md`). The gallery's thumbnails are
+composed under the setting in force, and so are the ambient picker's own tiles.
+
+The handoff's own review keeps the same tags: its `core.js` calls
+`part(name, draw)` around a group, records the range on the draw list, and
+`paint.js` drops those ranges when its **Ornaments** chip is off. The port owns
+that contract in Rust rather than in a package's free-form names — `G::part`
+tags each draw as it is pushed, and the parity dump carries draws and not
+parts, so `all` stays the frame the handoff draws. The mockups below carry the
+choice as that one **Ornaments** chip, pressed for `all` and unpressed for
+`none`, on the fleet-wide review and on each of the Duty Cycle, Far Reach and
+Night Shift pages.
 
 ## How to pick one
 
@@ -366,14 +448,16 @@ reports the file. `ambient_colours` takes `"theme"` or `"own"` and refuses
 anything else, `"art"` and `"Own"` included; leave it out and the scene draws
 the theme's inks, exactly as it did before the key existed.
 
-`ambient_ornaments` takes `"all"` or `"none"` and refuses anything else. A
-study's frame is its floor, its own figure, and the ornamentals the handoff's
-instrument draws around it: the edge cues down the panel's edges, the backlight
-behind the figure, and the readouts that fill the room the figure does not use.
-`"all"` draws every part, which is what leaving the key out does, and `"none"`
-keeps the floor and the figure and drops the rest, before the painter cuts the
-frame to its clip. Settings lists the two under **Frames and readouts**, and
-the gallery paints its thumbnails with whichever is in force.
+`ambient_ornaments` takes `"all"` or `"none"` and refuses anything else;
+**The parts of a frame** above says which shapes each one drops. Each of the three
+handoff families also names each study's own dressing in a per-study manifest:
+the Duty Cycle's seven tag the instruments they draw about their figures
+(`crates/spaceport-sidebar/src/ambient/duty_cycle/tests/ornaments.rs`), the Far
+Reach's twenty the beds, rules and hatches their scenes set a figure in
+(`crates/spaceport-sidebar/src/ambient/far_reach/tests/ornaments.rs`), and the
+Night Shift's ten the scenery and measure they lay over one
+(`crates/spaceport-sidebar/src/ambient/night_shift/tests/ornaments.rs`), so
+`"none"` takes those away as well.
 
 ## How it renders
 
@@ -443,7 +527,7 @@ so a test can pin the shapes rather than the pixels.
 
 The scenes are ports of five handoff packages, **Alien Instruments** (ten
 studies), **Exo Array** (sixteen, in four groups), **Duty Cycle** (ten, of
-which seven are decorative studies and three are the Night Shift's) and
+which seven are decorative studies and three are the Night Shift's),
 **Far Reach** (twenty, in four departments) and **Night Shift** (ten fleet
 studies). Each package ships a
 README with the port rules, `counts.json` with the peak quads, paths and path
@@ -456,12 +540,14 @@ Mockups:
 - [Alien Instruments](https://artifacts.folk-fujita.ts.net/p/spaceport-alien-instruments/)
 - [Exo Array](https://artifacts.folk-fujita.ts.net/p/spaceport-exo-array/)
 - [Duty Cycle](https://artifacts.folk-fujita.ts.net/p/spaceport-duty-cycle/)
+- [Duty Cycle contract](https://artifacts.folk-fujita.ts.net/p/spaceport-duty-cycle-contract/)
 - [Far Reach](https://artifacts.folk-fujita.ts.net/p/spaceport-far-reach/)
 - [Far Reach contract](https://artifacts.folk-fujita.ts.net/p/spaceport-far-reach-contract/)
 - [Night Shift](https://artifacts.folk-fujita.ts.net/p/spaceport-night-shift/)
 - [Night Shift contract](https://artifacts.folk-fujita.ts.net/p/spaceport-night-shift-contract/)
 - [The ambient picker](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-picker/)
 - [The fleet garden](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-fleet-garden/)
+- [The ornaments review](https://artifacts.folk-fujita.ts.net/p/spaceport-fleet-effects/)
 
 What the checks cover:
 

@@ -140,7 +140,7 @@ Determinism (same inputs → same frame, 12 s loops, quantized phase); no names/
 ## 11. Open questions
 
 1. **Ornaments granularity** — is `all | none` enough, or should a user keep selected names (e.g. `ambient_ornaments = ["backlight"]`)? Suggested: ship `all | none`, add a list only on request.
-2. **Handoff contract** — should `core.js` emit the part names (designer-side) or should the Rust port own the manifests? Suggested: `core.js` names them (source of truth), the port mirrors; fixtures carry the names.
+2. **Handoff contract** — should `core.js` emit the part names (designer-side) or should the Rust port own the manifests? Suggested: `core.js` names them (source of truth), the port mirrors; fixtures carry the names. **Decided 2026-12-18:** the Rust port owns the per-study manifests for the Duty Cycle, Far Reach and Night Shift (#1304) — `crates/spaceport-sidebar/src/ambient/{duty_cycle,far_reach,night_shift}/tests/ornaments.rs`. The handoff `core.js` part contract is not a prerequisite for that slice, no handoff-side change is made in it, and the designer-side contract stays a follow-up note.
 3. **Lane storage** — view preference (`sidebar_ambient_lane` beside `sidebar_split`, per window) and/or a `config set` spelling? Suggested: view preference first; config spelling only if asked.
 4. **Lane default height and clamp** — 160 px default, 56–400 px, clamped to the panel. Confirm.
 5. **Mock defaults** — sample fleet 6 (combined) / 4 (singles) so effects show at load; fleet 23/40 shows the packed floor-only case.

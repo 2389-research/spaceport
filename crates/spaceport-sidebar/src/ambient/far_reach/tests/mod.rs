@@ -636,3 +636,4 @@ fn a_tiny_panel_or_gap_draws_without_panicking() {
 
 mod commons;
 mod exterior;
+mod ornaments;

@@ -6,10 +6,6 @@
 //! The doubles the helpers measure in are the handoff's, so a value here is the
 //! handoff's to a rounding error; the reveal's own second is read from the loop's
 //! `f32` phase, which is why it is held to a hundredth of a thousandth.
-//!
-//! The family's golden-parity dump lives here too: one adapter the studies from
-//! slice 3 on share, because the handoff's own comparator decides whether a frame
-//! matches `core.js` and never a translation of the port's arithmetic.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -41,7 +37,7 @@ const MIXED: [AgentStatus; 13] = [
 
 /// The unit space the goldens were taken in: one local unit to the panel pixel on
 /// both axes, so a helper's own numbers are the numbers below.
-fn unit() -> Unit {
+pub(crate) fn unit() -> Unit {
     Unit::new(1., 1., 248., 400.)
 }
 
@@ -444,18 +440,13 @@ pub(in crate::ambient::nearfield) fn ink(draw: &Draw) -> Ink {
     }
 }
 
-/// The family's dump adapter for the handoff's own comparator: study `index`'s
-/// frames for every input `cases` lists, written to `dump` as the NDJSON
-/// `compare.cjs` reads — the fixture's input echoed unchanged beside the ordered
-/// draws the port makes for it.
-///
-/// Ward's adapter, written into the study that landed first, is this body; the
-/// studies from slice 3 on name their own fixture and dump on the environment and
-/// share it here. The input is echoed as the fixture carries it because the
+/// The same dump adapter for the studies that name their own `cases` and `dump`
+/// on the environment and hand the paths in: study `index`'s frames for every
+/// input `cases` lists, written to `dump` as the NDJSON `compare.cjs` reads. The input is echoed as the fixture carries it because the
 /// comparator looks a frame up by its own key and never reads the port's
 /// arithmetic, and because a Rust port need not reproduce JavaScript's decimal
 /// formatting.
-pub(in crate::ambient::nearfield) fn dump(
+pub(in crate::ambient::nearfield) fn dump_frames(
     index: usize,
     cases: &std::path::Path,
     dump: &std::path::Path,
@@ -484,7 +475,116 @@ pub(in crate::ambient::nearfield) fn dump(
             .as_array()
             .unwrap()
             .iter()
-            .map(|agent| status(agent["status"].as_str().unwrap()))
+            .map(|agent| named(agent["status"].as_str().unwrap()))
+            .collect::<Vec<_>>();
+        let drawn = frame(index, w, h, seconds, &bands, &fleet(&statuses));
+        written.push_str(
+            &serde_json::json!({
+                "input": input,
+                "draws": drawn.draws.iter().map(exported).collect::<Vec<_>>(),
+            })
+            .to_string(),
+        );
+        written.push('\n');
+    }
+    std::fs::write(dump, written).unwrap();
+}
+
+/// The mixed thirteen-agent fleet of [`MIXED`], counted: what a study's own
+/// layout is measured over when a test builds a bench rather than a frame.
+pub(crate) fn counted() -> Census {
+    mixed()
+}
+
+/// Every peak the handoff counts for study `index`, against the handoff's own row
+/// of `counts.json` and then against the draw ceiling.
+///
+/// `handoff` is the study's row in the order [`Peaks`] counts it: commands,
+/// quads, paths, strokes, fills, path vertices and the longest path.
+pub(crate) fn peaks_within(index: usize, handoff: [usize; 7]) {
+    let peaks = Peaks::of(index, 4);
+    for (found, want, what) in [
+        (peaks.commands, handoff[0], "commands"),
+        (peaks.quads, handoff[1], "quads"),
+        (peaks.paths, handoff[2], "paths"),
+        (peaks.strokes, handoff[3], "strokes"),
+        (peaks.fills, handoff[4], "fills"),
+        (peaks.vertices, handoff[5], "vertices"),
+        (peaks.longest, handoff[6], "longest path"),
+    ] {
+        assert!(
+            found <= want,
+            "{index}: {found} {what} against the handoff's {want}"
+        );
+    }
+    assert!(
+        peaks.commands < COMMANDS,
+        "{index}: {} commands against the {COMMANDS} ceiling",
+        peaks.commands
+    );
+}
+
+/// The peaks are the handoff's own order rather than a quiet walk of the matrix:
+/// a study whose walk drew well under half of what the handoff counts for it
+/// would pass the maxima above and prove nothing.
+pub(crate) fn peaks_reach(index: usize, handoff: [usize; 7]) {
+    let peaks = Peaks::of(index, 8);
+    assert!(
+        peaks.commands * 2 > handoff[0],
+        "{index}: {} commands is a narrower walk than the handoff's {}",
+        peaks.commands,
+        handoff[0]
+    );
+}
+
+/// The most commands a frame of a study may draw: the handoff's own ceiling for a
+/// panel at or under four hundred pixels wide, held here over every panel the
+/// matrix walks.
+pub(super) const COMMANDS: usize = 3_000;
+
+/// The dump adapter for the handoff's comparator, which is the one authority on a
+/// study's geometry: `SPACEPORT_NEARFIELD_<STUDY>_CASES` names the study's own
+/// fixture of one JSON input per frame, and `SPACEPORT_NEARFIELD_<STUDY>_DUMP`
+/// the file each input's ordered draws are written to, for `compare.cjs` to hold
+/// against `core.js` frame by frame.
+///
+/// The input is echoed exactly as the fixture carries it, so the comparator's own
+/// key matches; it looks a frame up by its input and never reads the port's
+/// arithmetic, which is what lets a Rust port keep its own decimal formatting. A
+/// run with either variable unset writes nothing: the fixtures live with the
+/// handoff, not in this repository.
+pub(crate) fn dump(index: usize, study: &str) {
+    let (Some(cases), Some(dump)) = (
+        std::env::var_os(format!("SPACEPORT_NEARFIELD_{study}_CASES")),
+        std::env::var_os(format!("SPACEPORT_NEARFIELD_{study}_DUMP")),
+    ) else {
+        return;
+    };
+    let cases = std::fs::read_to_string(cases).unwrap();
+    let fixtures: serde_json::Value = serde_json::from_str(&cases).unwrap();
+    let mut written = String::new();
+    for fixture in fixtures.as_array().unwrap() {
+        let input = &fixture["input"];
+        let w = input["w"].as_f64().unwrap() as f32;
+        let h = input["h"].as_f64().unwrap() as f32;
+        let seconds = input["seconds"].as_f64().unwrap() as f32;
+        let bands = input["bands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|band| {
+                let band = band.as_array().unwrap();
+                (
+                    band[0].as_f64().unwrap() as f32,
+                    band[1].as_f64().unwrap() as f32,
+                )
+            })
+            .collect::<Vec<_>>();
+        let statuses = input["fleet"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|agent| named(agent["status"].as_str().unwrap()))
             .collect::<Vec<_>>();
         let drawn = frame(index, w, h, seconds, &bands, &fleet(&statuses));
         written.push_str(
@@ -535,24 +635,17 @@ fn ink_name(ink: Ink) -> &'static str {
     match ink {
         Ink::Primary => "Primary",
         Ink::Muted => "Muted",
-        other => name(status_of(other)),
+        Ink::Blocked => "blocked",
+        Ink::Working => "working",
+        Ink::Idle => "idle",
+        Ink::Done => "done",
+        Ink::Unknown => "unknown",
     }
 }
 
-/// The status an ink is the row's own colour for.
-fn status_of(ink: Ink) -> AgentStatus {
-    match ink {
-        Ink::Blocked => AgentStatus::Blocked,
-        Ink::Working => AgentStatus::Working,
-        Ink::Idle => AgentStatus::Idle,
-        Ink::Done => AgentStatus::Done,
-        _ => AgentStatus::Unknown,
-    }
-}
-
-/// The status a fixture's own name for a state stands for.
-fn status(named: &str) -> AgentStatus {
-    match named {
+/// The status the handoff's own name for a state stands for.
+fn named(status: &str) -> AgentStatus {
+    match status {
         "blocked" => AgentStatus::Blocked,
         "working" => AgentStatus::Working,
         "idle" => AgentStatus::Idle,

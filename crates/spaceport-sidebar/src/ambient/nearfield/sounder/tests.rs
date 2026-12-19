@@ -9,7 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::super::frame;
-use super::super::tests::support::{dump, ink};
+use super::super::tests::support::{dump_frames, ink};
 use super::super::tests::{Peaks, shift, uniform};
 use crate::ambient::draw::{Draw, Frame, Ink};
 use spaceport_client::protocol::AgentStatus;
@@ -204,7 +204,7 @@ fn the_sounder_frames_export_for_the_handoffs_comparator() {
     ) else {
         return;
     };
-    dump(
+    dump_frames(
         SOUNDER,
         &std::path::PathBuf::from(cases),
         &std::path::PathBuf::from(path),

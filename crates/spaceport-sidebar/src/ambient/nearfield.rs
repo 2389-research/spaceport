@@ -27,9 +27,12 @@
 //! the machine. Each study therefore tags its whole figure [`Part::Figure`], so
 //! a config that drops the ornamentals leaves the frame exactly as the study drew
 //! it: Ward's blank and its bow, Sounder's fan and the ice over it, are the
-//! machine rather than furniture about one. A study that lays a bed under its
-//! figure or a measure over it tags those [`Part::Plate`] and [`Part::Hud`] as the
-//! other families do.
+//! machine rather than furniture about one. Keel draws the family's one piece of
+//! furniture: the motes drifting behind its field are the bench's haze,
+//! [`Part::Atmosphere`], so a config that drops the ornamentals leaves the field
+//! on the floor and the dust out of it. A study that lays a bed under its figure
+//! or a measure over it tags those [`Part::Plate`] and [`Part::Hud`] as the other
+//! families do.
 
 use super::{
     census::{self, Unit},
@@ -41,7 +44,11 @@ use super::{
 mod bench;
 mod caldera;
 mod cantor;
+mod cascade;
+mod chit;
 mod flashover;
+mod keel;
+mod pinion;
 mod sounder;
 mod support;
 mod transfer;
@@ -62,18 +69,17 @@ const REVEALS: [f32; 10] = [4.5, 7., 5.5, 8., 3.5, 6., 4., 7.5, 5., 6.5];
 /// One study's figure, drawn on the bench its frame was measured in.
 type Plot = fn(&mut G, Bench);
 
-/// The study at each index, in the handoff's order. Six of the ten are ported;
-/// a slot still to land draws the floor alone rather than another study's figure.
+/// The study at each index, in the handoff's order. All ten are ported.
 const STUDIES: [Option<Plot>; 10] = [
-    None,                  // Keel
+    Some(keel::plot),      // Keel
     Some(sounder::plot),   // Sounder
     Some(cantor::plot),    // Cantor
     Some(flashover::plot), // Flashover
     Some(transfer::plot),  // Transfer
-    None,                  // Chit
-    None,                  // Pinion
+    Some(chit::plot),      // Chit
+    Some(pinion::plot),    // Pinion
     Some(caldera::plot),   // Caldera
-    None,                  // Cascade
+    Some(cascade::plot),   // Cascade
     Some(ward::plot),      // Ward
 ];
 
