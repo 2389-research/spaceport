@@ -1,17 +1,17 @@
-//! Pinion's frames against the handoff's own: the dump adapter `core.js`'s
-//! `compare.cjs` reads, the peaks its `counts.json` records for Pinion, and the
-//! resize contract its `palette.json` names — more length adds piston pairs, and
-//! width deepens the working stroke.
+//! Pinion's frames against the handoff's own: the peaks its `counts.json` records
+//! for Pinion, and the resize contract its `palette.json` names — more length adds
+//! piston pairs, and width deepens the working stroke.
 //!
-//! The adapter is ignored because it reads a fixture and writes a file it does not
-//! own. What Pinion promises by itself — the counts, the stations along the long
-//! edge and the pin a blocked agent holds short — is the tests beside it.
+//! The dump `core.js`'s `compare.cjs` reads is the family's one, in
+//! `ambient::tests::parity`. What Pinion promises by itself — the counts, the
+//! stations along the long edge and the pin a blocked agent holds short — is the
+//! tests beside it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::super::frame;
 use super::super::tests::shift;
-use super::super::tests::support::{counted, dump, peaks_reach, peaks_within, unit};
+use super::super::tests::support::{HANDOFF_COUNTS, counted, peaks_reach, peaks_within, unit};
 use super::*;
 use crate::ambient::draw::{Draw, Frame};
 use spaceport_client::protocol::AgentStatus;
@@ -23,7 +23,7 @@ const PINION: usize = 6;
 /// Pinion's row of the handoff's `counts.json`: the most commands it draws, the
 /// quads, paths, strokes and fills among them, the points those paths are built
 /// from, and the longest path.
-const HANDOFF: [usize; 7] = [1411, 161, 1352, 1097, 255, 4076, 73];
+const HANDOFF: [usize; 7] = HANDOFF_COUNTS[PINION];
 
 /// Every peak the handoff counts for Pinion, against the handoff's own row and
 /// then against the family's draw ceiling.
@@ -81,16 +81,6 @@ fn ornaments_off_keeps_the_floor_and_the_figure() {
     let mut kept = drawn.clone();
     kept.retain_parts(AmbientOrnaments::None);
     assert_eq!(kept, drawn);
-}
-
-/// The dump adapter for the handoff's comparator:
-/// `SPACEPORT_NEARFIELD_PINION_CASES` names Pinion's own fixture of one JSON input
-/// per frame, and `SPACEPORT_NEARFIELD_PINION_DUMP` the file each input's ordered
-/// draws are written to, for `compare.cjs` to hold against `core.js`.
-#[test]
-#[ignore = "reads the handoff's fixture and writes a dump it does not own"]
-fn the_pinion_frames_export_for_the_handoffs_comparator() {
-    dump(PINION, "PINION");
 }
 
 /// The paths `drawn` holds.

@@ -2,6 +2,8 @@
 //! envelope, the relay that staggers it, the census's partition, the bays a roomy
 //! gap earns, the local transform a module is drawn in, and the decorative
 //! primitives — each pinned to the numbers `core.js` produces for the same input.
+//! It also holds the pack's row of `counts.json` for each study, which every
+//! study's own peaks are held to.
 //!
 //! The doubles the helpers measure in are the handoff's, so a value here is the
 //! handoff's to a rounding error; the reveal's own second is read from the loop's
@@ -440,56 +442,6 @@ pub(in crate::ambient::nearfield) fn ink(draw: &Draw) -> Ink {
     }
 }
 
-/// The same dump adapter for the studies that name their own `cases` and `dump`
-/// on the environment and hand the paths in: study `index`'s frames for every
-/// input `cases` lists, written to `dump` as the NDJSON `compare.cjs` reads. The input is echoed as the fixture carries it because the
-/// comparator looks a frame up by its own key and never reads the port's
-/// arithmetic, and because a Rust port need not reproduce JavaScript's decimal
-/// formatting.
-pub(in crate::ambient::nearfield) fn dump_frames(
-    index: usize,
-    cases: &std::path::Path,
-    dump: &std::path::Path,
-) {
-    let cases = std::fs::read_to_string(cases).unwrap();
-    let fixtures: serde_json::Value = serde_json::from_str(&cases).unwrap();
-    let mut written = String::new();
-    for fixture in fixtures.as_array().unwrap() {
-        let input = &fixture["input"];
-        let w = input["w"].as_f64().unwrap() as f32;
-        let h = input["h"].as_f64().unwrap() as f32;
-        let seconds = input["seconds"].as_f64().unwrap() as f32;
-        let bands = input["bands"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|band| {
-                let band = band.as_array().unwrap();
-                (
-                    band[0].as_f64().unwrap() as f32,
-                    band[1].as_f64().unwrap() as f32,
-                )
-            })
-            .collect::<Vec<_>>();
-        let statuses = input["fleet"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|agent| named(agent["status"].as_str().unwrap()))
-            .collect::<Vec<_>>();
-        let drawn = frame(index, w, h, seconds, &bands, &fleet(&statuses));
-        written.push_str(
-            &serde_json::json!({
-                "input": input,
-                "draws": drawn.draws.iter().map(exported).collect::<Vec<_>>(),
-            })
-            .to_string(),
-        );
-        written.push('\n');
-    }
-    std::fs::write(dump, written).unwrap();
-}
-
 /// The mixed thirteen-agent fleet of [`MIXED`], counted: what a study's own
 /// layout is measured over when a test builds a bench rather than a frame.
 pub(crate) fn counted() -> Census {
@@ -522,6 +474,18 @@ pub(crate) fn peaks_within(index: usize, handoff: [usize; 7]) {
         "{index}: {} commands against the {COMMANDS} ceiling",
         peaks.commands
     );
+    // The pack's own review app allows a sidebar-width frame 3,000 commands and a
+    // wider one 6,000, so each width class is held to its own count.
+    assert!(
+        peaks.sidebar < COMMANDS,
+        "{index}: {} commands in a sidebar-width panel against the {COMMANDS} ceiling",
+        peaks.sidebar
+    );
+    assert!(
+        peaks.wide < WIDE_COMMANDS,
+        "{index}: {} commands in a wide panel against the {WIDE_COMMANDS} ceiling",
+        peaks.wide
+    );
 }
 
 /// The peaks are the handoff's own order rather than a quiet walk of the matrix:
@@ -542,114 +506,50 @@ pub(crate) fn peaks_reach(index: usize, handoff: [usize; 7]) {
 /// matrix walks.
 pub(super) const COMMANDS: usize = 3_000;
 
-/// The dump adapter for the handoff's comparator, which is the one authority on a
-/// study's geometry: `SPACEPORT_NEARFIELD_<STUDY>_CASES` names the study's own
-/// fixture of one JSON input per frame, and `SPACEPORT_NEARFIELD_<STUDY>_DUMP`
-/// the file each input's ordered draws are written to, for `compare.cjs` to hold
-/// against `core.js` frame by frame.
-///
-/// The input is echoed exactly as the fixture carries it, so the comparator's own
-/// key matches; it looks a frame up by its input and never reads the port's
-/// arithmetic, which is what lets a Rust port keep its own decimal formatting. A
-/// run with either variable unset writes nothing: the fixtures live with the
-/// handoff, not in this repository.
-pub(crate) fn dump(index: usize, study: &str) {
-    let (Some(cases), Some(dump)) = (
-        std::env::var_os(format!("SPACEPORT_NEARFIELD_{study}_CASES")),
-        std::env::var_os(format!("SPACEPORT_NEARFIELD_{study}_DUMP")),
-    ) else {
-        return;
-    };
-    let cases = std::fs::read_to_string(cases).unwrap();
-    let fixtures: serde_json::Value = serde_json::from_str(&cases).unwrap();
-    let mut written = String::new();
-    for fixture in fixtures.as_array().unwrap() {
-        let input = &fixture["input"];
-        let w = input["w"].as_f64().unwrap() as f32;
-        let h = input["h"].as_f64().unwrap() as f32;
-        let seconds = input["seconds"].as_f64().unwrap() as f32;
-        let bands = input["bands"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|band| {
-                let band = band.as_array().unwrap();
-                (
-                    band[0].as_f64().unwrap() as f32,
-                    band[1].as_f64().unwrap() as f32,
-                )
-            })
-            .collect::<Vec<_>>();
-        let statuses = input["fleet"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|agent| named(agent["status"].as_str().unwrap()))
-            .collect::<Vec<_>>();
-        let drawn = frame(index, w, h, seconds, &bands, &fleet(&statuses));
-        written.push_str(
-            &serde_json::json!({
-                "input": input,
-                "draws": drawn.draws.iter().map(exported).collect::<Vec<_>>(),
-            })
-            .to_string(),
-        );
-        written.push('\n');
-    }
-    std::fs::write(dump, written).unwrap();
-}
+/// The handoff's own ceiling for a frame in a panel wider than four hundred
+/// pixels: twice the sidebar's, because a wider panel has twice the room.
+pub(super) const WIDE_COMMANDS: usize = 6_000;
 
-/// One draw as the handoff's comparator reads it: the primitive, its ink, its
-/// opacity and its own geometry, in the order the study drew it.
-fn exported(draw: &Draw) -> serde_json::Value {
-    match draw {
-        Draw::Quad {
-            x,
-            y,
-            w,
-            h,
-            ink,
-            alpha,
-            ..
-        } => serde_json::json!({
-            "type": "quad", "x": x, "y": y, "w": w, "h": h,
-            "alpha": alpha, "ink": ink_name(*ink),
-        }),
-        Draw::Path {
-            points,
-            width,
-            ink,
-            alpha,
-            ..
-        } => serde_json::json!({
-            "type": "path", "points": points, "width": width,
-            "alpha": alpha, "ink": ink_name(*ink),
-        }),
-    }
-}
+/// Each study's row of the handoff's `counts.json`, in [`Peaks`]'s order — the
+/// most commands it draws, the quads, paths, strokes and fills among them, the
+/// points those paths are built from and the longest path — in the family's own
+/// order: Keel, Sounder, Cantor, Flashover, Transfer, Chit, Pinion, Caldera,
+/// Cascade and Ward. A study's tests read their own row here rather than carrying
+/// a copy of it.
+pub(crate) const HANDOFF_COUNTS: [[usize; 7]; 10] = [
+    [667, 327, 474, 433, 41, 5747, 121],      // Keel
+    [1706, 177, 1601, 1081, 520, 15042, 96],  // Sounder
+    [1673, 169, 1584, 1144, 440, 19693, 119], // Cantor
+    [1723, 473, 1410, 824, 586, 18032, 58],   // Flashover
+    [887, 377, 574, 454, 120, 15996, 47],     // Transfer
+    [1096, 165, 1091, 572, 519, 6567, 309],   // Chit
+    [1411, 161, 1352, 1097, 255, 4076, 73],   // Pinion
+    [447, 161, 424, 394, 30, 8669, 117],      // Caldera
+    [1112, 366, 890, 670, 220, 3225, 5],      // Cascade
+    [1462, 161, 1357, 1251, 106, 5278, 210],  // Ward
+];
 
-/// The name `core.js` draws an ink under: the two structural inks are `Primary`
-/// and `Muted`, and a status mark carries the daemon's own name for the state its
-/// row draws the ink in.
-fn ink_name(ink: Ink) -> &'static str {
-    match ink {
-        Ink::Primary => "Primary",
-        Ink::Muted => "Muted",
-        Ink::Blocked => "blocked",
-        Ink::Working => "working",
-        Ink::Idle => "idle",
-        Ink::Done => "done",
-        Ink::Unknown => "unknown",
-    }
-}
-
-/// The status the handoff's own name for a state stands for.
-fn named(status: &str) -> AgentStatus {
-    match status {
-        "blocked" => AgentStatus::Blocked,
-        "working" => AgentStatus::Working,
-        "idle" => AgentStatus::Idle,
-        "done" => AgentStatus::Done,
-        _ => AgentStatus::Unknown,
-    }
+/// The family's own maxima are the handoff's, and each stays under the draw
+/// counts its review app allows a frame: the most a study draws is Flashover's
+/// 1,723, and the longest path is Chit's paper trail at 309 points. A study that
+/// grew past either shows here before the slower per-study sweeps are read.
+#[test]
+fn the_family_maxima_are_the_handoffs_and_stay_under_its_ceilings() {
+    let commands = HANDOFF_COUNTS
+        .iter()
+        .map(|row| row[0])
+        .max()
+        .unwrap_or_default();
+    let longest = HANDOFF_COUNTS
+        .iter()
+        .map(|row| row[6])
+        .max()
+        .unwrap_or_default();
+    assert_eq!(commands, 1_723, "the most commands a study draws");
+    assert_eq!(longest, 309, "the longest path, Chit's paper trail");
+    assert!(
+        commands < COMMANDS,
+        "{commands} commands against the {COMMANDS} a sidebar-width panel allows"
+    );
+    assert_eq!(HANDOFF_COUNTS.len(), ported().count());
 }

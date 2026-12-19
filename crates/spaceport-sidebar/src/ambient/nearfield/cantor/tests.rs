@@ -1,16 +1,15 @@
-//! Cantor's frames against the handoff's own: the dump adapter `core.js`'s
-//! `compare.cjs` reads, its row of `counts.json`, and the promise its resize
-//! guidance makes — a longer gap replicates the emitters along that axis and
-//! phases each one separately.
+//! Cantor's frames against the handoff's own: its row of `counts.json`, and the
+//! promise its resize guidance makes — a longer gap replicates the emitters along
+//! that axis and phases each one separately.
 //!
-//! The adapter is ignored because it reads a fixture and writes a file it does
-//! not own. What Cantor promises by itself — the counts and the shapes only its
-//! own index draws — is the tests beside it.
+//! The dump `core.js`'s `compare.cjs` reads is the family's one, in
+//! `ambient::tests::parity`. What Cantor promises by itself — the counts and the
+//! shapes only its own index draws — is the tests beside it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::super::frame;
-use super::super::tests::support::{dump_frames, ink};
+use super::super::tests::support::{HANDOFF_COUNTS, ink};
 use super::super::tests::{Peaks, shift, uniform};
 use crate::ambient::draw::{Draw, Frame, Ink};
 use spaceport_client::protocol::AgentStatus;
@@ -21,7 +20,7 @@ const CANTOR: usize = 2;
 /// Cantor's row of the handoff's `counts.json`: the most commands it draws, the
 /// quads, paths, strokes and fills among them, the points those paths are built
 /// from, and the longest path.
-const HANDOFF: [usize; 7] = [1673, 169, 1584, 1144, 440, 19693, 119];
+const HANDOFF: [usize; 7] = HANDOFF_COUNTS[CANTOR];
 
 /// The strict ceilings the slice holds the family to, whatever the handoff's own
 /// maxima: a study that crossed one of these would cost the sidebar more than a
@@ -290,25 +289,5 @@ fn the_working_room_opens_the_sheet() {
     assert!(
         light(&working) > light(&still),
         "the perfect fifth drew less light than the still room"
-    );
-}
-
-/// The dump adapter for the handoff's comparator: `SPACEPORT_NEARFIELD_CANTOR_CASES`
-/// names Cantor's own fixture of one JSON input per frame, and
-/// `SPACEPORT_NEARFIELD_CANTOR_DUMP` the file each input's ordered draws are
-/// written to, for `compare.cjs` to hold against `core.js` frame by frame.
-#[test]
-#[ignore = "reads the handoff's fixture and writes a dump it does not own"]
-fn the_cantor_frames_export_for_the_handoffs_comparator() {
-    let (Some(cases), Some(path)) = (
-        std::env::var_os("SPACEPORT_NEARFIELD_CANTOR_CASES"),
-        std::env::var_os("SPACEPORT_NEARFIELD_CANTOR_DUMP"),
-    ) else {
-        return;
-    };
-    dump_frames(
-        CANTOR,
-        &std::path::PathBuf::from(cases),
-        &std::path::PathBuf::from(path),
     );
 }

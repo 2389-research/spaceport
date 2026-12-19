@@ -84,6 +84,21 @@ const NIGHT_SHIFT: [&str; 10] = [
     "galley",
 ];
 
+/// The Nearfield's ten, in the handoff's own order: Keel, Sounder, Cantor,
+/// Flashover, Transfer, Chit, Pinion, Caldera, Cascade and Ward.
+const NEARFIELD: [&str; 10] = [
+    "keel",
+    "sounder",
+    "cantor",
+    "flashover",
+    "transfer",
+    "chit",
+    "pinion",
+    "caldera",
+    "cascade",
+    "ward",
+];
+
 /// Which family of the port draws the scene a fixture input names, and the index
 /// it draws at there.
 #[derive(Clone, Copy)]
@@ -91,6 +106,7 @@ enum Family {
     DutyCycle(usize),
     FarReach(usize),
     NightShift(usize),
+    Nearfield(usize),
 }
 
 /// The package a run's fixtures came from. The three packages share three scene
@@ -103,18 +119,20 @@ enum Scope {
     DutyCycle,
     FarReach,
     NightShift,
+    Nearfield,
 }
 
 impl Scope {
     /// The package `SPACEPORT_AMBIENT_FAMILY` names, in the spellings the parity
-    /// script passes: `duty-cycle`, `far-reach` and `night-shift`. Unset draws
-    /// from every family, in the order the port's tables list them.
+    /// script passes: `duty-cycle`, `far-reach`, `night-shift` and `nearfield`.
+    /// Unset draws from every family, in the order the port's tables list them.
     fn named(name: Option<&str>) -> Self {
         match name {
             None => Self::EveryFamily,
             Some("duty-cycle") => Self::DutyCycle,
             Some("far-reach") => Self::FarReach,
             Some("night-shift") => Self::NightShift,
+            Some("nearfield") => Self::Nearfield,
             Some(other) => panic!("no handoff family is named {other}"),
         }
     }
@@ -140,11 +158,21 @@ fn family_of(scene: &str, scope: Scope) -> Option<Family> {
             .position(|name| *name == scene)
             .map(Family::NightShift)
     };
+    let nearfield = || {
+        NEARFIELD
+            .iter()
+            .position(|name| *name == scene)
+            .map(Family::Nearfield)
+    };
     match scope {
         Scope::DutyCycle => duty_cycle(),
         Scope::FarReach => far_reach(),
         Scope::NightShift => night_shift(),
-        Scope::EveryFamily => night_shift().or_else(far_reach).or_else(duty_cycle),
+        Scope::Nearfield => nearfield(),
+        Scope::EveryFamily => night_shift()
+            .or_else(far_reach)
+            .or_else(duty_cycle)
+            .or_else(nearfield),
     }
 }
 
@@ -180,6 +208,7 @@ fn drawn(family: Family, input: &Value) -> Frame {
         Family::DutyCycle(i) => duty_cycle::frame(i, w, h, seconds, &bands, 0.5, false),
         Family::FarReach(i) => far_reach::frame(i, w, h, seconds, &bands, &fleet(&statuses)),
         Family::NightShift(i) => night_shift::frame(i, w, h, seconds, &bands, &fleet(&statuses)),
+        Family::Nearfield(i) => nearfield::frame(i, w, h, seconds, &bands, &fleet(&statuses)),
     }
 }
 
@@ -283,9 +312,9 @@ fn records(dir: &std::path::Path) -> Vec<Value> {
 /// `fixtures` directory, `SPACEPORT_AMBIENT_DUMP` the file each input's ordered
 /// draws are written to, one `{input, draws}` line per record, and
 /// `SPACEPORT_AMBIENT_FAMILY` the package the fixtures came from — `duty-cycle`,
-/// `far-reach` or `night-shift` — so the three scene names two packages share
-/// resolve to the right family. The dump is the handoff's own `compare.cjs`'s
-/// input, frame by frame.
+/// `far-reach`, `night-shift` or `nearfield` — so the three scene names two
+/// packages share resolve to the right family. The dump is the handoff's own
+/// `compare.cjs`'s input, frame by frame.
 ///
 /// Ignored because it writes a file and reads fixtures it does not own: what the
 /// family promises by itself is the rest of this module, and a parity run is

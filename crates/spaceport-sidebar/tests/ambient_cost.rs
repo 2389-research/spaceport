@@ -69,6 +69,27 @@ const SAMPLES: usize = 15;
 /// first study's span, so the walk stops at the table's own length.
 const NEARFIELD_SLOTS: usize = 10;
 
+/// The handoff's own row for each Nearfield study, in the family's order: the
+/// pack's name for the study, and the mean and p95 milliseconds a frame's
+/// geometry took in its `core.js`. The pack took them over 1,440 samples a study
+/// in Node at 232 x 780 with forty mixed records.
+const NEARFIELD_HANDOFF: [(&str, f64, f64); NEARFIELD_SLOTS] = [
+    ("Keel", 0.928, 2.536),
+    ("Sounder", 0.586, 0.939),
+    ("Cantor", 0.820, 1.512),
+    ("Flashover", 0.690, 1.069),
+    ("Transfer", 0.748, 1.407),
+    ("Chit", 0.399, 0.574),
+    ("Pinion", 0.274, 0.366),
+    ("Caldera", 0.684, 0.999),
+    ("Cascade", 0.160, 0.297),
+    ("Ward", 0.132, 0.221),
+];
+
+/// The handoff's own target for one frame's geometry: a fifth of a millisecond,
+/// which eight of its ten Nearfield studies spend more than.
+const HANDOFF_TARGET_MS: f64 = 0.2;
+
 /// How many ticks a cartridge's game is measured over: one whole loop at the
 /// ambient rate, so every phase of the loop is ticked and no part of it is
 /// measured more than another.
@@ -392,15 +413,22 @@ fn what_each_new_study_costs_against_the_handoffs_budget() {
 /// the first of a family whose cost gate is still open. A slot the family has
 /// not filled yet draws the floor alone and has no row.
 ///
+/// Each row carries the handoff's own number for the same study beside it, so
+/// the row reads as the port's cost against the pack's rather than on its own.
+/// The two are different machines and different languages — Node with allocation
+/// and garbage collection, at 232 x 780 with forty mixed records — so the pair is
+/// the shape of the cost, not a ratio to hold anyone to.
+///
 /// #1321's safe default is to hold each study to the 0.75 ms average across the
 /// existing studies at 232 x 780, and to start the cached-geometry pass on the
 /// slowest one named here only if it exceeds that.
 #[test]
 #[ignore = "a measurement, not a regression: run with --release --ignored --nocapture"]
 fn what_a_frame_of_each_nearfield_study_costs() {
+    let mut slowest: Option<(usize, f64)> = None;
     for panel in &PANELS {
         let mut studied = Vec::new();
-        for i in 0..NEARFIELD_SLOTS {
+        for (i, &(name, handoff_mean, handoff_p95)) in NEARFIELD_HANDOFF.iter().enumerate() {
             let scene = study::Scene::Study(study::Study::Nearfield(i));
             let probe = study::frame(scene, panel.width, panel.height, 0., panel.bands, &fleet());
             if probe.draws.len() <= 1 {
@@ -408,9 +436,10 @@ fn what_a_frame_of_each_nearfield_study_costs() {
             }
             let cost = measure(scene, panel).counted_by(counts(scene, panel));
             eprintln!(
-                "COST   study=Nearfield({i}) panel={} {}x{} gen={:.3}ms stroke={:.3}ms \
-                 fill={:.3}ms total={:.3}ms core60={:.1}% draws={} quads={} strokes={} fills={} \
-                 points={}",
+                "COST   study=Nearfield({i}) name={name} panel={} {}x{} gen={:.3}ms \
+                 stroke={:.3}ms fill={:.3}ms total={:.3}ms core60={:.1}% draws={} quads={} \
+                 strokes={} fills={} points={} handoff={handoff_mean:.3}ms/{handoff_p95:.3}ms \
+                 p95 overTarget={}",
                 panel.name,
                 panel.width,
                 panel.height,
@@ -424,21 +453,38 @@ fn what_a_frame_of_each_nearfield_study_costs() {
                 cost.strokes,
                 cost.fills,
                 cost.points,
+                handoff_mean > HANDOFF_TARGET_MS,
             );
-            studied.push((i, cost));
+            if slowest.is_none_or(|(_, best)| cost.total_ms() > best) {
+                slowest = Some((i, cost.total_ms()));
+            }
+            studied.push((i, name, cost));
         }
-        let (slowest, cost) = studied
+        let (slot, name, cost) = studied
             .iter()
-            .max_by(|a, b| a.1.total_ms().total_cmp(&b.1.total_ms()))
+            .max_by(|a, b| a.2.total_ms().total_cmp(&b.2.total_ms()))
             .expect("a ported study");
         eprintln!(
-            "COST panel={} nearfield={} slowest=Nearfield({slowest}) total={:.3}ms core60={:.1}%",
+            "COST panel={} nearfield={} slowest=Nearfield({slot}) {name} total={:.3}ms core60={:.1}%",
             panel.name,
             studied.len(),
             cost.total_ms(),
             cost.core_at_60(),
         );
     }
+    // The slowest study over every panel measured, and how many of the ten spend
+    // more than the handoff's own geometry target: the two numbers #1321 asks a
+    // reader to see before it decides whether to cache a figure's geometry.
+    let (slot, total) = slowest.expect("a ported study");
+    let over = NEARFIELD_HANDOFF
+        .iter()
+        .filter(|(_, mean, _)| *mean > HANDOFF_TARGET_MS)
+        .count();
+    eprintln!(
+        "COST nearfield={NEARFIELD_SLOTS} slowest=Nearfield({slot}) {} total={total:.3}ms \
+         handoffTarget={HANDOFF_TARGET_MS:.3}ms over={over} of {NEARFIELD_SLOTS}",
+        NEARFIELD_HANDOFF[slot].0,
+    );
 }
 
 /// What one tick of each cartridge's game costs, against the budget a tick

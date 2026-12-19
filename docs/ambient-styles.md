@@ -612,20 +612,20 @@ What the checks cover:
 
 ### Golden parity with the handoff's comparator
 
-The Duty Cycle, Far Reach and Night Shift ports are checked against the handoff's
-own geometry rather than against a translation of it. `ambient::tests::parity`
-writes, for every fixture input a package ships, one `{input, draws}` line of
-what this port draws there, and the package's own `compare.cjs` compares that
-dump frame by frame: exact command order, primitive types, ink roles, fill flags
-and vertex counts, coordinates and widths to 0.001 px, and alpha to 0.00001.
-One recipe runs all three:
+The Duty Cycle, Far Reach, Night Shift and Nearfield ports are checked against
+the handoff's own geometry rather than against a translation of it.
+`ambient::tests::parity` writes, for every fixture input a package ships, one
+`{input, draws}` line of what this port draws there, and the package's own
+`compare.cjs` compares that dump frame by frame: exact command order, primitive
+types, ink roles, fill flags and vertex counts, coordinates and widths to
+0.001 px, and alpha to 0.00001. One recipe runs all four:
 
 ```sh
 just ambient-parity /path/to/handoff-root
 ```
 
-The root holds the packages unpacked under their own names — `Duty-Cycle/`,
-`Far-Reach/` and `Night-Shift/`, each with `core.js`, `compare.cjs` and
+The root holds the packages under their own names — `Duty-Cycle/`, `Far-Reach/`,
+`Night-Shift/` and `Nearfield/`, each with `core.js`, `compare.cjs` and
 `fixtures/` — and defaults to `$SPACEPORT_AMBIENT_HANDOFF`, then `/tmp/handoffs`.
 The script copies each package to a temporary directory so the comparator reads
 its own `core.js` and fixtures, runs the dump, and pipes it back through the
@@ -641,12 +641,20 @@ package's `compare.cjs`; it never edits a package and never reaches the network.
   672 of its 1,536 fixtures. The 864 it leaves are the same 288 inputs per study
   the Night Shift package draws, and the Night Shift run covers them. Far Reach
   runs all 5,760 of its fixtures and the Night Shift all 2,880.
+- **Nearfield ships its fixtures and comparator with the pack.** The earlier
+  three arrived as archives, so their `fixtures/` and `compare.cjs` were unpacked
+  out of them before a run; the Nearfield handoff is a directory that already
+  holds `core.js`, `compare.cjs` and `fixtures/` beside each other, one
+  `fixtures/<config>.json` of 288 inputs per study. Point the root at that
+  directory's parent and it runs unchanged: all 2,880 of its fixtures — 288 for
+  each of the ten studies — are matched exactly once, with none left over.
 - **Regenerating the fixtures** is the handoff's own operation, not this
   repository's: in a package, `node check.cjs --write` rewrites that package's
   `fixtures/*.json` and `counts.json` after an intentional change to its
   `core.js`, and `node check.cjs` checks them unchanged. A regenerated package is
   a new handoff revision: re-run `just ambient-parity` against it and read the
-  first frame the comparator names.
+  first frame the comparator names. Nearfield also ships `timing.json`,
+  `moments.cjs` and `seeds.cjs` for its own timing, reveal and motion checks.
 
 ### Frame cost against the handoff's budget
 
@@ -669,6 +677,22 @@ is read. On the machine that ported the families the slowest study was
 smallest headroom any of the thirty-seven left was 0.71 ms of the 2 ms budget.
 A study that comes near it is one to cache its fixed geometry for before tuning
 anything else.
+
+The Nearfield's own rows come from
+`what_a_frame_of_each_nearfield_study_costs`, which prints one row per study and
+panel with the handoff's `timing.json` number for that study beside it:
+
+```sh
+cargo test --release --locked -p spaceport-sidebar --test ambient_cost \
+  what_a_frame_of_each_nearfield_study_costs -- --ignored --nocapture
+```
+
+The pack's numbers are Node's at 232 x 780 over 1,440 samples a study, so they
+are the shape of the cost rather than a ratio to hold the port to. Eight of the
+ten spend more than its 0.2 ms geometry target, and its slowest study is Keel —
+0.928 ms mean with a 2.536 ms p95, the longest tail in the family. The run's
+last line names the slowest study of the port's own walk, so the two can be read
+together.
 
 ## Current caveats
 
