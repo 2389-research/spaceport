@@ -41,7 +41,7 @@ mod draw;
 mod tests;
 
 use super::AboutSession;
-use super::render::{Rgba, Surface, mask};
+use super::render::{Rgba, Surface, mask, outer};
 use super::session::{Palette, Scene, Style};
 use gpui::{prelude::*, *};
 use image::RgbaImage;
@@ -183,23 +183,34 @@ impl Frame {
 }
 
 /// What a job draws into and gives back with its frame: the raster its
-/// treatment draws at and the Pixel plate's mask, kept between frames so the
-/// next one paints over the first and stamps the second instead of building
-/// either again.
+/// treatment draws at, the Pixel plate's mask and the Pixel treatment's nebula,
+/// kept between frames so the next one paints over the first, stamps the second
+/// and starts from the third instead of building any of them again.
 #[derive(Default)]
 struct Scratch {
+    /// The nebula a Pixel frame starts from, measured once for the seed rather
+    /// than per frame.
+    nebula: Option<outer::Nebula>,
     /// The plate wordmark's mask, measured once for the artwork it is drawn
     /// from: 25,200 samples of it, which a frame reuses rather than rebuilds.
     plate: Option<mask::Cache>,
     raster: Option<Surface>,
 }
 
+/// What one job paints into, borrowed together: the raster its treatment draws
+/// at and the two things a Pixel frame is made from.
+struct Painted<'a> {
+    nebula: &'a mut Option<outer::Nebula>,
+    plate: &'a mut mask::Cache,
+    surface: &'a mut Surface,
+}
+
 impl Scratch {
-    /// The raster `style` draws into, cleared to `ground`, and the plate mask
-    /// kept beside it. A treatment switch replaces the raster rather than
-    /// copying between the two treatments' sizes; the mask is measured once for
-    /// the artwork, whatever the treatment.
-    fn paint(&mut self, style: Style, ground: Rgba) -> (&mut Surface, &mut mask::Cache) {
+    /// The raster `style` draws into, cleared to `ground`, with the plate mask
+    /// and the nebula kept beside it. A treatment switch replaces the raster
+    /// rather than copying between the two treatments' sizes; the mask and the
+    /// nebula are measured once, whatever the treatment.
+    fn paint(&mut self, style: Style, ground: Rgba) -> Painted<'_> {
         let (width, height) = draw::raster(style);
         if self
             .raster
@@ -208,14 +219,18 @@ impl Scratch {
         {
             self.raster = None;
         }
-        let surface = self
-            .raster
-            .get_or_insert_with(|| Surface::filled(width, height, ground));
+        let Self {
+            nebula,
+            plate,
+            raster,
+        } = self;
+        let surface = raster.get_or_insert_with(|| Surface::filled(width, height, ground));
         surface.clear(ground);
-        let plate = self
-            .plate
-            .get_or_insert_with(|| mask::Cache::new(&mask::ARTWORK));
-        (surface, plate)
+        Painted {
+            nebula,
+            plate: plate.get_or_insert_with(|| mask::Cache::new(&mask::ARTWORK)),
+            surface,
+        }
     }
 }
 
