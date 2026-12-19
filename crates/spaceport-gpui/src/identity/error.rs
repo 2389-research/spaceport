@@ -9,7 +9,7 @@
 
 /// A saved identity record the allocator cannot restore.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum Error {
+pub enum Error {
     /// One owner appears twice in the saved records: mirror views of one
     /// terminal share one allocation, so one owner holds one record.
     #[error("owner {scope} {id} appears in two saved records")]

@@ -27,7 +27,7 @@
 )]
 
 pub(crate) mod allocator;
-pub(crate) mod error;
+pub mod error;
 pub(crate) mod hash;
 pub(crate) mod permutation;
 #[cfg(test)]

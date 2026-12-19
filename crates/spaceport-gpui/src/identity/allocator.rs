@@ -142,7 +142,10 @@ impl Allocator {
     /// Rebuilds the allocator from saved records: each owner comes back
     /// holding its accepted slot, and the occupancy is counted from the
     /// records themselves rather than trusted from an index (PRD H-06).
-    /// A map it cannot honour as written is refused, never reshuffled.
+    /// Only a map that cannot be represented is refused: another scheme
+    /// version, a slot past the last one, two records on one slot and one
+    /// owner twice. Everything else the records state is kept as written — a
+    /// saved slot is never reassigned.
     pub(crate) fn restore(records: &[SavedRecord]) -> Result<Self, Error> {
         let mut allocator = Self::new();
         for record in records {

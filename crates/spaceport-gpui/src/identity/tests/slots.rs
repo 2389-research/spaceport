@@ -104,6 +104,39 @@ fn fixture_six_steps_past_fixture_fives_sign_to_slot_560() {
     );
 }
 
+/// The probe does not stop at one held candidate: holding both of fixture 06's
+/// first two slots pushes it to the third, slot 757, sign 13, form 13.
+#[test]
+fn fixture_six_skips_two_held_slots_to_slot_757() {
+    let mut allocator = Allocator::new();
+    let holds_363 = Owner::new(SCOPE, "holds-363");
+    let holds_560 = Owner::new(SCOPE, "holds-560");
+    assert_eq!(
+        allocator.allocate_with_hash(&holds_363, 363),
+        Some(Assignment {
+            dye: 3,
+            sign: 3,
+            slot: 363,
+        })
+    );
+    assert_eq!(
+        allocator.allocate_with_hash(&holds_560, 560),
+        Some(Assignment {
+            dye: 8,
+            sign: 8,
+            slot: 560,
+        })
+    );
+    assert_eq!(
+        allocator.allocate(&owner(COLLIDING)),
+        Some(Assignment {
+            dye: 13,
+            sign: 13,
+            slot: 757,
+        })
+    );
+}
+
 /// The saved map restores in any order: reversing the records and
 /// re-allocating the visible list in reverse returns every owner's slot,
 /// fixture 06's collision slot among them (PRD §12, H-06).
@@ -407,6 +440,29 @@ fn one_owner_in_two_saved_records_is_refused() {
             scope: SCOPE.to_owned(),
         }
     );
+}
+
+/// A saved map is authoritative: two records that share a sign but hold
+/// different slots restore as written, since only a shared slot or a repeated
+/// owner is a map the allocator cannot represent.
+#[test]
+fn a_saved_map_keeps_two_owners_that_share_a_sign() {
+    let records = [
+        saved(SCOPE, "owner-three", 3),
+        saved(SCOPE, "owner-twenty-seven", 27),
+    ];
+    let allocator = Allocator::restore(&records).unwrap();
+    let left = allocator
+        .assignment(&Owner::new(SCOPE, "owner-three"))
+        .unwrap();
+    let right = allocator
+        .assignment(&Owner::new(SCOPE, "owner-twenty-seven"))
+        .unwrap();
+    assert_eq!(left.slot, 3);
+    assert_eq!(right.slot, 27);
+    assert_eq!(left.sign, 3);
+    assert_eq!(right.sign, left.sign);
+    assert_eq!(allocator.save(), records);
 }
 
 /// A slot carries one sign and one dye index; a slot off the end carries none.
