@@ -100,8 +100,9 @@ impl DeviceFooter {
 /// panel rather than only the rows. Off unless asked for, so the sidebar paints
 /// exactly as it did without it. Off comes first, then the two scenes that read
 /// the fleet rather than an instrument the handoff drew — the blocked beacon and
-/// the fleet garden; the ten alien instruments and the sixteen Exo Array studies
-/// follow them in the handoff's order.
+/// the fleet garden; the ten alien instruments, the sixteen Exo Array studies
+/// and the Duty Cycle's seven decorative studies follow them in the handoff's
+/// order.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ambient {
@@ -197,12 +198,33 @@ pub enum Ambient {
     /// A faceted mineral turns inside a scanning frame, and a narrow band of
     /// light marks the section plane where it crosses the surface.
     Cleavage,
+    /// A gill graft opens rib by rib, each one a little later than its
+    /// neighbour, and two return vessels fill with the lag between the banks.
+    Branchia,
+    /// Three shoes follow an iris seal as it opens, and the short bright arcs
+    /// mark the travel left in each bearing.
+    Detent,
+    /// A collar travels along a twisted specimen and widens as the warming
+    /// front passes, the extra combs showing where the culture has separated.
+    Caduceus,
+    /// A stylus rides a pressure wave across a bed of silt, and the lateral
+    /// traces record the two banks it passes between.
+    Sounding,
+    /// A tension pulse travels between two opposed combs, the brightest
+    /// filament following the carriage.
+    Selvage,
+    /// An occulting plate rocks across a lamp, and petals of scattered light
+    /// reveal the unclean edge of the shade.
+    Umbra,
+    /// A thin sheet of light crosses a tilted lattice, and each facet sends a
+    /// sample to the receiving comb.
+    Assay,
 }
 
 impl Ambient {
     /// Every style, in the handoff's display order: off, the fleet's two
-    /// scenes, then the ten Alien Instruments studies and the sixteen Exo
-    /// Array studies.
+    /// scenes, then the ten Alien Instruments studies, the sixteen Exo Array
+    /// studies and the seven Duty Cycle ones.
     pub const ALL: &[Self] = &[
         Self::Off,
         Self::Beacon,
@@ -233,6 +255,13 @@ impl Ambient {
         Self::Bridge,
         Self::Knot,
         Self::Cleavage,
+        Self::Branchia,
+        Self::Detent,
+        Self::Caduceus,
+        Self::Sounding,
+        Self::Selvage,
+        Self::Umbra,
+        Self::Assay,
     ];
 
     /// The style after this one in [`Self::ALL`], wrapping from the last back
@@ -277,6 +306,13 @@ impl Ambient {
             Self::Bridge => "settings-sidebar-ambient-bridge",
             Self::Knot => "settings-sidebar-ambient-knot",
             Self::Cleavage => "settings-sidebar-ambient-cleavage",
+            Self::Branchia => "settings-sidebar-ambient-branchia",
+            Self::Detent => "settings-sidebar-ambient-detent",
+            Self::Caduceus => "settings-sidebar-ambient-caduceus",
+            Self::Sounding => "settings-sidebar-ambient-sounding",
+            Self::Selvage => "settings-sidebar-ambient-selvage",
+            Self::Umbra => "settings-sidebar-ambient-umbra",
+            Self::Assay => "settings-sidebar-ambient-assay",
         }
     }
 
@@ -312,6 +348,13 @@ impl Ambient {
             Self::Bridge => "bridge",
             Self::Knot => "knot",
             Self::Cleavage => "cleavage",
+            Self::Branchia => "branchia",
+            Self::Detent => "detent",
+            Self::Caduceus => "caduceus",
+            Self::Sounding => "sounding",
+            Self::Selvage => "selvage",
+            Self::Umbra => "umbra",
+            Self::Assay => "assay",
         }
     }
 }

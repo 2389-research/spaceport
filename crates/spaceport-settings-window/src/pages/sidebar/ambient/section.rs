@@ -12,7 +12,7 @@ use spaceport_sidebar::ambient::study::{Scene, Study, scene};
 
 /// A group of [`Ambient::ALL`]: Off alone, the fleet the beacon belongs to, the
 /// ten Alien Instruments studies, the sixteen Exo Array ones, or the Duty Cycle's
-/// ten.
+/// seven decorative studies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Alien,
@@ -28,7 +28,13 @@ impl Section {
     /// Every group, in the order the gallery lists them. A family whose styles
     /// the picker does not offer yet is not listed: the gallery names a group to
     /// hold its tiles, and a heading over none of them is a heading for nothing.
-    pub const ALL: &[Self] = &[Self::Off, Self::Fleet, Self::Alien, Self::Exo];
+    pub const ALL: &[Self] = &[
+        Self::Off,
+        Self::Fleet,
+        Self::Alien,
+        Self::Exo,
+        Self::DutyCycle,
+    ];
 
     /// The message naming the group.
     pub(super) const fn message(self) -> &'static str {
@@ -54,9 +60,6 @@ pub fn section(ambient: Ambient) -> Section {
         Some(Scene::Beacon | Scene::Garden) => Section::Fleet,
         Some(Scene::Study(Study::Alien(_))) => Section::Alien,
         Some(Scene::Study(Study::Exo(_))) => Section::Exo,
-        // The Duty Cycle's seven ported studies have no style in [`Ambient`] yet,
-        // so nothing reaches this group: it joins [`Section::ALL`] when the picker
-        // offers its styles.
         Some(Scene::Study(Study::DutyCycle(_))) => Section::DutyCycle,
         Some(Scene::Study(Study::FarReach(_))) => Section::FarReach,
         Some(Scene::Study(Study::NightShift(_))) => Section::NightShift,

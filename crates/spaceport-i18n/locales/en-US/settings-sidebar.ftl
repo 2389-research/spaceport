@@ -56,6 +56,17 @@ settings-sidebar-ambient-bridge = Flux Bridge
 settings-sidebar-ambient-knot = Knot Lab
 settings-sidebar-ambient-cleavage = Cleavage
 
+## Ambient instrument studies: the seven Duty Cycle displays. The handoff's
+## three watch-count instruments are the Night Shift's, and are named with it.
+
+settings-sidebar-ambient-branchia = Branchia
+settings-sidebar-ambient-detent = Detent
+settings-sidebar-ambient-caduceus = Caduceus
+settings-sidebar-ambient-sounding = Sounding
+settings-sidebar-ambient-selvage = Selvage
+settings-sidebar-ambient-umbra = Umbra
+settings-sidebar-ambient-assay = Assay
+
 settings-sidebar-placement-panel = Own section
 settings-sidebar-placement-nested = Under workspaces
 

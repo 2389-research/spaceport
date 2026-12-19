@@ -8,7 +8,7 @@ use spaceport_settings::{Ambient, Theme};
 /// from the review pages' own scripts: each row there is `[dark primary, light
 /// primary, dark muted, light muted]`, named here in the order
 /// `(study, name, dark primary, light primary, dark muted, light muted)`.
-const HANDOFF: [(Study, &str, u32, u32, u32, u32); 26] = [
+const HANDOFF: [(Study, &str, u32, u32, u32, u32); 33] = [
     (
         Study::Alien(0),
         "Phase Lock",
@@ -217,6 +217,62 @@ const HANDOFF: [(Study, &str, u32, u32, u32, u32); 26] = [
         0xffb361,
         0x99421a,
     ),
+    (
+        Study::DutyCycle(0),
+        "Branchia",
+        0x78ffdd,
+        0x00433e,
+        0xffa2ab,
+        0x761736,
+    ),
+    (
+        Study::DutyCycle(1),
+        "Detent",
+        0xffc66b,
+        0x602900,
+        0x85f3ff,
+        0x004358,
+    ),
+    (
+        Study::DutyCycle(2),
+        "Caduceus",
+        0xe2afff,
+        0x541972,
+        0x85f9ed,
+        0x00433a,
+    ),
+    (
+        Study::DutyCycle(4),
+        "Sounding",
+        0xa4ff96,
+        0x154411,
+        0x8bbfff,
+        0x213575,
+    ),
+    (
+        Study::DutyCycle(7),
+        "Selvage",
+        0x84ddff,
+        0x004364,
+        0xffad70,
+        0x6a2d0b,
+    ),
+    (
+        Study::DutyCycle(8),
+        "Umbra",
+        0xffac83,
+        0x73280c,
+        0xfff29a,
+        0x523900,
+    ),
+    (
+        Study::DutyCycle(9),
+        "Assay",
+        0xc6b0ff,
+        0x491372,
+        0x79faff,
+        0x004354,
+    ),
 ];
 
 /// A light theme, made of the handoff's own light tokens on a theme that needs
@@ -270,8 +326,15 @@ fn the_table_holds_every_study_once() {
         (0..ALIEN.len()).map(Study::Alien).collect::<Vec<_>>()
     );
     assert_eq!(exo, (0..EXO.len()).map(Study::Exo).collect::<Vec<_>>());
-    let listed = alien.iter().chain(&exo).count();
-    assert_eq!(listed, 26, "the handoff authored twenty-six studies");
+    // The Duty Cycle's three watch-count instruments are the Night Shift's, so
+    // the list is the seven its own table has figures for, once each.
+    let duty_cycle = studies(|study| matches!(study, Study::DutyCycle(_)));
+    assert_eq!(
+        duty_cycle,
+        [0, 1, 2, 4, 7, 8, 9].map(Study::DutyCycle).to_vec()
+    );
+    let listed = alien.iter().chain(&exo).chain(&duty_cycle).count();
+    assert_eq!(listed, 33, "the handoff authored thirty-three studies");
     let offered = Ambient::ALL
         .iter()
         .filter(|style| matches!(scene(**style), Some(Scene::Study(_))))
@@ -342,16 +405,16 @@ fn a_panel_on_either_reference_side_draws_the_authored_values() {
     }
 }
 
-/// The rescue leaves the app's own themes alone: all hundred and four values the
-/// handoff authored are drawn as written on every theme the app ships, so a
-/// theme that already reads keeps the handoff's colours rather than a lifted
-/// ink that happens to be near them.
+/// The rescue leaves the app's own themes alone: all hundred and thirty-two
+/// values the handoff authored are drawn as written on every theme the app
+/// ships, so a theme that already reads keeps the handoff's colours rather than
+/// a lifted ink that happens to be near them.
 #[test]
 fn every_authored_value_is_drawn_unchanged_on_every_builtin_theme() {
     assert_eq!(
         HANDOFF.len() * 4,
-        104,
-        "the handoff authored a hundred and four values"
+        132,
+        "the handoff authored a hundred and thirty-two values"
     );
     for name in Theme::BUILTIN_NAMES {
         let theme = Theme::builtin(name).unwrap_or_else(|| panic!("missing theme {name}"));

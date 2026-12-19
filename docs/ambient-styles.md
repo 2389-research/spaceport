@@ -11,9 +11,9 @@ layer reads a workspace name, a device, a measurement or terminal content.
 
 Product requirements for the ambient work — the three new handoff families, the gap rule, the locked ambient lane and the ornaments preference — are in [`docs/spaceport/notes/ambient-effects-prd.md`](spaceport/notes/ambient-effects-prd.md).
 
-It is off unless asked for. Twenty-nine styles are the `Ambient` enum in
+It is off unless asked for. Thirty-six styles are the `Ambient` enum in
 `crates/spaceport-settings/src/sidebar_style.rs`, listed by `Ambient::ALL` in
-the same file: off, the fleet's two scenes, then the handoff's twenty-six
+the same file: off, the fleet's two scenes, then the handoffs' thirty-three
 studies in order.
 
 ```text
@@ -29,6 +29,7 @@ crates/spaceport-sidebar/src/ambient/occupancy.rs what the sidebar's parts repor
 crates/spaceport-sidebar/src/ambient/palette.rs  the two hues each study was drawn in, dark and light
 crates/spaceport-sidebar/src/ambient/alien/      the ten Alien Instruments studies
 crates/spaceport-sidebar/src/ambient/exo/        the sixteen Exo Array studies
+crates/spaceport-sidebar/src/ambient/duty_cycle/ the seven Duty Cycle studies
 crates/spaceport-sidebar/src/ambient/draw.rs     the ordered draws a study makes
 crates/spaceport-gpui/src/sidebar/view/ambient.rs  the view that paints the scene behind the rows
 crates/spaceport-gpui/src/sidebar/render/frame.rs  the sidebar frame; opens the occupancy measurement
@@ -59,11 +60,11 @@ it was laid out at, and the layer draws against what the frame before
 reported. A pinned host, a search field in place of a heading and a footer
 that appears move the gap without changing any row count.
 
-## The 29 styles
+## The 36 styles
 
-Off, the fleet's two scenes, then the twenty-six studies the handoff ported.
-The spelling is what the config file takes, and the groups are the four the
-picker groups them by.
+Off, the fleet's two scenes, then the thirty-three studies the handoffs
+ported. The spelling is what the config file takes, and the groups are the
+five the picker groups them by.
 
 ### Off
 
@@ -173,6 +174,25 @@ Sixteen instruments in four groups of four, from the Exo Array handoff.
 | Engineering | Knot Lab | `knot` | A closed trefoil cable winds over and under itself, turned in three dimensions so the crossings read as depth. |
 | Engineering | Cleavage | `cleavage` | A faceted mineral turns inside a scanning frame, and a narrow band of light marks the section plane where it crosses the surface. |
 
+### Duty Cycle
+
+Seven decorative studies of crews on watch, from the Duty Cycle handoff. Each
+is a figure drawn from the loop alone: none of them reads the fleet, so a
+window showing one reads no snapshot for it. The handoff's three watch-count
+instruments — Dunnage, Muster and Brood — belong to the Night Shift, which
+supersedes them, so the seven keep the indices, the spans and the counts the
+handoff measured them at and the three slots stay empty.
+
+| Style | Config spelling | What it draws |
+| --- | --- | --- |
+| Branchia | `branchia` | A gill graft opens rib by rib, each a little later than its neighbour, and two return vessels fill with the lag between the banks. |
+| Detent | `detent` | Three shoes follow an iris seal as it opens, and the short bright arcs mark the travel left in each bearing. |
+| Caduceus | `caduceus` | A collar travels along a twisted specimen and widens as the warming front passes, the extra combs showing where the culture has separated. |
+| Sounding | `sounding` | A stylus rides a pressure wave across a bed of silt, and the lateral traces record the two banks it passes between. |
+| Selvage | `selvage` | A tension pulse travels between two opposed combs, the brightest filament following the carriage. |
+| Umbra | `umbra` | An occulting plate rocks across a lamp, and petals of scattered light reveal the unclean edge of the shade. |
+| Assay | `assay` | A thin sheet of light crosses a tilted lattice, and each facet sends a sample to the receiving comb. |
+
 ## Scene colours: the theme's, or the study's own
 
 Each scene is drawn in two inks. Which two is the `[sidebar] ambient_colours`
@@ -183,7 +203,7 @@ under Ambient in Settings → Sidebar.
   primary accent for the figure and its muted colour for the marks that frame
   it. Every scene shares that one pair, so the layer reads as the panel's own
   light.
-- **`own`** gives each of the twenty-six studies the two hues the handoff
+- **`own`** gives each of the thirty-three studies the two hues the handoff
   authored for it. The handoff picked four values per study — a dark panel's
   and a light panel's variant of each of its two inks — and they are ported
   unchanged in `crates/spaceport-sidebar/src/ambient/palette.rs`. A study is a
@@ -201,7 +221,7 @@ against such a panel — the WCAG minimum for meaningful graphics — is lifted 
 OKLCH lightness, keeping its hue and moving only as far as it must to reach
 3:1 (`contrast::ink`; the standard setting's 3:1, whatever the contrast setting
 asks of the chrome's own marks). A panel the handoff drew on, and every bundled
-theme's, is left exactly as authored, so all 104 values the handoff wrote are
+theme's, is left exactly as authored, so all 132 values the handoff wrote are
 drawn as written on every bundled theme; a panel a side's ink falls short on
 takes the rescue, whichever side it is nearer.
 
@@ -220,9 +240,9 @@ the handoff wrote it.
 ## How to pick one
 
 **Settings → Sidebar → Ambient.** The row shows the style in force; clicking
-it opens a searchable gallery over all twenty-nine styles, grouped Off, Fleet,
-Alien Instruments and Exo Array (with the four Exo families), the style in
-force checked; typing filters by name, section or family, the arrow keys step
+it opens a searchable gallery over all thirty-six styles, grouped Off, Fleet,
+Alien Instruments, Exo Array (with the four Exo families) and Duty Cycle, the
+style in force checked; typing filters by name, section or family, the arrow keys step
 the tiles, Enter picks and Escape closes
 (`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`). Every
 thumbnail is painted in the inks in force, so the gallery shows the colours a
@@ -347,15 +367,16 @@ so a test can pin the shapes rather than the pixels.
 - While a style is on, the ambient view repaints a frame per tick; the cached
   sidebar rows are not rebuilt. The scene's own cost is its geometry and path
   build, measured per frame in `crates/spaceport-sidebar/tests/ambient_cost.rs`
-  (mean 0.75 ms over the 26 studies at 232x780; Mind Map 1.87 ms, Cymatics
+  (mean 0.75 ms over the studies it walked at 232x780; Mind Map 1.87 ms, Cymatics
   1.50 ms). The harness walks every style, so the garden's row is measured and
   not estimated: twelve creatures cost 38 draws and 0.007 ms a frame, and a
   pointer over one adds one ring.
 
 ## Sources, mockups and tests
 
-The scenes are ports of two handoff packages, **Alien Instruments** (ten
-studies) and **Exo Array** (sixteen, in four groups). Each package ships a
+The scenes are ports of three handoff packages, **Alien Instruments** (ten
+studies), **Exo Array** (sixteen, in four groups) and **Duty Cycle** (ten, of
+which seven are decorative studies and three are the Night Shift's). Each package ships a
 README with the port rules, `counts.json` with the peak quads, paths and path
 vertices per study, `check.cjs` regenerating the numeric fixtures, and packs
 of briefs, videos and reduced-motion stills. Its swatches and DOM rows are
@@ -365,6 +386,7 @@ Mockups:
 
 - [Alien Instruments](https://artifacts.folk-fujita.ts.net/p/spaceport-alien-instruments/)
 - [Exo Array](https://artifacts.folk-fujita.ts.net/p/spaceport-exo-array/)
+- [Duty Cycle](https://artifacts.folk-fujita.ts.net/p/spaceport-duty-cycle/)
 - [The ambient picker](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-picker/)
 - [The fleet garden](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-fleet-garden/)
 
@@ -378,7 +400,7 @@ What the checks cover:
   It also pins the ported colours: every study's four values against the
   handoff's own table, the side the panel's light picks, that every style
   draws the theme's inks under the default setting, and that the rescue moves
-  an authored ink only on a panel far from both reference sides — all 104
+  an authored ink only on a panel far from both reference sides — all 132
   values stay as written on every bundled theme, a mid-grey panel lifts the
   inks that fall short of 3:1 there while keeping their hue, and a panel on
   either reference side is untouched
@@ -396,7 +418,7 @@ What the checks cover:
   frame tells the four states apart with a finished creature below a dozing one,
   no creature is drawn over a row, and the pointer marks only the creature it is
   on.
-- `cargo test -p spaceport-settings --lib` parses all twenty-nine spellings,
+- `cargo test -p spaceport-settings --lib` parses all thirty-six spellings,
   checks the default is `off`, and refuses malformed values; it does the same
   for `ambient_colours`'s and `ambient_ornaments`'s two spellings each, and
   checks a draft that changes only one of those keys writes only that key.
