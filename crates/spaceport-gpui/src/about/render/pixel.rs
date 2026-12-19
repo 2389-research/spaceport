@@ -8,9 +8,10 @@
 //! at the final swap.
 //!
 //! The kit's sprites are stamped a pixel at a time: [`glint`] is one of them, a
-//! plus of mixed light laid over whatever is already drawn.
+//! plus of mixed light laid over whatever is already drawn, and [`stars`] is a
+//! field of them. [`terrain`] is the value noise a Pixel landscape reads.
 
-use super::{Rgba, Surface, blend, math};
+use super::{Rgba, Surface, blend, math, phase};
 
 /// The surface's width in pixels.
 pub(in crate::about) const WIDTH: usize = 480;
@@ -106,4 +107,43 @@ pub(in crate::about) fn glint(surface: &mut Surface, x: i32, y: i32, radius: i32
         dot(surface, x + arm, y, lit);
         dot(surface, x, y + arm, lit);
     }
+}
+
+/// disk.c's `stars`: `count` stars drifting left at `speed`, spread down `height`
+/// rows, every nineteenth of them a glint while it is bright.
+pub(in crate::about) fn stars(
+    surface: &mut Surface,
+    count: u32,
+    height: f32,
+    speed: f32,
+    ink: Rgba,
+    t: f32,
+) {
+    for star in 0..count {
+        let depth = math::sample(star + 33);
+        let x = (math::phase(math::sample(star + 141) - t * speed * (0.2 + depth) / WIDTH as f32)
+            * WIDTH as f32) as i32;
+        let y = (math::sample(star + 359) * height) as i32;
+        let brightness = 0.55 + 0.45 * phase::s(2.3 * t + 42. * star as f32);
+        if star % 19 == 0 && brightness > 0.62 {
+            glint(surface, x, y, (1. + brightness * 2.) as i32, ink);
+        } else {
+            dot(
+                surface,
+                x,
+                y,
+                blend(ink, [0xff, 0xff, 0xff, 0xff], brightness * depth),
+            );
+        }
+    }
+}
+
+/// disk.c's `terrain`: the value noise of `x` at the row the height `z` picks,
+/// interpolated between the rows either side of it. Every Pixel scene that
+/// marches over a landscape reads it, so it lives here rather than in one of
+/// them.
+pub(in crate::about) fn terrain(x: f32, z: f32) -> f32 {
+    let row = z.floor() as i32;
+    let between = math::phase(z);
+    noise(711 + row * 73, x) * (1. - between) + noise(711 + (row + 1) * 73, x) * between
 }

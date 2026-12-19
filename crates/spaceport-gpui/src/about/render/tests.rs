@@ -9,6 +9,7 @@ use super::*;
 mod arithmetic;
 mod coverage;
 mod edges;
+mod exit;
 mod glyphs;
 mod inks;
 mod mask;

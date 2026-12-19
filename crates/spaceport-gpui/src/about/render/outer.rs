@@ -235,7 +235,14 @@ pub(in crate::about) fn draw_pixel(
     nebula: &Nebula,
 ) {
     surface.pixels_mut().copy_from_slice(nebula.pixels());
-    stars(surface, t);
+    pixel::stars(
+        surface,
+        STAR_COUNT,
+        pixel::HEIGHT as f32,
+        STAR_SPEED,
+        STAR,
+        t,
+    );
     pixel_moons(surface, t);
     // The half of the plane above the sphere goes down first, and the sphere is
     // painted over it; the half below is painted over the sphere. The kit's
@@ -436,11 +443,9 @@ const GRAIN: [Rgba; 2] = [rgb(0x6a489a), rgb(0xffc193)];
 const MOON: [Rgba; 2] = [rgb(0x0b0a28), rgb(0xf4af71)];
 /// The sphere's rim, warm where the light reaches it and cold where it does not.
 const RIM: [Rgba; 2] = [rgb(0x7752ae), rgb(0xffe59a)];
-/// The starfield's ink, and the white its brightest stars mix toward.
+/// The starfield's ink, how many stars it holds, and how fast it drifts left.
 const STAR: Rgba = rgb(0x748cbd);
-const WHITE: Rgba = [0xff, 0xff, 0xff, 0xff];
-
-/// How fast the starfield drifts left, in pixels a second.
+const STAR_COUNT: u32 = 800;
 const STAR_SPEED: f32 = 3.;
 
 /// The Pixel treatment's ground: the three-frequency nebula and its grain,
@@ -459,9 +464,9 @@ impl Nebula {
             for column in 0..pixel::WIDTH as i32 {
                 let a = column as f32 * 0.014;
                 let b = (row as f32 + column as f32 * 0.32) * 0.019;
-                let q = 0.48 * terrain(a, b)
-                    + 0.24 * terrain(a * 3., b * 3.)
-                    + 0.19 * terrain(a * 8., b * 8.)
+                let q = 0.48 * pixel::terrain(a, b)
+                    + 0.24 * pixel::terrain(a * 3., b * 3.)
+                    + 0.19 * pixel::terrain(a * 8., b * 8.)
                     + 0.08 * math::sample((column + row * pixel::WIDTH as i32) as u32);
                 // The grain thins as the nebula reaches the horizon.
                 let light = q * math::clamp(1. - (b - 3.6).abs() * 0.31);
@@ -474,33 +479,6 @@ impl Nebula {
     /// The nebula's pixels, a row at a time from the top left.
     pub(in crate::about) fn pixels(&self) -> &[Rgba] {
         &self.pixels
-    }
-}
-
-/// disk.c's `terrain`: the value noise of `x` at the row the height `z` picks,
-/// interpolated between the rows either side of it.
-fn terrain(x: f32, z: f32) -> f32 {
-    let row = z.floor() as i32;
-    let between = math::phase(z);
-    pixel::noise(711 + row * 73, x) * (1. - between)
-        + pixel::noise(711 + (row + 1) * 73, x) * between
-}
-
-/// The starfield: 800 stars drifting left at their own depths, every nineteenth
-/// of them a glint while it is bright.
-fn stars(surface: &mut Surface, t: f32) {
-    for star in 0..800_u32 {
-        let depth = math::sample(star + 33);
-        let x = (math::phase(
-            math::sample(star + 141) - t * STAR_SPEED * (0.2 + depth) / pixel::WIDTH as f32,
-        ) * pixel::WIDTH as f32) as i32;
-        let y = (math::sample(star + 359) * pixel::HEIGHT as f32) as i32;
-        let brightness = 0.55 + 0.45 * phase::s(2.3 * t + 42. * star as f32);
-        if star % 19 == 0 && brightness > 0.62 {
-            pixel::glint(surface, x, y, (1. + brightness * 2.) as i32, STAR);
-        } else {
-            pixel::dot(surface, x, y, blend(STAR, WHITE, brightness * depth));
-        }
     }
 }
 
@@ -541,7 +519,7 @@ fn sphere(surface: &mut Surface, t: f32) {
             }
             let z = (1. - radius).sqrt();
             let light = math::clamp(-a * 0.74 - b * 0.53 - z * 0.34);
-            let n = terrain(a * 3. + t * 0.37, 10. + b * 13. + a * 4.);
+            let n = pixel::terrain(a * 3. + t * 0.37, 10. + b * 13. + a * 4.);
             let lit = math::clamp(0.61 + n * 0.21 + 0.09 * phase::s(51. * b + 16. * a + n * 4.));
             let mut shade = blend(NIGHT, pixel::ramp(&DUST, lit), light * 1.46);
             if z < 0.26 {

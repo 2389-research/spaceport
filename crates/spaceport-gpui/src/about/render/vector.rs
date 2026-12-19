@@ -267,6 +267,50 @@ pub(in crate::about) fn dial(
     }
 }
 
+/// A cross of `reach` units centred on `centre`, in `colour`: field.c's
+/// `cross`.
+pub(in crate::about) fn cross(
+    surface: &mut Surface,
+    centre: Pos,
+    reach: f32,
+    colour: Rgba,
+    alpha: f32,
+) {
+    ln(
+        surface,
+        centre.x - reach,
+        centre.y,
+        centre.x + reach,
+        centre.y,
+        colour,
+        alpha,
+    );
+    ln(
+        surface,
+        centre.x,
+        centre.y - reach,
+        centre.x,
+        centre.y + reach,
+        colour,
+        alpha,
+    );
+}
+
+/// A cross with a lit centre and a diamond round it: field.c's `flare`, the mark
+/// a scene puts on a moving feature. The cross and the diamond are the caller's
+/// ink; the centre is the frame's foreground.
+pub(in crate::about) fn flare(
+    surface: &mut Surface,
+    centre: Pos,
+    reach: f32,
+    colour: Rgba,
+    inks: &Ink,
+) {
+    cross(surface, centre, reach, colour, 0.95);
+    dot(surface, centre.x, centre.y, reach * 0.24, inks.front, 0.96);
+    diamond(surface, centre, 0.53 * reach, colour, 0.87);
+}
+
 /// The scene's dust, field.c's `specks`: `count` specks drifting left across a
 /// fixed spread at `rate` units a second, every nineteenth of them a cross in
 /// the third ink and the rest a dot in the primary one, each breathing on the
