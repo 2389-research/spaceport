@@ -123,10 +123,10 @@ pub(in crate::about) fn ln(
         let between = across - row as f32;
         if steep {
             px(surface, row, at, colour, weight * (1. - between));
-            px(surface, row + 1, at, colour, weight * between);
+            px(surface, row.saturating_add(1), at, colour, weight * between);
         } else {
             px(surface, at, row, colour, weight * (1. - between));
-            px(surface, at, row + 1, colour, weight * between);
+            px(surface, at, row.saturating_add(1), colour, weight * between);
         }
     }
 }

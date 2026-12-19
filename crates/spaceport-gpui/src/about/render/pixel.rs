@@ -21,7 +21,8 @@ pub(in crate::about) const HEIGHT: usize = 270;
 /// surface.
 pub(in crate::about) fn dot(surface: &mut Surface, x: i32, y: i32, colour: Rgba) {
     if let Some(pixel) = surface.pixel_mut(x, y) {
-        *pixel = colour;
+        // The raster is opaque: alpha is 255 whatever the caller's colour carries.
+        *pixel = [colour[0], colour[1], colour[2], 0xff];
     }
 }
 
@@ -80,6 +81,7 @@ pub(in crate::about) fn line(
 /// The colour `u` of the way along `palette`: the mix of the two stops either
 /// side of it. A palette is at least two colours.
 pub(in crate::about) fn ramp(palette: &[Rgba], u: f32) -> Rgba {
+    debug_assert!(palette.len() >= 2, "a ramp needs at least two stops");
     let last = palette.len() - 1;
     let at = math::clamp(u) * last as f32;
     let below = (at as usize).min(last - 1);

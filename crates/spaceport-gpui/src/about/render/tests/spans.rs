@@ -118,6 +118,24 @@ fn a_ramp_runs_from_one_stop_to_the_other() {
     assert_eq!(pixel::ramp(&stops[..2], 0.5), [0x07, 0x55, 0x5a, 0xff]);
 }
 
+/// A ramp with fewer than two stops has no span to run along, so it refuses
+/// the malformed input rather than wrapping an index.
+#[test]
+#[should_panic(expected = "a ramp needs at least two stops")]
+fn a_ramp_needs_two_stops() {
+    let one = [[0x06, 0x17, 0x2e, 0xff]];
+    let _ = pixel::ramp(&one, 0.5);
+}
+
+/// The integer raster is opaque: a point written with a transparent colour
+/// still lands with alpha 255.
+#[test]
+fn a_point_is_written_opaque() {
+    let mut page = page();
+    pixel::dot(&mut page, 4, 5, [0x12, 0x34, 0x56, 0x00]);
+    assert_eq!(sample(&page, 4, 5), [0x12, 0x34, 0x56, 0xff]);
+}
+
 /// Value noise is the fixed scatter read either side of `x` and mixed by how
 /// far between them `x` sits, so it never reads a new number.
 #[test]
