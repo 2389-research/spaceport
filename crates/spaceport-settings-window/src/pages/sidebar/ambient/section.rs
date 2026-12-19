@@ -14,10 +14,6 @@ use spaceport_sidebar::ambient::study::{Scene, Study, scene};
 /// ten Alien Instruments studies, the sixteen Exo Array ones, the Duty Cycle's
 /// seven decorative studies, the Far Reach's twenty fleet scenes, the Night
 /// Shift's ten fleet studies or the Nearfield's ten machines at sea.
-///
-/// The Nearfield has its group and no tile in [`Ambient::ALL`] yet: the family's
-/// studies are ported a slice at a time, and the picker lists them with the style
-/// that selects them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Alien,
@@ -42,6 +38,7 @@ impl Section {
         Self::DutyCycle,
         Self::FarReach,
         Self::NightShift,
+        Self::Nearfield,
     ];
 
     /// The message naming the group.

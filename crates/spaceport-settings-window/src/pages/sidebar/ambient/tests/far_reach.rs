@@ -82,11 +82,12 @@ fn the_far_reach_section_lists_its_twenty_studies() {
     // The group sits between two others: its heading and its twenty tiles are
     // a whole run of the list, the Duty Cycle's heading comes before it and
     // the Night Shift's heading follows its last tile.
-    let night_shift = Ambient::ALL
+    let following = Ambient::ALL
         .iter()
-        .filter(|style| section(**style) == Section::NightShift)
+        .filter(|style| matches!(section(**style), Section::NightShift | Section::Nearfield))
         .count();
-    assert_eq!(heading, listed.len() - tiles.len() - 1 - night_shift - 1);
+    // Two groups follow, each with its heading and its tiles.
+    assert_eq!(heading, listed.len() - tiles.len() - 1 - following - 2);
     assert!(
         listed[..heading]
             .iter()

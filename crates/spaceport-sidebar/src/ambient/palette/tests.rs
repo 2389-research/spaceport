@@ -8,7 +8,7 @@ use spaceport_settings::{Ambient, Theme};
 /// from the review pages' own scripts: each row there is `[dark primary, light
 /// primary, dark muted, light muted]`, named here in the order
 /// `(study, name, dark primary, light primary, dark muted, light muted)`.
-const HANDOFF: [(Study, &str, u32, u32, u32, u32); 63] = [
+const HANDOFF: [(Study, &str, u32, u32, u32, u32); 73] = [
     (
         Study::Alien(0),
         "Phase Lock",
@@ -513,6 +513,86 @@ const HANDOFF: [(Study, &str, u32, u32, u32, u32); 63] = [
         0x84f4da,
         0x00443c,
     ),
+    (
+        Study::Nearfield(0),
+        "Keel",
+        0xffbf6d,
+        0x602900,
+        0x7eeaff,
+        0x003f57,
+    ),
+    (
+        Study::Nearfield(1),
+        "Sounder",
+        0x69f5df,
+        0x00483e,
+        0xffd888,
+        0x5d3200,
+    ),
+    (
+        Study::Nearfield(2),
+        "Cantor",
+        0xe0aaff,
+        0x542067,
+        0x7bfff1,
+        0x004438,
+    ),
+    (
+        Study::Nearfield(3),
+        "Flashover",
+        0xa2baff,
+        0x2a346a,
+        0xff9e98,
+        0x712324,
+    ),
+    (
+        Study::Nearfield(4),
+        "Transfer",
+        0xff997b,
+        0x6c2412,
+        0xfff1ad,
+        0x4f3700,
+    ),
+    (
+        Study::Nearfield(5),
+        "Chit",
+        0xf7dd99,
+        0x583900,
+        0x9ee4fd,
+        0x003b56,
+    ),
+    (
+        Study::Nearfield(6),
+        "Pinion",
+        0xa6faa1,
+        0x22461a,
+        0xffbb80,
+        0x632900,
+    ),
+    (
+        Study::Nearfield(7),
+        "Caldera",
+        0xa1caff,
+        0x1b365f,
+        0xffa8dd,
+        0x60234c,
+    ),
+    (
+        Study::Nearfield(8),
+        "Cascade",
+        0xffb989,
+        0x5e2b00,
+        0x89f8ed,
+        0x003e44,
+    ),
+    (
+        Study::Nearfield(9),
+        "Ward",
+        0xfc8fae,
+        0x692233,
+        0xc4edff,
+        0x003a52,
+    ),
 ];
 
 /// A light theme, made of the handoff's own light tokens on a theme that needs
@@ -590,14 +670,23 @@ fn the_table_holds_every_study_once() {
             .map(Study::NightShift)
             .collect::<Vec<_>>()
     );
+    // The Nearfield's ten are all drawn too, each a machine the census works.
+    let nearfield = studies(|study| matches!(study, Study::Nearfield(_)));
+    assert_eq!(
+        nearfield,
+        (0..NEARFIELD.len())
+            .map(Study::Nearfield)
+            .collect::<Vec<_>>()
+    );
     let listed = alien
         .iter()
         .chain(&exo)
         .chain(&duty_cycle)
         .chain(&far_reach)
         .chain(&night_shift)
+        .chain(&nearfield)
         .count();
-    assert_eq!(listed, 63, "the handoffs authored sixty-three studies");
+    assert_eq!(listed, 73, "the handoffs authored seventy-three studies");
     let offered = Ambient::ALL
         .iter()
         .filter(|style| matches!(scene(**style), Some(Scene::Study(_))))
@@ -668,7 +757,7 @@ fn a_panel_on_either_reference_side_draws_the_authored_values() {
     }
 }
 
-/// The rescue leaves the app's own themes alone: all two hundred and fifty-two
+/// The rescue leaves the app's own themes alone: all two hundred and ninety-two
 /// values the handoff authored are drawn as written on every theme the app
 /// ships, so a theme that already reads keeps the handoff's colours rather than
 /// a lifted ink that happens to be near them.
@@ -676,8 +765,8 @@ fn a_panel_on_either_reference_side_draws_the_authored_values() {
 fn every_authored_value_is_drawn_unchanged_on_every_builtin_theme() {
     assert_eq!(
         HANDOFF.len() * 4,
-        252,
-        "the handoffs authored two hundred and fifty-two values"
+        292,
+        "the handoffs authored two hundred and ninety-two values"
     );
     for name in Theme::BUILTIN_NAMES {
         let theme = Theme::builtin(name).unwrap_or_else(|| panic!("missing theme {name}"));

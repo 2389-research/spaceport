@@ -80,7 +80,8 @@ fn every_style_has_one_group_and_only_the_exo_array_has_families() {
 }
 
 /// The Duty Cycle is one group holding its seven studies, listed after the Exo
-/// Array's sixteen and before the Night Shift's ten, in the handoff's own order.
+/// Array's sixteen and before the three groups that follow it, in the handoff's
+/// own order.
 #[test]
 fn the_duty_cycle_section_lists_its_seven_studies() {
     let listed = items("");
@@ -127,10 +128,15 @@ fn the_duty_cycle_section_lists_its_seven_studies() {
     // Far Reach's heading follows its last tile.
     let listed_after = Ambient::ALL
         .iter()
-        .filter(|style| matches!(section(**style), Section::FarReach | Section::NightShift))
+        .filter(|style| {
+            matches!(
+                section(**style),
+                Section::FarReach | Section::NightShift | Section::Nearfield
+            )
+        })
         .count();
-    // Two groups follow, each with its heading and its tiles.
-    assert_eq!(heading, listed.len() - tiles.len() - 1 - listed_after - 2);
+    // Three groups follow, each with its heading and its tiles.
+    assert_eq!(heading, listed.len() - tiles.len() - 1 - listed_after - 3);
     assert!(
         listed[..heading]
             .iter()
@@ -142,10 +148,11 @@ fn the_duty_cycle_section_lists_its_seven_studies() {
     ));
 }
 
-/// The Night Shift is one group holding its ten studies, the last the gallery
-/// lists, in the handoff's own picker order.
+/// The Night Shift is one group holding its ten studies, listed after the Far
+/// Reach's twenty and before the Nearfield's ten, in the handoff's own picker
+/// order.
 #[test]
-fn the_night_shift_section_lists_its_ten_studies_last() {
+fn the_night_shift_section_lists_its_ten_studies() {
     let listed = items("");
     let heading = listed
         .iter()
@@ -153,6 +160,7 @@ fn the_night_shift_section_lists_its_ten_studies_last() {
         .expect("the Night Shift is a heading");
     let tiles: Vec<Ambient> = listed[heading + 1..]
         .iter()
+        .take_while(|item| !matches!(item, Item::Heading(_)))
         .filter_map(|item| match item {
             Item::Tile(style) => Some(*style),
             _ => None,
@@ -194,9 +202,12 @@ fn the_night_shift_section_lists_its_ten_studies_last() {
         ],
         "the handoff's own names"
     );
-    // The group is the last one the gallery lists: its heading and its ten tiles
-    // are the whole tail of the list.
-    assert_eq!(heading, listed.len() - tiles.len() - 1);
+    // The Nearfield follows it: the Night Shift's heading, its ten tiles and the
+    // Nearfield's heading are one run of the list.
+    assert!(matches!(
+        listed[heading + tiles.len() + 1],
+        Item::Heading(Section::Nearfield)
+    ));
 }
 
 /// The gallery draws the Night Shift's ten tiles, each with the study's own
