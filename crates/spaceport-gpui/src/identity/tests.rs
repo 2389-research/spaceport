@@ -1,8 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 
+mod collisions;
 mod fixtures;
 mod hashing;
+mod labels;
+mod owners;
 mod slots;
 mod treatments;
 
